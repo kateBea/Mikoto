@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 #include <EASTL/vector.h>
 
 #include <glm/geometric.hpp>

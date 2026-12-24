@@ -23,6 +23,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Audio Mixer panel is made with. */
     struct AudioMixerPanelCreateInfo {
         EditorState* mState{};
 
@@ -30,6 +31,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** Volumes of the master and of each group. */
     class AudioMixerPanel final : public Panel {
     public:
         explicit AudioMixerPanel( const AudioMixerPanelCreateInfo& info );

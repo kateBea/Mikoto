@@ -73,11 +73,8 @@ namespace mikoto::renderer {
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .RunsWhen( [this] { return !mSet.IsEmpty(); } )
             .Executes( [this, pipeline]( RasterContext &context, core::Blackboard &blackboard ) {
-                if ( !mMaskPass.IsActive() ) {
-                    return;
-                }
-
                 // Matches OutlineOverlay_Frag DrawParams.
                 struct Parameters {
                     core::u64 mStyles{};
@@ -117,18 +114,18 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Transfer( GetName( "PrepareStyles" ) )
             .CopyDestination( mStyleBuffer )
+            .RunsWhen( [this] { return !mSet.IsEmpty(); } )
             .Executes( [this]( TransferContext &context ) {
+                const auto &styles{ mSet.GetStyles() };
                 mUploads.Clear();
 
-                if ( const auto &styles{ mSet.GetStyles() }; !mSet.IsEmpty() ) {
-                    const auto bytes{ styles.size() * sizeof( OutlineStyle ) };
-                    context.EnsureBufferCapacity( mStyleBuffer, bytes );
-                    mUploads.Upload( mStyleBuffer, 0, styles.data(), bytes );
-                    mFirstJump = GetFirstJump( mSet.GetMaxWidth() );
-                }
+                const auto bytes{ styles.size() * sizeof( OutlineStyle ) };
+                context.EnsureBufferCapacity( mStyleBuffer, bytes );
+                mUploads.Upload( mStyleBuffer, 0, styles.data(), bytes );
             } ) );
         graph.AddTask( FGTask::Transfer( GetName( "UploadStyles" ) )
             .CopyDestination( mStyleBuffer )
+            .RunsWhen( [this] { return !mSet.IsEmpty(); } )
             .Executes( [this]( TransferContext &context ) {
                 mUploads.Submit( context );
             } ) );
@@ -138,11 +135,7 @@ namespace mikoto::renderer {
     // number is its group and style; matches UnpackOutlineActor in base/Outline_Helpers.slang.
     auto OutlineModule::RegisterMask( FrameGraph &graph, rhi::Multisampling samples ) -> void {
         mMask = CreateTarget( graph, "Mask", kActorMaskFormat, samples );
-        mMaskPass.Register( graph, [this]( ActorMask &mask ) {
-            if ( mSet.IsEmpty() ) {
-                return;
-            }
-
+        mMaskPass.Register( graph, [this] { return !mSet.IsEmpty(); }, [this]( ActorMask &mask ) {
             mask.mGetValue = [this]( entt::entity entity ) -> core::u32 {
                 const auto *item{ mSet.Find( entity ) };
                 return item ? item->mGroup << kGroupShift | item->mStyle : 0u;
@@ -186,11 +179,8 @@ namespace mikoto::renderer {
             .Reads( sceneDepth )
             .Reads( cameraData )
             .DepthAttachment( mVisibleDepth )
+            .RunsWhen( [this] { return NeedsVisibleActors(); } )
             .Executes( [this, pipeline, sceneDepth, cameraData]( RasterContext &context ) {
-                if ( !NeedsVisibleActors() ) {
-                    return;
-                }
-
                 // Matches OutlineOccluders_Frag DrawParams.
                 struct Parameters {
                     core::u64 mCamera{};
@@ -232,11 +222,8 @@ namespace mikoto::renderer {
             .Reads( mVisibleDepth )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .ColorAttachment( mSilhouette )
+            .RunsWhen( [this] { return !mSet.IsEmpty(); } )
             .Executes( [this, pipeline]( RasterContext &context, core::Blackboard &blackboard ) {
-                if ( !mMaskPass.IsActive() ) {
-                    return;
-                }
-
                 // Matches base/OutlineResolve_Helpers.slang DrawParams.
                 struct Parameters {
                     core::u64 mCamera{};
@@ -265,11 +252,8 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Raster( GetName( "Seeds" ) )
             .Reads( mSilhouette )
             .ColorAttachment( mSeeds[0] )
+            .RunsWhen( [this] { return !mSet.IsEmpty(); } )
             .Executes( [this, pipeline]( RasterContext &context ) {
-                if ( !mMaskPass.IsActive() ) {
-                    return;
-                }
-
                 // Matches OutlineSeed_Frag DrawParams.
                 struct Parameters {
                     core::u32 mSilhouette{};
@@ -283,7 +267,7 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    // The passes of every width exist; those above the widest outline's first jump return early.
+    // The passes of every width exist; those above the widest outline's first jump do not run.
     // Each step runs along X and then Y, so the result always ends in seed target 0.
     auto OutlineModule::RegisterJumpFlood( FrameGraph &graph ) -> void {
         mSeeds[1] = CreateTarget( graph, "Seeds1", kSeedFormat );
@@ -297,11 +281,8 @@ namespace mikoto::renderer {
                 graph.AddTask( FGTask::Raster( GetName( string::Format( "Jump{}{}", step, axis == 0 ? "X" : "Y" ) ) )
                     .Reads( input )
                     .ColorAttachment( output )
+                    .RunsWhen( [this, step] { return !mSet.IsEmpty() && step <= GetFirstJump( mSet.GetMaxWidth() ); } )
                     .Executes( [this, pipeline, input, output, step, axis]( RasterContext &context ) {
-                        if ( !mMaskPass.IsActive() || step > mFirstJump ) {
-                            return;
-                        }
-
                         // Matches OutlineJumpFlood_Frag DrawParams.
                         struct Parameters {
                             core::u32 mSeeds{};
@@ -334,7 +315,7 @@ namespace mikoto::renderer {
     }
 
     auto OutlineModule::NeedsVisibleActors() const -> bool {
-        return mMaskPass.IsActive() && mSet.DependsOnVisibility();
+        return !mSet.IsEmpty() && mSet.DependsOnVisibility();
     }
 
     // Everything lives between the mask and the overlay, so single-sample targets share memory.

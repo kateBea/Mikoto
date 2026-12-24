@@ -1,0 +1,904 @@
+# The white furnace: white spheres inside an enclosure that emits radiance 1 everywhere.
+# A renderer that conserves energy shows a flat image: every sphere vanishes into the background.
+# A darker sphere loses energy, a brighter one creates it. A reference scene for the path tracer.
+
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Reference White Furnace",
+  "EnvironmentLightingSource": 1,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Furnace",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          -6.0,
+          -6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            1.258791695578162,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            1.258791695578162,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            1.258791695578162,
+            0
+          ],
+          [
+            -6.0,
+            -6.0,
+            -6.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "White diffuse",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.75,
+          0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            -3.75,
+            0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "White rough diffuse",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.25,
+          0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            -2.25,
+            0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "White glossy dielectric",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.75,
+          0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            -0.75,
+            0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "White rough metal",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.75,
+          0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            0.75,
+            0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "White smooth metal",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.25,
+          0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            2.25,
+            0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "White coated diffuse",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.75,
+          0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            3.75,
+            0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "White coated metal",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.75,
+          -0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            -3.75,
+            -0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "White fuzz",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.25,
+          -0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            -2.25,
+            -0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "White glass",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.75,
+          -0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            -0.75,
+            -0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "White rough glass",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.75,
+          -0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            0.75,
+            -0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "White thin-walled glass",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.25,
+          -0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            2.25,
+            -0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "White thin film",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.75,
+          -0.8,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.06,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.06,
+            0
+          ],
+          [
+            3.75,
+            -0.8,
+            -1.6,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/sphere/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          4.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0
+          ],
+          [
+            0,
+            0,
+            4.5,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 60,
+        "Near": 0.01,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "ClearFlags": 2,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1.0
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Furnace wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White diffuse.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White rough diffuse.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White glossy dielectric.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White rough metal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White smooth metal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White coated diffuse.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White coated metal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White fuzz.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White glass.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White rough glass.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White thin-walled glass.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/White thin film.mktmtl"
+    }
+  ]
+}

@@ -37,9 +37,11 @@
 
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Passes/CrashTest.hh>
 #include <Renderer/Core/GpuQueryProfiler.hh>
 
 #include <ImGui/Utility.hh>
+#include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/IconsMaterialDesign.h>
 
@@ -360,6 +362,7 @@ namespace mikoto::editor {
             DrawSystemInfo();
             DrawAllocations();
             DrawSceneInfo();
+            DrawCrashTests();
         }
 
         ImGui::End();
@@ -384,6 +387,16 @@ namespace mikoto::editor {
                 MKT_LOC( "stats_cpu_frame_time_help" ).c_str() );
             Row( MKT_LOC( "stats_gpu_frame_time" ).c_str(), mGpuFrames.mCount ? string::Format( "{:.2f} ms", mGpuFrames.mAverageMs ).c_str() : unavailable.c_str(),
                 MKT_LOC( "stats_gpu_frame_time_help" ).c_str() );
+
+            if ( const auto* context{ renderer::RenderSystem::Get()->GetContext() }; context && context->GetPresentMilliseconds() > 0.0 ) {
+                Row( MKT_LOC( "stats_present_time" ).c_str(), string::Format( "{:.3f} ms", context->GetPresentMilliseconds() ).c_str(),
+                    MKT_LOC( "stats_present_time_help" ).c_str() );
+            }
+
+            if ( const auto interfaceTime{ imgui::ImGuiService::Get()->GetGpuMilliseconds() }; interfaceTime > 0.0 ) {
+                Row( MKT_LOC( "stats_interface_time" ).c_str(), string::Format( "{:.3f} ms", interfaceTime ).c_str(), MKT_LOC( "stats_interface_time_help" ).c_str() );
+            }
+
             auto bottleneck{ unavailable };
             if ( mCpuFrames.mCount && mGpuFrames.mCount ) {
                 // A small dead band avoids toggling CPU/GPU labels on normal jitter.
@@ -970,5 +983,29 @@ namespace mikoto::editor {
         }
 
         ImGui::TextDisabled( "%s", MKT_LOC( "stats_component_counts_include_inactive_entities" ).c_str() );
+    }
+
+    auto StatsPanel::DrawCrashTests() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "stats_crash_tests", "GPU crash tests" ).c_str() ) ) {
+            return;
+        }
+
+        ImGui::TextWrapped( "%s", MKT_LOC( "stats_crash_tests_help" ).c_str() );
+        ImGui::Checkbox( imgui::widget::LocalizedLabel( "stats_crash_tests_confirm", "I saved my work" ).c_str(), &mCrashTestsUnlocked );
+        ImGui::BeginDisabled( !mCrashTestsUnlocked );
+
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "stats_crash_endless_loop", "Endless loop" ).c_str() ) ) {
+            renderer::RequestCrashTest( renderer::CrashTest::eEndlessLoop );
+        }
+
+        ImGui::SameLine();
+
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "stats_crash_invalid_address", "Invalid address" ).c_str() ) ) {
+            renderer::RequestCrashTest( renderer::CrashTest::eInvalidAddress );
+        }
+
+        ImGui::EndDisabled();
     }
 }// namespace mikoto::editor

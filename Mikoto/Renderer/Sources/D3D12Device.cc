@@ -41,7 +41,6 @@
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
-#include <Renderer/Core/RenderSystem.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 
@@ -49,13 +48,14 @@
 
 #include <Renderer/Rhi/D3D12/D3D12Buffer.hh>
 #include <Renderer/Rhi/D3D12/D3D12Device.hh>
+#include <Renderer/Rhi/D3D12/D3D12CrashData.hh>
 #include <Renderer/Rhi/D3D12/D3D12Shader.hh>
-#include <Renderer/Rhi/D3D12/D3D12Context.hh>
 #include <Renderer/Rhi/D3D12/D3D12MemoryBlock.hh>
 #include <Renderer/Rhi/D3D12/D3D12Texture.hh>
 #include <Renderer/Rhi/D3D12/D3D12Pipeline.hh>
 #include <Renderer/Rhi/D3D12/D3D12QueryPool.hh>
 #include <Renderer/Rhi/D3D12/D3D12VideoDecoder.hh>
+#include <Renderer/Rhi/D3D12/D3D12VideoEncoder.hh>
 #include <Renderer/Rhi/D3D12/Direct3D12Helpers.hh>
 
 // D3D12 extension library
@@ -269,9 +269,9 @@ namespace mikoto::renderer::d3d12 {
         // https://www.microsoft.com/en-us/download/details.aspx?id=11323
         // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiGraphicsDevice_DX12.cpp (VideoDecode)
         const auto& picture{ *description.mPicture };
-        const auto& sps{ picture.GetSps() };
-        const auto& pps{ picture.GetPps() };
-        const auto& slice{ picture.GetSlices().front() };
+        const auto& sps{ picture.mSps };
+        const auto& pps{ picture.mPps };
+        const auto& slice{ picture.mSlices.front() };
         DXVA_PicParams_H264 parameters{};
         parameters.wFrameWidthInMbsMinus1 = static_cast<USHORT>( sps.pic_width_in_mbs_minus1 );
         parameters.wFrameHeightInMbsMinus1 = static_cast<USHORT>( sps.pic_height_in_map_units_minus1 );
@@ -279,8 +279,8 @@ namespace mikoto::renderer::d3d12 {
         parameters.CurrFieldOrderCnt[0] = parameters.CurrFieldOrderCnt[1] = description.mReconstruction.mPictureOrderCount;
         parameters.num_ref_frames = static_cast<UCHAR>( sps.num_ref_frames );
         parameters.chroma_format_idc = 1;
-        parameters.RefPicFlag = picture.IsReference();
-        parameters.IntraPicFlag = eastl::all_of( picture.GetSlices().begin(), picture.GetSlices().end(), []( const auto& entry ) {
+        parameters.RefPicFlag = picture.mIsReference;
+        parameters.IntraPicFlag = eastl::all_of( picture.mSlices.begin(), picture.mSlices.end(), []( const auto& entry ) {
             return h264::is_slice_type( entry.slice_type, h264::SH_SLICE_TYPE_I );
         } );
         parameters.MbsConsecutiveFlag = 1;
@@ -954,8 +954,10 @@ namespace mikoto::renderer::d3d12 {
 
                 range.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_NONE;
 
-                // Automatically assign the next free register for this specific resource type
-                range.BaseShaderRegister = mNextRegisterForType[dx12Type]++;
+                // The register the item asks for, or the next free one of this resource type.
+                auto& nextRegister{ mNextRegisterForType[dx12Type] };
+                range.BaseShaderRegister = descriptor.mRegister == rhi::BindingLayoutItem::kNextRegister ? nextRegister : descriptor.mRegister;
+                nextRegister = eastl::max( nextRegister, range.BaseShaderRegister + 1 );
 
                 // Separate Samplers because DX12 requires them in a dedicated Sampler Descriptor Heap
                 if ( descriptor.mType == renderer::rhi::ResourceType::eSampler ) {
@@ -1306,10 +1308,11 @@ namespace mikoto::renderer::d3d12 {
 
             MKT_ASSERT( bindingIt != mDescription.mVertexBindingDescriptions.end(), "No binding found for the given index" );
             const auto& binding{ *bindingIt };
+            const auto next{ mSemanticIndexPerName[bindingDesc.mName]++ };
 
             D3D12_INPUT_ELEMENT_DESC description{
                 .SemanticName = bindingDesc.mName.c_str(),
-                .SemanticIndex = mSemanticIndexPerName[bindingDesc.mName]++,
+                .SemanticIndex = bindingDesc.mSemanticIndex == rhi::VertexAttributeDescription::kNextSemantic ? next : bindingDesc.mSemanticIndex,
                 .Format = d3d12::GetFormat( bindingDesc.mFormat ),
                 .InputSlot = bindingDesc.mBinding,
                 .AlignedByteOffset = bindingDesc.mOffset,
@@ -1409,6 +1412,11 @@ namespace mikoto::renderer::d3d12 {
     auto PipelineLayout::GetDescription() const -> const renderer::rhi::PipelineLayoutCreateDescription& {
         MKT_BEGIN_PROFILER();
         return mDescription;
+    }
+
+    auto PipelineLayout::GetSignature() const -> eastl::span<const core::u8> {
+        MKT_BEGIN_PROFILER();
+        return { static_cast<const core::u8*>( mSignatureBlob->GetBufferPointer() ), mSignatureBlob->GetBufferSize() };
     }
 
     PipelineLayout::operator ID3D12RootSignature*() const {
@@ -1544,6 +1552,7 @@ namespace mikoto::renderer::d3d12 {
             }
 
             commands.push_back( native );
+            core::checked_cast<Device*>( mDevice )->GetCrashReporter().GetLog().Submit( mType, command->GetCrashMarkers() );
         }
 
         for ( auto [value, handle]: submitInfo.mWaits ) {
@@ -1694,6 +1703,21 @@ namespace mikoto::renderer::d3d12 {
         return mCurrentRecordingContext ? mCurrentRecordingContext->mStatistics : empty;
     }
 
+    template<typename Record>
+    auto CommandList::WithNativeList( const RecordingContext& context, Record&& record ) const -> void {
+        switch ( mQueueType ) {
+            case QueueType::eVideoDecode:
+                record( *context.mVideoDecodeCommandList.Get() );
+                break;
+            case QueueType::eVideoEncode:
+                record( *context.mVideoEncodeCommandList.Get() );
+                break;
+            default:
+                record( *context.mCommandList.Get() );
+                break;
+        }
+    }
+
     auto CommandList::Open( const renderer::rhi::CommandListBeginDescription& desc ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1741,15 +1765,24 @@ namespace mikoto::renderer::d3d12 {
         ClearState();
 
         ThrowIfFailed( mCurrentRecordingContext->mCommandAllocator->Reset() );
-        if ( mQueueType == QueueType::eVideoDecode ) {
-            ThrowIfFailed( mCurrentRecordingContext->mVideoCommandList->Reset( mCurrentRecordingContext->mCommandAllocator.Get() ) );
-        }
-        else {
-            ThrowIfFailed( mCurrentRecordingContext->mCommandList->Reset( mCurrentRecordingContext->mCommandAllocator.Get(), nullptr ) );
-        }
+
+        WithNativeList( *mCurrentRecordingContext, [&]( auto& list ) {
+            auto* allocator{ mCurrentRecordingContext->mCommandAllocator.Get() };
+
+            // Only a graphics list can start with a pipeline.
+            if constexpr ( requires { list.Reset( allocator, nullptr ); } ) {
+                ThrowIfFailed( list.Reset( allocator, nullptr ) );
+            }
+            else {
+                ThrowIfFailed( list.Reset( allocator ) );
+            }
+        } );
 
         mRecording = true;
         mRecordingScopeName = desc.mScopeName.empty() ? "UnnamedScope" : desc.mScopeName.c_str();
+
+        mCrashLabels.Clear();
+        BeginDebugLabel( mRecordingScopeName, mLabelColor );
     }
 
     auto CommandList::Close() -> void {
@@ -1767,18 +1800,31 @@ namespace mikoto::renderer::d3d12 {
         EndGpuProfileZone();
 #endif
         CommitBarriers();
+        EndDebugLabel();
 
-        if ( mQueueType == QueueType::eVideoDecode ) {
-            ThrowIfFailed( mCurrentRecordingContext->mVideoCommandList->Close() );
-        }
-        else {
-            ThrowIfFailed( mCurrentRecordingContext->mCommandList->Close() );
-        }
+        WithNativeList( *mCurrentRecordingContext, [this]( auto& list ) {
+            CheckRecording( list.Close() );
+        } );
 
         mRecording = false;
         mReadyForSubmission = true;
         mBoundShaderTable = nullptr;
         mBoundRayTracingPipeline = nullptr;
+    }
+
+    // D3D12 keeps an invalid call to itself until the list closes. Only its debug layer knows which
+    // call it was; the error says how to ask it.
+    auto CommandList::CheckRecording( const HRESULT result ) const -> void {
+        if ( SUCCEEDED( result ) || IsDeviceRemoved( result ) ) {
+            ThrowIfFailed( result );
+            return;
+        }
+
+        core::checked_cast<Device*>( mDevice )->DumpMessages();
+
+        MKT_THROW_RUNTIME_ERROR( string::Format( "D3D12 refused the recording '{}' ( {} ): one of its calls is invalid. "
+                                                 "With renderer.d3d12_validation = \"core\" the log names the call.",
+            mRecordingScopeName, GetResultLabel( result ) ) );
     }
 
     auto CommandList::AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void {
@@ -1903,12 +1949,9 @@ namespace mikoto::renderer::d3d12 {
         mDebugName = name;
 
         for ( auto& context: mRecordingContext ) {
-            if ( context.mVideoCommandList ) {
-                context.mVideoCommandList->SetName( string::ToWide( mDebugName ).c_str() );
-            }
-            else {
-                context.mCommandList->SetName( string::ToWide( mDebugName ).c_str() );
-            }
+            WithNativeList( context, [&]( auto& list ) {
+                list.SetName( string::ToWide( mDebugName ).c_str() );
+            } );
             context.mCommandAllocator->SetName( string::ToWide( mDebugName + " allocator" ).c_str() );
         }
     }
@@ -2167,12 +2210,9 @@ namespace mikoto::renderer::d3d12 {
             group.pGlobalBarriers = memory.data();
             ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
             mCurrentRecordingContext->mStatistics.mBarriers.mMemoryCount += memory.size();
-            if ( mQueueType == QueueType::eVideoDecode ) {
-                mCurrentRecordingContext->mVideoCommandList->Barrier( 1, &group );
-            }
-            else {
-                mCurrentRecordingContext->mCommandList->Barrier( 1, &group );
-            }
+            WithNativeList( *mCurrentRecordingContext, [&]( auto& list ) {
+                list.Barrier( 1, &group );
+            } );
         }
         mCurrentRecordingContext->mResources.Record( description );
     }
@@ -2198,7 +2238,7 @@ namespace mikoto::renderer::d3d12 {
         auto decoderOwner{ description.mDecoder };
         auto* decoder{ core::checked_cast<VideoDecoder*>( decoderOwner.GetPtr() ) };
 
-        if ( !decoder || !description.mPicture || description.mPicture->GetSlices().empty() ||
+        if ( !decoder || !description.mPicture || description.mPicture->mSlices.empty() ||
             !description.mOutput || !description.mReconstruction.mSurface ||
             !decoder->MatchesConfiguration( *description.mPicture ) ) {
             MKT_THROW_RUNTIME_ERROR( "Video decode operation has missing resources or changed H.264 parameters." );
@@ -2280,9 +2320,9 @@ namespace mikoto::renderer::d3d12 {
         // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiGraphicsDevice_DX12.cpp (VideoDecode)
         auto parameters{ MakeVideoPictureParameters( description, decoder->NextFeedbackNumber() ) };
         DXVA_Qmatrix_H264 quantization{};
-        h264::resolve_scaling_lists( &description.mPicture->GetSps(), &description.mPicture->GetPps(),
+        h264::resolve_scaling_lists( &description.mPicture->mSps, &description.mPicture->mPps,
             quantization.bScalingLists4x4, quantization.bScalingLists8x8 );
-        const auto offsets{ description.mPicture->GetSliceOffsets() };
+        const auto& offsets{ description.mPicture->mSliceOffsets };
         eastl::vector<DXVA_Slice_H264_Short> slices( offsets.size() );
 
         for ( usize index{}; index < offsets.size(); ++index ) {
@@ -2319,7 +2359,54 @@ namespace mikoto::renderer::d3d12 {
         }
 
         CommitBarriers();
-        mCurrentRecordingContext->mVideoCommandList->DecodeFrame( decoder->GetDecoder(), &output, &input );
+        mCurrentRecordingContext->mVideoDecodeCommandList->DecodeFrame( decoder->GetDecoder(), &output, &input );
+    }
+
+    auto CommandList::WriteVideoPicture( IVideoSurface* picture, ITexture* luma, ITexture* chroma ) -> void {
+        RetainResource( picture );
+        RetainResource( luma );
+        RetainResource( chroma );
+        CommitBarriers();
+
+        auto image{ picture->GetImage() };
+
+        // Each NV12 plane is a subresource, which takes a copy from an ordinary texture of its format.
+        const auto copyPlane{ [&]( ITexture* source, UINT plane ) {
+            const CD3DX12_TEXTURE_COPY_LOCATION from{ *core::checked_cast<Texture*>( source ), 0 };
+            const CD3DX12_TEXTURE_COPY_LOCATION to{ *core::checked_cast<Texture*>( image.GetPtr() ), plane };
+            const CD3DX12_BOX area{ 0, 0, static_cast<LONG>( source->GetWidth() ), static_cast<LONG>( source->GetHeight() ) };
+            mCurrentRecordingContext->mCommandList->CopyTextureRegion( &to, 0, 0, 0, &from, &area );
+        } };
+
+        copyPlane( luma, 0 );
+        copyPlane( chroma, 1 );
+    }
+
+    auto CommandList::EncodeVideo( const VideoEncodeDescription& description ) -> void {
+        if ( !mRecording || mQueueType != QueueType::eVideoEncode ) {
+            MKT_THROW_RUNTIME_ERROR( "Video encoding requires a recording command list of the encode queue." );
+        }
+
+        auto owner{ description.mEncoder };
+        auto surface{ description.mPicture };
+        auto* encoder{ core::checked_cast<VideoEncoder*>( owner.GetPtr() ) };
+
+        if ( !encoder || !surface || description.mSlot >= encoder->GetSlotCount() ) {
+            MKT_THROW_INVALID_ARGUMENT( "Video encoding requires an encoder, a picture and one of the encoder's slots." );
+        }
+
+        RetainResource( encoder );
+        RetainResource( surface.GetPtr() );
+        CommitBarriers();
+
+        auto image{ surface->GetImage() };
+        encoder->Record( *mCurrentRecordingContext->mVideoEncodeCommandList.Get(), *core::checked_cast<Texture*>( image.GetPtr() ), description.mSlot );
+    }
+
+    auto CommandList::ReadVideoPicture( IVideoEncoder* encoder, u32 slot ) -> void {
+        RetainResource( encoder );
+        CommitBarriers();
+        core::checked_cast<VideoEncoder*>( encoder )->RecordReadback( *mCurrentRecordingContext->mCommandList.Get(), slot );
     }
 
     auto CommandList::CommitBarriers() -> void {
@@ -2345,12 +2432,9 @@ namespace mikoto::renderer::d3d12 {
             ++mCurrentRecordingContext->mStatistics.mBarriers.mCallCount;
             mCurrentRecordingContext->mStatistics.mBarriers.mImageCount += mTextureBarriers.size();
             mCurrentRecordingContext->mStatistics.mBarriers.mBufferCount += mBufferBarriers.size();
-            if ( mQueueType == QueueType::eVideoDecode ) {
-                mCurrentRecordingContext->mVideoCommandList->Barrier( numGroups, groups.data() );
-            }
-            else {
-                mCurrentRecordingContext->mCommandList->Barrier( numGroups, groups.data() );
-            }
+            WithNativeList( *mCurrentRecordingContext, [&]( auto& list ) {
+                list.Barrier( numGroups, groups.data() );
+            } );
         }
 
         mBufferBarriers.clear();
@@ -3136,6 +3220,19 @@ namespace mikoto::renderer::d3d12 {
         mCurrentRecordingContext->mCommandList->Dispatch( groupsX, groupsY, groupsZ );
     }
 
+    auto CommandList::DispatchIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !arguments || offset % sizeof( core::u32 ) != 0 || offset + sizeof( D3D12_DISPATCH_ARGUMENTS ) > arguments->GetSizeBytes() ) {
+            MKT_THROW_RUNTIME_ERROR( "Dispatch arguments are outside the buffer." );
+        }
+
+        RetainResource( arguments );
+        ID3D12Resource *native{ *core::checked_cast<Buffer *>( arguments ) };
+        ++mCurrentRecordingContext->mStatistics.mDispatchCallCount;
+        mCurrentRecordingContext->mCommandList->ExecuteIndirect( mDispatchSignature.Get(), 1, native, offset, nullptr, 0 );
+    }
+
     auto CommandList::SetPushConstants( renderer::rhi::IPipelineLayout* pipelineLayout, const void* data, core::usize byteSize, renderer::rhi::ShaderFlags visibility ) -> void {
         MKT_BEGIN_PROFILER();
         RetainResource( pipelineLayout );
@@ -3341,10 +3438,35 @@ namespace mikoto::renderer::d3d12 {
     }
 #endif
 
-    auto CommandList::BeginDebugLabel( eastl::string_view name, renderer::rhi::Color color ) -> void {
+    // Metadata 0 is a plain UTF-16 string: PIX shows it, and DRED keeps it for a crash report.
+    auto CommandList::BeginDebugLabel( eastl::string_view name, renderer::rhi::Color ) -> void {
+        MKT_BEGIN_PROFILER();
+        constexpr UINT kUnicodeText{ 0 };
+        const auto text{ string::ToWide( eastl::string{ name } ) };
+        const auto bytes{ static_cast<UINT>( ( text.size() + 1 ) * sizeof( wchar_t ) ) };
+        auto& reporter{ core::checked_cast<Device*>( mDevice )->GetCrashReporter() };
+        const auto marker{ mCrashLabels.Begin( reporter, name ) };
+
+        WithNativeList( *mCurrentRecordingContext, [&]( auto& list ) {
+            list.BeginEvent( kUnicodeText, text.c_str(), bytes );
+        } );
+
+        if ( mCurrentRecordingContext->mCommandList ) {
+            reporter.GetAftermath().SetMarker( mCurrentRecordingContext->mCommandList.Get(), marker );
+        }
     }
 
     auto CommandList::EndDebugLabel() -> void {
+        MKT_BEGIN_PROFILER();
+        mCrashLabels.End();
+
+        WithNativeList( *mCurrentRecordingContext, []( auto& list ) {
+            list.EndEvent();
+        } );
+    }
+
+    auto CommandList::GetCrashMarkers() const -> eastl::span<const rhi::CrashLog::Marker> {
+        return mCrashLabels.GetMarkers();
     }
 
     auto CommandList::IsInUse() const -> bool {
@@ -3368,9 +3490,13 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto CommandList::GetCommandList() const -> ID3D12CommandList* {
-        return mQueueType == QueueType::eVideoDecode
-            ? static_cast<ID3D12CommandList*>( mCurrentRecordingContext->mVideoCommandList.Get() )
-            : static_cast<ID3D12CommandList*>( mCurrentRecordingContext->mCommandList.Get() );
+        ID3D12CommandList* native{};
+
+        WithNativeList( *mCurrentRecordingContext, [&]( auto& list ) {
+            native = &list;
+        } );
+
+        return native;
     }
 
     CommandList::~CommandList() {
@@ -3386,6 +3512,7 @@ namespace mikoto::renderer::d3d12 {
         Device* device{ core::checked_cast<Device*>( mDevice ) };
 
         mUploadManager = core::checked_cast<Device*>( mDevice )->GetUploadManager();
+        device->RegisterCommandList( this );
 
         mRecordingContext.resize( kMaxRecordingContext );
         D3D12_INDIRECT_ARGUMENT_DESC argument{};
@@ -3400,6 +3527,10 @@ namespace mikoto::renderer::d3d12 {
         signature.ByteStride = sizeof( D3D12_DRAW_INDEXED_ARGUMENTS );
         ThrowIfFailed( device->GetDevice()->CreateCommandSignature(
             &signature, nullptr, IID_PPV_ARGS( &mDrawIndexedSignature ) ) );
+        argument.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH;
+        signature.ByteStride = sizeof( D3D12_DISPATCH_ARGUMENTS );
+        ThrowIfFailed( device->GetDevice()->CreateCommandSignature(
+            &signature, nullptr, IID_PPV_ARGS( &mDispatchSignature ) ) );
         if ( device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
              device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) ) {
             argument.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH;
@@ -3414,15 +3545,22 @@ namespace mikoto::renderer::d3d12 {
 
             ThrowIfFailed( device->GetDevice()->CreateCommandAllocator( cmdQueueType, IID_PPV_ARGS( &item.mCommandAllocator ) ) );
             // Video recordings share allocator/fence retirement, but have their own native interface.
-            if ( mQueueType == QueueType::eVideoDecode ) {
+            const auto create{ [&]( auto& list ) {
                 ThrowIfFailed( device->GetDevice()->CreateCommandList( 0, cmdQueueType,
-                    item.mCommandAllocator.Get(), nullptr, IID_PPV_ARGS( &item.mVideoCommandList ) ) );
-                ThrowIfFailed( item.mVideoCommandList->Close() );
-            }
-            else {
-                ThrowIfFailed( device->GetDevice()->CreateCommandList( 0, cmdQueueType,
-                    item.mCommandAllocator.Get(), nullptr, IID_PPV_ARGS( &item.mCommandList ) ) );
-                ThrowIfFailed( item.mCommandList->Close() );
+                    item.mCommandAllocator.Get(), nullptr, IID_PPV_ARGS( &list ) ) );
+                ThrowIfFailed( list->Close() );
+            } };
+
+            switch ( mQueueType ) {
+                case QueueType::eVideoDecode:
+                    create( item.mVideoDecodeCommandList );
+                    break;
+                case QueueType::eVideoEncode:
+                    create( item.mVideoEncodeCommandList );
+                    break;
+                default:
+                    create( item.mCommandList );
+                    break;
             }
         }
 
@@ -3437,6 +3575,8 @@ namespace mikoto::renderer::d3d12 {
 #if defined( MIKOTO_ENABLE_TRACY )
         EndGpuProfileZone();
 #endif
+        core::checked_cast<Device*>( mDevice )->UnregisterCommandList( this );
+
         // The client must finish every submitted recording before releasing
         // this object. Destruction does not insert a hidden queue wait.
         for ( auto& context: mRecordingContext ) {
@@ -3645,7 +3785,64 @@ namespace mikoto::renderer::d3d12 {
     }
 
     Device::Device( const renderer::rhi::GpuDeviceCreateInfo& createInfo )
-        : mApi{ createInfo.mApi }, mDeviceType{ createInfo.mDeviceType }, mRequestedFeatures{ createInfo.mFeatureSupportFlags } {
+        : mApi{ createInfo.mApi },
+          mCrashReporter{ createInfo.mApi, createInfo.mCrashDiagnostics },
+          mValidation{ createInfo.mValidation },
+          mFramesInFlight{ createInfo.mFramesInFlight },
+          mDeviceType{ createInfo.mDeviceType },
+          mRequestedFeatures{ createInfo.mFeatureSupportFlags } {
+    }
+
+    auto Device::GetCrashDiagnostics() -> rhi::ICrashDiagnostics& {
+        return mCrashReporter;
+    }
+
+    auto Device::GetCrashReporter() -> rhi::CrashReporter& {
+        return mCrashReporter;
+    }
+
+    auto Device::EnableCrashData() -> void {
+        if ( mCrashReporter.IsEnabled() ) {
+            EnableRemovedDeviceData();
+        }
+
+        mCrashReporter.Start();
+
+        SetDeviceRemovedCallback( [this]( HRESULT result, const std::source_location& location ) {
+            mCrashReporter.Report( "D3D12", location, [this, result]( rhi::CrashLog::ReportInfo& info, eastl::string_view ) {
+                CollectCrash( result, info );
+            } );
+        } );
+    }
+
+    auto Device::CollectCrash( HRESULT result, rhi::CrashLog::ReportInfo& info ) -> void {
+        info.mApi = "Direct3D 12";
+        info.mGpu = GetDeviceName();
+        info.mDriver = GetDriverVersion();
+        CollectRemovedDeviceData( mDevice.Get(), result, info );
+    }
+
+    auto Device::InitFactory() -> void {
+        MKT_BEGIN_PROFILER();
+        UINT flags{};
+
+        // The debug layers come with the Graphics Tools feature of Windows, so they can be missing.
+        if ( mValidation != rhi::ValidationLevel::eOff ) {
+            if ( SUCCEEDED( D3D12GetDebugInterface( IID_PPV_ARGS( &mDebugController ) ) ) ) {
+                mDebugController->EnableDebugLayer();
+                mDebugController->SetEnableGPUBasedValidation( mValidation == rhi::ValidationLevel::eGpuAssisted );
+                mDebugController->SetEnableSynchronizedCommandQueueValidation( true );
+                // Let validation follow the enhanced texture barriers the command lists record.
+                mDebugController->SetForceLegacyBarrierValidation( false );
+                flags = DXGI_CREATE_FACTORY_DEBUG;
+            }
+            else {
+                MKT_CORE_LOGGER_WARN( "D3D12 validation was requested, but its debug layer is not installed." );
+                mValidation = rhi::ValidationLevel::eOff;
+            }
+        }
+
+        ThrowIfFailed( CreateDXGIFactory2( flags, IID_PPV_ARGS( &mFactory ) ) );
     }
 
     auto Device::GetGraphicsApi() const -> renderer::rhi::GraphicsAPI {
@@ -3690,9 +3887,9 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::Initialize() -> void {
         MKT_BEGIN_PROFILER();
-        IDXGIFactory4* factory4{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() )->GetDxGIFactory4() };
-
-        MKT_ASSERT( factory4, "A valid DirectX factory interface is required to create the device." );
+        InitFactory();
+        EnableCrashData();
+        mShaderCompiler = eastl::make_unique<ShaderCompiler>();
 
         core::usize maxDedicatedVideoMemory{};
         Microsoft::WRL::ComPtr<IDXGIAdapter1> adapterForDescription{};
@@ -3701,7 +3898,7 @@ namespace mikoto::renderer::d3d12 {
         // adapterForDescription is simply used to fetch descriptions and not mAdapter1 as the later would otherwise get overwritten
         // from EnumAdapterByGpuPreference
         for ( UINT adapterIndex{};
-            DXGI_ERROR_NOT_FOUND != factory4->EnumAdapters1( adapterIndex, &adapterForDescription );
+            DXGI_ERROR_NOT_FOUND != mFactory->EnumAdapters1( adapterIndex, &adapterForDescription );
             ++adapterIndex ) {
             DXGI_ADAPTER_DESC1 desc{};
             adapterForDescription->GetDesc1( &desc );
@@ -3715,7 +3912,8 @@ namespace mikoto::renderer::d3d12 {
                     }
                 }
             }
-            else if ( mDeviceType == renderer::rhi::GpuDeviceType::eDiscrete ) {
+            else if ( mDeviceType == rhi::GpuDeviceType::eDiscrete || mDeviceType == rhi::GpuDeviceType::eInvalid ) {
+                // The most dedicated memory: the discrete GPU, or the only one there is.
                 if ( desc.DedicatedVideoMemory > maxDedicatedVideoMemory && !( desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE ) ) {
                     maxDedicatedVideoMemory = desc.DedicatedVideoMemory;
 
@@ -3742,6 +3940,7 @@ namespace mikoto::renderer::d3d12 {
 
         ThrowIfFailed( D3D12CreateDevice( mAdapter4.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS( &mDevice ) ) );
         mDevice->SetName( mDeviceDescription3.Description );
+        mCrashReporter.GetAftermath().AttachDevice( mDevice.Get() );
 
         // Texture creation and command recording use enhanced layouts throughout.
         D3D12_FEATURE_DATA_D3D12_OPTIONS12 barriers{};
@@ -3802,24 +4001,32 @@ namespace mikoto::renderer::d3d12 {
         InitDescriptorHeapManager();
 
         InitDummyResources();
+        mPipelineLibrary = eastl::make_unique<PipelineLibrary>( *mDevice.Get(), mDeviceName );
 
-#if defined( _DEBUG )
-        ThrowIfFailed( mDevice->QueryInterface( IID_PPV_ARGS( &mDebugDevice ) ) );
-#endif
+        if ( mValidation != rhi::ValidationLevel::eOff ) {
+            ThrowIfFailed( mDevice->QueryInterface( IID_PPV_ARGS( &mDebugDevice ) ) );
+        }
     }
 
     auto Device::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
         WaitIdle();
+        mCrashReporter.WaitForReport();
+        SetDeviceRemovedCallback( {} );
         mQueues.clear();
 
-#if defined( _DEBUG )
-        mDebugDevice->ReportLiveDeviceObjects( D3D12_RLDO_DETAIL );
+        if ( mPipelineLibrary ) {
+            mPipelineLibrary->Save();
+            mPipelineLibrary.reset();
+        }
+
+        if ( mDebugDevice ) {
+            mDebugDevice->ReportLiveDeviceObjects( D3D12_RLDO_DETAIL );
+        }
 
         if ( mInfoQueue1 ) {
             mInfoQueue1->UnregisterMessageCallback( mInfoQueueCallbackCookie );
         }
-#endif
     }
 
     auto Device::QuerySupportedFeatures() -> void {
@@ -3890,11 +4097,21 @@ namespace mikoto::renderer::d3d12 {
         if ( SUCCEEDED( mDevice.As( &mVideoDevice ) ) && SupportsH264Decode( *mVideoDevice.Get() ) ) {
             mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::VideoDecoding;
         }
+
+        D3D12_FEATURE_DATA_VIDEO_ENCODER_CODEC encoder{ .Codec = D3D12_VIDEO_ENCODER_CODEC_H264 };
+
+        if ( mVideoDevice && SUCCEEDED( mVideoDevice->CheckFeatureSupport( D3D12_FEATURE_VIDEO_ENCODER_CODEC, &encoder, sizeof( encoder ) ) ) && encoder.IsSupported ) {
+            mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::VideoEncoding;
+        }
     }
 
     auto Device::InitInfoQueue() -> void {
         MKT_BEGIN_PROFILER();
-#if defined( _DEBUG )
+
+        if ( mValidation == rhi::ValidationLevel::eOff ) {
+            return;
+        }
+
         if ( FAILED( mDevice.As( &mInfoQueue ) ) ) {
             MKT_CORE_LOGGER_DEBUG( "Failed to acquire ID3D12InfoQueue." );
             return;
@@ -3921,7 +4138,9 @@ namespace mikoto::renderer::d3d12 {
             D3D12_MESSAGE_ID_CREATE_COMMANDLIST12,
             D3D12_MESSAGE_ID_DESTROY_COMMANDLIST12,
             D3D12_MESSAGE_ID_CLEARDEPTHSTENCILVIEW_MISMATCHINGCLEARVALUE,
-            D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE
+            D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE,
+            // How the pipeline library says that it has to make a pipeline.
+            D3D12_MESSAGE_ID_LOADPIPELINE_NAMENOTFOUND
         };
 
         denyListDesc.pIDList = denyIds.data();
@@ -3946,7 +4165,6 @@ namespace mikoto::renderer::d3d12 {
         else {
             MKT_CORE_LOGGER_DEBUG( "ID3D12InfoQueue1 unavailable, falling back to polling." );
         }
-#endif
     }
 
     auto Device::InitCommandQueues() -> void {
@@ -3974,6 +4192,12 @@ namespace mikoto::renderer::d3d12 {
             rhi::QueueHandle decode{ Ref<Queue>::New( QueueType::eVideoDecode, QueueOpSupportFlagsBits::VideoDecode ) };
             decode->Initialize( this );
             mQueues[QueueType::eVideoDecode] = decode;
+        }
+
+        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::VideoEncoding ) && IsFeatureSupported( GpuFeatureSupportFlagsBits::VideoEncoding ) ) {
+            rhi::QueueHandle encode{ Ref<Queue>::New( QueueType::eVideoEncode, QueueOpSupportFlagsBits::VideoEncode ) };
+            encode->Initialize( this );
+            mQueues[QueueType::eVideoEncode] = encode;
         }
     }
 
@@ -4210,6 +4434,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         result->Initialize( this );
+        mCrashReporter.RegisterShader( { static_cast<const core::ubyte*>( result->GetContents() ), result->GetContentsByteSize() }, desc.mSourceName );
 
         return result;
     }
@@ -4514,6 +4739,12 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::WaitIdle() -> void {
         MKT_BEGIN_PROFILER();
+
+        // Nothing completes any more: shutting down goes on without waiting.
+        if ( mCrashReporter.IsDeviceLost() ) {
+            return;
+        }
+
         eastl::fixed_vector<renderer::rhi::IQueue*, 4> waited{};
 
         for ( auto& queue: mQueues | std::views::values ) {
@@ -4521,6 +4752,14 @@ namespace mikoto::renderer::d3d12 {
                 queue->WaitIdle();
                 waited.push_back( queue.GetPtr() );
             }
+        }
+
+        // Finished recordings keep their resources until they are reused. ResizeBuffers needs every
+        // reference to a back buffer gone, so what the wait completed goes now.
+        std::scoped_lock lock{ mCommandListsMutex };
+
+        for ( auto* commandList: mCommandLists ) {
+            commandList->ReleaseCompletedResources();
         }
     }
 
@@ -4564,6 +4803,16 @@ namespace mikoto::renderer::d3d12 {
         return decoder;
     }
 
+    auto Device::CreateVideoEncoder( const VideoEncoderDescription& description ) -> VideoEncoderHandle {
+        if ( !GetQueue( QueueType::eVideoEncode ) ) {
+            return {};
+        }
+
+        VideoEncoderHandle encoder{ Ref<VideoEncoder>::New( description ) };
+        encoder->Initialize( this );
+        return encoder;
+    }
+
     auto Device::GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory {
         return mGpuAllocator ? mGpuAllocator->GetProcessMemoryUsage() : rhi::ProcessGpuMemory{};
     }
@@ -4603,7 +4852,10 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::CreateSwapChain( const renderer::rhi::SwapChainDescription& description ) -> rhi::SwapChainHandle {
         MKT_BEGIN_PROFILER();
-        return rhi::SwapChainHandle::CreateEmpty();
+        rhi::SwapChainHandle swapChain{ core::Ref<SwapChain>::New( description ) };
+        swapChain->Initialize( this );
+
+        return swapChain;
     }
 
     auto Device::GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes {
@@ -4653,9 +4905,9 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::DumpMessages() -> void {
         MKT_BEGIN_PROFILER();
-#if !defined( NDEBUG )
 
-        if ( !mInfoQueue ) {
+        // The callback has already logged them, as they came.
+        if ( !mInfoQueue || mInfoQueue1 ) {
             return;
         }
 
@@ -4698,7 +4950,6 @@ namespace mikoto::renderer::d3d12 {
         }
 
         mInfoQueue->ClearStoredMessages();
-#endif
     }
 
     auto CALLBACK Device::DebugMessageCallback(
@@ -4731,15 +4982,31 @@ namespace mikoto::renderer::d3d12 {
         }
     }
 
-    auto Device::CreateSwapChain( platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory4> dxgiFactory ) -> D3D12SwapChainHandle {
+    auto Device::GetFactory() const -> IDXGIFactory4* {
+        return mFactory.Get();
+    }
+
+    auto Device::GetFramesInFlight() const -> core::u32 {
+        return mFramesInFlight;
+    }
+
+    auto Device::GetShaderCompiler() const -> const ShaderCompiler& {
+        return *mShaderCompiler;
+    }
+
+    auto Device::GetPipelineLibrary() -> PipelineLibrary& {
         MKT_BEGIN_PROFILER();
-        auto handle{ D3D12SwapChainHandle::New( window, dxgiFactory ) };
+        return *mPipelineLibrary;
+    }
 
-        if ( !handle.IsEmpty() ) {
-            handle->Initialize( this );
-        }
+    auto Device::RegisterCommandList( CommandList* commandList ) -> void {
+        std::scoped_lock lock{ mCommandListsMutex };
+        mCommandLists.emplace( commandList );
+    }
 
-        return handle;
+    auto Device::UnregisterCommandList( CommandList* commandList ) -> void {
+        std::scoped_lock lock{ mCommandListsMutex };
+        mCommandLists.erase( commandList );
     }
 
     auto Device::CreateBuffer( const renderer::rhi::BufferCreateDescription& description ) -> renderer::rhi::BufferHandle {

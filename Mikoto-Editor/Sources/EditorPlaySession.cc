@@ -96,6 +96,7 @@
 
 #include <Scripting/Behaviour/ScriptBuilder.hh>
 #include <Scripting/Game/GameFlow.hh>
+#include <Scripting/Game/GameRecorder.hh>
 #include <Scripting/Game/GameSettings.hh>
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #endif
@@ -188,6 +189,7 @@ namespace mikoto::editor {
         mContext.mGameRenderer->ApplySettings( gameSettings );
         mContext.mGameRenderer->PrepareView( { .mWorld = mContext.mEditorState->mActiveScene, .mCamera = &mGameCamera, .mUiTarget = ui::kScreenTarget } );
         mContext.mGameRenderer->Render();
+        scripting::GameRecorder::Submit( mContext.mGameRenderer->GetFinalImage() );
     }
 
     // Play's scene and the copies of its materials; they live only while playing.
@@ -327,6 +329,7 @@ namespace mikoto::editor {
         }
 
         mRuntimeScene->SetState( scene::WorldState::eIdle );
+        scripting::GameRecorder::Stop();
         mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
         mContext.mEditorCamera->EnableCamera( false );
         mContext.mDevice->WaitIdle();

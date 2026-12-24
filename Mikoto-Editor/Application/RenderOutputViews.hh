@@ -24,16 +24,16 @@
 namespace mikoto::editor {
 
     MKT_NODISCARD auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string;
-    // Shared popup contents keep menu/combobox availability, IDs and actions identical.
+    /** Shared popup contents keep menu/combobox availability, IDs and actions identical. */
     auto DrawRenderOutputChoices( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition ) -> void;
 
-    /** @brief The colour legend of the active output view, for views that tint the image ( Shadow path ); draws nothing otherwise. */
+    /** The colour legend of the active output view, for views that tint the image ( Shadow path ); draws nothing otherwise. */
     auto DrawRenderOutputLegend( const renderer::ISceneRenderer &renderer ) -> void;
 
-    /** @brief Every output view by the name agents use: the menu's English label, with its group for repeated ones. */
+    /** Every output view by the name agents use: the menu's English label, with its group for repeated ones. */
     MKT_NODISCARD auto GetRenderOutputNames() -> eastl::vector<eastl::string>;
 
-    /** @brief Shows the named output view, as the menu does; false for an unknown name. */
+    /** Shows the named output view, as the menu does; false for an unknown name. */
     MKT_NODISCARD auto SetRenderOutput( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition, eastl::string_view name ) -> bool;
 
 }// namespace mikoto::editor

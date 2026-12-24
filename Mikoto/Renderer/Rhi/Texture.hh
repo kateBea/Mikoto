@@ -40,17 +40,21 @@ namespace mikoto::renderer::rhi {
 
         core::u32 mWidth{};
         core::u32 mHeight{};
-        core::u32 mDepth{ 1 };// Voxel depth for Texture3D; other dimensions retain one.
+        core::u32 mDepth{ 1 }; /**< Voxel depth for Texture3D; other dimensions retain one. */
         core::u32 mMipCount{ 1 };
 
         bool mKeepInitializerResources{ false };
 
-        // Only one of these can be used, this is provided so we can
-        // initialize a GPU texture from an Image or a buffer of raw bytes from CPU side
+        /**
+         * Only one of these can be used, this is provided so we can
+         * initialize a GPU texture from an Image or a buffer of raw bytes from CPU side
+         */
         asset::ImageHandle mImageHandle{};
 
-        // Can init texture from a buffer as well, example usages are noise texture
-        // from SSAO
+        /**
+         * Can init texture from a buffer as well, example usages are noise texture
+         * from SSAO
+         */
         memory::BufferSpanHandle mBufferSpan{};
 
         TextureSubresourceSet mSubresourceSet{};
@@ -73,110 +77,44 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Sets a backend debug name.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetName.
          */
         auto SetName( eastl::string_view name ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetWidth.
-         *
-         * @param width Input value used by this operation.
-         * @returns The result of SetWidth.
-         */
         auto SetWidth( core::u32 width ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetHeight.
-         *
-         * @param height Input value used by this operation.
-         * @returns The result of SetHeight.
-         */
         auto SetHeight( core::u32 height ) -> TextureCreateDescription &;
 
         /** Sets the voxel depth of a 3D texture, independently of array layers. */
         auto SetDepth( core::u32 depth ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetMipCount.
-         *
-         * @param count Input value used by this operation.
-         * @returns The result of SetMipCount.
-         */
         auto SetMipCount( core::u32 count ) -> TextureCreateDescription &;
 
         /**
          * Uses @p image as initialization data and enables copy-destination usage.
          * Allocates at least the image's stored mip count, preserving larger explicit allocations.
-         *
-         * @param image Input value used by this operation.
-         * @returns The result of SetImageData.
          */
         auto SetImageData( asset::ImageHandle image ) -> TextureCreateDescription &;
 
         /**
          * Uses @p buffer as initialization data and enables copy-destination usage.
-         *
-         * @param buffer Input value used by this operation.
-         * @returns The result of SetBufferData.
          */
         auto SetBufferData( memory::BufferSpanHandle buffer ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetHeapType.
-         *
-         * @param heapType Input value used by this operation.
-         * @returns The result of SetHeapType.
-         */
         auto SetHeapType( HeapType heapType ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetMultisampling.
-         *
-         * @param sampleCount Input value used by this operation.
-         * @returns The result of SetMultisampling.
-         */
         auto SetMultisampling( Multisampling sampleCount ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetFormat.
-         *
-         * @param usage Input value used by this operation.
-         * @returns The result of SetFormat.
-         */
         auto SetFormat( Format usage ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetDimensions.
-         *
-         * @param dimensions Input value used by this operation.
-         * @returns The result of SetDimensions.
-         */
         auto SetDimensions( TextureDimension dimensions ) -> TextureCreateDescription &;
 
         /**
          * Adds one or more intended texture usages.
-         *
-         * @param usage Input value used by this operation.
-         * @returns The result of SetUsage.
          */
         auto SetUsage( TextureUsageFlags usage ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetResourceType.
-         *
-         * @param usage Input value used by this operation.
-         * @returns The result of SetResourceType.
-         */
         auto SetResourceType( ResourceType usage ) -> TextureCreateDescription &;
 
-        /**
-         * Sets the value handled by SetSubResources.
-         *
-         * @param subResources Input value used by this operation.
-         * @returns The result of SetSubResources.
-         */
         auto SetSubResources( const TextureSubresourceSet &subResources ) -> TextureCreateDescription &;
 
     };
@@ -200,85 +138,25 @@ namespace mikoto::renderer::rhi {
 
         Color mBorderColor{ 0.0f, 0.0f, 0.0f, 1.0f };
 
-        /**
-         * Sets the value handled by SetMipLevels.
-         *
-         * @param mipLevels Input value used by this operation.
-         * @returns The result of SetMipLevels.
-         */
         auto SetMipLevels( float mipLevels ) -> SamplerCreateDescription &;
         auto SetMaxAnisotropy( float anisotropy ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetBorderColor.
-         *
-         * @param color Input value used by this operation.
-         * @returns The result of SetBorderColor.
-         */
         auto SetBorderColor( const Color &color ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetMipmapMode.
-         *
-         * @param mode Input value used by this operation.
-         * @returns The result of SetMipmapMode.
-         */
         auto SetMipmapMode( SamplerMipmapMode mode ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetFilter.
-         *
-         * @param filter Input value used by this operation.
-         * @returns The result of SetFilter.
-         */
         auto SetFilter( SamplerFilter filter ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetMinFilter.
-         *
-         * @param filter Input value used by this operation.
-         * @returns The result of SetMinFilter.
-         */
         auto SetMinFilter( SamplerFilter filter ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetMagFilter.
-         *
-         * @param filter Input value used by this operation.
-         * @returns The result of SetMagFilter.
-         */
         auto SetMagFilter( SamplerFilter filter ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetWrap.
-         *
-         * @param wrap Input value used by this operation.
-         * @returns The result of SetWrap.
-         */
         auto SetWrap( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetWrapU.
-         *
-         * @param wrap Input value used by this operation.
-         * @returns The result of SetWrapU.
-         */
         auto SetWrapU( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetWrapV.
-         *
-         * @param wrap Input value used by this operation.
-         * @returns The result of SetWrapV.
-         */
         auto SetWrapV( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
 
-        /**
-         * Sets the value handled by SetWrapW.
-         *
-         * @param wrap Input value used by this operation.
-         * @returns The result of SetWrapW.
-         */
         auto SetWrapW( SamplerWrapMode wrap ) -> SamplerCreateDescription &;
     };
 
@@ -291,37 +169,31 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Returns the minification filter.
-         * @returns The result of GetMinFilter.
          */
         MKT_NODISCARD virtual auto GetMinFilter() const -> SamplerFilter = 0;
 
         /**
          * Returns the magnification filter.
-         * @returns The result of GetMagFilter.
          */
         MKT_NODISCARD virtual auto GetMagFilter() const -> SamplerFilter = 0;
 
         /**
          * Returns the U-axis wrapping mode.
-         * @returns The result of GetWrapU.
          */
         MKT_NODISCARD virtual auto GetWrapU() const -> SamplerWrapMode = 0;
 
         /**
          * Returns the V-axis wrapping mode.
-         * @returns The result of GetWrapV.
          */
         MKT_NODISCARD virtual auto GetWrapV() const -> SamplerWrapMode = 0;
 
         /**
          * Returns the W-axis wrapping mode.
-         * @returns The result of GetWrapW.
          */
         MKT_NODISCARD virtual auto GetWrapW() const -> SamplerWrapMode = 0;
 
         /**
          * Returns the maximum mip level sampled by this sampler.
-         * @returns The result of GetMipLevels.
          */
         MKT_NODISCARD virtual auto GetMipLevels() const -> float = 0;
 
@@ -349,7 +221,6 @@ namespace mikoto::renderer::rhi {
     public:
         /**
          * Returns the texture format.
-         * @returns The result of GetFormat.
          */
         /** Immutable initialized layout, used only when importing a previously unseen image. */
         MKT_NODISCARD virtual auto GetInitialLayout() const -> TextureLayoutFlags = 0;
@@ -358,13 +229,11 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Returns the base mip width in texels.
-         * @returns The result of GetWidth.
          */
         MKT_NODISCARD virtual auto GetWidth() const -> core::u32 = 0;
 
         /**
          * Returns the base mip height in texels.
-         * @returns The result of GetHeight.
          */
         MKT_NODISCARD virtual auto GetHeight() const -> core::u32 = 0;
 
@@ -373,37 +242,31 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Returns the declared texture usages.
-         * @returns The result of GetTextureUsage.
          */
         MKT_NODISCARD virtual auto GetTextureUsage() const -> TextureUsageFlags = 0;
 
         /**
          * Returns the retained image initializer, if any.
-         * @returns The result of GetImage.
          */
         MKT_NODISCARD virtual auto GetImage() const -> asset::ImageHandle = 0;
 
         /**
          * Returns the retained initializer byte count, or zero when no initializer was retained.
-         * @returns The result of GetSizeBytes.
          */
         MKT_NODISCARD virtual auto GetSizeBytes() const -> core::usize = 0;
 
         /**
          * Returns the texture dimensionality.
-         * @returns The result of GetDimension.
          */
         MKT_NODISCARD virtual auto GetDimension() const -> TextureDimension = 0;
 
         /**
          * Returns the multisampling mode.
-         * @returns The result of GetSampleCount.
          */
         MKT_NODISCARD virtual auto GetSampleCount() const -> Multisampling = 0;
 
         /**
          * Returns the number of mip levels.
-         * @returns The result of GetMipLevelCount.
          */
         MKT_NODISCARD virtual auto GetMipLevelCount() const -> core::u32 = 0;
         /** Logical texel/block storage, excluding driver alignment and allocation overhead. */

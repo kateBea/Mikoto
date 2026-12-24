@@ -20,7 +20,7 @@
 namespace mikoto::editor {
 
     /**
-     * @brief Draws a video material's settings in four groups ( output, mapping, off state,
+     * Draws a video material's settings in four groups ( output, mapping, off state,
      * display ), each listing its sliders first and its colours last. Settings the material's
      * graph sets show disabled, with a note saying so. Used by the Inspector and the Material Editor.
      * @param material The material to edit in place; every screen sharing it changes.

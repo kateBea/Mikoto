@@ -22,11 +22,11 @@
 
 namespace mikoto::project {
 
-    /** @brief Saves serializable project data and loads project instances from disk. */
+    /** Saves serializable project data and loads project instances from disk. */
     class ProjectSerializer final : public core::ISerializer {
     public:
         /**
-         * @brief Writes the supplied project's serializable state to disk.
+         * Writes the supplied project's serializable state to disk.
          * @param object Object whose state is saved; must not be null.
          * @param savePath Destination project file; must not be empty.
          * @throws core::RuntimeException If no object or destination is supplied.
@@ -34,7 +34,7 @@ namespace mikoto::project {
         auto Serialize(const core::ISerializable* object, const filesystem::Path& savePath) -> void override;
 
         /**
-         * @brief Creates a project and restores its state from disk.
+         * Creates a project and restores its state from disk.
          * @param loadPath Project file to read.
          * @returns Loaded project, or an empty reference when loadPath is empty.
          * @throws std::exception If loading or decoding the project fails.

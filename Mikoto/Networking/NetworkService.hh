@@ -36,22 +36,22 @@
 
 namespace mikoto::network {
 
-    /** @brief Transport requested from the socket factories. */
+    /** Transport requested from the socket factories. */
     enum class SocketType : core::u8 {
-        eTcp, ///< TCP transport, optionally secured with TLS.
-        eUdp  ///< Reserved; the socket factories currently return an empty handle.
+        eTcp, /**< /< TCP transport, optionally secured with TLS. */
+        eUdp  /**< /< Reserved; the socket factories currently return an empty handle. */
     };
 
-    /** @brief Configures how the service dispatches asynchronous networking work. */
+    /** Configures how the service dispatches asynchronous networking work. */
     struct NetworkServiceCreateInfo {
-        /** @brief Runs the shared context on a dedicated worker when true.
+        /** Runs the shared context on a dedicated worker when true.
          *
          * When false, the application must call NetworkService::PollTasks regularly.
          */
         bool mUseWorkerThread{ true };
     };
 
-    /** @brief Owns the shared I/O context, TLS configuration and networking worker.
+    /** Owns the shared I/O context, TLS configuration and networking worker.
      *
      * Initialize before creating sockets or starting asynchronous HTTP requests.
      * Run lifecycle operations and request submission on the owning application
@@ -64,13 +64,13 @@ namespace mikoto::network {
      */
     class NetworkService final : public core::ServiceBase, public core::Singleton<NetworkService> {
     public:
-        /** @brief Stores the service configuration without starting networking.
+        /** Stores the service configuration without starting networking.
          *
          * @param options Worker-thread or manual-polling configuration.
          */
         explicit NetworkService( const NetworkServiceCreateInfo &options );
 
-        /** @brief Initializes the shared context and starts the optional worker.
+        /** Initializes the shared context and starts the optional worker.
          *
          * Loads the default TLS verification paths when OpenSSL is available.
          * Repeated calls while initialized have no effect. After Shutdown, creates
@@ -78,7 +78,7 @@ namespace mikoto::network {
          */
         auto Initialize() -> void override;
 
-        /** @brief Stops request submission, cancels networking work and joins the worker.
+        /** Stops request submission, cancels networking work and joins the worker.
          *
          * Disconnects tracked sockets, stops listening servers and drains cancellation callbacks on the
          * calling thread. Call from the owning thread, never from a networking
@@ -86,7 +86,7 @@ namespace mikoto::network {
          */
         auto Shutdown() -> void override;
 
-        /** @brief Dispatches up to 256 ready handlers without waiting for traffic.
+        /** Dispatches up to 256 ready handlers without waiting for traffic.
          *
          * Call regularly on the owning thread in manual-polling mode to advance
          * connections, transfers and deadlines. Does nothing in worker mode or
@@ -94,7 +94,7 @@ namespace mikoto::network {
          */
         auto PollTasks() -> void;
 
-        /** @brief Creates a socket and starts an asynchronous connection.
+        /** Creates a socket and starts an asynchronous connection.
          *
          * @param type Transport type; currently only TCP is implemented.
          * @param host Server hostname or IP address, without a URL scheme.
@@ -106,7 +106,7 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto CreateSocket( SocketType type, eastl::string_view host, core::u16 port, SecurityProtocol security = SecurityProtocol::eNone ) -> SocketHandle;
 
-        /** @brief Creates a socket and waits for its connection attempt to finish.
+        /** Creates a socket and waits for its connection attempt to finish.
          *
          * @param type Transport type; currently only TCP is implemented.
          * @param host Server hostname or IP address, without a URL scheme.
@@ -116,7 +116,7 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto CreateSocketSync( SocketType type, eastl::string_view host, core::u16 port, SecurityProtocol security = SecurityProtocol::eNone ) -> SocketHandle;
 
-        /** @brief Creates a plain TCP connection to port 80.
+        /** Creates a plain TCP connection to port 80.
          *
          * This convenience method connects the transport; it does not send an HTTP request.
          *
@@ -127,7 +127,7 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto CreateSocketHttp( eastl::string_view host, bool wait = true ) -> SocketHandle;
 
-        /** @brief Creates a TLS connection to port 443.
+        /** Creates a TLS connection to port 443.
          *
          * Requires OpenSSL support. Connects the transport without sending an HTTP request.
          *
@@ -138,7 +138,7 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto CreateSocketHttps( eastl::string_view host, bool wait = true ) -> SocketHandle;
 
-        /** @brief Provides access to the service's shared Asio context.
+        /** Provides access to the service's shared Asio context.
          *
          * Use only while initialized; do not stop or restart the context externally.
          * Raw operations submitted here are not automatically registered for shutdown
@@ -149,7 +149,7 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto GetContext() -> asio::io_context &;
 
-        /** @brief Checks whether this build includes OpenSSL transport support.
+        /** Checks whether this build includes OpenSSL transport support.
          *
          * @return True when TLS support was compiled in; does not test certificate
          * availability, server reachability or successful TLS negotiation.
@@ -162,7 +162,7 @@ namespace mikoto::network {
 #endif
         }
 
-        /** @brief Shuts down networking before releasing the service's backend ownership. */
+        /** Shuts down networking before releasing the service's backend ownership. */
         ~NetworkService() override;
 
     private:
@@ -172,7 +172,7 @@ namespace mikoto::network {
     private:
         // [Internal usage]
 
-        /** @brief Creates the TCP transport used by the public socket factories.
+        /** Creates the TCP transport used by the public socket factories.
          *
          * @param host Server hostname or IP address.
          * @param port Nonzero destination port.

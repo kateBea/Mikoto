@@ -43,12 +43,14 @@ namespace mikoto::ui {
 
     /** The data model of one document, declared in the document itself:
      *
+     * @code{.html}
      *   <head>
      *       <data-model name="hud">
      *           <var name="health" value="100"/>
      *           <list name="items"/>
      *       </data-model>
      *   </head>
+     * @endcode
      *
      * Variables hold any value scripts set ( numbers, text, booleans ); lists hold records with
      * any fields. Every data-event-* callback the document names ( data-event-click="pause()" ) is
@@ -109,7 +111,7 @@ namespace mikoto::ui {
         bool mAllDirty{};
     };
 
-    // At most this many data-event calls wait to be taken per document; older ones drop.
+    /** At most this many data-event calls wait to be taken per document; older ones drop. */
     inline constexpr core::usize kUiMaxQueuedEvents{ 256 };
 
 }// namespace mikoto::ui

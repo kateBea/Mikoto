@@ -361,6 +361,10 @@ namespace mikoto::renderer::vulkan {
             result |= VK_PIPELINE_STAGE_2_VIDEO_DECODE_BIT_KHR;
         }
 
+        if ( stages & rhi::PipelineStageFlagsBits::VideoEncode ) {
+            result |= VK_PIPELINE_STAGE_2_VIDEO_ENCODE_BIT_KHR;
+        }
+
         if ( stages & renderer::rhi::PipelineStageFlagsBits::Top ) {
             result |= VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
         }
@@ -478,6 +482,10 @@ namespace mikoto::renderer::vulkan {
 
         if ( accesses & rhi::BarrierAccessFlagsBits::VideoDecodeWrite ) {
             result |= VK_ACCESS_2_VIDEO_DECODE_WRITE_BIT_KHR;
+        }
+
+        if ( accesses & rhi::BarrierAccessFlagsBits::VideoEncodeRead ) {
+            result |= VK_ACCESS_2_VIDEO_ENCODE_READ_BIT_KHR;
         }
 
         if ( accesses & renderer::rhi::BarrierAccessFlagsBits::StructuredBufferRead ) {
@@ -1010,6 +1018,8 @@ namespace mikoto::renderer::vulkan {
                 return "Present";
             case renderer::rhi::QueueType::eVideoDecode:
                 return "Video decode";
+            case renderer::rhi::QueueType::eVideoEncode:
+                return "Video encode";
             default:;
         }
 
@@ -1071,6 +1081,13 @@ namespace mikoto::renderer::vulkan {
         return VK_IMAGE_TYPE_2D;
     }
 
+    // One value for the process, as there is one device: descriptors and barriers must agree on it.
+    static bool gUsesGeneralLayout{};
+
+    auto SetGeneralLayoutEnabled( bool enabled ) -> void {
+        gUsesGeneralLayout = enabled;
+    }
+
     auto GetImageLayout( rhi::TextureLayoutFlags layout ) -> VkImageLayout {
         if ( layout == rhi::TextureLayoutBits::VideoDecodeOutput ) {
             return VK_IMAGE_LAYOUT_VIDEO_DECODE_DST_KHR;
@@ -1080,12 +1097,20 @@ namespace mikoto::renderer::vulkan {
             return VK_IMAGE_LAYOUT_VIDEO_DECODE_DPB_KHR;
         }
 
+        if ( layout == rhi::TextureLayoutBits::VideoEncodeSource ) {
+            return VK_IMAGE_LAYOUT_VIDEO_ENCODE_SRC_KHR;
+        }
+
         if ( layout == renderer::rhi::TextureLayoutBits::Unknown ) {
             return VK_IMAGE_LAYOUT_UNDEFINED;
         }
 
         if ( layout == renderer::rhi::TextureLayoutBits::Present ) {
             return VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        }
+
+        if ( gUsesGeneralLayout ) {
+            return VK_IMAGE_LAYOUT_GENERAL;
         }
 
         if ( layout == renderer::rhi::TextureLayoutBits::RenderTarget ) {

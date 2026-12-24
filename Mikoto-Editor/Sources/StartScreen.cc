@@ -173,7 +173,7 @@ namespace mikoto::editor {
         const auto startTitle{ MKT_LOC( "start_screen_title" ) + "###StartScreen" };
 
         if ( BeginPanel( startTitle.c_str(), { origin.x + projectsWidth + kWindowGap, origin.y }, { startWidth, size.y }, hasWorkspace ? &open : nullptr ) ) {
-            DrawButtons( hasWorkspace, action );
+            DrawButtons( action );
         }
 
         focused = focused || ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
@@ -421,8 +421,8 @@ namespace mikoto::editor {
         ImGui::TextWrapped( "%s", MKT_LOC( "start_screen_welcome" ).c_str() );
     }
 
-    auto StartScreen::DrawButtons( bool hasWorkspace, StartScreenAction &action ) -> void {
-        ImGui::TextWrapped( "%s", MKT_LOC( "editor_layer_open_a_project_create_one_or_enter_sandbox_to_test" ).c_str() );
+    auto StartScreen::DrawButtons( StartScreenAction &action ) -> void {
+        ImGui::TextWrapped( "%s", MKT_LOC( "start_screen_hint" ).c_str() );
         ImGui::Spacing();
 
         const ImVec2 buttonSize{ eastl::max( 1.0f, ImGui::GetContentRegionAvail().x ), kButtonHeight };
@@ -445,10 +445,5 @@ namespace mikoto::editor {
         button( ICON_MD_FOLDER_OPEN, "editor_layer_open_project", StartScreenAction::eOpenProject );
         button( ICON_MD_VIEW_IN_AR, "scene_viewer_open", StartScreenAction::eOpenSceneFile, "scene_viewer_description" );
         button( ICON_MD_APPS, "world_selector_button", StartScreenAction::eDemoProjects );
-
-        // The Sandbox replaces nothing, so it is offered only before a workspace is open.
-        if ( !hasWorkspace ) {
-            button( ICON_MD_SCIENCE, "editor_layer_sandbox", StartScreenAction::eSandbox, "editor_layer_sandbox_description" );
-        }
     }
 }// namespace mikoto::editor

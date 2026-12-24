@@ -30,11 +30,11 @@ namespace mikoto::scene {
 
 namespace mikoto::renderer {
 
-    // Outline widths are in pixels of the rendered image.
+    /** Outline widths are in pixels of the rendered image. */
     inline constexpr core::f32 kMinOutlineWidth{ 1.0f };
     inline constexpr core::f32 kMaxOutlineWidth{ 1000.0f };
 
-    // Groups and styles fit the outline mask's half floats, which hold integers up to 2048.
+    /** Groups and styles fit the outline mask's half floats, which hold integers up to 2048. */
     inline constexpr core::u32 kMaxOutlineGroups{ 2048 };
     inline constexpr core::u32 kMaxOutlineStyles{ 2048 };
 
@@ -42,7 +42,7 @@ namespace mikoto::renderer {
     struct OutlineStyle {
         core::float4 mColor{ 1.0f };
         core::f32 mWidth{ kMinOutlineWidth };
-        core::f32 mBehindObjects{ 1.0f };// how much of the line's opacity stays where something is in front
+        core::f32 mBehindObjects{ 1.0f }; /**< how much of the line's opacity stays where something is in front */
         core::f32 mPadding[2]{};
 
         auto operator==( const OutlineStyle &other ) const -> bool = default;
@@ -55,9 +55,10 @@ namespace mikoto::renderer {
      */
     class OutlineSet {
     public:
+        /** An outlined actor and the look of its outline. */
         struct Item {
-            core::u32 mGroup{};// from 1; 0 is the background
-            core::u32 mStyle{};// index in GetStyles()
+            core::u32 mGroup{}; /**< from 1; 0 is the background */
+            core::u32 mStyle{}; /**< index in GetStyles() */
         };
 
         /** The actors @p roots and everything below them as one group: the editor's selection. */

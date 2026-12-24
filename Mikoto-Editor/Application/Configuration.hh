@@ -48,6 +48,7 @@
 
 namespace mikoto::editor {
 
+    /** The editor's `app-config.toml`, whose settings become CVars. */
     class BaseConfiguration final : public core::Configuration {
     public:
         BaseConfiguration() = default;

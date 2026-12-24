@@ -29,7 +29,7 @@
 
 namespace mikoto::editor {
     /**
-     * @brief Records one undo step per finished edit gesture in one ImGui window.
+     * Records one undo step per finished edit gesture in one ImGui window.
      *
      * Every widget of the window takes part without code of its own:
      * - A mouse press or release over the window, or a key while it has focus, can start an
@@ -51,7 +51,7 @@ namespace mikoto::editor {
         using Capture = eastl::function<eastl::optional<Snapshot>()>;
         using Record = eastl::function<void( Snapshot before, Snapshot after )>;
 
-        /** @brief Call inside the window, before its widgets. */
+        /** Call inside the window, before its widgets. */
         auto Begin( const UndoHistory &history, const Capture &capture ) -> void {
             if ( !history.IsRecording() ) {
                 mBefore.reset();
@@ -71,7 +71,7 @@ namespace mikoto::editor {
             mVersion = history.GetVersion();
         }
 
-        /** @brief Call inside the window, after its widgets. Records the gesture once it ends. */
+        /** Call inside the window, after its widgets. Records the gesture once it ends. */
         auto End( const UndoHistory &history, const Capture &capture, const Record &record ) -> void {
             constexpr ImGuiPopupFlags kAnyPopup{ ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel };
 
@@ -91,7 +91,7 @@ namespace mikoto::editor {
             }
         }
 
-        /** @brief Forgets a gesture in progress, when the window switches to another document. */
+        /** Forgets a gesture in progress, when the window switches to another document. */
         auto Reset() -> void {
             mBefore.reset();
         }
@@ -127,7 +127,7 @@ namespace mikoto::editor {
             return false;
         }
 
-        /** @brief True while a widget of this window ( or its child windows ) is being used. */
+        /** True while a widget of this window ( or its child windows ) is being used. */
         MKT_NODISCARD static auto OwnsActiveItem() -> bool {
             const auto &context{ *ImGui::GetCurrentContext() };
             const auto *window{ ImGui::GetCurrentWindow() };

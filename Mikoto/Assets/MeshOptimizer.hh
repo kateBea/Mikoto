@@ -20,7 +20,7 @@ namespace mikoto::asset {
     struct MeshNodeDescription;
 
     /**
-     * @brief Optimizes an imported indexed triangle mesh for GPU rendering.
+     * Optimizes an imported indexed triangle mesh for GPU rendering.
      *
      * Removes binary-identical vertices, then reorders the index and vertex
      * buffers for vertex-cache and vertex-fetch locality. The vertex

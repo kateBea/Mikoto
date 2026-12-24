@@ -15,6 +15,8 @@
 #ifndef MIKOTO_UI_RML_UI_SERVICE_HH
 #define MIKOTO_UI_RML_UI_SERVICE_HH
 
+#include <chrono>
+
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
@@ -22,12 +24,11 @@
 #include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
+#include <Core/Service.hh>
 #include <Core/Singleton.hh>
 #include <Core/Types.hh>
 
 #include <Platform/Event.hh>
-
-#include <Renderer/Rhi/GpuDevice.hh>
 
 #include <Ui/RmlInterfaces.hh>
 #include <Ui/UiDocument.hh>
@@ -39,8 +40,12 @@ namespace Rml {
 
 namespace mikoto::ui {
 
-    /** RmlUi for the engine, owned by the render system like ImGui. Each target ( the game's
-     * screen, a world-space panel ) has its own RmlUi context; documents open on one.
+    /**
+     * Owns RmlUi, which draws the game's interfaces. Each target ( the game's screen, a
+     * world-space panel ) has its own RmlUi context; documents open on one.
+     *
+     * Runs on the render system's device and shows the asset registry's images, so both start
+     * first. Worlds close their documents, so they end before it.
      *
      * A frame, in order:
      *  1. the layer showing a target feeds its input ( FeedInput ), before the world updates, so
@@ -50,12 +55,10 @@ namespace mikoto::ui {
      *     world updated and before views render;
      *  4. a view's UI pass draws its target's list ( GetDrawList ).
      */
-    class RmlUiService final : public core::Singleton<RmlUiService> {
+    class RmlUiService final : public core::ServiceBase, public core::Singleton<RmlUiService> {
     public:
-        explicit RmlUiService( renderer::rhi::IGpuDevice *device );
-
-        auto Shutdown() -> void;
-        auto Initialize() -> void;
+        auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         /** The image a target is drawn into: its size in pixels, dp scaled to its height. */
         auto SetTargetSize( UiTargetId target, core::uint2 size ) -> void;
@@ -81,8 +84,10 @@ namespace mikoto::ui {
          * keyboard, then this, when the keyboard's target is known later ). */
         auto FeedKeys( UiTargetId target ) -> void;
 
-        /** Lays out and records every target; once per frame index, later calls return. */
-        auto UpdateInterfaces( core::u64 frameIndex ) -> void;
+        /** Lays out and records every target. Call after the world updated and before views render;
+         * later calls in the same frame return at once, and a view's UI pass calls it too, for
+         * frames nobody did. */
+        auto UpdateInterfaces() -> void;
 
         auto CloseDocument( UiDocumentId id ) -> void;
         auto CloseDocuments( const scene::World *world ) -> void;
@@ -121,7 +126,7 @@ namespace mikoto::ui {
 
         MKT_NODISCARD auto IsDebuggerVisible() const -> bool { return mDebuggerVisible; }
 
-        ~RmlUiService() override;
+        ~RmlUiService() override = default;
 
     private:
         // [Internal types]
@@ -146,7 +151,6 @@ namespace mikoto::ui {
         MKT_NODISCARD auto IsShownOn( const UiDocument &document, const Target &target ) const -> bool;
 
     private:
-        renderer::rhi::IGpuDevice *mDevice{};
         eastl::unique_ptr<RmlRenderInterface> mRenderInterface{};
         eastl::unique_ptr<RmlSystemInterface> mSystemInterface{};
         eastl::unique_ptr<RmlFileInterface> mFileInterface{};
@@ -167,8 +171,6 @@ namespace mikoto::ui {
 
         core::u64 mModelGeneration{};
         core::u64 mUpdatedFrame{ ~core::u64{ 0 } };
-
-        bool mInitialized{};
 
         // Debugger and hot reload.
         bool mDebuggerVisible{};

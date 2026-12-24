@@ -29,7 +29,6 @@
 
 #include <Renderer/Rhi/D3D11/D3D11Device.hh>
 #include <Renderer/Rhi/D3D11/D3D11Shader.hh>
-#include <Renderer/Rhi/D3D11/D3D11Context.hh>
 #include <Renderer/Rhi/D3D11/Direct3D11Helpers.hh>
 #include <Renderer/Rhi/D3D11/Direct3D11Libraries.hh>
 
@@ -203,6 +202,10 @@ namespace mikoto::renderer::d3d11 {
 
     auto Shader::GetType() const -> rhi::ShaderType {
         return mStage;
+    }
+
+    auto Shader::GetInterface() const -> const rhi::ShaderInterface& {
+        MKT_THROW_RUNTIME_ERROR( "Shader reflection is available on Vulkan and D3D12." );
     }
 
     auto Shader::GetContents() const -> const void* {

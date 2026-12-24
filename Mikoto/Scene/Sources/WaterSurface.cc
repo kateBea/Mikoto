@@ -18,6 +18,7 @@
 
 #include <Scene/Component.hh>
 #include <Scene/WaterSurface.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::scene {
     // Gerstner crests move the surface at most steepness / frequency sideways: a few
@@ -50,7 +51,7 @@ namespace mikoto::scene {
 
     // GetWaterFftDisplacementLevel on the CPU: bilinear and periodic, with the filtered level's
     // grid shifted by mTexelOffset so its samples sit at the centres of their footprints.
-    MKT_NODISCARD static auto SampleFftCascade( const WaterFftSnapshot &snapshot, core::usize cascade, const core::float2 &uv ) -> core::float3 {
+    MKT_NODISCARD static auto SampleFftCascade( const WaterFftSnapshot &snapshot, core::usize cascade, const core::float2 &uv ) -> core::float4 {
         const auto size{ static_cast<core::i32>( snapshot.mResolution ) };
         const core::float2 position{ glm::fract( uv ) * static_cast<core::f32>( size ) - snapshot.mTexelOffset };
         const core::float2 lower{ glm::floor( position ) };
@@ -60,16 +61,16 @@ namespace mikoto::scene {
         const auto x1{ WrapSample( x0 + 1, size ) };
         const auto y1{ WrapSample( y0 + 1, size ) };
         const auto *grid{ snapshot.mDisplacement.data() + cascade * snapshot.mResolution * snapshot.mResolution };
-        const auto at{ [&]( core::i32 x, core::i32 y ) -> core::float3 {
+        const auto at{ [&]( core::i32 x, core::i32 y ) -> core::float4 {
             return grid[static_cast<core::usize>( y ) * snapshot.mResolution + static_cast<core::usize>( x )];
         } };
 
         return glm::mix( glm::mix( at( x0, y0 ), at( x1, y0 ), blend.x ), glm::mix( at( x0, y1 ), at( x1, y1 ), blend.x ), blend.y );
     }
 
-    // The FFT displacement at a rest position: every cascade at its own scale, summed.
-    MKT_NODISCARD static auto SumFftDisplacement( const WaterFftSnapshot &snapshot, const core::float2 &rest ) -> core::float3 {
-        core::float3 sum{};
+    // The FFT displacement at a rest position, and the foam there: every cascade at its own scale, summed.
+    MKT_NODISCARD static auto SumFftDisplacement( const WaterFftSnapshot &snapshot, const core::float2 &rest ) -> core::float4 {
+        core::float4 sum{};
 
         for ( core::usize cascade{}; cascade < snapshot.mCascades.size(); ++cascade ) {
             sum += SampleFftCascade( snapshot, cascade, rest * snapshot.mCascades[cascade].mInverseLength );
@@ -84,7 +85,7 @@ namespace mikoto::scene {
         return { rest.x + displacement.x, displacement.y, rest.y + displacement.z };
     }
 
-    MKT_NODISCARD static auto SampleFftSurface( const WaterFftSnapshot &snapshot, const core::float2 &target, core::float3 &normal ) -> core::float3 {
+    MKT_NODISCARD static auto SampleFftSurface( const WaterFftSnapshot &snapshot, const core::float2 &target, core::float3 &normal, core::f32 &foam ) -> core::float3 {
         core::float2 rest{ target };
 
         // Choppy waves move points sideways: find the rest position whose displaced point lies
@@ -106,6 +107,7 @@ namespace mikoto::scene {
         const auto tangentX{ GetFftSurfacePoint( snapshot, rest + core::float2{ step, 0.0f } ) - GetFftSurfacePoint( snapshot, rest - core::float2{ step, 0.0f } ) };
         const auto tangentZ{ GetFftSurfacePoint( snapshot, rest + core::float2{ 0.0f, step } ) - GetFftSurfacePoint( snapshot, rest - core::float2{ 0.0f, step } ) };
         normal = glm::normalize( glm::cross( tangentZ, tangentX ) );
+        foam = glm::clamp( SumFftDisplacement( snapshot, rest ).w, 0.0f, 1.0f );
 
         return GetFftSurfacePoint( snapshot, rest );
     }
@@ -164,11 +166,13 @@ namespace mikoto::scene {
             }
 
             core::float3 normal{};
-            const auto surface{ SampleFftSurface( *fft, target, normal ) };
+            core::f32 foam{};
+            const auto surface{ SampleFftSurface( *fft, target, normal, foam ) };
 
             return WaterSurfaceSample{
                 .mPoint = core::float3{ world * core::float4{ surface, 1.0f } },
                 .mNormal = glm::normalize( normalMatrix * normal ),
+                .mFoam = foam,
             };
         }
 
@@ -187,5 +191,89 @@ namespace mikoto::scene {
             .mPoint = core::float3{ world * core::float4{ surface, 1.0f } },
             .mNormal = glm::normalize( normalMatrix * normal ),
         };
+    }
+
+    // A river's surface: its course, the baked flow over it, and how the two slope.
+    MKT_NODISCARD static auto SampleRiver( const RiverCourse &course, const RiverFlow *flow, const core::float3 &position ) -> eastl::optional<WaterSurfaceSample> {
+        const auto place{ course.Find( position ) };
+
+        if ( !place ) {
+            return eastl::nullopt;
+        }
+
+        const auto &section{ place->mSection };
+        WaterSurfaceSample sample{
+            .mPoint = { position.x, section.mPosition.y, position.z },
+            .mNormal = glm::normalize( glm::cross( section.mAcross, section.mAlong ) ),
+            .mFlow = section.mAlong * section.mSpeed,
+        };
+
+        if ( flow ) {
+            const auto across{ .5f + .5f * place->mOffset / ( section.mHalfWidth * RiverCourse::kOverhang ) };
+            const auto cell{ flow->Sample( section.mDistance / glm::max( course.GetLength(), 1.0f ), across ) };
+            sample.mPoint.y += cell.x;
+            sample.mFlow = section.mAlong * cell.y + section.mAcross * cell.z;
+            sample.mFoam = cell.w;
+        }
+
+        return sample;
+    }
+
+    auto SampleWater( const World &world, const entt::entity water, const core::float3 &position ) -> eastl::optional<WaterSurfaceSample> {
+        const auto &registry{ world.GetRegistry() };
+        const auto *surface{ registry.try_get<WaterRenderComponent>( water ) };
+        const auto *transform{ registry.try_get<TransformComponent>( water ) };
+
+        if ( !surface || !transform || surface->GetShape() == WaterShape::eCustom ) {
+            return eastl::nullopt;
+        }
+
+        if ( surface->GetShape() == WaterShape::eRiver ) {
+            const auto *river{ registry.try_get<RiverState>( water ) };
+            const auto *component{ registry.try_get<RiverComponent>( water ) };
+            return river && component ? SampleRiver( *river->mCourse, component->GetFlow().get(), position ) : eastl::nullopt;
+        }
+
+        const auto &matrix{ transform->GetWorldTransform() };
+        const core::float3 local{ glm::inverse( matrix ) * core::float4{ position, 1.0f } };
+        const auto size{ surface->GetPlaneDimensions() };
+        const bool isOver{ surface->GetAppearance().mInfiniteOcean || ( local.x >= 0.0f && local.z >= 0.0f && local.x <= size.x && local.z <= size.y ) };
+
+        if ( !isOver ) {
+            return eastl::nullopt;
+        }
+
+        if ( const auto *simulation{ registry.try_get<WaterSimulationComponent>( water ) } ) {
+            const auto fft{ world.GetWaterSurfaces().Find( water ) };
+
+            if ( auto sample{ SampleWaterSurface( *simulation, matrix, position, fft.get() ) } ) {
+                return sample;
+            }
+        }
+
+        // Still water, or waves that haven't been read back yet: the plane.
+        return WaterSurfaceSample{
+            .mPoint = core::float3{ matrix * core::float4{ local.x, 0.0f, local.z, 1.0f } },
+            .mNormal = glm::normalize( core::float3{ matrix[1] } ),
+        };
+    }
+
+    auto SampleWater( const World &world, const core::float3 &position, const entt::entity body ) -> eastl::optional<WaterSurfaceSample> {
+        eastl::optional<WaterSurfaceSample> nearest{};
+
+        for ( const auto [entity, water, tag]: world.GetRegistry().view<WaterRenderComponent, TagComponent>().each() ) {
+            if ( !tag.IsActive() ) {
+                continue;
+            }
+
+            const auto sample{ SampleWater( world, entity, position ) };
+            const auto getDistance{ [&]( const WaterSurfaceSample &candidate ) { return glm::abs( candidate.mPoint.y - position.y ); } };
+
+            if ( sample && getDistance( *sample ) <= water.GetAppearance().mMaximumDepth && ( !nearest || getDistance( *sample ) < getDistance( *nearest ) ) ) {
+                nearest = sample;
+            }
+        }
+
+        return nearest && !IsInDryArea( world, position, body ) ? nearest : eastl::nullopt;
     }
 }// namespace mikoto::scene

@@ -44,7 +44,7 @@ namespace mikoto::editor {
         auto OnRender( float deltaTime ) -> void override;
         auto OnEvent( platform::Event &event ) -> void override;
 
-        // Used by the parts.
+        /** Used by the parts. */
         auto SetCameraCapture( bool enabled ) -> void;
         auto UpdateDockSpacePanels( float ts ) -> void;
         auto UpdateSceneState( float ts ) -> void;
@@ -82,7 +82,7 @@ namespace mikoto::editor {
         auto UpdateRendererState( float ts ) -> void;
 
         /**
-         * @brief Dispatches console and profiler shortcuts even without an editable workspace.
+         * Dispatches console and profiler shortcuts even without an editable workspace.
          * @param event Key press to inspect.
          * @returns True when a diagnostic shortcut was dispatched.
          */

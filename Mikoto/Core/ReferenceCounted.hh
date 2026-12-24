@@ -35,7 +35,7 @@
 namespace mikoto::core {
 
     /**
-     * @brief Base class for reference-counted objects.
+     * Base class for reference-counted objects.
      * https://isocpp.org/wiki/faq/freestore-mgmt#delete-this
      */
     template <class T>
@@ -117,7 +117,7 @@ namespace mikoto::core {
     };
 
     /**
-    * @brief Base class for reference-counted objects.
+    * Base class for reference-counted objects.
     * https://isocpp.org/wiki/faq/freestore-mgmt#delete-this
     * */
     template<typename RefCountedType>
@@ -180,10 +180,12 @@ namespace mikoto::core {
             return *this;
         }
 
-        // This function was done for testing purposes is probably easy to use bad and does not solve anything for the time being
-        // The idea came for cases when a class holds a standalone handle but we want to manually set to null the handle so that the inner ptr gets destroyed
-        // problems is, think about calling new and then taking a reference from that pointer in two different Ref, that pointer will get freed by last handle
-        // its dangerous to use the new-ed ptr anywhere after that.
+        /**
+         * This function was done for testing purposes is probably easy to use bad and does not solve anything for the time being
+         * The idea came for cases when a class holds a standalone handle but we want to manually set to null the handle so that the inner ptr gets destroyed
+         * problems is, think about calling new and then taking a reference from that pointer in two different Ref, that pointer will get freed by last handle
+         * its dangerous to use the new-ed ptr anywhere after that.
+         */
         auto operator=( RefCountedType* ptr ) -> Ref& {
             if ( ptr == nullptr ) {
                 if ( mPtr != nullptr ) {
@@ -286,7 +288,7 @@ namespace mikoto::core {
     };
 
     /**
-     * @brief Shares ownership while exposing the object through const access.
+     * Shares ownership while exposing the object through const access.
      * @tparam RefCountedType Intrusively reference-counted object type.
      */
     template<typename RefCountedType>
@@ -394,7 +396,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Retains a read-only view of an existing mutable reference.
+         * Retains a read-only view of an existing mutable reference.
          * @tparam Other Object type convertible to this reference's const object type.
          * @param other Owner whose object is shared without changing its access rights.
          */

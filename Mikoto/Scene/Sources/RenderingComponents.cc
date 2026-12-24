@@ -51,22 +51,6 @@ namespace mikoto::scene {
     using namespace mikoto::core;
     using namespace mikoto::renderer;
 
-    auto TextComponent::SetOutlineWidth( core::f32 width ) -> void {
-        mOutlineWidth = glm::clamp( width, 0.0f, 0.125f );
-    }
-
-    auto TextComponent::GetOutlineWidth() const -> core::f32 {
-        return mOutlineWidth;
-    }
-
-    auto TextComponent::SetOutlineColor( const core::float4 &color ) -> void {
-        mOutlineColor = glm::clamp( color, core::float4{ 0 }, core::float4{ 1 } );
-    }
-
-    auto TextComponent::GetOutlineColor() const -> const core::float4 & {
-        return mOutlineColor;
-    }
-
     auto TextComponent::SetBackground( const core::float4 &color ) -> void {
         mBackground = glm::clamp( color, core::float4{ 0 }, core::float4{ 1 } );
     }
@@ -209,9 +193,11 @@ namespace mikoto::scene {
         }
     }
 
-    auto TextureRenderComponent::SetRenderRate( TextureRenderRate rate ) -> void {
-        if ( mRenderRate != rate ) {
-            mRenderRate = rate;
+    auto TextureRenderComponent::SetFrameRate( core::u32 rate ) -> void {
+        rate = glm::clamp( rate, 1u, kMaxFrameRate );
+
+        if ( mFrameRate != rate ) {
+            mFrameRate = rate;
             BumpRevision();
         }
     }
@@ -223,9 +209,9 @@ namespace mikoto::scene {
         }
     }
 
-    auto TextureRenderComponent::SetRenderOutput( TextureRenderOutput output ) -> void {
-        if ( mRenderOutput != output ) {
-            mRenderOutput = output;
+    auto TextureRenderComponent::SetMaterialAsset( const filesystem::Path &path ) -> void {
+        if ( mMaterialAsset != path ) {
+            mMaterialAsset = path;
             BumpRevision();
         }
     }
@@ -241,16 +227,16 @@ namespace mikoto::scene {
         return mCameraEntityID;
     }
 
-    auto TextureRenderComponent::GetRenderRate() const -> TextureRenderRate {
-        return mRenderRate;
+    auto TextureRenderComponent::GetFrameRate() const -> core::u32 {
+        return mFrameRate;
     }
 
     auto TextureRenderComponent::GetRenderPath() const -> TextureRenderPath {
         return mRenderPath;
     }
 
-    auto TextureRenderComponent::GetRenderOutput() const -> TextureRenderOutput {
-        return mRenderOutput;
+    auto TextureRenderComponent::GetMaterialAsset() const -> const filesystem::Path & {
+        return mMaterialAsset;
     }
 
     auto TextureRenderComponent::GetResolution() const -> renderer::rhi::RenderResolution {
@@ -478,6 +464,17 @@ namespace mikoto::scene {
         }
     }
 
+    auto MeshComponent::SetShadowOnly( bool value ) -> void {
+        if ( mIsShadowOnly != value ) {
+            mIsShadowOnly = value;
+            NotifyGeometryChanged();
+        }
+    }
+
+    auto MeshComponent::IsShadowOnly() const -> bool {
+        return mIsShadowOnly;
+    }
+
     auto MeshComponent::GetDecalMeshChannels() const -> core::u32 {
         return mDecalMeshChannels;
     }
@@ -560,8 +557,84 @@ namespace mikoto::scene {
     }
 
     auto TextComponent::GetColor() const -> const core::float4 & {
-        MKT_BEGIN_PROFILER();
-        return mColor;
+        return mStyle.mColor;
+    }
+
+    auto TextComponent::SetStyle( const text::TextStyle &style ) -> void {
+        const core::float2 offsetLimit{ text::kMaxShadowOffset };
+        mStyle = style;
+        mStyle.mOutlineWidth = glm::clamp( style.mOutlineWidth, 0.0f, text::kMaxOutlineWidth );
+        mStyle.mShadowOffset = glm::clamp( style.mShadowOffset, -offsetLimit, offsetLimit );
+        mStyle.mShadowBlur = glm::clamp( style.mShadowBlur, 0.0f, text::kMaxShadowBlur );
+        mStyle.mGlowRadius = glm::clamp( style.mGlowRadius, 0.0f, text::kMaxGlowRadius );
+    }
+
+    auto TextComponent::SetCastShadows( bool value ) -> void {
+        mCastsShadows = value;
+    }
+
+    auto TextComponent::SetDepth( core::f32 depth ) -> void {
+        mDepth = glm::max( depth, 0.0f );
+    }
+
+    auto TextComponent::SetBevel( core::f32 bevel ) -> void {
+        mBevel = glm::max( bevel, 0.0f );
+    }
+
+    auto TextComponent::SetFrontMaterial( material::MaterialHandle material ) -> void {
+        mFrontMaterial = eastl::move( material );
+    }
+
+    auto TextComponent::SetSideMaterial( material::MaterialHandle material ) -> void {
+        mSideMaterial = eastl::move( material );
+    }
+
+    auto TextComponent::GetStyle() const -> const text::TextStyle & {
+        return mStyle;
+    }
+
+    auto TextComponent::GetRenderStyle() const -> text::TextStyle {
+        auto style{ mStyle };
+        style.mColor = GetRenderColor();
+        return style;
+    }
+
+    auto TextComponent::GetRenderColor() const -> core::float4 {
+        return mMaterial ? mMaterial->Evaluate( mStyle.mColor ) : mStyle.mColor;
+    }
+
+    auto TextComponent::GetLayoutOptions() const -> text::LayoutOptions {
+        return {
+            .mSize = GetSize(),
+            .mLetterSpacing = GetSpacing(),
+            .mLineSpacing = GetLineSpacing(),
+            .mAlignment = static_cast<text::Alignment>( mAlignment ),
+            .mYDown = !mIsWorldText,
+        };
+    }
+
+    auto TextComponent::GetDepth() const -> core::f32 {
+        return mDepth;
+    }
+
+    auto TextComponent::GetBevel() const -> core::f32 {
+        return mBevel;
+    }
+
+    auto TextComponent::IsCastingShadows() const -> bool {
+        return mCastsShadows;
+    }
+
+    auto TextComponent::GetFrontMaterial() const -> const material::MaterialHandle & {
+        return mFrontMaterial;
+    }
+
+    auto TextComponent::GetSideMaterial() const -> const material::MaterialHandle & {
+        return mSideMaterial;
+    }
+
+    auto TextComponent::IsExtruded() const -> bool {
+        return mIsWorldText && mDepth > 0.0f;
     }
 
     auto TextComponent::SetMaterial( core::Ref<material::TextMaterial> material ) -> void {
@@ -570,10 +643,6 @@ namespace mikoto::scene {
 
     auto TextComponent::GetMaterial() const -> core::Ref<material::TextMaterial> {
         return mMaterial;
-    }
-
-    auto TextComponent::GetRenderColor() const -> core::float4 {
-        return mMaterial ? mMaterial->Evaluate( mColor ) : mColor;
     }
 
     auto TextComponent::GetSize() const -> float {
@@ -614,16 +683,6 @@ namespace mikoto::scene {
     auto TextComponent::GetAlignment() const -> TextAlignment {
         MKT_BEGIN_PROFILER();
         return mAlignment;
-    }
-
-    auto TextComponent::GetBackend() const -> TextBackend {
-        MKT_BEGIN_PROFILER();
-        return mBackend;
-    }
-
-    auto TextComponent::SetBackend( TextBackend value ) -> void {
-        MKT_BEGIN_PROFILER();
-        mBackend = value;
     }
 
     auto TextComponent::SetAlignment( TextAlignment value ) -> void {

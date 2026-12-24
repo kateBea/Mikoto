@@ -26,21 +26,26 @@
 
 namespace mikoto::scene {
 
+    /** An actor whose mesh, material or place changed, or that came or went. */
     struct GeometryChange {
         core::RevisionTracked::Revision mRevision{};
         entt::entity mEntity{ entt::null };
         bool mMembership{};
     };
 
-    // Each renderer owns a cursor, so consuming changes in one view cannot
-    // hide them from another view. A bounded journal avoids retaining edits
-    // indefinitely for closed/hidden views; lagging consumers rebuild once.
+    /**
+     * Each renderer owns a cursor, so consuming changes in one view cannot
+     * hide them from another view. A bounded journal avoids retaining edits
+     * indefinitely for closed/hidden views; lagging consumers rebuild once.
+     */
     class GeometryChanges final : public core::RevisionTracked {
     public:
         auto Notify( entt::entity entity, bool membership ) -> void;
 
-        // The span is borrowed until the next Notify. reset means the cursor
-        // predates retained history and the consumer must enumerate its scene.
+        /**
+         * The span is borrowed until the next Notify. reset means the cursor
+         * predates retained history and the consumer must enumerate its scene.
+         */
         MKT_NODISCARD auto GetChangesSince( Revision cursor, bool &reset ) const -> eastl::span<const GeometryChange>;
 
     private:
@@ -51,8 +56,10 @@ namespace mikoto::scene {
         eastl::vector<GeometryChange> mChanges{};
     };
 
-    // Copies of authoring components start unbound. Assigning authoring data
-    // preserves the destination binding; EnTT storage moves transfer identity.
+    /**
+     * Copies of authoring components start unbound. Assigning authoring data
+     * preserves the destination binding; EnTT storage moves transfer identity.
+     */
     class GeometryChangeSource {
     public:
         GeometryChangeSource() = default;

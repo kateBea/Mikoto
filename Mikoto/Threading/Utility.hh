@@ -23,13 +23,13 @@
 namespace mikoto::threading {
 
     /**
-     * @brief Get the number of concurrent hardware threads supported by the system
+     * Get the number of concurrent hardware threads supported by the system
      * @return Number of concurrent threads supported by the system
      */
     MKT_NODISCARD auto GetThreadConcurrency() -> core::u32;
 
     /**
-     * @brief Generates a hashed 32-bit unsigned integer ID from a thread ID.
+     * Generates a hashed 32-bit unsigned integer ID from a thread ID.
      * @param id The standard thread identifier to be hashed.
      * @return A unique 32-bit unsigned integer hash representing the thread.
      */

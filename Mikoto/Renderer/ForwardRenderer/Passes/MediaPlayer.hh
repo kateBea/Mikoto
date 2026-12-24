@@ -29,9 +29,9 @@
 namespace mikoto::renderer {
 
     /**
-     * The frame graph's side of the scene's videos: one consumer of mediaplayer::VideoPlayer, which
-     * itself needs only the RHI. Declares each player's resources and runs its decode, conversion
-     * and mip work as graph tasks.
+     * The frame graph's side of the scene's screens: one consumer of mediaplayer::VideoPlayer and
+     * mediaplayer::ScreenPicture, which need only the RHI. Declares their resources, decodes the
+     * videos, and composes every video frame and camera image into its screen's picture.
      * https://github.com/turanszkij/mini_video
      */
     class MediaPlayer final {
@@ -39,48 +39,50 @@ namespace mikoto::renderer {
         auto RegisterPasses( FrameGraph &graph ) -> void;
         auto RegisterMaterialConsumers( FrameGraph &graph ) -> void;
 
-        /** Prepares every active video of @p scene; returns a hash of what the views show. */
+        /** Prepares every active screen of @p scene; returns a hash of what the views show. */
         MKT_NODISCARD auto PrepareFrame( const scene::World *scene ) -> core::u64;
 
     private:
         // [Internal types]
 
-        // The longest mip chain a frame gets ( VideoPlayer ); one graph task per level.
-        static constexpr core::u32 kMaxMipLevels{ 10 };
+        struct ScreenFrame {
+            mediaplayer::ScreenPictureHandle mPicture{};
+            rhi::TextureHandle mTexture{};
 
-        struct FrameSnapshot {
+            // Only a video has these: its player, the decoded frame and the pictures still to decode.
             mediaplayer::VideoPlayerHandle mPlayer{};
-            core::Ref<mediaplayer::DecodedVideoFrame> mFrame{};
-
-            rhi::TextureHandle mOutput{};
+            core::Ref<mediaplayer::DecodedVideoFrame> mDecoded{};
             eastl::vector<mediaplayer::VideoDecodeWork> mDecodes{};
 
             // Resources in the graph.
-            FGTextureHandle mLuma{};
+            FGTextureHandle mColor{};
             FGTextureHandle mChroma{};
-            FGTextureHandle mOutputImage{};
-            eastl::fixed_vector<FGTextureHandle, kMaxMipLevels> mMips{};// scratch of levels 1.. ( index level - 1 )
+            FGTextureHandle mOutput{};
+            eastl::fixed_vector<FGTextureHandle, mediaplayer::ScreenPicture::kMaxMipCount> mMips{};// scratch of levels 1.. ( index level - 1 )
 
-            bool mNeedsConversion{};
+            bool mNeedsComposing{};
         };
 
     private:
         // [Internal usage]
-        auto Present( ComputeContext &context ) -> void;
+        auto Compose( ComputeContext &context ) -> void;
         auto CopyMips( TransferContext &context ) -> void;
-        auto RecordDecodeWork( VideoContext &context ) -> void;
+        auto RecordDecodeWork( VideoDecodeContext &context ) -> void;
         auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
         auto PrepareMipCopyResources( FGNodeBuilder &builder ) -> void;
         auto BuildMip( ComputeContext &context, core::u32 level ) -> void;
-        auto PreparePresentationResources( FGNodeBuilder &builder ) -> void;
+        auto PrepareComposeResources( FGNodeBuilder &builder ) -> void;
         auto PrepareMipResources( FGNodeBuilder &builder, core::u32 level ) -> void;
+
+        /** Whether the frame is there: a video's still has to be decoded first. */
+        MKT_NODISCARD static auto IsReady( const ScreenFrame &screen ) -> bool;
 
     private:
         FGSamplerHandle mSampler{};
         FGPipelineHandle mPipeline{};
         FGPipelineHandle mMipPipeline{};
 
-        eastl::vector<FrameSnapshot> mFrames{};
+        eastl::vector<ScreenFrame> mScreens{};
     };
 }
 

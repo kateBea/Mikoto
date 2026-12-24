@@ -26,6 +26,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the History panel is made with. */
     struct HistoryPanelCreateInfo {
         EditorState *mState{};
 

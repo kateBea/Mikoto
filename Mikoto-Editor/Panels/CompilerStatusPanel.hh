@@ -23,6 +23,7 @@
 
 namespace mikoto::editor {
     struct EditorState;
+    /** What the Compiler Status panel is made with. */
     struct CompilerStatusPanelCreateInfo {
         EditorState* mState{};
 
@@ -42,7 +43,7 @@ namespace mikoto::editor {
 
     private:
         // [Internal constants]
-        static constexpr core::usize kLanguageCount{ 2 };
+        static constexpr core::usize kLanguageCount{ 3 };
 
     private:
         // [Internal usage]

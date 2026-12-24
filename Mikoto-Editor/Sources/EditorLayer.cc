@@ -39,6 +39,8 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Application/EditorPaths.hh>
+#include <Application/ModelImport.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/RendererTools.hh>
 #include <Application/SceneUndo.hh>
@@ -99,6 +101,7 @@
 #include <Panels/SettingsPanel.hh>
 #include <Panels/StatsPanel.hh>
 #include <Panels/ViewportPanel.hh>
+#include <Panels/WaterPanel.hh>
 
 #include <Physics/PhysicSystem.hh>
 
@@ -129,6 +132,8 @@
 #include <Layers/EditorLayer.hh>
 
 #include <Panels/AnimationGraphPanel.hh>
+#include <Panels/ClipSettingsPanel.hh>
+#include <Panels/RigPanel.hh>
 #include <Panels/AudioProfilerPanel.hh>
 #include <Panels/CompilerStatusPanel.hh>
 #include <Panels/ContentBrowserPanel.hh>
@@ -217,6 +222,8 @@ namespace mikoto::editor {
             // Restoring decorations here briefly exposes a native caption during shutdown.
             mContext.mWindow->SetTitleBarDragArea( 0.0f, 0.0f, 0.0f, 0.0f );
         }
+
+        mContext.mPrefabPlacer.reset();
 
         mContext.mEditorState->mGameCamera = nullptr;
         mContext.mEditorState->mGameRenderer = nullptr;
@@ -332,7 +339,7 @@ namespace mikoto::editor {
         }
 
         // Game UI documents lay out once the world updated, before any view draws them.
-        renderer::RenderSystem::Get()->UpdateInterfaces();
+        ui::RmlUiService::Get()->UpdateInterfaces();
 
         RenderWorkspace( timeStep );
         DrawEditorOverlays();
@@ -515,7 +522,7 @@ namespace mikoto::editor {
             return;
         }
 
-        if ( mContext.mProject && !mContext.mEditorState->mSandboxMode ) {
+        if ( mContext.mProject && !mContext.mEditorState->mViewerMode ) {
             try {
                 mContext.mProject->SetSceneRendererSettings( mContext.mEditorRenderer->GetSettings() );
 
@@ -604,26 +611,36 @@ namespace mikoto::editor {
             MKT_THROW_RUNTIME_ERROR( "Prefab loading requires initialized AssetRegistryService. Check the service startup error above." );
         }
 
-        constexpr eastl::array<std::pair<PrefabModelType, eastl::string_view>, 17> modelPaths{ {
-            { PrefabModelType::eCube, "Resources/Prefabs/cube/gltf/scene.gltf" },
-            { PrefabModelType::eCone, "Resources/Prefabs/cone/gltf/scene.gltf" },
-            { PrefabModelType::eSphere, "Resources/Prefabs/sphere/gltf/scene.gltf" },
-            { PrefabModelType::eCylinder, "Resources/Prefabs/cylinder/gltf/scene.gltf" },
-            { PrefabModelType::eBunny, "Resources/Prefabs/bunny/bunny.obj" },
-            { PrefabModelType::eMitsuba, "Resources/Prefabs/mitsuba/mitsuba.obj" },
-            { PrefabModelType::eTeapot, "Resources/Prefabs/teapot/teapot.obj" },
-            { PrefabModelType::eMissGalaxy, "Resources/Prefabs/miss_galaxy/scene.gltf" },
-            { PrefabModelType::eTree01, "Resources/Prefabs/jungle_tree/scene.gltf" },
-            { PrefabModelType::eTree02, "Resources/Prefabs/low_poly_tree_scene_free/scene.gltf" },
-            { PrefabModelType::eTree03, "Resources/Prefabs/tree/scene.gltf" },
-            { PrefabModelType::eTree04, "Resources/Prefabs/tree_animate/scene.gltf" },
-            { PrefabModelType::eMedievalDoor, "Resources/Prefabs/medieval_door/scene.gltf" },
-            { PrefabModelType::eSponza, "Resources/Prefabs/sponza/sponza-atrium-3/source/glTF/glTF/Sponza.gltf" },
+        // The basic shapes are the engine's, so every project can refer to them.
+        static constexpr eastl::array<eastl::pair<PrefabModelType, const char *>, 4> kShapes{ {
+            { PrefabModelType::eCube, "Resources/Shapes/cube/scene.gltf" },
+            { PrefabModelType::eCone, "Resources/Shapes/cone/scene.gltf" },
+            { PrefabModelType::eSphere, "Resources/Shapes/sphere/scene.gltf" },
+            { PrefabModelType::eCylinder, "Resources/Shapes/cylinder/scene.gltf" },
         } };
 
-        for ( const auto &[type, path]: modelPaths ) {
-            const auto reference{ asset::AssetRef<asset::Model>{ filesystem::Path{ path } } };
-            mContext.mEditorState->mPrefabs.emplace( type, EditorState::Prefab{ .mReference = reference } );
+        // Inside the prefab folder.
+        static constexpr eastl::array<eastl::pair<PrefabModelType, const char *>, 10> kPrefabs{ {
+            { PrefabModelType::eBunny, "bunny/bunny.obj" },
+            { PrefabModelType::eMitsuba, "mitsuba/mitsuba.obj" },
+            { PrefabModelType::eTeapot, "teapot/teapot.obj" },
+            { PrefabModelType::eMissGalaxy, "miss_galaxy/scene.gltf" },
+            { PrefabModelType::eTree01, "jungle_tree/scene.gltf" },
+            { PrefabModelType::eTree02, "low_poly_tree_scene_free/scene.gltf" },
+            { PrefabModelType::eTree03, "tree/scene.gltf" },
+            { PrefabModelType::eTree04, "tree_animate/scene.gltf" },
+            { PrefabModelType::eMedievalDoor, "medieval_door/scene.gltf" },
+            { PrefabModelType::eSponza, "sponza/Sponza.gltf" },
+        } };
+
+        auto &prefabs{ mContext.mEditorState->mPrefabs };
+
+        for ( const auto &[type, path]: kShapes ) {
+            prefabs.emplace( type, EditorState::Prefab{ .mReference = asset::AssetRef<asset::Model>{ filesystem::Path{ path } } } );
+        }
+
+        for ( const auto &[type, path]: kPrefabs ) {
+            prefabs.emplace( type, EditorState::Prefab{ .mReference = asset::AssetRef<asset::Model>{ filesystem::Path{ GetEditorPaths().mPrefabs / path } } } );
         }
 
         mContext.mEditorState->UpdatePrefabs();
@@ -634,6 +651,11 @@ namespace mikoto::editor {
         mContext.mEditorState = eastl::make_unique<EditorState>();
         mContext.mEditorState->mCommands.mGetProjectAssets = [this] {
             return mContext.mProject ? mContext.mProject->GetAssetsDirectory() : filesystem::Path{};
+        };
+
+        mContext.mPrefabPlacer = eastl::make_unique<PrefabPlacer>( *mContext.mEditorState, mContext.mBackgroundTasks );
+        mContext.mEditorState->mCommands.mPlacePrefab = [this]( const filesystem::Path &model ) {
+            mContext.mPrefabPlacer->Place( model );
         };
 
         mContext.mEditorState->mCommands.mOpenParticle = [this]( const filesystem::Path &path ) {
@@ -941,6 +963,7 @@ namespace mikoto::editor {
 
         mContext.mPanelRegistry.Register<InspectorPanel>( InspectorPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
+            .mBackgroundTasks = &mContext.mBackgroundTasks,
             .mGroup = "Scene",
             .mIsToggleable = true } );
 
@@ -968,7 +991,6 @@ namespace mikoto::editor {
             .mState = mContext.mEditorState.get(),
             .mBackgroundTasks = &mContext.mBackgroundTasks,
             .mProjectBasePath = ".",
-            .mResourcesBasePath = "Resources",
             .mGroup = "Assets",
             .mIsToggleable = true } );
 
@@ -1014,6 +1036,16 @@ namespace mikoto::editor {
             .mGroup = "Animation",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<RigPanel>( RigPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "Animation",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ClipSettingsPanel>( ClipSettingsPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "Animation",
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<ScriptGraphPanel>( ScriptGraphPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mGroup = "Scripting",
@@ -1040,6 +1072,11 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<LandscapePanel>( LandscapePanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "Rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<WaterPanel>( WaterPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mGroup = "Rendering",
             .mIsToggleable = true } );

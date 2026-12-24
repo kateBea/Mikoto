@@ -23,13 +23,14 @@
 
 namespace mikoto::asset {
 
+    /** Which video to load. */
     struct VideoLoadDescription {
         filesystem::Path mPath{};
         filesystem::FileHandle mFile{};
         LoadPriority mPriority{ LoadPriority::eNormal };
     };
 
-    // The source and sample index are shared; each playback owns its own cursors.
+    /** The source and sample index are shared; each playback owns its own cursors. */
     class VideoClip final : public core::ReferenceCounted<VideoClip> {
     public:
         using Description = VideoLoadDescription;
@@ -41,9 +42,10 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetPath() const -> const filesystem::Path &;
         MKT_NODISCARD auto GetInfo() const -> const mediaplayer::ClipInfo&;
 
-        // A track's samples; audioTrack picks among ClipInfo::mAudioTracks for sound ( empty past the last ).
+        /** A track's samples; audioTrack picks among ClipInfo::mAudioTracks for sound ( empty past the last ). */
         MKT_NODISCARD auto GetSamples( mediaplayer::TrackKind track, core::u32 audioTrack = 0 ) const -> eastl::span<const mediaplayer::SampleInfo>;
 
+        /** The last picture before the time that can be decoded without others. */
         MKT_NODISCARD auto FindRandomAccessSample( core::f64 seconds ) const -> core::u64;
         MKT_NODISCARD auto ReadSample( mediaplayer::TrackKind track, core::u64 index, mediaplayer::EncodedPacket &packet, core::u32 audioTrack = 0 ) const -> bool;
 

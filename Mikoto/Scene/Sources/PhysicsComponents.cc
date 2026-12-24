@@ -1708,54 +1708,82 @@ namespace mikoto::scene {
         return mEnabled;
     }
 
-    auto RagdollComponent::SetSkeleton( const asset::AssetRef<asset::Skeleton> &value ) -> void {
-        MKT_BEGIN_PROFILER();
-        mSkeleton = value;
-        BumpRevision();
-    }
-
-    auto RagdollComponent::GetSkeleton() const -> const asset::AssetRef<asset::Skeleton> & {
-        MKT_BEGIN_PROFILER();
-        return mSkeleton;
-    }
-
-    auto RagdollComponent::SetBoneMappings( const eastl::vector<RagdollBoneDescription> &value ) -> void {
-        MKT_BEGIN_PROFILER();
-        mBoneMappings = value;
-        BumpRevision();
-    }
-
-    auto RagdollComponent::GetBoneMappings() const -> const eastl::vector<RagdollBoneDescription> & {
-        MKT_BEGIN_PROFILER();
-        return mBoneMappings;
-    }
-
-    auto RagdollComponent::SetSimulationBlend( core::f32 value ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mSimulationBlend != value ) {
-            mSimulationBlend = value;
+    auto RagdollComponent::SetMode( const RagdollMode value ) -> void {
+        if ( mMode != value ) {
+            mMode = value;
+            mResting = false;
             BumpRevision();
         }
     }
 
-    auto RagdollComponent::GetSimulationBlend() const -> core::f32 {
-        MKT_BEGIN_PROFILER();
-        return mSimulationBlend;
+    auto RagdollComponent::SetStrength( const core::f32 value ) -> void {
+        mStrength = glm::clamp( value, 0.0f, 1.0f );
+        BumpRevision();
     }
 
-    auto RagdollComponent::SetEnabled( bool value ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto RagdollComponent::SetGetUpClips( const eastl::vector<eastl::string> &value ) -> void {
+        mGetUpClips = value;
+        BumpRevision();
+    }
 
+    auto RagdollComponent::SetEnabled( const bool value ) -> void {
         if ( mEnabled != value ) {
             mEnabled = value;
             BumpRevision();
         }
     }
 
+    auto RagdollComponent::Push( const RagdollPush &push ) -> void {
+        mPushes.push_back( push );
+    }
+
+    auto RagdollComponent::SetPartStrength( const RagdollStrength &strength ) -> void {
+        mPartStrengths.push_back( strength );
+    }
+
+    auto RagdollComponent::GetUp( const core::f32 seconds ) -> void {
+        mGetUp = glm::max( seconds, 0.0f );
+    }
+
+    auto RagdollComponent::SetLying( const bool resting, const bool faceDown ) -> void {
+        mResting = resting;
+        mFaceDown = faceDown;
+    }
+
+    auto RagdollComponent::TakePushes() -> eastl::vector<RagdollPush> {
+        return eastl::exchange( mPushes, {} );
+    }
+
+    auto RagdollComponent::TakePartStrengths() -> eastl::vector<RagdollStrength> {
+        return eastl::exchange( mPartStrengths, {} );
+    }
+
+    auto RagdollComponent::TakeGetUp() -> eastl::optional<core::f32> {
+        return eastl::exchange( mGetUp, eastl::nullopt );
+    }
+
+    auto RagdollComponent::GetMode() const -> RagdollMode {
+        return mMode;
+    }
+
+    auto RagdollComponent::GetStrength() const -> core::f32 {
+        return mStrength;
+    }
+
+    auto RagdollComponent::GetGetUpClips() const -> const eastl::vector<eastl::string> & {
+        return mGetUpClips;
+    }
+
     auto RagdollComponent::IsEnabled() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mEnabled;
+    }
+
+    auto RagdollComponent::IsResting() const -> bool {
+        return mResting;
+    }
+
+    auto RagdollComponent::IsFaceDown() const -> bool {
+        return mFaceDown;
     }
 
     auto SoftBodyComponent::SetModel( const asset::AssetRef<asset::Model> &value ) -> void {

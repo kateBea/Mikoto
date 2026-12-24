@@ -30,7 +30,7 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetBackend() const -> PhysicsBackend override;
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
 
-        // No worlds yet: no capabilities, no shapes, no worlds.
+        /** No worlds yet: no capabilities, no shapes, no worlds. */
         MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags override;
         MKT_NODISCARD auto CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle override;
         MKT_NODISCARD auto CreateWorld( const PhysicsWorldDescription &description ) -> eastl::unique_ptr<IPhysicsWorld> override;

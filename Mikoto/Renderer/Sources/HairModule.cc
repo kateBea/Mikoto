@@ -151,6 +151,10 @@ namespace mikoto::renderer {
         }
     }
 
+    auto HairModule::HasHair() const -> bool {
+        return !mDraws.empty() || ( mWorld && !mWorld->GetGrooms().empty() );
+    }
+
     auto HairModule::SelectDraws() -> void {
         mDrawnStrands = SelectDraws( mDraws, false );
     }
@@ -286,7 +290,8 @@ namespace mikoto::renderer {
 
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
 
-        graph.AddTask( task.Executes( [this, stage, width, height]( RasterContext &ctx, Blackboard &b ) {
+        graph.AddTask( task.RunsWhen( [this] { return HasHair(); } )
+            .Executes( [this, stage, width, height]( RasterContext &ctx, Blackboard &b ) {
             // The occupancy pass comes first in the frame: it picks the draws for every pass.
             if ( stage == kTransparencyStageOccupancy ) {
                 SelectDraws();
@@ -370,7 +375,8 @@ namespace mikoto::renderer {
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
         const bool grid{ transparency.mOrderIndependent };
 
-        graph.AddTask( task.Executes( [this, width, height, grid]( RasterContext &ctx, Blackboard &b ) {
+        graph.AddTask( task.RunsWhen( [this] { return HasHair(); } )
+            .Executes( [this, width, height, grid]( RasterContext &ctx, Blackboard &b ) {
             MKT_BEGIN_PROFILER();
 
             // With the grid, its occupancy pass already picked this frame's draws.
@@ -436,7 +442,8 @@ namespace mikoto::renderer {
 
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
 
-        graph.AddTask( task.Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
+        graph.AddTask( task.RunsWhen( [this] { return HasHair(); } )
+            .Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
             if ( mDraws.empty() || !mScene ) {
                 return;
             }
@@ -624,7 +631,8 @@ namespace mikoto::renderer {
                 .ColorAttachment( opacity.mOpticalDepth[cascade] );
         }
 
-        graph.AddTask( task.Executes( [this, depthPipeline, opacityPipeline]( RasterContext &ctx, Blackboard &b ) {
+        graph.AddTask( task.RunsWhen( [this] { return HasHair() && HasShadowLight( mScene, LightType::eDirectional ); } )
+            .Executes( [this, depthPipeline, opacityPipeline]( RasterContext &ctx, Blackboard &b ) {
             SelectDraws( mShadowDraws, true );
 
             const auto &hair{ b.Get<HairModuleInfo>() };

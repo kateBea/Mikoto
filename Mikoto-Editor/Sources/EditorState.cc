@@ -181,7 +181,7 @@ namespace mikoto::editor {
 
     auto EditorState::HasWorkspace() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mHasProject || mSandboxMode;
+        return mHasProject || mViewerMode;
     }
 
     auto EditorState::ValidateSelection() -> void {

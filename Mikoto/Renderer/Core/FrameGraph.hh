@@ -86,8 +86,10 @@ namespace mikoto::renderer {
     class RayTracingContext;
     class ShaderContext;
     class TransferContext;
-    class VideoContext;
+    class VideoDecodeContext;
+    class VideoEncodeContext;
 
+    /** A graph's last frame, for the Stats panel. */
     struct FrameGraphStatistics {
         eastl::string_view mGraphicsDeviceName{};
         rhi::GraphicsAPI mGraphicsApi{ rhi::GraphicsAPI::eInvalid };
@@ -100,23 +102,32 @@ namespace mikoto::renderer {
         core::u32 mImageCount{};
         core::u32 mBufferCount{};
 
-        // Changes between draws, dispatches and copies on the graphics queue in the last frame.
-        // Each one is a subchannel switch: the GPU drains the queue before the new kind of work.
+        /**
+         * Changes between draws, dispatches and copies on the graphics queue in the last frame.
+         * Each one is a subchannel switch: the GPU drains the queue before the new kind of work.
+         */
         core::u32 mWorkloadSwitchCount{};
+
+        /** CPU time of the last frame's Execute(): up to the first command, recording, submission. */
+        core::f64 mPlanMilliseconds{};
+        core::f64 mRecordMilliseconds{};
+        core::f64 mSubmitMilliseconds{};
 
         // Scheduling of the last frame.
         core::u32 mCulledPassCount{};
+        core::u32 mIdlePassCount{}; /**< Passes left out of the last frame: they had no work ( FGTask::RunsWhen ). */
         core::u32 mGraphicsBatchCount{};
         core::u32 mAsyncComputePassCount{};
         core::u32 mAsyncComputeWindowCount{};
 
-        // Device memory in bytes: allocated by the engine, and the adapter's total and free.
+        /** Device memory in bytes: allocated by the engine, and the adapter's total and free. */
         core::usize mGpuMemoryAllocated{};
         core::usize mGpuMemoryTotal{};
         core::usize mGpuMemoryAvailable{};
         rhi::ProcessGpuMemory mProcessGpuMemory{};
     };
 
+    /** A pass's last frame, and its times since the graph was made. */
     struct FGNodeStatistics {
         rhi::CommandListStatistics mCommands{};
 
@@ -130,8 +141,10 @@ namespace mikoto::renderer {
         core::u32 mBufferSRVCount{};
         core::u32 mBufferUAVCount{};
 
-        // CPU time spent in the pass callback,
-        // in milliseconds (not GPU time).
+        /**
+         * CPU time spent in the pass callback,
+         * in milliseconds (not GPU time).
+         */
         core::u64 mExecutionCount{};
         core::f64 mMaxExecutionTime{};
         core::f64 mMinExecutionTime{};
@@ -140,6 +153,7 @@ namespace mikoto::renderer {
         bool mExecutedThisFrame{};
     };
 
+    /** Collects the statistics of every pass. */
     class FGStatisticsManager {
     public:
         explicit FGStatisticsManager() = default;
@@ -156,18 +170,21 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> mGraphNodes{};
     };
 
+    /** Data on its way back from the graphics card, and what to do with it. */
     struct FGReadbackTask {
         using Callback = eastl::function<void( core::Blackboard &, const FGResourceManager & )>;
         Callback mCallback{};
         core::u64 mFenceValue{};
 
-        // It starts as ready so we can update
-        // the fence value for the first submission
+        /**
+         * It starts as ready so we can update
+         * the fence value for the first submission
+         */
         bool mIsReady{ true };
         bool mRunsEveryFrame{ false };
     };
 
-    // Manages GPU to CPU readbacks
+    /** Manages GPU to CPU readbacks */
     class FGReadbackManager final {
     public:
         static constexpr core::u32 kMaxReadbacks{ 15 };
@@ -186,6 +203,7 @@ namespace mikoto::renderer {
         core::u32 mNextTaskID{ 1 };
     };
 
+    /** The passes and resources a graph holds. */
     struct FGNodeControl final : public core::INonCopyable, core::INonMoveable {
         ankerl::unordered_dense::map<eastl::string, FrameGraphPass> mNodes;
         ankerl::unordered_dense::map<FGResourceHandle, FGNodeResource> mResources;
@@ -203,6 +221,7 @@ namespace mikoto::renderer {
         auto Clear() -> void;
     };
 
+    /** Records what a pass reads and writes. Pass setup goes through FGTask, which uses this. */
     class FGNodeBuilder final {
     public:
         explicit FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control, FGResourceManager *resources = nullptr, bool frameResources = false );
@@ -238,6 +257,10 @@ namespace mikoto::renderer {
     // due to resource usage limitations it implies multiple passes on same resources but different usages.
     // For instance within the same pass a resource can be used as render target but another mip maybe as shader read.
     // https://godotengine.org/article/rendering-acyclic-graph/
+    /**
+     * The passes of a frame and the resources between them. It orders the passes, places barriers, shares memory
+     * between resources that don't live at the same time, and spreads work over the queues.
+     */
     class FrameGraph final {
     public:
         explicit FrameGraph( rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary );
@@ -249,18 +272,25 @@ namespace mikoto::renderer {
          */
         auto PrepareResources( const FGResourcePreparationCallback &prepare ) -> void;
 
+        /** Orders the passes and plans barriers, memory and queues. Needed after passes were added. */
         auto Compile() -> void;
+
+        /** Records and submits the frame. */
         auto Execute() -> void;
 
+        /** Calls back with data that arrived from the graphics card. */
         auto ExecuteReadbacks() -> void;
 
         auto SetExecutionPolicy( eastl::string_view passName, FGExecutionPolicy policy ) -> void;
 
         auto EnablePass( eastl::string_view passName ) -> void;
+
+        /** The pass is skipped until it is enabled again, without compiling the graph anew. */
         auto DisablePass( eastl::string_view passName ) -> void;
 
         auto SetPassCullingEnabled( bool enabled ) -> void;
 
+        /** Keeps the passes that lead to this resource. Without an output, culling drops them. */
         auto MarkOutput( FGBufferHandle handle ) -> void;
         auto MarkOutput( FGTextureHandle handle ) -> void;
 
@@ -280,6 +310,7 @@ namespace mikoto::renderer {
 
         auto SwapTexturesAfterPass( eastl::string_view passName, FGTextureHandle first, FGTextureHandle second ) -> void;
 
+        /** Calls back once the graphics card finished this frame, a few frames later. */
         auto RegisterReadback( FGReadbackTask::Callback &&execute, bool runEveryFrame = false ) -> void;
 
         auto SetTransientAliasingEnabled( bool enabled ) -> void;
@@ -322,7 +353,10 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetBlackboard() const -> const core::Blackboard &;
 
+        /** Brings a buffer that others own into the graph. */
         MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle handle ) -> FGBufferHandle;
+
+        /** Brings a texture that others own into the graph. */
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportTexture( const filesystem::Path &path ) -> FGTextureHandle;
 
@@ -338,6 +372,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Create( const FGAccelerationStructureDescription &desc ) -> FGAccelerationStructureHandle;
 
         MKT_NODISCARD auto CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle;
+
+        /** Makes a texture that only lives within a frame. Its memory is shared with others of that kind. */
         MKT_NODISCARD auto CreateTransient( const FGTextureDescription &desc ) -> FGTextureHandle;
 
         MKT_NODISCARD auto GetTransientStatistics() const -> const FGTransientStatistics &;
@@ -478,6 +514,8 @@ namespace mikoto::renderer {
 
         // Planning: what the batch planner sees of each frame-order pass.
         MKT_NODISCARD auto GetPlanPasses() const -> eastl::vector<FGPlanPass>;
+        /** Asks this frame's passes whether they have work ( FGTask::RunsWhen ). */
+        auto FindIdlePasses() -> void;
         MKT_NODISCARD auto IsPassExecutable( const FrameGraphPass &pass ) const -> bool;
 
         // Async compute is enabled and the device has a compute queue apart from graphics.
@@ -515,6 +553,9 @@ namespace mikoto::renderer {
         // Statistics
         core::u32 mExecutedPassCount{};
         core::u32 mWorkloadSwitchCount{};
+        core::f64 mPlanMilliseconds{};
+        core::f64 mRecordMilliseconds{};
+        core::f64 mSubmitMilliseconds{};
         bool mRecordedThisFrame{};
 
         eastl::unique_ptr<GpuQueryProfiler> mGpuProfiler{};
@@ -545,6 +586,7 @@ namespace mikoto::renderer {
         // Dead-pass culling state.
         bool mPassCullingEnabled{};
         core::u32 mCulledPassCount{};
+        core::u32 mIdlePassCount{};
         core::usize mUndeclaredUseCount{};
 
         eastl::vector<RetiredResource> mRetiredResources{};

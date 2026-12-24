@@ -51,11 +51,8 @@ namespace mikoto::renderer {
             .CopySource( mSource )
             .CopyDestination( mReadback )
             .KeepAlive()
+            .RunsWhen( [this] { return mArmed; } )
             .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
-                if ( !mArmed ) {
-                    return;
-                }
-
                 ctx.CopyTextureToBuffer( mSource, mReadback );
                 mArmed = false;
             } ) );

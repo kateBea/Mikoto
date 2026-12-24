@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
+#include <EASTL/array.h>
+
 #include <algorithm>
 #include <cfloat>
 
@@ -21,7 +24,11 @@
 
 #include <ImGui/ImGuiWidget.hh>
 
+#include <Text/LocalizationService.hh>
+
 namespace mikoto::editor {
+
+    static constexpr core::usize kLongestText{ 256 };
 
     namespace {
 
@@ -140,4 +147,73 @@ namespace mikoto::editor {
         return changed;
     }
 
+
+    auto BeginPropertyTable( const core::cstr id ) -> bool {
+        static constexpr core::f32 kNameShare{ 2.0f };
+        static constexpr core::f32 kValueShare{ 3.0f };
+        constexpr ImGuiTableFlags kFlags{ ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings };
+
+        if ( !ImGui::BeginTable( id, 2, kFlags ) ) {
+            return false;
+        }
+
+        ImGui::TableSetupColumn( "Name", ImGuiTableColumnFlags_WidthStretch, kNameShare );
+        ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, kValueShare );
+        return true;
+    }
+
+    auto NextProperty( const eastl::string_view name, const eastl::string_view help ) -> void {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( name.data(), name.data() + name.size() );
+
+        if ( !help.empty() ) {
+            imgui::widget::TooltipText( help );
+        }
+
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth( -FLT_MIN );
+    }
+
+    static auto NextLocalizedProperty( const core::cstr nameKey, const core::cstr helpKey ) -> void {
+        NextProperty( MKT_LOC( nameKey ), helpKey ? eastl::string_view{ MKT_LOC( helpKey ) } : eastl::string_view{} );
+    }
+
+    auto DrawFloatRow( const core::cstr nameKey, core::f32 &value, const core::float2 &bounds, const eastl::string_view format,
+        const bool clampInput, const core::cstr helpKey ) -> bool {
+        NextLocalizedProperty( nameKey, helpKey );
+        ImGui::PushID( nameKey );
+        const auto changed{ DrawFloatProperty( "##Row", &value, bounds, format, clampInput ) };
+        ImGui::PopID();
+        return changed;
+    }
+
+    auto DrawSwitchRow( const core::cstr nameKey, bool &value, const core::cstr helpKey ) -> bool {
+        NextLocalizedProperty( nameKey, helpKey );
+        ImGui::PushID( nameKey );
+        const auto changed{ imgui::widget::ToggleSwitch( "##Row", value ) };
+        ImGui::PopID();
+        return changed;
+    }
+
+    auto DrawTextRow( const core::cstr nameKey, eastl::string &text, const core::cstr helpKey ) -> bool {
+        NextLocalizedProperty( nameKey, helpKey );
+        ImGui::PushID( nameKey );
+        const auto changed{ EditText( "##Row", text ) };
+        ImGui::PopID();
+        return changed;
+    }
+
+    auto EditText( const core::cstr label, eastl::string &text ) -> bool {
+        eastl::array<char, kLongestText> buffer{};
+        eastl::copy_n( text.data(), eastl::min( text.size(), buffer.size() - 1 ), buffer.data() );
+
+        if ( !ImGui::InputText( label, buffer.data(), buffer.size() ) ) {
+            return false;
+        }
+
+        text = buffer.data();
+        return true;
+    }
 }// namespace mikoto::editor

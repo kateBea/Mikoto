@@ -35,6 +35,7 @@ namespace mikoto::filesystem {
 
     };
 
+    /** Reads files and keeps them in memory. A file that changes on disk is read again the next time it is asked for. */
     class FileService final : public core::ServiceBase, public core::Singleton<FileService> {
     public:
         explicit FileService( const FileServiceCreateInfo& options );
@@ -42,14 +43,16 @@ namespace mikoto::filesystem {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        // Reuse the normalized cache entry and apply pending watcher changes.
-        // Returns an empty handle on I/O failure; a valid empty file has a handle.
+        /**
+         * Reuse the normalized cache entry and apply pending watcher changes.
+         * Returns an empty handle on I/O failure; a valid empty file has a handle.
+         */
         MKT_NODISCARD auto LoadFile( const Path& path ) -> FileHandle;
 
         MKT_NODISCARD auto CreateNewFile( const Path& path ) -> FileHandle;
         MKT_NODISCARD auto CreateNewFile( eastl::string_view path ) -> FileHandle;
 
-        // Cache lookup only (with pending reload), never creates a cache entry.
+        /** Cache lookup only (with pending reload), never creates a cache entry. */
         MKT_NODISCARD auto GetFile( const Path& path ) -> FileHandle;
         MKT_NODISCARD auto GetFile( const Path& path ) const -> FileHandle;
 

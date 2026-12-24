@@ -37,6 +37,10 @@ namespace mikoto::material::graph {
      */
     using ParentResolver = eastl::function<eastl::optional<MaterialDocument>( eastl::string_view path )>;
 
+    /**
+     * A material's graph and the values of its parameters. An instance takes the graph of its parent and has only
+     * values of its own.
+     */
     class MaterialGraphState : public core::RevisionTracked {
     public:
         explicit MaterialGraphState( MaterialDomain domain );
@@ -112,7 +116,7 @@ namespace mikoto::material::graph {
         /** Whether there is anything to save: nodes besides the output, a parent, or overrides. */
         MKT_NODISCARD auto IsAuthored() const -> bool;
 
-        /** @return Null when there is nothing to save ( no graph and no overrides ). */
+        /** Null when there is nothing to save ( no graph and no overrides ). */
         MKT_NODISCARD auto Serialize() const -> YAML::Node;
 
         /** Where material instances find their parents ( set by the asset registry ). */

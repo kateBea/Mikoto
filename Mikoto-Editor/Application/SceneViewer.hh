@@ -28,30 +28,33 @@ namespace mikoto::editor {
     /**
      * The scene viewer opens a model ( glTF, GLB, FBX, OBJ ) or a Mikoto scene from anywhere
      * to look at it, as vk_gltf_renderer does ( https://github.com/nvpro-samples/vk_gltf_renderer ).
-     * Each file opens in a temporary project under <temp>/MikotoViewer, read-only, which is
+     * Each file opens in a temporary project under `<temp>/MikotoViewer`, read-only, which is
      * deleted when another workspace opens, when the editor closes, or at the next start after
-     * a crash. Plan: scene-viewer-plan.md.
+     * a crash.
      */
     enum class ViewerRenderer : core::u8 {
         eRaster,
         ePathTracer,
     };
 
+    /** What surrounds the opened file. */
     enum class ViewerEnvironment : core::u8 {
-        eScene,// the scene file's own ( Mikoto scenes only )
+        eScene, /**< the scene file's own ( Mikoto scenes only ) */
         eAtmosphere,
-        eImage,// an equirectangular HDR image
+        eImage, /**< an equirectangular HDR image */
         eColor,
     };
 
+    /** Which lights fall on the opened file. */
     enum class ViewerLighting : core::u8 {
         eFile,
         eSun,
         eFileAndSun,
     };
 
+    /** Where the viewer looks from first. */
     enum class ViewerCamera : core::u8 {
-        eFile,// the file's camera, or a framed one when it has none
+        eFile, /**< the file's camera, or a framed one when it has none */
         eFramed,
     };
 
@@ -61,7 +64,7 @@ namespace mikoto::editor {
         renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
         renderer::rhi::Multisampling mMultisampling{ renderer::rhi::Multisampling::eMsaaX1 };
 
-        // Compressed textures take longer to load the first time and less memory after.
+        /** Compressed textures take longer to load the first time and less memory after. */
         bool mCompressTextures{};
 
         ViewerEnvironment mEnvironment{ ViewerEnvironment::eAtmosphere };
@@ -83,7 +86,7 @@ namespace mikoto::editor {
     MKT_NODISCARD auto IsSceneViewerFile( const filesystem::Path &path ) -> bool;
     MKT_NODISCARD auto IsMikotoSceneFile( const filesystem::Path &path ) -> bool;
 
-    /** The temporary folder of @p source: <temp>/MikotoViewer/<name>-<hash of its path>. */
+    /** The temporary folder of @p source: `<temp>/MikotoViewer/<name>-<hash of its path>`. */
     MKT_NODISCARD auto GetSceneViewerFolder( const filesystem::Path &source ) -> std::filesystem::path;
 
     /** Whether a project file lives in the viewer's temporary folders. */
@@ -93,6 +96,7 @@ namespace mikoto::editor {
      * another process stays and goes at a later cleanup. */
     auto RemoveSceneViewerFolders( const std::filesystem::path &keep = {} ) -> void;
 
+    /** What the user chose this frame. */
     enum class SceneViewerAction : core::u8 {
         eNone,
         eOpen,

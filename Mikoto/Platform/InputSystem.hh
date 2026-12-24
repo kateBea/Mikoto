@@ -40,10 +40,12 @@ union SDL_Event;
 
 namespace mikoto::platform {
 
+    /** Settings of the input system. */
     struct InputServiceCreateInfo {
         platform::IWindow* mWindow{ nullptr };
     };
 
+    /** What the keyboard, the mouse and gamepads do now and did since the last frame, and the project's input actions. */
     class InputSystem final : public core::SubsystemBase, public core::Singleton<InputSystem> {
     public:
         explicit InputSystem( const InputServiceCreateInfo& options );
@@ -57,7 +59,7 @@ namespace mikoto::platform {
 
         auto AddMouseScroll( const platform::IWindow* window, core::f32 x, core::f32 y ) -> void;
 
-        /** @brief Holds a key or mouse button down as if the user did, until released here.
+        /** Holds a key or mouse button down as if the user did, until released here.
          *
          * For automation ( agents driving Play, tests ): synthetic controls add to the real ones
          * and feed the actions bound to them.
@@ -65,13 +67,15 @@ namespace mikoto::platform {
         auto SetSyntheticKey( KeyCode key, bool pressed ) -> void;
         auto SetSyntheticMouseButton( MouseButton button, bool pressed ) -> void;
 
-        /** @brief Adds a value to an action, on top of its bindings ( clamped like them ). */
+        /** Adds a value to an action, on top of its bindings ( clamped like them ). */
         auto SetSyntheticAction( eastl::string_view name, core::f32 value ) -> void;
 
-        /** @brief Releases every synthetic key, button and action. */
+        /** Releases every synthetic key, button and action. */
         auto ClearSyntheticInput() -> void;
 
         auto SetFocus( platform::IWindow* newHandle ) -> void;
+
+        /** Forgets the window, so its keys no longer count, if it is the one input comes from. */
         auto ClearFocus( const platform::IWindow* window ) -> void;
 
         MKT_NODISCARD auto IsKeyPressed( KeyCode keyCode ) const -> bool;
@@ -83,7 +87,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto GetMouseX() const -> core::f64;
         MKT_NODISCARD auto GetMouseY() const -> core::f64;
         MKT_NODISCARD auto GetMousePos() const -> eastl::pair<core::f64, core::f64>;
-        /// Wheel movement accumulated during this frame, shared by all readers.
+        /** / Wheel movement accumulated during this frame, shared by all readers. */
         MKT_NODISCARD auto GetMouseScrollDelta() const -> eastl::pair<core::f32, core::f32>;
 
         /** Pressed or released between the last two Updates: true for exactly one frame,
@@ -112,18 +116,18 @@ namespace mikoto::platform {
         MKT_NODISCARD auto WasActionPressedThisFrame( eastl::string_view name ) const -> bool;
         MKT_NODISCARD auto WasActionReleasedThisFrame( eastl::string_view name ) const -> bool;
 
-        /** @brief Tests whether the gamepad with this connection ID is available. */
+        /** Tests whether the gamepad with this connection ID is available. */
         MKT_NODISCARD auto IsGamepadConnected( core::u32 deviceID ) const -> bool;
         MKT_NODISCARD auto IsGamepadButtonPressed( core::u32 deviceID, GamepadButton button ) const -> bool;
 
-        /** @returns Stick position in [-1, 1] or trigger pressure in [0, 1]. */
+        /** Stick position in [-1, 1] or trigger pressure in [0, 1]. */
         MKT_NODISCARD auto GetGamepadAxis( core::u32 deviceID, GamepadAxis axis ) const -> core::f32;
 
-        /** @brief Tests whether the steering wheel with this connection ID is available. */
+        /** Tests whether the steering wheel with this connection ID is available. */
         MKT_NODISCARD auto IsSteeringWheelConnected( core::u32 deviceID ) const -> bool;
         MKT_NODISCARD auto IsSteeringWheelButtonPressed( core::u32 deviceID, SteeringWheelButton button ) const -> bool;
 
-        /** @returns The raw device axis normalized to [-1, 1]. */
+        /** The raw device axis normalized to [-1, 1]. */
         MKT_NODISCARD auto GetSteeringWheelAxis( core::u32 deviceID, SteeringWheelAxis axis ) const -> core::f32;
 
         MKT_NODISCARD auto HasFocus() const -> bool;

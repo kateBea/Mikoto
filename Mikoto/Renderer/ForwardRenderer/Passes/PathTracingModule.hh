@@ -32,6 +32,7 @@
 
 namespace mikoto::renderer {
 
+    /** The path tracer's picture in the graph. */
     struct PathTracingInfo {
         FGTextureHandle mOutput{};
         FGTextureHandle mSceneColor{};
@@ -39,6 +40,7 @@ namespace mikoto::renderer {
         FGSamplerHandle mSceneSampler{};
     };
 
+    /** Draws a view by tracing paths, gathering samples while nothing moves. */
     class PathTracingModule final {
     public:
         explicit PathTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
@@ -56,13 +58,15 @@ namespace mikoto::renderer {
             rhi::TextureHandle environment,
             float environmentScale, float exposure, float gamma ) -> void;
 
-        // A viewport-sized HDR copy isolates hybrid overlays from transport and
-        // denoiser history, including when DLSS traces at a smaller input size.
+        /**
+         * A viewport-sized HDR copy isolates hybrid overlays from transport and
+         * denoiser history, including when DLSS traces at a smaller input size.
+         */
         auto RegisterSceneComposite( FrameGraph &graph, FGTextureHandle source, rhi::RenderResolution viewportResolution ) -> void;
 
         auto ResetAccumulation() -> void;
 
-        // Exposes the transport module for explicit upload/build/trace/history registration.
+        /** Exposes the transport module for explicit upload/build/trace/history registration. */
         MKT_NODISCARD auto GetRayTracingModule() -> RayTracingModule&;
 
         MKT_NODISCARD auto IsReady() const -> bool;

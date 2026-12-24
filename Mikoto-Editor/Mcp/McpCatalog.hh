@@ -34,14 +34,14 @@
 
 namespace mikoto::editor::mcp {
 
-    /** @brief What a tool may do; reported to agents as readOnlyHint and destructiveHint. */
+    /** What a tool may do; reported to agents as readOnlyHint and destructiveHint. */
     enum class ToolAccess : core::u8 {
-        eRead,   ///< Reads the editor; never changes anything.
-        eWrite,  ///< Changes the project through undoable steps.
-        eExecute,///< Runs something whose effects undo cannot take back ( Play, scripts, builds, files ).
+        eRead,   /**< /< Reads the editor; never changes anything. */
+        eWrite,  /**< /< Changes the project through undoable steps. */
+        eExecute, /**< /< Runs something whose effects undo cannot take back ( Play, scripts, builds, files ). */
     };
 
-    /** @brief The content a tool call returns: text and images, with optional structured data. */
+    /** The content a tool call returns: text and images, with optional structured data. */
     struct ToolResult {
         nlohmann::json mContent{ nlohmann::json::array() };
         nlohmann::json mStructured{};
@@ -50,7 +50,7 @@ namespace mikoto::editor::mcp {
         MKT_NODISCARD static auto Text( std::string_view text ) -> ToolResult;
         MKT_NODISCARD static auto Error( std::string_view text ) -> ToolResult;
 
-        /** @brief Structured data, repeated as its JSON text for clients that read text only. */
+        /** Structured data, repeated as its JSON text for clients that read text only. */
         MKT_NODISCARD static auto Json( nlohmann::json value ) -> ToolResult;
 
         auto AddText( std::string_view text ) -> ToolResult&;
@@ -61,10 +61,10 @@ namespace mikoto::editor::mcp {
 
     class ToolCall;
 
-    /** @brief Called once a frame for a call that waits; finishes the call when its work is done. */
+    /** Called once a frame for a call that waits; finishes the call when its work is done. */
     using ToolPoll = std::function<void( ToolCall& )>;
 
-    /** @brief One tools/call: its arguments, and the result once the tool finishes.
+    /** One tools/call: its arguments, and the result once the tool finishes.
      *
      * A tool finishes at once, or waits ( Play starting, frames to render, a build )
      * and is polled once a frame on the main thread until it finishes.
@@ -81,7 +81,7 @@ namespace mikoto::editor::mcp {
         MKT_NODISCARD auto GetClient() const -> const std::string& { return mClient; }
         MKT_NODISCARD auto GetArguments() const -> const nlohmann::json& { return mArguments; }
 
-        /** @brief Reads an argument, or the fallback when it is absent or of another type. */
+        /** Reads an argument, or the fallback when it is absent or of another type. */
         template<typename T>
         MKT_NODISCARD auto Get( const std::string_view key, T fallback ) const -> T {
             return GetMember<T>( mArguments, key, std::move( fallback ) );
@@ -89,7 +89,7 @@ namespace mikoto::editor::mcp {
 
         MKT_NODISCARD auto Has( std::string_view key ) const -> bool;
 
-        /** @brief An argument, or null when absent. */
+        /** An argument, or null when absent. */
         MKT_NODISCARD auto Argument( std::string_view key ) const -> nlohmann::json;
 
         MKT_NODISCARD auto TakeResult() -> ToolResult;
@@ -107,6 +107,7 @@ namespace mikoto::editor::mcp {
 
     using ToolHandler = std::function<void( ToolCall& )>;
 
+    /** Something an assistant can do in the editor. */
     struct Tool {
         // How clients list it.
         std::string mName{};
@@ -121,10 +122,11 @@ namespace mikoto::editor::mcp {
 
         bool mIdempotent{};
 
-        // Runs arbitrary code: registered only while Preferences allow code execution.
+        /** Runs arbitrary code: registered only while Preferences allow code execution. */
         bool mRunsCode{};
     };
 
+    /** Something an assistant can read, such as the scripting guide. */
     struct Resource {
         std::string mUri{};
         std::string mName{};
@@ -134,17 +136,17 @@ namespace mikoto::editor::mcp {
         std::function<eastl::optional<std::string>()> mRead{};
     };
 
-    /** @brief Resources that change while the editor runs ( the project's skills ), listed on each request. */
+    /** Resources that change while the editor runs ( the project's skills ), listed on each request. */
     using ResourceProvider = std::function<eastl::vector<Resource>()>;
 
-    /** @brief What the agent may see of the catalogue. */
+    /** What the agent may see of the catalogue. */
     struct CatalogFilter {
         bool mReadOnly{};
         bool mAllowCode{};
         eastl::vector<std::string> mDisabled{};
     };
 
-    /** @brief Builds a tool's input schema: an object with typed, described properties. */
+    /** Builds a tool's input schema: an object with typed, described properties. */
     class SchemaBuilder final {
     public:
         auto Property( std::string_view name, nlohmann::json schema, bool required = false ) -> SchemaBuilder&;
@@ -164,7 +166,7 @@ namespace mikoto::editor::mcp {
         nlohmann::json mRequired{ nlohmann::json::array() };
     };
 
-    /** @brief The tools and resources the editor offers to agents, in registration order. */
+    /** The tools and resources the editor offers to agents, in registration order. */
     class Catalog final {
     public:
         auto Register( Tool tool ) -> void;
@@ -176,12 +178,12 @@ namespace mikoto::editor::mcp {
 
         MKT_NODISCARD auto GetTools() const -> eastl::span<const Tool> { return mTools; }
 
-        /** @brief The fixed resources, then the providers' current ones. */
+        /** The fixed resources, then the providers' current ones. */
         MKT_NODISCARD auto ListResources() const -> eastl::vector<Resource>;
 
         MKT_NODISCARD static auto IsAvailable( const Tool& tool, const CatalogFilter& filter ) -> bool;
 
-        /** @brief The tool as tools/list describes it. */
+        /** The tool as tools/list describes it. */
         MKT_NODISCARD static auto Describe( const Tool& tool ) -> nlohmann::json;
 
     private:

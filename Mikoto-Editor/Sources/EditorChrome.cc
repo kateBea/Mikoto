@@ -152,11 +152,11 @@ namespace mikoto::editor {
     }
 
     auto EditorChrome::InitTitleBar() -> void {
-        // The logo comes from the editor configuration ( Resources/Editor/app-config.toml ).
+        // The logo comes from the editor configuration ( [visual] in app-config.toml ).
         const auto logo{ CVarRegistry::Get()->GetValue<eastl::string>( "visual.logo" ) };
 
         if ( logo.empty() ) {
-            MKT_CORE_LOGGER_WARN( "No editor logo configured ( [visual] logo in Resources/Editor/app-config.toml )." );
+            MKT_CORE_LOGGER_WARN( "No editor logo configured ( [visual] logo in app-config.toml )." );
             return;
         }
 
@@ -211,9 +211,6 @@ namespace mikoto::editor {
 
     auto EditorChrome::UpdateDockSpace() -> void {
         MKT_BEGIN_PROFILER_NAMED();
-
-        const auto &background{ ImGui::GetStyleColorVec4( ImGuiCol_WindowBg ) };
-        imgui::ImGuiService::Get()->SetImGuiBackGroundClearColor( { background.x, background.y, background.z, 1.0f } );
 
         constexpr ImGuiWindowFlags windowFlags{
             ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking |
@@ -429,8 +426,8 @@ namespace mikoto::editor {
             else if ( const auto notice{ mContext.mEditorState->mUndo.GetNotice() }; !notice.empty() ) {
                 status = string::Format( "{} {}", ICON_MD_HISTORY, eastl::string{ notice }.c_str() );
             }
-            else if ( mContext.mEditorState->mSandboxMode ) {
-                status = MKT_LOC( mContext.mEditorState->mViewerMode ? "editor_status_viewer" : "editor_status_sandbox" );
+            else if ( mContext.mEditorState->mViewerMode ) {
+                status = MKT_LOC( "editor_status_viewer" );
             }
             else if ( mContext.mProject ) {
                 const bool dirty{ mContext.mEditorState->mHasUnsavedChanges };
@@ -438,7 +435,7 @@ namespace mikoto::editor {
                     MKT_LOC( dirty ? "editor_status_unsaved_changes" : "editor_status_project_saved" ) );
             }
             else {
-                status = MKT_LOC( mContext.mEditorState->mSandboxMode ? "editor_status_sandbox" : "editor_status_no_project" );
+                status = MKT_LOC( "editor_status_no_project" );
             }
 
             const auto version{ string::Format( "{} {}", MKT_LOC( "editor_status_version" ),
@@ -837,7 +834,6 @@ namespace mikoto::editor {
 
         const eastl::string projectName{ mContext.mEditorState->mViewerMode && mContext.mProject ? string::Format( "{} · {}", MKT_LOC( "scene_viewer_label" ).c_str(), eastl::string{ mContext.mProject->GetName() }.c_str() )
                                          : mContext.mProject                                      ? eastl::string{ mContext.mProject->GetName() }
-                                         : mContext.mEditorState->mSandboxMode                    ? MKT_LOC( "editor_layer_sandbox" )
                                                                                                   : eastl::string{} };
 
         if ( !projectName.empty() ) {

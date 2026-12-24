@@ -38,17 +38,17 @@ namespace mikoto::renderer {
     /** Graph resources of the terrain virtual texture. */
     struct TerrainVirtualInfo {
         // Page cache.
-        FGTextureHandle mAlbedo{};          // sqrt( albedo ), roughness.
-        FGTextureHandle mNormal{};          // Octahedral normal.
+        FGTextureHandle mAlbedo{};          /**< sqrt( albedo ), roughness. */
+        FGTextureHandle mNormal{};          /**< Octahedral normal. */
         FGSamplerHandle mSampler{};
 
         // Page table.
-        FGBufferHandle mSectorTable{};      // Level and pool block of every sector.
-        FGBufferHandle mTable{};            // The page-table pool: cache slot per page.
-        FGBufferHandle mRequests{};         // One bit per pool entry.
-        FGBufferHandle mRecords{};          // TerrainVirtualRecord per landscape.
+        FGBufferHandle mSectorTable{};      /**< Level and pool block of every sector. */
+        FGBufferHandle mTable{};            /**< The page-table pool: cache slot per page. */
+        FGBufferHandle mRequests{};         /**< One bit per pool entry. */
+        FGBufferHandle mRecords{};          /**< TerrainVirtualRecord per landscape. */
 
-        FGBufferHandle mBakes{};            // This frame's TerrainVirtualBake jobs.
+        FGBufferHandle mBakes{};            /**< This frame's TerrainVirtualBake jobs. */
 
         // Pages the last frames asked for.
         FGBufferHandle mFeedback{};         // [ count, entries ].
@@ -86,12 +86,12 @@ namespace mikoto::renderer {
         static constexpr core::u32 kPageTexels{ 128 };
         static constexpr core::u32 kBorderTexels{ 4 };
         static constexpr core::u32 kSlotTexels{ kPageTexels + 2 * kBorderTexels };
-        static constexpr core::u32 kAtlasSlots{ 32 };// Per atlas side ( base/TerrainVirtual_Helpers ): 1024 pages.
+        static constexpr core::u32 kAtlasSlots{ 32 }; /**< Per atlas side ( base/TerrainVirtual_Helpers ): 1024 pages. */
         static constexpr core::u32 kSlotCount{ kAtlasSlots * kAtlasSlots };
 
         // Sectors and levels.
         static constexpr core::f32 kSectorMetres{ 64.0f };
-        static constexpr core::u32 kMaxSectorLevel{ 7 };// 64 m / ( 128 * 2^7 ) = 3.9 mm per texel.
+        static constexpr core::u32 kMaxSectorLevel{ 7 }; /**< 64 m / ( 128 * 2^7 ) = 3.9 mm per texel. */
         static constexpr core::u32 kMaxGlobalMips{ 16 };
         static constexpr core::u32 kMaxLandscapes{ 16 };
 
@@ -100,16 +100,18 @@ namespace mikoto::renderer {
         // Budgets of a frame.
         static constexpr core::u32 kMaxBakesPerFrame{ 32 };
         static constexpr core::u32 kMaxSectorChangesPerFrame{ 8 };
-        static constexpr core::u32 kMaxFeedback{ 4096 };// Requests read back per frame ( TerrainVirtual_Feedback_Comp ).
+        static constexpr core::u32 kMaxFeedback{ 4096 }; /**< Requests read back per frame ( TerrainVirtual_Feedback_Comp ). */
 
         static constexpr core::u32 kPinnedGlobalMips{ 2 };
 
-        static constexpr core::f32 kDowngradeMargin{ 1.25f };// A sector drops a level only this far past the switch.
-        static constexpr core::u64 kKeepFrames{ 30 };// A requested page is not evicted for this long.
+        static constexpr core::f32 kDowngradeMargin{ 1.25f }; /**< A sector drops a level only this far past the switch. */
+        static constexpr core::u64 kKeepFrames{ 30 }; /**< A requested page is not evicted for this long. */
 
         static constexpr core::u32 kLevelShift{ 28 };
-        // Cache pressure feedback ( mBias, in mips ): raised while requests go unmet, relaxed while
-        // more than 1 / kRelaxFreeFraction of the slots are free.
+        /**
+         * Cache pressure feedback ( mBias, in mips ): raised while requests go unmet, relaxed while
+         * more than 1 / kRelaxFreeFraction of the slots are free.
+         */
         static constexpr core::f32 kBiasRaise{ .05f };
         static constexpr core::f32 kBiasRelax{ .01f };
         static constexpr core::f32 kMaxBias{ 3.0f };
@@ -120,13 +122,11 @@ namespace mikoto::renderer {
         struct Landscape {
             core::float4x4 mWorld{};
 
-            core::uint2 mGrid{};    // Columns, rows.
-            core::float2 mOrigin{}; // Local XZ of grid point ( 0, 0 ), where UV 0 is.
-            core::float2 mExtent{}; // Local size in metres.
-            core::float2 mHeights{};// Local height range.
+            core::float2 mOrigin{}; /**< Local XZ of grid point ( 0, 0 ), where UV 0 is. */
+            core::float2 mExtent{}; /**< Local size in metres. */
+            core::float2 mHeights{}; /**< Local height range. */
 
-            core::u32 mFirstVertex{};
-            core::u64 mContent{};   // Changes whenever its baked pages would.
+            core::u64 mContent{};   /**< Changes whenever its baked pages would. */
 
             bool mEnabled{};
         };
@@ -134,7 +134,7 @@ namespace mikoto::renderer {
         /** The view the levels are chosen for. */
         struct View {
             core::float3 mPosition{};
-            core::f32 mPixelAngle{};// Radians per pixel: 2 tan( fov / 2 ) / height.
+            core::f32 mPixelAngle{}; /**< Radians per pixel: 2 tan( fov / 2 ) / height. */
         };
 
         auto RegisterResources( FrameGraph &graph ) -> void;
@@ -147,7 +147,7 @@ namespace mikoto::renderer {
         auto Upload( TransferContext &context, core::Blackboard &blackboard ) -> void;
 
         /** Bakes this frame's pages, before the terrain draw. Surfaces are TerrainSurfaceData, one per landscape. */
-        auto RegisterBake( FrameGraph &graph, FGBufferHandle surfaces, FGBufferHandle vertices, FGBufferHandle weights ) -> void;
+        auto RegisterBake( FrameGraph &graph, FGBufferHandle surfaces, FGBufferHandle grids, FGBufferHandle heights, FGBufferHandle weights ) -> void;
 
         /** The terrain draw reads the cache and writes requests. */
         auto DeclareSampling( FGTask &task ) const -> void;
@@ -219,7 +219,7 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
-        auto Bake( ComputeContext &context, core::Blackboard &blackboard, FGBufferHandle surfaces, FGBufferHandle vertices ) -> void;
+        auto Bake( ComputeContext &context, core::Blackboard &blackboard, FGBufferHandle surfaces, FGBufferHandle grids ) -> void;
 
         auto Reset() -> void;
         auto UpdateSectors() -> void;

@@ -19,6 +19,7 @@
 
 namespace mikoto::renderer {
 
+    /** How the viewport's grid looks. */
     struct InfiniteGridSettings {
         core::f32 mCellSize{ 1.0f };
         core::f32 mOpacity{ 1.0f };

@@ -26,6 +26,7 @@
 
 namespace mikoto::editor {
 
+    /** A project in the start screen's list. */
     struct RecentProject {
         /** The project file, absolute. */
         filesystem::Path mPath{};
@@ -39,10 +40,10 @@ namespace mikoto::editor {
     };
 
     /**
-     * @brief The projects the user opened last, newest first, shared by every editor instance.
+     * The projects the user opened last, newest first, shared by every editor instance.
      *
      * Kept in the editor's preference folder ( "Recent projects.yaml" ). Only the user's own
-     * projects are listed: the bundled demos, the Sandbox and scene viewer projects are not.
+     * projects are listed: the demos and scene viewer projects are not.
      * Each project's preview is a capture of its scene in the editor's cache, named by the project
      * path's hash, so a project folder never gets editor files.
      */
@@ -61,18 +62,18 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto GetProjects() const -> eastl::span<const RecentProject>;
 
-        /** @return The list as saved, or an empty one when there is none or it is damaged. */
+        /** The list as saved, or an empty one when there is none or it is damaged. */
         MKT_NODISCARD static auto Load() -> RecentProjects;
 
-        /** @return Whether the project belongs in the list: not a demo, not a scene viewer project. */
+        /** Whether the project belongs in the list: not a demo, not a scene viewer project. */
         MKT_NODISCARD static auto IsListable( const filesystem::Path &projectFile ) -> bool;
 
-        /** @return Where the project's preview is kept: <user cache>/Previews/<hash>.png. */
+        /** Where the project's preview is kept: `<user cache>/Previews/<hash>.png`. */
         MKT_NODISCARD static auto GetPreviewPath( const filesystem::Path &projectFile ) -> filesystem::Path;
 
         /**
-         * @return The picture to show for the project: its cached capture, else the
-         * <project>.preview.png beside it ( "Save project preview" ), else an empty path.
+         * The picture to show for the project: its cached capture, else the
+         * `<project>.preview.png` beside it ( "Save project preview" ), else an empty path.
          */
         MKT_NODISCARD static auto FindPreview( const filesystem::Path &projectFile ) -> filesystem::Path;
 

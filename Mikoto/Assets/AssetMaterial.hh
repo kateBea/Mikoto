@@ -21,11 +21,13 @@
 
 namespace mikoto::asset {
 
+    /** Which material to load. */
     struct MaterialLoadDescription {
         filesystem::Path mPath{};
         LoadPriority mPriority{ LoadPriority::eNormal };
     };
 
+    /** A material file ( `.mktmtl` ). GetResource gives the material itself. */
     class Material final : public core::ReferenceCounted<Material> {
     public:
         using Description = MaterialLoadDescription;

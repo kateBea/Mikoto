@@ -42,7 +42,6 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 
-#include <Scene/Components/TextureCapture.hh>
 #include <Scene/Component.hh>
 
 namespace mikoto::renderer {
@@ -341,6 +340,7 @@ namespace mikoto::renderer {
             .Reads( drawBuffer )
             .Writes( mCommands )
             .Writes( mCounts )
+            .RunsWhen( mCondition )
             .Executes( [this, resetPipeline]( ComputeContext &context, Blackboard &blackboard ) {
                 if ( mViews.empty() || mDrawCount == 0 ) {
                     return;
@@ -369,7 +369,8 @@ namespace mikoto::renderer {
                 .ReadsWrites( mCommands )
                 .Writes( mInstances );
 
-            graph.AddTask( task.Executes( [this, cullPipeline]( ComputeContext &context, Blackboard &blackboard ) {
+            graph.AddTask( task.RunsWhen( mCondition )
+                .Executes( [this, cullPipeline]( ComputeContext &context, Blackboard &blackboard ) {
                 const auto &info{ blackboard.Get<GeometrySceneInfo>() };
                 const auto slots{ as<u32>( info.mInstanceSlotCount ) };
 
@@ -396,6 +397,7 @@ namespace mikoto::renderer {
             .Reads( drawBuffer )
             .ReadsWrites( mCommands )
             .ReadsWrites( mCounts )
+            .RunsWhen( mCondition )
             .Executes( [this, finalizePipeline]( ComputeContext &context, Blackboard &blackboard ) {
                 if ( mViews.empty() || mDrawCount == 0 ) {
                     return;
@@ -414,6 +416,10 @@ namespace mikoto::renderer {
                 } );
                 context.Dispatch( GetGroupCount( mDrawCount, kGeometryCullGroupSize ), as<u32>( mViews.size() ), 1 );
             } ) );
+    }
+
+    auto GeometryViewBatch::SetCondition( eastl::function<bool()> condition ) -> void {
+        mCondition = eastl::move( condition );
     }
 
     auto GeometryViewBatch::SetViews( eastl::span<const GeometryCullView> views ) -> void {
@@ -800,6 +806,18 @@ namespace mikoto::renderer {
         info.mDecalMeshDraws = &mWorld->mDecalMeshDraws;
         info.mInstanceSlotCount = as<u32>( mWorld->mInstances.size() );
         info.mMeshesVisible = mMeshesVisible && mScene;
+
+        // What some material asks for a pass of its own: known here, so without any the pass does not run.
+        mHasStylizedContours = false;
+        mHasAfterDepthOfField = false;
+
+        for ( const auto &material: mWorld->mMaterials ) {
+            mHasStylizedContours |= material.mSource && material.mHasContours;
+            mHasAfterDepthOfField |= material.mSource && material.mAfterDepthOfField;
+        }
+
+        info.mHasStylizedContours = mHasStylizedContours;
+        info.mHasAfterDepthOfField = mHasAfterDepthOfField;
     }
 
     auto GeometryModule::PushTexture( TransferContext &context, const rhi::TextureHandle &texture ) -> i32 {
@@ -823,26 +841,6 @@ namespace mikoto::renderer {
         const auto &world{ *mWorld };
         const auto count{ world.mMaterials.size() };
         const bool residency{ mResidencyRevision != world.mPreparationRevision };
-
-        // Self-capture: a capture's canonical material samples its own output, so this view
-        // shows the authored material on that object instead.
-        mCaptureMaterials.clear();
-
-        if ( mScene ) {
-            const auto &registry{ mScene->GetRegistry() };
-
-            for ( const auto [entity, capture, authored]: registry.view<scene::TextureCapture, scene::MaterialComponent>().each() ) {
-                const auto canonical{ capture.GetMaterial() };
-
-                if ( !canonical || capture.GetViewMaterial() ) {
-                    continue;
-                }
-
-                if ( const auto found{ world.mMaterialSlots.find( canonical.GetPtr() ) }; found != world.mMaterialSlots.end() ) {
-                    mCaptureMaterials[found->second] = authored.GetMaterialReference();
-                }
-            }
-        }
 
         // Graph programs: appended every frame because they import their own textures.
         mGraphPayload.Begin();
@@ -876,8 +874,6 @@ namespace mikoto::renderer {
         }
 
         mFrameTextures.clear();
-        mHasStylizedContours = false;
-        mHasAfterDepthOfField = false;
 
         for ( u32 slot{}; slot < count; ++slot ) {
             const auto &state{ world.mMaterials[slot] };
@@ -886,16 +882,13 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            const auto capture{ mCaptureMaterials.find( slot ) };
-            auto *surface{ const_cast<material::SurfaceMaterial *>( capture != mCaptureMaterials.end()
-                    ? core::checked_cast<const material::SurfaceMaterial *>( capture->second.GetPtr() )
-                    : state.mSurface ) };
+            auto *surface{ const_cast<material::SurfaceMaterial *>( state.mSurface ) };
 
             if ( residency ) {
                 surface->UpdateTextureResidency();
             }
 
-            auto material{ capture != mCaptureMaterials.end() ? PackMaterialInfo( *surface ) : state.mParameters };
+            auto material{ state.mParameters };
             material.mGraph = mGraphBindings[slot];
 
             if ( material.mGraph.mProgram ) {
@@ -906,21 +899,20 @@ namespace mikoto::renderer {
                 return PushTexture( context, surface->GetTexture( type ) );
             } );
 
-            // A screen's video goes on top of its surface material: the composed frame, brightness and fade.
-            if ( const auto &player{ state.mVideoPlayer }; player && capture == mCaptureMaterials.end() ) {
-                const auto frame{ player->HasPicture() ? player->GetTexture() : rhi::TextureHandle{} };
+            // A screen's picture goes on top of its surface material.
+            if ( state.mScreen ) {
+                const auto &screen{ *state.mScreen };
+                const auto picture{ screen.mPicture->HasPicture() ? screen.mPicture->GetTexture() : rhi::TextureHandle{} };
 
                 ApplyVideoMaterial( material, VideoMaterialPacking{
-                    .mMaterial = state.mVideoMaterial,
-                    .mTexture = PushTexture( context, frame ),
-                    .mSize = frame ? uint2{ frame->GetWidth(), frame->GetHeight() } : uint2{},
-                    .mFade = state.mVideoFade,
+                    .mMaterial = screen.mMaterial,
+                    .mTexture = PushTexture( context, picture ),
+                    .mSize = picture ? uint2{ picture->GetWidth(), picture->GetHeight() } : uint2{},
+                    .mFade = screen.mFade,
                 } );
             }
 
             FinishMaterialInfo( material );
-            mHasStylizedContours |= state.mHasContours;
-            mHasAfterDepthOfField |= state.mAfterDepthOfField;
 
             if ( std::memcmp( &material, &mMaterials[slot], sizeof( material ) ) != 0 ) {
                 mMaterials[slot] = material;
@@ -1055,8 +1047,6 @@ namespace mikoto::renderer {
         }
 
         info.mCoverageInstanceCount = coverage;
-        info.mHasStylizedContours = mHasStylizedContours;
-        info.mHasAfterDepthOfField = mHasAfterDepthOfField;
     }
 
     auto GeometryModule::PrepareStreams( TransferContext &context, Blackboard &blackboard ) -> void {

@@ -85,7 +85,7 @@ namespace mikoto::physics::jolt {
                 JPH::CharacterSettings settings{};
                 settings.mShape = shape.Get();
                 settings.mMaxSlopeAngle = component.GetMaxSlopeAngle();
-                settings.mLayer = ToObjectLayer( CollisionLayer::eMoving, description.mLayer );
+                settings.mLayer = ToObjectLayer( CollisionLayer::eCharacter, description.mLayer );
                 settings.mGravityFactor = component.GetGravityFactor();
                 settings.mFriction = kRigidCharacterFriction;
                 settings.mSupportingVolume = JPH::Plane{ JPH::Vec3::sAxisY(), -component.GetRadius() };
@@ -165,7 +165,7 @@ namespace mikoto::physics::jolt {
 
         auto &record{ found->second };
         auto &system{ mWorld.GetSystem() };
-        const auto layer{ ToObjectLayer( CollisionLayer::eMoving, move.mLayer ) };
+        const auto layer{ ToObjectLayer( CollisionLayer::eCharacter, move.mLayer ) };
 
         if ( record.mVirtual ) {
             // CharacterVirtualTest::HandleInput: inherit ground motion before jump and gravity.

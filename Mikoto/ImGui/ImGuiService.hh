@@ -30,74 +30,45 @@
 #include <Core/Profiler.hh>
 #include <Core/Singleton.hh>
 
+#include <Filesystem/Path.hh>
+
 #include <Platform/Window.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
+#include <ImGui/ImGuiRenderer.hh>
 #include <ImGui/Utility.hh>
-
-struct SDL_Window;
 
 namespace mikoto::imgui {
 
-    struct ImGuiBackendCreateInfo {
+    /** Settings of the interface service. */
+    struct ImGuiServiceDescription {
         platform::IWindow* mWindow{ nullptr };
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
-        renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
+
+        /** Holds the interface's fonts: Fira_Sans, Noto_Sans_JP and Icons. */
+        filesystem::Path mFontDirectory{};
+
+        /** Where ImGui keeps the windows' places between runs. */
+        filesystem::Path mLayoutFile{};
     };
 
     /**
-    * This class encapsulates backend implementation-specific details. ImGui is a graphics API
-    * agnostic GUI library and provides several implementations, each for a specific graphics backend.
-    * This class serves as a general abstraction over the currently active backend in use in the application
-    * that will also be used with ImGui
-    * */
-    class ImGuiBackend {
-    public:
-        explicit ImGuiBackend( const ImGuiBackendCreateInfo& createInfo );
-
-        virtual auto Init() -> void = 0;
-        virtual auto Shutdown() -> void = 0;
-
-        virtual auto EndFrame() -> void = 0;
-        virtual auto BeginFrame() -> void = 0;
-
-        auto SetClearColor( const core::float4& color ) -> void;
-        auto SetResolution( renderer::rhi::RenderResolution reso ) -> void;
-
-        MKT_NODISCARD virtual auto GetFinalComposition() -> renderer::rhi::TextureHandle = 0;
-
-        MKT_NODISCARD virtual auto GetResolution() const -> renderer::rhi::RenderResolution;
-
-        MKT_NODISCARD virtual auto ConstructImGuiTextureID(renderer::rhi::TextureHandle texture) -> ImTextureID = 0;
-        MKT_NODISCARD virtual auto ConstructImGuiTextureID(const renderer::rhi::ITexture* texture) -> ImTextureID = 0;
-
-        MKT_NODISCARD static auto Create(const ImGuiBackendCreateInfo& info) -> eastl::unique_ptr<ImGuiBackend>;
-
-        virtual ~ImGuiBackend() = default;
-
-    protected:
-        MKT_NODISCARD auto GetSDLWindow() const -> SDL_Window*;
-
-    protected:
-        core::float4 mClearColor{ 0.9f, 0.6f, 0.85f, 1.0f };
-
-        platform::IWindow* mWindow{};
-        renderer::rhi::IGpuDevice* mDevice{};
-        renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
-
-        bool mIsInitialized{ false };
-    };
-
-    struct ImGuiServiceDescription {
-        // Will grab the device from the render service
-        // which is required to be initialized before this one
-        platform::IWindow* mWindow{ nullptr };
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
-        renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
-    };
-
+     * Owns Dear ImGui: input, fonts, layouts, and drawing the interface over the frame.
+     *
+     * Runs on the render system's device, which starts first. The application prepares and ends its
+     * frame inside the render system's:
+     *
+     * @code
+     * renderer::RenderSystem::Get()->PrepareFrame();
+     * imgui::ImGuiService::Get()->PrepareFrame();
+     *
+     * // Update, and draw the panels.
+     *
+     * imgui::ImGuiService::Get()->EndFrame();
+     * renderer::RenderSystem::Get()->SubmitFrame();
+     * @endcode
+     */
     class ImGuiService final : public core::ServiceBase, public core::Singleton<ImGuiService> {
     public:
         explicit ImGuiService(const ImGuiServiceDescription& options);
@@ -109,37 +80,32 @@ namespace mikoto::imgui {
         auto EndFrame() const -> void;
 
         /**
-         * @brief Queues saved ImGui window and docking settings for the next frame.
+         * Queues saved ImGui window and docking settings for the next frame.
          * @param settings Owned INI document to apply before any windows begin rendering.
          */
         auto QueueLayoutRestore( eastl::string settings ) -> void;
 
         /**
-         * @brief Changes the interface font at the next frame boundary.
+         * Changes the interface font at the next frame boundary.
          * @param path Local font file, or an empty path to restore the default.
          * @param faceIndex Index of the face within a font collection.
          */
         auto QueueInterfaceFont( const filesystem::Path& path, core::u32 faceIndex = 0 ) -> void;
+
         /** Console owns a separate atlas face, even when it follows the interface family. */
         auto QueueConsoleFont( const filesystem::Path &path, core::u32 faceIndex = 0 ) -> void;
         auto SetConsoleFontScale( core::f32 scale ) -> void;
 
+        /** Lets a widget draw with the frame graph's context, in order with ImGui's own shapes. */
+        auto AddDrawTask( ImDrawList& list, DrawTask task ) -> void;
 
-        auto SetImGuiBackGroundClearColor(const core::float4& color) -> void;
-
-        auto PushFont( eastl::string_view str ) -> ImGuiScopedTextFont;
-
+        MKT_NODISCARD auto PushFont( eastl::string_view str ) -> ImGuiScopedTextFont;
         MKT_NODISCARD auto GetFinalComposition() const -> renderer::rhi::TextureHandle;
 
-        MKT_NODISCARD auto GetTextureID(renderer::rhi::TextureHandle texture) -> ImTextureID;
-        MKT_NODISCARD auto GetTextureID(const renderer::rhi::ITexture* texture) -> ImTextureID;
-
-        MKT_NODISCARD auto GetBackend() -> ImGuiBackend*;
-        MKT_NODISCARD auto GetBackend() const -> const ImGuiBackend*;
-
-        MKT_NODISCARD auto PushConsoleFont() -> ImGuiScopedTextFont;
-        /** The face every code editor draws with ( TextEditor::Draw pushes it ): JetBrains Mono Light. */
         MKT_NODISCARD auto PushCodeFont() -> ImGuiScopedTextFont;
+        MKT_NODISCARD auto GetGpuMilliseconds() const -> core::f64;
+        MKT_NODISCARD auto PushConsoleFont() -> ImGuiScopedTextFont;
+        MKT_NODISCARD auto GetTextureID( const renderer::rhi::TextureHandle& texture, const ImageOptions& options = {} ) -> ImTextureID;
 
         ~ImGuiService() override = default;
 
@@ -155,22 +121,21 @@ namespace mikoto::imgui {
     private:
         // [Internal usage]
         auto ApplyConsoleFont() -> void;
-        auto InitImplementation() -> void;
+        auto InitializePlatform() -> void;
         auto ApplyInterfaceFont() -> void;
 
         auto AddFont( const filesystem::Path& path ) -> void;
-        auto AddInterfaceFont( const filesystem::Path& path, core::u32 faceIndex ) -> ImFont*;
-        /** Glyph-range storage is borrowed and must outlive the font atlas. */
         auto AddIconFont( const filesystem::Path& path, eastl::span<const ImWchar> iconRanges, ImFont* target ) -> void;
+
+        MKT_NODISCARD auto GetFontPath( core::cstr file ) const -> filesystem::Path;
+        MKT_NODISCARD auto AddInterfaceFont( const filesystem::Path &path, core::u32 faceIndex ) -> ImFont*;
 
     private:
         platform::IWindow* mWindow{ nullptr };
-        renderer::rhi::IGpuDevice* mDevice{ nullptr };
+        eastl::unique_ptr<ImGuiRenderer> mRenderer{};
 
-        eastl::unique_ptr<ImGuiBackend> mImplementation{ nullptr };
-
-        filesystem::Path mFontsRootDir{};
-        filesystem::Path mImGuiFilesRootDir{};
+        filesystem::Path mFontDirectory{};
+        filesystem::Path mLayoutFile{};
         eastl::string mPendingLayout{};
 
         // The interface font.
@@ -185,8 +150,6 @@ namespace mikoto::imgui {
 
         // Fonts loaded so far, by file.
         ankerl::unordered_dense::map<filesystem::Path, ImFont*> mImGuiFonts{};
-
-        renderer::rhi::GraphicsAPI mBackendApi{ renderer::rhi::GraphicsAPI::eInvalid };
     };
 }
 

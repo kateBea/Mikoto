@@ -184,9 +184,9 @@ namespace mikoto::editor {
         }
 
         clip.Sanitize();
-        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_loop", "Loop" ).c_str(), clip.mLoop );
+        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_loop", "Loop" ).c_str(), clip.mLoop );
         ImGui::SameLine();
-        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_play_with_scene", "Play with scene" ).c_str(), clip.mPlayOnStart );
+        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_play_with_scene", "Play with scene" ).c_str(), clip.mPlayOnStart );
 
         if ( ImGui::Button( animation.IsPlaying() ? MKT_LOC( "animator_pause" ).c_str() : MKT_LOC( "animator_preview" ).c_str() ) ) {
             if ( animation.IsPlaying() ) {

@@ -21,7 +21,7 @@
 #include <Core/Types.hh>
 
 namespace mikoto::editor {
-    /// Statistics over the retained samples; timings are in milliseconds.
+    /** / Statistics over the retained samples; timings are in milliseconds. */
     struct FrameSummary {
         core::f64 mFps{};
         core::f64 mAverageMs{};
@@ -32,8 +32,8 @@ namespace mikoto::editor {
     };
 
     /**
-     * @brief Keeps a bounded rolling history of valid frame durations.
-     * @details New samples replace the oldest once the buffer is full. Plotting
+     * Keeps a bounded rolling history of valid frame durations.
+     * New samples replace the oldest once the buffer is full. Plotting
      * reads samples chronologically; summaries sort a local copy so calculating
      * percentiles cannot disturb the plotted history. Storage never allocates.
      */
@@ -43,15 +43,15 @@ namespace mikoto::editor {
 
         auto Clear() -> void;
 
-        /// Append a duration in seconds. Reject nonpositive millisecond samples.
+        /** / Append a duration in seconds. Reject nonpositive millisecond samples. */
         MKT_NODISCARD auto Push( core::f32 seconds ) -> bool;
 
         MKT_NODISCARD auto Count() const -> core::usize;
 
-        /// Read oldest-to-newest by index; return zero outside the retained range.
+        /** / Read oldest-to-newest by index; return zero outside the retained range. */
         MKT_NODISCARD auto At( core::usize index ) const -> core::f32;
 
-        /// Return zeroed statistics when empty; FPS is 1000 / mean frame time.
+        /** / Return zeroed statistics when empty; FPS is 1000 / mean frame time. */
         MKT_NODISCARD auto Summarize() const -> FrameSummary;
 
     private:

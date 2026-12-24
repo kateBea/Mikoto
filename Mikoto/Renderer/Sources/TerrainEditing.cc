@@ -26,30 +26,67 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
 
     TerrainSurfaceSettings::TerrainSurfaceSettings() {
-        const eastl::array<core::cstr, 4> names{ "Sand", "Grass", "Rock", "Snow" };
-        const eastl::array<float3, 4> colors{ float3{ .52f, .38f, .21f }, float3{ .12f, .24f, .065f },
-            float3{ .26f, .24f, .22f }, float3{ .86f, .90f, .94f } };
-        const eastl::array<float2, 4> ranges{ float2{ -1, .27f }, float2{ .16f, .68f }, float2{ .5f, .9f }, float2{ .8f, 2 } };
+        struct Preset {
+            core::cstr mName{};
+            float3 mColor{};
+            float2 mHeights{};
+            f32 mSlope{};
+        };
+
+        // The first four cover the ground by height and slope; the rest wait to be painted.
+        static constexpr Preset kPresets[]{
+            { "Sand", { 0.52f, 0.38f, 0.21f }, { -1.0f, 0.27f }, 0.0f },
+            { "Grass", { 0.12f, 0.24f, 0.065f }, { 0.16f, 0.68f }, 0.0f },
+            { "Rock", { 0.26f, 0.24f, 0.22f }, { 0.5f, 0.9f }, 1.0f },
+            { "Snow", { 0.86f, 0.90f, 0.94f }, { 0.8f, 2.0f }, 0.0f },
+            { "Dirt", { 0.24f, 0.16f, 0.1f }, { 0.0f, 1.0f }, 0.0f },
+            { "Gravel", { 0.35f, 0.33f, 0.3f }, { 0.0f, 1.0f }, 0.0f },
+            { "Mud", { 0.12f, 0.08f, 0.05f }, { 0.0f, 1.0f }, 0.0f },
+            { "Burnt", { 0.03f, 0.027f, 0.025f }, { 0.0f, 1.0f }, 0.0f },
+        };
+        static constexpr u32 kAutomaticLayers{ 4 };
+
         for ( u32 index{}; index < kTerrainSurfaceLayerCount; ++index ) {
-            mLayers[index].mName = names[index];
-            mLayers[index].mTint = colors[index];
-            mLayers[index].mHeightRange = ranges[index];
+            const auto &preset{ kPresets[index] };
+            mLayers[index].mName = preset.mName;
+            mLayers[index].mTint = preset.mColor;
+            mLayers[index].mHeightRange = preset.mHeights;
+            mLayers[index].mSlopeInfluence = preset.mSlope;
+            mLayers[index].mIsAutomatic = index < kAutomaticLayers;
         }
-        mLayers[2].mSlopeInfluence = 1;
     }
 
-    auto TerrainAutomaticWeights( f32 height, f32 normalY, const TerrainSurfaceSettings &surface ) -> float4 {
-        float4 weights{};
-        const float width{ glm::max( surface.mBlendWidth, .001f ) };
-        const float slope{ glm::smoothstep( .15f, .65f, 1 - glm::abs( normalY ) ) };
-        for ( u32 layer{}; layer < kTerrainSurfaceLayerCount; ++layer ) {
-            const auto &source{ surface.mLayers[layer] };
-            const float low{ glm::smoothstep( source.mHeightRange.x - width, source.mHeightRange.x + width, height ) };
-            const float high{ 1 - glm::smoothstep( source.mHeightRange.y - width, source.mHeightRange.y + width, height ) };
-            weights[layer] = glm::mix( low * high * ( 1 - slope ), slope, glm::clamp( source.mSlopeInfluence, 0.0f, 1.0f ) );
+    auto GetAutomaticTerrainWeights( const f32 height, const f32 normalY, const TerrainSurfaceSettings &surface ) -> TerrainWeights {
+        constexpr f32 kFull{ 255.0f };
+        eastl::array<f32, kTerrainSurfaceLayerCount> shares{};
+        const f32 width{ glm::max( surface.mBlendWidth, 0.001f ) };
+        const f32 slope{ glm::smoothstep( 0.15f, 0.65f, 1.0f - glm::abs( normalY ) ) };
+        f32 total{};
+
+        for ( u32 index{}; index < kTerrainSurfaceLayerCount; ++index ) {
+            const auto &layer{ surface.mLayers[index] };
+
+            if ( layer.mIsAutomatic ) {
+                const f32 low{ glm::smoothstep( layer.mHeightRange.x - width, layer.mHeightRange.x + width, height ) };
+                const f32 high{ 1.0f - glm::smoothstep( layer.mHeightRange.y - width, layer.mHeightRange.y + width, height ) };
+                shares[index] = glm::mix( low * high * ( 1.0f - slope ), slope, glm::clamp( layer.mSlopeInfluence, 0.0f, 1.0f ) );
+                total += shares[index];
+            }
         }
-        const auto total{ glm::dot( weights, float4{ 1 } ) };
-        return total > 1e-6f ? weights / total : float4{ 1, 0, 0, 0 };
+
+        // Rounded down; the largest layer takes what is missing from the full weight.
+        TerrainWeights weights{};
+        u32 largest{};
+        u32 sum{};
+
+        for ( u32 index{}; index < kTerrainSurfaceLayerCount && total > 1e-6f; ++index ) {
+            weights[index] = static_cast<ubyte>( shares[index] / total * kFull );
+            sum += weights[index];
+            largest = weights[index] > weights[largest] ? index : largest;
+        }
+
+        weights[largest] = static_cast<ubyte>( weights[largest] + static_cast<u32>( kFull ) - sum );
+        return weights;
     }
 
     auto IntersectTerrain( const WorldDescription &world, const eastl::shared_ptr<const asset::Heightmap> &heights,

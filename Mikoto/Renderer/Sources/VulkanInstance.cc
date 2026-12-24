@@ -132,8 +132,12 @@ namespace mikoto::renderer::vulkan {
         return vkCreateDebugUtilsMessengerEXT( instance, pCreateInfo, pAllocator, pDebugMessenger );
     }
 
-    Instance::Instance( InstanceBuilder& builder ) {
+    Instance::Instance( InstanceBuilder& builder )
+        : mApiVer{ builder.mApiVersion }, mQueryPresentation{ builder.mQueryWindowExtensions } {
         MKT_BEGIN_PROFILER();
+        const bool gpuAssisted{ builder.mValidationLevel == rhi::ValidationLevel::eGpuAssisted };
+        const bool validationRequested{ builder.mValidationLevel != rhi::ValidationLevel::eOff };
+
         // TODO: Test VK_LAYER_LUNARG_api_dump
 
         VkApplicationInfo appInfo{ initializers::ApplicationInfo() };
@@ -174,13 +178,13 @@ namespace mikoto::renderer::vulkan {
 
         VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{ initializers::DebugUtilsMessengerCreateInfoEXT() };
 
-        mEnableValidationLayers = builder.mEnableValidationLayers && CheckValidationLayerSupport( mValidationLayers );
+        mEnableValidationLayers = validationRequested && CheckValidationLayerSupport( mValidationLayers );
 
-        if ( builder.mEnableValidationLayers ) {
+        if ( validationRequested ) {
             if ( mEnableValidationLayers ) {
                 extensionsSet.emplace( VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
 
-                if ( builder.mValidationLevel == InstanceBuilder::ValidationLevel::eGpuAssisted ) {
+                if ( gpuAssisted ) {
                     extensionsSet.emplace( VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME );
                 }
             }
@@ -223,7 +227,7 @@ namespace mikoto::renderer::vulkan {
         if ( mEnableValidationLayers ) {
             createInfo.pNext = MKT_ADDRESSOF( debugCreateInfo );
 
-            if ( builder.mValidationLevel == InstanceBuilder::ValidationLevel::eGpuAssisted ) {
+            if ( gpuAssisted ) {
                 createInfo.pNext = MKT_ADDRESSOF( validationFeatures );
             }
 
@@ -243,11 +247,6 @@ namespace mikoto::renderer::vulkan {
         // Load extensions
         volkLoadInstance( mInstance );
 
-        // Initialize the surface
-        if ( builder.mWindow != nullptr ) {
-            // This logic is run if we pass a window, otherwise we do not create a surface
-            MKT_VK_CHECK( platform::CreateWindowVulkanSurface( *builder.mWindow, mInstance, &mSurface ) );
-        }
 
         QueryAvailablePhysicalDevices();
 
@@ -391,11 +390,8 @@ namespace mikoto::renderer::vulkan {
             supported |= GpuFeatureSupportFlagsBits::DeviceFaultReporting;
         }
 
-        // Presentation is specific to the surface queried by this instance.
-        // Without a surface it remains unverified, even if VK_KHR_swapchain exists.
-        if ( IsExtensionAvailable( VK_KHR_SWAPCHAIN_EXTENSION_NAME ) &&
-             HasQueueSupport( QueueOpSupportFlagsBits::Presentation ) &&
-             !mFormats.empty() && !mPresentModes.empty() ) {
+        // The window system says which families can present. Each swap chain checks its own surface.
+        if ( IsExtensionAvailable( VK_KHR_SWAPCHAIN_EXTENSION_NAME ) && HasQueueSupport( QueueOpSupportFlagsBits::Presentation ) ) {
             supported |= GpuFeatureSupportFlagsBits::WindowPresentation;
         }
 
@@ -405,9 +401,9 @@ namespace mikoto::renderer::vulkan {
         }
 
         if (IsExtensionAvailable( VK_KHR_VIDEO_QUEUE_EXTENSION_NAME ) &&
-            (IsExtensionAvailable( VK_KHR_VIDEO_ENCODE_AV1_EXTENSION_NAME ) ||
-            IsExtensionAvailable( VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME ) ||
-            IsExtensionAvailable( VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME ) ) ) {
+            IsExtensionAvailable( VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME ) &&
+            IsExtensionAvailable( VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME ) &&
+            HasQueueSupport( QueueOpSupportFlagsBits::VideoEncode ) ) {
             supported |= GpuFeatureSupportFlagsBits::VideoEncoding;
         }
 
@@ -569,6 +565,11 @@ namespace mikoto::renderer::vulkan {
                     queueData.mOpSupportFlags |= rhi::QueueOpSupportFlagsBits::VideoDecode;
                 }
 
+                if ( ( properties.queueFlags & VK_QUEUE_VIDEO_ENCODE_BIT_KHR ) &&
+                     ( videoFamilies[queueFamilyIndex].videoCodecOperations & VK_VIDEO_CODEC_OPERATION_ENCODE_H264_BIT_KHR ) ) {
+                    queueData.mOpSupportFlags |= rhi::QueueOpSupportFlagsBits::VideoEncode;
+                }
+
                 // Check if the queue supports graphics operations
                 if ( properties.queueFlags & VK_QUEUE_GRAPHICS_BIT ) {
                     queueData.mOpSupportFlags |= renderer::rhi::QueueOpSupportFlagsBits::Graphics;
@@ -584,33 +585,8 @@ namespace mikoto::renderer::vulkan {
                     queueData.mOpSupportFlags |= renderer::rhi::QueueOpSupportFlagsBits::Compute;
                 }
 
-                if ( mSurface != VK_NULL_HANDLE ) {
-                    // Support for presentation requested
-                    VkBool32 presentSupport{ VK_FALSE };
-                    MKT_VK_CHECK( vkGetPhysicalDeviceSurfaceSupportKHR( vkPhysicalDevice, queueFamilyIndex, mSurface, MKT_ADDRESSOF( presentSupport ) ) );
-
-                    if ( presentSupport == VK_TRUE ) {
-                        queueData.mOpSupportFlags |= renderer::rhi::QueueOpSupportFlagsBits::Presentation;
-                    }
-                }
-            }
-
-            // Load SwapChain capabilities
-            if ( mSurface != VK_NULL_HANDLE ) {
-                core::u32 formatCount{};
-                vkGetPhysicalDeviceSurfaceFormatsKHR( vkPhysicalDevice, mSurface, MKT_ADDRESSOF( formatCount ), nullptr );
-
-                if ( formatCount != 0 ) {
-                    physicalDevice.mFormats.resize( formatCount );
-                    vkGetPhysicalDeviceSurfaceFormatsKHR( vkPhysicalDevice, mSurface, MKT_ADDRESSOF( formatCount ), physicalDevice.mFormats.data() );
-                }
-
-                core::u32 presentModeCount{};
-                vkGetPhysicalDeviceSurfacePresentModesKHR( vkPhysicalDevice, mSurface, MKT_ADDRESSOF( presentModeCount ), nullptr );
-
-                if ( presentModeCount != 0 ) {
-                    physicalDevice.mPresentModes.resize( presentModeCount );
-                    vkGetPhysicalDeviceSurfacePresentModesKHR( vkPhysicalDevice, mSurface, MKT_ADDRESSOF( presentModeCount ), physicalDevice.mPresentModes.data() );
+                if ( mQueryPresentation && platform::SupportsVulkanPresentation( mInstance, vkPhysicalDevice, queueFamilyIndex ) ) {
+                    queueData.mOpSupportFlags |= renderer::rhi::QueueOpSupportFlagsBits::Presentation;
                 }
             }
         }
@@ -618,10 +594,6 @@ namespace mikoto::renderer::vulkan {
 
     Instance::~Instance() {
         MKT_BEGIN_PROFILER();
-        // Surface
-        if ( mSurface != VK_NULL_HANDLE ) {
-            vkDestroySurfaceKHR( mInstance, mSurface, nullptr );
-        }
 
         // Debug messanger
         if ( mDebugMessenger != VK_NULL_HANDLE ) {
@@ -664,15 +636,9 @@ namespace mikoto::renderer::vulkan {
         return *this;
     }
 
-    auto InstanceBuilder::SetValidationLevel( ValidationLevel level ) -> InstanceBuilder& {
+    auto InstanceBuilder::SetValidationLevel( rhi::ValidationLevel level ) -> InstanceBuilder& {
         MKT_BEGIN_PROFILER();
         mValidationLevel = level;
-        return *this;
-    }
-
-    auto InstanceBuilder::EnableValidationLayers( bool value ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mEnableValidationLayers = value;
         return *this;
     }
 
@@ -682,11 +648,6 @@ namespace mikoto::renderer::vulkan {
         return *this;
     }
 
-    auto InstanceBuilder::QuerySurfaceSupport( platform::IWindow* window ) -> InstanceBuilder& {
-        MKT_BEGIN_PROFILER();
-        mWindow = window;
-        return *this;
-    }
 
     auto InstanceBuilder::Build() -> eastl::unique_ptr<Instance> {
         MKT_BEGIN_PROFILER();

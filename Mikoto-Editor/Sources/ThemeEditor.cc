@@ -265,7 +265,7 @@ namespace mikoto::editor {
 
     auto ThemeEditor::DrawName( const core::usize index, eastl::string &active ) -> bool {
         ImGui::SetNextItemWidth( -ImGui::CalcTextSize( MKT_LOC( "theme_name" ).c_str() ).x - ImGui::GetStyle().ItemInnerSpacing.x );
-        ( void )imgui::InputText( mName, ImGuiInputTextFlags_None );
+        ( void )imgui::widget::InputText( mName, ImGuiInputTextFlags_None );
         const bool isTyping{ ImGui::IsItemActive() };
         const bool isDone{ ImGui::IsItemDeactivatedAfterEdit() };
         ImGui::SameLine( 0.0f, ImGui::GetStyle().ItemInnerSpacing.x );

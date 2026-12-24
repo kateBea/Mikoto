@@ -27,6 +27,7 @@
 
 namespace mikoto::platform {
 
+    /** A window made with SDL. */
     class MainWindow final : public IWindow, private IOpenGLWindowContext {
     public:
         explicit MainWindow( const WindowProperties& properties );
@@ -104,6 +105,7 @@ namespace mikoto::platform {
         // [Internal usage]
         auto RefreshWindowChrome() -> void;
         auto PushEvent( const SDL_Event& event ) -> void;
+        auto UpdateState( const SDL_Event& event ) -> void;
 
         MKT_NODISCARD auto MakeCurrent() -> bool override;
         MKT_NODISCARD auto SwapBuffers() -> bool override;

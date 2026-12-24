@@ -91,7 +91,7 @@ namespace mikoto::renderer::d3d11 {
             .DepthBiasClamp = 0.0f,
             .SlopeScaledDepthBias = 0.0f,
             .DepthClipEnable = TRUE,
-            .ScissorEnable = FALSE,// can expose later
+            .ScissorEnable = TRUE,// always on, as on the other APIs
             .MultisampleEnable = ( mDesc.mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ),
             .AntialiasedLineEnable = FALSE } };
 
@@ -108,8 +108,10 @@ namespace mikoto::renderer::d3d11 {
         for ( core::u32 i{}; i < mDesc.mColorFormats.size(); ++i ) {
             auto &rt{ blendDesc.RenderTarget[i] };
 
+            // Integer targets ( IDs, packed data ) cannot blend.
             const auto &blend{ mDesc.mAlphaBlendState };
-            rt.BlendEnable = blend.mEnabled ? TRUE : FALSE;
+            const bool isInteger{ rhi::GetFormatInfo( mDesc.mColorFormats[i] ).mKind == rhi::FormatKind::Integer };
+            rt.BlendEnable = blend.mEnabled && !isInteger ? TRUE : FALSE;
             rt.SrcBlend = d3d11::GetBlendFactor( blend.mSrcColorFactor );
             rt.DestBlend = d3d11::GetBlendFactor( blend.mDstColorFactor );
             rt.BlendOp = d3d11::GetBlendOp( blend.mColorOperation );

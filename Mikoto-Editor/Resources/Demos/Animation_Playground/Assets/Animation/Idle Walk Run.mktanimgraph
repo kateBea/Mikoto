@@ -1,0 +1,89 @@
+AnimationGraph: 1
+NextID: 20
+Root: 1
+Model: "../Models/Xbot.gltf"
+Parameters: []
+Graphs:
+  - ID: 1
+    Name: Character
+    Nodes:
+      - ID: 2
+        Type: Output
+        Place: [520, 120]
+        Inputs: [4]
+      - ID: 4
+        Type: StateMachine
+        Place: [120, 120]
+        Name: Idle - Walk - Run
+        Machine: 3
+  - ID: 5
+    Name: Idle
+    Nodes:
+      - ID: 6
+        Type: Output
+        Place: [520, 120]
+        Inputs: [8]
+      - ID: 8
+        Type: Clip
+        Place: [200, 120]
+        Name: Idle
+        Clip: Idle
+  - ID: 9
+    Name: Walk
+    Nodes:
+      - ID: 10
+        Type: Output
+        Place: [520, 120]
+        Inputs: [12]
+      - ID: 12
+        Type: Clip
+        Place: [200, 120]
+        Name: Walking
+        Clip: Walking
+  - ID: 13
+    Name: Run
+    Nodes:
+      - ID: 14
+        Type: Output
+        Place: [520, 120]
+        Inputs: [16]
+      - ID: 16
+        Type: Clip
+        Place: [200, 120]
+        Name: Running
+        Clip: Running
+Machines:
+  - ID: 3
+    Name: Idle - Walk - Run
+    Entry: 7
+    EntryPlace: [-260, 0]
+    AnyPlace: [-260, 220]
+    States:
+      - ID: 7
+        Name: Idle
+        Graph: 5
+        Place: [0, 0]
+      - ID: 11
+        Name: Walk
+        Graph: 9
+        Place: [260, 0]
+      - ID: 15
+        Name: Run
+        Graph: 13
+        Place: [520, 0]
+    Transitions:
+      - ID: 17
+        From: 7
+        To: 11
+        Blend: 0.35
+        ExitTime: 2.0
+      - ID: 18
+        From: 11
+        To: 15
+        Blend: 0.35
+        ExitTime: 2.0
+      - ID: 19
+        From: 15
+        To: 7
+        Blend: 0.35
+        ExitTime: 2.0

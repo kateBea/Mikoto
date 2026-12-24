@@ -35,6 +35,7 @@
 
 namespace mikoto::particles {
 
+    /** How a particle material starts. */
     struct ParticleMaterialDescription {
         core::float4 mColor{ 1.0f };
         eastl::string mName{ "ParticleMaterial" };
@@ -42,6 +43,7 @@ namespace mikoto::particles {
         core::f32 mBloomIntensity{ 4.0f };
     };
 
+    /** What particles look like: color, texture, blending and glow. */
     class ParticleMaterial final : public material::IMaterial {
     public:
         explicit ParticleMaterial( eastl::string_view name = "ParticleMaterial" );

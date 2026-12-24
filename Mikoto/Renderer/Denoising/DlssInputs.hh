@@ -22,9 +22,11 @@
 #include <Renderer/Core/FrameGraphTypes.hh>
 
 namespace mikoto::renderer {
-    // Scene-linear, unfiltered RR inputs. Normals are world-space, roughness is
-    // perceptual, depth is unjittered NDC [0,1], and motion is previous-current
-    // in render pixels with a top-left origin. Specular hit distance is optional.
+    /**
+     * Scene-linear, unfiltered RR inputs. Normals are world-space, roughness is
+     * perceptual, depth is unjittered NDC [0,1], and motion is previous-current
+     * in render pixels with a top-left origin. Specular hit distance is optional.
+     */
     struct DlssInputs {
         FGTextureHandle mNoisyColor{};
         FGTextureHandle mDiffuseAlbedo{};
@@ -38,7 +40,7 @@ namespace mikoto::renderer {
         }
     };
 
-    // Kept separate from NRD's packed surface/lobe contract.
+    /** Kept separate from NRD's packed surface/lobe contract. */
     struct DlssRayData {
         // This view and the last.
         core::float4x4 mViewProjection{ 1.0f };
@@ -53,8 +55,8 @@ namespace mikoto::renderer {
         core::u32 mWidth{};
         core::u32 mHeight{};
 
-        core::float4 mJitter{};// Film offset xy, previous-frame validity z, reserved w.
-        core::uint4 mGuideOptions{};// Clear-glass replacement enabled in x; reserved yzw.
+        core::float4 mJitter{}; /**< Film offset xy, previous-frame validity z, reserved w. */
+        core::uint4 mGuideOptions{}; /**< Clear-glass replacement enabled in x; reserved yzw. */
     };
 }
 

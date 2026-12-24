@@ -41,6 +41,7 @@
 #include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 #include <Jolt/Physics/PhysicsStepListener.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Ragdoll/Ragdoll.h>
 #include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
 #include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
@@ -57,6 +58,7 @@
 #include <Physics/Features/PhysicsCharacterSimulation.hh>
 #include <Physics/Features/PhysicsDebugDraw.hh>
 #include <Physics/Features/PhysicsJointSimulation.hh>
+#include <Physics/Features/PhysicsRagdollSimulation.hh>
 #include <Physics/Features/PhysicsSoftBodySimulation.hh>
 #include <Physics/Features/PhysicsVehicleSimulation.hh>
 #include <Physics/Jolt/JoltCollisionLayers.hh>
@@ -289,6 +291,30 @@ namespace mikoto::physics::jolt {
         JoltPhysicsWorld &mWorld;
         core::u64 mNextID{};
         ankerl::unordered_dense::map<core::u64, VehicleRecord> mVehicles{};
+    };
+
+    class JoltRagdollSimulation final : public PhysicsRagdollSimulation {
+    public:
+        explicit JoltRagdollSimulation( JoltPhysicsWorld &world );
+
+        auto DestroyRagdoll( PhysicsRagdollID ragdoll ) -> void override;
+        auto PushRagdoll( PhysicsRagdollID ragdoll, const core::double3 &point, const core::float3 &impulse ) -> void override;
+        auto PlaceRagdoll( PhysicsRagdollID ragdoll, eastl::span<const PhysicsPose> poses, eastl::span<const PhysicsPose> previous, core::f32 seconds ) -> void override;
+        auto DriveRagdoll( PhysicsRagdollID ragdoll, eastl::span<const PhysicsPose> targets, eastl::span<const core::f32> shares, core::f32 step ) -> void override;
+
+        MKT_NODISCARD auto CreateRagdoll( const PhysicsRagdollDescription &description ) -> PhysicsRagdollID override;
+        MKT_NODISCARD auto ReadRagdoll( PhysicsRagdollID ragdoll, eastl::span<PhysicsPose> poses ) const -> bool override;
+
+        ~JoltRagdollSimulation() override;
+
+    private:
+        // [Internal usage]
+        MKT_NODISCARD auto FindRagdoll( PhysicsRagdollID ragdoll ) const -> JPH::Ragdoll *;
+
+    private:
+        JoltPhysicsWorld &mWorld;
+        core::u64 mNextID{};
+        ankerl::unordered_dense::map<core::u64, JPH::Ref<JPH::Ragdoll>> mRagdolls{};
     };
 
     class JoltSoftBodySimulation final : public PhysicsSoftBodySimulation {

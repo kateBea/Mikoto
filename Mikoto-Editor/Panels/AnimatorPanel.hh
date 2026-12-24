@@ -30,6 +30,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Animator panel is made with. */
     struct AnimatorPanelCreateInfo {
         EditorState* mState{};
 
@@ -37,6 +38,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** A timeline of keys for the selected actor's transform. */
     class AnimatorPanel final : public Panel {
     public:
         explicit AnimatorPanel( const AnimatorPanelCreateInfo& data );

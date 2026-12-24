@@ -731,7 +731,7 @@ namespace mikoto::renderer {
             auto task{ FGTask::Transfer( "Pass_Clouds_Upload" ) };
 
             // Read for their addresses, after terrain growth.
-            for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
+            for ( const auto handle: { terrain.mGrids, terrain.mHeights, terrain.mHoles, terrain.mHeightBounds } ) {
                 task.CopySource( handle );
             }
 
@@ -806,8 +806,7 @@ namespace mikoto::renderer {
         mFrame.mPaths = ctx.GetAddress( clouds.mPaths );
         mFrame.mBlueNoise = clouds.mHasBlueNoise ? ctx.GetAddress( clouds.mBlueNoise ) : 0;
         mFrame.mDistanceFields = ctx.GetAddress( clouds.mDistanceFields );
-        mFrame.mTerrainVertices = ctx.GetAddress( terrain.mVertices );
-        mFrame.mTerrainRecords = ctx.GetAddress( terrain.mSamplingRecords );
+        mFrame.mTerrainGrids = ctx.GetAddress( terrain.mGrids );
         mFrame.mTerrainBounds = ctx.GetAddress( terrain.mHeightBounds );
 
         mFrame.mDetailNoise = ctx.GetSRV( clouds.mDetailNoise );

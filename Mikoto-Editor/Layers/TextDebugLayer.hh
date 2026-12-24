@@ -26,7 +26,7 @@
 #include <Scene/SceneCamera.hh>
 
 namespace mikoto::editor {
-    /** Isolated Unicode/emoji scene comparing the production MSDF and Slug paths. */
+    /** A page of Unicode and emoji in a scene of its own, to look at letters closely and to load the renderer with many. */
     class TextDebugLayer final : public engine::ILayer {
     public:
         TextDebugLayer();
@@ -47,12 +47,12 @@ namespace mikoto::editor {
     private:
         eastl::string mName{};
 
-        // A scene of its own with one actor per text backend.
+        // A scene of its own with one text.
         eastl::unique_ptr<scene::World> mScene{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
         eastl::array<renderer::FontHandle, 2> mFonts{};
-        eastl::array<entt::entity, 2> mEntities{ entt::null, entt::null };
+        entt::entity mEntity{ entt::null };
 
         eastl::string mError{};
 
@@ -66,9 +66,7 @@ namespace mikoto::editor {
         core::i32 mRepetitions{ 12 };
         core::f32 mFontSize{ 20.0f };
         core::f32 mScroll{};
-        core::f32 mOpacity{ 1.0f };
-        core::f32 mOutlineWidth{};
-        core::float4 mOutlineColor{ 0.2f, 0.1f, 0.6f, 1.0f };
+        text::TextStyle mStyle{ .mColor = { 0.8f, 0.9f, 1.0f, 1.0f }, .mOutlineColor = { 0.2f, 0.1f, 0.6f, 1.0f } };
 
         bool mVisible{ true };
     };

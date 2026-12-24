@@ -27,6 +27,7 @@
 
 namespace mikoto::editor {
 
+    /** Work done in the background before the dialog can open. */
     struct AssetImportPreparation {
         std::mutex mMutex{};
         eastl::vector<filesystem::Path> mPaths{};
@@ -34,24 +35,26 @@ namespace mikoto::editor {
         bool mReady{};
     };
 
+    /** The state of the import dialog. */
     struct EditorUploadContext {
         // Progress of the import and its dialog.
         bool mUploadOnGoing{};
         bool mPopupOpened{};
         bool mMakeProjectLocal{};
 
-        // The model is read ahead on a worker, so the options can show what it holds.
+        /** The model is read ahead on a worker, so the options can show what it holds. */
         bool mLocalPrepared{};
         eastl::shared_ptr<AssetImportPreparation> mPreparation{};
         asset::ImportConfiguration mSettings{};
 
         eastl::string mError{};
 
-        // Files dropped onto the editor, and the one being imported.
+        /** Files dropped onto the editor, and the one being imported. */
         eastl::vector<filesystem::Path> mDroppedPaths{};
         core::usize mSelectedPath{};
     };
 
+    /** What the user chose this frame. */
     enum class AssetImportDialogAction {
         eNone,
         eImport,

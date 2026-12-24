@@ -369,6 +369,11 @@ namespace mikoto::physics {
         }
     }
 
+    // 2D has no height fields.
+    auto Box2DPhysicsWorld::SetActorHeights( PhysicsActorID, const ColliderShapeDescription &, core::uint2, core::uint2 ) -> bool {
+        return false;
+    }
+
     auto Box2DPhysicsWorld::SetActorPose( const PhysicsActorID actor, const PhysicsPose &pose, const PhysicsActivation activation ) -> void {
         if ( auto *body{ Find( actor ) } ) {
             body->mDepth = pose.mPosition.z;

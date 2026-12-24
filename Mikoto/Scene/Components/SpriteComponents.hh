@@ -45,7 +45,7 @@ namespace mikoto::scene {
 
     /**
      * A sprite sheet: an image and the named rectangles in it, from a TexturePacker XML atlas, the
-     * form Kenney's packs ship ( <TextureAtlas imagePath="..."><SubTexture name x y width height/> ).
+     * form Kenney's packs ship ( `<TextureAtlas imagePath="..."><SubTexture name x y width height/>` ).
      * https://www.codeandweb.com/texturepacker/documentation/data-file-formats
      * Sheets are read once per file and shared; a sheet whose file changes is read again.
      */

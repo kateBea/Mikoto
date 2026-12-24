@@ -22,13 +22,13 @@
 
 namespace mikoto::renderer {
 
-    // A camera's thin lens in metres and radians, as raster depth of field and the path tracer read it.
+    /** A camera's thin lens in metres and radians, as raster depth of field and the path tracer read it. */
     struct CameraLens {
         core::f32 mFocalLength{};
         core::f32 mFocusDistance{};
         core::f32 mApertureRadius{};
 
-        // The diaphragm's opening ( base/Aperture.slang ). mBladeCurvature: 0 straight, 1 a circle.
+        /** The diaphragm's opening ( base/Aperture.slang ). mBladeCurvature: 0 straight, 1 a circle. */
         core::f32 mBladeCount{};
         core::f32 mBladeCurvature{};
         core::f32 mBladeRotation{};

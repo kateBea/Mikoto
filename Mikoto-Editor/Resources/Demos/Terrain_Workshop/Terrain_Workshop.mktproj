@@ -1,0 +1,42 @@
+# A landscape made with the Landscape panel's own tools, one station for each, and ground that changes while you play.
+{
+  "Version": 1,
+  "Project": "Terrain_Workshop",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Terrain_Workshop.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      6,
+      24,
+      132
+    ],
+    "Direction": [
+      -0.05,
+      -0.35,
+      -0.93
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 1000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

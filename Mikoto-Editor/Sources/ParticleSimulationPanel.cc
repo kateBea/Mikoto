@@ -263,7 +263,7 @@ namespace mikoto::editor {
     auto ParticleSimulationPanel::DrawEmitterMaterial() -> void {
         auto material{ mEmitters[mSelectedEmitter]->GetMaterial() };
 
-        if ( DrawParticleEmitterMaterial( material, mEditorState->mSandboxMode ) ) {
+        if ( DrawParticleEmitterMaterial( material, mEditorState->mViewerMode ) ) {
             auto description{ mDescription };
             description.mMaterial = material;
             ReplaceEmitter( eastl::move( description ) );
@@ -572,9 +572,9 @@ namespace mikoto::editor {
                     mElapsed = 0;
                 }
 
-                imgui::ToggleSwitch( ParticleControlRow( "particle_simulation_infinite_grid" ), mShowGrid );
+                imgui::widget::ToggleSwitch( ParticleControlRow( "particle_simulation_infinite_grid" ), mShowGrid );
 
-                if ( imgui::ToggleSwitch( ParticleControlRow( "particle_simulation_ground" ), mShowGround ) ) {
+                if ( imgui::widget::ToggleSwitch( ParticleControlRow( "particle_simulation_ground" ), mShowGround ) ) {
                     mScene->GetRegistry().get<scene::TagComponent>( mGround ).SetActive( mShowGround );
                 }
 

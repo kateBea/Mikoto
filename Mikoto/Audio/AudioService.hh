@@ -30,29 +30,29 @@
 namespace mikoto::audio {
 
     /**
-     * @brief Configuration used to create the process-wide audio service.
+     * Configuration used to create the process-wide audio service.
      */
     struct AudioServiceCreateInfo {
         /**
-         * @brief Device limits and offline-mode options.
+         * Device limits and offline-mode options.
          */
         AudioDeviceDescription mDevice{};
     };
 
     /**
-     * @brief Owns the shared audio device and the pool of reusable listeners.
+     * Owns the shared audio device and the pool of reusable listeners.
      */
     class AudioService final : public core::ServiceBase, public core::Singleton<AudioService> {
     public:
         /**
-         * @brief Stores device configuration for later initialization.
+         * Stores device configuration for later initialization.
          *
          * @param options Service configuration copied by the constructor.
          */
         explicit AudioService( const AudioServiceCreateInfo& options );
 
         /**
-         * @brief Initializes the device and allocates a fixed listener pool.
+         * Initializes the device and allocates a fixed listener pool.
          *
          * @note Repeated initialization is a no-op. Slot zero initially acts as the origin
          * listener.
@@ -61,14 +61,14 @@ namespace mikoto::audio {
         auto Initialize() -> void override;
 
         /**
-         * @brief Detaches listeners and shuts down and releases the device.
+         * Detaches listeners and shuts down and releases the device.
          *
          * @note Repeated shutdown is a no-op. Outstanding sources and clips are invalidated.
          */
         auto Shutdown() -> void override;
 
         /**
-         * @brief Releases a claimed listener slot for reuse.
+         * Releases a claimed listener slot for reuse.
          *
          * @param listener Pointer returned by CreateListener(); null or unrecognized pointers are
          * ignored.
@@ -78,7 +78,7 @@ namespace mikoto::audio {
         auto ReleaseListener( AudioListener* listener ) -> void;
 
         /**
-         * @brief Gets the service-owned audio device.
+         * Gets the service-owned audio device.
          *
          * @return Borrowed device pointer, or null before initialization/after shutdown. Do not
          * delete it.
@@ -86,7 +86,7 @@ namespace mikoto::audio {
         MKT_NODISCARD auto GetDevice() -> AudioDevice*;
 
         /**
-         * @brief Gets the service-owned audio device.
+         * Gets the service-owned audio device.
          *
          * @return Borrowed device pointer, or null before initialization/after shutdown. Do not
          * delete it.
@@ -94,7 +94,7 @@ namespace mikoto::audio {
         MKT_NODISCARD auto GetDevice() const -> const AudioDevice*;
 
         /**
-         * @brief Claims a free listener slot and applies its initial position.
+         * Claims a free listener slot and applies its initial position.
          *
          * @param position Initial world-space position.
          * @return Borrowed listener, or null when uninitialized or the pool is exhausted.
@@ -103,7 +103,7 @@ namespace mikoto::audio {
         MKT_NODISCARD auto CreateListener( const core::float3& position = {} ) -> AudioListener*;
 
         /**
-         * @brief Destroys the owned device and listener storage.
+         * Destroys the owned device and listener storage.
          *
          * @note All borrowed device/listener pointers become invalid.
          */

@@ -27,33 +27,37 @@
 
 namespace mikoto::scene {
 
+    /** The volume whose reflections a probe gives. */
     enum class ReflectionProbeShape : core::u32 {
         eBox,
         eSphere,
         eCount,
     };
 
+    /** Whether a probe is captured in the editor or while the game runs. */
     enum class ReflectionProbeMode : core::u32 {
-        eBaked,   // baked to a file beside the scene; captured when its scene opens without one
-        eRealtime,// captured at runtime, when its refresh mode says
+        eBaked,   /**< baked to a file beside the scene; captured when its scene opens without one */
+        eRealtime, /**< captured at runtime, when its refresh mode says */
         eCount,
     };
 
+    /** When a realtime probe captures again. */
     enum class ReflectionProbeRefresh : core::u32 {
-        eOnLoad,    // once, when the scene starts
-        eEveryFrame,// continuously, spread over frames as its time slicing says
-        eViaScript, // when ReflectionProbe.Capture() asks
+        eOnLoad,    /**< once, when the scene starts */
+        eEveryFrame, /**< continuously, spread over frames as its time slicing says */
+        eViaScript, /**< when ReflectionProbe.Capture() asks */
         eCount,
     };
 
-    // How a Realtime probe spreads one capture over frames ( after Unity's ReflectionProbeTimeSlicingMode ).
+    /** How a Realtime probe spreads one capture over frames ( after Unity's ReflectionProbeTimeSlicingMode ). */
     enum class ReflectionProbeTimeSlicing : core::u32 {
-        eIndividualFaces, // a face per frame; the cube updates once all six are in ( the cheapest )
-        eRefilterEachFace,// a face per frame; the cube is refiltered and updated after every face
-        eNoTimeSlicing,   // all six faces and the filter in one frame ( six scene renders )
+        eIndividualFaces, /**< a face per frame; the cube updates once all six are in ( the cheapest ) */
+        eRefilterEachFace, /**< a face per frame; the cube is refiltered and updated after every face */
+        eNoTimeSlicing,   /**< all six faces and the filter in one frame ( six scene renders ) */
         eCount,
     };
 
+    /** The size of a probe's faces. */
     enum class ReflectionProbeResolution : core::u32 {
         e128,
         e256,
@@ -66,19 +70,20 @@ namespace mikoto::scene {
 
     inline constexpr core::f32 kReflectionProbeMinSize{ 0.01f };
 
+    /** Captures its surroundings for the reflections of what is near it. */
     struct ReflectionProbeComponent {
         ReflectionProbeShape mShape{ ReflectionProbeShape::eBox };
 
-        // Sizes in the actor's local space ( its scale applies ). A box uses the extents, a sphere the radius.
+        /** Sizes in the actor's local space ( its scale applies ). A box uses the extents, a sphere the radius. */
         core::float3 mProxySize{ 10.0f, 4.0f, 10.0f };
         core::f32 mProxyRadius{ 5.0f };
         core::float3 mInfluenceSize{ 10.0f, 4.0f, 10.0f };
         core::f32 mInfluenceRadius{ 5.0f };
 
-        // The influence fades out over this distance inside its edges, in metres.
+        /** The influence fades out over this distance inside its edges, in metres. */
         core::f32 mBlendDistance{ 1.0f };
 
-        // Where the cube is captured, from the actor's origin in its local space.
+        /** Where the cube is captured, from the actor's origin in its local space. */
         core::float3 mCaptureOffset{};
         core::f32 mNearPlane{ 0.05f };
         core::f32 mFarPlane{ 1000.0f };
@@ -86,21 +91,23 @@ namespace mikoto::scene {
 
         core::f32 mIntensity{ 1.0f };
 
-        // Higher priority wins where probes overlap; equal priorities favour the smaller volume.
+        /** Higher priority wins where probes overlap; equal priorities favour the smaller volume. */
         core::i32 mPriority{};
 
-        // Off, the cube is treated as infinitely far like the sky ( large outdoor probes ).
+        /** Off, the cube is treated as infinitely far like the sky ( large outdoor probes ). */
         bool mBoxProjection{ true };
 
         ReflectionProbeMode mMode{ ReflectionProbeMode::eBaked };
         ReflectionProbeRefresh mRefresh{ ReflectionProbeRefresh::eOnLoad };
         ReflectionProbeTimeSlicing mTimeSlicing{ ReflectionProbeTimeSlicing::eIndividualFaces };
 
-        // Runtime only: each Capture() call bumps it; the capture system recaptures when it differs
-        // from the count it last served.
+        /**
+         * Runtime only: each Capture() call bumps it; the capture system recaptures when it differs
+         * from the count it last served.
+         */
         core::u32 mCaptureRequests{};
 
-        // Runtime only, the same for bakes: a capture that is also saved to the probe's file.
+        /** Runtime only, the same for bakes: a capture that is also saved to the probe's file. */
         core::u32 mBakeRequests{};
 
         /** Asks for a capture, whatever the mode ( scripts, the editor's Capture button ). */

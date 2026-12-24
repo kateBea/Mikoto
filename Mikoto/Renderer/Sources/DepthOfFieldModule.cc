@@ -148,11 +148,8 @@ namespace mikoto::renderer {
     static auto AddImagePass( FrameGraph &graph, const DepthOfFieldModule &module, FGTask task, const cstr shader, const uint2 size, GetParameters getParameters ) -> void {
         const auto pipeline{ CreatePipeline( graph, task, shader ) };
 
-        graph.AddTask( task.Executes( [&module, pipeline, size, getParameters]( ComputeContext &ctx, Blackboard & ) {
-            if ( !module.IsActive() ) {
-                return;
-            }
-
+        graph.AddTask( task.RunsWhen( [&module] { return module.IsActive(); } )
+            .Executes( [&module, pipeline, size, getParameters]( ComputeContext &ctx, Blackboard & ) {
             ctx.Bind( pipeline );
             ctx.SetParameters( getParameters( ctx ) );
             ctx.Dispatch( GetGroupCount( size.x, kGroupSize ), GetGroupCount( size.y, kGroupSize ), 1 );
@@ -293,11 +290,8 @@ namespace mikoto::renderer {
         const auto pipeline{ CreatePipeline( graph, kernel, "DepthOfFieldKernel_Comp.slang" ) };
 
         graph.AddTask( kernel.ReadsWrites( mResources.mFrame )
+            .RunsWhen( [this] { return IsActive(); } )
             .Executes( [this, pipeline]( ComputeContext &ctx, Blackboard & ) {
-                if ( !IsActive() ) {
-                    return;
-                }
-
                 struct Parameters {
                     SPointer mFrame{};
                 };
@@ -606,11 +600,8 @@ namespace mikoto::renderer {
                 .Reads( mResources.mOcclusion )
                 .IndirectArguments( mResources.mArguments )
                 .ColorAttachment( target )
+                .RunsWhen( [this] { return IsActive(); } )
                 .Executes( [this, pipeline, layer, target]( RasterContext &ctx, Blackboard & ) {
-                    if ( !IsActive() ) {
-                        return;
-                    }
-
                     struct Parameters {
                         SPointer mFrame{};
                         SPointer mSprites{};

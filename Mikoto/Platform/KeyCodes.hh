@@ -155,6 +155,7 @@
 
 namespace mikoto::platform {
 
+    /** Keys that change what others do. They can be combined. */
     enum class ModKey : core::i32 {
         eNone = 0,
         eShift = MKT_MOD_SHIFT,
@@ -165,6 +166,7 @@ namespace mikoto::platform {
         eNumLock = MKT_MOD_NUM_LOCK
     };
 
+    /** The keys by their place on a US keyboard. */
     enum KeyCode : core::i16 {
         Key_Unknown = -1,
         Key_Space = MKT_KEY_SPACE,

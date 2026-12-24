@@ -21,11 +21,11 @@
 namespace mikoto::mediaplayer {
 
     /**
-     * @brief Decodes a representative video frame into owned, top-down RGBA8 pixels.
+     * Decodes a representative video frame into owned, top-down RGBA8 pixels.
      * @param path Local media file supported by the platform decoder.
      * @returns An image near the beginning of the clip, without starting playback or audio.
      * @throws core::RuntimeException If decoding is unavailable, fails, or exceeds the 8192-pixel axis limit.
-     * @details CPU-only and worker-safe. The Windows implementation owns its COM/Media Foundation
+     * CPU-only and worker-safe. The Windows implementation owns its COM/Media Foundation
      * lifetime, so it does not depend on the Video service, scene, graphics API or render thread.
      */
     MKT_NODISCARD auto DecodeVideoPreview( const filesystem::Path& path ) -> asset::ImageHandle;

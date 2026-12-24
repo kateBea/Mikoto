@@ -171,7 +171,7 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "camera_shake_preview_help" ).c_str() );
 
         ImGui::SeparatorText( MKT_LOC( "camera_shake_reach" ).c_str() );
-        changed |= imgui::ToggleSwitch( MKT_LOC( "camera_shake_play_on_start" ).c_str(), source.mPlayOnStart );
+        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "camera_shake_play_on_start" ).c_str(), source.mPlayOnStart );
         changed |= ImGui::SliderFloat( MKT_LOC( "camera_shake_scale" ).c_str(), &source.mScale, 0.0f, kMaxScale );
         changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_inner_radius" ).c_str(), &source.mInnerRadius, kRadiusSpeed, 0.0f, kMaxRadius, "%.1f m" );
         changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_outer_radius" ).c_str(), &source.mOuterRadius, kRadiusSpeed, 0.0f, kMaxRadius, "%.1f m" );

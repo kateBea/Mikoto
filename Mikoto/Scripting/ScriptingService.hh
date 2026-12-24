@@ -40,7 +40,7 @@ namespace mikoto::scripting {
     class NativeBehaviourRuntime;
 
     /**
-     * @brief Owns scripting: the behaviour runtimes of each language, the
+     * Owns scripting: the behaviour runtimes of each language, the
      * behaviour system that runs them in every world, gameplay input focus, and the open
      * project's script folders ( ProjectScripts ).
      *
@@ -77,22 +77,22 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto HasInputFocus() const -> bool;
         MKT_NODISCARD auto IsPointerOverInput() const -> bool;
 
-        /** @brief Writes a new behaviour from its language's template into the project's scripts
+        /** Writes a new behaviour from its language's template into the project's scripts
          * folder, named @p name or Behaviour, Behaviour1, ... when it is taken.
          * @return The file a behaviour slot names ( C#: the .cs file; C++: the header, beside its
          * source; Lua: the script ), or an empty path when it could not be written.
          */
         MKT_NODISCARD auto CreateScript( ScriptLanguage language, eastl::string_view name = {} ) -> filesystem::Path;
 
-        /** @brief Writes a template to @p path, never over an existing file; C++ writes a header
+        /** Writes a template to @p path, never over an existing file; C++ writes a header
          * ( .hh ) and a source ( .cpp ) named as @p path is.
          */
         MKT_NODISCARD auto CreateScript( ScriptLanguage language, const filesystem::Path &path ) -> bool;
 
-        /** @return The folder a language's scripts live in ( Assets/Scripts/CSharp, Lua or Cpp ). */
+        /** The folder a language's scripts live in ( Assets/Scripts/CSharp, Lua or Cpp ). */
         MKT_NODISCARD auto GetScriptDirectory( ScriptLanguage language ) const -> filesystem::Path;
 
-        /** @brief Runs Lua in the world's Lua state ( LuaBehaviourRuntime::Execute ). */
+        /** Runs Lua in the world's Lua state ( LuaBehaviourRuntime::Execute ). */
         MKT_NODISCARD auto ExecuteLua( const scene::World &world, eastl::string_view code, eastl::string &output ) -> bool;
 
         ~ScriptingService() override;

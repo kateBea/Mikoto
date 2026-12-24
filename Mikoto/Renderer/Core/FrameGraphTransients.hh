@@ -49,11 +49,12 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Overlaps( const FGTransientLifetime& other ) const -> bool;
     };
 
+    /** How much memory transient resources asked for, and how much sharing left of it. */
     struct FGTransientStatistics {
-        // Sum of every transient's own size, i.e. memory without aliasing.
+        /** Sum of every transient's own size, i.e. memory without aliasing. */
         core::usize mRequestedBytes{};
 
-        // Memory actually committed to transient blocks or dedicated textures.
+        /** Memory actually committed to transient blocks or dedicated textures. */
         core::usize mCommittedBytes{};
 
         core::u32 mTextureCount{};
@@ -101,6 +102,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsEmpty() const -> bool;
         MKT_NODISCARD auto IsAliasing() const -> bool;
         MKT_NODISCARD auto IsTransient( FGResourceHandle handle ) const -> bool;
+
+        /** Bytes the transient takes in a block; 0 for anything else. */
+        MKT_NODISCARD auto GetSize( FGResourceHandle handle ) const -> core::usize;
         MKT_NODISCARD auto GetStatistics() const -> const FGTransientStatistics&;
 
     private:

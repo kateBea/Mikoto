@@ -280,7 +280,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "lighting_sun", "Sun" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "lighting_use_scene_directional_light", "Use scene directional light" ).c_str(), settings.mUseDirectionalLight );
+            changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "lighting_use_scene_directional_light", "Use scene directional light" ).c_str(), settings.mUseDirectionalLight );
 
             if ( settings.mUseDirectionalLight ) {
                 changed |= DrawSunPicker( scene, settings );
@@ -305,7 +305,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "lighting_aerial_perspective", "Aerial perspective" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "lighting_distance_haze", "Distance haze" ).c_str(), settings.mAerialPerspective );
+            changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "lighting_distance_haze", "Distance haze" ).c_str(), settings.mAerialPerspective );
             ImGui::BeginDisabled( !settings.mAerialPerspective );
             changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_haze_range", "Haze range" ).c_str(), &settings.mAerialDistance, 1.0f, 256.0f, "%.1f km" );
             ImGui::EndDisabled();

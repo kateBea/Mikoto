@@ -28,26 +28,29 @@
 #include <Core/Profiler.hh>
 
 namespace mikoto::core {
-    // Error codes
+    /** Error codes */
     enum class ErrorCode {
         eInitialization_Failed,
     };
 
+    /** What went wrong, for code that returns errors instead of throwing. */
     struct Error {
         ErrorCode mErrorCode{};
         eastl::string mMessage{};
 
     };
 
+    /** An exception whose message is an engine string. */
     class Exception : public std::exception {
     public:
-        // Named to GetReason because windows is annoying with macros
+        /** Named to GetReason because windows is annoying with macros */
         MKT_NODISCARD auto GetReason() const noexcept -> const eastl::string&;
 
     private:
         eastl::string mMessage{};
     };
 
+    /** An error that couldn't be known before running, such as a missing file or a failed device call. */
     class RuntimeException : public std::exception {
     public:
         explicit RuntimeException( eastl::string msg );

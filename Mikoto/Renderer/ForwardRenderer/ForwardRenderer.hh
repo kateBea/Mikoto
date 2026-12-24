@@ -63,7 +63,7 @@ namespace mikoto::renderer {
         auto ResetPathAccumulation() -> void override;
         auto InvalidateSceneOutput() -> void override;
 
-        // IScenePicking
+        /** IScenePicking */
         auto CancelPick() -> void override;
 
         MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eForwardPlus; }
@@ -80,7 +80,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetDiagnostics() const -> const ISceneDiagnostics * override { return this; }
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
 
-        // ISceneCapture
+        /** ISceneCapture */
         MKT_NODISCARD auto RequestCapture( const filesystem::Path &file ) -> bool override;
         MKT_NODISCARD auto RequestReferenceCapture() -> bool override;
         MKT_NODISCARD auto TakeReferenceCapture() -> eastl::optional<ReferenceImage> override;
@@ -89,7 +89,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> behind ) -> bool override;
         MKT_NODISCARD auto ReadSelectionRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> override;
 
-        // ISceneDiagnostics
+        /** ISceneDiagnostics */
         MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics override;
         MKT_NODISCARD auto GetShadowDiagnostics() const -> const ShadowDiagnostics & override;
         MKT_NODISCARD auto GetDecalDiagnostics() const -> DecalDiagnostics override;
@@ -104,7 +104,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
         MKT_NODISCARD auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> override;
 
-        // IGraphInspection
+        /** IGraphInspection */
         MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler * override;
         MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl & override;
         MKT_NODISCARD auto GetPassStatistics() const -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & override;

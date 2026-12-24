@@ -62,6 +62,7 @@ namespace mikoto::editor {
     // padded to four digits as compositing tools expect.
     static constexpr cstr kRenderFolder{ "Renders" };
     static constexpr cstr kFrameExtension{ ".exr" };
+    static constexpr cstr kVideoExtension{ ".mp4" };
 
     // EXR header attributes saying how a frame was rendered.
     static constexpr cstr kFrameAttribute{ "mikoto.frame" };
@@ -122,6 +123,19 @@ namespace mikoto::editor {
         return filesystem::Path{ folder.GetPathTyped<std::filesystem::path>() / std::string{ file.c_str() } };
     }
 
+    auto SequenceRenderPanel::GetVideoPath() const -> filesystem::Path {
+        const auto file{ string::Format( "{}{}", mName, kVideoExtension ) };
+        return filesystem::Path{ GetOutputFolder().GetPathTyped<std::filesystem::path>() / std::string{ file.c_str() } };
+    }
+
+    auto SequenceRenderPanel::IsVideo() const -> bool {
+        return static_cast<OutputFormat>( mOutputFormat ) == OutputFormat::eVideo;
+    }
+
+    auto SequenceRenderPanel::GetFrameTime( const u32 frame ) const -> f64 {
+        return static_cast<f64>( frame ) / mFrameRate;
+    }
+
     auto SequenceRenderPanel::StartSequence() -> void {
         const auto *source{ GetSourceCamera() };
 
@@ -148,6 +162,15 @@ namespace mikoto::editor {
             }
 
             std::filesystem::create_directories( GetOutputFolder().GetPathTyped<std::filesystem::path>() );
+
+            if ( IsVideo() ) {
+                const auto dimensions{ renderer::rhi::GetRenderDimensions( resolution ) };
+                mRecorder = eastl::make_unique<mediaplayer::VideoRecorder>( *mDevice, mediaplayer::VideoRecordDescription{
+                    .mFile = GetVideoPath(),
+                    .mSize = { static_cast<u32>( dimensions.x ), static_cast<u32>( dimensions.y ) },
+                    .mFrameRate = static_cast<u32>( mFrameRate ),
+                } );
+            }
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_ERROR( "Sequence render: {}", error.what() );
             mError = error.what();
@@ -156,7 +179,7 @@ namespace mikoto::editor {
         }
 
         // The editor's view settings with the path tracer on and nothing after the accumulation, as
-        // the Reference Renders panel does; the AOVs are written beside each frame's beauty.
+        // the Reference Renders panel does; EXR frames have the AOVs beside the beauty.
         auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : renderer::SceneRenderSettings{} };
         settings.mResolution = resolution;
         settings.mRayTracing.mPathTracingEnabled = true;
@@ -164,8 +187,9 @@ namespace mikoto::editor {
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );
         settings.mRayTracing.mShaderSpecializationEnabled = false;
         settings.mRayTracing.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
-        settings.mRayTracing.mPathAovsEnabled = true;
+        settings.mRayTracing.mPathAovsEnabled = !IsVideo();
         settings.mDenoiser.mEnabled = false;
+        settings.mView = {};
         mRenderer->ApplySettings( settings );
 
         // Frame 0 is the world as it is; every later frame steps it first.
@@ -179,6 +203,13 @@ namespace mikoto::editor {
     auto SequenceRenderPanel::StopSequence() -> void {
         if ( mPhase == Phase::eStepping || mPhase == Phase::eRendering ) {
             mPhase = Phase::eIdle;
+        }
+
+        // A stopped video keeps the frames it has.
+        if ( mRecorder ) {
+            mRecorder->Finish( GetFrameTime( mFrame ) );
+            mError = mRecorder->GetError();
+            mRecorder.reset();
         }
 
         mState->mSequenceStepping = false;
@@ -235,9 +266,9 @@ namespace mikoto::editor {
 
         // The accumulation is read once it reaches the target; a count is only reached once the
         // path-tracing graph is up, so the request never lands on the raster graph built first.
-        const auto samples{ GetDiagnostics( *mRenderer ).GetPathSampleCount() };
+        const bool complete{ GetDiagnostics( *mRenderer ).GetPathSampleCount() >= static_cast<u32>( mTargetSamples ) };
 
-        if ( !mCapturing && samples >= static_cast<u32>( mTargetSamples ) && capture->RequestReferenceCapture() ) {
+        if ( !IsVideo() && !mCapturing && complete && capture->RequestReferenceCapture() ) {
             mCapturing = true;
         }
 
@@ -248,18 +279,34 @@ namespace mikoto::editor {
         } );
         mRenderer->Render();
 
-        const auto image{ capture->TakeReferenceCapture() };
+        if ( mRecorder ) {
+            if ( complete ) {
+                mRecorder->Submit( mRenderer->GetFinalImage(), GetFrameTime( mFrame ) );
+                FinishFrame();
+            }
 
-        if ( !image ) {
             return;
         }
 
-        WriteFrame( *image );
+        if ( const auto image{ capture->TakeReferenceCapture() } ) {
+            WriteFrame( *image );
+            FinishFrame();
+        }
+    }
+
+    auto SequenceRenderPanel::FinishFrame() -> void {
+        const bool failed{ mRecorder && !mRecorder->GetError().empty() };
+
+        // Writing the frame failed: the sequence has stopped, or stops here.
+        if ( failed || mPhase != Phase::eRendering ) {
+            StopSequence();
+            return;
+        }
 
         if ( ++mFrame >= static_cast<u32>( mFrameCount ) ) {
             MKT_CORE_LOGGER_INFO( "Sequence render: wrote {} frames to {}.", mFrame, GetOutputFolder().GetC_Str() );
             StopSequence();
-            mPhase = Phase::eDone;
+            mPhase = mError.empty() ? Phase::eDone : Phase::eIdle;
             return;
         }
 
@@ -304,7 +351,7 @@ namespace mikoto::editor {
         ImGui::TextUnformatted( MKT_LOC( "sequence_render_name" ).c_str() );
         ImGui::SameLine();
         ImGui::SetNextItemWidth( ImGui::GetFontSize() * 14 );
-        ( void )imgui::InputText( mName, ImGuiInputTextFlags_None );
+        ( void )imgui::widget::InputText( mName, ImGuiInputTextFlags_None );
 
         ImGui::SetNextItemWidth( width );
         ImGui::Combo( MKT_LOC( "sequence_render_resolution" ).c_str(), &mResolutionIndex, kResolutionNames, static_cast<i32>( std::size( kResolutionNames ) ) );
@@ -313,6 +360,11 @@ namespace mikoto::editor {
         const cstr cameraLabels[]{ cameraNames[0].c_str(), cameraNames[1].c_str() };
         ImGui::SetNextItemWidth( width );
         ImGui::Combo( MKT_LOC( "sequence_render_camera" ).c_str(), &mCameraSource, cameraLabels, static_cast<i32>( std::size( cameraLabels ) ) );
+
+        const eastl::string formatNames[]{ MKT_LOC( "sequence_render_format_frames" ), MKT_LOC( "sequence_render_format_video" ) };
+        const cstr formatLabels[]{ formatNames[0].c_str(), formatNames[1].c_str() };
+        ImGui::SetNextItemWidth( width );
+        ImGui::Combo( MKT_LOC( "sequence_render_format" ).c_str(), &mOutputFormat, formatLabels, static_cast<i32>( std::size( formatLabels ) ) );
 
         ImGui::SetNextItemWidth( width );
         ImGui::DragInt( MKT_LOC( "sequence_render_frames" ).c_str(), &mFrameCount, 1.0f, 1, kMaxFrameCount, "%d", ImGuiSliderFlags_AlwaysClamp );
@@ -327,7 +379,7 @@ namespace mikoto::editor {
         ImGui::SliderInt( MKT_LOC( "sequence_render_samples_per_frame" ).c_str(), &mSamplesPerFrame, 1,
             static_cast<i32>( renderer::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
 
-        imgui::ToggleSwitch( MKT_LOC( "sequence_render_motion_blur" ).c_str(), mMotionBlur );
+        imgui::widget::ToggleSwitch( MKT_LOC( "sequence_render_motion_blur" ).c_str(), mMotionBlur );
         imgui::widget::TooltipText( MKT_LOC( "sequence_render_motion_blur_tooltip" ) );
 
         ImGui::BeginDisabled( !mMotionBlur );
@@ -337,13 +389,15 @@ namespace mikoto::editor {
 
         ImGui::EndDisabled();
 
+        const bool encoderMissing{ IsVideo() && mDevice && !mediaplayer::VideoRecorder::IsSupported( *mDevice ) };
+
         if ( busy ) {
             if ( ImGui::Button( ( eastl::string{ ICON_FA_STOP " " } + MKT_LOC( "sequence_render_stop" ) ).c_str() ) ) {
                 StopSequence();
             }
         }
         else {
-            ImGui::BeginDisabled( GetOutputFolder().IsEmpty() || !GetSourceCamera() );
+            ImGui::BeginDisabled( GetOutputFolder().IsEmpty() || !GetSourceCamera() || encoderMissing );
 
             if ( ImGui::Button( ( eastl::string{ ICON_FA_FILM " " } + MKT_LOC( "sequence_render_start" ) ).c_str() ) ) {
                 StartSequence();
@@ -356,7 +410,12 @@ namespace mikoto::editor {
             ImGui::TextDisabled( "%s", MKT_LOC( "sequence_render_no_project" ).c_str() );
         }
 
-        ImGui::TextWrapped( "%s", MKT_LOC( "sequence_render_output" ).c_str() );
+        if ( encoderMissing ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "video_encoder_missing" ).c_str() );
+        }
+
+        const auto output{ IsVideo() ? MKT_LOC( "sequence_render_output_video" ) : MKT_LOC( "sequence_render_output" ) };
+        ImGui::TextWrapped( "%s", output.c_str() );
     }
 
     auto SequenceRenderPanel::DrawProgress() -> void {

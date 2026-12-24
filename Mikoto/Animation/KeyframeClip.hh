@@ -27,6 +27,7 @@
 
 namespace mikoto::animation {
 
+    /** The property that a track moves. */
     enum class KeyframeChannel : core::u8 {
         ePosition,
         eRotation,
@@ -36,21 +37,24 @@ namespace mikoto::animation {
         eCount
     };
 
+    /** How a value gets from one key to the next. */
     enum class KeyframeInterpolation : core::u8 {
         eStep,
         eLinear,
         eSmooth
     };
 
+    /** A value at a frame, and how it goes on to the next key. */
     struct Keyframe {
         core::i32 mFrame{};
         core::float3 mValue{};
         KeyframeInterpolation mInterpolation{ KeyframeInterpolation::eLinear };
     };
 
+    /** The keys of one channel, in the order of their frames. */
     class KeyframeTrack {
     public:
-        // Sorted unique frames: inserting at an occupied frame replaces its key.
+        /** Sorted unique frames: inserting at an occupied frame replaces its key. */
         auto SetKey( const Keyframe& key ) -> bool;
         auto RemoveKey( core::i32 frame ) -> bool;
         auto MoveKey( core::i32 from, core::i32 to ) -> bool;
@@ -63,6 +67,7 @@ namespace mikoto::animation {
         eastl::vector<Keyframe> mKeys{};
     };
 
+    /** An animation of one actor's transform, made in the editor's timeline. */
     struct KeyframeClip {
         static constexpr core::i32 mMaxFrame{ 100000 };
         eastl::string mName{ "New animation" };
@@ -80,15 +85,15 @@ namespace mikoto::animation {
         MKT_NODISCARD static auto ChannelName( KeyframeChannel channel ) -> core::cstr;
 
         /**
-         * @brief Encodes this clip's settings and all animation-channel keys as YAML.
+         * Encodes this clip's settings and all animation-channel keys as YAML.
          * @returns YAML mapping containing the clip and its tracks.
          */
         MKT_NODISCARD auto EncodeKeyframeClip() const -> YAML::Node;
 
         /**
-         * @brief Reads and validates YAML before replacing this clip.
+         * Reads and validates YAML before replacing this clip.
          * @param node YAML mapping containing clip settings and tracks.
-         * @details Sanitizes playback settings and validates all keys before updating
+         * Sanitizes playback settings and validates all keys before updating
          * this clip. Leaves this clip unchanged if decoding fails.
          * @throws core::RuntimeException If tracks, channels or key values are invalid.
          * @throws YAML::Exception If a YAML value cannot be converted to its expected type.

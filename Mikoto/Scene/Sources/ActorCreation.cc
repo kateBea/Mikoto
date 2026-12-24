@@ -30,6 +30,7 @@
 
 #include <Renderer/Core/LightUnits.hh>
 
+#include <Scene/Utility.hh>
 #include <Scene/Actor.hh>
 #include <Scene/ActorCreation.hh>
 #include <Scene/Component.hh>
@@ -57,6 +58,32 @@ namespace mikoto::scene {
 
     ActorCreation::ActorCreation( World &world )
         : mWorld{ world } {}
+
+    auto CompleteRiver( Actor &actor ) -> void {
+        static constexpr core::f32 kHalfLength{ 20.0f };// Metres, of a new river.
+
+        // Ripples are small on a river, and there is no swell.
+        static constexpr core::f32 kPatchLength{ 32.0f };
+
+        if ( !actor.HasComponent<SplineComponent>() ) {
+            actor.AddComponent<SplineComponent>().SetPoints( { { .mPosition = { 0.0f, 0.0f, -kHalfLength } }, { .mPosition = { 0.0f, 0.0f, kHalfLength } } } );
+        }
+
+        if ( !actor.HasComponent<WaterRenderComponent>() ) {
+            AddDefaultComponent<WaterRenderComponent>( actor );
+        }
+
+        if ( !actor.HasComponent<WaterSimulationComponent>() ) {
+            auto &waves{ AddDefaultComponent<WaterSimulationComponent>( actor ) };
+            waves.SetSeaState( SeaState::GetPresets().front() );
+            auto settings{ waves.GetFftSettings() };
+            settings.mSwellHeight = 0.0f;
+            settings.mPatchLength = kPatchLength;
+            waves.SetFftSettings( settings );
+        }
+
+        actor.GetComponent<WaterRenderComponent>().SetShape( WaterShape::eRiver );
+    }
 
     auto ActorCreation::Create( const ActorCreateInfo &createInfo ) -> Actor * {
         MKT_BEGIN_PROFILER_NAMED();
@@ -87,8 +114,8 @@ namespace mikoto::scene {
             }
 
             if ( createInfo.mEntityType == ActorType::eWater ) {
-                result->AddComponent<WaterRenderComponent>();
-                result->AddComponent<WaterSimulationComponent>();
+                AddDefaultComponent<WaterRenderComponent>( *result );
+                AddDefaultComponent<WaterSimulationComponent>( *result );
             }
 
             if ( createInfo.mEntityType == ActorType::eTerrain ) {

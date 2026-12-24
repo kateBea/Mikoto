@@ -37,43 +37,46 @@ namespace mikoto::particles {
     inline constexpr core::u32 kMaxRenderedParticles{ 65536 };
     inline constexpr core::u32 kInvalidParticleTextureIndex{ 0xffffffffu };
 
+    /** What an emitter is doing. */
     enum class ParticlePlayback {
         ePlaying,
         ePaused,
         eStopped
     };
 
+    /** Where an emitter simulates. */
     enum class ParticleSimulationMode : core::u8 {
         eCpu,
         eGpu
     };
 
-    // The four module stacks of an emitter, in execution order within a frame.
+    /** The four module stacks of an emitter, in execution order within a frame. */
     enum class ParticleStage : core::u8 {
-        eEmitterSpawn,  // Once, when the emitter starts.
-        eEmitterUpdate, // Once per simulation step: decides how many particles spawn.
-        eParticleSpawn, // Once per new particle: its initial attributes.
-        eParticleUpdate,// Every step, for every live particle.
+        eEmitterSpawn,  /**< Once, when the emitter starts. */
+        eEmitterUpdate, /**< Once per simulation step: decides how many particles spawn. */
+        eParticleSpawn, /**< Once per new particle: its initial attributes. */
+        eParticleUpdate, /**< Every step, for every live particle. */
     };
 
     inline constexpr core::u32 kParticleStageCount{ 4 };
 
-    // How the sprite renderer orients a particle's quad.
+    /** How the sprite renderer orients a particle's quad. */
     enum class ParticleFacing : core::u32 {
-        eCamera,   // Faces the camera; the particle rotation spins it in the view plane.
-        eVelocity, // Stretched along the velocity on screen, like sparks; rotation is ignored.
-        eFixedAxis,// Lies in the plane normal to a fixed world axis, like ground ripples.
+        eCamera,   /**< Faces the camera; the particle rotation spins it in the view plane. */
+        eVelocity, /**< Stretched along the velocity on screen, like sparks; rotation is ignored. */
+        eFixedAxis, /**< Lies in the plane normal to a fixed world axis, like ground ripples. */
     };
 
+    /** How particles mix with what is behind them. */
     enum class ParticleBlend : core::u32 {
-        eAlpha,   // Straight alpha over the scene, sorted back to front.
-        eAdditive,// Adds light; order does not matter, so it is never sorted.
+        eAlpha,   /**< Straight alpha over the scene, sorted back to front. */
+        eAdditive, /**< Adds light; order does not matter, so it is never sorted. */
     };
 
-    // Which cell of a sub-UV flipbook a particle shows.
+    /** Which cell of a sub-UV flipbook a particle shows. */
     enum class ParticleFlipbookMode : core::u32 {
-        eByAge, // Plays through the cells over the particle's life.
-        eRandom,// One random cell per particle, kept for its whole life.
+        eByAge, /**< Plays through the cells over the particle's life. */
+        eRandom, /**< One random cell per particle, kept for its whole life. */
     };
 
     /**
@@ -88,20 +91,20 @@ namespace mikoto::particles {
         eastl::array<core::f32, kMaxKeys> mTimes{};
         eastl::array<core::float4, kMaxKeys> mValues{};
 
-        // Puts keys back in time order and clamps times to [0, 1].
+        /** Puts keys back in time order and clamps times to [0, 1]. */
         auto Sanitize() -> void;
 
         auto RemoveKey( core::u32 index ) -> void;
 
-        // Inserts a key in time order; ignored when the curve is full.
+        /** Inserts a key in time order; ignored when the curve is full. */
         auto AddKey( core::f32 time, const core::float4 &value ) -> void;
 
         MKT_NODISCARD auto Evaluate( core::f32 age ) const -> core::float4;
 
-        // One key: the curve holds @p value over the whole life.
+        /** One key: the curve holds @p value over the whole life. */
         MKT_NODISCARD static auto Constant( const core::float4 &value ) -> ParticleCurve;
 
-        // Two keys: @p birth at age 0 to @p death at age 1.
+        /** Two keys: @p birth at age 0 to @p death at age 1. */
         MKT_NODISCARD static auto Line( const core::float4 &birth, const core::float4 &death ) -> ParticleCurve;
 
         auto operator==( const ParticleCurve &other ) const -> bool;
@@ -126,10 +129,10 @@ namespace mikoto::particles {
         core::f32 mSize{ 0.1f };
         core::float4 mColor{ 1.0f };
 
-        // The material texture current at spawn ( ParticleEmitterInstance texture slots ).
+        /** The material texture current at spawn ( ParticleEmitterInstance texture slots ). */
         core::u32 mTextureIndex{ kInvalidParticleTextureIndex };
 
-        // Uniform in [0, 1), drawn at spawn: picks the cell of a random flipbook.
+        /** Uniform in [0, 1), drawn at spawn: picks the cell of a random flipbook. */
         core::f32 mRandom{};
 
         MKT_NODISCARD auto GetNormalizedAge() const -> core::f32;
@@ -141,11 +144,11 @@ namespace mikoto::particles {
      * colour gradient, flipbook cell and the sort key.
      */
     struct ParticleRenderData {
-        core::float4 mPositionSize{};   // World position, size.
-        core::float4 mColor{};          // Straight alpha.
-        core::float4 mVelocityRotation{};// World velocity, rotation in radians.
+        core::float4 mPositionSize{};   /**< World position, size. */
+        core::float4 mColor{};          /**< Straight alpha. */
+        core::float4 mVelocityRotation{}; /**< World velocity, rotation in radians. */
 
-        // Texture descriptor, sprite record, random bits ( raw ) or flipbook cell ( finished ), age bits.
+        /** Texture descriptor, sprite record, random bits ( raw ) or flipbook cell ( finished ), age bits. */
         core::uint4 mData{ kInvalidParticleTextureIndex, 0, 0, 0 };
     };
 

@@ -15,6 +15,8 @@
 #ifndef MIKOTO_RENDERER_RHI_VULKAN_VULKAN_SHADER_HH
 #define MIKOTO_RENDERER_RHI_VULKAN_VULKAN_SHADER_HH
 
+#include <mutex>
+
 #include <EASTL/string.h>
 
 #include <volk.h>
@@ -23,6 +25,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/Reflection.hh>
 #include <Renderer/Rhi/Shader.hh>
 
 namespace mikoto::renderer::vulkan {
@@ -41,6 +44,7 @@ namespace mikoto::renderer::vulkan {
 
         MKT_NODISCARD auto GetPipelineInfo() const -> const VkPipelineShaderStageCreateInfo&;
 
+        MKT_NODISCARD auto GetInterface() const -> const rhi::ShaderInterface& override;
         MKT_NODISCARD auto GetContents() const -> const void* override;
         MKT_NODISCARD auto GetContentsByteSize() const -> core::usize override;
 
@@ -66,6 +70,10 @@ namespace mikoto::renderer::vulkan {
 
         VkShaderModule mModule{};
         VkPipelineShaderStageCreateInfo mStageCreateInfo{};
+
+        // Read when first asked for.
+        mutable std::once_flag mReflected{};
+        mutable rhi::ShaderInterface mInterface{};
 
 #if !defined( NDEBUG )
         eastl::string mShaderCode{};

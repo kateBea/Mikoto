@@ -18,13 +18,12 @@
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
+#include <Core/Types.hh>
 #include <Core/Platform.hh>
 #include <Core/ReferenceCounted.hh>
-#include <Core/Types.hh>
-#include <Platform/Window.hh>
-#include <Renderer/Core/RenderContext.hh>
-#include <Renderer/Rhi/SwapChain.hh>
+
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/SwapChain.hh>
 
 #if defined(MIKOTO_PLATFORM_WINDOWS)
 
@@ -35,64 +34,60 @@
 #include <dxgi1_6.h>
 #include <wrl.h>
 
-#include <Renderer/Rhi/D3D12/Direct3D12Libraries.hh>
-
 namespace mikoto::renderer::d3d12 {
 
-    class SwapChain final : public rhi::DeviceObject {
+    /** DXGI orders drawing and presentation on the present queue, so submissions need no semaphore. */
+    class SwapChain final : public rhi::ISwapChain {
     public:
-        explicit SwapChain(platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory4> mDxgiFactory);
+        explicit SwapChain( const rhi::SwapChainDescription& description );
 
         using renderer::rhi::DeviceObject::Initialize;
 
         DISABLE_COPY_AND_MOVE_FOR( SwapChain );
 
-        auto Present() -> void;
+        MKT_NODISCARD auto AcquireNextImage() -> rhi::SwapChainStatus override;
+        MKT_NODISCARD auto Present() -> rhi::SwapChainStatus override;
 
-        /** Resize after GPU completion and release of caller-owned back-buffer references. */
-        auto OnResize( core::u32 width, core::u32 height ) -> void;
-        auto SetRefreshRate( rhi::RefreshRate type ) -> void;
+        auto OnResize( const rhi::Extent2D& dimensions ) -> void override;
+        auto SetPresentMode( rhi::PresentMode presentMode ) -> void override;
 
-        MKT_NODISCARD auto GetWidth() const -> core::u32;
-        MKT_NODISCARD auto GetHeight() const -> core::u32;
-
-        MKT_NODISCARD auto GetCurrentBackBufferImage() const -> rhi::TextureHandle;
-
-        MKT_NODISCARD auto GetFormat() const -> rhi::Format;
-
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+        MKT_NODISCARD auto GetExtent() const -> rhi::Extent2D override;
+        MKT_NODISCARD auto GetImageFormat() const -> rhi::Format override;
+        MKT_NODISCARD auto GetPresentMode() const -> rhi::PresentMode override;
+        MKT_NODISCARD auto GetBackBufferCount() const -> core::u32 override;
+        MKT_NODISCARD auto GetCurrentBackBufferIndex() const -> core::u32 override;
+        MKT_NODISCARD auto GetCurrentBackBuffer() const -> rhi::TextureHandle override;
+        MKT_NODISCARD auto GetBackBuffer( core::usize imageIndex ) const -> rhi::TextureHandle override;
 
         ~SwapChain() override;
+
+    private:
+        // [Internal constants]
+
+        // The flip model DXGI presents with needs two.
+        static constexpr core::u32 kMinBackBufferCount{ 2 };
 
     private:
         // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
+        auto CreateBackBuffers() -> void;
+
     private:
-        platform::IWindow* mWindow{ nullptr };
+        rhi::SwapChainDescription mDescription{};
+        bool mAllowTearing{ false };
 
-        core::u32 mWidth{ 0u };
-        core::u32 mHeight{ 0u };
-
-        rhi::Format mFormat{ rhi::Format::eBGRA8_UNORM };
-        rhi::RefreshRate mRefreshRate{ rhi::RefreshRate::eUnlimited };
-
-        eastl::vector<rhi::TextureHandle> mBackBufferImages{};
-
-        D3D12_RECT mSurfaceSize{};
-        D3D12_VIEWPORT mViewportDescription{};
+        core::u32 mImageIndex{};
+        eastl::vector<rhi::TextureHandle> mImages{};
 
         Microsoft::WRL::ComPtr<IDXGISwapChain4> mSwapChain{};
-        Microsoft::WRL::ComPtr<IDXGIFactory4> mDxgiFactory{};
     };
 
     using D3D12SwapChainHandle = core::Ref<SwapChain>;
 
-}// namespace mikoto
+}// namespace mikoto::renderer::d3d12
 
 #endif
 
 #endif// MIKOTO_RENDERER_RHI_D3D12_D3D12_SWAP_CHAIN_HH
-

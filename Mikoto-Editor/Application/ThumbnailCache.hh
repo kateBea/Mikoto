@@ -42,17 +42,17 @@ namespace mikoto::editor {
     auto RenderParticlePreview( const particles::ParticleEffect& effect ) -> asset::ImageHandle;
 
 
-    /** @brief Mesh used to evaluate surface materials in the preview scene. */
+    /** Mesh used to evaluate surface materials in the preview scene. */
     auto MaterialPreviewSpherePath() -> filesystem::Path;
 
-    /** @brief Preview text color and opacity on a checkerboard using a neutral sample font.
+    /** Preview text color and opacity on a checkerboard using a neutral sample font.
      * A TextMaterial owns appearance, not font or layout. The sample therefore
      * shows its evaluated color without introducing surface lighting or exposure.
      */
     MKT_NODISCARD auto RenderTextMaterialPreview( const material::TextMaterial &material,
                                                   core::u32 width = 512, core::u32 height = 512 ) -> asset::ImageHandle;
 
-    // Thumbnail info
+    /** Thumbnail info */
     struct Thumbnail {
         renderer::rhi::TextureHandle mThumbnail{};
         bool mAnimationSource{};

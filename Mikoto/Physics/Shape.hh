@@ -55,6 +55,7 @@ namespace mikoto::physics {
 
     using ShapeHandle = core::RefConst<Shape>;
 
+    /** A shape inside a compound and its place there. */
     struct CompoundShapePart {
         ShapeHandle mShape{};
         core::float3 mPosition{};
@@ -62,6 +63,7 @@ namespace mikoto::physics {
         auto operator==( const CompoundShapePart& ) const -> bool = default;
     };
 
+    /** The shapes an engine can make. */
     enum class ColliderShapeKind {
         eBox,
         eSphere,
@@ -73,18 +75,21 @@ namespace mikoto::physics {
         ePlane,
         eHeightField,
         eCompound,
-        // 2D only: their points are mPoints2D. Box, sphere and capsule descriptions
-        // serve the 2D box, circle and capsule, on the XY plane.
+        /**
+         * 2D only: their points are mPoints2D. Box, sphere and capsule descriptions
+         * serve the 2D box, circle and capsule, on the XY plane.
+         */
         ePolygon2D,
-        eEdge2D,       // mLoop joins the last point to the first
-        eRectangles2D  // pairs of points: each rectangle's lower left, then its upper right
+        eEdge2D,       /**< mLoop joins the last point to the first */
+        eRectangles2D  /**< pairs of points: each rectangle's lower left, then its upper right */
     };
 
+    /** A collision shape. Which fields count depends on its kind. */
     struct ColliderShapeDescription {
         ColliderShapeKind mKind{ ColliderShapeKind::eBox };
 
         // Size and placement.
-        core::float3 mDimensions{ 0.5f };// box half extents; sphere radius x; capsule radius x / half height y
+        core::float3 mDimensions{ 0.5f }; /**< box half extents; sphere radius x; capsule radius x / half height y */
         core::float3 mOffset{};
         core::float3 mCenterOfMassOffset{};
         core::float3 mScale{ 1.0f };
@@ -102,19 +107,21 @@ namespace mikoto::physics {
         eastl::span<const core::float3> mVertices{};
         eastl::span<const core::u32> mIndices{};
 
-        // Owned, unlike the mesh spans: 2D shapes come from small component lists.
+        /** Owned, unlike the mesh spans: 2D shapes come from small component lists. */
         eastl::vector<core::float2> mPoints2D{};
         bool mLoop{};
 
         auto operator==( const ColliderShapeDescription& rhs ) const -> bool;
     };
 
+    /** Whether a body stays, is moved by code, or moves by forces. */
     enum class BodyType {
         eStatic,
         eKinematic,
         eDynamic
     };
 
+    /** The shapes a component can have. */
     enum class ColliderType {
         eBox,
         eSphere,
@@ -135,6 +142,7 @@ namespace mikoto::physics {
         eCount,
     };
 
+    /** Where gravity is taken from. */
     enum class GravityBody {
         eEarth,
         eMoon,

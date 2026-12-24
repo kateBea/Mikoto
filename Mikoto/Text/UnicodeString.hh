@@ -26,6 +26,7 @@
 
 namespace mikoto::text {
 
+    /** One Unicode character. */
     class CodePoint {
     public:
         constexpr explicit CodePoint( core::u32 value )
@@ -43,6 +44,7 @@ namespace mikoto::text {
         core::u32 mValue{};
     };
 
+    /** Text by characters instead of bytes. */
     class UnicodeString {
     public:
         using Container = eastl::vector<CodePoint>;

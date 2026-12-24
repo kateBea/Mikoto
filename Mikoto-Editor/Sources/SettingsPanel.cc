@@ -163,14 +163,14 @@ namespace mikoto::editor {
             Property( MKT_LOC( "settings_pitch_x" ).c_str() );
             auto pitchEnabled{ camera.WantsXAxisRotation() };
 
-            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_up_down", "Allow up / down" ).c_str(), pitchEnabled ) ) {
+            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_up_down", "Allow up / down" ).c_str(), pitchEnabled ) ) {
                 camera.WantRotation( pitchEnabled, camera.WantsYAxisRotation() );
             }
 
             Property( MKT_LOC( "settings_yaw_y" ).c_str() );
             auto yawEnabled{ camera.WantsYAxisRotation() };
 
-            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_left_right", "Allow left / right" ).c_str(), yawEnabled ) ) {
+            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_left_right", "Allow left / right" ).c_str(), yawEnabled ) ) {
                 camera.WantRotation( camera.WantsXAxisRotation(), yawEnabled );
             }
 
@@ -313,13 +313,34 @@ namespace mikoto::editor {
             return;
         }
 
-        bool vsync{ context->IsRefreshType( renderer::rhi::RefreshRate::eSync ) };
+        if ( !BeginProperties( "DisplayProperties" ) ) {
+            return;
+        }
 
-        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_vertical_sync", "Vertical sync" ).c_str(), vsync ) ) {
-            context->SetRefreshRate( vsync ? renderer::rhi::RefreshRate::eSync : renderer::rhi::RefreshRate::eUnlimited );
+        Property( MKT_LOC( "settings_vertical_sync" ).c_str() );
+        bool vsync{ context->GetPresentMode() == renderer::rhi::PresentMode::eVSync };
+
+        if ( imgui::widget::ToggleSwitch( "##VerticalSync", vsync ) ) {
+            context->SetPresentMode( vsync ? renderer::rhi::PresentMode::eVSync : renderer::rhi::PresentMode::eLowLatency );
         }
 
         mikoto::imgui::widget::ItemTooltip( MKT_LOC( "settings_synchronize_presentation_with_the_display_refresh_rate_applies_to_the" ).c_str() );
+
+        // Order of renderer::PresentMethod.
+        const auto quad{ MKT_LOC( "settings_present_method_quad" ) };
+        const auto copy{ MKT_LOC( "settings_present_method_copy" ) };
+        const eastl::array methods{ quad.c_str(), copy.c_str() };
+
+        Property( MKT_LOC( "settings_present_method" ).c_str() );
+        auto method{ static_cast<int>( context->GetPresentMethod() ) };
+
+        if ( ImGui::Combo( "##PresentMethod", &method, methods.data(), static_cast<int>( methods.size() ) ) ) {
+            context->SetPresentMethod( static_cast<renderer::PresentMethod>( method ) );
+        }
+
+        mikoto::imgui::widget::ItemTooltip( MKT_LOC( "settings_present_method_tooltip" ).c_str() );
+        ImGui::EndTable();
+        ImGui::Spacing();
     }
 
     auto SettingsPanel::OnRender( core::f32 ) -> void {
@@ -343,9 +364,10 @@ namespace mikoto::editor {
             }
             else {
                 ImGui::TextUnformatted( MKT_LOC( "settings_editor_camera" ).c_str() );
-                {
+
+                if ( !mEditorState->mViewerMode ) {
                     const imgui::ImGuiScopedColor textColor{ ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) };
-                    ImGui::TextWrapped( "%s", mEditorState->mHasProject ? MKT_LOC( "settings_camera_settings_will_be_saved_with_the_project" ).c_str() : MKT_LOC( "settings_camera_settings_for_this_sandbox_session" ).c_str() );
+                    ImGui::TextWrapped( "%s", MKT_LOC( "settings_camera_settings_will_be_saved_with_the_project" ).c_str() );
                 }
 
                 ImGui::Spacing();

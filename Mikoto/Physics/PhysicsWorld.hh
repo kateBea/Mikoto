@@ -70,6 +70,12 @@ namespace mikoto::physics {
 
         /** @param updateMass Recomputes mass and inertia from the new shape. */
         virtual auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void = 0;
+
+        /** Takes the heights of @p field from sample @p first to @p end, excluded, into the actor's shape,
+         * which was cooked from the same field before they changed. Bodies on it wake up.
+         * @return False when the shape can't hold them: cook the field again. */
+        virtual auto SetActorHeights( PhysicsActorID actor, const ColliderShapeDescription &field, core::uint2 first, core::uint2 end ) -> bool = 0;
+
         virtual auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void = 0;
 
         /** Moves a kinematic actor to @p pose over the next step of @p step seconds as a velocity,
@@ -140,7 +146,7 @@ namespace mikoto::physics {
         MKT_NODISCARD virtual auto GetActorBounds( PhysicsActorID actor ) const -> PhysicsBounds = 0;
         MKT_NODISCARD virtual auto ReadActor( PhysicsActorID actor, PhysicsActorState &state ) const -> bool = 0;
 
-        // Contacts gathered by the steps, by user data ( the scene actors' GUIDs ).
+        /** Contacts gathered by the steps, by user data ( the scene actors' GUIDs ). */
         MKT_NODISCARD virtual auto GetContactEvents() -> eastl::vector<ContactEvent> = 0;
         MKT_NODISCARD virtual auto GetDroppedContactEventCount() const -> core::usize = 0;
 

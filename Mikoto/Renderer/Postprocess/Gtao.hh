@@ -19,8 +19,10 @@
 
 namespace mikoto::renderer {
 
-    // XeGTAO's tuned defaults; radius is in view/world units, not pixels.
-    // https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/XeGTAO.h
+    /**
+     * XeGTAO's tuned defaults; radius is in view/world units, not pixels.
+     * https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/XeGTAO.h
+     */
     struct GtaoSettings {
         static constexpr core::u32 kMaxSlices{ 8 };
         static constexpr core::u32 kMaxStepsPerSlice{ 8 };

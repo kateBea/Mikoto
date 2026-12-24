@@ -31,23 +31,29 @@
 
 namespace mikoto::renderer {
 
-    // Shared light budgets used when assigning shadow records and graph resources.
+    /** Shared light budgets used when assigning shadow records and graph resources. */
     constexpr core::u32 kMaxShadowLightsPerType{ 5 };
     constexpr core::u32 kDirectionalCascades{ 4 };
     constexpr core::u32 kMaxShadowRecords{ kMaxShadowLightsPerType * 3 };
     constexpr core::usize kMaxShadowViews{ kMaxShadowLightsPerType * ( kDirectionalCascades + 6 + 1 ) };
 
-    // Near cascades are redrawn every frame. Farther cascades alternate frames
-    // and keep their previous projection, so receivers sample a matching map.
+    /**
+     * Near cascades are redrawn every frame. Farther cascades alternate frames
+     * and keep their previous projection, so receivers sample a matching map.
+     */
     constexpr core::u32 kAlwaysRefreshedCascades{ 2 };
+
+    /** Whether a light of this type has the shadow slot this frame. Known before the graph runs
+     * ( PrepassModule::PrepareWorld ), so passes can ask it in FGTask::RunsWhen. */
+    MKT_NODISCARD auto HasShadowLight( const scene::World *world, LightType type, core::u32 slot = 0 ) -> bool;
 
     /** Matches ShadowDrawParams ( base/ShadowMap_Helpers.slang ): every shadow-caster shader's push constants. */
     struct ShadowDrawParameters {
         // Buffer addresses.
         core::u64 mScene{};
         core::u64 mInstances{};
-        core::u64 mPositions{};// position-only paths: arena ( float3 ) or deformation cache ( float4 ) base
-        core::u64 mRecords{};  // ShadowRecord-layout records
+        core::u64 mPositions{}; /**< position-only paths: arena ( float3 ) or deformation cache ( float4 ) base */
+        core::u64 mRecords{};  /**< ShadowRecord-layout records */
         core::u64 mMaterials{};
 
         core::u32 mSampler{};
@@ -72,12 +78,14 @@ namespace mikoto::renderer {
     auto DrawShadowCasters( RasterContext &context, const GeometrySceneInfo &scene, const GeometryViewBatch &casters,
         core::u32 view, const ShadowCasterPipelines &pipelines, bool directional, ShadowDrawParameters &parameters ) -> core::u32;
 
+    /** How large shadow maps are. */
     enum class ShadowMapQuality {
         eLow,
         eMedium,
         eHigh,
     };
 
+    /** How many shadow maps a view drew, and how many it could reuse. */
     struct ShadowDiagnostics {
         std::array<core::u32, 3> mActiveLights{};
         std::array<core::u32, 3> mMappedLights{};
@@ -87,13 +95,14 @@ namespace mikoto::renderer {
         core::u32 mReusedCascades{};
     };
 
+    /** The shadow maps in the graph. */
     struct ShadowMapInfo {
         core::u32 mRecordCount{};
         core::u32 mDirectionalSize{};
         core::u32 mDirectionalCascadeCount{};
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mGrassReceiverData{};
         FGBufferHandle mRecordsBuffer{};
-        // Every map is a view of this batch: casters are culled per map on the GPU.
+        /** Every map is a view of this batch: casters are culled per map on the GPU. */
         const GeometryViewBatch *mViews{};
         ShadowCasterPipelines mPipelines{};
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mSpot{};
@@ -106,12 +115,15 @@ namespace mikoto::renderer {
         eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mDirectionalVisibility{};
         FGTextureHandle mVisibilityDepth{};
         eastl::array<core::u32, kMaxShadowLightsPerType> mDirectionalRecords{};
-        // Bit N set: cascade N of that directional slot is redrawn this frame.
-        // Passes that add casters into cascades (grass) must skip reused ones.
+        /**
+         * Bit N set: cascade N of that directional slot is redrawn this frame.
+         * Passes that add casters into cascades (grass) must skip reused ones.
+         */
         eastl::array<core::u32, kMaxShadowLightsPerType> mDirectionalRefreshMasks{};
         eastl::array<core::float3, kMaxShadowLightsPerType> mDirectionalToLight{};
     };
 
+    /** Draws shadow maps for the lights of a view. */
     class ShadowMappingModule final {
     public:
         explicit ShadowMappingModule( ShadowMapQuality quality = ShadowMapQuality::eMedium );
@@ -125,7 +137,7 @@ namespace mikoto::renderer {
          */
         auto SetShadowLodMaxError( core::f32 texels ) -> void;
 
-        // Configure before graph registration, just like the renderer's resolution.
+        /** Configure before graph registration, just like the renderer's resolution. */
         auto RegisterUploadPass( FrameGraph& graph ) -> void;
         auto RegisterShadowMaps( FrameGraph& graph ) -> void;
         auto RegisterDirectionalVisibility( FrameGraph& graph, rhi::RenderResolution resolution ) -> void;
@@ -192,6 +204,8 @@ namespace mikoto::renderer {
             core::f32 distance = 200.0f ) -> DirectionalCascadeData;
 
         auto RenderShadowMaps( RasterContext& ctx, core::Blackboard& b ) -> void;
+        MKT_NODISCARD auto HasShadows() const -> bool;
+
         auto UploadShadowMaps( TransferContext& ctx, core::Blackboard& b ) -> void;
         auto BuildCasterViews( eastl::vector<GeometryCullView> &views ) const -> void;
 

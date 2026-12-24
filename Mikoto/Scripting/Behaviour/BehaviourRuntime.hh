@@ -94,6 +94,7 @@ namespace mikoto::scripting {
         virtual ~IBehaviourInstance() = default;
     };
 
+    /** Which script goes on which actor. */
     struct BehaviourCreateInfo {
         scene::World &mWorld;
         scene::Actor &mActor;

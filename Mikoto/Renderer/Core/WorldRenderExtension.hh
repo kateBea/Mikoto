@@ -27,7 +27,7 @@ namespace mikoto::renderer {
      */
     class IWorldRenderExtension {
     public:
-        // The world's origin moved: world-space data it keeps on the GPU is stale.
+        /** The world's origin moved: world-space data it keeps on the GPU is stale. */
         virtual auto Invalidate() -> void {}
 
         virtual ~IWorldRenderExtension() = default;

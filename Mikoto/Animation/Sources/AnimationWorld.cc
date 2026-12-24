@@ -74,6 +74,7 @@ namespace mikoto::animation {
 
         for ( auto &[id, animator]: mAnimators ) {
             if ( !animator->IsSuspended() ) {
+                animator->FollowAssets();
                 mUpdateList.push_back( animator.get() );
             }
         }

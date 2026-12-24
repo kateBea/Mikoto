@@ -30,6 +30,7 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/hash_map.h>
+#include <EASTL/sort.h>
 #include <EASTL/utility.h>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -108,6 +109,8 @@
 #include <Layers/EditorLayer.hh>
 
 #include <Panels/AnimationGraphPanel.hh>
+#include <Panels/ClipSettingsPanel.hh>
+#include <Panels/RigPanel.hh>
 #include <Panels/AudioProfilerPanel.hh>
 #include <Panels/CompilerStatusPanel.hh>
 #include <Panels/ParticleSimulationPanel.hh>
@@ -150,8 +153,8 @@ namespace mikoto::editor {
             ImGui::PushStyleVar( ImGuiStyleVar_PopupBorderSize, 1.0f );
             mContext.mChrome->DrawTitleBarIcon();
 
-            if ( mContext.mEditorState->mSandboxMode ) {
-                ImGui::TextUnformatted( MKT_LOC( mContext.mEditorState->mViewerMode ? "scene_viewer_label" : "editor_layer_sandbox" ).c_str() );
+            if ( mContext.mEditorState->mViewerMode ) {
+                ImGui::TextUnformatted( MKT_LOC( "scene_viewer_label" ).c_str() );
             }
 
             ImGui::BeginDisabled( mContext.mEditorState->mRuntimeActive );
@@ -179,7 +182,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
 
         if ( EditorBeginMenu( MKT_LOC( "editor_layer_menu_file" ).c_str() ) ) {
-            ImGui::BeginDisabled( !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mSandboxMode );
+            ImGui::BeginDisabled( !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mViewerMode );
 
             if ( EditorMenuItem( MKT_LOC( "editor_layer_new_scene" ).c_str(), "Ctrl + N" ) ) {
                 mContext.mWorkspace->CreateScene();
@@ -209,14 +212,11 @@ namespace mikoto::editor {
 
             ImGui::Separator();
 
-            // The scene viewer is left by opening or creating a project; the Sandbox is not.
-            const bool projectsAllowed{ !mContext.mEditorState->mSandboxMode || mContext.mEditorState->mViewerMode };
-
-            if ( EditorMenuItem( MKT_LOC( "editor_layer_new_project" ).c_str(), "Ctrl + P", false, projectsAllowed ) ) {
+            if ( EditorMenuItem( MKT_LOC( "editor_layer_new_project" ).c_str(), "Ctrl + P" ) ) {
                 mContext.mWorkspace->CreateProject();
             }
 
-            if ( EditorMenuItem( MKT_LOC( "editor_layer_open_project" ).c_str(), "Ctrl + U", false, projectsAllowed ) ) {
+            if ( EditorMenuItem( MKT_LOC( "editor_layer_open_project" ).c_str(), "Ctrl + U" ) ) {
                 mContext.mWorkspace->OpenProject();
             }
 
@@ -232,7 +232,7 @@ namespace mikoto::editor {
 
             DrawDefaultProjectsMenu();
 
-            if ( EditorMenuItem( MKT_LOC( "editor_layer_save_project" ).c_str(), "Ctrl + G", false, mContext.mEditorState->mHasProject && !mContext.mEditorState->mSandboxMode ) ) {
+            if ( EditorMenuItem( MKT_LOC( "editor_layer_save_project" ).c_str(), "Ctrl + G", false, mContext.mEditorState->mHasProject && !mContext.mEditorState->mViewerMode ) ) {
                 mContext.mWorkspace->SaveProject();
             }
 
@@ -240,7 +240,7 @@ namespace mikoto::editor {
             auto *capture{ mContext.mEditorState->mEditorRenderer ? mContext.mEditorState->mEditorRenderer->GetCapture() : nullptr };
 
             if ( EditorMenuItem( MKT_LOC( "editor_layer_save_project_preview" ).c_str(), nullptr, false,
-                     capture && mContext.mProject && mContext.mEditorState->mHasProject && !mContext.mEditorState->mSandboxMode ) ) {
+                     capture && mContext.mProject && mContext.mEditorState->mHasProject && !mContext.mEditorState->mViewerMode ) ) {
                 auto preview{ mContext.mProject->GetLocation().GetPathTyped<std::filesystem::path>() };
                 preview.replace_extension( ".preview.png" );
 
@@ -637,6 +637,22 @@ namespace mikoto::editor {
                 bool visible{ panel->IsVisible() };
 
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_animation_graph", "Animation Graph" ).c_str(), nullptr, &visible ) ) {
+                    panel->SetVisible( visible );
+                }
+            }
+
+            if ( auto *panel{ mContext.mPanelRegistry.Get<RigPanel>() } ) {
+                bool visible{ panel->IsVisible() };
+
+                if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_rig", "Rig" ).c_str(), nullptr, &visible ) ) {
+                    panel->SetVisible( visible );
+                }
+            }
+
+            if ( auto *panel{ mContext.mPanelRegistry.Get<ClipSettingsPanel>() } ) {
+                bool visible{ panel->IsVisible() };
+
+                if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_clip_settings", "Clip Settings" ).c_str(), nullptr, &visible ) ) {
                     panel->SetVisible( visible );
                 }
             }

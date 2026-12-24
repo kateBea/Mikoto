@@ -25,6 +25,7 @@
 #include <Text/LocalizationService.hh>
 #include <Ui/RmlUiService.hh>
 
+#include <Application/EditorPaths.hh>
 #include <Application/UiDocumentInspector.hh>
 
 namespace mikoto::editor {
@@ -38,8 +39,8 @@ namespace mikoto::editor {
     // Where Bake writes documents built by scripts, inside the project's assets.
     static constexpr core::cstr kBakedFolder{ "UI" };
 
-    // New documents start from these files, with ${Name} replaced by the new file's name.
-    static constexpr core::cstr kTemplateFolder{ "Resources/Ui/RmlUi/Templates" };
+    // New documents start from these templates, with ${Name} replaced by the new file's name.
+    static constexpr core::cstr kTemplateFolder{ "Ui" };
     static constexpr core::cstr kDocumentTemplate{ "Document.rml" };
     static constexpr core::cstr kStyleTemplate{ "Document.rcss" };
     static constexpr eastl::string_view kNameToken{ "${Name}" };
@@ -52,10 +53,11 @@ namespace mikoto::editor {
 
     // A template's text with every ${Name} replaced; empty when the file cannot be read.
     static auto ReadTemplate( const core::cstr file, const eastl::string_view name ) -> eastl::string {
-        std::ifstream stream{ std::filesystem::path{ kTemplateFolder } / file, std::ios::binary };
+        const auto path{ GetEditorPaths().mTemplates / kTemplateFolder / file };
+        std::ifstream stream{ path, std::ios::binary };
 
         if ( !stream ) {
-            MKT_CORE_LOGGER_ERROR( "UI document: the template {}/{} is missing.", kTemplateFolder, file );
+            MKT_CORE_LOGGER_ERROR( "UI document: the template {} is missing.", filesystem::Path{ path }.GetC_Str() );
             return {};
         }
 
@@ -173,7 +175,7 @@ namespace mikoto::editor {
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_resolution_help" ).c_str() );
 
-        changed |= imgui::ToggleSwitch( MKT_LOC( "ui_document_interactive" ).c_str(), document.mInteractive );
+        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "ui_document_interactive" ).c_str(), document.mInteractive );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_interactive_help" ).c_str() );
         return changed;
     }
@@ -208,7 +210,7 @@ namespace mikoto::editor {
 
         auto inspecting{ service->IsDebuggerVisible() };
 
-        if ( imgui::ToggleSwitch( MKT_LOC( "ui_document_inspect" ).c_str(), inspecting ) ) {
+        if ( imgui::widget::ToggleSwitch( MKT_LOC( "ui_document_inspect" ).c_str(), inspecting ) ) {
             service->SetDebuggerVisible( inspecting );
         }
 
@@ -221,7 +223,7 @@ namespace mikoto::editor {
         ImGui::PushID( "UiDocument" );
 
         changed |= DrawFile( document.mPath );
-        changed |= imgui::ToggleSwitch( MKT_LOC( "ui_document_visible" ).c_str(), document.mVisible );
+        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "ui_document_visible" ).c_str(), document.mVisible );
         changed |= ImGui::DragInt( MKT_LOC( "ui_document_order" ).c_str(), &document.mOrder, 1.0f, -kMaxOrder, kMaxOrder );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_order_help" ).c_str() );
 

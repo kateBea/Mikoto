@@ -40,8 +40,8 @@ Install the **.NET 10 SDK** using the
 [Ubuntu installation instructions](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu-install).
 Check that `dotnet --list-sdks` lists a 10.x SDK.
 
-Lua 5.5.1 is supplied by the build in both dependency modes. A separate Lua
-installation is not required.
+Luau 0.751 ( the Lua the scripts run in ) is downloaded and built with the engine
+in both dependency modes. A separate Lua installation is not required.
 
 ## Dependencies
 
@@ -111,6 +111,20 @@ cd build/windows-release/Mikoto-Editor
 .\MikotoEditor.exe
 ```
 
+### API reference
+
+The C++ reference is made from the comments in the headers. It needs
+[Doxygen](https://www.doxygen.nl/download.html) 1.11 or later on the path:
+
+```powershell
+cmake -S Docs -B build/docs
+cmake --build build/docs --target MikotoDocs        # build/docs/html/index.html
+cmake --build build/docs --target MikotoDocsCheck   # lists types without a description
+```
+
+`Docs` is a project of its own, so it needs no compiler. `-DMIKOTO_BUILD_DOCS=ON` adds the same two
+targets to the engine's project.
+
 ### Linux
 
 ```bash
@@ -167,6 +181,14 @@ Each engine module keeps its dependency lookup, source download, and linkage in
 sources. Shared application resource and runtime copying lives in
 `CMake/Deployment.cmake`.
 
+### GPU crash dumps
+
+The editor writes a report when the GPU crashes ( see [Where files are saved](#where-files-are-saved) ).
+With NVIDIA's Nsight Aftermath SDK it also writes a dump that names the
+shader and its line. The SDK needs an NVIDIA account to download, so CMake does not
+fetch it: unpack it and configure with `-DMIKOTO_AFTERMATH_SDK_ROOT=<folder>`.
+`renderer.crash_diagnostics` in `app-config.toml` picks `off`, `basic` or `full`.
+
 ## Development Environments
 
 ### Visual Studio
@@ -199,6 +221,59 @@ To package a game into a new directory:
 
 The package contains a `game.yaml` manifest. Launch the player beside that
 manifest to load the game. Keep game assets inside the project before packaging.
+The engine's resources go along ( about 30 MB ), the editor's never do.
+
+## Resources
+
+| Folder | What it holds | Copied to |
+|---|---|---|
+| `Mikoto/Resources` | the engine's: shaders, fonts, basic shapes, texts | `Resources` beside the editor and the runtime |
+| `Mikoto-Editor/Resources` | the editor's: demos, prefabs, templates, themes, icons | `Resources/Editor` beside the editor |
+
+Building an application copies only the files that changed, and removes the copies of files that
+are gone ( `CMake/DeployResources.cmake` ).
+
+A saved file names the engine's resources with `engine:/`, such as `engine:/Shapes/cube/scene.gltf`,
+and every other file relative to itself.
+
+## Where files are saved
+
+The editor and the player keep their files in the user's folders, and what belongs to a project in
+the project. Close the program before deleting any of them. Caches and temporary files are made
+again; settings start from their defaults.
+
+### Settings and caches
+
+| What | Windows | Linux |
+|---|---|---|
+| Window layout ( `imgui.ini` ), saved layouts ( `Layouts/` ), recent projects ( `Recent projects.yaml` ), the scene viewer's settings ( `Scene viewer.yaml` ) | `%APPDATA%\Mikoto\Editor` | `~/.local/share/Mikoto/Editor` |
+| Preferences ( `preferences.toml` ) and your own themes ( `Editor/Themes/` ) | `%APPDATA%\Mikoto` | `~/.config/Mikoto` |
+| A game's settings, one folder per project: `Settings.yaml`, or `Settings ( Editor Play ).yaml` in the editor's Play mode | `%APPDATA%\Mikoto\<project folder>` | `~/.local/share/Mikoto/<project folder>` |
+| Caches: compiled shaders ( `Shaders/` ), pipelines ( `Pipelines/` ), files shared by projects ( `Shared/` ), the demos' caches ( `Projects/` ) | `%LOCALAPPDATA%\Mikoto\Cache` | `~/.cache/Mikoto` |
+| GPU crash reports | `%LOCALAPPDATA%\Mikoto\CrashReports` | `~/.local/state/Mikoto/CrashReports` |
+| Logs ( `mikoto-<date>-<number>.log` ) | `Logs` in the working directory | the same |
+| Temporary files: builds of C++ scripts ( `MikotoNativeScripts` ) and the copies that run ( `MikotoNativeModules` ), files opened in the scene viewer ( `MikotoViewer` ), an assistant's screenshots ( `MikotoMcp` ) | `%TEMP%` | `$TMPDIR`, or `/tmp` |
+
+On Linux these follow the
+[XDG folders](https://specifications.freedesktop.org/basedir-spec/latest/): when set, `XDG_DATA_HOME`
+replaces `~/.local/share`, `XDG_CONFIG_HOME` `~/.config`, `XDG_CACHE_HOME` `~/.cache` and
+`XDG_STATE_HOME` `~/.local/state`.
+
+A new installation takes its window layout from
+`Mikoto-Editor/Resources/Templates/Layouts/Default.ini`. Delete `imgui.ini` to go back to it.
+
+### In a project's folder
+
+The same on every system:
+
+| Folder | What it holds | Version control |
+|---|---|---|
+| `.cache` | imported textures, models, thumbnails and script builds; made again when missing | exclude |
+| `.mikoto` | what undo can bring back ( `Trash/` ), Play mode's files ( `Play/` ), the assistant's access ( `Mcp.toml`, with its token ) and your instructions for it ( `AgentInstructions.md` ) | exclude, except `AgentInstructions.md` |
+| `Recordings` | videos recorded from the Game view | your choice |
+| `Renders` | sequence renders | your choice |
+
+Demos ship with the editor, so their caches go to `Projects/` in the user's cache instead.
 
 ## C# Scripts
 

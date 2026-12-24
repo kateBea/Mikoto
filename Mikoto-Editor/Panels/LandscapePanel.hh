@@ -15,12 +15,15 @@
 #ifndef MIKOTO_EDITOR_LANDSCAPE_PANEL_HH
 #define MIKOTO_EDITOR_LANDSCAPE_PANEL_HH
 
-#include <EASTL/vector.h>
-
 #include <Application/SceneUndo.hh>
+#include <Application/TerrainBrushInspector.hh>
+#include <Application/TerrainGrassInspector.hh>
+#include <Application/TerrainLayerList.hh>
+#include <Application/TerrainProperties.hh>
+#include <Application/TerrainTools.hh>
 #include <Application/UndoGestureTracker.hh>
 
-#include <FileSystem/Path.hh>
+#include <Filesystem/Path.hh>
 
 #include <Panels/Panel.hh>
 
@@ -33,6 +36,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Landscape panel is made with. */
     struct LandscapePanelCreateInfo {
         EditorState *mState{};
 
@@ -40,6 +44,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** Makes, sculpts and paints terrains. */
     class LandscapePanel final : public Panel {
     public:
         explicit LandscapePanel( const LandscapePanelCreateInfo &info );
@@ -48,7 +53,18 @@ namespace mikoto::editor {
 
     private:
         // [Internal usage]
-        auto DrawBrushControls( scene::Actor &entity ) -> void;
+        /** The Manage, Sculpt and Paint tabs. */
+        auto DrawModes() -> void;
+
+        /** The terrain's size, heights, noise, import and export. */
+        auto DrawManage( scene::Actor &entity ) -> void;
+
+        auto DrawSculpt( scene::Actor &entity ) -> void;
+        auto DrawPaint( scene::Actor &entity ) -> void;
+        auto DrawMirror() -> void;
+        auto DrawSplit( const scene::Actor &entity ) -> void;
+        auto DrawExport( const scene::LandscapeComponent &landscape ) -> void;
+        auto DrawLayerFiles( scene::LandscapeComponent &landscape ) -> void;
         auto UpdateHeightmapPreview( const eastl::shared_ptr<const asset::Heightmap> &heightmap ) -> void;
 
     private:
@@ -57,6 +73,9 @@ namespace mikoto::editor {
         const scene::World *mEditedScene{};
         core::u64 mEditedEntity{};
         UndoGestureTracker<ActorSnapshot> mUndoGesture{};
+
+        // The sculpt and paint tabs change the terrain only, so their steps share its maps.
+        UndoGestureTracker<TerrainSnapshot> mTerrainUndoGesture{};
 
         filesystem::Path mImportPath{};
         eastl::string mEditError{};
@@ -68,9 +87,21 @@ namespace mikoto::editor {
         eastl::string mMapSaveMessage{};
         bool mPreviewSelected{};
         bool mSelectGeneratedNoise{ true };
-        eastl::array<asset::AssetHandle<asset::Texture>, 3> mLayerPreviews{};
-        asset::AssetHandle<asset::Model> mGrassMeshPreview{};
-        eastl::vector<asset::AssetHandle<asset::Model>> mGrassMeshVariantPreviews{};
+
+        // The sculpt and paint tabs.
+        TerrainBrushInspector mBrushInspector{};
+        TerrainLayerList mLayerList{};
+        TerrainGrassInspector mGrassInspector{};
+        TerrainLayerPreviews mLayerPreviews{};
+        eastl::string mLayerFileMessage{};
+
+        // Mirror: the axis and the half that is copied.
+        core::u32 mMirrorAxis{};
+        core::u32 mMirrorHalf{};
+
+        // Split: tiles along a side, and whether the button was pressed.
+        core::u32 mSplitSide{ 2 };
+        bool mWantsSplit{};
     };
 }// namespace mikoto::editor
 

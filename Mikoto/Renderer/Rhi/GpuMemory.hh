@@ -40,7 +40,7 @@ namespace mikoto::renderer::rhi {
         core::usize mSize{};
         core::usize mAlignment{ 1 };
 
-        // Vulkan memory types able to hold the resource; D3D12 reports every type.
+        /** Vulkan memory types able to hold the resource; D3D12 reports every type. */
         core::u32 mMemoryTypeBits{ ~0u };
         GpuMemoryClass mClass{ GpuMemoryClass::eTextures };
     };
@@ -67,13 +67,11 @@ namespace mikoto::renderer::rhi {
     public:
         /**
          * Returns the usable size of the block in bytes.
-         * @returns The result of GetSize.
          */
         MKT_NODISCARD virtual auto GetSize() const -> core::usize = 0;
 
         /**
          * Returns the resource category this block was created for.
-         * @returns The result of GetMemoryClass.
          */
         MKT_NODISCARD virtual auto GetMemoryClass() const -> GpuMemoryClass = 0;
 

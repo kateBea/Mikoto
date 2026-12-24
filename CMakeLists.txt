@@ -86,6 +86,11 @@ endif()
 
 # Add engine and applications
 option(MIKOTO_BUILD_RUNTIME "Build the standalone game player" ON)
+# NVIDIA's crash dumps ( CMake/Aftermath.cmake ). The SDK needs an NVIDIA account to download, so
+# it is never fetched: unpack it anywhere and name the folder. https://developer.nvidia.com/nsight-aftermath
+set(MIKOTO_AFTERMATH_SDK_ROOT "$ENV{NSIGHT_AFTERMATH_SDK}" CACHE PATH "Folder of the NVIDIA Nsight Aftermath SDK. Empty builds without it")
+
+option(MIKOTO_BUILD_DOCS "Add the targets that write the C++ API reference ( needs Doxygen )" OFF)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/Mikoto/Modules.cmake")
 
@@ -100,6 +105,10 @@ if(MIKOTO_BUILD_RUNTIME)
 endif()
 
 add_subdirectory(Mikoto)
+
+if(MIKOTO_BUILD_DOCS)
+    add_subdirectory(Docs)
+endif()
 
 # Keep IDE targets flat, including targets configured by dependencies.
 set_property(GLOBAL PROPERTY USE_FOLDERS OFF)

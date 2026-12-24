@@ -42,7 +42,7 @@ namespace mikoto::editor::mcp {
     inline constexpr std::string_view kLoopbackAddress{ "127.0.0.1" };
     inline constexpr std::string_view kEndpointPath{ "/mcp" };
 
-    /** @brief An HTTP status, content type and body; what the transport writes back. */
+    /** An HTTP status, content type and body; what the transport writes back. */
     struct Reply {
         core::u32 mStatus{ 200 };
         std::string mBody{};
@@ -50,38 +50,42 @@ namespace mikoto::editor::mcp {
         std::string mSessionId{};
     };
 
-    /** @brief One HTTP request to the MCP endpoint, waiting for the main thread to answer it. */
+    /** One HTTP request to the MCP endpoint, waiting for the main thread to answer it. */
     struct Exchange {
         std::string mMethod{};
         std::string mBody{};
 
-        // Header names in lower case.
+        /** Header names in lower case. */
         ankerl::unordered_dense::map<std::string, std::string> mHeaders{};
 
-        // Writes the reply; safe to call from the main thread, once.
+        /** Writes the reply; safe to call from the main thread, once. */
         std::function<void( Reply )> mRespond{};
 
         MKT_NODISCARD auto GetHeader( std::string_view name ) const -> eastl::optional<std::string>;
     };
 
+    /** How the server listens and what it offers. */
     struct ServerOptions {
         core::u16 mPort{ kDefaultPort };
         CatalogFilter mFilter{};
         std::string mInstructions{};
 
-        // tools/list offers only the tool search ( list_tool_groups, describe_tools, call_tool ),
-        // so a large catalogue does not fill the agent's context.
+        /**
+         * tools/list offers only the tool search ( list_tool_groups, describe_tools, call_tool ),
+         * so a large catalogue does not fill the agent's context.
+         */
         bool mToolSearch{};
     };
 
-    /** @brief Whether a client may use the tools. */
+    /** Whether a client may use the tools. */
     enum class ClientTrust : core::u8 {
-        eTrusted, ///< Started by the Assistant panel, which holds the session token.
-        eApproved,///< Approved in the editor once; remembered by the project.
-        ePending, ///< Waiting for the user to approve or deny it.
-        eDenied,  ///< Denied until the editor closes.
+        eTrusted, /**< /< Started by the Assistant panel, which holds the session token. */
+        eApproved, /**< /< Approved in the editor once; remembered by the project. */
+        ePending, /**< /< Waiting for the user to approve or deny it. */
+        eDenied,  /**< /< Denied until the editor closes. */
     };
 
+    /** An assistant that connected, and whether the user allowed it. */
     struct ClientRecord {
         std::string mName{};
         std::string mVersion{};
@@ -90,12 +94,12 @@ namespace mikoto::editor::mcp {
         std::chrono::system_clock::time_point mLastSeen{};
     };
 
-    /** @brief Saves the project's approved clients; called whenever the list changes. */
+    /** Saves the project's approved clients; called whenever the list changes. */
     using AccessCallback = std::function<void( eastl::span<const std::string> approved )>;
 
     class HttpTransport;
 
-    /** @brief The editor's MCP server.
+    /** The editor's MCP server.
      *
      * Streamable HTTP on loopback. The transport thread only queues requests: every
      * request is checked and answered on the main thread in Update, and tool calls run
@@ -116,30 +120,30 @@ namespace mikoto::editor::mcp {
 
         auto Stop() -> void;
 
-        /** @brief Applies settings that do not need a restart ( filter, instructions ). */
+        /** Applies settings that do not need a restart ( filter, instructions ). */
         auto SetOptions( const ServerOptions& options ) -> void;
 
         /**
-         * @brief Sets the project's token and the clients it approved.
+         * Sets the project's token and the clients it approved.
          * @param token Bearer token written into the project's client configurations.
          * @param approved Client names approved before.
          */
         auto SetProjectAccess( std::string token, eastl::span<const std::string> approved ) -> void;
         auto SetAccessCallback( AccessCallback callback ) -> void;
 
-        /** @brief Answers queued requests and advances the running tool call. Main thread. */
+        /** Answers queued requests and advances the running tool call. Main thread. */
         auto Update() -> void;
 
         auto ResolveClient( std::string_view name, bool approve ) -> void;
 
-        /** @brief Removes a client's approval; it is asked again on its next request. */
+        /** Removes a client's approval; it is asked again on its next request. */
         auto ForgetClient( std::string_view name ) -> void;
 
-        /** @brief Queues a request; called by the transport thread. */
+        /** Queues a request; called by the transport thread. */
         auto Enqueue( Exchange exchange ) -> void;
 
         /**
-         * @brief Starts listening on loopback.
+         * Starts listening on loopback.
          * @returns False when networking is not built in or the port is taken.
          */
         MKT_NODISCARD auto Start( const ServerOptions& options ) -> bool;
@@ -152,7 +156,7 @@ namespace mikoto::editor::mcp {
 
         MKT_NODISCARD auto GetClients() const -> eastl::span<const ClientRecord> { return mClients; }
 
-        /** @brief The first client waiting for approval, if any. */
+        /** The first client waiting for approval, if any. */
         MKT_NODISCARD auto GetPendingClient() const -> const ClientRecord*;
 
         ~McpServer();

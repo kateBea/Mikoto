@@ -51,7 +51,7 @@ namespace mikoto::scripting::api {
         return { value.mX, value.mY, value.mZ, value.mW };
     }
 
-    // glm's quaternion constructor takes w first.
+    /** glm's quaternion constructor takes w first. */
     MKT_NODISCARD inline auto FromAbi( const abi::Quaternion &value ) -> core::quat {
         return { value.mW, value.mX, value.mY, value.mZ };
     }
@@ -80,8 +80,10 @@ namespace mikoto::scripting::api {
         result = { .mR = value.r, .mG = value.g, .mB = value.b, .mA = value.a };
     }
 
-    // Records ( RaycastHit, Collision ) have no engine type: the engine fills the ABI struct,
-    // which passes through unchanged.
+    /**
+     * Records ( RaycastHit, Collision ) have no engine type: the engine fills the ABI struct,
+     * which passes through unchanged.
+     */
     template<typename Abi>
     inline auto ToAbi( const Abi &value, Abi &result ) -> void {
         result = value;

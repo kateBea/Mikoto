@@ -29,20 +29,21 @@ namespace mikoto::network {
     using HttpHeaders = eastl::hash_map<eastl::string, eastl::string>;
 
     /**
-     * @brief Converts an HTTP token to lower case for case-insensitive comparisons.
+     * Converts an HTTP token to lower case for case-insensitive comparisons.
      * @param token Header name or token value to normalize.
      * @returns Owned lower-case token text.
      */
     MKT_NODISCARD auto NormalizeHttpToken( eastl::string_view token ) -> eastl::string;
 
     /**
-     * @brief Parses HTTP header lines into normalized names and trimmed values.
+     * Parses HTTP header lines into normalized names and trimmed values.
      * @param raw Header lines ending with an empty CRLF line.
      * @param[out] headers Receives parsed headers; may contain partial results on failure.
      * @returns True when the terminating empty line is reached.
      */
     MKT_NODISCARD auto ParseHttpHeaders( eastl::string_view raw, HttpHeaders& headers ) -> bool;
 
+    /** An address split into its parts. */
     struct HttpUrl {
         eastl::string mHost{};
         eastl::string mTarget{ "/" };
@@ -52,14 +53,14 @@ namespace mikoto::network {
     };
 
     /**
-     * @brief Parses an HTTP or HTTPS URL into request and connection fields.
+     * Parses an HTTP or HTTPS URL into request and connection fields.
      * @param url HTTP or HTTPS URL.
      * @returns Parsed URL; mIsValid reports success.
      */
     MKT_NODISCARD auto ParseHttpUrl( eastl::string_view url ) -> HttpUrl;
 
     /**
-     * @brief Looks up a normalized HTTP header name.
+     * Looks up a normalized HTTP header name.
      * @param headers Header map using normalized lower-case keys.
      * @param name Header name to normalize to lower case for lookup.
      * @returns Owned value, or an empty optional when absent.
@@ -67,7 +68,7 @@ namespace mikoto::network {
     MKT_NODISCARD auto GetHttpHeader( const HttpHeaders& headers, eastl::string_view name ) -> eastl::optional<eastl::string>;
 
     /**
-     * @brief Parses a URL's host and effective port.
+     * Parses a URL's host and effective port.
      * @param uri HTTP or HTTPS URL to parse.
      * @returns Host and decimal port, or an empty pair for invalid input.
      */

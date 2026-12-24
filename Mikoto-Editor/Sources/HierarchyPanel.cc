@@ -50,6 +50,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/AnimationAssignment.hh>
+#include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 #include <Application/SceneUndo.hh>
 
@@ -125,6 +126,8 @@ namespace mikoto::editor {
             { ICON_MD_LANDSCAPE, "hierarchy_terrain", entity.HasComponent<scene::LandscapeComponent>() },
             { ICON_MD_WATER, "hierarchy_type_water", entity.HasComponent<scene::WaterRenderComponent>() },
             { ICON_MD_WAVES, "water_simulation", entity.HasComponent<scene::WaterSimulationComponent>() },
+            { ICON_MD_TIMELINE, "inspector_river", entity.HasComponent<scene::RiverComponent>() },
+            { ICON_MD_CROP_FREE, "inspector_dry_area", entity.HasComponent<scene::DryAreaComponent>() },
             { ICON_MD_AIR, "Wind area", entity.HasComponent<scene::WindAreaComponent>() },
             { ICON_MD_WB_CLOUDY, "Sky Light", entity.HasComponent<scene::SkyLightComponent>() },
             { ICON_MD_CLOUD, "volume_cloud", entity.HasComponent<scene::CloudComponent>() },
@@ -178,7 +181,8 @@ namespace mikoto::editor {
         // Material Icons and Font Awesome share private-use code points.
         // Choose this face explicitly so a light glyph cannot become a plane.
         auto *interfaceFont{ ImGui::GetFont() };
-        const auto materialIcons{ imgui::ImGuiService::Get()->PushFont( "Resources/ImGui/MaterialIcons-Regular.ttf" ) };
+        const filesystem::Path iconFont{ GetEditorPaths().mFonts / "Icons/MaterialIcons-Regular.ttf" };
+        const auto materialIcons{ imgui::ImGuiService::Get()->PushFont( iconFont ) };
         const core::f32 spacing{ ImGui::GetStyle().ItemInnerSpacing.x };
         core::f32 totalWidth{};
         for ( const auto &icon: icons ) {
@@ -1291,6 +1295,14 @@ namespace mikoto::editor {
                     .mEntityType = scene::ActorType::eWater } );
             }
 
+            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_river", "River" ).c_str() ) ) {
+                const auto id{ PushActor( *mEditorState, scene::ActorCreateInfo{ .mName = MKT_LOC( "inspector_river" ).c_str() } ) };
+
+                if ( auto *river{ mEditorState->mActiveScene->FindByID( id ) } ) {
+                    scene::AddDefaultComponent<scene::RiverComponent>( *river );
+                }
+            }
+
             ImGui::EndMenu();
         }
 
@@ -1366,7 +1378,7 @@ namespace mikoto::editor {
                 const filesystem::Path path{ it->path() };
                 const auto extension{ path.GetNormalizedExtension() };
 
-                if ( extension == "lua" || extension == "cs" || extension == "cpp" || extension == "hh" ) {
+                if ( scripting::ProjectScripts::IsLuaExtension( extension ) || extension == "cs" || extension == "cpp" || extension == "hh" ) {
                     mProjectScripts.push_back( path.GetAbsolute() );
                 }
             }
@@ -1456,7 +1468,7 @@ namespace mikoto::editor {
 
             shown = true;
             const filesystem::Path path{ value };
-            const bool sourceFile{ path.GetNormalizedExtension() == "lua" || path.GetNormalizedExtension() == "cs" || path.GetNormalizedExtension() == "cpp" };
+            const bool sourceFile{ scripting::ProjectScripts::IsLuaExtension( path.GetNormalizedExtension() ) || path.GetNormalizedExtension() == "cs" || path.GetNormalizedExtension() == "cpp" };
 
             if ( sourceFile && mScriptRequests[value].GetState() == asset::AssetState::eUnloaded ) {
                 mScriptRequests[value] = asset::AssetRegistryService::Get()->Load<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
@@ -1493,7 +1505,7 @@ namespace mikoto::editor {
             }
 
             ImGui::TableSetColumnIndex( 1 );
-            ImGui::TextUnformatted( path.GetNormalizedExtension() == "lua" ? "Lua" : path.GetNormalizedExtension() == "cpp" ? "C++"
+            ImGui::TextUnformatted( scripting::ProjectScripts::IsLuaExtension( path.GetNormalizedExtension() ) ? "Lua" : path.GetNormalizedExtension() == "cpp" ? "C++"
                                                                                                                             : "C#" );
             ImGui::TableSetColumnIndex( 2 );
 
@@ -1539,7 +1551,7 @@ namespace mikoto::editor {
         mScriptEditor.SetReadOnly( true );
         const auto extension{ path.GetNormalizedExtension() };
 
-        if ( extension != "lua" && extension != "cs" && extension != "cpp" ) {
+        if ( !scripting::ProjectScripts::IsLuaExtension( extension ) && extension != "cs" && extension != "cpp" ) {
             mScriptEditorError = MKT_LOC( "hierarchy_this_script_is_a_compiled_assembly_open_its_cs_source" ).c_str();
             return;
         }
@@ -1577,7 +1589,7 @@ namespace mikoto::editor {
             mScriptFile = file;
             mPendingScriptOpen = {};
             mScriptDiskText = file->GetContentsString();
-            mScriptEditor.SetLanguage( extension == "lua" ? TextLanguage::eLua : extension == "cpp" ? TextLanguage::eCpp
+            mScriptEditor.SetLanguage( scripting::ProjectScripts::IsLuaExtension( extension ) ? TextLanguage::eLua : extension == "cpp" ? TextLanguage::eCpp
                                                                                                     : TextLanguage::eCSharp );
             mScriptEditor.SetText( mScriptDiskText );
             mScriptEditor.SetReadOnly( true );

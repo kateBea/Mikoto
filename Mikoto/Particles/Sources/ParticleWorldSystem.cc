@@ -111,6 +111,42 @@ namespace mikoto::particles {
         return pose;
     }
 
+    // Looks at places around the emitter or the camera, and keeps those where a crest breaks. The
+    // water's own spray setting says how many of them throw drops.
+    static auto FindCrests( const scene::World &world, const ParticleModule &module, const core::float4x4 &emitter, ParticleRandom &random ) -> eastl::vector<ParticleMeshPoint> {
+        using P = WaterCrestParameters;
+        static constexpr core::u32 kProbeCount{ 192 };
+
+        const auto *camera{ module.GetBool( P::kFollowView ) ? world.GetMainCamera() : nullptr };
+        const core::float3 center{ ( camera ? camera->GetComponent<scene::TransformComponent>().GetWorldTransform() : emitter )[3] };
+        const auto toEmitter{ glm::inverse( emitter ) };
+        eastl::vector<ParticleMeshPoint> crests{};
+
+        for ( const auto [entity, water, simulation, tag]:
+            world.GetRegistry().view<scene::WaterRenderComponent, scene::WaterSimulationComponent, scene::TagComponent>().each() ) {
+            const core::f32 spray{ simulation.GetCurrentSettings().mSpray };
+
+            if ( !tag.IsActive() || spray <= 0.0f ) {
+                continue;
+            }
+
+            for ( core::u32 probe{}; probe < kProbeCount; ++probe ) {
+                const core::f32 angle{ random.Next() * glm::two_pi<core::f32>() };
+                const core::f32 distance{ module.GetFloat( P::kRadius ) * glm::sqrt( random.Next() ) };
+                const auto sample{ scene::SampleWater( world, entity, center + core::float3{ glm::cos( angle ) * distance, 0.0f, glm::sin( angle ) * distance } ) };
+
+                if ( sample && sample->mFoam >= module.GetFloat( P::kFoam ) && random.Next() < sample->mFoam * spray ) {
+                    crests.push_back( {
+                        .mPosition = core::float3{ toEmitter * core::float4{ sample->mPoint, 1.0f } },
+                        .mNormal = glm::normalize( core::float3{ toEmitter * core::float4{ sample->mNormal, 0.0f } } ),
+                    } );
+                }
+            }
+        }
+
+        return crests;
+    }
+
     auto ParticleWorldSystem::Update( scene::WorldFrame &frame ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -133,6 +169,10 @@ namespace mikoto::particles {
             if ( simulator.UsesMesh() ) {
                 const auto *owner{ frame.mWorld.FindByID( tag.GetGuid() ) };
                 simulator.SetMeshPose( owner ? MakeMeshPose( frame.mWorld, *owner, simulator, placement ) : ParticleMeshPose{} );
+            }
+
+            else if ( const auto *module{ simulator.GetWaterCrests() } ) {
+                simulator.SetMeshPose( { .mCrests = FindCrests( frame.mWorld, *module, placement, mRandom ) } );
             }
 
             simulator.Update( frame.mTime.mDelta, placement, tag.GetGuid() );

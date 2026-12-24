@@ -20,6 +20,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Audio Profiler panel is made with. */
     struct AudioProfilerPanelCreateInfo {
         EditorState* mState{};
 
@@ -27,6 +28,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** What the sound engine is doing. */
     class AudioProfilerPanel final : public Panel {
     public:
         explicit AudioProfilerPanel( const AudioProfilerPanelCreateInfo& info );

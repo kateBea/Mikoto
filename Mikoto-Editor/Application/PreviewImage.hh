@@ -26,7 +26,7 @@
 namespace mikoto::editor {
 
     /**
-     * @brief Loads a picture for the editor's interface ( a project preview, the start screen's art ).
+     * Loads a picture for the editor's interface ( a project preview, the start screen's art ).
      *
      * It is uploaded as it is, the way the title bar's logo is, without mips or compression.
      *
@@ -36,7 +36,7 @@ namespace mikoto::editor {
     MKT_NODISCARD auto LoadPreviewTexture( renderer::rhi::IGpuDevice *device, const filesystem::Path &path, core::cstr name ) -> renderer::rhi::TextureHandle;
 
     /**
-     * @brief Fills [min, max] with the picture, centred and cropped to the rectangle's aspect ratio;
+     * Fills [min, max] with the picture, centred and cropped to the rectangle's aspect ratio;
      * a placeholder ( a landscape icon on the frame colour ) when there is none.
      */
     auto DrawPreviewImage( ImDrawList *drawList, ImVec2 min, ImVec2 max, const renderer::rhi::TextureHandle &texture, core::f32 rounding ) -> void;

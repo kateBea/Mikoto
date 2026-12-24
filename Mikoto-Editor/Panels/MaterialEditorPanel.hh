@@ -33,6 +33,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Material Editor panel is made with. */
     struct MaterialEditorPanelDescription {
         EditorState *mState{};
         renderer::rhi::IGpuDevice *mDevice{};
@@ -41,7 +42,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
-    /** @brief Material workspace with a preview/details column and a reserved graph canvas. */
+    /** Material workspace with a preview/details column and a reserved graph canvas. */
     class MaterialEditorPanel final : public Panel {
     public:
         explicit MaterialEditorPanel( const MaterialEditorPanelDescription &description );

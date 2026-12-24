@@ -1,0 +1,4902 @@
+# Decals demo: one station per decal feature.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Decals",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          22.0,
+          0.1,
+          22.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Illuminance": 30000,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.5,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Shared/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Graffiti wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.0,
+          1.75,
+          -13.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.0,
+          1.75,
+          0.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Graffiti wall decals",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 7,
+          "TagComponent": {
+            "Name": "Poster ( bees, order 0 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -16.3,
+              1.7,
+              -12.8
+            ],
+            "Rotation": [
+              90,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Poster_Bees.mktdecal",
+            "Size": [
+              1.3,
+              0.3,
+              1.8
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 0,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 8,
+          "TagComponent": {
+            "Name": "Graffiti ( order 1 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -14.4,
+              1.65,
+              -12.8
+            ],
+            "Rotation": [
+              90,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Graffiti.mktdecal",
+            "Size": [
+              4.6,
+              0.3,
+              2.3
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 1,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 9,
+          "TagComponent": {
+            "Name": "Poster ( wanted, order 2 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.4,
+              1.8,
+              -12.8
+            ],
+            "Rotation": [
+              90,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Poster_Wanted.mktdecal",
+            "Size": [
+              1.3,
+              0.3,
+              1.8
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 2,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 10,
+          "TagComponent": {
+            "Name": "Grime ( order 3 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -14.0,
+              2.55,
+              -12.8
+            ],
+            "Rotation": [
+              90,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Grime.mktdecal",
+            "Size": [
+              8.0,
+              0.3,
+              1.9
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 3,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Polished panel ( receives no decals )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.0,
+          1.5,
+          -12.770000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.7,
+          0.9,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "graffiti / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.0,
+          4.6,
+          -12.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.0,
+          1.0,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "graffiti / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.75,
+          5.25,
+          -12.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  Sort order",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "graffiti / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.75,
+          4.8999999999999995,
+          -12.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Overlapping decals stack by sort order: the bee poster ( 0 )\nunder the tag ( 1 ), the wanted poster ( 2 ) over it, and\nthe grime ( 3 ) on top. The steel panel's material receives\nno decals ( Receive decals: None ), so they stop at it.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Courtyard pavers",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.5,
+          0.05,
+          -9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.0,
+          0.05,
+          3.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Puddles",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 17,
+          "TagComponent": {
+            "Name": "Puddle ( normal and roughness only )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -4.5,
+              0.1,
+              -9.5
+            ],
+            "Rotation": [
+              0,
+              20,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Puddle_Wet.mktdecal",
+            "Size": [
+              3.0,
+              0.4,
+              3.0
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 0,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 18,
+          "TagComponent": {
+            "Name": "Puddle ( darkened colour too )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.5,
+              0.1,
+              -9.1
+            ],
+            "Rotation": [
+              0,
+              -35,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Puddle_Dark.mktdecal",
+            "Size": [
+              2.6,
+              0.4,
+              2.6
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 0,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 19,
+          "TagComponent": {
+            "Name": "Puddle ( small )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -2.3,
+              0.1,
+              -11.4
+            ],
+            "Rotation": [
+              0,
+              70,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Puddle_Wet.mktdecal",
+            "Size": [
+              1.2,
+              0.4,
+              1.2
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 0,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 20,
+          "TagComponent": {
+            "Name": "Rain ripples ( flipbook, order 1 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -4.5,
+              0.1,
+              -9.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Rain_Ripples.mktdecal",
+            "Size": [
+              1.6,
+              0.4,
+              1.6
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 1,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "puddles / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.5,
+          1.3,
+          -14.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.5,
+          1.0,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "puddles / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.75,
+          1.9499999999999997,
+          -14.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  Channels",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "puddles / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.75,
+          1.5999999999999999,
+          -14.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Puddles after rain. Left: a decal with only the normal and\nroughness channels ( albedo mix 0 ) wets the pavers, with\nrings from a 4 x 4 flipbook atlas. Right: a darker colour too.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Stairs",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 25,
+          "TagComponent": {
+            "Name": "Step 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.0,
+              0.125,
+              -9.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.2,
+              0.125,
+              1.5
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 26,
+          "TagComponent": {
+            "Name": "Step 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.4,
+              0.25,
+              -9.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.2,
+              0.25,
+              1.5
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 27,
+          "TagComponent": {
+            "Name": "Step 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.8,
+              0.375,
+              -9.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.2,
+              0.375,
+              1.5
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "Step 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              8.2,
+              0.5,
+              -9.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.2,
+              0.5,
+              1.5
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "Step 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              8.6,
+              0.625,
+              -9.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.2,
+              0.625,
+              1.5
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "Hazard stripes over the stairs",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.8,
+          0.9,
+          -9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "DecalComponent": {
+        "DecalPath": "../Assets/Decals/Hazard_Stripes.mktdecal",
+        "Size": [
+          2.4,
+          2.2,
+          3.2
+        ],
+        "Tint": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortOrder": 0,
+        "Layers": 255,
+        "FadeDistance": 0.0,
+        "FadeLength": 5.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.6,
+          0.8,
+          -9.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          0.8,
+          0.8
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "SphereColliderComponent": {
+        "Radius": 1,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Hazard stripes over the sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.6,
+          1.0,
+          -9.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "DecalComponent": {
+        "DecalPath": "../Assets/Decals/Hazard_Stripes.mktdecal",
+        "Size": [
+          1.8,
+          1.8,
+          1.8
+        ],
+        "Tint": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortOrder": 0,
+        "Layers": 255,
+        "FadeDistance": 0.0,
+        "FadeLength": 5.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "stairs / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.5,
+          1.3,
+          -14.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.5,
+          1.0,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "stairs / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.25,
+          1.9499999999999997,
+          -14.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  Fades",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "stairs / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.25,
+          1.5999999999999999,
+          -14.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "A decal box projects down its -Y axis. Surfaces turned away\nfrom it fade out by the angle fade ( the risers, the sphere's\nsides ), and the box's ends by the depth fade. Select a\ndecal to see its box.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Neon booth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 37,
+          "TagComponent": {
+            "Name": "Booth back",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              1.75,
+              -13.2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              3.0,
+              1.75,
+              0.2
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 10
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 38,
+          "TagComponent": {
+            "Name": "Booth left",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              14.9,
+              1.75,
+              -11.4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.1,
+              1.75,
+              1.8
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 10
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 39,
+          "TagComponent": {
+            "Name": "Booth right",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              21.1,
+              1.75,
+              -11.4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.1,
+              1.75,
+              1.8
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 10
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 40,
+          "TagComponent": {
+            "Name": "Booth roof",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              3.6,
+              -11.4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              3.2,
+              0.1,
+              1.9
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 10
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 41,
+          "TagComponent": {
+            "Name": "Neon sign ( emissive )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              2.0,
+              -13.0
+            ],
+            "Rotation": [
+              90,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Neon_Sign.mktdecal",
+            "Size": [
+              4.6,
+              0.3,
+              2.3
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 0,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 3,
+          "ID": 42,
+          "TagComponent": {
+            "Name": "Neon glow",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              2.0,
+              -12.2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 1,
+            "Point": {
+              "CastShadows": false,
+              "Color": [
+                1.0,
+                0.35,
+                0.75
+              ],
+              "LuminousPower": 502655,
+              "Radius": 5.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "neon / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18.0,
+          4.9,
+          -13.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          0.8,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "neon / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.25,
+          5.3500000000000005,
+          -13.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "6  Emission",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "neon / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.25,
+          5.0,
+          -13.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "An emission map and strength make the sign glow, before\nlighting like every channel; the point light adds its spill.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "Gallery wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.0,
+          1.75,
+          0.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.0,
+          1.75,
+          0.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 47,
+      "TagComponent": {
+        "Name": "Sentry",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.8,
+          1.4,
+          6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.2,
+          0.6,
+          0.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Sentry",
+          "Enabled": true,
+          "Fields": "{\"Target\":[-14.0,1.8,1.0],\"TargetHalfSize\":[3.4,1.4]}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "Kenney sticker ( sheet frames )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.8,
+          2.9,
+          1.0
+        ],
+        "Rotation": [
+          90,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "DecalComponent": {
+        "DecalPath": "../Assets/Decals/Kenney_Walker.mktdecal",
+        "Size": [
+          0.8,
+          0.3,
+          0.8
+        ],
+        "Tint": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortOrder": 0,
+        "Layers": 255,
+        "FadeDistance": 0.0,
+        "FadeLength": 5.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "Gallery counter",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.8,
+          3.35,
+          1.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Spawned decals: 0",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.18,
+        "WorldSize": 0.18,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.95,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "gallery / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.0,
+          4.6,
+          0.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.0,
+          1.0,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "gallery / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.75,
+          5.25,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  Spawned decals",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "gallery / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.75,
+          4.8999999999999995,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Decals.Spawn lays a decal on a surface with no actor. The\nsentry fires at the wall; the pool keeps 160 and recycles\nthe oldest. Each fades out at the end of its lifetime.\nLeft click and Q spawn yours where the camera looks.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 53,
+      "TagComponent": {
+        "Name": "Walking ground",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.5,
+          0.02,
+          4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.0,
+          0.02,
+          4.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "Walker",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.5,
+          0.04,
+          4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 55,
+          "TagComponent": {
+            "Name": "Walker / joints",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Local Transform": [
+              [
+                0.009948707500316236,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0.009948707500316236,
+                2.2090568264224143e-18,
+                0
+              ],
+              [
+                0,
+                -2.2090568264224143e-18,
+                0.009948707500316236,
+                0
+              ],
+              [
+                -2.6655413112378242e-08,
+                0.0032145593396110607,
+                -0.016524171460887357,
+                1
+              ]
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+          },
+          "SkinnedMeshRenderer": {
+            "AnimatorID": 54
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 56,
+          "TagComponent": {
+            "Name": "Walker / body",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Local Transform": [
+              [
+                0.009948707500316236,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0.009948707500316236,
+                2.2090568264224143e-18,
+                0
+              ],
+              [
+                0,
+                -2.2090568264224143e-18,
+                0.009948707500316236,
+                0
+              ],
+              [
+                -2.6655413112378242e-08,
+                0.0032145593396110607,
+                -0.016524171460887357,
+                1
+              ]
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 1,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+          },
+          "SkinnedMeshRenderer": {
+            "AnimatorID": 54
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 57,
+          "TagComponent": {
+            "Name": "Blob shadow",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Blob_Shadow.mktdecal",
+            "Size": [
+              1.1,
+              1.6,
+              1.1
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 0,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        }
+      ],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Walker",
+          "Enabled": true,
+          "Fields": "{\"Centre\":[-2.5,0.0,4.0],\"Radius\":3.0,\"Speed\":1.2}"
+        }
+      ],
+      "AnimatorComponent": {
+        "ID": 54,
+        "ModelPath": "../../Shared/Character/PlayerXbot.gltf",
+        "Clip": "Walking",
+        "Playing": true
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "walker / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.5,
+          1.3,
+          -1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.5,
+          1.0,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "walker / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.75,
+          1.9499999999999997,
+          -1.0999999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "5  Footprints and layers",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 60,
+      "TagComponent": {
+        "Name": "walker / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.75,
+          1.5999999999999999,
+          -1.0999999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "The walker spawns a footprint each step and carries a\nblob-shadow decal. Skinned meshes take no decals by\ndefault ( decal layers ), so neither lands on the body.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "Cart track",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.5,
+          0.01,
+          4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.0,
+          0.01,
+          0.8
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 62,
+      "TagComponent": {
+        "Name": "Cart",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.5,
+          0.6,
+          4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.9,
+          0.45,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 63,
+          "TagComponent": {
+            "Name": "Cart decals ( children of the cart )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.1111111111111112,
+              2.2222222222222223,
+              1.8181818181818181
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 0,
+              "ID": 64,
+              "TagComponent": {
+                "Name": "Badge",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  0.05,
+                  0.56
+                ],
+                "Rotation": [
+                  90,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  1,
+                  1,
+                  1
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "DecalComponent": {
+                "DecalPath": "../Assets/Decals/Freight_Badge.mktdecal",
+                "Size": [
+                  1.5,
+                  0.2,
+                  0.75
+                ],
+                "Tint": [
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "SortOrder": 0,
+                "Layers": 255,
+                "FadeDistance": 0.0,
+                "FadeLength": 5.0
+              }
+            },
+            {
+              "Type": 0,
+              "ID": 65,
+              "TagComponent": {
+                "Name": "Cart shadow",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0,
+                  -0.3,
+                  0
+                ],
+                "Rotation": [
+                  0,
+                  0,
+                  0
+                ],
+                "Scale": [
+                  1,
+                  1,
+                  1
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "DecalComponent": {
+                "DecalPath": "../Assets/Decals/Blob_Shadow.mktdecal",
+                "Size": [
+                  2.4,
+                  1.0,
+                  1.6
+                ],
+                "Tint": [
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "SortOrder": 0,
+                "Layers": 255,
+                "FadeDistance": 0.0,
+                "FadeLength": 5.0
+              }
+            }
+          ]
+        }
+      ],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Shuttle",
+          "Enabled": true,
+          "Fields": "{\"Offset\":[6.0,0.0,0.0],\"Period\":8.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 66,
+      "TagComponent": {
+        "Name": "cart / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.5,
+          1.3,
+          -1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.5,
+          1.0,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 67,
+      "TagComponent": {
+        "Name": "cart / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.25,
+          1.9499999999999997,
+          -1.0999999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "7  Parented decals",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 68,
+      "TagComponent": {
+        "Name": "cart / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.25,
+          1.5999999999999999,
+          -1.0999999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Decals are actors: the badge and the shadow are children of\nthe cart and travel with it.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 69,
+      "TagComponent": {
+        "Name": "Doorway",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 70,
+          "TagComponent": {
+            "Name": "Doorway left",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              15.0,
+              1.75,
+              3.8
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.2,
+              1.75,
+              0.2
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 71,
+          "TagComponent": {
+            "Name": "Doorway right",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              19.0,
+              1.75,
+              3.8
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.2,
+              1.75,
+              0.2
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 72,
+          "TagComponent": {
+            "Name": "Doorway lintel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              17.0,
+              3.0,
+              3.8
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.8,
+              0.5,
+              0.2
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 74,
+          "TagComponent": {
+            "Name": "Trim left",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              16.05,
+              1.25,
+              4.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.15,
+              1.25,
+              0.002
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf",
+            "DecalMeshMode": 1
+          },
+          "MaterialComponent": {
+            "Reference": 12
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 75,
+          "TagComponent": {
+            "Name": "Trim right",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              17.95,
+              1.25,
+              4.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.15,
+              1.25,
+              0.002
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf",
+            "DecalMeshMode": 1
+          },
+          "MaterialComponent": {
+            "Reference": 12
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 76,
+          "TagComponent": {
+            "Name": "Trim top",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              17.0,
+              2.65,
+              4.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.1,
+              0.15,
+              0.002
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf",
+            "DecalMeshMode": 2,
+            "DecalMeshChannels": 13
+          },
+          "MaterialComponent": {
+            "Reference": 12
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 73,
+      "TagComponent": {
+        "Name": "Rust patch ( material decal, DBuffer )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          19.2,
+          1.0,
+          4.0
+        ],
+        "Rotation": [
+          90,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "DecalComponent": {
+        "DecalPath": "../Assets/Decals/Rust_Patch.mktdecal",
+        "Size": [
+          1.6,
+          0.3,
+          1.6
+        ],
+        "Tint": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortOrder": 0,
+        "Layers": 255,
+        "FadeDistance": 0.0,
+        "FadeLength": 5.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 77,
+      "TagComponent": {
+        "Name": "doorway / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.0,
+          1.4,
+          -1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.5,
+          1.25,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 78,
+      "TagComponent": {
+        "Name": "doorway / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          14.75,
+          2.3,
+          -1.0999999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "8  Mesh and material decals",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 79,
+      "TagComponent": {
+        "Name": "doorway / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          14.75,
+          1.95,
+          -1.0999999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "The trim around the door is mesh decals, pulled toward the\neye so they lie on the wall. The sides blend lit; the top goes\nthrough the DBuffer and paints only colour and roughness.\nThe rust is a material decal, a surface material in decal\nspace. Both DBuffer kinds are raster only.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 80,
+      "TagComponent": {
+        "Name": "Terrain",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LandscapeComponent": {
+        "Origin": [
+          22.0,
+          -16.0
+        ],
+        "QuadsPerSection": 64,
+        "SectionsPerComponent": 1,
+        "ComponentsX": 1,
+        "ComponentsY": 1,
+        "VertexSpacing": 0.5,
+        "HeightScale": 1.2,
+        "BaseElevation": -0.6,
+        "LowColor": [
+          0.58,
+          0.46,
+          0.29
+        ],
+        "MiddleColor": [
+          0.17,
+          0.31,
+          0.13
+        ],
+        "HighColor": [
+          0.49,
+          0.5,
+          0.47
+        ],
+        "EnableEditLayers": false,
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "TexturePath": "../Assets/Textures/Road_Terrain_Height.png"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 81,
+      "TagComponent": {
+        "Name": "Road decals",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 82,
+          "TagComponent": {
+            "Name": "Asphalt ( order 0 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              31.0,
+              0.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Asphalt.mktdecal",
+            "Size": [
+              6.0,
+              3.0,
+              30.0
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 0,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 83,
+          "TagComponent": {
+            "Name": "Centre line ( order 1 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              31.0,
+              0.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Road_Line.mktdecal",
+            "Size": [
+              1.0,
+              3.0,
+              30.0
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 1,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 84,
+          "TagComponent": {
+            "Name": "Tyre tracks ( order 2 )",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              29.6,
+              0.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "DecalComponent": {
+            "DecalPath": "../Assets/Decals/Tyre_Tracks.mktdecal",
+            "Size": [
+              2.2,
+              3.0,
+              30.0
+            ],
+            "Tint": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "SortOrder": 2,
+            "Layers": 255,
+            "FadeDistance": 0.0,
+            "FadeLength": 5.0
+          }
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 85,
+      "TagComponent": {
+        "Name": "road / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          19.5,
+          1.3,
+          18.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.5,
+          1.0,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 86,
+      "TagComponent": {
+        "Name": "road / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.25,
+          1.9499999999999997,
+          18.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "9  Decals on terrain",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 87,
+      "TagComponent": {
+        "Name": "road / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.25,
+          1.5999999999999999,
+          18.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Asphalt, a dashed centre line and tyre tracks: three long\ndecal boxes over the terrain, tiled along the road. The\nterrain's Decal layers and Receive decals choose which land.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 88,
+      "TagComponent": {
+        "Name": "intro / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.0,
+          1.3,
+          16.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 89,
+      "TagComponent": {
+        "Name": "intro / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -9.55,
+          2.0500000000000003,
+          16.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "DECALS",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 90,
+      "TagComponent": {
+        "Name": "intro / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -9.55,
+          1.7000000000000004,
+          16.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Projected decals, binned in the light clusters and applied\nto each surface before lighting, in raster and when traced.\nWalk with WASD, Shift runs, the right mouse button orbits.\nLeft click leaves a bullet hole where you aim, Q a scorch mark.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 91,
+      "TagComponent": {
+        "Name": "path tracer / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.0,
+          1.3,
+          16.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 92,
+      "TagComponent": {
+        "Name": "path tracer / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.45,
+          2.0500000000000003,
+          16.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Compare in the path tracer",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 93,
+      "TagComponent": {
+        "Name": "path tracer / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.45,
+          1.7000000000000004,
+          16.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Project Settings > Renderer > Path Tracing renders this scene\nagain: the same decal function runs at every ray hit, so\nreflections, global illumination and the path tracer\nall show the decals. Mesh decals are traced as the meshes\ntheir materials make them, without raster's depth pull.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 94,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          12.0
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 95,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 96,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 95
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 97,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 95
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 95,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "DecalGun",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 98,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          3.0,
+          17.5
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 99,
+      "TagComponent": {
+        "Name": "Crosshair",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Crosshair",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              950,
+              518
+            ],
+            "Size": [
+              420,
+              48
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              1.0,
+              1.0,
+              1
+            ],
+            "Text": "+",
+            "FontSize": 40,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Help",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              1030
+            ],
+            "Size": [
+              420,
+              32
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1
+            ],
+            "Text": "Left click: bullet hole    Q: scorch mark    WASD: walk    Right mouse: orbit",
+            "FontSize": 24,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Concrete.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Polished_Panel.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pavers.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Steps.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Booth.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cart.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Trim.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

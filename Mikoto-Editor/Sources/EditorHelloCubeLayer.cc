@@ -39,6 +39,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 
 #include <ImGui/Utility.hh>
+#include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
 
 #include <Layers/EditorHelloCubeLayer.hh>
@@ -136,7 +137,7 @@ namespace mikoto::editor {
             .SetShader( mVertexShader ) );
 
         // Optional. Get the bindings ready to pass in the resources to the GPU
-        asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/diffuse.jpg" ) };
+        asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/texture.png" ) };
         auto textureDbug{ renderer::rhi::TextureCreateDescription{}
             .SetImageData( image )
             .SetWidth( core::as<core::i32>( image->mWidth ) )
@@ -564,7 +565,6 @@ namespace mikoto::editor {
             .AddShader( pixelShader )
             .AddShader( vertexShader )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .SetUseReflection( false )
             .SetDepthTest( false )
             .SetDepthWrite( false )
             .SetCullMode( renderer::rhi::CullMode::eNone )

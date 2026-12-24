@@ -33,7 +33,9 @@ namespace mikoto::renderer {
     struct CompatibilityTargets;
     struct SceneRenderSettings;
 
-    /** One camera-fitted directional shadow map, from the first shadow-casting sun. */
+    /** One directional shadow in cascades fitted to the camera, from the first shadow-casting sun.
+     * The cascades are tiles of one map ( CompatibilityPBR_Frag.slang ).
+     */
     class CompatibilityShadowModule {
     public:
         static constexpr eastl::string_view kPass{ "Compatibility.Shadows" };
@@ -49,12 +51,13 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetLightIndex() const -> core::u32 { return mLightIndex; }
         MKT_NODISCARD auto GetDiagnostics() const -> const ShadowDiagnostics & { return mDiagnostics; }
-        MKT_NODISCARD auto GetMatrix() const -> const core::float4x4 & { return mView.mViewProjection; }
+        MKT_NODISCARD auto GetMatrices() const -> const CompatibilityShadowMatrices & { return mMatrices; }
 
+        /** Texels per side of one cascade. */
         MKT_NODISCARD static auto GetResolution( ShadowMapQuality quality ) -> core::u32;
 
     private:
-        CompatibilityFrameConstants mView{};// The light's view, read by the shadow shaders.
+        CompatibilityShadowMatrices mMatrices{};
         core::u32 mLightIndex{};// 1-based index in the frame's lights; 0 without a shadow.
         ShadowDiagnostics mDiagnostics{};
     };

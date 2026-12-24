@@ -23,11 +23,8 @@
 
 namespace mikoto::editor {
 
-    /** The bundled demo projects, relative to the editor's working folder. */
-    inline constexpr std::string_view kDemoProjectsFolder{ "Resources/Demo Projects" };
-
     /**
-     * @brief A file in the editor's preference folder, which roams with the user's settings.
+     * A file in the editor's preference folder, which roams with the user's settings.
      *
      * SDL's preference folder: %APPDATA%/Mikoto/Editor on Windows, ~/.local/share/Mikoto/Editor on Linux.
      * https://wiki.libsdl.org/SDL3/SDL_GetPrefPath
@@ -36,10 +33,10 @@ namespace mikoto::editor {
      */
     MKT_NODISCARD auto GetEditorPreferencePath( std::string_view file ) -> std::filesystem::path;
 
-    /** @return Whether path is inside folder, both made absolute; a folder is not inside itself. */
+    /** Whether path is inside folder, both made absolute; a folder is not inside itself. */
     MKT_NODISCARD auto IsInsideFolder( const std::filesystem::path &path, const std::filesystem::path &folder ) -> bool;
 
-    /** @return Whether the project file is one of the bundled demos. */
+    /** Whether the project file is one of the demos ( EditorPaths::mDemos ). */
     MKT_NODISCARD auto IsDemoProject( const filesystem::Path &projectFile ) -> bool;
 }// namespace mikoto::editor
 

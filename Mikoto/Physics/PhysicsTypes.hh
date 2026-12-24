@@ -44,14 +44,17 @@ namespace mikoto::physics {
     using PhysicsJointID = PhysicsHandle<struct PhysicsJointTag>;          // Jolt: TwoBodyConstraint
     using PhysicsChainID = PhysicsHandle<struct PhysicsChainTag>;          // linked segments ( bridges )
     using PhysicsCharacterID = PhysicsHandle<struct PhysicsCharacterTag>;  // Jolt: Character / CharacterVirtual
+    using PhysicsRagdollID = PhysicsHandle<struct PhysicsRagdollTag>;      // Jolt: Ragdoll
     using PhysicsVehicleID = PhysicsHandle<struct PhysicsVehicleTag>;      // Jolt: VehicleConstraint or six-DOF wheels
 
+    /** Whether a body stays, is moved by code, or moves by forces. */
     enum class PhysicsMotionType : core::u8 {
         eStatic,
         eKinematic,
         eDynamic
     };
 
+    /** Whether a changed body wakes up. */
     enum class PhysicsActivation : core::u8 {
         eActivate,
         eLeaveAsleep
@@ -89,9 +92,9 @@ namespace mikoto::physics {
         core::f32 mRestitution{ 0.0f };
         core::f32 mGravityFactor{ 1.0f };
 
-        // The scene actor's GUID: contacts, queries and debug drawing report it.
+        /** The scene actor's GUID: contacts, queries and debug drawing report it. */
         core::u64 mUserData{};
-        core::u32 mLayer{};// SetLayerCollisions says which layers meet
+        core::u32 mLayer{}; /**< SetLayerCollisions says which layers meet */
         bool mTrigger{};
         bool mFreezeRotation{};
     };
@@ -118,6 +121,7 @@ namespace mikoto::physics {
         bool mMustBeStatic{};
     };
 
+    /** An axis-aligned box in the world. */
     struct PhysicsBounds {
         core::double3 mCenter{};
         core::float3 mExtent{};
@@ -155,6 +159,7 @@ namespace mikoto::physics {
         }
     };
 
+    /** The first thing a ray hit. */
     struct PhysicsRayHit {
         PhysicsActorID mActor{};
         core::u64 mUserData{};

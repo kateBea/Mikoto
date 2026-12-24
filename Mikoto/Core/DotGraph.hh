@@ -24,6 +24,7 @@
 
 namespace mikoto::core {
 
+    /** Whether edges have a direction. */
     enum class GraphType {
         eDirected,
         eUndirected
@@ -41,7 +42,7 @@ namespace mikoto::core {
         using NodeID = usize;
 
         /**
-         * @brief Constructs an empty graph.
+         * Constructs an empty graph.
          *
          * @param name Name used when exporting the graph to DOT.
          * @param type Graph type, determining whether edges are directed or
@@ -50,7 +51,7 @@ namespace mikoto::core {
         explicit DotGraph( eastl::string_view name = "Graph", GraphType type = GraphType::eDirected );
 
         /**
-         * @brief Removes all nodes and edges from the graph.
+         * Removes all nodes and edges from the graph.
          *
          * The graph name and graph type are preserved.
          *
@@ -59,7 +60,7 @@ namespace mikoto::core {
         auto Clear() -> void;
 
         /**
-         * @brief Writes the graph to standard output in Graphviz DOT format.
+         * Writes the graph to standard output in Graphviz DOT format.
          *
          * The output is equivalent to ToDot() and is written directly to stdout
          * without logging prefixes, timestamps, or ANSI color sequences.
@@ -67,7 +68,7 @@ namespace mikoto::core {
         auto Dump() const -> void;
 
         /**
-         * @brief Adds a node to the graph.
+         * Adds a node to the graph.
          *
          * The label is copied and owned by the graph. Multiple nodes may use the
          * same label and will still receive distinct identifiers.
@@ -81,7 +82,7 @@ namespace mikoto::core {
         MKT_NODISCARD auto AddNode( eastl::string_view label ) -> NodeID;
 
         /**
-         * @brief Adds an edge between two existing nodes.
+         * Adds an edge between two existing nodes.
          *
          * Cycles, self-edges, and parallel edges are permitted.
          *
@@ -97,7 +98,7 @@ namespace mikoto::core {
         MKT_NODISCARD auto AddEdge( NodeID from, NodeID to, eastl::string_view label = {} ) -> bool;
 
         /**
-         * @brief Generates a complete Graphviz DOT representation of the graph.
+         * Generates a complete Graphviz DOT representation of the graph.
          *
          * Nodes and edges are emitted in insertion order. No graph traversal is
          * performed or required.

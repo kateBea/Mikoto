@@ -28,7 +28,7 @@
 #include "ScriptApiImplementation.g.hh"
 
 // VideoPlayer ( scene::VideoComponent ). Material properties edit the screen's runtime override,
-// so a script never rewrites the shared .mktvmat. Paths are relative to the project.
+// so a script never rewrites the shared video material. Paths are relative to the project.
 
 namespace mikoto::scripting::api {
 
@@ -53,7 +53,7 @@ namespace mikoto::scripting::api {
     static auto RequireScreen( scene::Actor &self ) -> scene::VideoScreen & {
         const auto &video{ RequireVideo( self ) };
         auto &screen{ self.GetOrEmplace<scene::VideoScreen>() };
-        screen.FollowMaterial( video );
+        screen.GetMaterial().Follow( video.GetMaterialAsset() );
         return screen;
     }
 
@@ -164,60 +164,60 @@ namespace mikoto::scripting::api {
     }
 
     auto VideoPlayer::GetBrightness( scene::Actor &self ) -> core::f32 {
-        return RequireScreen( self ).GetMaterial().mLuminance;
+        return RequireScreen( self ).GetMaterial().GetSettings().mLuminance;
     }
 
     auto VideoPlayer::SetBrightness( scene::Actor &self, core::f32 value ) -> void {
-        RequireScreen( self ).EditMaterial().mLuminance = glm::clamp( value, 0.0f, kMaxBrightnessNits );
+        RequireScreen( self ).GetMaterial().Edit().mLuminance = glm::clamp( value, 0.0f, kMaxBrightnessNits );
     }
 
     auto VideoPlayer::GetTint( scene::Actor &self ) -> core::float4 {
-        return core::float4{ RequireScreen( self ).GetMaterial().mTint, 1.0f };
+        return core::float4{ RequireScreen( self ).GetMaterial().GetSettings().mTint, 1.0f };
     }
 
     auto VideoPlayer::SetTint( scene::Actor &self, const core::float4 &value ) -> void {
-        RequireScreen( self ).EditMaterial().mTint = glm::max( core::float3{ value }, core::float3{ 0.0f } );
+        RequireScreen( self ).GetMaterial().Edit().mTint = glm::max( core::float3{ value }, core::float3{ 0.0f } );
     }
 
     auto VideoPlayer::GetExposure( scene::Actor &self ) -> core::f32 {
-        return RequireScreen( self ).GetMaterial().mExposure;
+        return RequireScreen( self ).GetMaterial().GetSettings().mExposure;
     }
 
     auto VideoPlayer::SetExposure( scene::Actor &self, core::f32 value ) -> void {
-        RequireScreen( self ).EditMaterial().mExposure = glm::clamp( value, -kMaxExposureStops, kMaxExposureStops );
+        RequireScreen( self ).GetMaterial().Edit().mExposure = glm::clamp( value, -kMaxExposureStops, kMaxExposureStops );
     }
 
     auto VideoPlayer::GetContrast( scene::Actor &self ) -> core::f32 {
-        return RequireScreen( self ).GetMaterial().mContrast;
+        return RequireScreen( self ).GetMaterial().GetSettings().mContrast;
     }
 
     auto VideoPlayer::SetContrast( scene::Actor &self, core::f32 value ) -> void {
-        RequireScreen( self ).EditMaterial().mContrast = glm::max( value, 0.0f );
+        RequireScreen( self ).GetMaterial().Edit().mContrast = glm::max( value, 0.0f );
     }
 
     auto VideoPlayer::GetSaturation( scene::Actor &self ) -> core::f32 {
-        return RequireScreen( self ).GetMaterial().mSaturation;
+        return RequireScreen( self ).GetMaterial().GetSettings().mSaturation;
     }
 
     auto VideoPlayer::SetSaturation( scene::Actor &self, core::f32 value ) -> void {
-        RequireScreen( self ).EditMaterial().mSaturation = glm::max( value, 0.0f );
+        RequireScreen( self ).GetMaterial().Edit().mSaturation = glm::max( value, 0.0f );
     }
 
     // The script enum lists the looks in the engine's order.
     auto VideoPlayer::GetLook( scene::Actor &self ) -> VideoDisplayLook {
-        return static_cast<VideoDisplayLook>( RequireScreen( self ).GetMaterial().mLook );
+        return static_cast<VideoDisplayLook>( RequireScreen( self ).GetMaterial().GetSettings().mLook );
     }
 
     auto VideoPlayer::SetLook( scene::Actor &self, VideoDisplayLook value ) -> void {
-        RequireScreen( self ).EditMaterial().mLook = static_cast<material::VideoDisplayLook>( value );
+        RequireScreen( self ).GetMaterial().Edit().mLook = static_cast<material::VideoDisplayLook>( value );
     }
 
     auto VideoPlayer::GetLookStrength( scene::Actor &self ) -> core::f32 {
-        return RequireScreen( self ).GetMaterial().mLookStrength;
+        return RequireScreen( self ).GetMaterial().GetSettings().mLookStrength;
     }
 
     auto VideoPlayer::SetLookStrength( scene::Actor &self, core::f32 value ) -> void {
-        RequireScreen( self ).EditMaterial().mLookStrength = glm::clamp( value, 0.0f, 1.0f );
+        RequireScreen( self ).GetMaterial().Edit().mLookStrength = glm::clamp( value, 0.0f, 1.0f );
     }
 
     // Before the playback exists ( the clip is still loading ), play and stop decide how it starts.
@@ -246,6 +246,6 @@ namespace mikoto::scripting::api {
     }
 
     auto VideoPlayer::ResetMaterial( scene::Actor &self ) -> void {
-        RequireScreen( self ).ClearMaterialOverride();
+        RequireScreen( self ).GetMaterial().ClearOverride();
     }
 }// namespace mikoto::scripting::api

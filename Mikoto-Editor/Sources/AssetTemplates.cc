@@ -28,8 +28,11 @@
 #include <Material/VolumeMaterial.hh>
 
 #include <Scene/Components/DecalComponent.hh>
+#include <Scene/Components/SeaState.hh>
 
 #include <Scripting/ScriptingService.hh>
+
+#include <Animation/AnimationGraph.hh>
 
 #include <Application/AssetTemplates.hh>
 #include <Application/MaterialFunctionFile.hh>
@@ -41,10 +44,13 @@ namespace mikoto::editor {
     // New surface materials start as a matte dielectric.
     static constexpr core::f32 kDefaultRoughness{ 0.5f };
 
+    static constexpr const char *kDefaultFont{ "engine:/Fonts/Inter/Inter-VariableFont.ttf" };
+
     static constexpr std::array<eastl::string_view, static_cast<core::usize>( NewAssetType::eCount )> kNames{
         "text", "lua_script", "csharp_script", "native_script",
         "surface_material", "particle_material", "text_material", "skybox_material", "post_process_material", "volume_material",
-        "material_function", "parameter_collection", "decal", "ui_document", "video_material",
+        "material_function", "parameter_collection", "decal", "ui_document", "video_material", "font", "sea_state",
+        "animation_graph",
     };
 
     auto GetNewAssetExtension( const NewAssetType type ) -> core::cstr {
@@ -57,6 +63,9 @@ namespace mikoto::editor {
             case NewAssetType::eParameterCollection: return ".mpc";
             case NewAssetType::eDecal: return scene::DecalAsset::kExtension;
             case NewAssetType::eUiDocument: return kUiDocumentExtension;
+            case NewAssetType::eFont: return ".mktfont";
+            case NewAssetType::eSeaState: return scene::SeaState::kExtension;
+            case NewAssetType::eAnimationGraph: return animation::AnimationGraph::kExtension;
             default: return ".mktmtl";
         }
     }
@@ -88,6 +97,30 @@ namespace mikoto::editor {
         if ( !scripting::ScriptingService::Get()->CreateScript( language, path ) ) {
             MKT_THROW_RUNTIME_ERROR( error );
         }
+    }
+
+    // Creates a file with text in it.
+    static auto WriteText( const filesystem::Path &path, const core::cstr contents ) -> void {
+        auto file{ filesystem::FileService::Get()->CreateNewFile( path ) };
+
+        if ( file.IsEmpty() ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot create the file." );
+        }
+
+        file->Write( contents );
+    }
+
+    // A font asset of the engine's variable font, with what else it can say as comments.
+    static auto WriteFont( const filesystem::Path &path ) -> void {
+        WriteText( path, string::Format( "# Paths are relative to this file; engine:/ is the engine's own resources.\n"
+                                         "Font: \"{}\"\n"
+                                         "\n"
+                                         "# The thickness of a variable font's letters, from 100 to 900.\n"
+                                         "Weight: 700\n"
+                                         "\n"
+                                         "# Fonts for characters the first one lacks, in order. Without a list it is Noto Sans JP.\n"
+                                         "# Fallback: [ NotoSansJP-Bold.ttf ]\n",
+            kDefaultFont ).c_str() );
     }
 
     auto CreateNewAsset( const NewAssetType type, const filesystem::Path &path ) -> void {
@@ -127,14 +160,23 @@ namespace mikoto::editor {
             case NewAssetType::eNative: CreateScript( scripting::ScriptLanguage::eNative, path, "Could not create the native script. Check the console for details." ); break;
             case NewAssetType::eCSharp: CreateScript( scripting::ScriptLanguage::eCSharp, path, MKT_LOC( "content_browser_could_not_create_the_c_script_use_letters_digits_and" ).c_str() ); break;
             case NewAssetType::eLua: CreateScript( scripting::ScriptLanguage::eLua, path, MKT_LOC( "content_browser_could_not_create_the_lua_script_check_the_console_for" ).c_str() ); break;
-            case NewAssetType::eText: {
-                filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( path ) };
+            case NewAssetType::eText: WriteText( path, "" ); break;
+            case NewAssetType::eFont: WriteFont( path ); break;
+            case NewAssetType::eSeaState: {
+                scene::SeaState state{};
+                state.mName = path.GetStem();
 
-                if ( file.IsEmpty() ) {
-                    MKT_THROW_RUNTIME_ERROR( "Cannot create text file." );
+                if ( !scene::SeaState::Save( path, state ) ) {
+                    MKT_THROW_RUNTIME_ERROR( "Cannot create the sea state." );
                 }
 
-                file->Write( "" );
+                break;
+            }
+            case NewAssetType::eAnimationGraph: {
+                if ( !animation::AnimationGraph::Create().Save( path ) ) {
+                    MKT_THROW_RUNTIME_ERROR( "Cannot create the animation graph." );
+                }
+
                 break;
             }
             case NewAssetType::eCount: break;

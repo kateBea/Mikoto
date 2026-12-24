@@ -24,6 +24,7 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 
 namespace mikoto::editor {
+    /** A test layer that traces rays with the RHI alone. */
     class EditorRayTraceLayer final : public engine::ILayer {
     public:
         explicit EditorRayTraceLayer( platform::IWindow* window );

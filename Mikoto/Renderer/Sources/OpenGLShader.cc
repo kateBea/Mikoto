@@ -60,6 +60,10 @@ namespace mikoto::renderer::opengl {
         Destroy();
     }
 
+    auto Shader::GetInterface() const -> const rhi::ShaderInterface &{
+        MKT_THROW_RUNTIME_ERROR( "Shader reflection is available on Vulkan and D3D12." );
+    }
+
     auto Shader::GetContents() const -> const void * {
         return mCode.data();
     }

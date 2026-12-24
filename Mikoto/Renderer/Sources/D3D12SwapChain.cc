@@ -20,141 +20,31 @@
 
 #include <Platform/Window.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 
 #include <Platform/Windows/Windows.hh>
 
 #include <directx/d3d12.h>
 #include <directx/d3dx12.h>
-#include <dxgi1_5.h>
+#include <dxgi1_6.h>
 
 #include <Renderer/Rhi/D3D12/D3D12Device.hh>
 #include <Renderer/Rhi/D3D12/D3D12Texture.hh>
-#include <Renderer/Rhi/D3D12/D3D12Context.hh>
 #include <Renderer/Rhi/D3D12/D3D12SwapChain.hh>
 #include <Renderer/Rhi/D3D12/Direct3D12Helpers.hh>
 
 namespace mikoto::renderer::d3d12 {
 
     using namespace mikoto::core;
-    using namespace mikoto::platform;
     using namespace mikoto::renderer::rhi;
 
-    SwapChain::SwapChain( platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory4> mDxgiFactory )
-        : mWindow{ window }, mDxgiFactory{ mDxgiFactory } {
-        MKT_BEGIN_PROFILER();
-        MKT_ASSERT( mWindow, "Window handle cannot be NULL." );
-
-        mWidth = mWindow->GetWidth();
-        mHeight = mWindow->GetHeight();
-    }
-
-    auto SwapChain::Present() -> void {
-        MKT_BEGIN_PROFILER();
-        // https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-present
-        // 0 - The presentation occurs immediately, there is no synchronization.
-        // 1 through 4 - Synchronize presentation after the nth vertical blank.
-
-        switch ( mRefreshRate ) {
-            case renderer::rhi::RefreshRate::eSync:
-                ThrowIfFailed( mSwapChain->Present( 1, 0 ) );
-                break;
-            case renderer::rhi::RefreshRate::eUnlimited:
-                ThrowIfFailed( mSwapChain->Present( 0, 0 ) );
-                break;
-        }
-    }
-
-    auto SwapChain::OnResize( core::u32 width, core::u32 height ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( width == 0 || height == 0 || ( width == mWidth && height == mHeight ) ) {
-            return;
+    SwapChain::SwapChain( const SwapChainDescription& description )
+        : mDescription{ description } {
+        if ( !mDescription.mWindow ) {
+            MKT_THROW_INVALID_ARGUMENT( "A D3D12 swap chain needs a window." );
         }
 
-        // Context has waited for presentation and released its recording references.
-        auto* device{ core::checked_cast<Device*>( mDevice ) };
-        auto* ctx{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() ) };
-        DXGI_SWAP_CHAIN_DESC1 description{};
-        ThrowIfFailed( mSwapChain->GetDesc1( &description ) );
-        // Release every app-owned back-buffer reference before ResizeBuffers.
-        mBackBufferImages.clear();
-        ThrowIfFailed( mSwapChain->ResizeBuffers( ctx->GetBackBufferCount(), width, height,
-            d3d12::GetFormat( mFormat ), description.Flags ) );
-        mWidth = width;
-        mHeight = height;
-        mViewportDescription.Width = static_cast<float>( width );
-        mViewportDescription.Height = static_cast<float>( height );
-
-        const core::usize backBufferCount{ ctx->GetBackBufferCount() };
-
-        for ( UINT index{}; index < backBufferCount; index++ ) {
-            Microsoft::WRL::ComPtr<ID3D12Resource> mRenderTargetResource{};
-            ThrowIfFailed( mSwapChain->GetBuffer( index, IID_PPV_ARGS( &mRenderTargetResource ) ) );
-
-            ExternalTextureDescription externalTextureDesc{
-                .mWidth = mWidth,
-                .mHeight = mHeight,
-                .mFormat = mFormat,
-                .mTextureUsage = renderer::rhi::TextureUsageFlagsBits::RenderTarget | 
-                    renderer::rhi::TextureUsageFlagsBits::CopyDest,
-                .mImageResource = mRenderTargetResource
-            };
-
-            renderer::rhi::TextureHandle presentImage{ device->CreateTexture( externalTextureDesc ) };
-
-            if ( !presentImage.IsEmpty() ) {
-                presentImage->SetDebugName( string::Format( "Swapchain Img. Index {}", index ) );
-                mBackBufferImages.emplace_back( presentImage );
-            }
-        }
-    }
-
-    auto SwapChain::SetRefreshRate( renderer::rhi::RefreshRate type ) -> void {
-        MKT_BEGIN_PROFILER();
-        mRefreshRate = type;
-    }
-
-    auto SwapChain::GetWidth() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        return mWidth;
-    }
-
-    auto SwapChain::GetHeight() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        return mHeight;
-    }
-
-    auto SwapChain::GetCurrentBackBufferImage() const -> renderer::rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
-        return mBackBufferImages[mSwapChain->GetCurrentBackBufferIndex()];
-    }
-
-    auto SwapChain::GetFormat() const -> renderer::rhi::Format {
-        MKT_BEGIN_PROFILER();
-        return mFormat;
-    }
-
-    auto SwapChain::GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object {
-        MKT_BEGIN_PROFILER();
-
-        switch ( type ) {
-            default:;
-        }
-
-        return renderer::rhi::Object( nullptr );
-    }
-
-    auto SwapChain::GetNativeHandle( renderer::rhi::ObjectType type ) const -> renderer::rhi::Object {
-        MKT_BEGIN_PROFILER();
-
-        switch ( type ) {
-            default:;
-        }
-
-        return renderer::rhi::Object( nullptr );
+        mDescription.mBackBufferCount = eastl::max( mDescription.mBackBufferCount, kMinBackBufferCount );
     }
 
     SwapChain::~SwapChain() {
@@ -167,114 +57,187 @@ namespace mikoto::renderer::d3d12 {
 
     auto SwapChain::Initialize() -> void {
         MKT_BEGIN_PROFILER();
-        Device* device{ core::checked_cast<Device*>( mDevice ) };
-        Context* ctx{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() ) };
+        auto* device{ core::checked_cast<Device*>( mDevice ) };
+        auto* factory{ device->GetFactory() };
 
-        // Surface dimensions
-        mSurfaceSize.left = 0;
-        mSurfaceSize.top = 0;
-        mSurfaceSize.right = core::as<LONG>( mWidth );
-        mSurfaceSize.bottom = core::as<LONG>( mHeight );
+        if ( mDescription.mDimension.mWidth == 0 || mDescription.mDimension.mHeight == 0 ) {
+            mDescription.mDimension = {
+                .mWidth = core::as<core::u32>( mDescription.mWindow->GetWidth() ),
+                .mHeight = core::as<core::u32>( mDescription.mWindow->GetHeight() )
+            };
+        }
 
-        // Viewport description
-        mViewportDescription.TopLeftX = 0.0f;
-        mViewportDescription.TopLeftY = 0.0f;
-        mViewportDescription.Width = core::as<core::f32>( mWidth );
-        mViewportDescription.Height = core::as<core::f32>( mHeight );
-        mViewportDescription.MinDepth = 0.0f;
-        mViewportDescription.MaxDepth = 1.0f;
-
-        // Swapchain description
-        DXGI_SWAP_CHAIN_DESC1 swapChainDesc{};
-        swapChainDesc.Width = mWidth;
-        swapChainDesc.Height = mHeight;
-        swapChainDesc.Format = d3d12::GetFormat( mFormat );
-        swapChainDesc.Stereo = FALSE;
-        swapChainDesc.SampleDesc = { 1, 0 };
-        swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        swapChainDesc.BufferCount = ctx->GetBackBufferCount();
-        swapChainDesc.Scaling = DXGI_SCALING_STRETCH;
-        swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        swapChainDesc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
-
-        // Window handle
-        HWND win32Handle{};
+        HWND window{};
 
         try {
-            win32Handle = static_cast<HWND>( mWindow->GetSystemHandle() );
+            window = static_cast<HWND>( mDescription.mWindow->GetSystemHandle() );
         } catch ( const std::exception& exception ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "d3d12::SwapChain::Initialize - any_cast exception: e.what(): {}", exception.what() ) );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "The window has no native handle for D3D12: {}", exception.what() ) );
         }
 
-        // Command queue
-        Queue* queue{ core::checked_cast<Queue*>( device->GetQueue( renderer::rhi::QueueType::ePresent ) ) };
-        ID3D12CommandQueue* cmdQueue{ *queue };
-
+        Microsoft::WRL::ComPtr<IDXGIFactory5> factory5{};
         BOOL allowTearing{ FALSE };
-        Microsoft::WRL::ComPtr<IDXGIFactory5> factory5;
 
-        if ( SUCCEEDED( mDxgiFactory.As( &factory5 ) ) ) {
-            HRESULT hr{ factory5->CheckFeatureSupport(
-                DXGI_FEATURE_PRESENT_ALLOW_TEARING,
-                &allowTearing,
-                sizeof( allowTearing ) ) };
-
-            if ( FAILED( hr ) ) {
-                allowTearing = FALSE;
-            }
+        if ( SUCCEEDED( factory->QueryInterface( IID_PPV_ARGS( &factory5 ) ) ) &&
+             SUCCEEDED( factory5->CheckFeatureSupport( DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof( allowTearing ) ) ) ) {
+            mAllowTearing = allowTearing == TRUE;
         }
 
-        if ( allowTearing ) {
-            swapChainDesc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
-        }
+        DXGI_SWAP_CHAIN_DESC1 description{};
+        description.Width = mDescription.mDimension.mWidth;
+        description.Height = mDescription.mDimension.mHeight;
+        description.Format = d3d12::GetFormat( mDescription.mFormat );
+        description.SampleDesc = { 1, 0 };
+        description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        description.BufferCount = mDescription.mBackBufferCount;
+        description.Scaling = DXGI_SCALING_STRETCH;
+        description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        description.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
+        description.Flags = mAllowTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
 
-        Microsoft::WRL::ComPtr<IDXGISwapChain1> swapChain1{};
-        ThrowIfFailed( ctx->GetDxGIFactory4()->CreateSwapChainForHwnd(
-            cmdQueue,
-            win32Handle,
-            &swapChainDesc,
-            nullptr,
-            nullptr,
-            &swapChain1 ) );
+        ID3D12CommandQueue* queue{ *core::checked_cast<Queue*>( device->GetQueue( QueueType::ePresent ) ) };
+        Microsoft::WRL::ComPtr<IDXGISwapChain1> swapChain{};
+
+        ThrowIfFailed( factory->CreateSwapChainForHwnd( queue, window, &description, nullptr, nullptr, &swapChain ) );
+        ThrowIfFailed( swapChain.As( &mSwapChain ) );
 
         // Disable the Alt+Enter fullscreen toggle feature.
         // Switching to fullscreen will be handled manually.
-        ThrowIfFailed( ctx->GetDxGIFactory4()->MakeWindowAssociation( win32Handle, DXGI_MWA_NO_ALT_ENTER ) );
-        ThrowIfFailed( swapChain1.As( &mSwapChain ) );
+        ThrowIfFailed( factory->MakeWindowAssociation( window, DXGI_MWA_NO_ALT_ENTER ) );
 
-        const core::usize backBufferCount{ ctx->GetBackBufferCount() };
-
-        for ( UINT index{}; index < backBufferCount; index++ ) {
-            Microsoft::WRL::ComPtr<ID3D12Resource> mRenderTargetResource{};
-            ThrowIfFailed( mSwapChain->GetBuffer( index, IID_PPV_ARGS( &mRenderTargetResource ) ) );
-
-            ExternalTextureDescription externalTextureDesc{
-                .mWidth = mWidth,
-                .mHeight = mHeight,
-                .mFormat = mFormat,
-                .mTextureUsage = renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::CopyDest,
-                .mImageResource = mRenderTargetResource
-            };
-
-            renderer::rhi::TextureHandle presentImage{ device->CreateTexture( externalTextureDesc ) };
-
-            if ( !presentImage.IsEmpty() ) {
-                presentImage->SetDebugName( string::Format( "Swapchain Img. Index {}", index ) );
-                mBackBufferImages.emplace_back( presentImage );
-            }
-        }
-
+        CreateBackBuffers();
         mIsAllocated = true;
     }
 
     auto SwapChain::Destroy() -> void {
         MKT_BEGIN_PROFILER();
 
-        for ( auto& item: mBackBufferImages ) {
-            item.Reset();
+        // Presentation may still read an image.
+        mDevice->WaitIdle();
+
+        mImages.clear();
+        mSwapChain.Reset();
+        mIsAllocated = false;
+    }
+
+    auto SwapChain::CreateBackBuffers() -> void {
+        MKT_BEGIN_PROFILER();
+        auto* device{ core::checked_cast<Device*>( mDevice ) };
+
+        for ( UINT index{}; index < mDescription.mBackBufferCount; ++index ) {
+            Microsoft::WRL::ComPtr<ID3D12Resource> resource{};
+            ThrowIfFailed( mSwapChain->GetBuffer( index, IID_PPV_ARGS( &resource ) ) );
+
+            auto image{ device->CreateTexture( ExternalTextureDescription{
+                .mWidth = mDescription.mDimension.mWidth,
+                .mHeight = mDescription.mDimension.mHeight,
+                .mFormat = mDescription.mFormat,
+                .mTextureUsage = TextureUsageFlagsBits::RenderTarget | TextureUsageFlagsBits::CopyDest,
+                .mImageResource = resource
+            } ) };
+
+            if ( image.IsEmpty() ) {
+                MKT_THROW_RUNTIME_ERROR( "Cannot create the texture of a D3D12 back buffer." );
+            }
+
+            image->SetDebugName( string::Format( "SwapChain image {}", index ) );
+            mImages.emplace_back( eastl::move( image ) );
         }
 
-        mIsAllocated = false;
+        mImageIndex = mSwapChain->GetCurrentBackBufferIndex();
+    }
+
+    auto SwapChain::AcquireNextImage() -> SwapChainStatus {
+        MKT_BEGIN_PROFILER();
+        const auto width{ mDescription.mWindow->GetWidth() };
+        const auto height{ mDescription.mWindow->GetHeight() };
+
+        if ( mDescription.mWindow->IsMinimized() || width <= 0 || height <= 0 ) {
+            return SwapChainStatus::eUnavailable;
+        }
+
+        // DXGI stretches a stale size instead of reporting it.
+        if ( core::as<core::u32>( width ) != mDescription.mDimension.mWidth || core::as<core::u32>( height ) != mDescription.mDimension.mHeight ) {
+            return SwapChainStatus::eOutOfDate;
+        }
+
+        mImageIndex = mSwapChain->GetCurrentBackBufferIndex();
+        return SwapChainStatus::eReady;
+    }
+
+    auto SwapChain::Present() -> SwapChainStatus {
+        MKT_BEGIN_PROFILER();
+        // https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-present
+        constexpr UINT kEveryRefresh{ 1 };
+        constexpr UINT kImmediately{ 0 };
+
+        switch ( mDescription.mPresentMode ) {
+            case PresentMode::eVSync:
+            case PresentMode::eVSyncAdaptive:
+                ThrowIfFailed( mSwapChain->Present( kEveryRefresh, 0 ) );
+                break;
+            case PresentMode::eLowLatency:
+                ThrowIfFailed( mSwapChain->Present( kImmediately, 0 ) );
+                break;
+            case PresentMode::eTearing:
+                ThrowIfFailed( mSwapChain->Present( kImmediately, mAllowTearing ? DXGI_PRESENT_ALLOW_TEARING : 0 ) );
+                break;
+        }
+
+        return SwapChainStatus::eReady;
+    }
+
+    auto SwapChain::OnResize( const Extent2D& dimensions ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( dimensions.mWidth == 0 || dimensions.mHeight == 0 ) {
+            return;
+        }
+
+        // ResizeBuffers requires every back-buffer reference to be released. WaitIdle drops the
+        // ones finished recordings keep, and the caller holds none.
+        // https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-resizebuffers#remarks
+        mDevice->WaitIdle();
+        mImages.clear();
+
+        mDescription.mDimension = dimensions;
+        ThrowIfFailed( mSwapChain->ResizeBuffers( mDescription.mBackBufferCount, dimensions.mWidth, dimensions.mHeight,
+            d3d12::GetFormat( mDescription.mFormat ), mAllowTearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0 ) );
+
+        CreateBackBuffers();
+    }
+
+    auto SwapChain::SetPresentMode( PresentMode presentMode ) -> void {
+        mDescription.mPresentMode = presentMode;
+    }
+
+    auto SwapChain::GetExtent() const -> Extent2D {
+        return mDescription.mDimension;
+    }
+
+    auto SwapChain::GetImageFormat() const -> Format {
+        return mDescription.mFormat;
+    }
+
+    auto SwapChain::GetPresentMode() const -> PresentMode {
+        return mDescription.mPresentMode;
+    }
+
+    auto SwapChain::GetBackBufferCount() const -> core::u32 {
+        return core::as<core::u32>( mImages.size() );
+    }
+
+    auto SwapChain::GetCurrentBackBufferIndex() const -> core::u32 {
+        return mImageIndex;
+    }
+
+    auto SwapChain::GetCurrentBackBuffer() const -> TextureHandle {
+        return GetBackBuffer( mImageIndex );
+    }
+
+    auto SwapChain::GetBackBuffer( core::usize imageIndex ) const -> TextureHandle {
+        MKT_ASSERT( imageIndex < mImages.size(), "Index out of bounds." );
+        return mImages[imageIndex];
     }
 }// namespace mikoto::renderer::d3d12
 

@@ -36,11 +36,19 @@ namespace mikoto::scriptgen {
     /** The thunks that convert ABI values and fill the table ( ScriptApi.g.cc ). */
     auto WriteEngineThunks( const Schema &schema, std::ostream &out ) -> void;
 
-    /** The Lua userdata handle types, shared with the Lua runtime ( LuaScriptApi.g.hh ). */
+    /** What Lua holds for each type and the member names' numbers, shared with the hand-written
+     * bindings ( LuaScriptApi.g.hh ).
+     */
     auto WriteLuaHeader( const Schema &schema, std::ostream &out ) -> void;
 
-    /** sol2 usertypes over the same engine functions ( LuaScriptApi.g.cc ). */
+    /** Luau C functions over the same engine functions ( LuaScriptApi.g.cc ). */
     auto WriteLua( const Schema &schema, std::ostream &out ) -> void;
+
+    /** The API as Luau type definitions: for script editors ( mikoto.d.luau ), and the same text
+     * inside the engine for the editor's own checks ( LuauTypes.g.cc ).
+     */
+    auto WriteLuauTypes( const Schema &schema, std::ostream &out ) -> void;
+    auto WriteLuauTypesSource( const Schema &schema, std::ostream &out ) -> void;
 
     /** The C# layer of Mikoto.ScriptCore ( ScriptApi.g.cs ). */
     auto WriteCSharp( const Schema &schema, std::ostream &out ) -> void;
@@ -51,7 +59,7 @@ namespace mikoto::scriptgen {
     /** The API reference ( ScriptingApi.md ). */
     auto WriteMarkdown( const Schema &schema, std::ostream &out ) -> void;
 
-    // Shared naming.
+    /** Shared naming. */
     [[nodiscard]] auto IsObject( const Schema &schema, const std::string &type ) -> bool;
     [[nodiscard]] auto KindOf( const Schema &schema, const std::string &type ) -> TypeKind;
     [[nodiscard]] auto PrimitiveOf( const Schema &schema, const std::string &type ) -> Primitive;

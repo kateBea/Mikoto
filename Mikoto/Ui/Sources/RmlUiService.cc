@@ -28,12 +28,15 @@
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Debugger.h>
 
+#include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 
 #include <Logging/Logger.hh>
 
 #include <Platform/CoreEvents.hh>
 #include <Platform/InputSystem.hh>
+
+#include <Renderer/Core/RenderSystem.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
@@ -373,22 +376,12 @@ namespace mikoto::ui {
         return contents.str();
     }
 
-    RmlUiService::RmlUiService( renderer::rhi::IGpuDevice *device )
-        : mDevice{ device } {
-    }
-
-    RmlUiService::~RmlUiService() {
-        Shutdown();
-    }
-
     auto RmlUiService::Initialize() -> void {
-        MKT_BEGIN_PROFILER();
+        MKT_BEGIN_PROFILER_NAMED();
 
-        if ( mInitialized ) {
-            return;
-        }
+        MKT_CORE_LOGGER_INFO( "Initializing RmlUiService..." );
 
-        mRenderInterface = eastl::make_unique<RmlRenderInterface>( mDevice );
+        mRenderInterface = eastl::make_unique<RmlRenderInterface>( renderer::RenderSystem::Get()->GetGpuDevice() );
         mSystemInterface = eastl::make_unique<RmlSystemInterface>();
         mFileInterface = eastl::make_unique<RmlFileInterface>();
 
@@ -397,8 +390,7 @@ namespace mikoto::ui {
         Rml::SetFileInterface( mFileInterface.get() );
 
         if ( !Rml::Initialise() ) {
-            MKT_CORE_LOGGER_ERROR( "UI: RmlUi failed to initialize." );
-            return;
+            MKT_THROW_RUNTIME_ERROR( "RmlUi could not be initialized." );
         }
 
         for ( const auto &face: kDefaultFontFaces ) {
@@ -408,15 +400,20 @@ namespace mikoto::ui {
         }
 
         UiDocumentSystem::Register();
-        mInitialized = true;
+        mIsInitialized = true;
     }
 
     auto RmlUiService::Shutdown() -> void {
-        MKT_BEGIN_PROFILER();
+        MKT_BEGIN_PROFILER_NAMED();
 
-        if ( !mInitialized ) {
+        if ( !mIsInitialized ) {
             return;
         }
+
+        MKT_CORE_LOGGER_INFO( "Shutting down RmlUiService..." );
+
+        // Frames in flight still read the textures released here.
+        renderer::RenderSystem::Get()->GetGpuDevice()->WaitIdle();
 
         UiDocumentSystem::Unregister();
 
@@ -435,14 +432,14 @@ namespace mikoto::ui {
         Rml::Shutdown();
         mRenderInterface->Clear();
 
-        mInitialized = false;
         mDebuggerReady = false;
+        mIsInitialized = false;
     }
 
     auto RmlUiService::GetTarget( const UiTargetId id ) -> Target & {
         auto &target{ mTargets[id] };
 
-        if ( !target.mContext && mInitialized ) {
+        if ( !target.mContext ) {
             const auto size{ glm::max( target.mSize, uint2{ 1 } ) };
             target.mContext = Rml::CreateContext( ContextName( id ), Rml::Vector2i{ static_cast<int>( size.x ), static_cast<int>( size.y ) } );
         }
@@ -710,10 +707,12 @@ namespace mikoto::ui {
         return type == "text" || type == "password";
     }
 
-    auto RmlUiService::UpdateInterfaces( const u64 frameIndex ) -> void {
+    auto RmlUiService::UpdateInterfaces() -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( !mInitialized || frameIndex == mUpdatedFrame ) {
+        const auto frameIndex{ renderer::RenderSystem::Get()->GetFrameIndex() };
+
+        if ( frameIndex == mUpdatedFrame ) {
             return;
         }
 
@@ -884,10 +883,6 @@ namespace mikoto::ui {
     auto RmlUiService::OpenDocument( UiDocumentDescription description ) -> UiDocumentId {
         MKT_BEGIN_PROFILER();
 
-        if ( !mInitialized ) {
-            return kNoUiDocument;
-        }
-
         const auto id{ mNextDocument++ };
         auto &document{ *mDocuments.emplace( id, eastl::make_unique<UiDocument>( id, eastl::move( description ) ) ).first->second };
 
@@ -969,10 +964,6 @@ namespace mikoto::ui {
 
     auto RmlUiService::SetDebuggerVisible( const bool visible ) -> void {
         mDebuggerVisible = visible;
-
-        if ( !mInitialized ) {
-            return;
-        }
 
         if ( visible && !mDebuggerReady ) {
             const auto &target{ GetTarget( kScreenTarget ) };

@@ -33,22 +33,26 @@ namespace mikoto::scene {
 
 namespace mikoto::renderer {
 
+    /** An end of a line. */
     struct DebugVertex {
         core::float4 mPosition{};
         core::float4 mColor{};
     };
 
+    /** A line in the world. */
     struct DebugLine {
         DebugVertex mFrom{};
         DebugVertex mTo{};
     };
 
+    /** What is drawn of the wind. */
     enum class WindDebugView : core::u8 {
         eDisabled,
         eBounds,
         eBoundsAndVelocity
     };
 
+    /** Which helpers the viewport draws, such as bounds, light ranges and camera frustums. */
     struct SceneVolumeSettings {
         bool mShowBounds{};
         WindDebugView mWindDebugView{ WindDebugView::eDisabled };
@@ -65,6 +69,7 @@ namespace mikoto::renderer {
         float mLineWidth{ 2.0f };
     };
 
+    /** Draws lines and shapes over the scene: volumes, the physics view, and what scripts draw with Debug. */
     class DebugOverlayModule final {
     public:
         explicit DebugOverlayModule( rhi::RenderResolution resolution );
@@ -91,6 +96,10 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto GatherWindAreas() -> void;
+        /** The overlay's own shapes, as its settings ask. */
+        MKT_NODISCARD auto ShowsSceneVolumes() const -> bool;
+        /** The overlay's shapes or the lines scripts draw. */
+        MKT_NODISCARD auto HasVolumeLines() const -> bool;
         auto GatherSceneVolumes() -> void;
 
     private:

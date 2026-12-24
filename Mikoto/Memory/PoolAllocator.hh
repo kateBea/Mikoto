@@ -25,14 +25,16 @@
 
 namespace mikoto::memory {
 
-    // Pool allocator:
-    // Manages memory as a set of fixed-size blocks. Allocations return one block at a time.
-    // Uses an intrusive free list where free blocks store the next pointer inside their own memory.
-    // Allocation: O(1)
-    // Free: O(1)
-    // Reset: O(N)
-    // No fragmentation, but only supports fixed-size allocations.
-    // Ideal for frequently created/destroyed objects of uniform size.
+    /**
+     * Pool allocator:
+     * Manages memory as a set of fixed-size blocks. Allocations return one block at a time.
+     * Uses an intrusive free list where free blocks store the next pointer inside their own memory.
+     * Allocation: O(1)
+     * Free: O(1)
+     * Reset: O(N)
+     * No fragmentation, but only supports fixed-size allocations.
+     * Ideal for frequently created/destroyed objects of uniform size.
+     */
     class PoolAllocator final : public IAllocator {
     public:
         PoolAllocator(core::usize elementSize, core::usize elementCount, core::usize alignment);

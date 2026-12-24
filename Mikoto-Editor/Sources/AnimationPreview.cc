@@ -31,6 +31,7 @@
 #include <ozz/base/maths/soa_transform.h>
 
 #include <Application/AnimationPreview.hh>
+#include <Application/EditorPaths.hh>
 #include <Assets/AnimationFactory.hh>
 #include <Core/Exception.hh>
 
@@ -42,11 +43,7 @@ namespace mikoto::editor {
     static constexpr int kFingerSegmentCount{ 3 };
 
     auto GetAnimationPreviewModelPath() -> filesystem::Path {
-        filesystem::Path path{ "Resources/Prefabs/xbot_multiple_animations/scene.gltf" };
-        if ( !path.IsFile() ) {
-            path = filesystem::Path{ "Mikoto/Resources/Resources/Prefabs/xbot_multiple_animations/scene.gltf" };
-        }
-        return path;
+        return filesystem::Path{ GetEditorPaths().mPreviews / "xbot/scene.gltf" };
     }
 
     auto IsAnimationPreviewSource( const filesystem::Path &path ) -> bool {

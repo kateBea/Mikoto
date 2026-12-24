@@ -25,6 +25,7 @@
 
 namespace mikoto::threading {
 
+    /** Runs functions on a pool of worker threads. */
     class TaskManager final : public core::ServiceBase {
     public:
         explicit TaskManager( tf::Executor* executor );
@@ -32,8 +33,11 @@ namespace mikoto::threading {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
+        /** Runs a graph. Waiting from inside a task is allowed: the worker helps out meanwhile. */
         auto Submit( tf::Taskflow& flow, bool wait ) -> void;
         auto Execute( tf::Taskflow& flow ) -> tf::Future<void>;
+
+        /** Runs a function on a worker. Nobody hears when it is done. */
         auto SubmitTask( std::function<void()>&& task ) -> void;
 
         MKT_NODISCARD auto GetWorkersCount() const -> core::u32;

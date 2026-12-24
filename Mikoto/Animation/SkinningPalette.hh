@@ -26,8 +26,10 @@
 
 namespace mikoto::animation {
 
-    // CPU positions and influences for posed editor bounds. Retained only for
-    // skinned meshes; physics continues to use its original collision geometry.
+    /**
+     * CPU positions and influences for posed editor bounds. Retained only for
+     * skinned meshes; physics continues to use its original collision geometry.
+     */
     struct SkinningVertex {
         core::float3 mPosition{};
         core::uint4 mJoints0{};
@@ -38,22 +40,28 @@ namespace mikoto::animation {
 
     // glTF joint indices belong to a skin;
     // Ozz joint indices belong to the scene skeleton.
+    /** A skin's joint. Joint indices in a glTF file belong to the skin; this names the skeleton's. */
     struct SkinJointBinding {
         core::u32 mSkeletonJoint{};
         core::float4x4 mInverseBind{ 1.0f };
     };
 
+    /** Ties a mesh to the joints that move it. */
     struct MeshSkinBinding {
-        // Selects the pose within the model instance's animator. Joint indices
-        // below are local to this rig, never a merged scene-wide skeleton.
+        /**
+         * Selects the pose within the model instance's animator. Joint indices
+         * below are local to this rig, never a merged scene-wide skeleton.
+         */
         core::u32 mRigIndex{};
-        // Synthetic one-joint bindings let rigid scene/mesh nodes follow animation.
+        /** Synthetic one-joint bindings let rigid scene/mesh nodes follow animation. */
         bool mIsRigidAttachment{};
         core::float4x4 mInverseMeshBind{ 1.0f };
         eastl::vector<SkinJointBinding> mJoints{};
 
-        // Usually identity. A collapsed bind transform is retained here when the
-        // editable entity is rebased to model space, so stopped playback keeps it hidden.
+        /**
+         * Usually identity. A collapsed bind transform is retained here when the
+         * editable entity is rebased to model space, so stopped playback keeps it hidden.
+         */
         core::float4x4 mBindPoseTransform{ 1.0f };
     };
 

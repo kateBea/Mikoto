@@ -28,6 +28,7 @@ namespace mikoto::renderer {
 
     // One instance belongs to one renderer/view. The NRD SDK owns dispatch recipes;
     // Mikoto owns all textures, pipelines, synchronization and GPU lifetimes.
+    /** Runs the chosen denoiser over the path tracer's picture. */
     class DenoiserModule final {
     public:
         explicit DenoiserModule( rhi::RenderResolution resolution );

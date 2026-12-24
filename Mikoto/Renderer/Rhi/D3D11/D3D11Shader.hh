@@ -39,6 +39,7 @@ namespace mikoto::renderer::d3d11 {
         explicit Shader( const rhi::ShaderModuleCreateDescription& desc );
 
         auto GetType() const -> rhi::ShaderType override;
+        auto GetInterface() const -> const rhi::ShaderInterface& override;
         auto GetContents() const -> const void* override;
         auto GetContentsByteSize() const -> core::usize override;
 

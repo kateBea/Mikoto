@@ -15,6 +15,9 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_PROPERTY_WIDGETS_HH
 #define MIKOTO_EDITOR_APPLICATION_PROPERTY_WIDGETS_HH
 
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+
 #include <Core/Types.hh>
 
 namespace mikoto::editor {
@@ -35,6 +38,23 @@ namespace mikoto::editor {
     /** Per-axis property rows keep vectors editable without squeezing their numeric fields. */
     auto DrawFloatVectorProperty( eastl::string_view label, core::f32 *values, core::u32 count,
         const core::float2 &bounds = { 0, 0 }, eastl::string_view format = "%.3f", bool clampInput = false ) -> bool;
+
+    /** A table of properties across the window: names on the left, values on the right.
+     * @return Whether it can be filled; close it with ImGui::EndTable. */
+    auto BeginPropertyTable( core::cstr id ) -> bool;
+
+    /** Starts the next row. The item drawn after it fills the value column; give it a hidden label.
+     * @p help shows over the name. */
+    auto NextProperty( eastl::string_view name, eastl::string_view help = {} ) -> void;
+
+    /** A row whose name and help are localization keys, with a number, a switch or a line of text. */
+    auto DrawFloatRow( core::cstr nameKey, core::f32 &value, const core::float2 &bounds, eastl::string_view format = "%.3f",
+        bool clampInput = false, core::cstr helpKey = nullptr ) -> bool;
+    auto DrawSwitchRow( core::cstr nameKey, bool &value, core::cstr helpKey = nullptr ) -> bool;
+    auto DrawTextRow( core::cstr nameKey, eastl::string &text, core::cstr helpKey = nullptr ) -> bool;
+
+    /** A line of text, as long as an ImGui input holds. */
+    auto EditText( core::cstr label, eastl::string &text ) -> bool;
 
 }// namespace mikoto::editor
 

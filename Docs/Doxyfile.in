@@ -1,0 +1,92 @@
+# The API reference's settings; CMakeLists.txt fills in the @names@.
+# https://www.doxygen.nl/manual/config.html
+
+PROJECT_NAME           = "Mikoto"
+PROJECT_NUMBER         = @PROJECT_VERSION@
+PROJECT_BRIEF          = "C++ API reference"
+PROJECT_LOGO           = "@MIKOTO_DOCS_REPOSITORY@/Mikoto-Editor/Resources/Branding/Mikoto_Branding02/Exports/Mikoto Horizontal Dark.svg"
+OUTPUT_DIRECTORY       = "@MIKOTO_DOCS_OUTPUT@"
+STRIP_FROM_PATH        = "@MIKOTO_DOCS_REPOSITORY@"
+STRIP_FROM_INC_PATH    = "@MIKOTO_DOCS_REPOSITORY@/Mikoto" "@MIKOTO_DOCS_REPOSITORY@/Mikoto-Editor" "@MIKOTO_DOCS_REPOSITORY@/Mikoto-Runtime"
+
+# What is read: public headers and the scripting guide. The graphics and physics backends follow
+# their interfaces, which are described once.
+INPUT                  = "@MIKOTO_DOCS_SOURCE@" \
+                         "@MIKOTO_DOCS_REPOSITORY@/Mikoto" \
+                         "@MIKOTO_DOCS_REPOSITORY@/Mikoto-Editor" \
+                         "@MIKOTO_DOCS_REPOSITORY@/Mikoto-Runtime"
+FILE_PATTERNS          = *.hh *.md *.dox
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */Vendor/* */Resources/* */Sources/* */_to_delete/* \
+                         */Rhi/Vulkan/* */Rhi/D3D12/* */Rhi/D3D11/* */Rhi/OpenGL/* \
+                         */Physics/Jolt/* */Physics/Box2D/* \
+                         */Scripting/Tools/* */AudioBackend.hh *LICENSE.md
+EXCLUDE_SYMBOLS        = std eastl fmt glm YAML ankerl
+USE_MDFILE_AS_MAINPAGE = "@MIKOTO_DOCS_SOURCE@/MainPage.md"
+
+# What is shown.
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+HIDE_UNDOC_MEMBERS     = NO
+HIDE_UNDOC_CLASSES     = NO
+HIDE_FRIEND_COMPOUNDS  = YES
+INHERIT_DOCS           = YES
+INLINE_SIMPLE_STRUCTS  = NO
+SORT_MEMBER_DOCS       = NO
+SHOW_USED_FILES        = NO
+SHOW_NAMESPACES        = YES
+SOURCE_BROWSER         = NO
+VERBATIM_HEADERS       = NO
+
+# How comments are read: the first sentence is the summary.
+JAVADOC_AUTOBRIEF      = YES
+MULTILINE_CPP_IS_BRIEF = NO
+MARKDOWN_SUPPORT       = YES
+AUTOLINK_SUPPORT       = YES
+DISTRIBUTE_GROUP_DOC   = YES
+BUILTIN_STL_SUPPORT    = YES
+
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+SEARCH_INCLUDES        = NO
+PREDEFINED             = MIKOTO_PLATFORM_WINDOWS=1 \
+                         MIKOTO_ENABLE_DLSS=1 \
+                         MIKOTO_ENABLE_NRD=1 \
+                         MIKOTO_ENABLE_OIDN=1 \
+                         MKT_NODISCARD= \
+                         MKT_UNUSED= \
+                         MKT_UNUSED_FUNC= \
+                         MKT_UNUSED_VAR= \
+                         MKT_CONSTEXPR=constexpr \
+                         "DISABLE_COPY_AND_MOVE_FOR(x)=" \
+                         "DISABLE_COPY_FOR(x)=" \
+                         "MKT_PUSH_DEFAULT_MOVE_AND_COPY(x)="
+
+GENERATE_LATEX         = NO
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+HTML_HEADER            = "@MIKOTO_DOCS_OUTPUT@/header.html"
+HTML_EXTRA_STYLESHEET  = "@MIKOTO_DOCS_THEME@/doxygen-awesome.css" \
+                         "@MIKOTO_DOCS_THEME@/doxygen-awesome-sidebar-only.css" \
+                         "@MIKOTO_DOCS_THEME@/doxygen-awesome-sidebar-only-darkmode-toggle.css" \
+                         "@MIKOTO_DOCS_SOURCE@/Mikoto.css"
+HTML_EXTRA_FILES       = "@MIKOTO_DOCS_REPOSITORY@/Mikoto-Editor/Resources/Branding/Mikoto_Branding02/Exports/Mikoto Horizontal Light.svg" \
+                         "@MIKOTO_DOCS_THEME@/doxygen-awesome-darkmode-toggle.js" \
+                         "@MIKOTO_DOCS_THEME@/doxygen-awesome-fragment-copy-button.js" \
+                         "@MIKOTO_DOCS_THEME@/doxygen-awesome-paragraph-link.js"
+HTML_COLORSTYLE        = LIGHT
+HTML_COPY_CLIPBOARD    = NO
+PAGE_OUTLINE_PANEL     = NO
+GENERATE_TREEVIEW      = YES
+DISABLE_INDEX          = NO
+FULL_SIDEBAR           = NO
+SEARCHENGINE           = YES
+HAVE_DOT               = NO
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_IF_INCOMPLETE_DOC = NO
+WARN_AS_ERROR          = NO

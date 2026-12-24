@@ -32,13 +32,14 @@ namespace mikoto::editor {
     struct EditorState;
 
     /**
-     * @brief Draws the shared distance-curve editor used by audio previews and the inspector.
+     * Draws the shared distance-curve editor used by audio previews and the inspector.
      * @param[in,out] settings Independent source settings whose selected curve is edited.
      * @returns True when a curve's points, interpolation or enabled state changes.
-     * @details Selection and drag state are scoped to the current ImGui window and ID stack.
+     * Selection and drag state are scoped to the current ImGui window and ID stack.
      */
     auto DrawAudioDistanceCurves( audio::SourceSettings& settings ) -> bool;
 
+    /** What the Audio panel is made with. */
     struct AudioPanelCreateInfo {
         EditorState* mState{};
         renderer::rhi::IGpuDevice* mDevice{};
@@ -46,21 +47,21 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
-    /** @brief Auditions audio files with a full-clip waveform and an independent spatial listener. */
+    /** Auditions audio files with a full-clip waveform and an independent spatial listener. */
     class AudioPanel final : public Panel {
     public:
-        /** @brief Creates an initially hidden preview panel.
+        /** Creates an initially hidden preview panel.
          * @param description Editor state, texture device and panel menu configuration.
-         * @details The panel opens its own audio device lazily and never borrows scene audio objects.
+         * The panel opens its own audio device lazily and never borrows scene audio objects.
          */
         explicit AudioPanel( const AudioPanelCreateInfo& description );
 
-        /** @brief Updates waveform loading and draws playback, source and listener controls.
+        /** Updates waveform loading and draws playback, source and listener controls.
          * @param timeStep Elapsed editor frame time in seconds.
          */
         auto OnRender( float timeStep ) -> void override;
 
-        /** @brief Stops preview playback and releases its source before its listener and audio device. */
+        /** Stops preview playback and releases its source before its listener and audio device. */
         ~AudioPanel() override;
 
     private:

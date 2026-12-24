@@ -21,13 +21,14 @@
 
 namespace mikoto::math {
 
+    /** An axis-aligned box. It is invalid until a point is included. */
     struct Bounds {
         core::float3 mMinimum{};
         core::float3 mMaximum{};
         bool mIsValid{};
 
         /**
-         * @brief Expands the bounding box to encapsulate the given 3D point.
+         * Expands the bounding box to encapsulate the given 3D point.
          *
          * If the box is currently invalid, this point will set both the minimum and maximum.
          * If it is valid, the boundaries will dynamically stretch to fit the point.
@@ -37,7 +38,7 @@ namespace mikoto::math {
         auto Include( const core::float3& point ) -> void;
 
         /**
-         * @brief Checks if the bounding box has a non-zero volume or positive size.
+         * Checks if the bounding box has a non-zero volume or positive size.
          *
          * @return true If the bounds have a valid, measurable size across the axes.
          * @return false If the box is collapsed into a single point, inverted, or flat.

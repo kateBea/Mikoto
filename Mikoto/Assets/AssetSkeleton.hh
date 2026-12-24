@@ -17,6 +17,7 @@
 #include <Assets/AssetModel.hh>
 
 namespace mikoto::asset {
+    /** Which armature of which model to load. */
     struct SkeletonLoadDescription {
         filesystem::Path mPath{};
         core::u32 mRigIndex{};

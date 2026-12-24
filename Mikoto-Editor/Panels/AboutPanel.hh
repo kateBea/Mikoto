@@ -18,11 +18,13 @@
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
+    /** What the About panel is made with. */
     struct AboutPanelCreateInfo {
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
     };
 
+    /** The editor's version, licenses and credits. */
     class AboutPanel final : public Panel {
     public:
         explicit AboutPanel( const AboutPanelCreateInfo& info );

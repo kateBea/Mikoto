@@ -25,12 +25,6 @@ namespace mikoto::renderer::rhi {
     using namespace mikoto::core;
     using namespace mikoto::memory;
 
-    auto ComputePipelineDescription::SetUseReflection( bool value ) -> ComputePipelineDescription& {
-        MKT_BEGIN_PROFILER();
-        mUseReflection = value;
-        return *this;
-    }
-
     auto ComputePipelineDescription::SetComputeStage( ShaderModuleHandle handle ) -> ComputePipelineDescription& {
         MKT_BEGIN_PROFILER();
         mStage = eastl::move( handle );
@@ -121,12 +115,6 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-
-    auto GraphicsPipelineDescription::SetUseReflection( bool value ) -> GraphicsPipelineDescription& {
-        MKT_BEGIN_PROFILER();
-        mUseReflection = value;
-        return *this;
-    }
 
     auto GraphicsPipelineDescription::AddShader( ShaderModuleHandle handle ) -> GraphicsPipelineDescription& {
         MKT_BEGIN_PROFILER();

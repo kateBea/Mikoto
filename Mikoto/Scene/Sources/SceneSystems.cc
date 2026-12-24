@@ -33,8 +33,10 @@
 #include <Particles/Particles.hh>
 
 #include <Scene/Systems/CameraShakeSystem.hh>
+#include <Scene/Systems/AnimatorSystem.hh>
 #include <Scene/Systems/SpringArmSystem.hh>
 #include <Scene/Systems/SceneSystems.hh>
+#include <Scene/Systems/TextMeshSystem.hh>
 #include <Scene/World.hh>
 
 #include <MediaPlayer/Video/VideoWorldSystem.hh>
@@ -50,8 +52,10 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kGroomSystemName{ "Scene.Grooms" };
     static constexpr eastl::string_view kCaptureSystemName{ "Scene.Captures" };
     static constexpr eastl::string_view kReflectionProbeSystemName{ "Scene.ReflectionProbes" };
+    static constexpr eastl::string_view kAnimatorSystemName{ "Scene.Animators" };
     static constexpr eastl::string_view kSpringArmSystemName{ "Scene.SpringArms" };
     static constexpr eastl::string_view kCameraShakeSystemName{ "Scene.CameraShakes" };
+    static constexpr eastl::string_view kTextMeshSystemName{ "Scene.TextMeshes" };
 
     // Captures resolved without a heap allocation in the common case.
     static constexpr core::usize kInlineCaptureViews{ 4 };
@@ -101,7 +105,6 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
 
         UpdateKeyframes( frame );
-        frame.mWorld.GetAnimation().Update( frame.mTime.mDelta );
 
         // Sprite animations and placed decals' flipbooks step during Play only, in scaled time; so do
         // spawned decals' lifetimes. Their sheets and assets follow the components in every state.
@@ -132,10 +135,6 @@ namespace mikoto::scene {
         if ( FindDecalPool( frame.mWorld ) ) {
             GetDecalPool( frame.mWorld ).Advance( step );
         }
-    }
-
-    auto AnimationWorldSystem::OnClear( World &world ) -> void {
-        world.GetAnimation().Clear();
     }
 
     auto AnimationWorldSystem::UpdateKeyframes( WorldFrame &frame ) -> void {
@@ -346,6 +345,9 @@ namespace mikoto::scene {
                 water.Update( frame.mTime.mDelta );
             }
         }
+
+        UpdateRivers( frame.mWorld );
+        UpdateDryAreas( frame.mWorld );
     }
 
     // =================================================
@@ -391,7 +393,6 @@ namespace mikoto::scene {
             const TextureRenderComponent *mComponent{};
             const CameraComponent *mCamera{};
             core::float4x4 mCameraWorld{};
-            material::MaterialHandle mSource{};
         };
 
         eastl::fixed_vector<CaptureView, kInlineCaptureViews> views{};
@@ -414,24 +415,19 @@ namespace mikoto::scene {
             }
 
             const auto &camera{ cameraEntity->GetComponent<CameraComponent>() };
-            auto &capture{ registry.get_or_emplace<TextureCapture>( entity ) };
-            const auto *material{ registry.try_get<MaterialComponent>( entity ) };
-            const auto source{ material ? material->GetMaterial() : material::MaterialHandle{} };
-            capture.PrepareMaterial( component, source );
+            registry.get_or_emplace<TextureCapture>( entity );
 
             views.push_back( CaptureView{
                 .mEntity = entity,
                 .mComponent = &component,
                 .mCamera = &camera,
                 .mCameraWorld = cameraEntity->GetComponent<TransformComponent>().GetWorldTransform(),
-                .mSource = source,
             } );
         }
 
-        // Every capture's material identity exists before the first one renders, so
-        // capture order and refresh rates cannot leak a temporary material to other views.
+        // Every screen exists before the first view renders, so all of them show the same ones.
         for ( const auto &view: views ) {
-            registry.get<TextureCapture>( view.mEntity ).Update( world, *view.mComponent, *view.mCamera, view.mCameraWorld, view.mSource, frame.mTime.mDelta );
+            registry.get<TextureCapture>( view.mEntity ).Update( world, *view.mComponent, *view.mCamera, view.mCameraWorld, frame.mTime.mDelta );
         }
     }
 
@@ -449,14 +445,16 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kGroomSystemName, [] { return eastl::make_unique<GroomSystem>(); } );
         WorldSystemRegistry::Register( kCaptureSystemName, [] { return eastl::make_unique<CaptureSystem>(); } );
         WorldSystemRegistry::Register( kReflectionProbeSystemName, [] { return eastl::make_unique<ReflectionProbeSystem>(); } );
+        WorldSystemRegistry::Register( kAnimatorSystemName, [] { return eastl::make_unique<AnimatorSystem>(); } );
         WorldSystemRegistry::Register( kSpringArmSystemName, [] { return eastl::make_unique<SpringArmSystem>(); } );
         // After the spring arms: shakes fade with the distance from the camera they placed.
         WorldSystemRegistry::Register( kCameraShakeSystemName, [] { return eastl::make_unique<CameraShakeSystem>(); } );
+        WorldSystemRegistry::Register( kTextMeshSystemName, [] { return eastl::make_unique<TextMeshSystem>(); } );
         mediaplayer::VideoWorldSystem::Register();
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kAnimatorSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName, kTextMeshSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
 

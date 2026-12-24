@@ -1325,6 +1325,26 @@ namespace mikoto::scene {
         mTransformOrderDirty = true;
     }
 
+    auto World::CreateRenderPart( entt::entity owner, const core::double3 &position, const core::float3x3 &basis ) -> entt::entity {
+        const auto part{ mRegistry.create() };
+        mRegistry.emplace<RenderPartComponent>( part, owner );
+
+        // A copy: emplacing may move the storage the owner's tag is in.
+        const auto tag{ mRegistry.get<TagComponent>( owner ) };
+        mRegistry.emplace<TagComponent>( part, tag );
+        mRegistry.emplace<TransformComponent>( part ).SetLocalPose( position, basis );
+
+        ++mHierarchyRevision;
+        return part;
+    }
+
+    auto World::DestroyRenderPart( entt::entity part ) -> void {
+        if ( mRegistry.valid( part ) ) {
+            mRegistry.destroy( part );
+            ++mHierarchyRevision;
+        }
+    }
+
     auto World::RebuildTransformOrder() -> void {
         MKT_BEGIN_PROFILER();
         mTransformEntities.clear();
@@ -1366,6 +1386,30 @@ namespace mikoto::scene {
                 for ( const auto child: relation->GetChildren() ) {
                     append( FindByID( child ), index );
                 }
+            }
+        }
+
+        // Render parts follow their actor, whatever its place in the hierarchy.
+        if ( const auto parts{ mRegistry.view<RenderPartComponent, TransformComponent>() }; parts.begin() != parts.end() ) {
+            ankerl::unordered_dense::map<entt::entity, core::usize> indices{};
+            indices.reserve( mTransformEntities.size() );
+
+            for ( core::usize index{}; index < mTransformEntities.size(); ++index ) {
+                indices.emplace( mTransformEntities[index], index );
+            }
+
+            for ( const auto [entity, part, transform]: parts.each() ) {
+                const auto owner{ indices.find( part.mOwner ) };
+
+                if ( owner == indices.end() ) {
+                    continue;
+                }
+
+                mTransformEntities.push_back( entity );
+                mTransformParents.push_back( owner->second );
+                mLocalPoses.push_back( transform.GetLocalPose() );
+                mWorldPoses.emplace_back();
+                mTransformDirty.push_back( 1 );
             }
         }
 

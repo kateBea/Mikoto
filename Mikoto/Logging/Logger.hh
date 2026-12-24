@@ -31,117 +31,118 @@
 
 namespace mikoto::logging {
 
-    /** @brief Supported logging severity levels, mapping directly to runtime filtering thresholds. */
+    /** Supported logging severity levels, mapping directly to runtime filtering thresholds. */
     enum class Severity {
-        eTrace,    ///< Ultra-verbose diagnostics.
-        eDebug,    ///< Operational diagnostics useful during development.
-        eInfo,     ///< General informational messages emphasizing system milestones.
-        eWarning,  ///< Non-critical anomalies or unexpected behaviors.
-        eError,    ///< Recoverable operational errors or failures.
-        eCritical, ///< Catastrophic, unrecoverable system failures.
+        eTrace,    /**< /< Ultra-verbose diagnostics. */
+        eDebug,    /**< /< Operational diagnostics useful during development. */
+        eInfo,     /**< /< General informational messages emphasizing system milestones. */
+        eWarning,  /**< /< Non-critical anomalies or unexpected behaviors. */
+        eError,    /**< /< Recoverable operational errors or failures. */
+        eCritical, /**< /< Catastrophic, unrecoverable system failures. */
     };
 
-    /** @brief Defines the physical target mediums where logged data can be dispatched. */
+    /** Defines the physical target mediums where logged data can be dispatched. */
     enum class Output {
-        eConsole, ///< Standard output streams (stdout/stderr) with ANSI color terminal support.
-        eFile,    ///< Persistent storage file logging.
+        eConsole, /**< /< Standard output streams (stdout/stderr) with ANSI color terminal support. */
+        eFile,    /**< /< Persistent storage file logging. */
     };
 
+    /** Takes messages of different levels. Code logs through the MKT_*_LOGGER_* macros, not directly. */
     class ILogger : public core::ServiceBase, public core::Singleton<ILogger> {
     public:
-        /** @brief Dispatches a raw text message at the specified severity level.
+        /** Dispatches a raw text message at the specified severity level.
          *
          * @param severity The destination urgency tier.
          * @param message The raw string text to append to the log.
          */
         virtual auto Log( Severity severity, eastl::string_view message ) -> void = 0;
 
-        /** @brief Dispatches structured exception metadata at the specified severity level.
+        /** Dispatches structured exception metadata at the specified severity level.
          *
          * @param severity The destination urgency tier.
          * @param exception The core exception instance to extract data from.
          */
         virtual auto Log( Severity severity, const core::Exception& exception ) -> void = 0;
 
-        /** @brief Logs a raw text message at the Trace level.
+        /** Logs a raw text message at the Trace level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogTrace( eastl::string_view message ) -> void = 0;
 
-        /** @brief Logs a raw text message at the Debug level.
+        /** Logs a raw text message at the Debug level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogDebug( eastl::string_view message ) -> void = 0;
 
-        /** @brief Logs a raw text message at the Error level.
+        /** Logs a raw text message at the Error level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogError( eastl::string_view message ) -> void = 0;
 
-        /** @brief Logs a raw text message at the Warning level.
+        /** Logs a raw text message at the Warning level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogWarning( eastl::string_view message ) -> void = 0;
 
-        /** @brief Logs a raw text message at the Critical level.
+        /** Logs a raw text message at the Critical level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogCritical( eastl::string_view message ) -> void = 0;
 
-        /** @brief Logs a raw text message at the Information level.
+        /** Logs a raw text message at the Information level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogInformation( eastl::string_view message ) -> void = 0;
 
-        /** @brief Logs structured exception metadata at the Trace level.
+        /** Logs structured exception metadata at the Trace level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogTrace( const core::Exception& exception ) -> void = 0;
 
-        /** @brief Logs structured exception metadata at the Debug level.
+        /** Logs structured exception metadata at the Debug level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogDebug( const core::Exception& exception ) -> void = 0;
 
-        /** @brief Logs structured exception metadata at the Error level.
+        /** Logs structured exception metadata at the Error level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogError( const core::Exception& exception ) -> void = 0;
 
-        /** @brief Logs structured exception metadata at the Warning level.
+        /** Logs structured exception metadata at the Warning level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogWarning( const core::Exception& exception ) -> void = 0;
 
-        /** @brief Logs structured exception metadata at the Critical level.
+        /** Logs structured exception metadata at the Critical level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogCritical( const core::Exception& exception ) -> void = 0;
 
-        /** @brief Logs structured exception metadata at the Information level.
+        /** Logs structured exception metadata at the Information level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogInformation( const core::Exception& exception ) -> void = 0;
 
-        /** @brief Restricts output by discarding logs carrying a lower severity level.
+        /** Restricts output by discarding logs carrying a lower severity level.
          *
          * @param severity The minimum inclusive severity threshold to process.
          */
         virtual auto SetLevel( Severity severity ) -> void = 0;
 
-        /** @brief Updates the structural output formatting layout across all active targets.
+        /** Updates the structural output formatting layout across all active targets.
          *
          * @param pattern The spdlog-compliant token format layout string.
          * @deprecated I think this will be moved to concrete classes, because this is tied to specific implementation
@@ -149,41 +150,41 @@ namespace mikoto::logging {
          */
         virtual auto SetPattern( eastl::string_view pattern ) -> void = 0;
 
-        /** @brief Manually forces immediate block-synchronization of unwritten buffers to underlying sinks. */
+        /** Manually forces immediate block-synchronization of unwritten buffers to underlying sinks. */
         virtual auto Flush() -> void = 0;
 
-        /** @brief Configures automated flush operations when a message meets or exceeds a specific threshold.
+        /** Configures automated flush operations when a message meets or exceeds a specific threshold.
          *
          * @param severity The inclusive lower-bound threshold triggering an immediate physical flush.
          */
         virtual auto FlushOn( Severity severity ) -> void = 0;
 
-        /** @brief Configures or redirects the primary target sink subsystem destination.
+        /** Configures or redirects the primary target sink subsystem destination.
          *
          * @param output The hardware or subsystem target medium type.
          * @param path Target filepath destination; required for file outputs, ignored for consoles.
          */
         virtual auto SetLogOutput( Output output, eastl::string_view path ) -> void = 0;
 
-        /** @brief Returns the active minimum inclusive logging threshold.
+        /** Returns the active minimum inclusive logging threshold.
          *
          * @return The current severity filter level.
          */
         MKT_NODISCARD virtual auto GetLevel() const -> Severity = 0;
 
-        /** @brief Returns the minimum logging tier configured to trigger an automated sink flush.
+        /** Returns the minimum logging tier configured to trigger an automated sink flush.
          *
          * @return The current severity flush threshold level.
          */
         MKT_NODISCARD virtual auto GetFlushLevel() const -> Severity = 0;
 
-        /** @brief Returns the unique identifying name of this logger instance.
+        /** Returns the unique identifying name of this logger instance.
          *
          * @return A view of the underlying logger instance name.
          */
         MKT_NODISCARD virtual auto GetName() const -> eastl::string_view = 0;
 
-        /** @brief Evaluates whether a log statement will pass the active level filter.
+        /** Evaluates whether a log statement will pass the active level filter.
          *
          * @param severity The tier level to test against the active filter.
          * @return True if the level meets or exceeds the active threshold, otherwise false.
@@ -191,6 +192,7 @@ namespace mikoto::logging {
         MKT_NODISCARD virtual auto ShouldLog( Severity severity ) const -> bool = 0;
     };
 
+    /** Writes to the console window, to a file and to whoever observes it. */
     class DefaultLogger final : public ILogger {
     public:
         explicit DefaultLogger();
@@ -199,7 +201,7 @@ namespace mikoto::logging {
         auto GetStdErrLog() const -> std::shared_ptr<spdlog::logger>;
         auto GetStdFileLog() const -> std::shared_ptr<spdlog::logger>;
 
-        // Observer must not log recursively. Clearing waits for callbacks.
+        /** Observer must not log recursively. Clearing waits for callbacks. */
         auto SetConsoleObserver( eastl::function<void( Severity, eastl::string_view )> observer ) -> void;
 
         auto Log( Severity severity, eastl::string_view message ) -> void override;
@@ -231,7 +233,7 @@ namespace mikoto::logging {
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
         MKT_NODISCARD auto ShouldLog( Severity severity ) const -> bool override;
 
-        // Concrete access is needed only for the console observer and legacy file logging.
+        /** Concrete access is needed only for the console observer and legacy file logging. */
         MKT_NODISCARD static auto GetPtr() -> DefaultLogger*;
 
         ~DefaultLogger() override;

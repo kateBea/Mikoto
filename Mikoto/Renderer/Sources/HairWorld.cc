@@ -17,6 +17,7 @@
 
 #include <EASTL/algorithm.h>
 #include <EASTL/hash_map.h>
+#include <EASTL/sort.h>
 
 #include <glm/gtc/matrix_inverse.hpp>
 
@@ -857,12 +858,9 @@ namespace mikoto::renderer {
             .Reads( info.Get( eFrames ) )
             .ReadsWrites( info.Get( ePositions ) )
             .ReadsWrites( info.Get( ePrevious ) )
+            .RunsWhen( [this] { return GetGuideCount() != 0 && !mRecords.empty(); } )
             .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
                 const u32 guides{ GetGuideCount() };
-
-                if ( guides == 0 || mRecords.empty() ) {
-                    return;
-                }
 
                 const auto &data{ blackboard.Get<HairWorldInfo>() };
                 context.Bind( data.mSimulatePipeline );
@@ -876,12 +874,9 @@ namespace mikoto::renderer {
             .Reads( info.Get( eGrooms ) )
             .Reads( info.Get( eFrames ) )
             .ReadsWrites( info.Get( ePositions ) )
+            .RunsWhen( [this] { return GetStrandCount() != 0 && !mRecords.empty(); } )
             .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
                 const u32 strands{ GetStrandCount() };
-
-                if ( strands == 0 || mRecords.empty() ) {
-                    return;
-                }
 
                 const auto &data{ blackboard.Get<HairWorldInfo>() };
                 context.Bind( data.mFollowPipeline );
@@ -891,12 +886,9 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Compute( "Hair_DensityClear" )
             .Writes( info.Get( eDensity ) )
+            .RunsWhen( [this] { return mDensityGrooms != 0 && !mRecords.empty(); } )
             .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
                 const u32 words{ mDensityGrooms * kHairDensityWords };
-
-                if ( words == 0 || mRecords.empty() ) {
-                    return;
-                }
 
                 const auto &data{ blackboard.Get<HairWorldInfo>() };
                 context.Bind( data.mDensityPipeline );
@@ -910,12 +902,9 @@ namespace mikoto::renderer {
             .Reads( info.Get( eStrands ) )
             .Reads( info.Get( eGrooms ) )
             .ReadsWrites( info.Get( eDensity ) )
+            .RunsWhen( [this] { return GetStrandCount() != 0 && !mRecords.empty(); } )
             .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
                 const u32 strands{ GetStrandCount() };
-
-                if ( strands == 0 || mRecords.empty() ) {
-                    return;
-                }
 
                 const auto &data{ blackboard.Get<HairWorldInfo>() };
                 context.Bind( data.mDensityPipeline );
@@ -928,12 +917,9 @@ namespace mikoto::renderer {
             .Reads( info.Get( eStrands ) )
             .Reads( info.Get( eGrooms ) )
             .ReadsWrites( info.Get( eDensity ) )
+            .RunsWhen( [this] { return GetStrandCount() != 0 && !mRecords.empty(); } )
             .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
                 const u32 strands{ GetStrandCount() };
-
-                if ( strands == 0 || mRecords.empty() ) {
-                    return;
-                }
 
                 const auto &data{ blackboard.Get<HairWorldInfo>() };
                 context.Bind( data.mDensityPipeline );

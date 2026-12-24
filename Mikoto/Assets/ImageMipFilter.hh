@@ -21,8 +21,10 @@
 
 namespace mikoto::asset {
 
-    // An exact area box filter keeps odd-sized edges in the mip instead of
-    // dropping the final texel. Channels retain their existing numeric encoding.
+    /**
+     * An exact area box filter keeps odd-sized edges in the mip instead of
+     * dropping the final texel. Channels retain their existing numeric encoding.
+     */
     inline auto FilterImageMipLevel( const void *source, uint32_t width, uint32_t height,
         void *destination, uint32_t nextWidth, uint32_t nextHeight, bool floating ) -> void {
         const auto *src{ static_cast<const uint8_t *>( source ) };

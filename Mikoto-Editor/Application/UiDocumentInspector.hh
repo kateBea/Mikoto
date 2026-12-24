@@ -25,7 +25,7 @@ namespace mikoto::scene {
 
 namespace mikoto::editor {
 
-    // Content Browser rows of RML files drag this payload: the file's path.
+    /** Content Browser rows of RML files drag this payload: the file's path. */
     inline constexpr const char *kUiDocumentDragPayload{ "CONTENT_BROWSER_UI_DOCUMENT" };
     inline constexpr const char *kUiDocumentExtension{ ".rml" };
 

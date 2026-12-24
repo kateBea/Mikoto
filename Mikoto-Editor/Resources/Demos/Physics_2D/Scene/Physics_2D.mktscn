@@ -1,0 +1,4796 @@
+# Physics 2D demo: Box2D bodies with the 2D colliders, a tile map collider, triggers and joints.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Physics 2D",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Background",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4,
+          -2,
+          -1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TilemapComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-backgrounds-default.xml",
+        "CellSize": 8.0,
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortingOrder": -100,
+        "Legend": [
+          {
+            "Symbol": "s",
+            "Frame": "background_solid_sky",
+            "Solid": false
+          },
+          {
+            "Symbol": "c",
+            "Frame": "background_clouds",
+            "Solid": false
+          },
+          {
+            "Symbol": "h",
+            "Frame": "background_fade_hills",
+            "Solid": false
+          }
+        ],
+        "Rows": [
+          "sssssssssssss",
+          "ccccccccccccc",
+          "hhhhhhhhhhhhh"
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Level tiles / TilemapCollider2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TilemapComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "CellSize": 1.0,
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortingOrder": 0,
+        "Legend": [
+          {
+            "Symbol": "G",
+            "Frame": "terrain_grass_block_top",
+            "Solid": true
+          },
+          {
+            "Symbol": "D",
+            "Frame": "terrain_grass_block_center",
+            "Solid": true
+          },
+          {
+            "Symbol": "W",
+            "Frame": "terrain_grass_block_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "E",
+            "Frame": "terrain_grass_block_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "L",
+            "Frame": "terrain_grass_block_top_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "R",
+            "Frame": "terrain_grass_block_top_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "l",
+            "Frame": "terrain_grass_horizontal_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "m",
+            "Frame": "terrain_grass_horizontal_middle",
+            "Solid": true
+          },
+          {
+            "Symbol": "r",
+            "Frame": "terrain_grass_horizontal_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "?",
+            "Frame": "block_coin",
+            "Solid": true
+          },
+          {
+            "Symbol": "X",
+            "Frame": "bricks_brown",
+            "Solid": true
+          },
+          {
+            "Symbol": "C",
+            "Frame": "block_planks",
+            "Solid": true
+          },
+          {
+            "Symbol": "b",
+            "Frame": "bush",
+            "Solid": false
+          },
+          {
+            "Symbol": "g",
+            "Frame": "grass",
+            "Solid": false
+          },
+          {
+            "Symbol": "s",
+            "Frame": "sign_right",
+            "Solid": false
+          },
+          {
+            "Symbol": "f",
+            "Frame": "fence",
+            "Solid": false
+          }
+        ],
+        "Rows": [
+          "                                                                                      ",
+          "                                                                                      ",
+          "                                                                                      ",
+          "                                                                                      ",
+          "                                                                                      ",
+          "      lmr                      lmmr                                 lmr               ",
+          "                                                                                      ",
+          "  s     g            b              g     s           g        b                   g  ",
+          "GGGGGGGGGGGGGGGGGGGGGGGGGGR  LGGGGGGGGGGGGGR        LGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+          "DDDDDDDDDDDDDDDDDDDDDDDDDDE  WDDDDDDDDDDDDDE        WDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
+        ]
+      },
+      "TilemapCollider2DComponent": {
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Level bounds / EdgeCollider2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "EdgeCollider2DComponent": {
+        "Points": [
+          [
+            0,
+            20
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            86,
+            0
+          ],
+          [
+            86,
+            20
+          ]
+        ],
+        "Loop": false,
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Runner / A D run, Space jump, R reset",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.5,
+          2.05,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-characters-default.xml",
+        "Frame": "character_purple_idle",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 80,
+        "Pivot": [
+          0.5,
+          0.0
+        ],
+        "SortingOrder": 10,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "idle",
+        "Animations": [
+          {
+            "Name": "idle",
+            "Frames": [
+              "character_purple_idle"
+            ],
+            "FramesPerSecond": 1,
+            "Looping": true
+          },
+          {
+            "Name": "walk",
+            "Frames": [
+              "character_purple_walk_a",
+              "character_purple_walk_b"
+            ],
+            "FramesPerSecond": 8,
+            "Looping": true
+          },
+          {
+            "Name": "jump",
+            "Frames": [
+              "character_purple_jump"
+            ],
+            "FramesPerSecond": 1,
+            "Looping": true
+          }
+        ]
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 1.0,
+        "Friction": 0.0,
+        "Restitution": 0.0,
+        "UseGravity": true,
+        "FreezeRotation": true,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "CapsuleCollider2DComponent": {
+        "Size": [
+          0.8,
+          1.15
+        ],
+        "Offset": [
+          0,
+          0.6
+        ],
+        "Trigger": false
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Runner2D",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Crates / BoxCollider2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 6,
+          "TagComponent": {
+            "Name": "Crate 1.1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              10.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 7,
+          "TagComponent": {
+            "Name": "Crate 1.2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 8,
+          "TagComponent": {
+            "Name": "Crate 1.3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 9,
+          "TagComponent": {
+            "Name": "Crate 1.4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              13.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 10,
+          "TagComponent": {
+            "Name": "Crate 2.1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.0,
+              3.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 11,
+          "TagComponent": {
+            "Name": "Crate 2.2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.0,
+              3.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 12,
+          "TagComponent": {
+            "Name": "Crate 2.3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              13.0,
+              3.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 13,
+          "TagComponent": {
+            "Name": "Crate 3.1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.5,
+              4.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 14,
+          "TagComponent": {
+            "Name": "Crate 3.2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.5,
+              4.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 15,
+          "TagComponent": {
+            "Name": "Crate 4.1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.0,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "block_planks",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 2.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Rolling saws / CircleCollider2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 17,
+          "TagComponent": {
+            "Name": "Saw 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              17.0,
+              6.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-enemies-default.xml",
+            "Frame": "saw_a",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.4,
+            "Restitution": 0.3,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.45,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 18,
+          "TagComponent": {
+            "Name": "Saw 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.2,
+              7.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-enemies-default.xml",
+            "Frame": "saw_a",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.4,
+            "Restitution": 0.3,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.45,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 19,
+          "TagComponent": {
+            "Name": "Saw 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              19.4,
+              8.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-enemies-default.xml",
+            "Frame": "saw_a",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.4,
+            "Restitution": 0.3,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.45,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Ramp / PolygonCollider2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          24.0,
+          3.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2,
+          2,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "ramp",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 3,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      },
+      "PolygonCollider2DComponent": {
+        "Points": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            -0.5,
+            0.4
+          ]
+        ],
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Bumper 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.5,
+          8.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "block_exclamation",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 3,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      },
+      "BoxCollider2DComponent": {
+        "Size": [
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Bumper2D",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Bumper 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          33.5,
+          8.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "block_exclamation",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 3,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      },
+      "BoxCollider2DComponent": {
+        "Size": [
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Bumper2D",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Coins / trigger circles",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 24,
+          "TagComponent": {
+            "Name": "Coin 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.5,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 25,
+          "TagComponent": {
+            "Name": "Coin 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              14.5,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 26,
+          "TagComponent": {
+            "Name": "Coin 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              22.0,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 27,
+          "TagComponent": {
+            "Name": "Coin 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              27.5,
+              4.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "Coin 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              32.5,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "Coin 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              34.5,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 30,
+          "TagComponent": {
+            "Name": "Coin 7",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              38.0,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 31,
+          "TagComponent": {
+            "Name": "Coin 8",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              48.0,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 32,
+          "TagComponent": {
+            "Name": "Coin 9",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              57.0,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 33,
+          "TagComponent": {
+            "Name": "Coin 10",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              68.5,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 34,
+          "TagComponent": {
+            "Name": "Coin 11",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              70.5,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 35,
+          "TagComponent": {
+            "Name": "Coin 12",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              84.0,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.35,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Rope bridge / Bridge Segments, Point Joints",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 37,
+          "TagComponent": {
+            "Name": "Bridge plank 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              44.44444444444444,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 0
+          },
+          "PointJointComponent": {
+            "BodyAEntityID": 37,
+            "BodyBEntityID": 0,
+            "AnchorA": [
+              -0.45,
+              0,
+              0
+            ],
+            "AnchorB": [
+              44,
+              1.7609375,
+              0
+            ],
+            "RotationA": [
+              1.0,
+              0,
+              0,
+              0.0
+            ],
+            "RotationB": [
+              1.0,
+              0,
+              0,
+              0.0
+            ],
+            "CollideConnected": false,
+            "Enabled": true
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 38,
+          "TagComponent": {
+            "Name": "Bridge plank 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              45.333333333333336,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 1
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 39,
+          "TagComponent": {
+            "Name": "Bridge plank 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              46.22222222222222,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 2
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 40,
+          "TagComponent": {
+            "Name": "Bridge plank 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              47.111111111111114,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 3
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 41,
+          "TagComponent": {
+            "Name": "Bridge plank 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              48.0,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 4
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 42,
+          "TagComponent": {
+            "Name": "Bridge plank 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              48.888888888888886,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 5
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 43,
+          "TagComponent": {
+            "Name": "Bridge plank 7",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              49.77777777777778,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 6
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 44,
+          "TagComponent": {
+            "Name": "Bridge plank 8",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              50.666666666666664,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 7
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 45,
+          "TagComponent": {
+            "Name": "Bridge plank 9",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              51.55555555555556,
+              1.7609375,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9,
+              0.9,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.6,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": false,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              1,
+              0.53125
+            ],
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "BridgeSegmentComponent": {
+            "Index": 8
+          },
+          "PointJointComponent": {
+            "BodyAEntityID": 45,
+            "BodyBEntityID": 0,
+            "AnchorA": [
+              0.45,
+              0,
+              0
+            ],
+            "AnchorB": [
+              52,
+              1.7609375,
+              0
+            ],
+            "RotationA": [
+              1.0,
+              0,
+              0,
+              0.0
+            ],
+            "RotationB": [
+              1.0,
+              0,
+              0,
+              0.0
+            ],
+            "CollideConnected": false,
+            "Enabled": true
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "Swinging door / Hinge Joint, position motor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          55.5,
+          3.45,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 47,
+          "TagComponent": {
+            "Name": "Plank 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              -0.525,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              90
+            ],
+            "Scale": [
+              1.05,
+              1.05,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 48,
+          "TagComponent": {
+            "Name": "Plank 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0.525,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              90
+            ],
+            "Scale": [
+              1.05,
+              1.05,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          }
+        }
+      ],
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 1.5,
+        "Friction": 0.2,
+        "Restitution": 0.0,
+        "UseGravity": true,
+        "FreezeRotation": false,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "BoxCollider2DComponent": {
+        "Size": [
+          0.53125,
+          2.1
+        ],
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "HingeJointComponent": {
+        "BodyAEntityID": 46,
+        "BodyBEntityID": 0,
+        "AnchorA": [
+          0,
+          1.05,
+          0
+        ],
+        "AnchorB": [
+          55.5,
+          4.5,
+          0
+        ],
+        "RotationA": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "RotationB": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "CollideConnected": false,
+        "Enabled": true,
+        "MinAngle": -1.4,
+        "MaxAngle": 1.4,
+        "LimitSpring": {
+          "Frequency": 0.0,
+          "Damping": 0.7
+        },
+        "Motor": {
+          "Mode": 2,
+          "TargetVelocity": 0.0,
+          "TargetPosition": 0.0,
+          "MaxForceOrTorque": 1000.0,
+          "Spring": {
+            "Frequency": 0.7,
+            "Damping": 0.4
+          }
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "Door frame",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          55.5,
+          4.9,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "block_strong_empty",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 5,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "Paddle / Hinge Joint, velocity motor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.5,
+          4.2,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 51,
+          "TagComponent": {
+            "Name": "Plank 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 52,
+          "TagComponent": {
+            "Name": "Plank 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 53,
+          "TagComponent": {
+            "Name": "Plank 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          }
+        }
+      ],
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 3.0,
+        "Friction": 0.4,
+        "Restitution": 0.0,
+        "UseGravity": true,
+        "FreezeRotation": false,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "BoxCollider2DComponent": {
+        "Size": [
+          3,
+          0.53125
+        ],
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "HingeJointComponent": {
+        "BodyAEntityID": 50,
+        "BodyBEntityID": 0,
+        "AnchorA": [
+          0,
+          0,
+          0
+        ],
+        "AnchorB": [
+          60.5,
+          4.2,
+          0
+        ],
+        "RotationA": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "RotationB": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "CollideConnected": false,
+        "Enabled": true,
+        "MinAngle": -3.141592653589793,
+        "MaxAngle": 3.141592653589793,
+        "LimitSpring": {
+          "Frequency": 0.0,
+          "Damping": 0.7
+        },
+        "Motor": {
+          "Mode": 1,
+          "TargetVelocity": 1.5,
+          "TargetPosition": 0.0,
+          "MaxForceOrTorque": 400.0,
+          "Spring": {
+            "Frequency": 0.0,
+            "Damping": 0.7
+          }
+        }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Paddle2D",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "Paddle hub",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.5,
+          4.2,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "saw",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 6,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "Lift / Slider Joint, velocity motor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          66.5,
+          2.295625,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 56,
+          "TagComponent": {
+            "Name": "Plank 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.5,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          }
+        },
+        {
+          "Type": 0,
+          "ID": 57,
+          "TagComponent": {
+            "Name": "Plank 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.5,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "bridge",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.734375
+            ],
+            "SortingOrder": 4,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          }
+        }
+      ],
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 4.0,
+        "Friction": 0.8,
+        "Restitution": 0.0,
+        "UseGravity": true,
+        "FreezeRotation": false,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "BoxCollider2DComponent": {
+        "Size": [
+          2,
+          0.53125
+        ],
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "SliderJointComponent": {
+        "BodyAEntityID": 55,
+        "BodyBEntityID": 0,
+        "AnchorA": [
+          0,
+          0,
+          0
+        ],
+        "AnchorB": [
+          66.5,
+          2.295625,
+          0
+        ],
+        "RotationA": [
+          0.7071067811865476,
+          0,
+          0,
+          -0.7071067811865475
+        ],
+        "RotationB": [
+          0.7071067811865476,
+          0,
+          0,
+          -0.7071067811865475
+        ],
+        "CollideConnected": false,
+        "Enabled": true,
+        "MinDistance": 0.0,
+        "MaxDistance": 2.43875,
+        "LimitSpring": {
+          "Frequency": 0.0,
+          "Damping": 0.7
+        },
+        "Motor": {
+          "Mode": 1,
+          "TargetVelocity": 1.5,
+          "TargetPosition": 0.0,
+          "MaxForceOrTorque": 2000.0,
+          "Spring": {
+            "Frequency": 0.0,
+            "Damping": 0.7
+          }
+        }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Lift2D",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "Weight on a spring / Distance Joint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          74.0,
+          5.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "weight",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 4,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 2.0,
+        "Friction": 0.6,
+        "Restitution": 0.0,
+        "UseGravity": true,
+        "FreezeRotation": false,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "BoxCollider2DComponent": {
+        "Size": [
+          0.95,
+          0.95
+        ],
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "DistanceJointComponent": {
+        "BodyAEntityID": 58,
+        "BodyBEntityID": 0,
+        "AnchorA": [
+          0,
+          0.45,
+          0
+        ],
+        "AnchorB": [
+          74.0,
+          8.0,
+          0
+        ],
+        "RotationA": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "RotationB": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "CollideConnected": false,
+        "Enabled": true,
+        "MinDistance": 2.8,
+        "MaxDistance": 2.8,
+        "Spring": {
+          "Frequency": 0.8,
+          "Damping": 0.05
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "Spring mount",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          74.0,
+          8.3,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "block_strong_empty",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 5,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 60,
+      "TagComponent": {
+        "Name": "Chain of Weight on a spring / Distance Joint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          74.0,
+          5.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "chain",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 3,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Rope2D",
+          "Enabled": true,
+          "Fields": "{\"Load\":58}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "Pendulum / Distance Joint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          76.47889823447326,
+          4.299591117340803,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "saw",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 4,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 3.0,
+        "Friction": 0.3,
+        "Restitution": 0.4,
+        "UseGravity": true,
+        "FreezeRotation": false,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "CircleCollider2DComponent": {
+        "Radius": 0.45,
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "DistanceJointComponent": {
+        "BodyAEntityID": 61,
+        "BodyBEntityID": 0,
+        "AnchorA": [
+          0,
+          0,
+          0
+        ],
+        "AnchorB": [
+          79.5,
+          7.9,
+          0
+        ],
+        "RotationA": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "RotationB": [
+          1.0,
+          0,
+          0,
+          0.0
+        ],
+        "CollideConnected": false,
+        "Enabled": true,
+        "MinDistance": 4.7,
+        "MaxDistance": 4.7,
+        "Spring": {
+          "Frequency": 0.0,
+          "Damping": 0.7
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 62,
+      "TagComponent": {
+        "Name": "Pendulum mount",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          79.5,
+          8.2,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "block_strong_empty",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 5,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 63,
+      "TagComponent": {
+        "Name": "Chain of Pendulum / Distance Joint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          76.47889823447326,
+          4.299591117340803,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "chain",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 3,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "",
+        "Animations": []
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Rope2D",
+          "Enabled": true,
+          "Fields": "{\"Load\":61}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 64,
+      "TagComponent": {
+        "Name": "Camera 2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10,
+          5,
+          10
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 0,
+        "OrthographicHeight": 10,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.78,
+          0.89,
+          0.95,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CameraFollow2D",
+          "Enabled": true,
+          "Fields": "{\"Target\":4,\"MinX\":9.0,\"MaxX\":77.0}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 65,
+      "TagComponent": {
+        "Name": "HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              1200,
+              42
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.12,
+              0.16,
+              0.22,
+              1
+            ],
+            "Text": "PHYSICS 2D ( Box2D )",
+            "FontSize": 34,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Score",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              78
+            ],
+            "Size": [
+              1200,
+              34
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.12,
+              0.16,
+              0.22,
+              1
+            ],
+            "Text": "Coins: 0",
+            "FontSize": 26,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 3,
+            "Parent": 0,
+            "Name": "Controls",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              116
+            ],
+            "Size": [
+              1200,
+              28
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.12,
+              0.16,
+              0.22,
+              1
+            ],
+            "Text": "A / D run, Space jump, E turns the paddle the other way, R starts over; the joints are to the right",
+            "FontSize": 20,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Hud2D",
+          "Enabled": true,
+          "Fields": "{\"Runner\":4,\"Paddle\":50}"
+        }
+      ]
+    }
+  ],
+  "Materials": [],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  },
+  "Physics": {
+    "Dimension": "2D",
+    "Backend": "Box2D",
+    "Gravity": 0
+  }
+}

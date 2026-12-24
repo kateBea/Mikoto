@@ -21,6 +21,13 @@
 
 #include <implot.h>
 
+#include <SDL3/SDL.h>
+
+#include <imgui_impl_sdl3.h>
+
+// ImGuizmo needs ImGui's types before its own header.
+#include <ImGuizmo.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Platform.hh>
@@ -39,16 +46,8 @@
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/Theme.hh>
 #include <ImGui/IconsFontAwesome6.h>
-#include <ImGui/ImGuiVulkanBackend.hh>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/IconsMaterialDesignIcons.h>
-
-#if defined( MIKOTO_PLATFORM_WINDOWS )
-#include <ImGui/ImGuiD3D11Backend.hh>
-#include <ImGui/ImGuiD3D12Backend.hh>
-#endif
-
-#include <ImGui/ImGuiOpenGLBackend.hh>
 
 namespace mikoto::imgui {
 
@@ -58,18 +57,18 @@ namespace mikoto::imgui {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
+    // Inside the font folder.
+    static constexpr const char *kInterfaceFont{ "Fira_Sans/FiraSans-Light.ttf" };
+    static constexpr const char *kJapaneseFont{ "Noto_Sans_JP/static/NotoSansJP-Light.ttf" };
+
+    // The engine's own.
+    static constexpr const char *kConsoleFont{ "Resources/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf" };
+    static constexpr const char *kCodeFont{ "Resources/Fonts/JetBrains_Mono/static/JetBrainsMono-Light.ttf" };
+
     ImGuiService::ImGuiService( const ImGuiServiceDescription &options )
         : mWindow{ options.mWindow },
-          mDevice{ options.mDevice },
-          mFontsRootDir{ filesystem::PathBuilder()
-              .SetPath( "Resources" )
-              .SetPath( "Fonts" )
-              .Build() },
-          mImGuiFilesRootDir{ filesystem::PathBuilder()
-              .SetPath( "Resources" )
-              .SetPath( "ImGui" )
-              .Build() },
-          mBackendApi{ options.mApi } {
+          mFontDirectory{ options.mFontDirectory },
+          mLayoutFile{ options.mLayoutFile } {
     }
 
     auto ImGuiService::Initialize() -> void {
@@ -83,6 +82,18 @@ namespace mikoto::imgui {
         ImPlot::CreateContext();
 
         ImGuiIO &io{ ImGui::GetIO() };
+
+        // Before the fonts: it reads them.
+        try {
+            mRenderer = eastl::make_unique<ImGuiRenderer>( ImGuiRendererCreateInfo{ .mWindow = mWindow, .mDevice = RenderSystem::Get()->GetGpuDevice() } );
+            InitializePlatform();
+        } catch ( ... ) {
+            mRenderer.reset();
+            ImPlot::DestroyContext();
+            ImGui::DestroyContext();
+            throw;
+        }
+
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;// Enable Keyboard Controls
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad; // Enable Gamepad Controls
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;    // Enable Docking
@@ -104,12 +115,7 @@ namespace mikoto::imgui {
         // Keep dock tabs and close buttons, without the window-menu arrow.
         style.WindowMenuButtonPosition = ImGuiDir_None;
 
-        const filesystem::Path path{ filesystem::PathBuilder()
-            .SetPath( mFontsRootDir.GetC_Str() )
-            .SetPath( "Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro" )
-            .SetPath( "Fira_Sans" )
-            .SetPath( "FiraSans-Light.ttf" )
-            .Build() };
+        const auto path{ GetFontPath( kInterfaceFont ) };
 
         if ( auto* font{ AddInterfaceFont( path, 0 ) } ) {
             mImGuiFonts.try_emplace( filesystem::Path{ path.GetAbsolute() }, font );
@@ -118,36 +124,16 @@ namespace mikoto::imgui {
         }
 
         // Start with the console's own face before saved preferences are applied.
-        const filesystem::Path consoleFontPath{ filesystem::PathBuilder()
-            .SetPath( mFontsRootDir.GetC_Str() )
-            .SetPath( "JetBrainsMono" )
-            .SetPath( "fonts" )
-            .SetPath( "ttf" )
-            .SetPath( "JetBrainsMono-Regular.ttf" )
-            .Build() };
-        mConsoleFont = AddInterfaceFont( consoleFontPath, 0 );
+        mConsoleFont = AddInterfaceFont( filesystem::Path{ kConsoleFont }, 0 );
 
         // Code editors keep one face regardless of the interface and console preferences.
-        const filesystem::Path codeFontPath{ filesystem::PathBuilder()
-            .SetPath( mFontsRootDir.GetC_Str() )
-            .SetPath( "JetBrainsMono" )
-            .SetPath( "fonts" )
-            .SetPath( "ttf" )
-            .SetPath( "JetBrainsMono-Light.ttf" )
-            .Build() };
-        mCodeFont = AddInterfaceFont( codeFontPath, 0 );
-
-        try {
-            InitImplementation();
-        } catch ( ... ) {
-            mImplementation.reset();
-            mImGuiFonts.clear();
-            ImPlot::DestroyContext();
-            ImGui::DestroyContext();
-            throw;
-        }
+        mCodeFont = AddInterfaceFont( filesystem::Path{ kCodeFont }, 0 );
 
         mIsInitialized = true;
+    }
+
+    auto ImGuiService::GetFontPath( const core::cstr file ) const -> filesystem::Path {
+        return filesystem::Path{ mFontDirectory.GetPathTyped<std::filesystem::path>() / file };
     }
 
     auto ImGuiService::AddInterfaceFont( const filesystem::Path& path, core::u32 faceIndex ) -> ImFont* {
@@ -170,12 +156,7 @@ namespace mikoto::imgui {
         }
 
         // Preserve the existing Japanese fallback for every interface face.
-        const filesystem::Path notoSansPath{ filesystem::PathBuilder()
-            .SetPath( mFontsRootDir.GetC_Str() )
-            .SetPath( "Noto_Sans_JP" )
-            .SetPath( "static" )
-            .SetPath( "NotoSansJP-Light.ttf" )
-            .Build() };
+        const auto notoSansPath{ GetFontPath( kJapaneseFont ) };
 
         ImFontConfig jpConfig{};
         jpConfig.MergeMode = true;
@@ -188,56 +169,30 @@ namespace mikoto::imgui {
             atlas->AddFontFromFileTTF( notoSansPath.GetC_Str(), kFontBaseSize, &jpConfig, atlas->GetGlyphRangesJapanese() );
         }
 
-        const filesystem::Path fontPath{
-            filesystem::PathBuilder()
-                .SetPath( mImGuiFilesRootDir.GetC_Str() )
-                .Build()
-        };
-
         // Both icon fonts use E000-EFFF for different icons, and the font added first wins. That
         // block is Material's; Font Awesome keeps its classic one.
         static constexpr ImWchar kFontAwesomeFirstGlyph{ 0xF000 };
 
-        // Made static because ImGui does not extend lifetime
-        static constexpr eastl::array<ImWchar, 3> iconRanges1{ kFontAwesomeFirstGlyph, ICON_MAX_16_FA, 0 };
-        static const auto faRegular{
-            filesystem::PathBuilder()
-                .SetPath( fontPath.GetC_Str() )
-                .SetPath( FONT_ICON_FILE_NAME_FAS )
-                .Build()
-        };
+        // Static: ImGui keeps the pointers.
+        static constexpr eastl::array<ImWchar, 3> kFontAwesomeRanges{ kFontAwesomeFirstGlyph, ICON_MAX_16_FA, 0 };
 
-        AddIconFont( faRegular, iconRanges1, font );
-
-        // See https://react-icons.github.io/react-icons/icons?name=md for icon previews
-        static constexpr eastl::array<ImWchar, 3> iconRanges2{ ICON_MIN_MD, ICON_MAX_16_MD, 0 };
-        static const auto materialIconsRegular{
-            filesystem::PathBuilder()
-                .SetPath( fontPath.GetC_Str() )
-                .SetPath( FONT_ICON_FILE_NAME_MD )
-                .Build()
-        };
-
-        AddIconFont( materialIconsRegular, iconRanges2, font );
+        // Previews: https://react-icons.github.io/react-icons/icons?name=md
+        static constexpr eastl::array<ImWchar, 3> kMaterialRanges{ ICON_MIN_MD, ICON_MAX_16_MD, 0 };
 
         // The entity cube and reserved prefab package live above the BMP.
         // Add these two glyphs without eagerly expanding the entire MDI range.
         static constexpr ImWchar kEntityCubeGlyph{ 0xF01A7 };
         static constexpr ImWchar kPrefabPackageGlyph{ 0xF03D7 };
-        static constexpr eastl::array<ImWchar, 7> iconRanges3{
+        static constexpr eastl::array<ImWchar, 7> kMaterialDesignRanges{
             ICON_MIN_MDI, ICON_MAX_16_MDI,
             kEntityCubeGlyph, kEntityCubeGlyph,
             kPrefabPackageGlyph, kPrefabPackageGlyph,
             0
         };
-        static const auto materialDesign{
-            filesystem::PathBuilder()
-                .SetPath( fontPath.GetC_Str() )
-                .SetPath( FONT_ICON_FILE_NAME_MDI )
-                .Build()
-        };
 
-        AddIconFont( materialDesign, iconRanges3, font );
+        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_FAS ), kFontAwesomeRanges, font );
+        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_MD ), kMaterialRanges, font );
+        AddIconFont( GetFontPath( "Icons/" FONT_ICON_FILE_NAME_MDI ), kMaterialDesignRanges, font );
 
         return font;
     }
@@ -268,29 +223,16 @@ namespace mikoto::imgui {
         }
     }
 
-    auto ImGuiService::SetImGuiBackGroundClearColor( const core::float4 &color ) -> void {
-        MKT_BEGIN_PROFILER();
-        mImplementation->SetClearColor( color );
+    auto ImGuiService::AddDrawTask( ImDrawList &list, DrawTask task ) -> void {
+        mRenderer->AddDrawTask( list, eastl::move( task ) );
     }
 
-    auto ImGuiService::GetTextureID( renderer::rhi::TextureHandle texture ) -> ImTextureID {
-        MKT_BEGIN_PROFILER();
-        return GetTextureID( texture.GetPtr() );
+    auto ImGuiService::GetTextureID( const renderer::rhi::TextureHandle &texture, const ImageOptions &options ) -> ImTextureID {
+        return mRenderer->GetTextureID( texture, options );
     }
 
-    auto ImGuiService::GetTextureID( const renderer::rhi::ITexture *texture ) -> ImTextureID {
-        MKT_BEGIN_PROFILER();
-        return mImplementation->ConstructImGuiTextureID( texture );
-    }
-
-    auto ImGuiService::GetBackend() -> ImGuiBackend * {
-        MKT_BEGIN_PROFILER();
-        return mImplementation.get();
-    }
-
-    auto ImGuiService::GetBackend() const -> const ImGuiBackend * {
-        MKT_BEGIN_PROFILER();
-        return mImplementation.get();
+    auto ImGuiService::GetGpuMilliseconds() const -> core::f64 {
+        return mRenderer->GetGpuMilliseconds();
     }
 
     auto ImGuiService::SetConsoleFontScale( core::f32 scale ) -> void {
@@ -329,56 +271,38 @@ namespace mikoto::imgui {
     }
 
 
-    auto ImGuiService::InitImplementation() -> void {
-        MKT_BEGIN_PROFILER();
-        ImGuiIO &io{ ImGui::GetIO() };
-
-        // Load ini file (static because IniFilename is const char*)
-        // and it will not extend iniFilePath lifetime
-        static const filesystem::Path iniFilePath{
-            filesystem::PathBuilder()
-                .SetPath( mImGuiFilesRootDir.GetC_Str() )
-                .SetPath( "imgui.ini" )
-                .Build()
-        };
-
-        io.IniFilename = iniFilePath.GetC_Str();
-
-        // Create implementation
-        const ImGuiBackendCreateInfo imGuiBackendCreateInfo{
-            .mWindow = mWindow,
-            .mDevice = mDevice,
-            .mApi = mBackendApi
-        };
-        mImplementation = ImGuiBackend::Create( imGuiBackendCreateInfo );
-
-        // Initialize the implementation
-        if ( mImplementation ) {
-            mImplementation->Init();
-        }
-        else {
-            MKT_CORE_LOGGER_ERROR( "Failed to initialize an ImGui backend!" );
-        }
-    }
-
-    auto ImGuiBackend::Create( const ImGuiBackendCreateInfo &info ) -> eastl::unique_ptr<ImGuiBackend> {
+    auto ImGuiService::InitializePlatform() -> void {
         MKT_BEGIN_PROFILER();
 
-        switch ( info.mApi ) {
-            case renderer::rhi::GraphicsAPI::eOpenGL:
-                return eastl::make_unique<ImGuiOpenGLBackend>( info );
-            case renderer::rhi::GraphicsAPI::eVulkan:
-                return eastl::make_unique<ImGuiVulkanBackend>( info );
-#if defined( MIKOTO_PLATFORM_WINDOWS )
-            case renderer::rhi::GraphicsAPI::eD3D12:
-                return eastl::make_unique<ImGuiD3D12Backend>( info );
-            case renderer::rhi::GraphicsAPI::eD3D11:
-                return eastl::make_unique<ImGuiD3D11Backend>( info );
-#endif
-            default:;
+        // ImGui keeps the pointer; without a file it saves nothing.
+        ImGui::GetIO().IniFilename = mLayoutFile.IsEmpty() ? nullptr : mLayoutFile.GetC_Str();
+
+        const auto native{ mWindow ? mWindow->GetNativeWindow() : eastl::any{} };
+        auto *const *window{ eastl::any_cast<SDL_Window *>( &native ) };
+
+        if ( !window || !*window ) {
+            MKT_THROW_RUNTIME_ERROR( "The interface requires an SDL window." );
         }
 
-        return nullptr;
+        bool isInitialized{};
+
+        // The API decides how SDL opens the windows of panels dragged out of the main one.
+        switch ( RenderSystem::Get()->GetActiveGraphicsApi() ) {
+            case GraphicsAPI::eVulkan:
+                isInitialized = ImGui_ImplSDL3_InitForVulkan( *window );
+                break;
+            case GraphicsAPI::eOpenGL:
+                isInitialized = mWindow->GetOpenGLContext() && mWindow->GetOpenGLContext()->MakeCurrent() &&
+                                ImGui_ImplSDL3_InitForOpenGL( *window, SDL_GL_GetCurrentContext() );
+                break;
+            default:
+                isInitialized = ImGui_ImplSDL3_InitForD3D( *window );
+                break;
+        }
+
+        if ( !isInitialized ) {
+            MKT_THROW_RUNTIME_ERROR( "ImGui could not be set up with the SDL window." );
+        }
     }
 
     auto ImGuiService::Shutdown() -> void {
@@ -390,8 +314,9 @@ namespace mikoto::imgui {
 
         MKT_CORE_LOGGER_INFO( "Shutting down ImGuiService..." );
 
-        mImplementation->Shutdown();
-        mImplementation.reset();
+        // It closes the other windows, which SDL's side still has to see.
+        mRenderer.reset();
+        ImGui_ImplSDL3_Shutdown();
 
         mPendingInterfaceFont.reset();
         mSelectedInterfaceFont = nullptr;
@@ -402,11 +327,13 @@ namespace mikoto::imgui {
 
         ImPlot::DestroyContext();
         ImGui::DestroyContext();
+        mIsInitialized = false;
     }
 
     auto ImGuiService::EndFrame() const -> void {
         MKT_BEGIN_PROFILER_NAMED();
-        mImplementation->EndFrame();
+        ImGui::Render();
+        mRenderer->Render();
     }
 
     auto ImGuiService::QueueLayoutRestore( eastl::string settings ) -> void {
@@ -475,41 +402,13 @@ namespace mikoto::imgui {
 
         // Floating docking nodes update their tab bars during NewFrame.
         const ImGuiScopedStyleVar tabPadding{ ImGuiStyleVar_FramePadding, kWindowTabPadding };
-        mImplementation->BeginFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
+        ImGuizmo::BeginFrame();
     }
 
     auto ImGuiService::GetFinalComposition() const -> renderer::rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
-        return mImplementation->GetFinalComposition();
+        return mRenderer->GetImage();
     }
-
-    ImGuiBackend::ImGuiBackend( const ImGuiBackendCreateInfo &createInfo )
-        : mWindow{ createInfo.mWindow }, mDevice{ createInfo.mDevice } {
-    }
-
-    auto ImGuiBackend::GetSDLWindow() const -> SDL_Window* {
-        const auto native{ mWindow ? mWindow->GetNativeWindow() : eastl::any{} };
-        const auto* window{ eastl::any_cast<SDL_Window*>( &native ) };
-
-        if ( !window || !*window ) {
-            MKT_THROW_RUNTIME_ERROR( "The ImGui SDL backend requires an SDL window." );
-        }
-
-        return *window;
-    }
-
-    auto ImGuiBackend::SetClearColor( const core::float4 &color ) -> void {
-        MKT_BEGIN_PROFILER();
-        mClearColor = color;
-    }
-
-    auto ImGuiBackend::SetResolution( renderer::rhi::RenderResolution reso ) -> void {
-        MKT_BEGIN_PROFILER();
-        mResolution = reso;
-    }
-
-    auto ImGuiBackend::GetResolution() const -> renderer::rhi::RenderResolution {
-        MKT_BEGIN_PROFILER();
-        return mResolution;
-    }
-}
+}// namespace mikoto::imgui

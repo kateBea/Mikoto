@@ -28,6 +28,7 @@
 
 namespace mikoto::renderer {
 
+    /** How much of the scene changed and was uploaded. */
     struct SceneUploadStatistics {
         core::usize mBytes{};
         core::usize mChangedRecords{};
@@ -35,15 +36,17 @@ namespace mikoto::renderer {
         core::u32 mScatterDispatches{};
     };
 
-    // One persistent destination per frame graph. Its resource history orders
-    // updates after previous readers, including readers from earlier frames.
+    /**
+     * One persistent destination per frame graph. Its resource history orders
+     * updates after previous readers, including readers from earlier frames.
+     */
     template<typename T>
     class SparseBufferUpload {
     public:
         static constexpr core::u32 kMaxScatterRecords{ 65536 };
         static constexpr core::usize kScratchBytes{ core::usize{ kMaxScatterRecords } * ( sizeof( T ) + 4 ) };
 
-        // The module owns the values. Uploads retain only indices until Stage().
+        /** The module owns the values. Uploads retain only indices until Stage(). */
         auto MarkDirty( core::u32 slot ) -> void {
             mDirty.push_back( slot );
         }

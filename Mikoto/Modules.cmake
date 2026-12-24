@@ -33,7 +33,7 @@ set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Shaders Text U
 set(MIKOTO_SCENE_REQUIRES Animation Assets Audio Material Particles Physics Renderer Scripting Text MediaPlayer)
 set(MIKOTO_SCRIPTING_REQUIRES Scene Ui)
 set(MIKOTO_TEXT_REQUIRES Renderer)
-# RmlUi game UI: owned by the RenderSystem, like ImGui; scripts and scenes drive it.
+# RmlUi game UI: a service of its own, like ImGui; scripts and scenes drive it.
 set(MIKOTO_UI_REQUIRES Assets Renderer Scene Scripting)
 set(MIKOTO_MEDIAPLAYER_REQUIRES Assets Audio Scene Threading)
 

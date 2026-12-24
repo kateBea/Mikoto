@@ -24,6 +24,8 @@
 #include <Audio/Utility.hh>
 #include <Audio/AudioSettings.hh>
 
+#include <Math/Math.hh>
+
 namespace mikoto::audio {
 
     using namespace mikoto::core;
@@ -32,8 +34,8 @@ namespace mikoto::audio {
         mCount = eastl::clamp( mCount, 2u, kMaxPoints );
 
         for ( core::u32 i{}; i < mCount; ++i ) {
-            mPoints[i].x = AudioValue( mPoints[i].x, 0, 1 );
-            mPoints[i].y = AudioValue( mPoints[i].y, 0, 1 );
+            mPoints[i].x = math::Clamp( mPoints[i].x, 0.0f, 1.0f );
+            mPoints[i].y = math::Clamp( mPoints[i].y, 0.0f, 1.0f );
         }
 
         eastl::sort( mPoints.begin(), mPoints.begin() + mCount, []( auto a, auto b ) {

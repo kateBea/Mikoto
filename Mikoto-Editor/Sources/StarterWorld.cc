@@ -14,6 +14,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <Application/EditorPaths.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Animation/AnimationWorld.hh>
@@ -24,14 +25,17 @@
 
 namespace mikoto::editor {
 
-    // The character's C# behaviour class ( Resources/Script-Examples/ThirdPersonPlayer.cs ).
+    // The character's C# behaviour class ( ThirdPersonPlayer.cs in the templates ).
     static constexpr const char *kCharacterClass{ "ThirdPersonPlayer" };
 
+    // The playground's character finds its camera by this name ( ThirdPersonPlayer.CameraName ).
+    static constexpr const char *kCharacterCameraName{ "Orbit camera" };
+    static constexpr const char *kCameraName{ "Main camera" };
+
     // The starter cameras' look, shared by the scene camera, the editor camera and the launcher
-    // preview. Exposure is a multiplier over the metered one: 1.0 is +1.3 EV over the default 0.4
-    // ( CompensationToExposure ), bright enough for a white ground in afternoon light.
+    // preview: the metered exposure without compensation.
     static constexpr core::f32 kStarterGamma{ 2.2f };
-    static constexpr core::f32 kStarterExposure{ 1.0f };
+    static constexpr core::f32 kStarterExposure{ scene::kDefaultCameraExposure };
 
     // A clear afternoon sun, in lux ( LightUnits.hh ), and the atmosphere's image light over it.
     static constexpr core::f32 kStarterSunIlluminance{ 50000.0f };
@@ -76,28 +80,8 @@ namespace mikoto::editor {
         return { "project_setup_template_playground", "project_setup_starter_description", "project_setup_starter_contents" };
     }
 
-    auto GetStarterCloudMaterial( const filesystem::Path &destination ) -> material::VolumeMaterialHandle {
-        auto cloudMaterial{ material::VolumeMaterialHandle::New( "Procedural cumulus sky" ) };
-
-        if ( !destination.IsEmpty() && destination.Exists() ) {
-            cloudMaterial->Deserialize( destination );
-        }
-        else {
-            cloudMaterial->Deserialize( filesystem::Path{ "Resources/Clouds/Procedural_Cumulus.mktmtl" } );
-            if ( !destination.IsEmpty() ) {
-                cloudMaterial->Serialize( destination );
-            }
-        }
-
-        // Older generated materials used the entity GUID as their seed.
-        // Give this preset a repeatable pattern while preserving other edits.
-        if ( cloudMaterial->GetSettings().mCloudSeed == 0 ) {
-            auto settings{ cloudMaterial->GetSettings() };
-            settings.mCloudSeed = 21;
-            cloudMaterial->SetSettings( settings );
-        }
-
-        return cloudMaterial;
+    auto GetStarterCharacterPath() -> filesystem::Path {
+        return filesystem::Path{ GetEditorPaths().mTemplates / "Character/PlayerXbot.gltf" };
     }
 
     // The cube prefab's bounds, which every starter box is scaled from.
@@ -195,7 +179,7 @@ namespace mikoto::editor {
         const auto view{ GetStarterView( type ) };
         const auto look{ GetStarterLook() };
 
-        auto *cameraEntity{ world.CreateActor( "Main camera" ) };
+        auto *cameraEntity{ world.CreateActor( type == StarterTemplate::ePlayground ? kCharacterCameraName : kCameraName ) };
         auto &camera{ cameraEntity->AddComponent<scene::CameraComponent>() };
         camera.SetMainCamera( true );
         camera.SetClearFlags( look.mClearFlags );
@@ -229,7 +213,7 @@ namespace mikoto::editor {
     }
 
     // The checkerboard arena: walls, four scripted physics cubes, the animated character, the
-    // controls on the back wall, the sun, the atmosphere and a cumulus layer.
+    // controls on the back wall, the sun and the atmosphere.
     static auto PopulatePlayground( scene::World &world, const StarterWorldResources &resources ) -> void {
         using BodyType = scene::RigidBodyComponent::BodyType;
         static constexpr core::f32 kPlaygroundRoughness{ 0.75f };
@@ -276,9 +260,9 @@ namespace mikoto::editor {
         character.SetMaxStrength( 120.0f );
 
         const auto model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>(
-            filesystem::Path{ "Resources/Demo Projects/Animation_Playground/Assets/Models/PlayerXbot.gltf" } ).Get() };
+            resources.mCharacterModel.IsEmpty() ? GetStarterCharacterPath() : resources.mCharacterModel ).Get() };
         if ( !model || !model->IsSkinned() ) {
-            MKT_THROW_RUNTIME_ERROR( "The starter scene requires the Animation_Playground character." );
+            MKT_THROW_RUNTIME_ERROR( "The starter scene's character could not be loaded." );
         }
 
         auto *visual{ scene->CreateActor( scene::ActorCreateInfo{ .mRoot = player, .mName = "Player visual", .mModel = model } ) };
@@ -310,25 +294,10 @@ namespace mikoto::editor {
         text.SetFont( asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" } ).GetResource() );
         text.SetAlignment( scene::TextAlignment::eCenter );
         text.SetLineSpacing( 1.3f );
-        text.SetColor( 1.0f, 0.95f, 0.82f, 1.0f );
-        text.SetOutlineWidth( 0.025f );
+        text.SetStyle( { .mColor = { 1.0f, 0.95f, 0.82f, 1.0f }, .mOutlineWidth = 0.025f } );
         controls->GetComponent<scene::TransformComponent>().SetTranslation( { 0.0f, 2.7f, -13.34f } );
 
         AddStarterSkyAndCamera( world, StarterTemplate::ePlayground );
-
-        const auto cloudMaterial{ resources.mCloudMaterial };
-
-        auto *cloudEntity{ scene->CreateActor( "High cumulus sky" ) };
-        auto &clouds{ cloudEntity->AddComponent<scene::CloudComponent>() };
-        clouds.SetShape( scene::CloudShape::eSkyLayer );
-        clouds.SetMaterial( cloudMaterial );
-        clouds.SetBottomAltitude( 1400.0f );
-        clouds.SetLayerThickness( 1600.0f );
-
-        // Match the procedural preview's 4 x 1.6 x 4 km authoring domain.
-        clouds.SetHorizonRadius( 2000.0f );
-        clouds.SetWindDirection( core::float2{ 1.0f, 0.2f } );
-        clouds.SetWindSpeed( 18.0f );
     }
 
     // One cube on a ground under the sun and the atmosphere: nothing else to delete before starting.
@@ -380,7 +349,6 @@ namespace mikoto::editor {
             PopulateStarterWorld( *mWorld, StarterWorldResources{
                 .mTemplate = type,
                 .mCube = eastl::move( cube ),
-                .mCloudMaterial = type == StarterTemplate::ePlayground ? GetStarterCloudMaterial() : material::VolumeMaterialHandle{},
             } );
             mWorld->Update( 0.0f );
             for ( const auto [entity, component]: mWorld->GetRegistry().view<scene::AnimatorComponent>().each() ) {

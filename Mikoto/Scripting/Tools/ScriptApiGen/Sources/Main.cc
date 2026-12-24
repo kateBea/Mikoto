@@ -39,6 +39,8 @@ namespace mikoto::scriptgen {
         { "ScriptApi.g.cc", &WriteEngineThunks },
         { "LuaScriptApi.g.hh", &WriteLuaHeader },
         { "LuaScriptApi.g.cc", &WriteLua },
+        { "LuauTypes.g.cc", &WriteLuauTypesSource },
+        { "mikoto.d.luau", &WriteLuauTypes },
         { "ScriptApi.g.cs", &WriteCSharp },
         { "MikotoScriptApi.g.hh", &WriteNative },
         { "ScriptingApi.md", &WriteMarkdown },

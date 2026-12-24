@@ -33,6 +33,7 @@
 
 namespace mikoto::editor {
 
+    /** A test layer that draws a cube with the RHI alone. */
     class EditorHelloCubeLayer final : public engine::ILayer {
     public:
         explicit EditorHelloCubeLayer( platform::IWindow *window );

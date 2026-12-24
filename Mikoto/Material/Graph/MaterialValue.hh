@@ -36,7 +36,7 @@ namespace mikoto::material::graph {
         eFloat2,
         eFloat3,
         eFloat4,
-        eColor,// Linear RGBA.
+        eColor, /**< Linear RGBA. */
         eTexture2D,
         eTextureCube,
         eClosure,
@@ -69,7 +69,7 @@ namespace mikoto::material::graph {
      */
     struct Value {
         ValueType mType{ ValueType::eNone };
-        core::float4 mNumber{};// Float components, in order.
+        core::float4 mNumber{}; /**< Float components, in order. */
         core::i32 mInteger{};
         bool mBoolean{};
         filesystem::Path mTexture{};

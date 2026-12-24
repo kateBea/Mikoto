@@ -21,6 +21,7 @@
 
 namespace mikoto::editor {
 
+    /** Records and opens Tracy captures. */
     class InstrumentationPanel final : public Panel {
     public:
         InstrumentationPanel();

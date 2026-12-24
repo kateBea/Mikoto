@@ -29,15 +29,18 @@ namespace mikoto::renderer {
 
     inline constexpr core::f32 kMaxGrassViewDistance{ 2000.0f };
 
-    // Procedural blades use two strips; custom meshes retain authored triangles.
-    // Mirrored by base/Grass_Helpers.slang.
+    /**
+     * Procedural blades use two strips; custom meshes retain authored triangles.
+     * Mirrored by base/Grass_Helpers.slang.
+     */
     inline constexpr core::u32 kGrassLodCount{ 2 };
     inline constexpr core::u32 kGrassHighBladeVertexCount{ 15 };
     inline constexpr core::u32 kGrassLowBladeVertexCount{ 7 };
-    inline constexpr core::u32 kGrassTileSide{ 32 };
-    inline constexpr core::u32 kGrassTileCandidateCount{ kGrassTileSide * kGrassTileSide };
-    inline constexpr core::u32 kGrassMaxTileLevel{ 16 };
-    inline constexpr core::u32 kGrassGenerateGroupSize{ 128 };
+
+    /** The GPU's own records ( GrassTile, GrassCounter ), and how many tiles a description may have. */
+    inline constexpr core::u32 kGrassTileBytes{ 24 };
+    inline constexpr core::u32 kGrassCounterBytes{ 16 };
+    inline constexpr core::u32 kGrassTileCapacity{ 16384 };
     inline constexpr core::u32 kMaxGrassBlades{ 1572864 };
 
     /** A static mesh choice. Positive weights are relative probabilities, not densities. */
@@ -47,6 +50,8 @@ namespace mikoto::renderer {
         core::f32 mWeight{ 1.0f };
         core::f32 mHeightScale{ 1.0f };
         core::f32 mWidthScale{ 1.0f };
+
+        MKT_NODISCARD auto operator==( const GrassMeshVariant & ) const -> bool = default;
     };
 
     /** Per-landscape GrassFlow-derived placement, blade deformation and lighting.
@@ -88,8 +93,10 @@ namespace mikoto::renderer {
         core::f32 mHeightVariation{ .5f };
 
         core::f32 mViewDistance{ 250.0f };
-        // Blade geometry morphs from the high strip to the low strip over this
-        // interval. Imported meshes retain their authored topology at both LODs.
+        /**
+         * Blade geometry morphs from the high strip to the low strip over this
+         * interval. Imported meshes retain their authored topology at both LODs.
+         */
         core::f32 mLodDistance{ 40.0f };
         core::f32 mFarLodDistance{ 100.0f };
         core::f32 mMinDensity{ .15f };
@@ -124,6 +131,11 @@ namespace mikoto::renderer {
         core::float3 mMidColor{ .15f, .35f, .08f };
         core::float3 mTipColor{ .45f, .55f, .15f };
         core::float3 mDryColor{ .4f, .35f, .15f };
+
+        /** Metres a blade reaches past the ground it grows on: up, or aside from its cell. */
+        MKT_NODISCARD auto GetReach() const -> core::f32;
+
+        MKT_NODISCARD auto operator==( const GrassSettings & ) const -> bool = default;
     };
 
 }// namespace mikoto::renderer

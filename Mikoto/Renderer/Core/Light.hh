@@ -34,6 +34,7 @@
 
 namespace mikoto::renderer {
 
+    /** What a light is. */
     enum class LightType {
         eDirectional,
         ePoint,
@@ -132,7 +133,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetAngularRadius() const -> float;
         MKT_NODISCARD auto GetDirection() const -> const core::float3 &;
 
-        /** @brief Returns a normalized direction after applying the entity's world transform.
+        /** Returns a normalized direction after applying the entity's world transform.
          * @param world Entity-to-world transform, including its parents; translation is ignored.
          * @return Unit world direction, or world down if the transformed direction is invalid.
          */
@@ -159,7 +160,7 @@ namespace mikoto::renderer {
             SetNormalizedDirection( core::float3( eastl::forward<Args>( args )... ) );
         }
 
-        // Cone half-angles are degrees in the editor/runtime API; glTF imports radians.
+        /** Cone half-angles are degrees in the editor/runtime API; glTF imports radians. */
         auto SetConeAngles( float innerDegrees, float outerDegrees ) -> void;
         auto SetInnerConeAngle( float degrees ) -> void;
         auto SetOuterConeAngle( float degrees ) -> void;
@@ -168,7 +169,7 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetDirection() const -> const core::float3 &;
 
-        /** @brief Returns a normalized direction after applying the entity's world transform.
+        /** Returns a normalized direction after applying the entity's world transform.
          * @param world Entity-to-world transform, including its parents; translation is ignored.
          * @return Unit world direction, or world down if the transformed direction is invalid.
          */
@@ -203,6 +204,7 @@ namespace mikoto::renderer {
         core::f32 mRadius{ 10.0f };
     };
 
+    /** What an area light looks like. */
     enum class AreaLightShape : core::u8 {
         eRectangle,
         eMesh,

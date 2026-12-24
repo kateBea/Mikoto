@@ -44,13 +44,15 @@ namespace mikoto::material::graph {
         eCount,
     };
 
-    // The Video Output node's pins: settings a video material's graph replaces ( VideoMaterial ).
+    /** The Video Output node's pins: settings a video material's graph replaces ( VideoMaterial ). */
     inline constexpr eastl::string_view kVideoTintOutput{ "Tint" };
     inline constexpr eastl::string_view kVideoLuminanceOutput{ "Luminance" };
 
-    // The OpenPBR Surface node: the OpenPBR parameters a graph drives per pixel, named as the spec
-    // names them. A linked pin replaces the material's own value; the material decides the rest.
-    // https://academysoftwarefoundation.github.io/OpenPBR/
+    /**
+     * The OpenPBR Surface node: the OpenPBR parameters a graph drives per pixel, named as the spec
+     * names them. A linked pin replaces the material's own value; the material decides the rest.
+     * https://academysoftwarefoundation.github.io/OpenPBR/
+     */
     inline constexpr eastl::string_view kOpenPbrSurfaceNode{ "Shader.OpenPbr" };
     inline constexpr eastl::string_view kOpenPbrSurfaceOutput{ "BSDF" };
     inline constexpr eastl::string_view kOpenPbrBaseColorPin{ "Base Color" };
@@ -69,12 +71,13 @@ namespace mikoto::material::graph {
     inline constexpr eastl::string_view kOpenPbrSubsurfaceWeightPin{ "Subsurface Weight" };
     inline constexpr eastl::string_view kOpenPbrThinFilmWeightPin{ "Thin Film Weight" };
 
+    /** Ties a pin of the OpenPBR Surface node to the output it sets. */
     struct OpenPbrSurfacePin {
         eastl::string_view mName{};
         MaterialGraphOutput mOutput{};
     };
 
-    // The first pins are the closure's fixed arguments ( IROp::eOpenPbr ), the rest its extras.
+    /** The first pins are the closure's fixed arguments ( IROp::eOpenPbr ), the rest its extras. */
     inline constexpr core::usize kOpenPbrSurfaceFixedPins{ 4 };
 
     /** The node's pins in order, with the graph output each drives. */
@@ -107,6 +110,7 @@ namespace mikoto::material::graph {
     MKT_NODISCARD auto GetDomainName( MaterialDomain domain ) -> eastl::string_view;
     MKT_NODISCARD auto ParseDomain( eastl::string_view name ) -> eastl::optional<MaterialDomain>;
 
+    /** The sections of the node menu. */
     enum class NodeCategory : core::u8 {
         eInput,
         eConstant,
@@ -133,21 +137,22 @@ namespace mikoto::material::graph {
 
     /** Settings a node keeps besides its pins. Each node type documents which it reads. */
     struct NodeSettings {
-        Value mValue{};// Constants and parameter defaults.
-        eastl::string mName{};// Parameter name, swizzle mask, function asset path.
-        eastl::string mGroup{};// Parameter group.
-        core::u32 mOption{};// Input variant ( UV set ), component, transform spaces.
-        eastl::vector<ColorStop> mRamp{};// Color Ramp stops, sorted by position.
-        eastl::string mEntry{};// Collection nodes: the entry they read ( mName holds the collection path ).
+        Value mValue{}; /**< Constants and parameter defaults. */
+        eastl::string mName{}; /**< Parameter name, swizzle mask, function asset path. */
+        eastl::string mGroup{}; /**< Parameter group. */
+        core::u32 mOption{}; /**< Input variant ( UV set ), component, transform spaces. */
+        eastl::vector<ColorStop> mRamp{}; /**< Color Ramp stops, sorted by position. */
+        eastl::string mEntry{}; /**< Collection nodes: the entry they read ( mName holds the collection path ). */
 
         MKT_NODISCARD auto operator==( const NodeSettings &other ) const -> bool = default;
     };
 
+    /** A pin that every node of a type has. */
     struct PinDescriptor {
         eastl::string_view mName{};
-        ValueType mType{ ValueType::eNone };// eNone: any number; the node types its result from the link.
-        Value mDefault{};// Used when the input is not linked.
-        eastl::optional<MaterialInput> mDefaultInput{};// Or this built-in input ( UVs, the geometric normal ).
+        ValueType mType{ ValueType::eNone }; /**< eNone: any number; the node types its result from the link. */
+        Value mDefault{}; /**< Used when the input is not linked. */
+        eastl::optional<MaterialInput> mDefaultInput{}; /**< Or this built-in input ( UVs, the geometric normal ). */
     };
 
     inline constexpr core::usize kMaxNodePins{ 16 };
@@ -165,6 +170,7 @@ namespace mikoto::material::graph {
 
     using NodeEmitter = void ( * )( NodeEmitContext &context );
 
+    /** A type of node: its pins, where it may be used and what it compiles to. */
     struct NodeDescriptor {
         eastl::string_view mType{};// Stable key stored in documents, e.g. "Math.Add".
         eastl::string_view mLabel{};
@@ -176,7 +182,7 @@ namespace mikoto::material::graph {
         // Pins, and the code it becomes.
         PinList mInputs{};
         PinList mOutputs{};
-        NodeEmitter mEmit{};// Null for nodes the compiler expands itself ( functions, static switches ).
+        NodeEmitter mEmit{}; /**< Null for nodes the compiler expands itself ( functions, static switches ). */
     };
 
     // Node types the compiler handles itself.
@@ -188,12 +194,16 @@ namespace mikoto::material::graph {
     inline constexpr eastl::string_view kStaticSwitchNode{ "Parameter.StaticSwitch" };
     inline constexpr eastl::string_view kRerouteNode{ "Utility.Reroute" };
 
-    // Texture.Sample2D ( NodeSettings::mOption ): read the texture as linear data, without sRGB
-    // decode; the IR's addressing bits ( kSampleAddressing, MaterialIR.hh ) above it.
+    /**
+     * Texture.Sample2D ( NodeSettings::mOption ): read the texture as linear data, without sRGB
+     * decode; the IR's addressing bits ( kSampleAddressing, MaterialIR.hh ) above it.
+     */
     inline constexpr core::u32 kSampleLinearBit{ 1u << 0 };
 
-    // MaterialX noise nodes ( Procedural.PerlinNoise, FractalNoise, CellNoise, WorleyNoise ):
-    // NodeSettings::mOption holds these fields.
+    /**
+     * MaterialX noise nodes ( Procedural.PerlinNoise, FractalNoise, CellNoise, WorleyNoise ):
+     * NodeSettings::mOption holds these fields.
+     */
     inline constexpr core::u32 kNoisePlanarBit{ 1u << 0 };    // read Position.xy, as MaterialX's 2D ( texcoord ) nodes
     inline constexpr core::u32 kNoiseSolidCellsBit{ 1u << 1 };// Worley: each cell's random value instead of distances
     inline constexpr core::u32 kNoiseOctavesShift{ 8 };       // Fractal: octaves, 0 reads as the default

@@ -40,6 +40,7 @@ namespace mikoto::scene {
 
     class World;
 
+    /** What a new actor is, and what it starts with. */
     struct ActorCreateInfo {
         Actor *mRoot{};
         eastl::string mName{};
@@ -48,7 +49,7 @@ namespace mikoto::scene {
 
         ActorType mEntityType{ ActorType::eEmpty };
 
-        // Light config
+        /** Light config */
         renderer::LightType mLightType{ renderer::LightType::eDirectional };
 
         // Text config
@@ -61,8 +62,10 @@ namespace mikoto::scene {
 
         // PostProcess material
 
-        // Requested identity: streamed cells restore the GUIDs their actors had, so references
-        // to them survive an unload and reload. Zero, or a GUID in use, gets a new one.
+        /**
+         * Requested identity: streamed cells restore the GUIDs their actors had, so references
+         * to them survive an unload and reload. Zero, or a GUID in use, gets a new one.
+         */
         core::u64 mGuid{};
 
         auto SetRoot( Actor *root ) -> ActorCreateInfo &;

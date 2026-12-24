@@ -28,18 +28,21 @@ namespace mikoto::scene {
     class World;
     class Camera;
 
+    /** Where exposure settings apply. */
     enum class ExposureScope : core::u32 {
         eLocalZone,
         eGlobalLevel,
         eOverlappingVolumes,
     };
 
+    /** How brightness is measured. */
     enum class ExposureMetering : core::u32 {
         eHistogram,
         eCenterWeightedHistogram,
         ePhysicalCamera,
     };
 
+    /** How a camera adapts to bright and dark. */
     struct AutoExposureSettings {
         bool mEnabled{};
         ExposureScope mScope{ ExposureScope::eLocalZone };
@@ -50,19 +53,19 @@ namespace mikoto::scene {
         // Range, and stops added to the result.
         core::f32 mMinimumEv{ -10.0f };
         core::f32 mMaximumEv{ 20.0f };
-        core::f32 mCompensation{};// Stops; positive values brighten the image.
+        core::f32 mCompensation{}; /**< Stops; positive values brighten the image. */
 
         // Part of the histogram that counts.
         core::f32 mLowPercentile{ 0.02f };
         core::f32 mHighPercentile{ 0.98f };
 
-        core::f32 mSpeedUp{ 3.0f };// Adaptation rate toward brighter scenes, inverse seconds.
+        core::f32 mSpeedUp{ 3.0f }; /**< Adaptation rate toward brighter scenes, inverse seconds. */
         core::f32 mSpeedDown{ 1.0f };
 
         core::f32 mMiddleGrey{ 0.18f };
-        core::f32 mPerceivedLightness{};// 0 meters luminance, 1 how bright colours look ( base/Lightness.slang ).
+        core::f32 mPerceivedLightness{}; /**< 0 meters luminance, 1 how bright colours look ( base/Lightness.slang ). */
 
-        core::f32 mHistogramMinimum{ -12.0f };// Log2 luminance.
+        core::f32 mHistogramMinimum{ -12.0f }; /**< Log2 luminance. */
         core::f32 mHistogramMaximum{ 20.0f };
 
         // Physical camera metering.
@@ -71,17 +74,20 @@ namespace mikoto::scene {
         core::f32 mLensTransmission{ 0.78f };
     };
 
-    // What scene and editor cameras start with: metering over the whole view, the camera's exposure
-    // slider compensating on top. Previews and tools keep the manual default above.
+    /**
+     * What scene and editor cameras start with: metering over the whole view, the camera's exposure
+     * slider compensating on top. Previews and tools keep the manual default above.
+     */
     inline constexpr AutoExposureSettings kCameraAutoExposure{ .mEnabled = true, .mScope = ExposureScope::eGlobalLevel };
 
+    /** Where a volume's effects apply, and how they blend with others. */
     struct PostProcessVolumeSettings {
         bool mEnabled{ true };
         bool mUnbound{};
 
         // Where it acts.
-        core::float3 mHalfExtent{ 5.0f };// Local units; entity transform supplies placement/scale.
-        core::f32 mBlendDistance{};// Outside falloff in world units. Zero requires containment.
+        core::float3 mHalfExtent{ 5.0f }; /**< Local units; entity transform supplies placement/scale. */
+        core::f32 mBlendDistance{}; /**< Outside falloff in world units. Zero requires containment. */
         core::f32 mBlendWeight{ 1.0f };
 
         core::i32 mPriority{};
@@ -90,6 +96,7 @@ namespace mikoto::scene {
         AutoExposureSettings mExposure{ .mEnabled = true, .mScope = ExposureScope::eGlobalLevel };
     };
 
+    /** How much of a volume's material a camera gets. */
     struct PostProcessVolumeContribution {
         material::MaterialHandle mMaterial{};
         core::u64 mEntityID{};

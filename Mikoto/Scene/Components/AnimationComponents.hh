@@ -42,8 +42,10 @@
 namespace mikoto::scene {
     class Actor;
 
-    // Authored clip data is copied/serialized. Playback and preview snapshots
-    // belong to this scene instance, never to a shared imported model asset.
+    /**
+     * Authored clip data is copied/serialized. Playback and preview snapshots
+     * belong to this scene instance, never to a shared imported model asset.
+     */
     class KeyframeAnimationComponent {
     public:
         KeyframeAnimationComponent() = default;
@@ -90,6 +92,18 @@ namespace mikoto::scene {
         bool mHadLight{};
     };
 
+    /** Sends a goal of the character's rig to an actor, or to a point when it names none. */
+    struct AnimatorGoal {
+        eastl::string mName{};
+        core::u64 mActor{};
+        /** Absolute; only for a goal without an actor, which scripts set and scenes don't save. */
+        core::double3 mPoint{};
+        core::f32 mWeight{ 1.0f };
+
+        auto operator==( const AnimatorGoal & ) const -> bool = default;
+    };
+
+    /** Animates the armatures below its actor. */
     class AnimatorComponent {
     public:
         explicit AnimatorComponent( core::u64 ID = 0 );
@@ -102,14 +116,26 @@ namespace mikoto::scene {
 
         auto SetAnimatorID( core::u64 ID ) -> void;
 
+        /** Adds a goal, or replaces the one of its name. */
+        auto SetGoal( const AnimatorGoal &goal ) -> void;
+        auto RemoveGoal( eastl::string_view name ) -> void;
+
+        /** Whether clips that carry their character away move the actor, or its character controller. */
+        auto SetRootMotion( bool moves ) -> void;
+
+        MKT_NODISCARD auto HasRootMotion() const -> bool;
         MKT_NODISCARD auto GetAnimatorID() const -> core::u64;
+        MKT_NODISCARD auto GetGoals() const -> const eastl::vector<AnimatorGoal> &;
 
         ~AnimatorComponent() = default;
 
     private:
         core::u64 mAnimatorID{};
+        eastl::vector<AnimatorGoal> mGoals{};
+        bool mRootMotion{ true };
     };
 
+    /** Ties a skinned mesh to the animator that moves it. */
     class SkinnedMeshRenderer {
     public:
         explicit SkinnedMeshRenderer( core::u64 ID = 0 );

@@ -60,7 +60,12 @@ namespace mikoto::renderer::rhi {
      * Declares one slot in a conventional resource-binding layout.
      */
     struct BindingLayoutItem {
+        /** Gives an item the next register of its kind that is free. */
+        static constexpr core::u32 kNextRegister{ ~0u };
+
         core::u32 mSlot{};
+        /** The number in the HLSL register ( t2, b0 ) on D3D12; the other backends go by the slot. */
+        core::u32 mRegister{ kNextRegister };
 
         Format mFormat{ Format::eUnknown };
         ResourceType mType{ ResourceType::eInvalid };
@@ -68,41 +73,26 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by Sampler.
-         *
-         * @param slot Input value used by this operation.
-         * @returns The result of Sampler.
          */
         MKT_NODISCARD static auto Sampler( core::u32 slot ) -> BindingLayoutItem;
 
         /**
          * Performs the operation represented by TextureSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @returns The result of TextureSRV.
          */
         MKT_NODISCARD static auto TextureSRV( core::u32 slot ) -> BindingLayoutItem;
 
         /**
          * Performs the operation represented by ConstantBuffer.
-         *
-         * @param slot Input value used by this operation.
-         * @returns The result of ConstantBuffer.
          */
         MKT_NODISCARD static auto ConstantBuffer( core::u32 slot ) -> BindingLayoutItem;
 
         /**
          * Performs the operation represented by StructuredSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @returns The result of StructuredSRV.
          */
         MKT_NODISCARD static auto StructuredSRV(core::u32 slot) -> BindingLayoutItem;
 
         /**
          * Performs the operation represented by StructuredUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @returns The result of StructuredUAV.
          */
         MKT_NODISCARD static auto StructuredUAV(core::u32 slot) -> BindingLayoutItem;
     };
@@ -122,44 +112,22 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by None.
-         *
-         * @param slot Input value used by this operation.
-         * @returns The result of None.
          */
         static auto None(core::u32 slot = 0) -> BindingTableItem;
 
         /**
          * Performs the operation represented by ConstantBuffer.
-         *
-         * @param slot Input value used by this operation.
-         * @param buffer Input value used by this operation.
-         * @param range Input value used by this operation.
-         * @returns The result of ConstantBuffer.
          */
         static auto ConstantBuffer(core::u32 slot, IBuffer* buffer, BufferRange range = kEntireBuffer ) -> BindingTableItem;
 
         /**
          * Performs the operation represented by TextureSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @param texture Input value used by this operation.
-         * @param format Input value used by this operation.
-         * @param subResources Input value used by this operation.
-         * @param dimension Input value used by this operation.
-         * @returns The result of TextureSRV.
          */
         static auto TextureSRV(core::u32 slot, ITexture* texture, Format format = Format::eUnknown,
             TextureSubresourceSet subResources = kAllSubResources, TextureDimension dimension = TextureDimension::eInvalid) -> BindingTableItem;
 
         /**
          * Performs the operation represented by TextureUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @param texture Input value used by this operation.
-         * @param format Input value used by this operation.
-         * @param subResources Input value used by this operation.
-         * @param dimension Input value used by this operation.
-         * @returns The result of TextureUAV.
          */
         static auto TextureUAV(core::u32 slot, ITexture* texture, Format format = Format::eUnknown,
             TextureSubresourceSet subResources = TextureSubresourceSet(0, 1, 0, TextureSubresourceSet::kAllArraySlices),
@@ -167,70 +135,36 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by TypedBufferSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @param buffer Input value used by this operation.
-         * @param range Input value used by this operation.
-         * @returns The result of TypedBufferSRV.
          */
         static auto TypedBufferSRV(core::u32 slot, IBuffer* buffer, BufferRange range = kEntireBuffer) -> BindingTableItem;
 
         /**
          * Performs the operation represented by TypedBufferUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @param buffer Input value used by this operation.
-         * @param range Input value used by this operation.
-         * @returns The result of TypedBufferUAV.
          */
         static auto TypedBufferUAV(core::u32 slot, IBuffer* buffer, BufferRange range = kEntireBuffer) -> BindingTableItem;
 
         /**
          * Performs the operation represented by Sampler.
-         *
-         * @param slot Input value used by this operation.
-         * @param sampler Input value used by this operation.
-         * @returns The result of Sampler.
          */
         static auto Sampler(core::u32 slot, ISampler* sampler) -> BindingTableItem;
 
         /**
          * Performs the operation represented by StructuredSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @param buffer Input value used by this operation.
-         * @param range Input value used by this operation.
-         * @returns The result of StructuredSRV.
          */
         static auto StructuredSRV(core::u32 slot, IBuffer* buffer, BufferRange range = kEntireBuffer) -> BindingTableItem;
 
         /**
          * Performs the operation represented by StructuredUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @param buffer Input value used by this operation.
-         * @param range Input value used by this operation.
-         * @returns The result of StructuredUAV.
          */
         static auto StructuredUAV(core::u32 slot, IBuffer* buffer, BufferRange range = kEntireBuffer) -> BindingTableItem;
 
         /**
          * Performs the operation represented by RawBufferSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @param buffer Input value used by this operation.
-         * @param range Input value used by this operation.
-         * @returns The result of RawBufferSRV.
          */
         static auto RawBufferSRV(core::u32 slot, IBuffer* buffer, BufferRange range = kEntireBuffer) -> BindingTableItem;
 
         /**
          * Performs the operation represented by RawBufferUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @param buffer Input value used by this operation.
-         * @param range Input value used by this operation.
-         * @returns The result of RawBufferUAV.
          */
         static auto RawBufferUAV(core::u32 slot, IBuffer* buffer, BufferRange range = kEntireBuffer) -> BindingTableItem;
 
@@ -249,34 +183,16 @@ namespace mikoto::renderer::rhi {
      * Describes the slots and shader visibility of a binding layout.
      */
     struct BindingLayoutDescription {
-        // For Vulkan this maps to descriptor sets
+        /** For Vulkan this maps to descriptor sets */
         core::u32 mRegisterSpace{};
 
         eastl::vector<BindingLayoutItem> mBindings{};
         ShaderFlags mStageVisibility{ ShaderFlagsBits::Vertex };
 
-        /**
-         * Sets the value handled by SetRegisterSpace.
-         *
-         * @param group Input value used by this operation.
-         * @returns The result of SetRegisterSpace.
-         */
         auto SetRegisterSpace( core::u32 group ) -> BindingLayoutDescription&;
 
-        /**
-         * Adds the supplied value through AddItem.
-         *
-         * @param item Input value used by this operation.
-         * @returns The result of AddItem.
-         */
         auto AddItem( const BindingLayoutItem& item ) -> BindingLayoutDescription&;
 
-        /**
-         * Sets the value handled by SetShaderVisibility.
-         *
-         * @param visibility Input value used by this operation.
-         * @returns The result of SetShaderVisibility.
-         */
         auto SetShaderVisibility( ShaderFlags visibility ) -> BindingLayoutDescription&;
     };
 
@@ -291,82 +207,46 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by Samplers.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of Samplers.
          */
         MKT_NODISCARD static auto Samplers(core::u32 slot, core::u32 maxCapacity) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by TextureSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of TextureSRV.
          */
         MKT_NODISCARD static auto TextureSRV(core::u32 slot, core::u32 maxCapacity ) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by TextureUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of TextureUAV.
          */
         MKT_NODISCARD static auto TextureUAV(core::u32 slot, core::u32 maxCapacity ) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by ConstantBuffer.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of ConstantBuffer.
          */
         MKT_NODISCARD static auto ConstantBuffer(core::u32 slot, core::u32 maxCapacity) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by RawBufferSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of RawBufferSRV.
          */
         MKT_NODISCARD static auto RawBufferSRV(core::u32 slot, core::u32 maxCapacity) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by RawBufferUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of RawBufferUAV.
          */
         MKT_NODISCARD static auto RawBufferUAV(core::u32 slot, core::u32 maxCapacity) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by StructuredSRV.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of StructuredSRV.
          */
         MKT_NODISCARD static auto StructuredSRV(core::u32 slot, core::u32 maxCapacity) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by StructuredUAV.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of StructuredUAV.
          */
         MKT_NODISCARD static auto StructuredUAV(core::u32 slot, core::u32 maxCapacity) -> BindlessLayoutItem;
 
         /**
          * Performs the operation represented by AccelerationStructure.
-         *
-         * @param slot Input value used by this operation.
-         * @param maxCapacity Input value used by this operation.
-         * @returns The result of AccelerationStructure.
          */
         MKT_NODISCARD static auto AccelerationStructure(core::u32 slot, core::u32 maxCapacity) -> BindlessLayoutItem;
     };
@@ -381,48 +261,13 @@ namespace mikoto::renderer::rhi {
 
         eastl::fixed_vector<BindlessLayoutItem, kMaxBindlessRegisterSpaces> mSlots{};
 
-        bool mUseReflection{};
-        eastl::fixed_vector<ShaderModuleHandle, kMaxShaders> mShaders{};
-
-        /**
-         * Sets the value handled by SetDebugName.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetDebugName.
-         */
         auto SetDebugName( eastl::string_view name ) -> DescriptorTableLayoutDescription&;
 
-        /**
-         * Sets the value handled by SetRegisterSpace.
-         *
-         * @param registerSpace Input value used by this operation.
-         * @returns The result of SetRegisterSpace.
-         */
         auto SetRegisterSpace( core::u32 registerSpace ) -> DescriptorTableLayoutDescription&;
 
-        /**
-         * Sets the value handled by SetVisibility.
-         *
-         * @param visibility Input value used by this operation.
-         * @returns The result of SetVisibility.
-         */
         auto SetVisibility( ShaderFlags visibility ) -> DescriptorTableLayoutDescription&;
 
-        /**
-         * Adds the supplied value through AddBindlessItem.
-         *
-         * @param item Input value used by this operation.
-         * @returns The result of AddBindlessItem.
-         */
         auto AddBindlessItem( const BindlessLayoutItem& item ) -> DescriptorTableLayoutDescription&;
-
-        /**
-         * Adds the supplied value through AddShader.
-         *
-         * @param shader Input value used by this operation.
-         * @returns The result of AddShader.
-         */
-        auto AddShader( ShaderModuleHandle shader ) -> DescriptorTableLayoutDescription&;
     };
 
     /**
@@ -430,30 +275,9 @@ namespace mikoto::renderer::rhi {
      */
     struct BindingTableDescription {
         eastl::vector<BindingTableItem> mBindings{};
-        eastl::fixed_vector<ShaderModuleHandle, kMaxShaders> mShaders{};
 
-        // TODO: Move this to a reflection module
-        // Vulkan for instance via the spirv_reflect library allows us to
-        // introspect SPIRV binaries to know descriptor layouts, amongst other
-        // information, this could be helpful to generate the appropriate
-        // binding layouts from the RHI for our pipeline
-        bool mUseReflection{};
-
-        /**
-         * Adds the supplied value through AddItem.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of AddItem.
-         */
+        /** On D3D12, items have to come in the order of the layout. */
         auto AddItem(const BindingTableItem& value) -> BindingTableDescription&;
-
-        /**
-         * Adds the supplied value through AddShader.
-         *
-         * @param shader Input value used by this operation.
-         * @returns The result of AddShader.
-         */
-        auto AddShader( ShaderModuleHandle shader ) -> BindingTableDescription&;
     };
 
     /**
@@ -484,17 +308,16 @@ namespace mikoto::renderer::rhi {
      */
     class IDescriptorTable : public IBindingTable {
     public:
-        // The caller must retain the descriptor and its resource until all GPU
-        // submissions using this index have completed.
+        /**
+         * The caller must retain the descriptor and its resource until all GPU
+         * submissions using this index have completed.
+         */
         virtual auto ReleaseIndex( DescriptorTableIndex index, ResourceType type, core::u32 slot ) -> void = 0;
 
         MKT_NODISCARD virtual auto GetBindingLayout() const -> core::Ref<IBindingLayout> = 0;
 
         /**
          * Returns the number of descriptors allocated for @p slot.
-         *
-         * @param slot Input value used by this operation.
-         * @returns The result of GetCapacity.
          */
         MKT_NODISCARD virtual auto GetCapacity( core::u32 slot ) const -> core::u32 = 0;
     };

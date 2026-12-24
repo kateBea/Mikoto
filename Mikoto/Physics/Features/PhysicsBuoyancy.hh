@@ -22,13 +22,14 @@
 
 namespace mikoto::physics {
 
+    /** The water at a body for one step. */
     struct PhysicsBuoyancyInput {
         // The water surface under the body.
-        core::double3 mSurfacePoint{};// absolute
+        core::double3 mSurfacePoint{}; /**< absolute */
         core::float3 mSurfaceNormal{ 0.0f, 1.0f, 0.0f };
 
         // Forces.
-        core::f32 mBuoyancy{ 1.0f };// relative to water ( density / 1000 kg/m^3 times the factor )
+        core::f32 mBuoyancy{ 1.0f }; /**< relative to water ( density / 1000 kg/m^3 times the factor ) */
         core::f32 mLinearDrag{};
         core::f32 mAngularDrag{};
 

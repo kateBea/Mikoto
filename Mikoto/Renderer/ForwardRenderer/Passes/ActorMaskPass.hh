@@ -47,14 +47,14 @@ namespace mikoto::renderer {
         struct Description {
             eastl::string_view mName{ "Draw" };
             FGTextureHandle mTarget{};
-            FGTextureHandle mDepth{};// none: no depth test, the last draw wins
+            FGTextureHandle mDepth{}; /**< none: no depth test, the last draw wins */
             rhi::Multisampling mSamples{ rhi::Multisampling::eMsaaX1 };
 
             // Cleared first, or drawn over.
             bool mClearTarget{ true };
             bool mClearDepth{ true };
 
-            // Asked every frame, when set: whether to draw at all.
+            /** Asked before every frame, when set: whether to draw at all ( FGTask::RunsWhen ). */
             eastl::function<bool()> mIsNeeded{};
         };
 
@@ -68,14 +68,13 @@ namespace mikoto::renderer {
         /** The drawers of terrain, water and hair; they must outlive the graph. */
         auto SetDrawers( eastl::vector<const IActorDrawer *> drawers ) -> void;
 
-        /** Registers the uploads. @p gather fills the mask every frame the graph runs. */
-        auto Register( FrameGraph &graph, eastl::function<void( ActorMask & )> gather ) -> void;
+        /** Registers the uploads.
+         * @param isNeeded Asked before every frame ( FGTask::RunsWhen ); nothing is gathered or drawn without it.
+         * @param gather Fills the mask in every frame that needs it. */
+        auto Register( FrameGraph &graph, eastl::function<bool()> isNeeded, eastl::function<void( ActorMask & )> gather ) -> void;
 
         /** Registers a draw of the mask, after Register; one mask can be drawn several times. */
         auto RegisterDraw( FrameGraph &graph, const Description &description ) -> void;
-
-        /** Whether this frame's mask draws anything; known once its first pass ran. */
-        MKT_NODISCARD auto IsActive() const -> bool;
 
     private:
         // [Internal types]
@@ -113,6 +112,7 @@ namespace mikoto::renderer {
         eastl::vector<const IActorDrawer *> mDrawers{};
 
         // This frame's mask.
+        eastl::function<bool()> mIsNeeded{};
         eastl::function<void( ActorMask & )> mGather{};
         ActorMask mMask{};
         BufferUploadBatch mUploads{};

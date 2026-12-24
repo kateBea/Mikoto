@@ -29,50 +29,6 @@ namespace mikoto::mediaplayer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
-    // VideoPresent_Comp's and VideoMip_Comp's thread group is kImageGroupWidth x kImageGroupHeight ( Base.slang ).
-    static constexpr u32 kConversionGroupSize{ 8 };
-    // The composed frame's largest side, and the longest mip chain it gets.
-    static constexpr u32 kMaxOutputSize{ 8192 };
-    static constexpr u32 kMaxMipCount{ 10 };
-
-    // H.273 transfer characteristics of HDR video: PQ and HLG keep a float output.
-    static constexpr u32 kTransferPq{ 16 };
-    static constexpr u32 kTransferHlg{ 18 };
-
-    // VideoConversionParameters::mFlags ( VideoPresent_Comp ).
-    static constexpr u32 kVideoMatrixShift{ 8 };
-    static constexpr u32 kVideoFullRangeBit{ 1u << 16 };
-    static constexpr u32 kVideoRotationShift{ 17 };
-    static constexpr u32 kVideoFlipXBit{ 1u << 19 };
-    static constexpr u32 kVideoFlipYBit{ 1u << 20 };
-    static constexpr u32 kVideoCrtBit{ 1u << 21 };
-    static constexpr u32 kVideoSizeShift{ 16 };
-
-    // CRT scanlines: one dark gap per this many output rows, at most one per picture line.
-    static constexpr f32 kCrtRowsPerScanline{ 3.0f };
-
-    static auto IsQuarterTurn( VideoRotation rotation ) -> bool {
-        return rotation == VideoRotation::e90 || rotation == VideoRotation::e270;
-    }
-
-    // The picture after the crop and rotation, in video pixels.
-    static auto GetPictureSize( const VideoTrackInfo &track, const VideoPictureSettings &settings ) -> float2 {
-        const float2 cropped{ eastl::max( 1.0f, track.mWidth * settings.mCrop.z ), eastl::max( 1.0f, track.mHeight * settings.mCrop.w ) };
-        return IsQuarterTurn( settings.mRotation ) ? float2{ cropped.y, cropped.x } : cropped;
-    }
-
-    // Output UV to picture UV around the centre. Fit shows the whole picture inside the screen
-    // ( a scale above 1 on the long axis leaves borders ); fill covers the screen and crops.
-    static auto GetFitScale( float2 picture, const VideoPictureSettings &settings ) -> float2 {
-        if ( settings.mFit == VideoFit::eStretch || settings.mScreenAspect <= 0.0f ) {
-            return float2{ 1.0f };
-        }
-
-        const auto pictureAspect{ picture.x / picture.y };
-        const auto ratio{ settings.mScreenAspect / pictureAspect };
-        const float2 fit{ ratio > 1.0f ? float2{ ratio, 1.0f } : float2{ 1.0f, 1.0f / ratio } };
-        return settings.mFit == VideoFit::eFit ? fit : 1.0f / fit;
-    }
     // Decodes in flight per player, and output surfaces when the DPB is not also the output.
     static constexpr usize kMaxDecodesInFlight{ 4 };
     static constexpr usize kMaxOutputSurfaces{ 8 };
@@ -135,7 +91,7 @@ namespace mikoto::mediaplayer {
 
         VideoDecodeDescription operation{};
         operation.mDecoder = mDecoder;
-        operation.mPicture = picture;
+        operation.mPicture = picture->GetCoded();
         operation.mOutput = frame->mSurface;
         operation.mReconstruction = free->mPicture;
         operation.mReconstruction.mSlot = slotIndex;
@@ -250,13 +206,14 @@ namespace mikoto::mediaplayer {
     }
 
     VideoPlayer::VideoPlayer( IGpuDevice &device, VideoPlaybackHandle playback, VideoBitstreamCache *bitstreams )
-        : mDevice{ &device }, mBitstreams{ bitstreams }, mPlayback{ eastl::move( playback ) } {
+        : mDevice{ &device }, mBitstreams{ bitstreams }, mPlayback{ eastl::move( playback ) }, mPicture{ ScreenPictureHandle::New( device ) } {
     }
 
     auto VideoPlayer::ResetDecoder() -> void {
         mDisplayQueue.clear();
         mDecodeWork.clear();
         mCurrentFrame.Reset();
+        mPicture->SetFrame( {} );
         mFramePool.clear();
         mDpb.clear();
         mDecoder.Reset();
@@ -284,7 +241,7 @@ namespace mikoto::mediaplayer {
 
         try {
             if ( !mDecoder && mPlayback->GetPicture() ) {
-                const VideoDecoderDescription description{ .mConfiguration = mPlayback->GetPicture() };
+                const VideoDecoderDescription description{ .mConfiguration = mPlayback->GetPicture()->GetCoded() };
                 mDecoder = mDevice->CreateVideoDecoder( description );
 
                 if ( !mDecoder ) {
@@ -305,9 +262,20 @@ namespace mikoto::mediaplayer {
                     }
                 }
 
-            }
+                // Decoder storage can exceed the coded extent to satisfy backend alignment requirements.
+                const auto &track{ mPlayback->GetClip()->GetInfo().mVideo };
+                const auto image{ mDpb.front().mPicture.mSurface->GetImage() };
+                const float2 extent{ image->GetWidth(), image->GetHeight() };
 
-            EnsureOutput();
+                mPicture->SetSource( PictureSource{
+                    .mSize = { track.mWidth, track.mHeight },
+                    .mUvRect = { track.mWidth / extent.x, track.mHeight / extent.y, track.mCropLeft / extent.x, track.mCropTop / extent.y },
+                    .mChromaOffset = track.mChromaOffset / extent,
+                    .mTransfer = track.mTransferCharacteristics,
+                    .mMatrix = track.mMatrixCoefficients,
+                    .mFullRange = track.mFullRange,
+                } );
+            }
 
             // Decode descriptions point into the clip's bitstream, so it exists before the first one.
             AcquireBitstream();
@@ -382,71 +350,20 @@ namespace mikoto::mediaplayer {
                  selected != mCurrentFrame ) {
                 mCurrentFrame = eastl::move( selected );
                 ++mRevision;
+
+                const auto &surface{ *mCurrentFrame->mSurface };
+                mPicture->SetFrame( PictureFrame{
+                    .mColor = surface.GetLumaImage(),
+                    .mChroma = surface.GetChromaImage(),
+                    .mStorage = surface.GetImage(),
+                    .mGeneration = mCurrentFrame->mGeneration,
+                } );
             }
         } catch ( const std::exception &error ) {
             mPlayback->SetFailure( error.what() );
             mDecodeWork.clear();
             MKT_CORE_LOGGER_ERROR( "Prepare video: {}", error.what() );
         }
-    }
-
-    auto VideoPlayer::SetPicture( const VideoPictureSettings &settings ) -> void {
-        if ( mPicture == settings ) {
-            return;
-        }
-
-        mPicture = settings;
-        mConvertedGeneration = 0;
-        ++mRevision;
-
-        if ( mDecoder ) {
-            EnsureOutput();
-        }
-    }
-
-    auto VideoPlayer::EnsureOutput() -> void {
-        if ( !mDecoder ) {
-            return;
-        }
-
-        const auto &track{ mPlayback->GetClip()->GetInfo().mVideo };
-        const auto picture{ GetPictureSize( track, mPicture ) };
-        const bool stretched{ mPicture.mFit == VideoFit::eStretch || mPicture.mScreenAspect <= 0.0f };
-
-        // The screen's aspect sets the height, so fit borders and fill crops are part of the frame.
-        const auto width{ glm::clamp( static_cast<u32>( picture.x + 0.5f ), 1u, kMaxOutputSize ) };
-        const auto height{ glm::clamp( static_cast<u32>( ( stretched ? picture.y : width / mPicture.mScreenAspect ) + 0.5f ), 1u, kMaxOutputSize ) };
-        const bool hdr{ track.mTransferCharacteristics == kTransferPq || track.mTransferCharacteristics == kTransferHlg };
-        const auto format{ hdr ? Format::eRGBA16_FLOAT : Format::eRGBA8_UNORM };
-        const auto levels{ mPicture.mMipmaps ? eastl::min( static_cast<u32>( std::floor( std::log2( static_cast<f32>( eastl::max( width, height ) ) ) ) ) + 1, kMaxMipCount ) : 1u };
-
-        if ( mOutput && mOutput->GetWidth() == width && mOutput->GetHeight() == height && mOutput->GetFormat() == format && mOutput->GetMipLevelCount() == levels ) {
-            return;
-        }
-
-        mOutput = mDevice->CreateTexture( TextureCreateDescription{}
-            .SetName( "Video frame" )
-            .SetWidth( width )
-            .SetHeight( height )
-            .SetMipCount( levels )
-            .SetFormat( format )
-            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopyDest ) );
-
-        mMipScratch.clear();
-
-        for ( u32 level{ 1 }; level < levels; ++level ) {
-            const auto size{ GetMipSize( level ) };
-            mMipScratch.push_back( mDevice->CreateTexture( TextureCreateDescription{}
-                .SetName( "Video frame mip" )
-                .SetWidth( size.x )
-                .SetHeight( size.y )
-                .SetFormat( format )
-                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopySource ) ) );
-        }
-
-        mConvertedGeneration = 0;
-        mHasPicture = false;
-        ++mRevision;
     }
 
     auto VideoPlayer::AcquireBitstream() -> void {
@@ -474,94 +391,8 @@ namespace mikoto::mediaplayer {
         } );
     }
 
-    auto VideoPlayer::NeedsConversion() const -> bool {
-        return mCurrentFrame && mOutput && mCurrentFrame->mRecorded && !HasConverted();
-    }
-
-    auto VideoPlayer::GetConversionSource() const -> VideoSurfaceHandle {
-        return mCurrentFrame ? mCurrentFrame->mSurface : VideoSurfaceHandle{};
-    }
-
-    auto VideoPlayer::MakeConversionParameters( const u32 luma, const u32 chroma, const u32 output, const u32 sampler ) const -> VideoConversionParameters {
-        const auto &track{ mPlayback->GetClip()->GetInfo().mVideo };
-        const auto decodedImage{ mCurrentFrame->mSurface->GetImage() };
-        const float2 decodedExtent{ decodedImage->GetWidth(), decodedImage->GetHeight() };
-
-        u32 flags{ track.mTransferCharacteristics & 0xFFu };
-        flags |= ( track.mMatrixCoefficients & 0xFFu ) << kVideoMatrixShift;
-        flags |= track.mFullRange ? kVideoFullRangeBit : 0u;
-        flags |= static_cast<u32>( mPicture.mRotation ) << kVideoRotationShift;
-        flags |= mPicture.mFlipX ? kVideoFlipXBit : 0u;
-        flags |= mPicture.mFlipY ? kVideoFlipYBit : 0u;
-        flags |= mPicture.mCrt ? kVideoCrtBit : 0u;
-
-        const auto scanlines{ eastl::min( static_cast<f32>( track.mHeight ), mOutput->GetHeight() / kCrtRowsPerScanline ) };
-
-        // Decoder storage can exceed the coded extent to satisfy backend alignment requirements.
-        return VideoConversionParameters{
-            .mUvRect = { track.mWidth / decodedExtent.x, track.mHeight / decodedExtent.y,
-                         track.mCropLeft / decodedExtent.x, track.mCropTop / decodedExtent.y },
-            .mSourceRect = mPicture.mCrop,
-            .mBorder = { mPicture.mBorderColor, mPicture.mSaturation },
-            .mTint = { mPicture.mTint * std::exp2( mPicture.mExposure ), mPicture.mContrast },
-            .mCrt = { mPicture.mCurvature, mPicture.mScanlines, mPicture.mVignette, scanlines },
-            .mChromaOffset = track.mChromaOffset / decodedExtent,
-            .mFitScale = GetFitScale( GetPictureSize( track, mPicture ), mPicture ),
-            .mSize = mOutput->GetWidth() | ( mOutput->GetHeight() << kVideoSizeShift ),
-            .mLuma = luma,
-            .mChroma = chroma,
-            .mOutput = output,
-            .mSampler = sampler,
-            .mFlags = flags,
-        };
-    }
-
-    auto VideoPlayer::GetConversionGroups() const -> uint3 {
-        return { ( mOutput->GetWidth() + kConversionGroupSize - 1 ) / kConversionGroupSize,
-                 ( mOutput->GetHeight() + kConversionGroupSize - 1 ) / kConversionGroupSize, 1 };
-    }
-
-    auto VideoPlayer::MarkConverted() -> void {
-        if ( mCurrentFrame ) {
-            mConvertedGeneration = mCurrentFrame->mGeneration;
-            mHasPicture = true;
-        }
-    }
-
-    auto VideoPlayer::GetMipCount() const -> u32 {
-        return mOutput ? mOutput->GetMipLevelCount() : 1u;
-    }
-
-    auto VideoPlayer::GetMipScratch( const u32 level ) const -> TextureHandle {
-        return level >= 1 && level <= mMipScratch.size() ? mMipScratch[level - 1] : TextureHandle{};
-    }
-
-    auto VideoPlayer::GetMipSize( const u32 level ) const -> uint2 {
-        return { eastl::max( 1u, mOutput->GetWidth() >> level ), eastl::max( 1u, mOutput->GetHeight() >> level ) };
-    }
-
-    auto VideoPlayer::MakeMipParameters( const u32 level, const u32 source, const u32 target, const u32 sampler ) const -> VideoMipParameters {
-        const float2 size{ GetMipSize( level ) };
-
-        return VideoMipParameters{
-            .mInverseSize = 1.0f / size,
-            .mSource = source,
-            .mTarget = target,
-            .mSampler = sampler,
-        };
-    }
-
-    auto VideoPlayer::GetMipGroups( const u32 level ) const -> uint3 {
-        const auto size{ GetMipSize( level ) };
-        return { ( size.x + kConversionGroupSize - 1 ) / kConversionGroupSize, ( size.y + kConversionGroupSize - 1 ) / kConversionGroupSize, 1 };
-    }
-
-    auto VideoPlayer::HasPicture() const -> bool {
-        return mOutput && mHasPicture;
-    }
-
-    auto VideoPlayer::HasConverted() const -> bool {
-        return mCurrentFrame && mConvertedGeneration == mCurrentFrame->mGeneration;
+    auto VideoPlayer::GetPicture() const -> const ScreenPictureHandle & {
+        return mPicture;
     }
 
     auto VideoPlayer::GetDecodeWork() const -> eastl::span<const VideoDecodeWork> {
@@ -574,10 +405,6 @@ namespace mikoto::mediaplayer {
 
     auto VideoPlayer::GetCurrentFrame() const -> Ref<DecodedVideoFrame> {
         return mCurrentFrame;
-    }
-
-    auto VideoPlayer::GetTexture() const -> TextureHandle {
-        return mOutput;
     }
 
     auto VideoPlayer::GetRevision() const -> u64 {

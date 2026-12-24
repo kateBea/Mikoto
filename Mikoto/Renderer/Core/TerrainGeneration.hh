@@ -30,13 +30,19 @@
 #include <Material/ColorGradient.hh>
 
 #include <Renderer/Grass/Grass.hh>
+#include <Renderer/Terrain/TerrainMaps.hh>
 
 namespace mikoto::renderer {
 
     using TerrainSector = core::float2;
 
-    inline constexpr core::u32 kTerrainSurfaceLayerCount{ 4 };
+    /** Heights are stored in units of the height scale; a terrain flatter than this counts as this. */
+    inline constexpr core::f32 kSmallestHeightScale{ 0.001f };
 
+    /** Metres a layer's height map can raise the ground. */
+    inline constexpr core::f32 kLargestTerrainRelief{ 2.0f };
+
+    /** Layers of noise, each finer and weaker than the last. */
     struct FBMSettings {
         core::f32 mFrequency{ 1.0f };
         core::f32 mAmplitude{ 1.0f };
@@ -47,12 +53,13 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto operator==( const FBMSettings & ) const -> bool = default;
     };
 
+    /** The noise a new terrain is made of. */
     struct TerrainNoiseSettings {
         FBMSettings mFBM{};
         core::f32 mPerlinFrequency{ 8.0f };
         core::f32 mPerlinAmplitude{ 1.0f };
 
-        // 0 = normalized fBm; 1 = the separate single-octave Perlin layer.
+        /** 0 = normalized fBm; 1 = the separate single-octave Perlin layer. */
         core::f32 mPerlinBlend{ 0.25f };
         core::float2 mOffset{};
 
@@ -60,12 +67,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto operator==( const TerrainNoiseSettings & ) const -> bool = default;
     };
 
+    /** How a ground layer meets its neighbors. */
     enum class LayerBlendType {
         eWeight,
         eAlpha,
         eHeight,
     };
 
+    /** A ground material of a terrain. */
     struct TerrainLayerDescription : public core::ReferenceCounted<TerrainLayerDescription> {
         asset::AssetRef<asset::Texture> mAlbedo{};
         asset::AssetRef<asset::Texture> mNormal{};
@@ -93,8 +102,20 @@ namespace mikoto::renderer {
         core::f32 mRoughness{ .8f };
         core::f32 mNormalStrength{ 1.0f };
         core::f32 mSlopeInfluence{};
+
+        /**
+         * How far white in the height map raises the ground near the camera, in metres. Only what is
+         * drawn: nothing stands on it.
+         */
+        core::f32 mRelief{};
+
+        /** Whether unpainted ground shows it by its height and slope. Other layers are only painted. */
+        bool mIsAutomatic{ true };
+
+        MKT_NODISCARD auto operator==( const TerrainSurfaceLayer & ) const -> bool = default;
     };
 
+    /** How a terrain looks: its layers, their blending and its grass. */
     struct TerrainSurfaceSettings {
         TerrainSurfaceSettings();
 
@@ -107,25 +128,25 @@ namespace mikoto::renderer {
         
         bool mHeightBlendEnabled{ true };
         bool mShowElevationColors{};
-        // Bake the blended layers into a virtual texture ( TerrainVirtualTexture ) instead of
-        // evaluating them per pixel.
+        /**
+         * Bake the blended layers into a virtual texture ( TerrainVirtualTexture ) instead of
+         * evaluating them per pixel.
+         */
         bool mVirtualTexture{};
 
-        // The decals the terrain receives: its decal layers ( scene::kDecalLayer* ) and the channels it
-        // takes ( scene::kDecalChannel* ). Every bit set takes them all.
+        /**
+         * The decals the terrain receives: its decal layers ( scene::kDecalLayer* ) and the channels it
+         * takes ( scene::kDecalChannel* ). Every bit set takes them all.
+         */
         core::u32 mDecalLayers{ ~0u };
         core::u32 mDecalChannels{ ~0u };
+
+        MKT_NODISCARD auto operator==( const TerrainSurfaceSettings & ) const -> bool = default;
     };
 
-    /** Immutable normalized RGBA layer weights shared by scene copies and undo. */
-    struct TerrainPaintMap {
-        core::u32 mWidth{};
-        core::u32 mHeight{};
-        eastl::vector<core::float4> mWeights{};
-    };
-
+    /** A terrain's size, resolution and heights. */
     struct WorldDescription {
-        // Terrain origin (XZ)
+        /** Terrain origin (XZ) */
         TerrainSector mOrigin{ 0.0f, 0.0f };
 
         // Terrain topology
@@ -144,8 +165,8 @@ namespace mikoto::renderer {
         core::float3 mMiddleColor{ 0.42f, 0.32f, 0.14f };
         core::float3 mHighColor{ 0.90f, 0.93f, 0.96f };
 
-        // Editing
-        bool mEnableEditLayers{ false };
+        /** How heights are stored: 16 bits, or 32 for terrain so tall that their steps show. */
+        asset::HeightPrecision mPrecision{ asset::HeightPrecision::e16Bit };
 
         MKT_NODISCARD auto GetQuadsPerComponent() const -> core::u32;
         MKT_NODISCARD auto GetResolutionX() const -> core::u32;
@@ -154,13 +175,11 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetWorldSize() const -> TerrainSector;
     };
 
-    // Bound the resident grid before allocation or resolution calculations.
+    /** Bound the resident grid before allocation or resolution calculations. */
     MKT_NODISCARD auto IsTerrainDescriptionValid( const WorldDescription &description ) -> bool;
 
-    /** Immutable image shared by scene copies, terrain sampling and its preview.
-     * Red supplies height: LDR is linear [0, 1]; HDR retains its float values.
-     * Image row zero maps to the terrain's minimum local Z. */
-    MKT_NODISCARD auto TerrainAutomaticWeights( core::f32 height, core::f32 normalY, const TerrainSurfaceSettings &surface ) -> core::float4;
+    /** The layers unpainted ground shows, from its height ( in units of the height scale ) and slope. */
+    MKT_NODISCARD auto GetAutomaticTerrainWeights( core::f32 height, core::f32 normalY, const TerrainSurfaceSettings &surface ) -> TerrainWeights;
     MKT_NODISCARD auto IntersectTerrain( const WorldDescription &world, const eastl::shared_ptr<const asset::Heightmap> &heights, core::float3 origin, core::float3 direction, core::float3 &position ) -> bool;
 
     /** A generation request owns its immutable settings and eventual image.

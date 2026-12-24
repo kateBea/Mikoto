@@ -28,6 +28,7 @@
 #include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
+#include <Renderer/Rhi/SwapChain.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/DeviceObject.hh>
 
@@ -51,54 +52,40 @@ namespace mikoto::renderer::rhi {
         eastl::fixed_vector<SignalInfo, 5> mWaits{};
         eastl::fixed_vector<SignalInfo, 5> mSignals{};
 
+        /** Swap chains whose image this work waits for, and those that may show it afterwards. */
+        eastl::fixed_vector<SwapChainHandle, 2> mAcquireWaits{};
+        eastl::fixed_vector<SwapChainHandle, 2> mPresentSignals{};
+
         /**
-         * Adds the supplied value through AddCommandList.
+         * This work may not start before the swap chain's current image is free.
+         * Once per acquired image, on the first submission that touches it.
          *
-         * @param cmd Input value used by this operation.
-         * @returns The result of AddCommandList.
+         * @param swapChain Swap chain with an acquired image.
+         * @returns This submission.
          */
+        auto AddAcquireWait(SwapChainHandle swapChain) -> SubmitInfo&;
+
+        /**
+         * The swap chain may show its current image once this work is done.
+         * Once per acquired image, on the last submission that touches it.
+         *
+         * @param swapChain Swap chain with an acquired image.
+         * @returns This submission.
+         */
+        auto AddPresentSignal(SwapChainHandle swapChain) -> SubmitInfo&;
+
         auto AddCommandList(CommandListHandle cmd) -> SubmitInfo&;
 
-        /**
-         * Adds the supplied value through AddWait.
-         *
-         * @param fence Input value used by this operation.
-         * @param value Input value used by this operation.
-         * @returns The result of AddWait.
-         */
+        /** Holds the work back until the fence reaches the value. */
         auto AddWait(FenceHandle fence, core::u64 value) -> SubmitInfo&;
 
-        /**
-         * Adds the supplied value through AddSignal.
-         *
-         * @param fence Input value used by this operation.
-         * @param value Input value used by this operation.
-         * @returns The result of AddSignal.
-         */
+        /** Sets the fence to the value when the work is done. */
         auto AddSignal(FenceHandle fence, core::u64 value) -> SubmitInfo&;
 
-        /**
-         * Adds the supplied value through AddCommandLists.
-         *
-         * @param commands Input value used by this operation.
-         * @returns The result of AddCommandLists.
-         */
         auto AddCommandLists(eastl::span<CommandListHandle> commands) -> SubmitInfo&;
 
-        /**
-         * Adds the supplied value through AddWaits.
-         *
-         * @param signals Input value used by this operation.
-         * @returns The result of AddWaits.
-         */
         auto AddWaits(eastl::span<SignalInfo> signals) -> SubmitInfo&;
 
-        /**
-         * Adds the supplied value through AddSignals.
-         *
-         * @param signals Input value used by this operation.
-         * @returns The result of AddSignals.
-         */
         auto AddSignals(eastl::span<SignalInfo> signals) -> SubmitInfo&;
     };
 
@@ -117,20 +104,16 @@ namespace mikoto::renderer::rhi {
          * The queue does not retain command lists or caller fences after this call.
          * Keep them alive until a completion fence has signaled; a local upload
          * must wait before its command list and fence leave scope.
-         *
-         * @param submitInfo Input value used by this operation.
          */
         virtual auto ExecuteCommandLists( const SubmitInfo& submitInfo ) -> void = 0;
 
         /**
          * Returns the queue family represented by this queue.
-         * @returns The result of GetType.
          */
         MKT_NODISCARD virtual auto GetType() const -> QueueType = 0;
 
         /**
          * Returns the operations supported by this queue.
-         * @returns The result of GetOpSupportFlags.
          */
         MKT_NODISCARD virtual auto GetOpSupportFlags() const -> QueueOpSupportFlags = 0;
 

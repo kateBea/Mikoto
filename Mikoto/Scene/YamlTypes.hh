@@ -53,7 +53,7 @@ namespace YAML {
         }
     };
 
-    // Large-world positions: three doubles. Also reads positions written as floats.
+    /** Large-world positions: three doubles. Also reads positions written as floats. */
     template<>
     struct convert<mikoto::core::double3> {
         static auto encode( const mikoto::core::double3 &rhs ) -> Node {
@@ -150,7 +150,7 @@ namespace mikoto::scene {
         return out;
     }
 
-    // yaml-cpp writes doubles with max_digits10 ( 17 ) digits, so positions round-trip exactly.
+    /** yaml-cpp writes doubles with max_digits10 ( 17 ) digits, so positions round-trip exactly. */
     inline auto operator<<( YAML::Emitter &out, const mikoto::core::double3 &v ) -> YAML::Emitter & {
         out << YAML::Flow;
         out << YAML::BeginSeq << v.x << v.y << v.z << YAML::EndSeq;

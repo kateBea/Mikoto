@@ -889,8 +889,8 @@ namespace mikoto::asset {
         const auto& path{ description.mPath };
         const auto extension{ path.GetNormalizedExtension() };
 
-        if ( extension != "lua" && extension != "cs" && extension != "cpp" ) {
-            MKT_THROW_RUNTIME_ERROR( "Script source assets must be .lua, .cs or .cpp files." );
+        if ( extension != "lua" && extension != "luau" && extension != "cs" && extension != "cpp" ) {
+            MKT_THROW_RUNTIME_ERROR( "Script source assets must be .lua, .luau, .cs or .cpp files." );
         }
 
         auto source{ core::Ref<ScriptSource>::New( path ) };

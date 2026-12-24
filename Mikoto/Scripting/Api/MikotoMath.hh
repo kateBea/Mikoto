@@ -55,8 +55,10 @@ namespace mikoto::scripting::abi {
         };
     }
 
-    // v' = v + 2w ( q x v ) + 2 q x ( q x v ), q the vector part.
-    // https://fgiesen.wordpress.com/2019/02/09/rotating-a-single-vector-using-a-quaternion/
+    /**
+     * v' = v + 2w ( q x v ) + 2 q x ( q x v ), q the vector part.
+     * https://fgiesen.wordpress.com/2019/02/09/rotating-a-single-vector-using-a-quaternion/
+     */
     inline constexpr auto operator*( const Quaternion &rotation, const Vector3 &point ) -> Vector3 {
         const Vector3 q{ rotation.mX, rotation.mY, rotation.mZ };
         const auto cross{ []( const Vector3 &a, const Vector3 &b ) -> Vector3 {
@@ -66,7 +68,7 @@ namespace mikoto::scripting::abi {
         return point + t * rotation.mW + cross( q, t );
     }
 
-    // Scaling a color keeps alpha: a brighter emission, the same opacity.
+    /** Scaling a color keeps alpha: a brighter emission, the same opacity. */
     inline constexpr auto operator*( const Color &a, float b ) -> Color { return { a.mR * b, a.mG * b, a.mB * b, a.mA }; }
     inline constexpr auto operator*( float a, const Color &b ) -> Color { return b * a; }
 
@@ -82,7 +84,7 @@ namespace mikoto::script {
         /** Lengths below this count as zero ( normalizing, look directions ). */
         inline constexpr float Epsilon{ 1e-6f };
 
-        // SmoothDamp's polynomial approximation of exp( -x ) ( Game Programming Gems 4, 1.10 ).
+        /** SmoothDamp's polynomial approximation of exp( -x ) ( Game Programming Gems 4, 1.10 ). */
         inline constexpr float kDampLinear{ 0.48f };
         inline constexpr float kDampSquare{ 0.235f };
 
@@ -167,7 +169,7 @@ namespace mikoto::script {
         };
     }
 
-    // Colors blend per channel.
+    /** Colors blend per channel. */
     inline constexpr auto Lerp( const Color &a, const Color &b, float t ) -> Color {
         const auto k{ Mathf::Clamp01( t ) };
         return { a.mR + ( b.mR - a.mR ) * k, a.mG + ( b.mG - a.mG ) * k, a.mB + ( b.mB - a.mB ) * k, a.mA + ( b.mA - a.mA ) * k };

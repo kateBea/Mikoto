@@ -21,6 +21,7 @@
 
 namespace mikoto::core {
 
+    /** What a duration is counted in. */
     enum class TimeUnit {
         eSeconds,
         eMilliseconds,
@@ -28,6 +29,7 @@ namespace mikoto::core {
         eNanoseconds,
     };
 
+    /** A duration with its unit. */
     struct Time {
     public:
         MKT_NODISCARD auto GetUnitString() const -> eastl::string_view;

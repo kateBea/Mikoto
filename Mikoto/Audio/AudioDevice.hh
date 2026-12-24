@@ -16,6 +16,7 @@
 #define MIKOTO_AUDIO_AUDIO_DEVICE_HH
 
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -28,24 +29,24 @@
 namespace mikoto::audio {
 
     /**
-     * @brief Parameters controlling creation of an AudioDevice.
+     * Parameters controlling creation of an AudioDevice.
      */
     struct AudioDeviceDescription {
         /**
-         * @brief Requested listener capacity, clamped to the backend's supported limits.
+         * Requested listener capacity, clamped to the backend's supported limits.
          *
          * The closest enabled listener hears each spatialized source unless explicitly pinned.
          */
         core::u32 mMaxListeners{ 4 };
 
         /**
-         * @brief Offline mixing/tests: do not open hardware or start an audio thread.
+         * Offline mixing/tests: do not open hardware or start an audio thread.
          */
         bool mNoDevice{};
     };
 
     /**
-     * @brief Owns audio playback and the shared headphone spatialization data.
+     * Owns audio playback and the shared headphone spatialization data.
      *
      * miniaudio decodes, mixes and sends stereo samples to the device. Steam
      * Audio spatializes 3D sources using HRTF; 2D sources preserve their stereo
@@ -55,7 +56,7 @@ namespace mikoto::audio {
     class AudioDevice final : core::INonCopyable {
     public:
         /**
-         * @brief Stores configuration and prepares an uninitialized stereo device.
+         * Stores configuration and prepares an uninitialized stereo device.
          *
          * @param desc Listener capacity and offline mode. Listener count is clamped to backend
          * limits.
@@ -63,7 +64,7 @@ namespace mikoto::audio {
         explicit AudioDevice( const AudioDeviceDescription& desc );
 
         /**
-         * @brief Initializes the mixer and shared Steam Audio HRTF resources.
+         * Initializes the mixer and shared Steam Audio HRTF resources.
          *
          * @note Repeated calls are a no-op. Offline mode creates no hardware playback thread.
          * @throws core::RuntimeException If mixer or HRTF initialization fails.
@@ -71,7 +72,7 @@ namespace mikoto::audio {
         auto Initialize() -> void;
 
         /**
-         * @brief Invalidates registered sources and clips before releasing shared backend state.
+         * Invalidates registered sources and clips before releasing shared backend state.
          *
          * @note Repeated calls are a no-op. Outstanding handles may remain, but their resources are
          * no longer ready.
@@ -79,14 +80,14 @@ namespace mikoto::audio {
         auto Shutdown() -> void;
 
         /**
-         * @brief Applies sanitized master gain when initialized.
+         * Applies sanitized master gain when initialized.
          *
          * @param volume Linear gain clamped to [0,20].
          */
         auto SetMasterVolume( float volume ) -> void;
 
         /**
-         * @brief Creates and registers a clip referencing an encoded audio file.
+         * Creates and registers a clip referencing an encoded audio file.
          *
          * @param file Encoded audio file to retain.
          * @param volume Default linear source gain, clamped to [0,20].
@@ -96,7 +97,7 @@ namespace mikoto::audio {
         MKT_NODISCARD auto LoadAudio( filesystem::FileHandle file, core::f32 volume ) -> AudioHandle;
 
         /**
-         * @brief Creates and initializes an independent playback source.
+         * Creates and initializes an independent playback source.
          *
          * @param path Existing audio file to decode.
          * @return Ready stopped source, or empty for an uninitialized device, invalid file, or
@@ -105,7 +106,7 @@ namespace mikoto::audio {
         MKT_NODISCARD auto CreateSource( const filesystem::Path &path ) -> AudioSourceHandle;
 
         /**
-         * @brief Creates and initializes playback from a borrowed miniaudio data source.
+         * Creates and initializes playback from a borrowed miniaudio data source.
          *
          * @param source Initialized, caller-owned data source that must outlive the playback source.
          * @return Ready stopped source, or empty for an uninitialized device, null source, or
@@ -114,7 +115,7 @@ namespace mikoto::audio {
         MKT_NODISCARD auto CreateSource( ma_data_source_base *source ) -> AudioSourceHandle;
 
         /**
-         * @brief Mixes audio synchronously into a caller-owned stereo buffer.
+         * Mixes audio synchronously into a caller-owned stereo buffer.
          *
          * @param output Writable interleaved float buffer with space for at least frames * 2
          * samples.
@@ -125,35 +126,45 @@ namespace mikoto::audio {
         MKT_NODISCARD auto RenderOffline( float *output, core::u64 frames ) -> bool;
 
         /**
-         * @brief Checks backend initialization state.
+         * Checks backend initialization state.
          *
          * @return True after successful Init() until Shutdown().
          */
         MKT_NODISCARD auto IsInitialized() const -> bool;
 
         /**
-         * @brief Queries the initialized backend's listener capacity.
+         * Queries the initialized backend's listener capacity.
          *
          * @return Actual listener slot count, or zero before initialization/after shutdown.
          */
         MKT_NODISCARD auto GetListenerCount() const -> core::u32;
 
         /**
-         * @brief Queries master output gain.
+         * Queries master output gain.
          *
          * @return Linear gain, or zero when uninitialized.
          */
         MKT_NODISCARD auto GetMasterVolume() -> float;
 
         /**
-         * @brief Queries how long mixed audio waits in the device before it is heard.
+         * Queries how long mixed audio waits in the device before it is heard.
          *
          * @return Seconds of output buffering ( every period the device keeps ), or zero without a device.
          */
         MKT_NODISCARD auto GetOutputLatencySeconds() const -> core::f64;
 
+        /** Starts keeping what the device plays, dropping what an earlier capture left. */
+        auto StartCapture() -> void;
+        auto StopCapture() -> void;
+
+        /** Hands over what was played since the last call, as interleaved stereo samples. */
+        MKT_NODISCARD auto TakeCapture() -> eastl::vector<float>;
+
+        /** Queries the mixer's sample rate, or zero when uninitialized. */
+        MKT_NODISCARD auto GetSampleRate() const -> core::u32;
+
         /**
-         * @brief Constructs a device with exclusive EASTL ownership.
+         * Constructs a device with exclusive EASTL ownership.
          *
          * @param description Device configuration.
          * @return Owning pointer to an uninitialized device; call Init() before use.
@@ -162,7 +173,7 @@ namespace mikoto::audio {
         MKT_NODISCARD static auto Create( const AudioDeviceDescription& description ) -> eastl::unique_ptr<AudioDevice>;
 
         /**
-         * @brief Calls Shutdown() before destroying backend storage.
+         * Calls Shutdown() before destroying backend storage.
          * Defined for pimpl purposes
          */
         ~AudioDevice();

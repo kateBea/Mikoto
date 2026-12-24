@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "ParticleMaterial",
+  "Name": "Kenney trace_06",
+  "Material": {
+    "Color": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "TexturePath": "kenney_particle-pack/PNG (Transparent)/trace_06.png",
+    "BloomEnabled": true,
+    "BloomIntensity": 5
+  }
+}

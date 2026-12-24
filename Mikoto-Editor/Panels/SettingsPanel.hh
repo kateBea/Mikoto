@@ -28,6 +28,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Settings panel is made with. */
     struct SettingsPanelCreateInfo {
         EditorState* mState{};
 
@@ -35,6 +36,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The editor camera's lens and how it moves. */
     class SettingsPanel final : public Panel {
     public:
         explicit SettingsPanel( const SettingsPanelCreateInfo& data );

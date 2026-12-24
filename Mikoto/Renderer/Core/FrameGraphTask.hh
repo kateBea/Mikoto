@@ -34,6 +34,7 @@ namespace mikoto::renderer {
 
     class FGPassRecording;
 
+    /** @cond */
     /** Argument list of a callable's call operator (lambdas and function objects). */
     template<typename Callable>
     struct FGCallableTraits : FGCallableTraits<decltype( &Callable::operator() )> {};
@@ -47,6 +48,7 @@ namespace mikoto::renderer {
     struct FGCallableTraits<Result ( Class::* )( Arguments... )> {
         using ArgumentList = std::tuple<Arguments...>;
     };
+    /** @endcond */
 
     /** The context type a task callback takes as its first parameter. */
     template<typename Callback>
@@ -58,12 +60,14 @@ namespace mikoto::renderer {
         FGResourceType mType{ FGResourceType::eTexture };
         FGPipelineStage mStage{ FGPipelineStage::eUnknown };
         FGResourceAccess mAccess{ FGResourceAccess::eNone };
-        bool mSwitches{};// A raster target the task also reads while recording ( SwitchableTarget ).
+        bool mSwitches{}; /**< A raster target the task also reads while recording ( SwitchableTarget ). */
     };
 
+    /** Declares a pass: what it reads and writes, how it runs, and the function that records it. */
     class FGTask final {
     public:
         using ExecuteCallback = eastl::function<void( FGPassRecording &, core::Blackboard & )>;
+        using WorkCondition = eastl::function<bool()>;
 
         static constexpr core::u32 kMaxUses{ 32 };
 
@@ -102,6 +106,8 @@ namespace mikoto::renderer {
         auto IndexBuffer( FGBufferHandle buffer ) -> FGTask &;
         auto VertexBuffer( FGBufferHandle buffer ) -> FGTask &;
         auto ColorAttachment( FGTextureHandle texture ) -> FGTask &;
+
+        /** A buffer that draws or dispatches take their arguments from. */
         auto IndirectArguments( FGBufferHandle buffer ) -> FGTask &;
 
         /** A colour target the task draws into, then samples or copies, as often as it likes while it
@@ -138,6 +144,13 @@ namespace mikoto::renderer {
         /** Never culled, e.g. a debug view only inspected in captures. */
         auto KeepAlive( bool keepAlive = true ) -> FGTask &;
 
+        /** Leaves the task out of every frame in which it has nothing to do: no barriers, labels or
+         * timestamps are recorded for it. The graph asks once per frame, before it plans the frame and
+         * before any task records, so the answer cannot depend on what another task of the same frame
+         * finds out. A task that clears or initializes something others read has work even with
+         * nothing to draw. */
+        auto RunsWhen( WorkCondition condition ) -> FGTask &;
+
         /** Sets the work recorded when the task executes. The callback takes the context of
          * the task's kind (see the file comment) and optionally the graph's blackboard.
          */
@@ -167,13 +180,28 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetQueue() const -> rhi::QueueType;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetCallback() const -> const ExecuteCallback &;
+        MKT_NODISCARD auto GetWorkCondition() const -> const WorkCondition &;
         MKT_NODISCARD auto GetUses() const -> const eastl::fixed_vector<FGTaskUse, kMaxUses> &;
 
-        MKT_NODISCARD static auto Video( eastl::string_view name ) -> FGTask;
+        /** A pass that decodes pictures, on the decode queue. */
+        MKT_NODISCARD static auto VideoDecode( eastl::string_view name ) -> FGTask;
+
+        /** A pass that encodes pictures, on the encode queue. */
+        MKT_NODISCARD static auto VideoEncode( eastl::string_view name ) -> FGTask;
+
+        /** A pass that draws, on the graphics queue. */
         MKT_NODISCARD static auto Raster( eastl::string_view name ) -> FGTask;
+
+        /** A pass that only dispatches, so it may run on the compute queue. */
         MKT_NODISCARD static auto Compute( eastl::string_view name ) -> FGTask;
+
+        /** A pass that may draw and dispatch. */
         MKT_NODISCARD static auto General( eastl::string_view name ) -> FGTask;
+
+        /** A pass that only copies. */
         MKT_NODISCARD static auto Transfer( eastl::string_view name ) -> FGTask;
+
+        /** A pass that traces rays. */
         MKT_NODISCARD static auto RayTracing( eastl::string_view name ) -> FGTask;
 
     private:
@@ -191,6 +219,7 @@ namespace mikoto::renderer {
         FGPipelineStage mDefaultStage{ FGPipelineStage::ePixelShader };
 
         ExecuteCallback mCallback{};
+        WorkCondition mRunsWhen{};
         eastl::fixed_vector<FGTaskUse, kMaxUses> mUses{};
 
         bool mKeepAlive{};

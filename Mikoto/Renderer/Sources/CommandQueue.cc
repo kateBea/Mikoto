@@ -39,6 +39,16 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
+    auto SubmitInfo::AddAcquireWait( SwapChainHandle swapChain ) -> SubmitInfo & {
+        mAcquireWaits.emplace_back( eastl::move( swapChain ) );
+        return *this;
+    }
+
+    auto SubmitInfo::AddPresentSignal( SwapChainHandle swapChain ) -> SubmitInfo & {
+        mPresentSignals.emplace_back( eastl::move( swapChain ) );
+        return *this;
+    }
+
     auto SubmitInfo::AddCommandLists( eastl::span<CommandListHandle> commands ) -> SubmitInfo & {
         mCommands.insert( mCommands.end(), commands.begin(), commands.end() );
         return *this;

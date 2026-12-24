@@ -22,6 +22,8 @@
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 
+#include <Math/Math.hh>
+
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
 #include <Scene/World.hh>
@@ -159,9 +161,9 @@ namespace mikoto::scene {
     static auto SerializeComponent( const TextureRenderComponent &component, YAML::Emitter &emitter, const World &scene ) -> void {
         YAML::Node node{};
         node["Resolution"] = core::as<core::u32>( component.GetResolution() );
-        node["RenderRate"] = core::as<core::u32>( component.GetRenderRate() );
+        node["FrameRate"] = component.GetFrameRate();
         node["RenderPath"] = core::as<core::u32>( component.GetRenderPath() );
-        node["OutputMap"] = core::as<core::u32>( component.GetRenderOutput() );
+        node["VideoMaterialPath"] = component.GetMaterialAsset().GetC_Str();
         node["CameraEntityID"] = core::u64{};
 
         for ( const auto [entity, camera, tag]: scene.GetRegistry().view<CameraComponent, TagComponent>().each() ) {
@@ -232,22 +234,18 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
         const auto &capture{ reader.mNode };
         const auto resolution{ capture["Resolution"].as<core::u32>( core::as<core::u32>( rhi::RenderResolution::e1080P ) ) };
-        const auto rate{ capture["RenderRate"].as<core::u32>( 0 ) };
         const auto path{ capture["RenderPath"].as<core::u32>( 0 ) };
-        const auto output{ capture["OutputMap"].as<core::u32>( 0 ) };
 
         if ( resolution > core::as<core::u32>( rhi::RenderResolution::e3120P ) ||
-             rate > core::as<core::u32>( TextureRenderRate::e120FPS ) ||
-             path > core::as<core::u32>( TextureRenderPath::ePathTracing ) ||
-             output > core::as<core::u32>( TextureRenderOutput::eEmissive ) ) {
+             path > core::as<core::u32>( TextureRenderPath::ePathTracing ) ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid texture render settings." );
         }
 
         TextureRenderComponent component{};
         component.SetResolution( core::as<rhi::RenderResolution>( resolution ) );
-        component.SetRenderRate( core::as<TextureRenderRate>( rate ) );
+        component.SetFrameRate( capture["FrameRate"].as<core::u32>( component.GetFrameRate() ) );
         component.SetRenderPath( core::as<TextureRenderPath>( path ) );
-        component.SetRenderOutput( core::as<TextureRenderOutput>( output ) );
+        component.SetMaterialAsset( filesystem::Path{ capture["VideoMaterialPath"].as<std::string>( "" ).c_str() } );
         component.SetCameraEntityID( capture["CameraEntityID"].as<core::u64>( 0 ) );
 
         return InstallComponent( eastl::move( component ) );
@@ -267,7 +265,7 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
         const auto &mixer{ reader.mNode };
         AudioMixerComponent component{};
-        component.SetVolume( audio::AudioValue( mixer["Volume"].as<float>( 1 ), 0, 20 ) );
+        component.SetVolume( math::Clamp( mixer["Volume"].as<float>( 1 ), 0.0f, 20.0f ) );
         component.SetMute( mixer["Muted"].as<bool>( false ) );
 
         return InstallComponent( eastl::move( component ) );
@@ -279,7 +277,7 @@ namespace mikoto::scene {
         AudioMixerGroupComponent component{};
         component.mMixerID = group["Mixer"].as<core::u64>( 0 );
         component.mOutputID = group["Output"].as<core::u64>( 0 );
-        component.mVolume = audio::AudioValue( group["Volume"].as<float>( 1 ), 0, 20 );
+        component.mVolume = math::Clamp( group["Volume"].as<float>( 1 ), 0.0f, 20.0f );
         component.mMuted = group["Muted"].as<bool>( false );
 
         return InstallComponent( component );

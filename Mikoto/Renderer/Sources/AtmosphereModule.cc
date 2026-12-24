@@ -19,6 +19,7 @@
 
 #include <Core/Profiler.hh>
 
+#include <Renderer/Core/AtmosphereParameters.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
@@ -33,9 +34,6 @@
 // based on Epic Games paper https://sebh.github.io/publications/egsr2020.pdf
 
 namespace mikoto::renderer {
-    // The brightest sun the sky takes, in lux: 1000 in shader units keeps the sky LUTs inside FP16.
-    static constexpr core::f32 kMaxSunIlluminance{ 1000.0f / kPhotometricScale };
-
     using namespace core;
     using namespace rhi;
 
@@ -107,35 +105,14 @@ namespace mikoto::renderer {
         auto settings{ scene->GetAtmosphereSettings() };
         settings.Sanitize();
 
-        const core::f32 azimuth{ glm::radians( settings.mSunAzimuth ) };
-        const core::f32 elevation{ glm::radians( settings.mSunElevation ) };
-
-        core::float3 sun{ 
-            glm::cos( elevation ) * glm::cos( azimuth ),
-            glm::sin( elevation ), 
-            glm::cos( elevation ) * glm::sin( azimuth ) };
-        // Illuminance in lux, then shader units ( LightUnits.hh ): the settings' own sun, or the
-        // scene's sun light ( World::FindSunLight ), the chosen actor, else the brightest directional light.
-        core::float3 lux{ settings.mSunIlluminance };
-
-        if ( settings.mUseDirectionalLight ) {
-            if ( const auto found{ scene->FindSunLight() } ) {
-                sunLight = found->mGuid;
-                sun = found->mDirection;
-                lux = found->mIlluminance;
-            }
-        }
-
-        const core::float3 illuminance{ glm::clamp( lux, core::float3{ 0.0f }, core::float3{ kMaxSunIlluminance } ) * kPhotometricScale };
+        const auto sun{ FindAtmosphereSun( *scene, settings ) };
+        sunLight = sun.mLight;
 
         // Only the medium affects these two tables. Changing camera scale,
         // haze range or a sun angle must not rebuild angle-independent LUTs.
-        const bool mediumChanged{ !mInitialized || settings.mPlanetRadius != mSettings.mPlanetRadius ||
-                                  settings.mAtmosphereHeight != mSettings.mAtmosphereHeight || settings.mRayleighScale != mSettings.mRayleighScale ||
-                                  settings.mMieScale != mSettings.mMieScale || settings.mOzoneScale != mSettings.mOzoneScale ||
-                                  settings.mMieAnisotropy != mSettings.mMieAnisotropy || settings.mGroundAlbedo != mSettings.mGroundAlbedo };
-
-        const bool environmentChanged{ mediumChanged || core::float3{ mData.mSunDirection } != sun || core::float3{ mData.mSunIlluminance } != illuminance };
+        const bool mediumChanged{ !mInitialized || !IsSameAtmosphereMedium( settings, mSettings ) };
+        const bool environmentChanged{ mediumChanged || core::float3{ mData.mSunDirection } != sun.mDirection ||
+                                       core::float3{ mData.mSunIlluminance } != sun.mIlluminance };
         const bool aerialChanged{ !mInitialized || mSettings.mAerialPerspective != settings.mAerialPerspective };
 
         // The sky LUT depends on the observer's radius and the sun angle
@@ -144,23 +121,12 @@ namespace mikoto::renderer {
             ( mCamera->GetPosition() - core::float3{ 0.0f, settings.mGroundHeight, 0.0f } ) / settings.mWorldUnitsPerKilometer };
         const core::f32 radius{ glm::length( observer ) };
         const core::f32 altitude{ glm::max( radius - settings.mPlanetRadius, 0.01f ) };
-        const core::f32 sunZenith{ radius > 1e-4f ? glm::dot( observer / radius, sun ) : sun.y };
+        const core::f32 sunZenith{ radius > 1e-4f ? glm::dot( observer / radius, sun.mDirection ) : sun.mDirection.y };
         const bool skyChanged{ environmentChanged || mData.mView.x != altitude || mData.mView.w != sunZenith };
 
         mSettings = settings;
-        mData.mRadii = core::float4{ 
-            settings.mPlanetRadius, 
-            settings.mPlanetRadius + settings.mAtmosphereHeight,
-            1.0f / settings.mWorldUnitsPerKilometer, 
-            settings.mGroundHeight 
-        };
-
-        mData.mRayleigh = core::float4{ core::float3{ 0.005802f, 0.013558f, 0.0331f } * settings.mRayleighScale, 8.0f };
-        mData.mMie = core::float4{ 0.003996f * settings.mMieScale, 0.00444f * settings.mMieScale, 1.2f, settings.mMieAnisotropy };
-        mData.mOzone = core::float4{ core::float3{ 0.00065f, 0.001881f, 0.000085f } * settings.mOzoneScale, 0.0f };
-        mData.mGround = core::float4{ core::float3{ settings.mGroundAlbedo }, settings.mAerialDistance };
-        mData.mSunDirection = core::float4{ sun, glm::radians( settings.mSunAngularRadius ) };
-        mData.mSunIlluminance = core::float4{ illuminance, mSkyVisible ? 1.0f : 0.0f };
+        mData = MakeAtmosphereData( settings, sun );
+        mData.mSunIlluminance.w = mSkyVisible ? 1.0f : 0.0f;
         mData.mView = core::float4{ altitude, settings.mAerialPerspective ? 1.0f : 0.0f, mCamera->IsOrthographic() ? 1.0f : 0.0f, sunZenith };
 
         if ( !mInitialized ) {

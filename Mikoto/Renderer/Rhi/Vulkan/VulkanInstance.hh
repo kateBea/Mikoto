@@ -30,7 +30,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Platform/MainWindow.hh>
+#include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
 
 namespace mikoto::renderer::vulkan {
 
@@ -45,10 +46,6 @@ namespace mikoto::renderer::vulkan {
 
         VkPhysicalDevice mPhysicalDevice{};
 
-        // SwapChain capabilities
-        VkSurfaceCapabilitiesKHR mCapabilities{};
-        eastl::vector<VkSurfaceFormatKHR> mFormats{};
-        eastl::vector<VkPresentModeKHR> mPresentModes{};
 
         // Properties
         VkPhysicalDeviceFeatures mFeatures{};
@@ -97,14 +94,15 @@ namespace mikoto::renderer::vulkan {
 
     struct Instance final {
         VkInstance mInstance{};
-        VkSurfaceKHR mSurface{};
-
         core::u32 mApiVer{};
 
         VkDebugUtilsMessengerEXT mDebugMessenger{};
         VmaVulkanFunctions mVMAFunctions{};
 
         bool mEnableValidationLayers{ false };
+
+        // Families are asked whether they can present.
+        bool mQueryPresentation{ false };
 
         eastl::string mName{};
         eastl::string mAppName{};
@@ -132,12 +130,7 @@ namespace mikoto::renderer::vulkan {
     };
 
     struct InstanceBuilder {
-        platform::IWindow* mWindow{};
-
-        enum class ValidationLevel {
-            eCore,
-            eGpuAssisted,
-        } mValidationLevel{ ValidationLevel::eCore };
+        rhi::ValidationLevel mValidationLevel{ rhi::ValidationLevel::eOff };
 
         eastl::string mAppName{};
         eastl::string mEngineName{};
@@ -145,8 +138,6 @@ namespace mikoto::renderer::vulkan {
         core::u32 mAppVersion{};
         core::u32 mApiVersion{};
         core::u32 mEngineVersion{};
-
-        bool mEnableValidationLayers{ false };
 
         bool mQueryWindowExtensions{ false };
 
@@ -157,11 +148,8 @@ namespace mikoto::renderer::vulkan {
         auto SetApiVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder&;
         auto SetEngineVersion( core::u32 major, core::u32 minor, core::u32 patch ) -> InstanceBuilder&;
 
-        auto SetValidationLevel( ValidationLevel level ) -> InstanceBuilder&;
-
-        auto EnableValidationLayers( bool value ) -> InstanceBuilder&;
+        auto SetValidationLevel( rhi::ValidationLevel level ) -> InstanceBuilder&;
         auto QueryWindowExtensions( bool value ) -> InstanceBuilder&;
-        auto QuerySurfaceSupport( platform::IWindow* window ) -> InstanceBuilder&;
 
         auto Build() -> eastl::unique_ptr<Instance>;
     };

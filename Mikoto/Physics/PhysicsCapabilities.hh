@@ -23,6 +23,7 @@
 
 namespace mikoto::physics {
 
+    /** The integer behind PhysicsCapabilityFlags. */
     struct PhysicsCapabilityProperties {
         using Data = core::u64;
     };
@@ -32,26 +33,27 @@ namespace mikoto::physics {
      */
     using PhysicsCapabilityFlags = core::Flags<PhysicsCapabilityProperties>;
 
+    /** What a physics engine can do. Components that need something missing are grayed out. */
     struct PhysicsCapabilityFlagsBits {
         static constexpr PhysicsCapabilityFlags None{ 0 };
 
         static constexpr PhysicsCapabilityFlags Simulation3D{ BIT_SET(0) };
         static constexpr PhysicsCapabilityFlags Simulation2D{ BIT_SET(1) };
 
-        // Absolute positions in double precision.
+        /** Absolute positions in double precision. */
         static constexpr PhysicsCapabilityFlags DoublePrecision{ BIT_SET(2) };
 
-        // Sensor bodies that report overlaps without a contact response.
+        /** Sensor bodies that report overlaps without a contact response. */
         static constexpr PhysicsCapabilityFlags Triggers{ BIT_SET(3) };
 
-        // Convex hulls and static triangle meshes cooked from mesh geometry.
+        /** Convex hulls and static triangle meshes cooked from mesh geometry. */
         static constexpr PhysicsCapabilityFlags MeshColliders{ BIT_SET(4) };
         static constexpr PhysicsCapabilityFlags HeightFields{ BIT_SET(5) };
 
-        // Fixed, point, hinge, slider and distance joints, plus segment chains ( bridges ).
+        /** Fixed, point, hinge, slider and distance joints, plus segment chains ( bridges ). */
         static constexpr PhysicsCapabilityFlags Joints{ BIT_SET(6) };
 
-        // Cone, swing-twist, six-DOF, path, gear, rack-and-pinion and pulley joints.
+        /** Cone, swing-twist, six-DOF, path, gear, rack-and-pinion and pulley joints. */
         static constexpr PhysicsCapabilityFlags AdvancedJoints{ BIT_SET(7) };
 
         static constexpr PhysicsCapabilityFlags CharacterControllers{ BIT_SET(8) };
@@ -61,8 +63,10 @@ namespace mikoto::physics {
         static constexpr PhysicsCapabilityFlags Cloth{ BIT_SET(12) };
         static constexpr PhysicsCapabilityFlags Buoyancy{ BIT_SET(13) };
 
-        // Actors created and prepared on any thread, then inserted in one atomic commit
-        // ( Jolt: AddBodiesPrepare / AddBodiesFinalize ).
+        /**
+         * Actors created and prepared on any thread, then inserted in one atomic commit
+         * ( Jolt: AddBodiesPrepare / AddBodiesFinalize ).
+         */
         static constexpr PhysicsCapabilityFlags BackgroundBatchInsert{ BIT_SET(14) };
 
         static constexpr PhysicsCapabilityFlags GpuSimulation{ BIT_SET(15) };
@@ -92,17 +96,18 @@ namespace mikoto::physics {
         PhysicsCapabilityFlagsBits::BackgroundBatchInsert |
         PhysicsCapabilityFlagsBits::DebugDraw };
 
-    /** @return Whether @p available holds every capability in @p wanted. */
+    /** Whether @p available holds every capability in @p wanted. */
     MKT_NODISCARD constexpr auto HasCapabilities( const PhysicsCapabilityFlags available, const PhysicsCapabilityFlags wanted ) -> bool {
         return ( available & wanted ) == wanted;
     }
 
+    /** A capability and its name in the interface. */
     struct PhysicsCapabilityName {
         PhysicsCapabilityFlags mCapability{};
         const char *mName{};
     };
 
-    // Readable names, for logs and the editor.
+    /** Readable names, for logs and the editor. */
     inline constexpr eastl::array<PhysicsCapabilityName, 17> kPhysicsCapabilityNames{ {
         { PhysicsCapabilityFlagsBits::Simulation3D, "3D simulation" },
         { PhysicsCapabilityFlagsBits::Simulation2D, "2D simulation" },
@@ -123,7 +128,7 @@ namespace mikoto::physics {
         { PhysicsCapabilityFlagsBits::DebugDraw, "debug drawing" },
     } };
 
-    /** @return The name of a single capability, or "unknown". */
+    /** The name of a single capability, or "unknown". */
     MKT_NODISCARD constexpr auto GetPhysicsCapabilityName( const PhysicsCapabilityFlags capability ) -> const char * {
         for ( const auto &entry: kPhysicsCapabilityNames ) {
             if ( entry.mCapability == capability ) {

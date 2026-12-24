@@ -40,6 +40,7 @@ namespace mikoto::platform {
     template<typename EventClassType>
     concept IsEventDerived = std::is_base_of_v<Event, EventClassType>;
 
+    /** A function that is called for events of one type or category. */
     class EventHandler {
     public:
         EventHandler( EventType type, HandlerFunc&& func );
@@ -71,7 +72,7 @@ namespace mikoto::platform {
     };
 
     /**
-    * @brief Base class for all event listeners (subscribers).
+    * Base class for all event listeners (subscribers).
     *
     * Classes that want to listen for specific types of events must inherit from this class.
     * To receive events, the subscriber must register itself with the event service (e.g., `EventService`)
@@ -124,6 +125,7 @@ namespace mikoto::platform {
     struct EventServiceCreateInfo {
     };
 
+    /** Collects events and calls whoever subscribed to them. Queued events are sent in PollEvents, on the main thread. */
     class EventSystem final : public core::ServiceBase, public core::Singleton<EventSystem> {
     public:
         explicit EventSystem( const EventServiceCreateInfo& options );
@@ -131,8 +133,10 @@ namespace mikoto::platform {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
+        /** Sends the queued events. What handlers queue meanwhile waits for the next call. */
         auto PollEvents() -> void;
 
+        /** Subscribers unsubscribe themselves when they are destroyed. */
         auto Subscribe( Subscriber* subscriber ) -> void;
         auto UnSubscribe( const Subscriber* subscriber ) -> void;
 

@@ -32,9 +32,6 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Returns the value produced by InferAPI.
-     *
-     * @param apiName Input value used by this operation.
-     * @returns The result of InferAPI.
      */
     MKT_NODISCARD auto InferAPI( eastl::string_view apiName ) -> GraphicsAPI;
 
@@ -43,9 +40,6 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Returns the value produced by GetFormatInfo.
-     *
-     * @param format Input value used by this operation.
-     * @returns The result of GetFormatInfo.
      */
     MKT_NODISCARD auto GetFormatInfo( Format format ) -> const FormatInfo&;
 
@@ -56,6 +50,7 @@ namespace mikoto::renderer::rhi {
     MKT_NODISCARD auto GetTextureBarrier( ITexture* texture, const ResourceUsage& before,
         const ResourceUsage& after, const TextureSubresourceSet& range = kAllSubResources ) -> TextureBarrierDescription;
 
+    /** A mip level of a texture and where its data is in an upload buffer. */
     struct TextureUploadRegion {
         core::u32 mMip{};
         core::u32 mLayer{};
@@ -83,9 +78,6 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Returns the value produced by InferDimensions.
-     *
-     * @param resolution Input value used by this operation.
-     * @returns The result of InferDimensions.
      */
     MKT_NODISCARD auto InferDimensions( RenderResolution resolution ) -> eastl::pair<float, float>;
 
@@ -94,45 +86,26 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Returns the value produced by InferDimensions.
-     *
-     * @param resolution Input value used by this operation.
-     * @param mipLevel Input value used by this operation.
-     * @returns The result of InferDimensions.
      */
     MKT_NODISCARD auto InferDimensions( RenderResolution resolution, core::u32 mipLevel ) -> eastl::pair<core::u32, core::u32>;
 
     /**
      * Returns the value produced by InferDimensions.
-     *
-     * @param width Input value used by this operation.
-     * @param height Input value used by this operation.
-     * @param mipLevel Input value used by this operation.
-     * @returns The result of InferDimensions.
      */
     MKT_NODISCARD auto InferDimensions( float width, float height, core::u32 mipLevel ) -> eastl::pair<core::u32, core::u32>;
 
     /**
      * Infers the number of format-sized elements contained in a byte count.
-     *
-     * @param dataType Input value used by this operation.
-     * @param sizeBytes Input value used by this operation.
-     * @returns The result of InferElementCount.
      */
     MKT_NODISCARD auto InferElementCount( Format dataType, core::usize sizeBytes ) -> core::usize;
 
     /**
      * Returns the value produced by IsBuffer.
-     *
-     * @param type Input value used by this operation.
-     * @returns The result of IsBuffer.
      */
     MKT_NODISCARD auto IsBuffer( ResourceType type ) noexcept -> bool;
 
     /**
      * Returns the value produced by IsTexture.
-     *
-     * @param type Input value used by this operation.
-     * @returns The result of IsTexture.
      */
     MKT_NODISCARD auto IsTexture( ResourceType type ) noexcept -> bool;
 
@@ -147,27 +120,16 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Returns the value produced by IsSampler.
-     *
-     * @param type Input value used by this operation.
-     * @returns The result of IsSampler.
      */
     MKT_NODISCARD auto IsSampler( ResourceType type ) noexcept -> bool;
 
     /**
      * Returns the value produced by IsMultiple.
-     *
-     * @param value Input value used by this operation.
-     * @param compare Input value used by this operation.
-     * @returns The result of IsMultiple.
      */
     MKT_NODISCARD auto IsMultiple( core::usize value, core::usize compare ) -> bool;
 
     /**
      * Performs the operation represented by NextMultiple.
-     *
-     * @param value Input value used by this operation.
-     * @param multiple Input value used by this operation.
-     * @returns The result of NextMultiple.
      */
     MKT_NODISCARD auto NextMultiple( core::usize value, core::usize multiple ) -> core::usize;
 
@@ -178,7 +140,6 @@ namespace mikoto::renderer::rhi {
      *     SoftwareRasterizer -> eSoftwareRasterizer
      *
      * @param type Description of the type od device
-     * @returns The result of NextMultiple.
      */
     MKT_NODISCARD auto InferGpuDeviceType( eastl::string_view type ) -> GpuDeviceType;
 
@@ -186,14 +147,14 @@ namespace mikoto::renderer::rhi {
     enum class PipelineStatistic : core::u32;
 
     /**
-     * @brief Retrieves a GPU query kind's diagnostic name.
+     * Retrieves a GPU query kind's diagnostic name.
      * @param type GPU query kind to name.
      * @returns Static query-kind name.
      */
     auto GetQueryTypeName( QueryType type ) -> core::cstr;
 
     /**
-     * @brief Retrieves a pipeline statistic's diagnostic name.
+     * Retrieves a pipeline statistic's diagnostic name.
      * @param statistic Pipeline statistic to name.
      * @returns Static pipeline-statistic name.
      */

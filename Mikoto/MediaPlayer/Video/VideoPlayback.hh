@@ -32,6 +32,7 @@ namespace mikoto::audio {
 
 namespace mikoto::mediaplayer {
 
+    /** What to play, and how. */
     struct VideoPlaybackDescription {
         /** A clip opened directly, for example with VideoClip::Open, with no asset registry. */
         core::Ref<asset::VideoClip> mClip{};
@@ -47,7 +48,7 @@ namespace mikoto::mediaplayer {
     /** One media cursor over a clip: the clock, the parsed pictures waiting to be decoded and the
      * soundtrack. It owns its single background job ( parsing and AAC decoding on a worker ),
      * so it needs no central service; its owner calls Update once per frame.
-     * @details The soundtrack, while it plays, is the master clock: the video follows the audio
+     * The soundtrack, while it plays, is the master clock: the video follows the audio
      * frames consumed by the device. Without audio, or once it ends, frame time drives the clock.
      */
     class VideoPlayback final : public core::ReferenceCounted<VideoPlayback> {
@@ -61,10 +62,19 @@ namespace mikoto::mediaplayer {
         auto SetFailure( eastl::string_view error ) -> void;
         auto SetSettings( const PlaybackSettings &settings ) -> void;
 
+        /** Goes on from where it is, or from the start when the video had ended. */
         auto Play() -> void;
+
+        /** Goes back to the start and shows the first picture. */
         auto Stop() -> void;
+
+        /** Keeps the current picture and its place. */
         auto Pause() -> void;
+
+        /** Drops the picture that was just shown. */
         auto ConsumePicture() -> void;
+
+        /** Jumps to a time. The picture follows once it is decoded. */
         auto Seek( core::f64 seconds ) -> void;
 
         MKT_NODISCARD auto GetState() const -> PlaybackState;

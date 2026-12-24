@@ -29,7 +29,7 @@ namespace mikoto::editor {
     struct EditorState;
 
     /**
-     * @brief How many materials the meshes under some actors use, and how many look different.
+     * How many materials the meshes under some actors use, and how many look different.
      *
      * Two materials look the same when SurfaceMaterial::GetSharingKey matches: models often
      * carry many copies of one material under different names.
@@ -41,17 +41,17 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetDuplicates() const -> core::u32 { return mMaterials - mDistinct; }
     };
 
-    /** @brief Counts the materials of @p roots and every actor below them. */
+    /** Counts the materials of @p roots and every actor below them. */
     MKT_NODISCARD auto CountMaterials( const scene::World &world, eastl::span<const core::u64> roots ) -> MaterialCount;
 
     /**
-     * @brief Points every mesh under @p roots that uses a duplicate at one material per look,
+     * Points every mesh under @p roots that uses a duplicate at one material per look,
      * as one undo step. Editing that material then changes every mesh using it.
      */
     auto MergeIdenticalMaterials( EditorState &state, eastl::span<const core::u64> roots ) -> void;
 
     /**
-     * @brief Offers to merge identical materials once models placed in the editor finish loading.
+     * Offers to merge identical materials once models placed in the editor finish loading.
      *
      * Models placed together ( EditorState::mPlacedModels ) are offered at once, in a dialog that
      * explains what merging does.

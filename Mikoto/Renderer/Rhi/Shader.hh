@@ -32,7 +32,7 @@ namespace mikoto::renderer::rhi {
      * renderer's ShaderLibrary produces it from shader sources.
      */
     struct ShaderModuleCreateDescription {
-        // Text languages are UTF-8; the contents need only live until CreateShader returns.
+        /** Text languages are UTF-8; the contents need only live until CreateShader returns. */
         const void* mShaderContents{};
         core::usize mShaderContentsSize{};
 
@@ -52,6 +52,8 @@ namespace mikoto::renderer::rhi {
         auto SetContents( const void* contents, core::usize contentsByteSize ) -> ShaderModuleCreateDescription&;
     };
 
+    struct ShaderInterface;
+
     /**
      * Backend-independent shader module used by pipeline descriptions.
      */
@@ -64,19 +66,20 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Returns the shader stage represented by this module.
-         * @returns The result of GetType.
          */
         MKT_NODISCARD virtual auto GetType() const -> ShaderType = 0;
 
+        /** What the shader expects of its pipeline ( Reflection.hh ), read from the compiled code the first
+         * time someone asks. On Vulkan and D3D12; the other backends throw. */
+        MKT_NODISCARD virtual auto GetInterface() const -> const ShaderInterface& = 0;
+
         /**
          * Returns module bytes when the implementation retains them.
-         * @returns The result of GetContents.
          */
         MKT_NODISCARD virtual auto GetContents() const -> const void* = 0;
 
         /**
          * Returns the retained module byte count.
-         * @returns The result of GetContentsByteSize.
          */
         MKT_NODISCARD virtual auto GetContentsByteSize() const -> core::usize = 0;
 

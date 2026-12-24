@@ -39,17 +39,18 @@ namespace mikoto::editor {
         eFiles,
     };
 
+    /** Something that is saved on its own, such as a scene or a material. Undo knows which of them have changes. */
     struct UndoDocument {
         UndoDocumentKind mKind{ UndoDocumentKind::eScene };
 
-        // The asset path for eAsset; empty for the documents that exist once.
+        /** The asset path for eAsset; empty for the documents that exist once. */
         eastl::string mName{};
 
         MKT_NODISCARD friend auto operator==( const UndoDocument &, const UndoDocument & ) -> bool = default;
     };
 
     /**
-     * @brief One reversible change to one document.
+     * One reversible change to one document.
      *
      * Commands name what they change by a stable identity ( actor GUID, asset path, file
      * path ), never by pointer: undo removes and restores actors and reloads documents.
@@ -61,11 +62,11 @@ namespace mikoto::editor {
 
         MKT_NODISCARD virtual auto GetDocument() const -> UndoDocument = 0;
 
-        /** @brief The bytes this command keeps alive, counted against the history budget. */
+        /** The bytes this command keeps alive, counted against the history budget. */
         MKT_NODISCARD virtual auto GetMemorySize() const -> core::usize = 0;
 
         /**
-         * @brief Folds the next command into this one ( consecutive nudges, typing in a field ).
+         * Folds the next command into this one ( consecutive nudges, typing in a field ).
          * @return true when @p next is now part of this command and can be discarded.
          */
         MKT_NODISCARD virtual auto MergeWith( IUndoCommand & ) -> bool { return false; }
@@ -74,7 +75,7 @@ namespace mikoto::editor {
     };
 
     /**
-     * @brief Two captured states of one document, applied by the editor that captured them.
+     * Two captured states of one document, applied by the editor that captured them.
      *
      * For documents an editor panel holds ( a graph, a collection, a material ): undo applies
      * the state from before the edit, redo the state after. @p State is the panel's capture.
@@ -108,7 +109,7 @@ namespace mikoto::editor {
         eastl::string mLabel{};
         eastl::vector<eastl::unique_ptr<IUndoCommand>> mCommands{};
 
-        // Restored with the step, so an undo shows what it changed.
+        /** Restored with the step, so an undo shows what it changed. */
         eastl::vector<core::u64> mSelectionBefore{};
         eastl::vector<core::u64> mSelectionAfter{};
 
@@ -120,7 +121,7 @@ namespace mikoto::editor {
     };
 
     /**
-     * @brief The editor's single undo history, as Unreal's transaction buffer.
+     * The editor's single undo history, as Unreal's transaction buffer.
      *
      * Every editor change shares one linear list in the order it was made; Ctrl+Z undoes the
      * last one wherever it was made. Undo and redo are requested from shortcuts and menus and
@@ -129,46 +130,46 @@ namespace mikoto::editor {
      */
     class UndoHistory final {
     public:
-        // Oldest steps are dropped first once either limit is passed.
+        /** Oldest steps are dropped first once either limit is passed. */
         static constexpr core::usize kMemoryBudget{ 512ull * 1024ull * 1024ull };
         static constexpr core::usize kStepLimit{ 500 };
 
-        // Consecutive commands that merge ( nudges, typing ) stay one step within this time.
+        /** Consecutive commands that merge ( nudges, typing ) stay one step within this time. */
         static constexpr std::chrono::milliseconds kMergeWindow{ 1000 };
 
-        // How long the status bar shows "Undo: ..." after a step.
+        /** How long the status bar shows "Undo: ..." after a step. */
         static constexpr std::chrono::milliseconds kNoticeDuration{ 4000 };
 
         /**
-         * @brief Records a finished change as its own step, or into the open transaction.
+         * Records a finished change as its own step, or into the open transaction.
          *
          * Ignored while disabled ( Play ) or while undo and redo apply commands.
          */
         auto Push( const EditorState &state, eastl::string_view label, eastl::unique_ptr<IUndoCommand> command ) -> void;
 
-        /** @brief Groups every command pushed until the matching End into one step. */
+        /** Groups every command pushed until the matching End into one step. */
         auto BeginTransaction( const EditorState &state, eastl::string_view label ) -> void;
         auto EndTransaction( const EditorState &state ) -> void;
 
         auto RequestUndo() -> void;
         auto RequestRedo() -> void;
 
-        /** @brief Requests undo or redo until @p index steps are applied ( History panel ). */
+        /** Requests undo or redo until @p index steps are applied ( History panel ). */
         auto RequestIndex( core::usize index ) -> void;
 
-        /** @brief Applies requested undo and redo. Call between frames, before the world updates. */
+        /** Applies requested undo and redo. Call between frames, before the world updates. */
         auto ApplyRequests( EditorState &state ) -> void;
 
-        /** @brief Forgets every step; called when another scene or project opens. */
+        /** Forgets every step; called when another scene or project opens. */
         auto Clear() -> void;
 
-        /** @brief Play disables recording and undo; its changes are discarded on Stop. */
+        /** Play disables recording and undo; its changes are discarded on Stop. */
         auto SetEnabled( bool enabled ) -> void;
 
-        /** @brief Moves @p document's saved point to the current step. */
+        /** Moves @p document's saved point to the current step. */
         auto MarkSaved( const UndoDocument &document ) -> void;
 
-        /** @brief True when a step between the saved point and the current one changed @p document. */
+        /** True when a step between the saved point and the current one changed @p document. */
         MKT_NODISCARD auto IsUnsaved( const UndoDocument &document ) const -> bool;
 
         MKT_NODISCARD auto CanUndo() const -> bool;
@@ -182,14 +183,14 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto GetSteps() const -> const eastl::vector<UndoTransaction> & { return mSteps; }
 
-        /** @brief The number of applied steps; the next undo reverts step GetIndex() - 1. */
+        /** The number of applied steps; the next undo reverts step GetIndex() - 1. */
         MKT_NODISCARD auto GetIndex() const -> core::usize { return mIndex; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize { return mMemorySize; }
 
-        /** @brief Increments on every push, undo, redo and clear, so recorders can drop stale snapshots. */
+        /** Increments on every push, undo, redo and clear, so recorders can drop stale snapshots. */
         MKT_NODISCARD auto GetVersion() const -> core::u64 { return mVersion; }
 
-        /** @brief The "Undo: ..." line for the status bar, or empty once it has expired. */
+        /** The "Undo: ..." line for the status bar, or empty once it has expired. */
         MKT_NODISCARD auto GetNotice() const -> eastl::string_view;
 
     private:
@@ -230,7 +231,7 @@ namespace mikoto::editor {
         std::chrono::steady_clock::time_point mNoticeTime{};
     };
 
-    /** @brief Groups the commands pushed during its lifetime into one undo step. */
+    /** Groups the commands pushed during its lifetime into one undo step. */
     class ScopedUndoTransaction final {
     public:
         ScopedUndoTransaction( UndoHistory &history, const EditorState &state, eastl::string_view label );

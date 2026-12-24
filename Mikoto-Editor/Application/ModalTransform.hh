@@ -29,6 +29,7 @@ struct ImDrawList;
 
 namespace mikoto::editor {
 
+    /** What the mouse changes while a transform runs. */
     enum class ModalTransformKind : core::u8 {
         eMove,
         eRotate,
@@ -39,7 +40,7 @@ namespace mikoto::editor {
     struct ModalTransformView {
         core::float4x4 mView{ 1.0f };
         core::float4x4 mProjection{ 1.0f };
-        core::float4 mViewport{};// x, y, width, height in screen pixels
+        core::float4 mViewport{}; /**< x, y, width, height in screen pixels */
     };
 
     /** A world point's place on screen in @p view's pixels; false when it is behind the eye. */
@@ -69,6 +70,7 @@ namespace mikoto::editor {
      */
     class ModalTransform {
     public:
+        /** How a transform ended, or that it still runs. */
         enum class State : core::u8 {
             eRunning,
             eConfirmed,

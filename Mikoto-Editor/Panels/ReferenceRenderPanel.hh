@@ -41,6 +41,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Reference Render panel is made with. */
     struct ReferenceRenderPanelCreateInfo {
         EditorState *mState{};
         renderer::rhi::IGpuDevice *mDevice{};
@@ -50,14 +51,14 @@ namespace mikoto::editor {
 
     /**
      * Renders the open scene with the path tracer to a fixed sample count and compares it with a
-     * golden image kept in the project ( phase 83-0 ).
-     * @details The panel traces with its own renderer, from a copy of the editor camera ( or the
+     * golden image kept in the project.
+     * The panel traces with its own renderer, from a copy of the editor camera ( or the
      * golden's ), without a denoiser, so the result is the accumulation alone. Goldens are OpenEXR
      * files under References/ in the project, with how they were rendered in their header. A
      * render is compared with HDR-FLIP and relative MSE; relative MSE is also sampled at every
      * power-of-two sample count, so the convergence plot shows whether the error falls as 1 / N.
      * Compare raster renders the same view with raster once its temporal filters have settled,
-     * and compares that with the golden ( phase 83c-7: raster approximates the path tracer ).
+     * and compares that with the golden ( raster approximates the path tracer ).
      */
     class ReferenceRenderPanel final : public Panel {
     public:

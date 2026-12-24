@@ -29,7 +29,7 @@ namespace mikoto::editor {
     using scripting::ProjectScripts;
 
     // Script files that are Lua classes: scripts and script graphs.
-    static constexpr std::string_view kLuaExtensions[]{ ".lua", ".mkscriptgraph" };
+    static constexpr std::string_view kLuaExtensions[]{ ".lua", ".luau", ".mkscriptgraph" };
 
     // Folders of build output, never scripts.
     static constexpr std::string_view kSkippedFolders[]{ "bin", "obj" };

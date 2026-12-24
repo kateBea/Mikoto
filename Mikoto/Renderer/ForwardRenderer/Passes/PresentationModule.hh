@@ -22,6 +22,7 @@
 
 namespace mikoto::renderer {
 
+    /** Which picture a view shows. */
     enum class FinalImageType {
         eGBuffer_Color,
         eGBuffer_Emissive,
@@ -52,19 +53,20 @@ namespace mikoto::renderer {
         ePostProcessVolumes,
         eDecalClusterHeatmap,
         eDecalClusterHeatmapOverlay,
-        eLightContribution,       // per pixel: the cluster's lights that reach the surface
+        eLightContribution,       /**< per pixel: the cluster's lights that reach the surface */
         eLightContributionOverlay,
-        eShadowPath,              // per pixel: why the directional shadow did or did not read the visibility image
-        eLuminance,               // the grey of each pixel's luminance
-        eLightness,               // the grey that looks as bright as its colour ( Lightness.slang )
-        eLightnessDifference,     // stops between the two
-        eReflectionProbes,        // every surface a mirror that sees only the reflection probes
-        eReflectionProbeCoverage, // which probes cover each pixel, a colour each
+        eShadowPath,              /**< per pixel: why the directional shadow did or did not read the visibility image */
+        eLuminance,               /**< the grey of each pixel's luminance */
+        eLightness,               /**< the grey that looks as bright as its colour ( Lightness.slang ) */
+        eLightnessDifference,     /**< stops between the two */
+        eReflectionProbes,        /**< every surface a mirror that sees only the reflection probes */
+        eReflectionProbeCoverage, /**< which probes cover each pixel, a colour each */
         eCount,
     };
 
+    /** Resources of the pass that shows a view's result. */
     struct PresentationPassData {
-        // Textures we will render the final image into
+        /** Textures we will render the final image into */
         eastl::vector<FGTextureHandle> mPresentTextures{};
 
         FGTextureHandle mColorImage{};
@@ -72,13 +74,14 @@ namespace mikoto::renderer {
         FGPipelineHandle mClusterHeatmapPipeline{};
     };
 
+    /** Turns a view's result, or one of its render outputs, into the final picture. */
     class PresentationModule {
     public:
         explicit PresentationModule( renderer::rhi::RenderResolution resolution );
 
-        // A supplied display-color source bypasses raster debug-view selection.
+        /** A supplied display-color source bypasses raster debug-view selection. */
         auto RegisterFullQuadRender( FrameGraph& graph, FGTextureHandle source = {} ) -> void;
-        // Register after editor overlays have finished writing to the final image.
+        /** Register after editor overlays have finished writing to the final image. */
         auto RegisterTransition( FrameGraph& graph, bool rayTracingConsumers = false ) -> void;
 
         /** Capture views: the scene's linear HDR radiance before tone mapping ( RGBA16F ) becomes
@@ -89,7 +92,7 @@ namespace mikoto::renderer {
          * left sampled-ready; empty for none. @p initialized: it was left sampled-ready before. */
         auto SetRadianceTarget( rhi::TextureHandle target, bool initialized ) -> void;
 
-        // Set the final image, because there is a resolve if needed when using multisampling
+        /** Set the final image, because there is a resolve if needed when using multisampling */
         auto GetFinalImage( FrameGraph& graph ) -> rhi::TextureHandle;
         auto SetFinalImageTarget( FinalImageType type ) -> void;
 

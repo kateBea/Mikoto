@@ -21,6 +21,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MediaPlayer.hh>
 
+#include <Scene/Components/TextureCapture.hh>
 #include <Scene/Components/VideoScreen.hh>
 
 namespace mikoto::renderer {
@@ -28,8 +29,18 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
+    // The state a composed picture, or a camera's image, is left in between graphs.
+    static constexpr ResourceUsage kSampledUsage{
+        .mStages = PipelineStageFlagsBits::AllCommands,
+        .mAccess = BarrierAccessFlagsBits::ShaderSampledRead,
+        .mLayout = TextureLayoutBits::ShaderResource,
+    };
+
+    // FNV-1a's prime, to combine the screens' revisions.
+    static constexpr u64 kHashPrime{ 1099511628211ull };
+
     auto MediaPlayer::PrepareFrame( const scene::World *scene ) -> u64 {
-        mFrames.clear();
+        mScreens.clear();
 
         if ( !scene ) {
             return 0;
@@ -37,6 +48,10 @@ namespace mikoto::renderer {
 
         u64 revision{};
         const auto &registry{ scene->GetRegistry() };
+
+        const auto combine{ [&]( const scene::TagComponent &tag, u64 screenRevision, const void *screen ) {
+            revision = revision * kHashPrime ^ ( as<u64>( tag.GetGuid() ) ^ screenRevision ^ rc_cast<u64>( screen ) );
+        } };
 
         // CPU playback selects pictures and prepares immutable decode descriptions
         // before any graph setup. Setup and recording share these strong snapshots.
@@ -47,74 +62,95 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            player->SetPicture( component.GetMaterial().GetPicture() );
+            auto picture{ player->GetPicture() };
+            picture->SetSettings( component.GetMaterial().GetSettings().GetPicture() );
             player->Prepare();
-            revision = revision * 1099511628211ull ^ ( as<u64>( tag.GetGuid() ) ^ player->GetRevision() ^ rc_cast<u64>( player.GetPtr() ) );
+            combine( tag, player->GetRevision() + picture->GetRevision(), player.GetPtr() );
 
-            FrameSnapshot snapshot{
+            ScreenFrame screen{
+                .mPicture = picture,
+                .mTexture = picture->GetTexture(),
                 .mPlayer = player,
-                .mFrame = player->GetCurrentFrame(),
-                .mOutput = player->GetTexture(),
+                .mDecoded = player->GetCurrentFrame(),
+                .mNeedsComposing = picture->NeedsComposing(),
             };
 
             if ( player->GetPlayback()->GetState() != mediaplayer::PlaybackState::eFailed ) {
                 for ( const auto &work: player->GetDecodeWork() ) {
                     if ( !work.mFrame->mRecorded ) {
-                        snapshot.mDecodes.push_back( work );
+                        screen.mDecodes.push_back( work );
                     }
                 }
             }
 
-            snapshot.mNeedsConversion = snapshot.mFrame && snapshot.mOutput && !player->HasConverted();
-            mFrames.push_back( eastl::move( snapshot ) );
+            mScreens.push_back( eastl::move( screen ) );
+        }
+
+        for ( const auto [entity, capture, tag]: registry.view<scene::TextureCapture, scene::TagComponent>().each() ) {
+            auto picture{ capture.GetPicture() };
+
+            if ( !tag.IsActive() || !picture ) {
+                continue;
+            }
+
+            picture->SetSettings( capture.GetMaterial().GetSettings().GetPicture() );
+
+            // Its own view writes the image the picture is composed from: there, the last picture shows.
+            if ( !capture.IsDrawing() ) {
+                combine( tag, picture->GetRevision(), picture.GetPtr() );
+            }
+
+            mScreens.push_back( ScreenFrame{
+                .mPicture = picture,
+                .mTexture = picture->GetTexture(),
+                .mNeedsComposing = picture->NeedsComposing() && !capture.IsDrawing(),
+            } );
         }
 
         return revision;
     }
 
     auto MediaPlayer::RegisterPasses( FrameGraph &graph ) -> void {
-        if ( !RenderSystem::Get()->GetGpuDevice()->GetQueue( QueueType::eVideoDecode ) ) {
-            return;
-        }
-
         mSampler = graph.Create( FGSamplerDescription{}
-            .SetName( "Video plane sampler" )
+            .SetName( "Screen picture sampler" )
             .SetFilter( SamplerFilter::eLinear )
             .SetWrap( SamplerWrapMode::eClampToEdge ) );
 
         mPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Video_Presentation" )
+            .SetName( "Screen_Picture" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "VideoPresent_Comp.slang", FGStageType::eCompute ) );
 
         mMipPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Video_Mip" )
+            .SetName( "Screen_PictureMip" )
             .SetPipelineType( PipelineType::eCompute )
             .PushShader( "VideoMip_Comp.slang", FGStageType::eCompute ) );
 
-        // Decode, conversion and mip images are imported per frame, so every task
+        // Decoded images, camera images and pictures are imported per frame, so every task
         // declares its resources in frame setups instead of statically.
-        graph.AddTask( FGTask::Video( "Video_Decode" )
-            .Executes( [this]( VideoContext &context, Blackboard & ) {
-                RecordDecodeWork( context );
-            } ) );
+        if ( RenderSystem::Get()->GetGpuDevice()->GetQueue( QueueType::eVideoDecode ) ) {
+            graph.AddTask( FGTask::VideoDecode( "Video_Decode" )
+                .Executes( [this]( VideoDecodeContext &context, Blackboard & ) {
+                    RecordDecodeWork( context );
+                } ) );
 
-        graph.SetFrameResourceSetup( "Video_Decode", [this]( FGNodeBuilder &builder, Blackboard & ) {
-            PrepareDecodeResources( builder );
-        } );
+            graph.SetFrameResourceSetup( "Video_Decode", [this]( FGNodeBuilder &builder, Blackboard & ) {
+                PrepareDecodeResources( builder );
+            } );
+        }
 
-        graph.AddTask( FGTask::Compute( "Video_Presentation" )
+        graph.AddTask( FGTask::Compute( "Screen_Picture" )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
-                Present( context );
+                Compose( context );
             } ) );
 
-        graph.SetFrameResourceSetup( "Video_Presentation", [this]( FGNodeBuilder &builder, Blackboard & ) {
-            PreparePresentationResources( builder );
+        graph.SetFrameResourceSetup( "Screen_Picture", [this]( FGNodeBuilder &builder, Blackboard & ) {
+            PrepareComposeResources( builder );
         } );
 
         // A level reads the one above, written by the previous task: one task per level.
-        for ( u32 level{ 1 }; level < kMaxMipLevels; ++level ) {
-            const auto name{ string::Format( "Video_Mip{}", level ) };
+        for ( u32 level{ 1 }; level < mediaplayer::ScreenPicture::kMaxMipCount; ++level ) {
+            const auto name{ string::Format( "Screen_PictureMip{}", level ) };
 
             graph.AddTask( FGTask::Compute( name )
                 .Executes( [this, level]( ComputeContext &context, Blackboard & ) {
@@ -125,14 +161,18 @@ namespace mikoto::renderer {
             } );
         }
 
-        graph.AddTask( FGTask::Transfer( "Video_MipCopy" )
+        graph.AddTask( FGTask::Transfer( "Screen_PictureMipCopy" )
             .Executes( [this]( TransferContext &context, Blackboard & ) {
                 CopyMips( context );
             } ) );
 
-        graph.SetFrameResourceSetup( "Video_MipCopy", [this]( FGNodeBuilder &builder, Blackboard & ) {
+        graph.SetFrameResourceSetup( "Screen_PictureMipCopy", [this]( FGNodeBuilder &builder, Blackboard & ) {
             PrepareMipCopyResources( builder );
         } );
+    }
+
+    auto MediaPlayer::IsReady( const ScreenFrame &screen ) -> bool {
+        return !screen.mDecoded || screen.mDecoded->mRecorded;
     }
 
     auto MediaPlayer::PrepareDecodeResources( FGNodeBuilder &builder ) -> void {
@@ -155,12 +195,12 @@ namespace mikoto::renderer {
             }
         } };
 
-        for ( auto &snapshot: mFrames ) {
+        for ( auto &screen: mScreens ) {
             // Another view may already have recorded the shared component's work.
-            eastl::erase_if( snapshot.mDecodes, []( const mediaplayer::VideoDecodeWork &work ) {
+            eastl::erase_if( screen.mDecodes, []( const mediaplayer::VideoDecodeWork &work ) {
                 return work.mFrame->mRecorded;
             } );
-            for ( const auto &work: snapshot.mDecodes ) {
+            for ( const auto &work: screen.mDecodes ) {
                 const auto &decode{ work.mDescription };
                 builder.UseResource( builder.ImportBuffer( decode.mBitstream ), FGPipelineStage::eVideoDecodeSource, FGResourceAccess::eRead );
                 const bool coincident{ decode.mDecoder->UsesCoincidentOutput() };
@@ -181,53 +221,61 @@ namespace mikoto::renderer {
         }
     }
 
-    auto MediaPlayer::PreparePresentationResources( FGNodeBuilder &builder ) -> void {
-        for ( auto &snapshot: mFrames ) {
-            snapshot.mNeedsConversion = snapshot.mNeedsConversion && !snapshot.mPlayer->HasConverted();
+    auto MediaPlayer::PrepareComposeResources( FGNodeBuilder &builder ) -> void {
+        for ( auto &screen: mScreens ) {
+            // Another view may already have composed it.
+            screen.mNeedsComposing = screen.mNeedsComposing && screen.mPicture->NeedsComposing();
 
-            if ( !snapshot.mNeedsConversion ) {
+            if ( !screen.mNeedsComposing ) {
                 continue;
             }
 
-            const auto surface{ snapshot.mPlayer->GetConversionSource() };
-            const auto storage{ builder.ImportTexture( surface->GetImage() ) };
-            snapshot.mLuma = builder.ImportTexture( surface->GetLumaImage(), storage );
-            snapshot.mChroma = builder.ImportTexture( surface->GetChromaImage(), storage );
-            snapshot.mOutputImage = builder.ImportTexture( snapshot.mOutput );
+            const auto &frame{ screen.mPicture->GetFrame() };
 
-            builder.UseResource( snapshot.mLuma, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( snapshot.mChroma, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( snapshot.mOutputImage, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+            if ( frame.mStorage ) {
+                const auto storage{ builder.ImportTexture( frame.mStorage ) };
+                screen.mColor = builder.ImportTexture( frame.mColor, storage );
+                screen.mChroma = builder.ImportTexture( frame.mChroma, storage );
+                builder.UseResource( screen.mChroma, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            }
+            else {
+                screen.mColor = builder.ImportTexture( frame.mColor, kSampledUsage );
+                screen.mChroma = screen.mColor;
+            }
+
+            screen.mOutput = builder.ImportTexture( screen.mTexture );
+            builder.UseResource( screen.mColor, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            builder.UseResource( screen.mOutput, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
         }
     }
 
     auto MediaPlayer::PrepareMipResources( FGNodeBuilder &builder, const u32 level ) -> void {
-        for ( auto &snapshot: mFrames ) {
-            if ( !snapshot.mNeedsConversion || level >= snapshot.mPlayer->GetMipCount() ) {
+        for ( auto &screen: mScreens ) {
+            if ( !screen.mNeedsComposing || level >= screen.mPicture->GetMipCount() ) {
                 continue;
             }
 
-            if ( snapshot.mMips.size() < level ) {
-                snapshot.mMips.push_back( builder.ImportTexture( snapshot.mPlayer->GetMipScratch( level ) ) );
+            if ( screen.mMips.size() < level ) {
+                screen.mMips.push_back( builder.ImportTexture( screen.mPicture->GetMipScratch( level ) ) );
             }
 
-            const auto source{ level == 1 ? snapshot.mOutputImage : snapshot.mMips[level - 2] };
+            const auto source{ level == 1 ? screen.mOutput : screen.mMips[level - 2] };
             builder.UseResource( source, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( snapshot.mMips[level - 1], FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
+            builder.UseResource( screen.mMips[level - 1], FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
         }
     }
 
     auto MediaPlayer::PrepareMipCopyResources( FGNodeBuilder &builder ) -> void {
-        for ( auto &snapshot: mFrames ) {
-            if ( !snapshot.mNeedsConversion || snapshot.mMips.empty() ) {
+        for ( auto &screen: mScreens ) {
+            if ( !screen.mNeedsComposing || screen.mMips.empty() ) {
                 continue;
             }
 
-            for ( const auto mip: snapshot.mMips ) {
+            for ( const auto mip: screen.mMips ) {
                 builder.UseResource( mip, FGPipelineStage::eCopy, FGResourceAccess::eRead );
             }
 
-            builder.UseResource( snapshot.mOutputImage, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            builder.UseResource( screen.mOutput, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
         }
     }
 
@@ -249,9 +297,9 @@ namespace mikoto::renderer {
             }
             // The tracer packs its own scene/material buffer. This is its actual
             // material-reading pass; upload, denoising and unrelated UI passes do
-            // not acquire video-image dependencies.
+            // not acquire video-image dependencies. Its ray-query variant is a compute pass.
             if ( name == "RayTracing_Lighting" ) {
-                stages.push_back( FGPipelineStage::eRayTracingShader );
+                stages.push_back( pass.mType == FGPassType::eCompute ? FGPipelineStage::eComputeShader : FGPipelineStage::eRayTracingShader );
             }
             if ( stages.empty() ) {
                 continue;
@@ -260,17 +308,13 @@ namespace mikoto::renderer {
             // shared skinning's per-frame write/read selection.
             graph.AddFrameResourceSetup( name,
                 [this, stages]( FGNodeBuilder &builder, Blackboard & ) {
-                    for ( const auto &snapshot: mFrames ) {
-                        if ( !snapshot.mOutput ) {
+                    for ( const auto &screen: mScreens ) {
+                        // Without a picture yet, nothing samples it ( FindScreenContent's users ).
+                        if ( !screen.mTexture || !( screen.mNeedsComposing || screen.mPicture->HasPicture() ) ) {
                             continue;
                         }
 
-                        const bool presented{ snapshot.mPlayer->HasConverted() };
-                        const auto output{ builder.ImportTexture( snapshot.mOutput, presented ? ResourceUsage{
-                            .mStages = PipelineStageFlagsBits::AllCommands,
-                            .mAccess = BarrierAccessFlagsBits::ShaderSampledRead,
-                            .mLayout = TextureLayoutBits::ShaderResource,
-                            } : ResourceUsage{} ) };
+                        const auto output{ builder.ImportTexture( screen.mTexture, screen.mNeedsComposing ? ResourceUsage{} : kSampledUsage ) };
 
                         for ( const auto stage: stages ) {
                             builder.UseResource( output, stage, FGResourceAccess::eRead );
@@ -280,70 +324,71 @@ namespace mikoto::renderer {
         }
     }
 
-    auto MediaPlayer::RecordDecodeWork( VideoContext &context ) -> void {
-        for ( auto &snapshot: mFrames ) {
-            for ( auto &work: snapshot.mDecodes ) {
+    auto MediaPlayer::RecordDecodeWork( VideoDecodeContext &context ) -> void {
+        for ( auto &screen: mScreens ) {
+            for ( auto &work: screen.mDecodes ) {
                 context.DecodeVideo( work.mDescription );
                 work.mFrame->mRecorded = true;
             }
 
-            snapshot.mPlayer->ClearRecordedDecodeWork();
+            if ( screen.mPlayer ) {
+                screen.mPlayer->ClearRecordedDecodeWork();
+            }
         }
     }
 
-    auto MediaPlayer::Present( ComputeContext &context ) -> void {
-        for ( auto &snapshot: mFrames ) {
-            if ( !snapshot.mNeedsConversion || !snapshot.mFrame->mRecorded ) {
+    auto MediaPlayer::Compose( ComputeContext &context ) -> void {
+        for ( auto &screen: mScreens ) {
+            if ( !screen.mNeedsComposing || !IsReady( screen ) ) {
                 continue;
             }
 
-            const auto &player{ *snapshot.mPlayer };
-            const auto groups{ player.GetConversionGroups() };
+            auto &picture{ *screen.mPicture };
+            const auto groups{ picture.GetGroups() };
 
             context.Bind( mPipeline );
-            context.SetParameters( player.MakeConversionParameters( context.GetSRV( snapshot.mLuma ), context.GetSRV( snapshot.mChroma ), context.GetUAV( snapshot.mOutputImage ), context.GetSampler( mSampler ) ) );
+            context.SetParameters( picture.MakeParameters( context.GetSRV( screen.mColor ), context.GetSRV( screen.mChroma ), context.GetUAV( screen.mOutput ), context.GetSampler( mSampler ) ) );
             context.Dispatch( groups.x, groups.y, groups.z );
 
-            // Without mip maps the frame is complete here; otherwise once its levels are copied.
-            if ( player.GetMipCount() == 1 ) {
-                snapshot.mPlayer->MarkConverted();
+            // Without mip maps the picture is complete here; otherwise once its levels are copied.
+            if ( picture.GetMipCount() == 1 ) {
+                picture.MarkComposed();
             }
         }
     }
 
     auto MediaPlayer::BuildMip( ComputeContext &context, const u32 level ) -> void {
-        for ( auto &snapshot: mFrames ) {
-            if ( !snapshot.mNeedsConversion || !snapshot.mFrame->mRecorded || level >= snapshot.mPlayer->GetMipCount() ) {
+        for ( auto &screen: mScreens ) {
+            if ( !screen.mNeedsComposing || !IsReady( screen ) || level >= screen.mPicture->GetMipCount() ) {
                 continue;
             }
 
-            const auto &player{ *snapshot.mPlayer };
-            const auto source{ level == 1 ? snapshot.mOutputImage : snapshot.mMips[level - 2] };
-            const auto groups{ player.GetMipGroups( level ) };
+            const auto &picture{ *screen.mPicture };
+            const auto source{ level == 1 ? screen.mOutput : screen.mMips[level - 2] };
+            const auto groups{ picture.GetMipGroups( level ) };
 
             context.Bind( mMipPipeline );
-            context.SetParameters( player.MakeMipParameters( level, context.GetSRV( source ), context.GetUAV( snapshot.mMips[level - 1] ), context.GetSampler( mSampler ) ) );
+            context.SetParameters( picture.MakeMipParameters( level, context.GetSRV( source ), context.GetUAV( screen.mMips[level - 1] ), context.GetSampler( mSampler ) ) );
             context.Dispatch( groups.x, groups.y, groups.z );
         }
     }
 
     auto MediaPlayer::CopyMips( TransferContext &context ) -> void {
-        for ( auto &snapshot: mFrames ) {
-            if ( !snapshot.mNeedsConversion || !snapshot.mFrame->mRecorded ) {
+        for ( auto &screen: mScreens ) {
+            if ( !screen.mNeedsComposing || !IsReady( screen ) || screen.mMips.empty() ) {
                 continue;
             }
 
-            auto &player{ *snapshot.mPlayer };
+            auto &picture{ *screen.mPicture };
 
-            for ( u32 level{ 1 }; level <= snapshot.mMips.size(); ++level ) {
-                const auto size{ player.GetMipSize( level ) };
+            for ( u32 level{ 1 }; level <= screen.mMips.size(); ++level ) {
+                const auto size{ picture.GetMipSize( level ) };
                 const TextureSlice source{ .mWidth = size.x, .mHeight = size.y };
                 const TextureSlice destination{ .mWidth = size.x, .mHeight = size.y, .mMipLevel = level };
-                context.CopyTexture( snapshot.mMips[level - 1], source, snapshot.mOutputImage, destination );
+                context.CopyTexture( screen.mMips[level - 1], source, screen.mOutput, destination );
             }
 
-            // The frame is complete once its last level is in place.
-            player.MarkConverted();
+            picture.MarkComposed();
         }
     }
 }// namespace mikoto::renderer

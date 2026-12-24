@@ -33,17 +33,19 @@
 
 namespace mikoto::animation {
 
+    /** What a model file holds for skinning: a skeleton and the clips made for it. */
     struct SkinningDescription {
         asset::AnimationList mAnimations{};
         eastl::unique_ptr<Skeleton> mSkeleton{};
     };
 
-    /** @brief Immutable source/configuration snapshot shared by all rigs of an import. */
+    /** Immutable source/configuration snapshot shared by all rigs of an import. */
     struct SkinningImportSource {
         core::u64 mFingerprint{};
         eastl::string mConfiguration{};
     };
 
+    /** Reads the skeletons and clips of a model file. Results are cached by the file's fingerprint. */
     class SkinningBuilder final {
     public:
         explicit SkinningBuilder() = default;
@@ -51,16 +53,16 @@ namespace mikoto::animation {
         auto SetPath( const filesystem::Path& path ) -> SkinningBuilder&;
         auto SetImporter( ozz::animation::offline::OzzImporter& importer ) -> SkinningBuilder&;
 
-        /** @brief Adds importer-specific dependencies, such as rig membership, to the cache identity. */
+        /** Adds importer-specific dependencies, such as rig membership, to the cache identity. */
         auto SetSourceFingerprint( core::u64 fingerprint ) -> SkinningBuilder&;
         auto SetImportAnimations( bool enabled ) -> SkinningBuilder&;
 
-        /** @brief Borrows a source snapshot until Build returns; no ownership is transferred. */
+        /** Borrows a source snapshot until Build returns; no ownership is transferred. */
         auto SetSource( const SkinningImportSource& source ) -> SkinningBuilder&;
 
         auto Build() -> eastl::unique_ptr<SkinningDescription>;
 
-        /** @brief Reads and fingerprints common inputs once, before building individual rigs. */
+        /** Reads and fingerprints common inputs once, before building individual rigs. */
         MKT_NODISCARD static auto ReadSource( const filesystem::Path& path, core::u64 fingerprint = 0 ) -> SkinningImportSource;
 
     private:

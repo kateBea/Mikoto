@@ -42,13 +42,13 @@ namespace mikoto::renderer {
     /** Scene tables every geometry pass reads. World storage is imported; the material
      * table and the scene record belong to the view (descriptors are graph-local). */
     struct GeometrySceneInfo {
-        FGBufferHandle mSceneBuffer{};// GeometrySceneRecord
+        FGBufferHandle mSceneBuffer{}; /**< GeometrySceneRecord */
 
         // Geometry arenas.
         FGBufferHandle mAttributeBuffer{};
         FGBufferHandle mIndexBuffer{};
-        FGBufferHandle mSimulationBuffer{};// simulated surfaces: positions and vertex-triangle adjacency
-        FGBufferHandle mMeshletBuffer{};// only with mesh shaders
+        FGBufferHandle mSimulationBuffer{}; /**< simulated surfaces: positions and vertex-triangle adjacency */
+        FGBufferHandle mMeshletBuffer{}; /**< only with mesh shaders */
 
         FGBufferHandle mMeshBuffer{};
         FGBufferHandle mShadowLodBuffer{};
@@ -65,7 +65,7 @@ namespace mikoto::renderer {
         FGBufferHandle mDeformationBuffer{};
         FGBufferHandle mWindBuffer{};
         FGBufferHandle mWindListBuffer{};
-        FGBufferHandle mWindFieldBuffer{};// the world's wind ( scene::WindField ), read by base/Wind_Helpers.slang
+        FGBufferHandle mWindFieldBuffer{}; /**< the world's wind ( scene::WindField ), read by base/Wind_Helpers.slang */
 
         FGBufferHandle mCameraDrawBuffer{};
         FGBufferHandle mLightDrawBuffer{};
@@ -73,26 +73,26 @@ namespace mikoto::renderer {
         FGSamplerHandle mBasicSampler{};
         FGSamplerHandle mMaterialSampler{};
 
-        bool mUseMeshShaders{};// opaque and mask camera draws use task + mesh shaders
+        bool mUseMeshShaders{}; /**< opaque and mask camera draws use task + mesh shaders */
 
         // Refreshed every frame before any consumer records.
         GeometryDrawTable const *mCameraDraws{};
         GeometryDrawTable const *mLightDraws{};
-        eastl::vector<GeometryDecalMeshDraw> const *mDecalMeshDraws{};// DBuffer mesh decals ( DecalModule )
+        eastl::vector<GeometryDecalMeshDraw> const *mDecalMeshDraws{}; /**< DBuffer mesh decals ( DecalModule ) */
 
         core::u32 mInstanceSlotCount{};
-        core::u32 mCoverageInstanceCount{};// mask + blend instances; zero skips coverage pipelines
+        core::u32 mCoverageInstanceCount{}; /**< mask + blend instances; zero skips coverage pipelines */
 
         bool mHasStylizedContours{};
-        bool mHasAfterDepthOfField{};// some material draws after depth of field
+        bool mHasAfterDepthOfField{}; /**< some material draws after depth of field */
         bool mMeshesVisible{ true };
     };
 
     /** One culled stream of the camera view. */
     enum class GeometryStream : core::u32 {
-        eFinal,   // every visible instance: shading, picking, debug views
-        eSeed,    // occlusion: last frame's visible set, drawn into the first depth
-        eRecovery,// occlusion: visible now but absent from the seed
+        eFinal,   /**< every visible instance: shading, picking, debug views */
+        eSeed,    /**< occlusion: last frame's visible set, drawn into the first depth */
+        eRecovery, /**< occlusion: visible now but absent from the seed */
         eCount
     };
     inline constexpr core::u32 kGeometryStreamCount{ core::as<core::u32>( GeometryStream::eCount ) };
@@ -102,38 +102,39 @@ namespace mikoto::renderer {
      * its table offset: compacted when counts are available, blend in view order. */
     struct GeometryDrawList {
         FGBufferHandle mCommands{};
-        FGBufferHandle mInstances{};// slot per drawn instance
-        FGBufferHandle mCounts{};   // u32 per class: drawn commands ( count path ) and meshlet jobs
-        FGBufferHandle mJobs{};     // mesh path, per class: GeometryJobHeader ( task arguments ), then jobs
+        FGBufferHandle mInstances{}; /**< slot per drawn instance */
+        FGBufferHandle mCounts{};   /**< u32 per class: drawn commands ( count path ) and meshlet jobs */
+        FGBufferHandle mJobs{};     /**< mesh path, per class: GeometryJobHeader ( task arguments ), then jobs */
     };
 
     /** The camera's culling counts of a finished frame, read back a frame or two late. */
     struct GeometryCullCounts {
-        core::u32 mCandidates{};// live instances tested
-        core::u32 mInside{};    // inside the view frustum
-        core::u32 mOccluded{};  // inside, hidden by the Hi-Z
-        core::u32 mVisible{};   // drawn
+        core::u32 mCandidates{}; /**< live instances tested */
+        core::u32 mInside{};    /**< inside the view frustum */
+        core::u32 mOccluded{};  /**< inside, hidden by the Hi-Z */
+        core::u32 mVisible{};   /**< drawn */
         bool mValid{};
     };
 
+    /** What culling a view made: visible instances, draws and the depth pyramid. */
     struct GeometryViewInfo {
         eastl::array<GeometryDrawList, kGeometryStreamCount> mStreams{};
 
         // Statistics.
-        FGBufferHandle mStatistics{};        // kGeometryCullStatisticCount u32, reset every frame
-        FGBufferHandle mStatisticsReadback{};// a copy of them the CPU reads
-        GeometryCullCounts mCullCounts{};    // written by the readback
+        FGBufferHandle mStatistics{};        /**< kGeometryCullStatisticCount u32, reset every frame */
+        FGBufferHandle mStatisticsReadback{}; /**< a copy of them the CPU reads */
+        GeometryCullCounts mCullCounts{};    /**< written by the readback */
 
-        FGBufferHandle mCullView{};  // GeometryCullView
-        FGBufferHandle mBlendOrder{};// camera draw index per blend rank
+        FGBufferHandle mCullView{};  /**< GeometryCullView */
+        FGBufferHandle mBlendOrder{}; /**< camera draw index per blend rank */
 
         // Occlusion.
-        FGBufferHandle mHistory{};   // u32 visibility bit per instance slot ( occlusion )
-        FGBufferHandle mHiZFrame{};  // GeometryHiZFrame
+        FGBufferHandle mHistory{};   /**< u32 visibility bit per instance slot ( occlusion ) */
+        FGBufferHandle mHiZFrame{};  /**< GeometryHiZFrame */
         eastl::array<FGTextureHandle, kGeometryHiZMaxLevels> mHiZLevels{};
         core::u32 mHiZLevelCount{};
 
-        core::u32 mJobCapacity{};    // meshlet jobs per class region
+        core::u32 mJobCapacity{};    /**< meshlet jobs per class region */
         bool mOcclusion{};
         bool mIndirectCount{};
     };
@@ -141,8 +142,8 @@ namespace mikoto::renderer {
     /** Shader prefix of every geometry draw: the scene record and the stream's instance list. */
     struct GeometryDrawAddresses {
         core::u64 mScene{};
-        core::u64 mInstances{};  // vertex path: slot per drawn instance
-        core::u64 mJobs{};       // mesh path: class regions ( GeometryJobHeader, then jobs )
+        core::u64 mInstances{};  /**< vertex path: slot per drawn instance */
+        core::u64 mJobs{};       /**< mesh path: class regions ( GeometryJobHeader, then jobs ) */
         core::u32 mJobCapacity{};
 
         /** The push-constant instance pointer of a class: list base, or its job region on the mesh path. */
@@ -172,8 +173,8 @@ namespace mikoto::renderer {
 
     /** The two pipelines of one geometry pass. */
     struct GeometryPipelines {
-        FGPipelineHandle mVertex{};// indexed draws: blend always, every class without mesh shaders
-        FGPipelineHandle mMesh{};  // GeometryTask_Amp + mesh shader; null without mesh shaders
+        FGPipelineHandle mVertex{}; /**< indexed draws: blend always, every class without mesh shaders */
+        FGPipelineHandle mMesh{};  /**< GeometryTask_Amp + mesh shader; null without mesh shaders */
     };
 
     /** Builds a pass's pipelines from @p base, which holds the fixed state and the fragment stage:
@@ -222,8 +223,8 @@ namespace mikoto::renderer {
 
     /** Which draw table a view batch culls. */
     enum class GeometryDrawSet : core::u32 {
-        eLight, // light paths ( static / cached / general ): shadows and light captures
-        eCamera,// classes ( opaque / mask / blend ), vertex path: clip-plane captures
+        eLight, /**< light paths ( static / cached / general ): shadows and light captures */
+        eCamera, /**< classes ( opaque / mask / blend ), vertex path: clip-plane captures */
     };
 
     /** Light, capture and reflection views, culled on the GPU in one dispatch per batch.
@@ -237,6 +238,10 @@ namespace mikoto::renderer {
     public:
         /** Fills this frame's views at upload time, after CPU frame preparation. */
         using ViewSource = eastl::function<void( eastl::vector<GeometryCullView> & )>;
+
+        /** Asked before every frame, when set: whether to cull at all. Set it before Register; what
+         * draws the batch must not run without it either. */
+        auto SetCondition( eastl::function<bool()> condition ) -> void;
 
         /** Registers the batch's lists and its reset, cull and finalize passes.
          * @param after Written by the pass that prepares the views; the upload follows it. */
@@ -270,6 +275,7 @@ namespace mikoto::renderer {
         GeometryDrawSet mSet{};
 
         // Views to cull for.
+        eastl::function<bool()> mCondition{};
         ViewSource mSource{};
         eastl::vector<GeometryCullView> mViews{};
         core::u32 mMaxViews{};
@@ -286,6 +292,7 @@ namespace mikoto::renderer {
         bool mIndirectCount{};
     };
 
+    /** How much geometry a world holds. */
     struct GeometryStatistics {
         core::u32 mInstances{};
         core::u32 mMeshes{};
@@ -402,9 +409,6 @@ namespace mikoto::renderer {
 
         bool mHasStylizedContours{};
         bool mHasAfterDepthOfField{};// some material draws after depth of field
-
-        // Self-capture: a capture's own material samples its output, so this view substitutes it.
-        ankerl::unordered_dense::map<core::u32, material::MaterialHandle> mCaptureMaterials{};
 
         // Blend draws in back-to-front order for this camera.
         eastl::vector<core::u32> mBlendOrder{};

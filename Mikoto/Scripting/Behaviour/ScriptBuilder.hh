@@ -28,6 +28,7 @@
 
 namespace mikoto::scripting {
 
+    /** How a build of the project's scripts went. */
     struct ScriptBuildResult {
         bool mSucceeded{};
 
@@ -41,18 +42,22 @@ namespace mikoto::scripting {
      * Builds the open project's compiled scripts ( ProjectScripts ) when they change, in the
      * background, as Unity recompiles on a script edit:
      *
-     *   C#    dotnet build of the C# project into <cache>/Scripts/CSharp
+     *   C#    dotnet build of the C# project into `<cache>/Scripts/CSharp`
      *   C++   CMake build of Assets/Scripts/Cpp into one module, MikotoHeaderTool first, as
-     *         Unreal builds a game module, into <cache>/Scripts/Native
+     *         Unreal builds a game module, into `<cache>/Scripts/Native`
+     *   Lua   nothing to build: syntax and types are checked ( LuaChecker ), and which files run
+     *         as native code
      *
      * The runtimes reload a build once its file changes ( hot reload with reinstancing ). The
      * editor calls Update each frame; builds of one language run one at a time.
      */
     class ScriptBuilder final {
     public:
+        /** The languages that are built or checked. */
         enum class Language : core::u8 {
             eCSharp,
             eNative,
+            eLua,
         };
 
         /** How often Update looks at the scripts' write times. */
@@ -76,8 +81,23 @@ namespace mikoto::scripting {
         MKT_NODISCARD static auto Get( Language language ) -> ScriptBuilder &;
 
     private:
+        // [Internal types]
+
+        // What a build reads and writes, for the project open now.
+        struct Paths {
+            std::filesystem::path mProject{};
+            std::filesystem::path mSources{};
+            std::filesystem::path mOutput{};
+        };
+
+    private:
         // [Internal usage]
         explicit ScriptBuilder( Language language );
+
+        auto Report() const -> void;
+        MKT_NODISCARD auto GetPaths() const -> Paths;
+        MKT_NODISCARD auto FindNewestSource( const Paths &paths ) const -> eastl::optional<std::filesystem::file_time_type>;
+        MKT_NODISCARD static auto Build( Language language, const Paths &paths, const std::string &cmake ) -> ScriptBuildResult;
 
     private:
         // The build in progress, and the last one.

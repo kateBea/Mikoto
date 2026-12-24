@@ -24,21 +24,27 @@ namespace mikoto::scene {
 }// namespace mikoto::scene
 
 namespace mikoto::renderer {
-    // Matches CompatibilityFrame.slang.
+    class CompatibilityAtmosphereModule;
+
+    /** Matches CompatibilityFrame.slang. */
     enum class CompatibilityLightType : core::u32 {
         eDirectional,
         ePoint,
         eSpot,
     };
 
+    /** A light as the compatibility renderer's shaders read it. */
     struct CompatibilityLight {
-        core::float4 mPositionType{};// Position, CompatibilityLightType in W.
+        core::float4 mPositionType{}; /**< Position, CompatibilityLightType in W. */
         core::float4 mDirectionRadius{};
         core::float4 mRadiance{};
-        core::float4 mSpot{};// Inner and outer cut-off.
+        core::float4 mSpot{}; /**< Inner and outer cut-off. */
     };
 
     inline constexpr core::usize kCompatibilityMaxLights{ 32 };
+    inline constexpr core::usize kCompatibilityShadowCascades{ 4 };
+
+    using CompatibilityShadowMatrices = eastl::array<core::float4x4, kCompatibilityShadowCascades>;
 
     /** The frame constant buffer ( CompatibilityFrame.slang, slot kCompatibilityFrameSlot ). */
     struct alignas( 16 ) CompatibilityFrameConstants {
@@ -47,25 +53,29 @@ namespace mikoto::renderer {
         core::float4x4 mInverseSkyViewProjection{ 1.0f };
         core::float4 mCameraPosition{};
 
-        core::float4 mEnvironment{};// Strength, sky blur, last source mip, source kind.
+        core::float4 mEnvironment{}; /**< Strength, sky blur, last source mip, source kind. */
 
         // Lights and the shadow of one of them.
-        core::uint4 mLighting{};// Light count, 1-based shadow-casting light ( 0: none ).
+        core::uint4 mLighting{}; /**< Light count, 1-based shadow-casting light ( 0: none ). */
         eastl::array<CompatibilityLight, kCompatibilityMaxLights> mLights{};
-        core::float4x4 mShadowViewProjection{ 1.0f };
+        CompatibilityShadowMatrices mShadowViewProjections{}; /**< Nearest first, tiles of one 2x2 map. */
+
+        // The atmosphere's sun.
+        core::float4 mSun{}; /**< Direction toward it, angular radius in W. */
+        core::float4 mSunRadiance{}; /**< Of its disk. */
     };
 
     /** Gathers the camera and the active scene lights into the frame constants. */
     class CompatibilityFrameModule {
     public:
         auto Prepare( const scene::World *scene, const scene::Camera *camera, const core::float4 &environment,
-            const core::float4x4 &shadowMatrix, core::u32 shadowLight ) -> void;
+            const CompatibilityAtmosphereModule &atmosphere, const CompatibilityShadowMatrices &shadowMatrices, core::u32 shadowLight ) -> void;
 
         MKT_NODISCARD auto GetConstants() const -> const CompatibilityFrameConstants & { return mConstants; }
 
     private:
         // [Internal usage]
-        auto GatherLights( const scene::World &scene ) -> void;
+        auto GatherLights( const scene::World &scene, const CompatibilityAtmosphereModule &atmosphere ) -> void;
 
     private:
         CompatibilityFrameConstants mConstants{};

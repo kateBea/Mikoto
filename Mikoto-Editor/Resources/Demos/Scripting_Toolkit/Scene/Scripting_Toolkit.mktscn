@@ -1,0 +1,3016 @@
+# Scripting toolkit demo: debug drawing, tags, layers and AddComponent.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Scripting_Toolkit",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          26.0,
+          0.1,
+          24.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Illuminance": 30000,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.5,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Shared/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Scanner / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          0.5,
+          2.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.15,
+          0.5,
+          0.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "DebugScanner",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Scanner / block 0",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          0.9,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.9,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Scanner / block 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -19.0,
+          1.0,
+          5.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.3,
+          1.0,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Scanner / block 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.0,
+          0.8,
+          -2.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          0.8,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Scanner / block 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.5,
+          1.25,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          1.25,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Scanner / block 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.0,
+          1.0,
+          6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          1.0,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Scanner / block 5",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -21.0,
+          0.9,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.9,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "scanner / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "scanner / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.45,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  Debug drawing",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "scanner / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.45,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Rays fan out from the post: green to what they hit, red\nwhen they miss. Debug.DrawLine and DrawRay with no duration\nlast one frame. Your trail uses DrawSphere with a duration\nof 4 seconds, so it fades on its own.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Tag radar",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.5,
+          0.5,
+          6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.3,
+          0.5,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "TagRadar",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Orb 1",
+        "Visibility": true,
+        "Tag": "Pickup"
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.0,
+          1.0,
+          3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Orb 2",
+        "Visibility": true,
+        "Tag": "Pickup"
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.0,
+          1.0,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Orb 3",
+        "Visibility": true,
+        "Tag": "Pickup"
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          1.0,
+          -2.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Orb 4",
+        "Visibility": true,
+        "Tag": "Pickup"
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.5,
+          1.0,
+          -4.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Orb 5",
+        "Visibility": true,
+        "Tag": "Pickup"
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.5,
+          1.0,
+          -6.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Orb 6",
+        "Visibility": true,
+        "Tag": "Pickup"
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.5,
+          1.0,
+          -9.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Orb 7",
+        "Visibility": true,
+        "Tag": "Pickup"
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.0,
+          1.0,
+          -11.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Hazard 1",
+        "Visibility": true,
+        "Tag": "Hazard"
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.0,
+          0.4,
+          -0.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.4,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Hazard 2",
+        "Visibility": true,
+        "Tag": "Hazard"
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.5,
+          0.4,
+          -8.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.4,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Hazard 3",
+        "Visibility": true,
+        "Tag": "Hazard"
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.2,
+          0.4,
+          -7.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.4,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "tags / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "tags / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.45,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  Tags",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "tags / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.45,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "The orbs carry the Pickup tag, the red blocks Hazard\n( Inspector, under the name ). FindActorsWithTag finds\nthem every frame: walk into an orb to collect it. Touch a\nblock: CompareTag picks it out of an OverlapSphere.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Laser",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.2,
+          5.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.15,
+          0.15,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "LayerLaser",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "Laser / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.525,
+          5.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.075,
+          0.525,
+          0.075
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Ghost block",
+        "Visibility": true,
+        "Layer": 1
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.2,
+          2.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.6,
+          0.6,
+          0.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Glass pane",
+        "Visibility": true,
+        "Layer": 2
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.1,
+          -2.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.0,
+          1.1,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Target",
+        "Visibility": true,
+        "Layer": 3
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.2,
+          -7.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "SphereColliderComponent": {
+        "Radius": 1,
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Target / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.35,
+          -7.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.075,
+          0.35,
+          0.075
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "Back wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.5,
+          -12.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          1.5,
+          0.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Laser / lane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.01,
+          -3.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.06,
+          0.01,
+          8.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "layers / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "layers / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.55,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  Layers",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "layers / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.55,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "The laser's ray takes a layer mask. Press L to change it:\nthe ghost is on Ignore Raycast, the pane on Glass, the\ntarget on Targets, the wall on Default. The beam stops at\nthe first body on a layer the mask includes.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Workshop console",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.0,
+          0.5,
+          5.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.5,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ComponentWorkshop",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Shelf",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.5,
+          0.5,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.6,
+          0.5,
+          0.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "Crate template",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.5,
+          1.4,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "Drop point",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.0,
+          4.0,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": []
+    },
+    {
+      "Type": 5,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "Workshop / pad",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.0,
+          0.01,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          0.01,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "workshop / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "workshop / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.55,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  AddComponent",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 47,
+      "TagComponent": {
+        "Name": "workshop / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.55,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "At the console: E copies the crate on the shelf and adds\na Rigidbody, so the copy falls. T adds a Light to the\nnewest crate, or removes it. R removes every Rigidbody:\nthe crates freeze where they are.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "intro / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          1.4,
+          15.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.2,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "intro / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.55,
+          2.2499999999999996,
+          15.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Scripting toolkit",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "intro / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.55,
+          1.8999999999999997,
+          15.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Four stations for tools scripts use while you build a game:\ndrawing lines to see what a script does, tags to find and\ntell actors apart, layers to choose what a ray sees, and\nAddComponent to change actors while playing. Each station's\nscript is in Assets/Scripts/CSharp.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true,
+        "Tag": "Player"
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          19.0
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 52,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 53,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 52
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 54,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 52
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 52,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true,
+        "Tag": "MainCamera"
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          3.0,
+          23.0
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "Toolkit HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Scanner",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              870
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Tags",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              900
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 3,
+            "Parent": 0,
+            "Name": "Layers",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              930
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 4,
+            "Parent": 0,
+            "Name": "Workshop",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              960
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 5,
+            "Parent": 0,
+            "Name": "Help",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              1030
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1
+            ],
+            "Text": "WASD: walk    Shift: run    Space: jump    Right mouse: orbit    L: laser mask    E / T / R: workshop",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Concrete.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Orb_Glow.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Hazard_Red.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Target_Red.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Ghost_Purple.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Blue.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lane_Glow.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Crate_Wood.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

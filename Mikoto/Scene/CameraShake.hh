@@ -28,9 +28,9 @@ namespace mikoto::scene {
 
     /** How a shake layer moves the camera ( Unreal's camera shake patterns ). */
     enum class CameraShakePattern : core::u32 {
-        ePerlinNoise,// random but smooth: rumbles, explosions, impacts
-        eWave,       // a steady sine: a rocking boat, a dreamy drift
-        eKeyframes,  // a hand-made motion, keyed in time
+        ePerlinNoise, /**< random but smooth: rumbles, explosions, impacts */
+        eWave,       /**< a steady sine: a rocking boat, a dreamy drift */
+        eKeyframes,  /**< a hand-made motion, keyed in time */
         eCount
     };
 
@@ -39,17 +39,17 @@ namespace mikoto::scene {
     /** One axis of a noise or wave layer: how far it swings and how often. */
     struct CameraShakeChannel {
         core::f32 mAmplitude{};
-        core::f32 mFrequency{ 10.0f };// per second: Perlin's random points, the wave's cycles
+        core::f32 mFrequency{ 10.0f }; /**< per second: Perlin's random points, the wave's cycles */
 
         auto operator==( const CameraShakeChannel &other ) const -> bool = default;
     };
 
     /** A key of a Keyframes layer, in the camera's own space. */
     struct CameraShakeKey {
-        core::f32 mTime{};       // seconds from the start
-        core::float3 mLocation{};// metres along the camera's right, up and back
-        core::float3 mRotation{};// degrees: pitch, yaw, roll
-        core::f32 mFieldOfView{};// degrees added
+        core::f32 mTime{};       /**< seconds from the start */
+        core::float3 mLocation{}; /**< metres along the camera's right, up and back */
+        core::float3 mRotation{}; /**< degrees: pitch, yaw, roll */
+        core::f32 mFieldOfView{}; /**< degrees added */
 
         auto operator==( const CameraShakeKey &other ) const -> bool = default;
     };
@@ -77,7 +77,7 @@ namespace mikoto::scene {
      */
     struct CameraShake {
         eastl::vector<CameraShakeLayer> mLayers{};
-        core::f32 mDuration{ 1.0f };// seconds; 0 shakes until stopped
+        core::f32 mDuration{ 1.0f }; /**< seconds; 0 shakes until stopped */
         core::f32 mBlendIn{ 0.1f };
         core::f32 mBlendOut{ 0.2f };
 
@@ -89,9 +89,9 @@ namespace mikoto::scene {
 
     /** What shakes add to a camera's view, in the camera's own space. */
     struct CameraShakeOffset {
-        core::float3 mLocation{};// metres: right, up, back
-        core::float3 mRotation{};// degrees: pitch, yaw, roll
-        core::f32 mFieldOfView{};// degrees
+        core::float3 mLocation{}; /**< metres: right, up, back */
+        core::float3 mRotation{}; /**< degrees: pitch, yaw, roll */
+        core::f32 mFieldOfView{}; /**< degrees */
 
         auto operator+=( const CameraShakeOffset &other ) -> CameraShakeOffset &;
         MKT_NODISCARD auto operator*( core::f32 scale ) const -> CameraShakeOffset;

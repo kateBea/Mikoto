@@ -49,12 +49,12 @@
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/IconsFontAwesome6.h>
 #include <ImGui/IconsMaterialDesign.h>
-#include <ImGui/IconsMaterialDesignIcons.h>
 
 #include <Panels/ContentBrowserPanel.hh>
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/DecalInspector.hh>
+#include <Application/EditorPaths.hh>
 #include <Application/UiDocumentInspector.hh>
 #include <Application/FileUndo.hh>
 #include <Application/SceneUndo.hh>
@@ -62,6 +62,7 @@
 #include <Application/MaterialXExport.hh>
 #include <Application/AlembicImport.hh>
 #include <Application/MaterialXImport.hh>
+#include <Application/AnimatorInspector.hh>
 #include <Application/ParameterCollectionFile.hh>
 #include <Application/EditorState.hh>
 #include <Application/BehaviourFieldsEditor.hh>
@@ -82,9 +83,14 @@ namespace mikoto::editor {
     static constexpr core::f32 kCardBadgePaddingX{ 6.0f };
     static constexpr core::f32 kCardBadgePaddingY{ 1.0f };
     static constexpr core::f32 kCardBadgeRounding{ 3.0f };
-    static constexpr core::f32 kCardCodeGlyphScale{ 0.6f };
 
     static constexpr core::f32 kCardShadeOpacity{ 0.30f };
+
+    // The shadow the files cast on the folder tree: its darkness at the divider, and where it starts to fade out.
+    static constexpr core::f32 kSidebarShadowWidth{ 18.0f };
+    static constexpr core::f32 kSidebarShadowKnee{ 0.35f };// of its width
+    static constexpr core::f32 kSidebarShadowOpacity{ 0.42f };
+    static constexpr core::f32 kSidebarShadowKneeOpacity{ 0.13f };
 
     // MaterialX documents import on double-click.
     static auto IsMaterialXDocument( const filesystem::Path &path ) -> bool {
@@ -148,7 +154,7 @@ namespace mikoto::editor {
 
 
     // Script sources of every language scripts are written in: C#, Lua and C++ ( headers too ).
-    static constexpr eastl::array<eastl::string_view, 9> kScriptSourceExtensions{ "cs", "lua", "cpp", "cc", "cxx", "hh", "h", "hpp", "hxx" };
+    static constexpr eastl::array<eastl::string_view, 10> kScriptSourceExtensions{ "cs", "lua", "luau", "cpp", "cc", "cxx", "hh", "h", "hpp", "hxx" };
 
     MKT_NODISCARD static auto IsScriptSource( const filesystem::Path &path ) -> bool {
         const auto extension{ path.GetNormalizedExtension() };
@@ -241,79 +247,17 @@ namespace mikoto::editor {
         }
     }
 
-    static auto GetFileIcon( filesystem::FileType type ) -> IconType {
-        using filesystem::FileType;
-
-        switch ( type ) {
-            case FileType::eTtf:
-                return IconType::eTrueTypeFont;
-            case FileType::eOtf:
-            case FileType::eWoff:
-                return IconType::eFontFile;
-            case FileType::eMp4:
-                return IconType::eVideoFile;
-            case FileType::eSubtitle:
-                return IconType::eSubtitleFile;
-            case FileType::eJson:
-                return IconType::eJsonFile;
-            case FileType::eToml:
-            case FileType::eIni:
-                return IconType::eConfigFile;
-            case FileType::eCpp_Source:
-            case FileType::eCpp_Header:
-                return IconType::eCppFile;
-            case FileType::eJavaScript:
-                return IconType::eJavaScriptFile;
-            case FileType::ePdf:
-                return IconType::ePdfFile;
-            case FileType::ePng:
-                return IconType::ePngFile;
-            case FileType::ePlainText:
-                return IconType::eTextFile;
-            case FileType::eMikoto_Particle:
-                return IconType::eParticles;
-            default:
-                return IconType::eRegularFile;
-        }
-    }
-
     ContentBrowserPanel::ContentBrowserPanel( const ContentBrowserPanelDescription& desc )
         : Panel{ "Explorer", "Panel", desc.mGroup, desc.mIsToggleable },
           mDevice{ desc.mDevice },
           mEditorState{ desc.mState },
           mBackgroundTasks{ desc.mBackgroundTasks },
+          mIcons{ *desc.mDevice, GetEditorPaths().mIcons / kExplorerIcons },
           mProjectBasePath{ desc.mProjectBasePath.ToAbsolute() },
-          mResourcesBasePath{ desc.mResourcesBasePath },
           mCurrentDirectory{ mProjectBasePath } {
         MKT_BEGIN_PROFILER();
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_DNS, mPanelName );
         mThumbnailCache = eastl::make_unique<ThumbnailCache>( mEditorState->mThumbnailRenderer, mDevice );
-        const auto loadIcon = [&]( IconType type, core::cstr filename ) {
-            const filesystem::Path path{ filesystem::PathBuilder{}
-                .SetPath( mResourcesBasePath )
-                .SetPath( "Icons" )
-                .SetPath( filename )
-                .Build() };
-            const auto result{ mThumbnailCache->CreateThumbnail( path ) };
-            mIconTextures[type] = result.mThumbnail;
-        };
-        loadIcon( IconType::eRegularFile, "icon_regular_file.png" );
-        loadIcon( IconType::eFontFile, "icon_text.png" );
-        loadIcon( IconType::eParticles, "icon_particles.png" );
-
-        loadIcon( IconType::eFolder, "UxWingIcons/file-manager-icon.png" );
-        loadIcon( IconType::eJsonFile, "UxWingIcons/file-json-color-red-icon.png" );
-        loadIcon( IconType::ePdfFile, "UxWingIcons/file-pdf-color-green-icon.png" );
-        loadIcon( IconType::ePngFile, "UxWingIcons/file-png-color-red-icon.png" );
-        loadIcon( IconType::eTextFile, "UxWingIcons/file-txt-color-red-icon.png" );
-        loadIcon( IconType::eTrueTypeFont, "UxWingIcons/file-ttf-color-red-icon.png" );
-        loadIcon( IconType::eCppFile, "UxWingIcons/file-c-plus-plus-color-red-icon.png" );
-        loadIcon( IconType::eJavaScriptFile, "UxWingIcons/file-js-color-red-icon.png" );
-        loadIcon( IconType::eConfigFile, "UxWingIcons/settings-video-clip-icon.png" );
-        loadIcon( IconType::eSubtitleFile, "UxWingIcons/closed-captions-video-clip-icon.png" );
-        loadIcon( IconType::eVideoFile, "UxWingIcons/file-mp4-color-red-icon.png" );
-        loadIcon( IconType::eAudioFile, "UxWingIcons/speaker-video-clip-icon.png" );
-
         mHistory.push_back( mCurrentDirectory );
     }
 
@@ -322,6 +266,7 @@ namespace mikoto::editor {
         mProjectBasePath = root.ToAbsolute();
         mCurrentDirectory = mProjectBasePath;
         mSelectedItem = filesystem::Path{};
+        mFileIcons.clear();
 
         // Navigation and pending operations belong to the newly opened project.
         mHistory.clear();
@@ -448,6 +393,7 @@ namespace mikoto::editor {
 
         mCurrentDirectory = path;
         mSelectedItem = filesystem::Path{};
+        mFileIcons.clear();
         mResetScroll = true;
 
         // Do not clear listings here: navigation can happen during recursive tree
@@ -517,12 +463,12 @@ namespace mikoto::editor {
             constexpr core::f32 maxThumbnailSize{ 256.0f };
             DrawSettingsSlider( "##ThumbnailSize", MKT_LOC( "content_browser_thumbnail_size" ),
                 mThumbnailSize, minThumbnailSize, maxThumbnailSize, "%.0f px" );
-            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_show_file_types", "Show file types" ).c_str(), mShowFileTypeHint );
-            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_folders_only_in_sidebar", "Folders only in sidebar" ).c_str(), mShowDirectoryOnlyInSideView );
+            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_show_file_types", "Show file types" ).c_str(), mShowFileTypeHint );
+            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_folders_only_in_sidebar", "Folders only in sidebar" ).c_str(), mShowDirectoryOnlyInSideView );
 
             ImGui::Separator();
 
-            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_item_shadows", "Item shadows" ).c_str(), mShowItemShadows );
+            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_item_shadows", "Item shadows" ).c_str(), mShowItemShadows );
             ImGui::BeginDisabled( !mShowItemShadows );
             DrawSettingsSlider( "##ShadowSize", MKT_LOC( "content_browser_shadow_size" ),
                 mItemShadowSize, 0.0f, kThumbnailPadding, "%.1f px" );
@@ -857,20 +803,20 @@ namespace mikoto::editor {
 
             ImGui::SameLine( 0.0f, 4.0f );
 
-            if ( entry.mIsDirectory ) {
-                ImGui::TextColored(
-                    imgui::GetColor( open ? imgui::ThemeColor::eFolder : imgui::ThemeColor::eFolderClosed ),
-                    "%s",
-                    open ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER );
+            const core::f32 iconSize{ ImGui::GetFrameHeight() };
+
+            if ( !ImGui::IsRectVisible( ImVec2{ iconSize, iconSize } ) ) {
+                ImGui::Dummy( ImVec2{ iconSize, iconSize } );
+            }
+            else if ( const auto icon{ entry.mIsDirectory && open ? mIcons.GetTexture( kOpenFolderIcon ) : GetEntryIcon( entry ) } ) {
+                ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( icon ), ImVec2{ iconSize, iconSize } );
             }
             else {
-                ImGui::TextColored(
-                    imgui::GetColor( imgui::ThemeColor::eFile ),
-                    "%s",
-                    ICON_MD_INSERT_DRIVE_FILE );
+                ImGui::TextUnformatted( !entry.mIsDirectory ? ICON_MD_INSERT_DRIVE_FILE : open ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER );
             }
 
             ImGui::SameLine( 0.0f, 6.0f );
+            ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted( entry.mPath.GetFilename().data() );
 
             if ( nodeClicked ) {
@@ -901,7 +847,7 @@ namespace mikoto::editor {
         auto* drawList{ ImGui::GetWindowDrawList() };
         const auto minimum{ drawList->GetClipRectMin() };
         const auto maximum{ drawList->GetClipRectMax() };
-        const core::f32 width{ eastl::min( 12.0f, maximum.x - minimum.x ) };
+        const core::f32 width{ eastl::min( kSidebarShadowWidth, maximum.x - minimum.x ) };
         const core::f32 height{ maximum.y - minimum.y };
 
         if ( width <= 0.0f || height <= 0.0f ) {
@@ -912,7 +858,7 @@ namespace mikoto::editor {
         // A short smoothstep fade at each end removes the hard top/bottom cutoff.
         // Subdividing those caps approximates the curved falloff with ImGui quads.
         const core::f32 left{ maximum.x - width };
-        const core::f32 knee{ maximum.x - width * 0.35f };
+        const core::f32 knee{ maximum.x - width * kSidebarShadowKnee };
         const core::f32 capHeight{ eastl::min( 24.0f, height * 0.5f ) };
         const auto color = []( core::f32 opacity ) {
             return imgui::GetColorU32( imgui::ThemeColor::eShadow, opacity );
@@ -924,10 +870,10 @@ namespace mikoto::editor {
             }
 
             const ImU32 clear{ color( 0.0f ) };
-            const ImU32 topMiddle{ color( 0.04f * topFade ) };
-            const ImU32 bottomMiddle{ color( 0.04f * bottomFade ) };
+            const ImU32 topMiddle{ color( kSidebarShadowKneeOpacity * topFade ) };
+            const ImU32 bottomMiddle{ color( kSidebarShadowKneeOpacity * bottomFade ) };
             drawList->AddRectFilledMultiColor( ImVec2{ left, top }, ImVec2{ knee, bottom }, clear, topMiddle, bottomMiddle, clear );
-            drawList->AddRectFilledMultiColor( ImVec2{ knee, top }, ImVec2{ maximum.x, bottom }, topMiddle, color( 0.18f * topFade ), color( 0.18f * bottomFade ), bottomMiddle );
+            drawList->AddRectFilledMultiColor( ImVec2{ knee, top }, ImVec2{ maximum.x, bottom }, topMiddle, color( kSidebarShadowOpacity * topFade ), color( kSidebarShadowOpacity * bottomFade ), bottomMiddle );
         };
 
         constexpr core::u32 capSegments{ 4 };
@@ -1045,11 +991,25 @@ namespace mikoto::editor {
         ImGui::End();
     }
 
+    auto ContentBrowserPanel::GetEntryIcon( const DirectoryEntry& entry ) -> renderer::rhi::TextureHandle {
+        if ( entry.mIsDirectory ) {
+            return mIcons.GetTexture( kFolderIcon );
+        }
+
+        const auto [icon, added]{ mFileIcons.try_emplace( entry.mPath ) };
+
+        if ( added ) {
+            icon->second = GetFileIcon( entry.mPath, entry.mType );
+        }
+
+        return mIcons.GetTexture( icon->second );
+    }
+
     auto ContentBrowserPanel::DrawFolderEntry( const filesystem::Path& path, core::f32 size ) -> void {
         MKT_BEGIN_PROFILER();
         ImGui::PushID( path.GetC_Str() );
         const core::f32 width{ size + 2.0f * kThumbnailPadding };
-        const auto& texture{ mIconTextures.at( IconType::eFolder ) };
+        const auto texture{ mIcons.GetTexture( kFolderIcon ) };
         const ImTextureID icon{ texture ? imgui::ImGuiService::Get()->GetTextureID( texture ) : ImTextureID{} };
 
         constexpr core::f32 folderRounding{ 2.0f };
@@ -1113,15 +1073,12 @@ namespace mikoto::editor {
         ImGui::PushID( entry.mPath.GetC_Str() );
         const bool audio{ asset::IsFileAudio( entry.mPath ) };
         const bool scriptableAsset{ entry.mPath.IsExtension( scripting::kScriptableAssetExtension ) };
-        const bool prefabAsset{ entry.mType == filesystem::FileType::eMikoto_Prefab };
         const bool scriptGraph{ entry.mType == filesystem::FileType::eMikoto_ScriptGraph };
-        const bool csharp{ scriptGraph || entry.mType == filesystem::FileType::eCSharp || entry.mType == filesystem::FileType::eCSharpProject };
-        const IconType iconType{ audio ? IconType::eAudioFile : GetFileIcon( entry.mType ) };
         const bool image{ asset::IsFileImage( entry.mType ) };
         const bool model{ asset::IsFileModel( entry.mType ) };
         const bool material{ entry.mType == filesystem::FileType::eMikoto_Material };
 
-        renderer::rhi::TextureHandle iconTexture{ csharp || prefabAsset ? renderer::rhi::TextureHandle{} : mIconTextures.at( iconType ) };
+        renderer::rhi::TextureHandle iconTexture{ GetEntryIcon( entry ) };
         renderer::rhi::TextureHandle thumbnail{};
         bool animationSource{};
 
@@ -1206,12 +1163,9 @@ namespace mikoto::editor {
                 drawList->AddImageRounded( icon, previewMin, previewMax, { 0, 0 }, { 1, 1 }, ImGui::GetColorU32( IM_COL32_WHITE ), kCardRounding, corners );
             }
             else {
-                auto* font{ ImGui::GetFont() };
-                const core::cstr glyph{ prefabAsset ? ICON_MDI_PACKAGE_VARIANT_CLOSED : csharp ? ICON_MD_CODE : ICON_MD_INSERT_DRIVE_FILE };
-                const core::f32 fontSize{ csharp || prefabAsset ? cardWidth * kCardCodeGlyphScale : ImGui::GetFontSize() };
-                const ImVec2 glyphSize{ font->CalcTextSizeA( fontSize, cardWidth, 0.0f, glyph ) };
+                const ImVec2 glyphSize{ ImGui::CalcTextSize( ICON_MD_INSERT_DRIVE_FILE ) };
                 const ImVec2 position{ minimum.x + ( cardWidth - glyphSize.x ) * 0.5f, minimum.y + ( cardWidth - glyphSize.y ) * 0.5f };
-                drawList->AddText( font, fontSize, position, ImGui::GetColorU32( ImGuiCol_Text ), glyph );
+                drawList->AddText( position, ImGui::GetColorU32( ImGuiCol_Text ), ICON_MD_INSERT_DRIVE_FILE );
             }
 
             drawList->AddRectFilled( { minimum.x, dividerY }, { maximum.x, dividerY + kCardDividerHeight }, accent );
@@ -1277,6 +1231,12 @@ namespace mikoto::editor {
             else if ( entry.mType == filesystem::FileType::eMikoto_ParameterCollection && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mParameterCollection.Request( entry.mPath );
             }
+            else if ( entry.mType == filesystem::FileType::eMikoto_AnimationGraph && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mAnimationGraph.Request( entry.mPath );
+            }
+            else if ( entry.mType == filesystem::FileType::eMikoto_AnimationRig && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mAnimationRig.Request( entry.mPath );
+            }
             else if ( scriptableAsset && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mScriptableAssets.Open( entry.mPath );
             }
@@ -1335,8 +1295,10 @@ namespace mikoto::editor {
         const bool animation{ animationSource || entry.mType == filesystem::FileType::eMikoto_Animation };
         const bool decal{ entry.mPath.IsExtension( scene::DecalAsset::kExtension ) };
         const bool uiDocument{ entry.mPath.IsExtension( kUiDocumentExtension ) };
+        const bool animationGraph{ entry.mType == filesystem::FileType::eMikoto_AnimationGraph };
+        const bool animationRig{ entry.mType == filesystem::FileType::eMikoto_AnimationRig };
 
-        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument || animationGraph || animationRig ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
@@ -1352,6 +1314,8 @@ namespace mikoto::editor {
                 groom ? "CONTENT_BROWSER_GROOM" :
                 decal ? kDecalDragPayload :
                 uiDocument ? kUiDocumentDragPayload :
+                animationGraph ? kAnimationGraphDragPayload :
+                animationRig ? kAnimationRigDragPayload :
                 audio ? kAudioDragPayload :
                 scriptableAsset ? kScriptableAssetDragPayload : "CONTENT_BROWSER_TEXT_PROJECT"
             };
@@ -1462,7 +1426,8 @@ namespace mikoto::editor {
             fileItem( MKT_LOC( "volume_material" ).c_str(), NewAssetType::eVolumeMaterial );
             fileItem( MKT_LOC( "content_browser_text_material" ).c_str(), NewAssetType::eTextMaterial );
             fileItem( MKT_LOC( "content_browser_skybox_material" ).c_str(), NewAssetType::eSkyboxMaterial );
-            fileItem( MKT_LOC( "content_browser_color_grading_material" ).c_str(), NewAssetType::ePostProcessMaterial );
+            fileItem( MKT_LOC( "content_browser_video_material" ).c_str(), NewAssetType::eVideoMaterial );
+            fileItem( MKT_LOC( "content_browser_post_process_material" ).c_str(), NewAssetType::ePostProcessMaterial );
             ImGui::Separator();
             fileItem( imgui::widget::LocalizedLabel( "content_browser_material_function", "Material function" ).c_str(), NewAssetType::eMaterialFunction );
             fileItem( imgui::widget::LocalizedLabel( "content_browser_parameter_collection", "Parameter collection" ).c_str(), NewAssetType::eParameterCollection );
@@ -1476,8 +1441,10 @@ namespace mikoto::editor {
             ImGui::EndMenu();
         }
 
+        fileItem( MKT_LOC( "anim_graph_asset" ).c_str(), NewAssetType::eAnimationGraph );
         fileItem( MKT_LOC( "content_browser_decal" ).c_str(), NewAssetType::eDecal );
-        fileItem( MKT_LOC( "content_browser_video_material" ).c_str(), NewAssetType::eVideoMaterial );
+        fileItem( MKT_LOC( "sea_state_asset" ).c_str(), NewAssetType::eSeaState );
+        fileItem( MKT_LOC( "content_browser_font" ).c_str(), NewAssetType::eFont );
         fileItem( MKT_LOC( "content_browser_ui_document" ).c_str(), NewAssetType::eUiDocument );
         fileItem( MKT_LOC( "content_browser_text_file" ).c_str(), NewAssetType::eText );
 
@@ -1532,7 +1499,7 @@ namespace mikoto::editor {
                     baseName = "NewSkyboxMaterial";
                     break;
                 case NewAssetType::ePostProcessMaterial:
-                    baseName = "NewColorGradingMaterial";
+                    baseName = "NewPostProcessMaterial";
                     break;
                 case NewAssetType::eMaterialFunction:
                     baseName = "NewMaterialFunction";
@@ -1548,6 +1515,15 @@ namespace mikoto::editor {
                     break;
                 case NewAssetType::eUiDocument:
                     baseName = "NewInterface";
+                    break;
+                case NewAssetType::eFont:
+                    baseName = "NewFont";
+                    break;
+                case NewAssetType::eSeaState:
+                    baseName = "NewSeaState";
+                    break;
+                case NewAssetType::eAnimationGraph:
+                    baseName = "NewAnimationGraph";
                     break;
                 default:
                     break;

@@ -36,6 +36,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Materials Browser panel is made with. */
     struct MaterialsBrowserPanelCreateInfo {
         EditorState* mState{};
 
@@ -46,12 +47,12 @@ namespace mikoto::editor {
     /** One material file of the project. */
     struct MaterialBrowserEntry {
         filesystem::Path mPath{};
-        eastl::string mKey{};  // the absolute path, matched against the scene's materials
+        eastl::string mKey{};  /**< the absolute path, matched against the scene's materials */
         eastl::string mName{};
         eastl::string mType{}; // the file's Type ( "SurfaceMaterial", ... ); empty when unread
     };
 
-    // Workers retain this mailbox, never the panel.
+    /** Workers retain this mailbox, never the panel. */
     struct MaterialLibraryScan {
         std::mutex mMutex{};
         eastl::vector<MaterialBrowserEntry> mEntries{};
@@ -107,6 +108,7 @@ namespace mikoto::editor {
         bool mWasVisible{};          // the library is scanned again whenever the panel opens
     };
 
+    /** What the Animations Browser panel is made with. */
     struct AnimationsBrowserPanelCreateInfo {
         EditorState* mState{};
 
@@ -114,12 +116,13 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** A clip in the library. */
     struct AnimationBrowserEntry {
         filesystem::Path mPath{};
         asset::AssetHandle<asset::Animation> mRequest{};
     };
 
-    // Workers retain these mailboxes, never a panel or an editor-world pointer.
+    /** Workers retain these mailboxes, never a panel or an editor-world pointer. */
     struct AnimationLibraryScan {
         std::mutex mMutex{};
         eastl::vector<filesystem::Path> mPaths{};
@@ -127,6 +130,7 @@ namespace mikoto::editor {
         bool mReady{};
     };
 
+    /** A clip that is being imported in the background. */
     struct AnimationImportJob {
         // Results, written by the worker.
         std::mutex mMutex{};
@@ -141,6 +145,7 @@ namespace mikoto::editor {
         bool mCompleted{};
     };
 
+    /** The project's clips, and importing more. */
     class AnimationsBrowserPanel final : public Panel {
     public:
         explicit AnimationsBrowserPanel( const AnimationsBrowserPanelCreateInfo &info );
@@ -201,6 +206,7 @@ namespace mikoto::editor {
         bool mImportInitialized{};
     };
 
+    /** What the Prefabs Browser panel is made with. */
     struct PrefabsBrowserPanelCreateInfo {
         EditorState* mState{};
 
@@ -208,6 +214,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The project's prefabs as cards. */
     class PrefabsBrowserPanel final : public Panel {
     public:
         explicit PrefabsBrowserPanel( const PrefabsBrowserPanelCreateInfo& info );

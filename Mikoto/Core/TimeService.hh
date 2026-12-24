@@ -30,12 +30,14 @@
 
 namespace mikoto::core {
 
+    /** Settings of the time service. */
     struct TimeServiceCreateInfo {
         core::TimeUnit mDefaultUnit{ core::TimeUnit::eSeconds };
 
         auto WithDefaultUnit(core::TimeUnit unit) -> TimeServiceCreateInfo&;
     };
 
+    /** The application's clock: time since the start, the last frame's length and the frame budget. */
     class TimeService final : public core::ServiceBase, public core::Singleton<TimeService> {
     public:
         // Conversion constants
@@ -63,7 +65,7 @@ namespace mikoto::core {
 
         auto Tick() -> void;
 
-        // Share the selected analysis budget between the statistics panel and renderer overlays.
+        /** Share the selected analysis budget between the statistics panel and renderer overlays. */
         auto SetFrameBudget( core::f64 milliseconds ) -> void;
 
         MKT_NODISCARD auto GetFrameBudget() const -> core::f64;

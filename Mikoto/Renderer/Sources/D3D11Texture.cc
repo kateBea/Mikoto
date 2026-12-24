@@ -139,6 +139,11 @@ namespace mikoto::renderer::d3d11 {
         mResourceType = data.mResourceType;
     }
 
+    Texture::Texture( const renderer::rhi::TextureCreateDescription &data, Microsoft::WRL::ComPtr<ID3D11Texture2D> image )
+        : Texture{ data } {
+        mTexture = eastl::move( image );
+    }
+
     auto Texture::SetDebugName( const eastl::string_view name ) -> void {
         MKT_BEGIN_PROFILER();
         mTexture->SetPrivateData( WKPDID_D3DDebugObjectName, core::as<UINT>( name.size() ), name.data() );
@@ -263,7 +268,12 @@ namespace mikoto::renderer::d3d11 {
         Device *device{ core::checked_cast<Device*>( mDevice ) };
         ID3D11Device *d3dDevice{ device->GetDevice() };
 
-        HRESULT result{ d3dDevice->CreateTexture2D( &textureDesc, initialData.empty() ? nullptr : initialData.data(), mTexture.GetAddressOf() ) };
+        HRESULT result{ S_OK };
+
+        if ( !mTexture ) {
+            result = d3dDevice->CreateTexture2D( &textureDesc, initialData.empty() ? nullptr : initialData.data(), mTexture.GetAddressOf() );
+        }
+
         if ( FAILED( result ) ) {
             MKT_CORE_LOGGER_ERROR( "D3D11Texture::Initialize CreateTexture2D failed" );
             mIsAllocated = false;

@@ -30,7 +30,7 @@
 
 namespace mikoto::editor {
 
-    /** @brief The agent clients the editor writes configurations for. */
+    /** The agent clients the editor writes configurations for. */
     enum class AgentClient : core::u8 {
         eClaudeCode,
         eCodex,
@@ -40,7 +40,7 @@ namespace mikoto::editor {
         eCount
     };
 
-    /** @brief The editor's MCP server, its tools, and the project's client approvals.
+    /** The editor's MCP server, its tools, and the project's client approvals.
      *
      * Owned by the EditorLayer like its other parts. Requests are answered in Update,
      * once a frame right after undo and redo apply, so tools see the same editor state
@@ -54,10 +54,10 @@ namespace mikoto::editor {
 
         auto operator=( const EditorMcp& ) -> EditorMcp& = delete;
 
-        /** @brief Applies settings, follows the open project and answers queued requests. */
+        /** Applies settings, follows the open project and answers queued requests. */
         auto Update() -> void;
 
-        /** @brief Asks the user about a client waiting for approval. */
+        /** Asks the user about a client waiting for approval. */
         auto DrawApprovalPrompt() -> void;
 
         auto Stop() -> void;
@@ -70,18 +70,18 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetEndpoint() const -> std::string { return mServer.GetEndpoint(); }
         MKT_NODISCARD auto GetProjectToken() const -> const std::string& { return mProjectToken; }
 
-        /** @brief The project's agent folder ( <project>/.mikoto ), or empty without a project. */
+        /** The project's agent folder ( `<project>/.mikoto` ), or empty without a project. */
         MKT_NODISCARD auto GetAgentFolder() const -> std::filesystem::path;
 
         /**
-         * @brief Writes or updates the client's configuration in the project folder.
+         * Writes or updates the client's configuration in the project folder.
          * @param client Which agent to configure.
          * @param[out] message What was written, or why it failed.
          * @returns True when the configuration was written.
          */
         MKT_NODISCARD auto WriteClientConfig( AgentClient client, std::string& message ) -> bool;
 
-        /** @brief The configuration as text, for clients configured by hand. */
+        /** The configuration as text, for clients configured by hand. */
         MKT_NODISCARD auto GetClientConfigText( AgentClient client ) -> std::string;
 
         MKT_NODISCARD static auto GetClientName( AgentClient client ) -> std::string_view;

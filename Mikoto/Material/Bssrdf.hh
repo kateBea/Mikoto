@@ -24,11 +24,14 @@
 
 namespace mikoto::material {
 
-    // PBRT photon-beam diffusion, evaluated at the material's exact RGB albedos.
-    // Each float4 holds optical radius followed by the three radial profile values.
-    // CDFs integrate a nonnegative piecewise-linear profile, shared with the GPU sampler.
+    /**
+     * PBRT photon-beam diffusion, evaluated at the material's exact RGB albedos.
+     * Each float4 holds optical radius followed by the three radial profile values.
+     * CDFs integrate a nonnegative piecewise-linear profile, shared with the GPU sampler.
+     */
     inline constexpr core::u32 kBssrdfRadiusSamples{ 64 };
 
+    /** How far light travels under a surface, for red, green and blue, as a table the path tracer samples. */
     struct BssrdfProfile {
         eastl::array<core::float4, kBssrdfRadiusSamples> mProfile{};
         eastl::array<core::float4, kBssrdfRadiusSamples> mCDF{};
@@ -59,9 +62,10 @@ namespace mikoto::material {
      */
     inline constexpr core::u32 kBssrdfAlbedoSamples{ 32 };
 
+    /** The same for any albedo, for rendering with wavelengths. */
     struct SpectralBssrdfTable {
         eastl::array<core::f32, kBssrdfAlbedoSamples> mEffectiveAlbedo{};
-        eastl::array<core::float2, kBssrdfAlbedoSamples * kBssrdfRadiusSamples> mProfile{};// row after row
+        eastl::array<core::float2, kBssrdfAlbedoSamples * kBssrdfRadiusSamples> mProfile{}; /**< row after row */
     };
 
     /** A material's subsurface record in the scene data: its RGB profile, then its spectral table. */

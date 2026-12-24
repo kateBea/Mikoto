@@ -26,7 +26,7 @@
 
 namespace mikoto::editor {
 
-    // Isolate preview emitters and playback from the scene being edited.
+    /** Isolate preview emitters and playback from the scene being edited. */
     class ParticleMaterialPreview final {
     public:
         ParticleMaterialPreview( renderer::rhi::IGpuDevice* device, const asset::ModelHandle& ground );

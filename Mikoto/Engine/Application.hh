@@ -22,7 +22,7 @@
 namespace mikoto::engine {
 
     /**
-     * @brief Represents the current state of a system.
+     * Represents the current state of a system.
      * Can be used to control whether it is running, stopped or idling.
      * */
     enum class ApplicationStatus {
@@ -32,35 +32,35 @@ namespace mikoto::engine {
     };
 
     /**
-     * @brief Manages application lifecycle and the layer stack.
+     * Manages application lifecycle and the layer stack.
      * */
     class Application : public core::Singleton<Application> {
     public:
         /**
-         * @brief Constructs an empty application.
+         * Constructs an empty application.
          * */
         explicit Application() = default;
 
         /**
-         * @brief Runs the application main loop.
+         * Runs the application main loop.
          * */
         virtual auto Run() -> void = 0;
 
         /**
-         * @brief Initializes this application. Must call once when
+         * Initializes this application. Must call once when
          * the application is created. Initializes the app.
          * */
         virtual auto Init() -> void = 0;
 
         /**
-         * @brief Shuts down this application. Call once
+         * Shuts down this application. Call once
          * to terminate the application and free all of its
          * resources.
          * */
         virtual auto Shutdown() -> void = 0;
 
         /**
-         * @brief Updates the application state.
+         * Updates the application state.
          * */
         virtual auto Update() -> void = 0;
 
@@ -77,13 +77,13 @@ namespace mikoto::engine {
         }
 
         /**
-         * @brief Checks if the application is running.
+         * Checks if the application is running.
          * @returns True if the application is running, false otherwise.
          * */
         MKT_NODISCARD auto IsRunning() const -> bool;
 
         /**
-         * @brief Destructs this application after exiting its scope.
+         * Destructs this application after exiting its scope.
          * */
         ~Application() override = default;
 

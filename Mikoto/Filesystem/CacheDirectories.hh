@@ -40,14 +40,15 @@ namespace mikoto::filesystem {
 
     /** The open project's folders; all empty while no project is open. */
     struct CacheRoots {
-        Path mProject{};// the project file's folder
-        Path mCache{};// what the project can rebuild
-        Path mWork{};// what it can't: undo's trash, Play's files
+        Path mProject{}; /**< the project file's folder */
+        Path mCache{}; /**< what the project can rebuild */
+        Path mWork{}; /**< what it can't: undo's trash, Play's files */
     };
 
     /**
      * Where everything the engine generates goes. Nothing else builds a cache path.
      *
+     * @code{.unparsed}
      *   Per user, shared by every project and build ( GetUserRoot ):
      *     Shaders/<api>/  Pipelines/  Previews/     the engine's own
      *     Shared/<kind>/                            files outside the open project, built-in ones included
@@ -56,6 +57,7 @@ namespace mikoto::filesystem {
      *   Per project, beside its Assets:
      *     .cache/<kind>/    can always be rebuilt
      *     .mikoto/          can not: Trash/, and Play/ while playing
+     * @endcode
      *
      * A cached file is named after its source, "Brick_Albedo.5b2c91aa.ktx2". The digits hash the
      * source's key: its path from the folder it belongs to, so moving a project keeps its cache.
@@ -77,12 +79,17 @@ namespace mikoto::filesystem {
         static constexpr eastl::string_view kSharedFolder{ "Shared" };
         static constexpr eastl::string_view kPreviewsFolder{ "Previews" };
         static constexpr eastl::string_view kProjectsFolder{ "Projects" };
+        static constexpr eastl::string_view kImagesFolder{ "Images" }; /**< what debug passes save */
 
         CacheDirectories() = delete;
 
         /** Files inside @p project are cached in @p cache from now on. */
         static auto SetProject( const Path &project, const Path &cache ) -> void;
         static auto ClearProject() -> void;
+
+        /** Projects in this folder ship with the application, as those in its Resources do: their
+         * caches go to the user's cache ( GetProjectCache ). */
+        static auto SetBundledFolder( const Path &folder ) -> void;
 
         /** Marks a cached file as used now, so the cleanup keeps it longer than unused ones. */
         static auto Touch( const Path &path ) -> void;
@@ -98,6 +105,9 @@ namespace mikoto::filesystem {
          */
         MKT_NODISCARD static auto GetUserRoot() -> Path;
         MKT_NODISCARD static auto GetUserDirectory( eastl::string_view folder ) -> Path;
+
+        /** Where the pipelines one graphics API compiled for one graphics card are kept. */
+        MKT_NODISCARD static auto GetPipelinesFile( eastl::string_view api, eastl::string_view card ) -> Path;
 
         /** The cache of the project whose file this is: beside its Assets, or in the user's cache
          * for a project that ships with the application, whose folder may be read-only. */

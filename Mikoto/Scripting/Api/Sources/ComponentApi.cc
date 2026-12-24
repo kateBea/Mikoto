@@ -26,6 +26,7 @@
 #include <Animation/AnimationWorld.hh>
 #include <Animation/Animator.hh>
 
+#include <Assets/AssetMaterial.hh>
 #include <Assets/AssetRegistryService.hh>
 
 #include <Filesystem/FileService.hh>
@@ -402,6 +403,153 @@ namespace mikoto::scripting::api {
         return RequireAnimator( self ).CrossFadeAnimation( eastl::string{ clip }.c_str(), glm::max( RequireFinite( seconds ), 0.0f ) );
     }
 
+    static auto RequireGraph( scene::Actor &self ) -> animation::AnimationGraphInstance & {
+        auto *graph{ RequireAnimator( self ).GetGraph() };
+
+        if ( graph == nullptr ) {
+            ThrowScriptError( "the Animator has no graph; give it one in the Inspector" );
+        }
+
+        return *graph;
+    }
+
+    static auto SetParameter( scene::Actor &self, const eastl::string_view name, const core::f32 value ) -> void {
+        if ( !RequireGraph( self ).SetParameter( name, value ) ) {
+            ThrowScriptError( "the animation graph has no parameter with this name" );
+        }
+    }
+
+    static auto SetGoal( scene::Actor &self, scene::AnimatorGoal goal ) -> void {
+        const auto *rig{ RequireAnimator( self ).GetRig() };
+
+        if ( rig == nullptr || rig->GetRig()->FindGoal( goal.mName ) == nullptr ) {
+            ThrowScriptError( "the character's rig has no goal with this name" );
+        }
+
+        goal.mWeight = glm::clamp( RequireFinite( goal.mWeight ), 0.0f, 1.0f );
+        self.GetComponent<scene::AnimatorComponent>().SetGoal( goal );
+    }
+
+    static auto GetId( const scene::Actor &actor ) -> core::u64 {
+        return static_cast<core::u64>( actor.GetComponent<scene::TagComponent>().GetGuid() );
+    }
+
+    // What the state machine that stands for the character is doing.
+    static auto GetMachine( scene::Actor &self ) -> const animation::MachineStatus * {
+        const auto *graph{ RequireAnimator( self ).GetGraph() };
+
+        if ( graph == nullptr ) {
+            return nullptr;
+        }
+
+        const auto machines{ graph->GetMachines() };
+        const auto found{ eastl::find_if( machines.begin(), machines.end(), [main = graph->GetGraph()->GetMainMachine()]( const animation::MachineStatus &status ) {
+            return status.mMachine == main;
+        } ) };
+
+        return found == machines.end() ? nullptr : found;
+    }
+
+    auto Animator::GetLookAt( scene::Actor &self ) -> scene::Actor * {
+        const auto &goals{ Require<scene::AnimatorComponent>( self, "Animator" ).GetGoals() };
+        const auto goal{ eastl::find_if( goals.begin(), goals.end(), []( const scene::AnimatorGoal &candidate ) {
+            return animation::kLookGoal == eastl::string_view{ candidate.mName };
+        } ) };
+
+        return goal == goals.end() || goal->mActor == 0 ? nullptr : ScriptContext::RequireCurrent().FindByID( goal->mActor );
+    }
+
+    auto Animator::SetLookAt( scene::Actor &self, scene::Actor *value ) -> void {
+        SetIKTarget( self, animation::kLookGoal, value, 1.0f );
+    }
+
+    auto Animator::GetCurrentState( scene::Actor &self ) -> eastl::string {
+        const auto *status{ GetMachine( self ) };
+        const auto *machine{ status ? RequireGraph( self ).GetGraph()->FindMachine( status->mMachine ) : nullptr };
+        const auto *state{ machine ? machine->FindState( status->mState ) : nullptr };
+        return state ? state->mName : eastl::string{};
+    }
+
+    auto Animator::GetStateTime( scene::Actor &self ) -> core::f32 {
+        const auto *status{ GetMachine( self ) };
+        return status ? status->mProgress : 0.0f;
+    }
+
+    auto Animator::GetRootMotion( scene::Actor &self ) -> bool {
+        return Require<scene::AnimatorComponent>( self, "Animator" ).HasRootMotion();
+    }
+
+    auto Animator::SetRootMotion( scene::Actor &self, const bool value ) -> void {
+        Require<scene::AnimatorComponent>( self, "Animator" ).SetRootMotion( value );
+    }
+
+    auto Animator::GetEventValue( scene::Actor &self ) -> core::f32 {
+        return RequireAnimator( self ).GetEventValue();
+    }
+
+    auto Animator::SetFloat( scene::Actor &self, const eastl::string_view name, const core::f32 value, const core::f32 damping ) -> void {
+        if ( !RequireGraph( self ).SetParameter( name, RequireFinite( value ), glm::max( RequireFinite( damping ), 0.0f ), Time::GetDeltaTime() ) ) {
+            ThrowScriptError( "the animation graph has no parameter with this name" );
+        }
+    }
+
+    auto Animator::SetInteger( scene::Actor &self, const eastl::string_view name, const core::i32 value ) -> void {
+        SetParameter( self, name, static_cast<core::f32>( value ) );
+    }
+
+    auto Animator::SetBool( scene::Actor &self, const eastl::string_view name, const bool value ) -> void {
+        SetParameter( self, name, value ? 1.0f : 0.0f );
+    }
+
+    auto Animator::SetTrigger( scene::Actor &self, const eastl::string_view name ) -> void {
+        SetParameter( self, name, 1.0f );
+    }
+
+    auto Animator::ResetTrigger( scene::Actor &self, const eastl::string_view name ) -> void {
+        SetParameter( self, name, 0.0f );
+    }
+
+    auto Animator::GetFloat( scene::Actor &self, const eastl::string_view name ) -> core::f32 {
+        const auto *value{ RequireGraph( self ).FindParameter( name ) };
+
+        if ( value == nullptr ) {
+            ThrowScriptError( "the animation graph has no parameter with this name" );
+        }
+
+        return *value;
+    }
+
+    auto Animator::GetCurve( scene::Actor &self, const eastl::string_view name ) -> core::f32 {
+        const auto &curves{ RequireAnimator( self ).GetOutput().mCurves };
+        const auto found{ curves.find( eastl::string{ name } ) };
+        return found == curves.end() ? 0.0f : found->second;
+    }
+
+    auto Animator::PlayOnce( scene::Actor &self, const eastl::string_view clip, const core::f32 seconds ) -> bool {
+        return RequireAnimator( self ).PlayOnce( clip, RequireFinite( seconds ) );
+    }
+
+    auto Animator::PlayGraph( scene::Actor &self, const core::f32 seconds ) -> bool {
+        return RequireAnimator( self ).PlayGraph( RequireFinite( seconds ) );
+    }
+
+    auto Animator::SetIKTarget( scene::Actor &self, const eastl::string_view goal, scene::Actor *target, const core::f32 weight ) -> void {
+        if ( target == nullptr ) {
+            ClearIK( self, goal );
+            return;
+        }
+
+        SetGoal( self, { .mName = eastl::string{ goal }, .mActor = GetId( *target ), .mWeight = weight } );
+    }
+
+    auto Animator::SetIKPosition( scene::Actor &self, const eastl::string_view goal, const core::float3 &position, const core::f32 weight ) -> void {
+        SetGoal( self, { .mName = eastl::string{ goal }, .mPoint = core::double3{ RequireFinite( position ) }, .mWeight = weight } );
+    }
+
+    auto Animator::ClearIK( scene::Actor &self, const eastl::string_view goal ) -> void {
+        Require<scene::AnimatorComponent>( self, "Animator" ).RemoveGoal( goal );
+    }
+
     auto Animator::FindJoint( scene::Actor &self, eastl::string_view name, core::u32 rig ) -> core::i32 {
         return RequireAnimator( self ).FindJoint( eastl::string{ name }.c_str(), rig );
     }
@@ -430,7 +578,7 @@ namespace mikoto::scripting::api {
         auto axis{ glm::dot( middleAxis, middleAxis ) > kMinAxisLengthSquared ? RequireFinite( middleAxis ) : glm::inverse( core::float3x3{ middleJoint } ) * glm::cross( upper, lower ) };
         axis = glm::dot( axis, axis ) > kMinAxisLengthSquared ? glm::normalize( axis ) : core::float3{ 1.0f, 0.0f, 0.0f };
 
-        auto &constraints{ animator.GetTwoBoneConstraints( rig ) };
+        auto &constraints{ animator.GetConstraints( rig ).mTwoBones };
         const auto index{ RequireSlot( slot ) };
         constraints.resize( eastl::max( constraints.size(), index + 1 ) );
 
@@ -453,7 +601,7 @@ namespace mikoto::scripting::api {
         ( void )RequireJoint( animator, joint, rig );
 
         const auto toModel{ glm::inverse( GetFreshWorldMatrix( self ) ) };
-        auto &constraints{ animator.GetAimConstraints( rig ) };
+        auto &constraints{ animator.GetConstraints( rig ).mAims };
         const auto index{ RequireSlot( slot ) };
         constraints.resize( eastl::max( constraints.size(), index + 1 ) );
 
@@ -466,6 +614,59 @@ namespace mikoto::scripting::api {
         constraint.mUp = RequireFinite( up );
         constraint.mWeight = clampedWeight;
         constraint.mEnabled = clampedWeight > 0.0f;
+    }
+
+    // ---------------------------------------------------------------- Ragdoll
+
+    static auto RequireRagdoll( scene::Actor &self ) -> scene::RagdollComponent & {
+        return Require<scene::RagdollComponent>( self, "Ragdoll" );
+    }
+
+    auto Ragdoll::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::RagdollComponent>();
+    }
+
+    auto Ragdoll::GetMode( scene::Actor &self ) -> RagdollMode {
+        return static_cast<RagdollMode>( RequireRagdoll( self ).GetMode() );
+    }
+
+    auto Ragdoll::SetMode( scene::Actor &self, const RagdollMode value ) -> void {
+        RequireRagdoll( self ).SetMode( static_cast<scene::RagdollMode>( value ) );
+    }
+
+    auto Ragdoll::GetStrength( scene::Actor &self ) -> core::f32 {
+        return RequireRagdoll( self ).GetStrength();
+    }
+
+    auto Ragdoll::SetStrength( scene::Actor &self, const core::f32 value ) -> void {
+        RequireRagdoll( self ).SetStrength( RequireFinite( value ) );
+    }
+
+    auto Ragdoll::GetIsResting( scene::Actor &self ) -> bool {
+        return RequireRagdoll( self ).IsResting();
+    }
+
+    auto Ragdoll::GetIsFaceDown( scene::Actor &self ) -> bool {
+        return RequireRagdoll( self ).IsFaceDown();
+    }
+
+    auto Ragdoll::SetPartStrength( scene::Actor &self, const eastl::string_view part, const core::f32 strength, const core::f32 recover ) -> void {
+        RequireRagdoll( self ).SetPartStrength( {
+            .mMask = eastl::string{ part },
+            .mStrength = RequireFinite( strength ),
+            .mRecovery = RequireFinite( recover ),
+        } );
+    }
+
+    auto Ragdoll::AddImpulse( scene::Actor &self, const core::float3 &point, const core::float3 &impulse ) -> void {
+        RequireRagdoll( self ).Push( {
+            .mPoint = core::double3{ RequireFinite( point ) },
+            .mImpulse = RequireFinite( impulse ),
+        } );
+    }
+
+    auto Ragdoll::GetUp( scene::Actor &self, const core::f32 seconds ) -> void {
+        RequireRagdoll( self ).GetUp( RequireFinite( seconds ) );
     }
 
     // ---------------------------------------------------------------- CharacterController
@@ -852,6 +1053,116 @@ namespace mikoto::scripting::api {
 
     auto Text::SetColor( scene::Actor &self, const core::float4 &value ) -> void {
         RequireText( self ).SetColor( value );
+    }
+
+    // The setters keep lengths in range.
+    template<typename Edit>
+    static auto EditTextStyle( scene::Actor &self, Edit &&edit ) -> void {
+        auto &component{ RequireText( self ) };
+        auto style{ component.GetStyle() };
+        edit( style );
+        component.SetStyle( style );
+    }
+
+    auto Text::GetOutlineWidth( scene::Actor &self ) -> core::f32 {
+        return RequireText( self ).GetStyle().mOutlineWidth;
+    }
+
+    auto Text::SetOutlineWidth( scene::Actor &self, core::f32 value ) -> void {
+        EditTextStyle( self, [&]( text::TextStyle &style ) { style.mOutlineWidth = RequireFinite( value ); } );
+    }
+
+    auto Text::GetOutlineColor( scene::Actor &self ) -> core::float4 {
+        return RequireText( self ).GetStyle().mOutlineColor;
+    }
+
+    auto Text::SetOutlineColor( scene::Actor &self, const core::float4 &value ) -> void {
+        EditTextStyle( self, [&]( text::TextStyle &style ) { style.mOutlineColor = RequireFinite( value ); } );
+    }
+
+    auto Text::GetShadowColor( scene::Actor &self ) -> core::float4 {
+        return RequireText( self ).GetStyle().mShadowColor;
+    }
+
+    auto Text::SetShadowColor( scene::Actor &self, const core::float4 &value ) -> void {
+        EditTextStyle( self, [&]( text::TextStyle &style ) { style.mShadowColor = RequireFinite( value ); } );
+    }
+
+    auto Text::GetShadowOffset( scene::Actor &self ) -> core::float2 {
+        return RequireText( self ).GetStyle().mShadowOffset;
+    }
+
+    auto Text::SetShadowOffset( scene::Actor &self, const core::float2 &value ) -> void {
+        EditTextStyle( self, [&]( text::TextStyle &style ) { style.mShadowOffset = RequireFinite( value ); } );
+    }
+
+    auto Text::GetShadowBlur( scene::Actor &self ) -> core::f32 {
+        return RequireText( self ).GetStyle().mShadowBlur;
+    }
+
+    auto Text::SetShadowBlur( scene::Actor &self, core::f32 value ) -> void {
+        EditTextStyle( self, [&]( text::TextStyle &style ) { style.mShadowBlur = RequireFinite( value ); } );
+    }
+
+    auto Text::GetGlowColor( scene::Actor &self ) -> core::float4 {
+        return RequireText( self ).GetStyle().mGlowColor;
+    }
+
+    auto Text::SetGlowColor( scene::Actor &self, const core::float4 &value ) -> void {
+        EditTextStyle( self, [&]( text::TextStyle &style ) { style.mGlowColor = RequireFinite( value ); } );
+    }
+
+    auto Text::GetGlowRadius( scene::Actor &self ) -> core::f32 {
+        return RequireText( self ).GetStyle().mGlowRadius;
+    }
+
+    auto Text::SetGlowRadius( scene::Actor &self, core::f32 value ) -> void {
+        EditTextStyle( self, [&]( text::TextStyle &style ) { style.mGlowRadius = RequireFinite( value ); } );
+    }
+
+    auto Text::GetCastShadows( scene::Actor &self ) -> bool {
+        return RequireText( self ).IsCastingShadows();
+    }
+
+    auto Text::SetCastShadows( scene::Actor &self, bool value ) -> void {
+        RequireText( self ).SetCastShadows( value );
+    }
+
+    auto Text::GetDepth( scene::Actor &self ) -> core::f32 {
+        return RequireText( self ).GetDepth();
+    }
+
+    auto Text::SetDepth( scene::Actor &self, core::f32 value ) -> void {
+        RequireText( self ).SetDepth( RequireFinite( value ) );
+    }
+
+    auto Text::GetBevel( scene::Actor &self ) -> core::f32 {
+        return RequireText( self ).GetBevel();
+    }
+
+    auto Text::SetBevel( scene::Actor &self, core::f32 value ) -> void {
+        RequireText( self ).SetBevel( RequireFinite( value ) );
+    }
+
+    static auto LoadSurface( eastl::string_view path ) -> material::MaterialHandle {
+        if ( path.empty() ) {
+            return {};
+        }
+
+        const auto asset{ asset::AssetRegistryService::Get()->LoadNow<asset::Material>( ProjectScripts::Resolve( path ) ).Get() };
+        auto material{ asset ? asset->GetResource() : material::MaterialHandle{} };
+
+        if ( !dynamic_cast<const material::SurfaceMaterial *>( material.GetPtr() ) ) {
+            ThrowScriptError( "the file is not a surface material" );
+        }
+
+        return material;
+    }
+
+    auto Text::SetMaterials( scene::Actor &self, eastl::string_view front, eastl::string_view side ) -> void {
+        auto &component{ RequireText( self ) };
+        component.SetFrontMaterial( LoadSurface( front ) );
+        component.SetSideMaterial( LoadSurface( side ) );
     }
 
     // ---------------------------------------------------------------- Renderer

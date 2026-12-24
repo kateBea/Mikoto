@@ -37,6 +37,7 @@ namespace mikoto::memory {
     // Free: O(1) (no-op)
     // Reset: O(1)
     // Best for transient allocations (e.g. per-frame data, upload buffers). No fragmentation.
+    /** Hands out ranges one after another and frees them all at once. */
     class LinearAllocator final : public IAllocator {
     public:
         explicit LinearAllocator(core::usize sizeBytes);

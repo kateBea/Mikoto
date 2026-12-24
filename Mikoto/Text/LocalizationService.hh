@@ -30,21 +30,23 @@
 
 namespace mikoto::text {
 
+    /** The languages of the interface. */
     enum class ISOLanguage {
-        ES_ES, // Spanish (Spain)
-        EN_US, // English (United States)
-        EN_GB, // English (United Kingdom)
-        JA_JP, // Japanese (Japan)
-        ZH_CN, // Chinese (Simplified)
+        ES_ES, /**< Spanish (Spain) */
+        EN_US, /**< English (United States) */
+        EN_GB, /**< English (United Kingdom) */
+        JA_JP, /**< Japanese (Japan) */
+        ZH_CN, /**< Chinese (Simplified) */
     };
 
+    /** Another way to write a language's code. */
     struct LanguageAlias {
         eastl::string_view mAlias{};
         ISOLanguage mValue{ ISOLanguage::EN_US };
     };
 
     /**
-     * @brief Removes text starting at the first dot in a language filename.
+     * Removes text starting at the first dot in a language filename.
      * @param sv Borrowed character range.
      * @returns Borrowed prefix before the first dot, or the original view.
      */
@@ -80,7 +82,7 @@ namespace mikoto::text {
     };
 
     /**
-     * @brief Resolves a language alias or localization filename.
+     * Resolves a language alias or localization filename.
      * @param language Locale value, alias or localization filename.
      * @returns Matching language, or EN_US when unknown.
      */
@@ -97,7 +99,7 @@ namespace mikoto::text {
     }
 
     /**
-     * @brief Retrieves a supported locale's display name.
+     * Retrieves a supported locale's display name.
      * @param language Locale value, alias or localization filename.
      * @returns Static display name, or Unknown Language.
      */
@@ -115,11 +117,13 @@ namespace mikoto::text {
         return "Unknown Language";
     }
 
+    /** Where the translations are, and which language to start with. */
     struct LocalizationServiceCreateInfo {
-        filesystem::Path mLocalizationBasePath{};// Assets/Localization
+        filesystem::Path mLocalizationBasePath{}; /**< Assets/Localization */
         ISOLanguage mDefaultLanguage{ ISOLanguage::EN_US };
     };
 
+    /** The interface's texts in the user's language, by key. */
     class LocalizationService final : public core::ServiceBase, public core::Singleton<LocalizationService> {
     public:
         explicit LocalizationService( const LocalizationServiceCreateInfo& createInfo );

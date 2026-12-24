@@ -12,11 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <ctime>
+
 #include <glm/glm.hpp>
+
+#include <Core/String.hh>
 
 #include <Text/LocalizationService.hh>
 
 #include <ImGui/ImGuiService.hh>
+#include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
 #include <Application/EditorState.hh>
@@ -25,6 +30,8 @@
 
 #include <Renderer/Gui/CanvasInput.hh>
 
+#include <Scripting/Behaviour/ProjectScripts.hh>
+#include <Scripting/Game/GameRecorder.hh>
 #include <Scripting/ScriptingService.hh>
 
 #include <Ui/RmlUiService.hh>
@@ -36,6 +43,16 @@ namespace mikoto::editor {
     using namespace scene;
     using namespace renderer;
     using namespace renderer::rhi;
+
+    static constexpr cstr kRecordingFolder{ "Recordings" };
+    static constexpr cstr kRecordingExtension{ ".mp4" };
+    static constexpr u32 kRecordingFrameRate{ 60 };
+    static constexpr ImVec4 kRecordColor{ 0.95f, 0.26f, 0.21f, 1.0f };
+
+    // Of the button's height: the record dot's radius, and the stop square's half side and corners.
+    static constexpr f32 kRecordDotRadius{ 0.25f };
+    static constexpr f32 kRecordStopExtent{ 0.21f };
+    static constexpr f32 kRecordStopRounding{ 0.06f };
 
     GamePreviewPanel::GamePreviewPanel( const GamePreviewPanelCreateInfo &description )
         : Panel{ "Game", "Game", description.mGroup, description.mIsToggleable },
@@ -61,6 +78,68 @@ namespace mikoto::editor {
         } ) };
 
         return taken.mPointer;
+    }
+
+    // A new file for every recording: Recordings/<scene> <date> <time>.mp4 in the project.
+    static auto GetRecordingPath( const EditorState &state ) -> filesystem::Path {
+        const auto scene{ state.mActiveScenePath.IsEmpty() ? eastl::string{ "Game" } : eastl::string{ state.mActiveScenePath.GetStem() } };
+        const auto now{ std::time( nullptr ) };
+        char moment[32]{};
+        ( void )std::strftime( moment, std::size( moment ), "%Y-%m-%d %H-%M-%S", std::localtime( &now ) );
+        const auto file{ string::Format( "{}/{} {}{}", kRecordingFolder, scene, moment, kRecordingExtension ) };
+        return scripting::ProjectScripts::Resolve( eastl::string_view{ file } );
+    }
+
+    // A dot, or while recording a square and the time. Drawn as shapes: a font's icon is placed by its
+    // text line, which leaves it off the button's center.
+    static auto DrawRecordSymbol( const bool recording, const eastl::string &time ) -> void {
+        const auto minimum{ ImGui::GetItemRectMin() };
+        const float height{ ImGui::GetItemRectSize().y };
+        const ImVec2 center{ minimum.x + height * 0.5f, minimum.y + height * 0.5f };
+        const auto color{ ImGui::GetColorU32( kRecordColor ) };
+        auto *draw{ ImGui::GetWindowDrawList() };
+
+        if ( !recording ) {
+            draw->AddCircleFilled( center, height * kRecordDotRadius, color );
+            return;
+        }
+
+        const float extent{ height * kRecordStopExtent };
+        draw->AddRectFilled( { center.x - extent, center.y - extent }, { center.x + extent, center.y + extent }, color, height * kRecordStopRounding );
+        draw->AddText( { minimum.x + height, center.y - ImGui::GetFontSize() * 0.5f }, ImGui::GetColorU32( ImGuiCol_Text ), time.c_str() );
+    }
+
+    auto GamePreviewPanel::DrawRecordButton( const float2 corner ) -> bool {
+        using scripting::GameRecorder;
+
+        const bool recording{ GameRecorder::IsRecording() };
+        const auto seconds{ static_cast<u32>( GameRecorder::GetTime() ) };
+        const eastl::string time{ string::Format( "{:02}:{:02}", seconds / 60, seconds % 60 ) };
+        const auto &style{ ImGui::GetStyle() };
+        const float height{ ImGui::GetFrameHeight() };
+        const float width{ recording ? height + ImGui::CalcTextSize( time.c_str() ).x + style.FramePadding.x : height };
+        const bool supported{ GameRecorder::IsSupported() };
+
+        ImGui::SetCursorScreenPos( { corner.x - width - style.ItemSpacing.x, corner.y + style.ItemSpacing.y } );
+        ImGui::BeginDisabled( !supported );
+        const bool pressed{ ImGui::Button( "##Record", { width, height } ) };
+        DrawRecordSymbol( recording, time );
+        ImGui::EndDisabled();
+        const bool hovered{ ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) };
+
+        if ( hovered ) {
+            const auto text{ !supported ? MKT_LOC( "video_encoder_missing" ) : recording ? MKT_LOC( "game_preview_stop_recording" ) : MKT_LOC( "game_preview_record" ) };
+            imgui::widget::TooltipText( text );
+        }
+
+        if ( pressed && recording ) {
+            GameRecorder::Stop();
+        }
+        else if ( pressed ) {
+            GameRecorder::Start( GetRecordingPath( *mState ), kRecordingFrameRate, mediaplayer::RecordQuality::eHigh );
+        }
+
+        return hovered;
     }
 
     auto GamePreviewPanel::OnRender( float ) -> void {
@@ -124,8 +203,11 @@ namespace mikoto::editor {
                     auto texture{ mState->mGameRenderer->GetFinalImage() };
 
                     if ( texture ) {
-                        ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( texture ), size );
-                        const bool hovered{ ImGui::IsItemHovered() };
+                        imgui::widget::Image( texture, size );
+                        const bool pictureHovered{ ImGui::IsItemHovered() };
+                        const auto origin{ ImGui::GetItemRectMin() };
+                        const bool recordHovered{ mState->mRuntimeActive && DrawRecordButton( { origin.x + size.x, origin.y } ) };
+                        const bool hovered{ pictureHovered && !recordHovered };
 
                         if ( hovered && ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ||
                                             ImGui::IsMouseClicked( ImGuiMouseButton_Right ) || ImGui::IsMouseClicked( ImGuiMouseButton_Middle ) ) ) {
@@ -134,7 +216,6 @@ namespace mikoto::editor {
 
                         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
 
-                        const auto origin{ ImGui::GetItemRectMin() };
                         const auto mouse{ ImGui::GetMousePos() };
                         const core::float2 pointer{ ( mouse.x - origin.x ) / size.x, ( mouse.y - origin.y ) / size.y };
 

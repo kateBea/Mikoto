@@ -25,7 +25,7 @@
 namespace mikoto::physics::jolt {
 
     /**
-     * @brief  Backend factory; requires validated settings and a dynamic, non-sensor
+     * Backend factory; requires validated settings and a dynamic, non-sensor
      * chassis. The caller registers the constraint and its step listener with
      * the world, and removes both before destroying the chassis.
      * @param body Validated dynamic, non-sensor vehicle chassis.
@@ -38,7 +38,7 @@ namespace mikoto::physics::jolt {
     auto GetVehicleWheels( const scene::VehicleComponent& settings ) -> eastl::vector<scene::VehicleWheelDescription>;
 
     /**
-     * @brief Converts a rigid-body type to Jolt's motion type.
+     * Converts a rigid-body type to Jolt's motion type.
      * @param bodyType Scene rigid-body motion type.
      * @returns Matching static, kinematic or dynamic motion type.
      */
@@ -46,7 +46,7 @@ namespace mikoto::physics::jolt {
 
     // Callback for asserts, connect this to your own assert handler if you have one
     /**
-     * @brief Logs a Jolt assertion and requests a debugger break.
+     * Logs a Jolt assertion and requests a debugger break.
      * @param inExpression Assertion expression reported by Jolt.
      * @param inMessage Additional assertion text from Jolt.
      * @param inFile Source file containing the failed assertion.

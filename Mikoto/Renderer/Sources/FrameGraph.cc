@@ -356,18 +356,17 @@ namespace mikoto::renderer {
             MKT_THROW_INVALID_ARGUMENT( string::Format( "Cannot set the queue of unknown pass '{}'.", name.c_str() ) );
         }
 
-        const bool video{ pass->second.mType == FGPassType::eVideo };
+        const auto type{ pass->second.mType };
 
-        if ( video != ( queue == rhi::QueueType::eVideoDecode ) ) {
-            MKT_THROW_INVALID_ARGUMENT( "Video passes run on the video decode queue, and only they do." );
+        if ( IsVideoPass( type ) && queue != GetDefaultQueue( type ) ) {
+            MKT_THROW_INVALID_ARGUMENT( string::Format( "Pass '{}' ( {} ) only runs on its own video queue.", name.c_str(), GetPassTypeName( type ) ) );
         }
 
-        if ( !video && queue != rhi::QueueType::eGraphics && queue != rhi::QueueType::eCompute && queue != rhi::QueueType::eTransfer ) {
+        if ( !IsVideoPass( type ) && queue != rhi::QueueType::eGraphics && queue != rhi::QueueType::eCompute && queue != rhi::QueueType::eTransfer ) {
             MKT_THROW_INVALID_ARGUMENT( "Graph passes run on the graphics, compute or transfer queue." );
         }
 
         // What each queue can record, as Daxa checks its tasks' queues.
-        const auto type{ pass->second.mType };
         const bool computeFits{ queue != rhi::QueueType::eCompute || IsComputeQueuePass( type ) };
         const bool transferFits{ queue != rhi::QueueType::eTransfer || type == FGPassType::eTransfer };
 
@@ -444,6 +443,7 @@ namespace mikoto::renderer {
         }
 
         SetPassQueue( task.GetName(), task.GetQueue() );
+        node.mRunsWhen = task.GetWorkCondition();
 
         if ( task.IsKeptAlive() ) {
             SetPassKeepAlive( task.GetName(), true );
@@ -562,8 +562,12 @@ namespace mikoto::renderer {
         statistics.mPassCount = core::as<core::u32>( mNodeControl->mNodes.size() );
         statistics.mExecutedPassCount = mExecutedPassCount;
         statistics.mWorkloadSwitchCount = mWorkloadSwitchCount;
+        statistics.mPlanMilliseconds = mPlanMilliseconds;
+        statistics.mRecordMilliseconds = mRecordMilliseconds;
+        statistics.mSubmitMilliseconds = mSubmitMilliseconds;
         statistics.mGraphicsApi = mDevice->GetGraphicsApi();
         statistics.mCulledPassCount = mCulledPassCount;
+        statistics.mIdlePassCount = mIdlePassCount;
         statistics.mGraphicsBatchCount = mSchedule.GetBatchCount( rhi::QueueType::eGraphics );
         statistics.mAsyncComputePassCount = mSchedule.GetPassCount( rhi::QueueType::eCompute );
         statistics.mAsyncComputeWindowCount = mSchedule.GetBatchCount( rhi::QueueType::eCompute );

@@ -321,6 +321,10 @@ namespace mikoto::filesystem {
                 return "MikotoMaterialFunction";
             case FileType::eMikoto_ParameterCollection:
                 return "MikotoParameterCollection";
+            case FileType::eMikoto_AnimationGraph:
+                return "MikotoAnimationGraph";
+            case FileType::eMikoto_AnimationRig:
+                return "MikotoAnimationRig";
             case FileType::eMikoto_Particle:
                 return "MikotoParticle";
 
@@ -519,6 +523,10 @@ namespace mikoto::filesystem {
                 return "Material Function";
             case FileType::eMikoto_ParameterCollection:
                 return "Parameter Collection";
+            case FileType::eMikoto_AnimationGraph:
+                return "Animation Graph";
+            case FileType::eMikoto_AnimationRig:
+                return "Rig";
             case FileType::eMikoto_Particle:
                 return "Particle";
 
@@ -821,7 +829,7 @@ namespace mikoto::filesystem {
             return FileType::ePython;
         }
 
-        if ( extension == "lua" ) {
+        if ( extension == "lua" || extension == "luau" ) {
             return FileType::eLua;
         }
 
@@ -837,7 +845,8 @@ namespace mikoto::filesystem {
             return FileType::eJavaScript;
         }
 
-        if ( extension == "ttf" ) {
+        // A .mktfont names a font file ( asset::FontFactory ).
+        if ( extension == "ttf" || extension == "mktfont" ) {
             return FileType::eTtf;
         }
 
@@ -907,6 +916,14 @@ namespace mikoto::filesystem {
 
         if ( extension == "mktanim" ) {
             return FileType::eMikoto_Animation;
+        }
+
+        if ( extension == "mktanimgraph" ) {
+            return FileType::eMikoto_AnimationGraph;
+        }
+
+        if ( extension == "mktrig" ) {
+            return FileType::eMikoto_AnimationRig;
         }
 
         if ( extension == "mktprefab" ) {

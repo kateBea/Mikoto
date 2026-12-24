@@ -20,17 +20,7 @@
 namespace mikoto::audio {
 
     /**
-     * @brief Clamps a scalar to the supported range.
-     *
-     * @param value Requested value.
-     * @param low Inclusive lower bound; must not exceed high.
-     * @param high Inclusive upper bound.
-     * @return Clamped value.
-     */
-    MKT_NODISCARD auto AudioValue( core::f32 value, core::f32 low, core::f32 high ) -> core::f32;
-
-    /**
-     * @brief Validates playback scalars and the attenuation model.
+     * Validates playback scalars and the attenuation model.
      *
      * @param value Requested settings, copied for validation.
      * @return Settings with gain [0,20], pitch [0.01,4], Doppler [0,5], rolloff [0,10], and ordered
@@ -39,7 +29,7 @@ namespace mikoto::audio {
     MKT_NODISCARD auto SanitizeAudio( SourceSettings value ) -> SourceSettings;
 
     /**
-     * @brief Normalizes a usable direction or returns the supplied fallback.
+     * Normalizes a usable direction or returns the supplied fallback.
      *
      * @param value Direction to normalize.
      * @param fallback Returned unchanged for a direction with length at most 0.00001.
@@ -48,7 +38,7 @@ namespace mikoto::audio {
     MKT_NODISCARD auto AudioDirection( const core::float3& value, const core::float3& fallback ) -> core::float3;
 
     /**
-     * @brief Derives velocity while suppressing discontinuous-motion samples.
+     * Derives velocity while suppressing discontinuous-motion samples.
      *
      * @param position Current position.
      * @param previous Previous position.

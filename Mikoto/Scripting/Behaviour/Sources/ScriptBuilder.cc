@@ -34,6 +34,7 @@
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptBuilder.hh>
+#include <Scripting/Behaviour/LuaChecker.hh>
 
 namespace mikoto::scripting {
 
@@ -52,6 +53,7 @@ namespace mikoto::scripting {
     // The files whose change rebuilds each language's scripts.
     static constexpr std::string_view kNativeExtensions[]{ ".cpp", ".cc", ".hh", ".h", ".hpp" };
     static constexpr std::string_view kCSharpExtensions[]{ ".cs", ".csproj", ".props" };
+    static constexpr std::string_view kLuaExtensions[]{ ".lua", ".luau" };
 
     // Build output inside a C# project's folder, which a change there must not count as.
     static constexpr std::string_view kSkippedFolders[]{ "bin", "obj" };
@@ -66,6 +68,12 @@ namespace mikoto::scripting {
 
     // The C++ module's build, written beside it. MikotoHeaderTool runs first and only when a header
     // changed; its output is one source of the module.
+    //
+    // A debugger keeps the symbols ( .pdb ) of every module it has seen open until it detaches, and
+    // the linker cannot write a file that is open. So the module names its symbols without their
+    // folder: the debugger takes the copy beside the module that runs ( NativeBehaviourRuntime ),
+    // and the file here stays free for the next build.
+    // https://learn.microsoft.com/en-us/cpp/build/reference/pdbaltpath-use-alternate-pdb-path
     static constexpr const char *kModuleCMakeLists{ R"cmake(# Written by the Mikoto editor ( ScriptBuilder.cc ); do not edit.
 cmake_minimum_required(VERSION 3.20)
 project(MikotoScripts LANGUAGES CXX)
@@ -86,12 +94,14 @@ target_compile_features(MikotoScripts PRIVATE cxx_std_20)
 target_include_directories(MikotoScripts PRIVATE "${MIKOTO_NATIVE_SDK}" "${MIKOTO_SCRIPTS}")
 set_target_properties(MikotoScripts PROPERTIES
     PREFIX "" SUFFIX ".mktnative"
+    PDB_NAME "MikotoScripts.mktnative"
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES
     RUNTIME_OUTPUT_DIRECTORY "$<1:${MIKOTO_OUTPUT}>"
     LIBRARY_OUTPUT_DIRECTORY "$<1:${MIKOTO_OUTPUT}>")
 
 if(MSVC)
     target_compile_options(MikotoScripts PRIVATE /utf-8 /EHsc /permissive- /Zc:__cplusplus)
+    target_link_options(MikotoScripts PRIVATE "/PDBALTPATH:%_PDB%")
 endif()
 )cmake" };
 
@@ -229,11 +239,21 @@ endif()
     auto ScriptBuilder::Get( Language language ) -> ScriptBuilder & {
         static ScriptBuilder csharp{ Language::eCSharp };
         static ScriptBuilder native{ Language::eNative };
-        return language == Language::eCSharp ? csharp : native;
+        static ScriptBuilder lua{ Language::eLua };
+
+        switch ( language ) {
+            case Language::eCSharp: return csharp;
+            case Language::eNative: return native;
+            default: return lua;
+        }
     }
 
     auto ScriptBuilder::GetName() const -> eastl::string_view {
-        return mLanguage == Language::eCSharp ? "C# scripts" : "C++ scripts";
+        switch ( mLanguage ) {
+            case Language::eCSharp: return "C# scripts";
+            case Language::eNative: return "C++ scripts";
+            default: return "Lua scripts";
+        }
     }
 
     auto ScriptBuilder::IsBuilding() const -> bool {
@@ -252,18 +272,67 @@ endif()
         mRequested = true;
     }
 
+    auto ScriptBuilder::GetPaths() const -> Paths {
+        const auto toPath{ []( const filesystem::Path &path ) { return path.GetPathTyped<std::filesystem::path>(); } };
+
+        switch ( mLanguage ) {
+            case Language::eCSharp: {
+                const auto project{ ProjectScripts::GetCSharpProject() };
+                return { .mProject = toPath( project ), .mSources = toPath( project ).parent_path(), .mOutput = toPath( ProjectScripts::GetCSharpAssembly( project ) ) };
+            }
+            case Language::eNative: {
+                const auto sources{ toPath( ProjectScripts::GetNativeScriptsDirectory() ) };
+                return { .mProject = sources, .mSources = sources, .mOutput = toPath( ProjectScripts::GetNativeModule() ) };
+            }
+            default: {
+                const auto sources{ toPath( ProjectScripts::GetLuaScriptsDirectory() ) };
+                return { .mProject = sources, .mSources = sources };
+            }
+        }
+    }
+
+    auto ScriptBuilder::FindNewestSource( const Paths &paths ) const -> eastl::optional<std::filesystem::file_time_type> {
+        const auto newest{ mLanguage == Language::eCSharp   ? GetNewestScript( paths.mSources, kCSharpExtensions )
+                           : mLanguage == Language::eNative ? GetNewestScript( paths.mSources, kNativeExtensions )
+                                                            : GetNewestScript( paths.mSources, kLuaExtensions ) };
+        return newest ? eastl::make_optional( *newest ) : eastl::nullopt;
+    }
+
+    auto ScriptBuilder::Build( Language language, const Paths &paths, const std::string &cmake ) -> ScriptBuildResult {
+        switch ( language ) {
+            case Language::eCSharp: return BuildCSharp( paths.mProject, paths.mOutput );
+            case Language::eNative: return BuildNative( paths.mSources, paths.mOutput, cmake );
+            default: return CheckLuaScripts( paths.mSources );
+        }
+    }
+
+    auto ScriptBuilder::Report() const -> void {
+        auto *console{ engine::RuntimeConsole::GetPtr() };
+
+        if ( !console ) {
+            return;
+        }
+
+        const auto verb{ mLanguage == Language::eLua ? "checked" : "built" };
+
+        if ( !mLastResult->mSucceeded ) {
+            console->AddLog( engine::ConsoleLogLevel::eError, fmt::format( "{}: errors\n{}", GetName().data(), mLastResult->mOutput.c_str() ).c_str(), kConsoleCategory );
+        }
+        else if ( mLanguage == Language::eLua && !mLastResult->mOutput.empty() ) {
+            console->AddLog( engine::ConsoleLogLevel::eWarning, fmt::format( "{} {}:\n{}", GetName().data(), verb, mLastResult->mOutput.c_str() ).c_str(), kConsoleCategory );
+        }
+        else {
+            console->AddLog( engine::ConsoleLogLevel::eInfo, fmt::format( "{} {}.", GetName().data(), verb ).c_str(), kConsoleCategory );
+        }
+    }
+
     auto ScriptBuilder::Update() -> void {
         // A finished build reports on the engine thread, where the Console lives.
         if ( mBuild.valid() && !IsBuilding() ) {
             mLastResult = mBuild.get();
             ++mBuildCount;
 
-            if ( auto *console{ engine::RuntimeConsole::GetPtr() } ) {
-                const auto level{ mLastResult->mSucceeded ? engine::ConsoleLogLevel::eInfo : engine::ConsoleLogLevel::eError };
-                const auto message{ mLastResult->mSucceeded ? fmt::format( "{} built.", GetName().data() )
-                                                            : fmt::format( "{} failed to build:\n{}", GetName().data(), mLastResult->mOutput.c_str() ) };
-                console->AddLog( level, message.c_str(), kConsoleCategory );
-            }
+            Report();
         }
 
         const auto now{ std::chrono::steady_clock::now() };
@@ -273,25 +342,22 @@ endif()
         }
 
         mChecked = now;
-        const bool csharp{ mLanguage == Language::eCSharp };
-        const auto project{ ( csharp ? ProjectScripts::GetCSharpProject() : ProjectScripts::GetNativeScriptsDirectory() ).GetPathTyped<std::filesystem::path>() };
-        const auto output{ ( csharp ? ProjectScripts::GetCSharpAssembly( filesystem::Path{ project } ) : ProjectScripts::GetNativeModule() ).GetPathTyped<std::filesystem::path>() };
+        const auto paths{ GetPaths() };
 
         // Another project: what was built belongs to the old one; the build output's time says
         // which scripts it already has.
-        if ( project != mProject ) {
-            mProject = project;
+        if ( paths.mProject != mProject ) {
+            mProject = paths.mProject;
             std::error_code error{};
-            mBuiltSources = std::filesystem::last_write_time( output, error );
+            mBuiltSources = std::filesystem::last_write_time( paths.mOutput, error );
             mBuiltSources = error ? std::filesystem::file_time_type{} : mBuiltSources;
         }
 
-        const auto sources{ csharp ? project.parent_path() : project };
-        const auto newest{ csharp ? GetNewestScript( sources, kCSharpExtensions ) : GetNewestScript( sources, kNativeExtensions ) };
-
-        if ( csharp && !std::filesystem::exists( project ) ) {
+        if ( mLanguage == Language::eCSharp && !std::filesystem::exists( paths.mProject ) ) {
             return;
         }
+
+        const auto newest{ FindNewestSource( paths ) };
 
         if ( !newest || ( *newest <= mBuiltSources && !mRequested ) ) {
             return;
@@ -303,9 +369,9 @@ endif()
         const filesystem::Path configuredCMake{ MIKOTO_NATIVE_CMAKE_COMMAND };
         const std::string cmake{ configuredCMake.IsFile() ? configuredCMake.GetC_Str() : "cmake" };
 
-        mBuild = std::async( std::launch::async, [csharp, project, sources, output, cmake] {
+        mBuild = std::async( std::launch::async, [language = mLanguage, paths, cmake] {
             const auto started{ std::chrono::steady_clock::now() };
-            auto result{ csharp ? BuildCSharp( project, output ) : BuildNative( sources, output, cmake ) };
+            auto result{ Build( language, paths, cmake ) };
             result.mSeconds = std::chrono::duration<core::f64>( std::chrono::steady_clock::now() - started ).count();
             return result;
         } );

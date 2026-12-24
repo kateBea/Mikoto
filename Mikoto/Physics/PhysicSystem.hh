@@ -29,6 +29,7 @@
 
 namespace mikoto::physics {
 
+    /** Settings of the physics service. */
     struct PhysicServiceCreateInfo {
         core::u32 mMaxBodies{ PhysicsWorldLimits::kDefaultMaxActors };
     };

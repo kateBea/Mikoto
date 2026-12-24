@@ -26,8 +26,10 @@ namespace mikoto::renderer {
 
     class RayTracingModule;
 
-    // One whole-image denoiser per view. Its RHI scratch resources stay
-    // alive with this view's graph; transport history remains unfiltered.
+    /**
+     * One whole-image denoiser per view. Its RHI scratch resources stay
+     * alive with this view's graph; transport history remains unfiltered.
+     */
     class OidnModule final {
     public:
         explicit OidnModule( rhi::RenderResolution resolution );

@@ -28,6 +28,9 @@
 #include <Scene/Components/SpriteComponents.hh>
 #include <Scene/Components/DecalComponent.hh>
 #include <Scene/Components/ReflectionProbeComponent.hh>
+#include <Scene/Components/SplineComponent.hh>
+#include <Scene/Components/RiverComponent.hh>
+#include <Scene/Components/DryAreaComponent.hh>
 #include <Scene/Components/SpringArmComponent.hh>
 #include <Particles/ParticleSimulatorComponent.hh>
 #include <Scene/Components/CameraShakeSourceComponent.hh>

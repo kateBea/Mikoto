@@ -47,6 +47,8 @@
 
 #include <Layers/EditorTextureCompressionLayer.hh>
 
+#include <Application/EditorPaths.hh>
+
 namespace mikoto::editor {
     using namespace core;
     using namespace asset;
@@ -262,24 +264,18 @@ namespace mikoto::editor {
         mState->mError.clear();
 
         try {
-            fs::path root{ "Resources" };
+            const auto& paths{ GetEditorPaths() };
 
-            if ( !fs::is_directory( root ) ) {
-                root = "Mikoto/Resources/Resources";
-            }
-
-            for ( core::cstr folder: { "Textures", "Cubemaps" } ) {
-                const auto directory{ root / folder };
-
-                if ( !fs::is_directory( directory ) ) {
+            for ( const auto* folder: { &paths.mPreviews, &paths.mPrefabs } ) {
+                if ( !fs::is_directory( *folder ) ) {
                     continue;
                 }
 
-                for ( const auto& entry: fs::recursive_directory_iterator{ directory } ) {
+                for ( const auto& entry: fs::recursive_directory_iterator{ *folder } ) {
                     const filesystem::Path path{ entry.path() };
 
                     if ( entry.is_regular_file() && asset::IsFileImage( path ) ) {
-                        mState->mFiles.push_back( { path.ToAbsolute(), entry.path().lexically_relative( root ).generic_string().c_str() } );
+                        mState->mFiles.push_back( { path.ToAbsolute(), entry.path().lexically_relative( folder->parent_path() ).generic_string().c_str() } );
                     }
                 }
             }
@@ -289,7 +285,7 @@ namespace mikoto::editor {
             } );
 
             if ( mState->mFiles.empty() ) {
-                mState->mError = MKT_LOC( "editor_texture_compression_layer_no_supported_images_found_in_resources_textures_or_resources_cubemaps" ).c_str();
+                mState->mError = MKT_LOC( "editor_texture_compression_layer_no_images" ).c_str();
             }
         } catch ( const std::exception& error ) {
             mState->mError = error.what();
@@ -474,7 +470,7 @@ namespace mikoto::editor {
 
         if ( ImGui::BeginChild( "Inputs", { 0, 145 }, ImGuiChildFlags_Borders ) ) {
             for ( auto& file: mState->mFiles ) {
-                imgui::ToggleSwitch( file.mLabel.c_str(), file.mSelected );
+                imgui::widget::ToggleSwitch( file.mLabel.c_str(), file.mSelected );
             }
         }
 

@@ -21,6 +21,7 @@
 
 namespace mikoto::core {
 
+    /** Gives a class one reachable instance. The owner still makes and destroys it; Get before that is an error. */
     template<typename Derived>
     class Singleton : public INonCopyable, public INonMoveable {
     public:

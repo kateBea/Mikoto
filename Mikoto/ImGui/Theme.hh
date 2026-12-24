@@ -118,16 +118,17 @@ namespace mikoto::imgui {
 
     /** One number or pair of ImGuiStyle a theme sets. */
     struct ThemeSize {
-        core::cstr mName{};// as ImGuiStyle names it
+        core::cstr mName{}; /**< as ImGuiStyle names it */
         float ImGuiStyle::*mValue{};
         ImVec2 ImGuiStyle::*mPair{};
         float mMaximum{};
     };
 
+    /** The interface's colors, sizes and rounding, saved in `.mkttheme` files. */
     struct Theme {
         eastl::string mName{};
 
-        // Only its colours and the sizes GetThemeSizes lists belong to the theme.
+        /** Only its colours and the sizes GetThemeSizes lists belong to the theme. */
         ImGuiStyle mStyle{};
         eastl::array<ImVec4, kThemeColorCount> mColors{};
 
@@ -135,16 +136,10 @@ namespace mikoto::imgui {
         auto ApplyTo( ImGuiStyle &style ) const -> void;
     };
 
-    /** The theme the editor starts with, and what a theme file leaves out. */
     MKT_NODISCARD auto MakeDefaultTheme() -> Theme;
-
-    /** The colour's name in theme files: Accent, AxisX. */
-    MKT_NODISCARD auto GetThemeColorName( ThemeColor color ) -> core::cstr;
-
-    /** The heading a theme editor lists the colour under. */
-    MKT_NODISCARD auto GetThemeColorGroup( ThemeColor color ) -> core::cstr;
-
     MKT_NODISCARD auto GetThemeSizes() -> eastl::span<const ThemeSize>;
+    MKT_NODISCARD auto GetThemeColorName( ThemeColor color ) -> core::cstr;
+    MKT_NODISCARD auto GetThemeColorGroup( ThemeColor color ) -> core::cstr;
 
     /** Makes @p theme's named colours the ones in use. Its style goes into ImGui's with ApplyTo,
      * between frames.

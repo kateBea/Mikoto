@@ -36,6 +36,9 @@ namespace mikoto::renderer {
     // Seeds of consecutive cascades differ by the golden-ratio increment, so bands decorrelate.
     static constexpr u32 kCascadeSeedStep{ 0x9e3779b9u };
 
+    // Patches shorter than this, in metres, fold everywhere at once: no foam from their ripples.
+    static constexpr f32 kSmallestFoamPatch{ 16.0f };
+
     // History older than this is not a time derivative of the current displacement.
     static constexpr f64 kMaximumHistorySeconds{ .25 };
 
@@ -56,6 +59,8 @@ namespace mikoto::renderer {
         f32 mTime{};
         f32 mChoppiness{};
         f32 mDepth{};
+        u32 mTargetOffset{};
+        f32 mBlend{};
     };
 
     struct WaterFftTransformParameters {
@@ -72,6 +77,9 @@ namespace mikoto::renderer {
         u32 mSampleOffset{};
         f32 mInverseDoubleSpacing{};
         f32 mInverseDelta{};
+        f32 mFoamThreshold{};
+        f32 mFoamGrowth{};
+        f32 mFoamDecay{};
     };
 
     struct WaterFftGradientMipParameters {
@@ -87,6 +95,7 @@ namespace mikoto::renderer {
 
     struct WaterFftSnapshotParameters {
         u64 mDisplacement{};
+        u64 mGradients{};
         u64 mSnapshot{};
         u32 mLevelOffset{};
         u32 mResolution{};
@@ -180,7 +189,7 @@ namespace mikoto::renderer {
         return false;
     }
 
-    auto WaterWorld::ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent &simulation ) const
+    auto WaterWorld::ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent::FftSettings &authored ) const
         -> scene::WaterSimulationComponent::FftSettings {
         using FftSettings = scene::WaterSimulationComponent::FftSettings;
 
@@ -189,7 +198,7 @@ namespace mikoto::renderer {
         constexpr f32 kWindDirectionStep{ 2.0f };
         constexpr f32 kCalmSpeed{ 1e-3f };
 
-        auto settings{ simulation.GetFftSettings() };
+        auto settings{ authored };
         const auto *transform{ mScene ? mScene->GetRegistry().try_get<scene::TransformComponent>( entity ) : nullptr };
 
         if ( !settings.mUseWorldWind || !transform ) {
@@ -226,24 +235,33 @@ namespace mikoto::renderer {
         for ( const auto [entity, water, tag]: mScene->GetRegistry().view<scene::WaterRenderComponent, scene::TagComponent>().each() ) {
             const auto *simulation{ mScene->GetRegistry().try_get<scene::WaterSimulationComponent>( entity ) };
 
-            if ( !tag.IsActive() || water.GetShape() != scene::WaterShape::ePlane || !simulation ||
+            if ( !tag.IsActive() || water.GetShape() == scene::WaterShape::eCustom || !simulation ||
                  simulation->GetType() != scene::WaterSimulationType::eFastFourierTransform ) {
                 continue;
             }
 
-            const auto settings{ ResolveFftSettings( entity, *simulation ) };
+            const auto &blend{ simulation->GetBlend() };
+            const auto settings{ ResolveFftSettings( entity, simulation->GetCurrentSettings() ) };
+            const auto from{ ResolveFftSettings( entity, simulation->GetFftSettings() ) };
+            const auto to{ blend ? ResolveFftSettings( entity, blend->mTarget ) : from };
             mFirstPatches[entity] = as<u32>( mPatches.size() );
 
             for ( u32 cascade{}; cascade < settings.mCascadeCount; ++cascade ) {
-                auto band{ settings };
-                band.mSeed += cascade * kCascadeSeedStep;
-
-                mPatches.push_back( WaterFftPatch{
+                WaterFftPatch patch{
                     .mEntity = entity,
-                    .mSettings = band,
+                    .mSettings = settings,
                     .mBand = GetWaterSpectrumBand( settings, cascade ),
                     .mTime = simulation->GetTime(),
-                } );
+                    .mFrom = from,
+                    .mTo = to,
+                    .mBlend = blend ? blend->GetShare() : 0.0f,
+                };
+
+                for ( auto *band: { &patch.mSettings, &patch.mFrom, &patch.mTo } ) {
+                    band->mSeed += cascade * kCascadeSeedStep;
+                }
+
+                mPatches.push_back( patch );
             }
         }
     }
@@ -273,7 +291,7 @@ namespace mikoto::renderer {
         const auto chain{ patches * kWaterFftGradientSampleCount * sizeof( float4 ) };
 
         using enum WaterFftStorage;
-        bool replaced{ context.EnsureBufferCapacity( info.Get( eInitialSpectrum ), samples * sizeof( float2 ) ) };
+        bool replaced{ context.EnsureBufferCapacity( info.Get( eInitialSpectrum ), samples * kWaterFftSpectraPerPatch * sizeof( float2 ) ) };
         replaced |= context.EnsureBufferCapacity( info.Get( eSpectrum ), samples * sizeof( float4 ) );
         replaced |= context.EnsureBufferCapacity( info.Get( eRows ), samples * sizeof( float4 ) );
         replaced |= context.EnsureBufferCapacity( info.Get( eDisplacement ), chain );
@@ -289,6 +307,56 @@ namespace mikoto::renderer {
 
         if ( mSimulate ) {
             RecordSnapshotLayout();
+        }
+    }
+
+    // A patch keeps the spectra it still needs; the rest are made again. A change that ends finds
+    // its target already here.
+    auto WaterWorld::UploadSpectra( TransferContext &context, const FGBufferHandle target ) -> void {
+        const auto cached{ mHasCompleted ? mUploadedSpectra.size() : 0 };
+
+        // Recording may fail part-way: until the evaluation completes, nothing is cached.
+        mHasCompleted = false;
+        mUploadedSpectra.resize( cached );
+        mUploadedSpectra.resize( mPatches.size() * kWaterFftSpectraPerPatch );
+        mSpectrumPairs.assign( mPatches.size(), {} );
+
+        eastl::vector<float2> values{};
+
+        for ( usize index{}; index < mPatches.size(); ++index ) {
+            const auto &patch{ mPatches[index] };
+            const eastl::span<Spectrum, kWaterFftSpectraPerPatch> slots{ mUploadedSpectra.data() + index * kWaterFftSpectraPerPatch, kWaterFftSpectraPerPatch };
+
+            const auto getSpectrum{ [&]( scene::WaterSimulationComponent::FftSettings settings ) {
+                // These don't enter h0, so changing them doesn't make it again.
+                settings.mChoppiness = 0.0f;
+                settings.mFoamThreshold = 0.0f;
+                settings.mFoamGrowth = 0.0f;
+                settings.mFoamDecay = 0.0f;
+                settings.mSpray = 0.0f;
+                return Spectrum{ .mEntity = patch.mEntity, .mSettings = settings, .mBand = patch.mBand };
+            } };
+
+            const auto provide{ [&]( const Spectrum &wanted, const Spectrum &kept ) {
+                for ( u32 slot{}; slot < kWaterFftSpectraPerPatch; ++slot ) {
+                    if ( slots[slot] == wanted ) {
+                        return slot;
+                    }
+                }
+
+                const u32 slot{ slots[0] == kept ? 1u : 0u };
+                GenerateWaterSpectrum( wanted.mSettings, wanted.mBand, values );
+                const auto bytes{ values.size() * sizeof( float2 ) };
+                context.Upload( target, ( index * kWaterFftSpectraPerPatch + slot ) * bytes, values.data(), bytes );
+                slots[slot] = wanted;
+                return slot;
+            } };
+
+            const auto from{ getSpectrum( patch.mFrom ) };
+            const auto to{ getSpectrum( patch.mTo ) };
+            auto &pair{ mSpectrumPairs[index] };
+            pair.mFrom = provide( from, to );
+            pair.mTo = provide( to, from );
         }
     }
 
@@ -349,7 +417,7 @@ namespace mikoto::renderer {
                 const auto *samples{ data + kSnapshotHeaderRecords + ( entity.mFirstPatch + cascade ) * kSnapshotPatchSamples };
 
                 for ( usize sample{}; sample < kSnapshotPatchSamples; ++sample ) {
-                    snapshot->mDisplacement.push_back( float3{ samples[sample] } );
+                    snapshot->mDisplacement.push_back( samples[sample] );
                 }
             }
 
@@ -372,8 +440,7 @@ namespace mikoto::renderer {
         const auto &current{ mPatches[index] };
         const auto delta{ current.mTime - previous.mTime };
 
-        if ( previous.mEntity != current.mEntity || previous.mSettings != current.mSettings ||
-             previous.mBand != current.mBand || delta <= 0.0 || delta > kMaximumHistorySeconds ) {
+        if ( previous.mEntity != current.mEntity || previous.mBand != current.mBand || delta <= 0.0 || delta > kMaximumHistorySeconds ) {
             return 0.0f;
         }
 
@@ -414,93 +481,54 @@ namespace mikoto::renderer {
 
         using enum WaterFftStorage;
 
-        // Accesses are declared per frame: an idle ocean reads its storages and takes no
-        // write barriers.
-        const auto access{ [this]( bool write ) {
-            return write ? FGResourceAccess::eWrite : FGResourceAccess::eRead;
-        } };
-
         // 1. Initial spectra, only for patch slots whose settings or band changed.
         graph.AddTask( FGTask::Transfer( "WaterWorld_Upload" )
+            .CopyDestination( info.Get( eInitialSpectrum ) )
+            .RunsWhen( [this] { return mSimulate; } )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
-                if ( !mSimulate ) {
-                    return;
-                }
-
-                const auto &data{ blackboard.Get<WaterWorldInfo>() };
-                const auto cached{ mHasCompleted ? mUploadedSpectra.size() : 0 };
-
-                // Recording may fail part-way: until the evaluation completes, nothing is cached.
-                mHasCompleted = false;
-                mUploadedSpectra.resize( mPatches.size() );
-
-                eastl::vector<float2> spectrum{};
-
-                for ( usize index{}; index < mPatches.size(); ++index ) {
-                    auto patch{ mPatches[index] };
-                    patch.mSettings.mChoppiness = 0.0f;// Only evolution uses choppiness; h0 stays reusable.
-                    patch.mTime = 0.0;
-
-                    if ( index < cached && mUploadedSpectra[index] == patch ) {
-                        continue;
-                    }
-
-                    GenerateWaterSpectrum( patch.mSettings, patch.mBand, spectrum );
-                    const auto bytes{ spectrum.size() * sizeof( float2 ) };
-                    context.Upload( data.Get( eInitialSpectrum ), index * bytes, spectrum.data(), bytes );
-                    mUploadedSpectra[index] = patch;
-                }
+                UploadSpectra( context, blackboard.Get<WaterWorldInfo>().Get( eInitialSpectrum ) );
             } ) );
-        graph.SetFrameResourceSetup( "WaterWorld_Upload", [this, access]( FGNodeBuilder &builder, Blackboard &blackboard ) {
-            builder.UseResource( blackboard.Get<WaterWorldInfo>().Get( eInitialSpectrum ), FGPipelineStage::eCopy, access( mSimulate ) );
-        } );
 
         // 2. Last frame's displacement becomes the history of the gradients' time derivative.
         graph.AddTask( FGTask::Transfer( "WaterWorld_History" )
-            .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
-                if ( mSimulate && mHistoryValid ) {
-                    const auto &data{ blackboard.Get<WaterWorldInfo>() };
-                    context.CopyBuffer( data.Get( eDisplacement ), data.Get( ePrevious ) );
-                }
+            .CopySource( info.Get( eDisplacement ) )
+            .CopyDestination( info.Get( ePrevious ) )
+            .RunsWhen( [this] { return mSimulate && mHistoryValid; } )
+            .Executes( []( TransferContext &context, Blackboard &blackboard ) {
+                const auto &data{ blackboard.Get<WaterWorldInfo>() };
+                context.CopyBuffer( data.Get( eDisplacement ), data.Get( ePrevious ) );
             } ) );
-        graph.SetFrameResourceSetup( "WaterWorld_History", [this, access]( FGNodeBuilder &builder, Blackboard &blackboard ) {
-            const auto &data{ blackboard.Get<WaterWorldInfo>() };
-            builder.UseResource( data.Get( eDisplacement ), FGPipelineStage::eCopy, FGResourceAccess::eRead );
-            builder.UseResource( data.Get( ePrevious ), FGPipelineStage::eCopy, access( mSimulate && mHistoryValid ) );
-        } );
 
         // 3. h0 evolved to each patch's time.
         graph.AddTask( FGTask::Compute( "WaterWorld_Spectrum" )
+            .Reads( info.Get( eInitialSpectrum ) )
+            .Writes( info.Get( eSpectrum ) )
+            .RunsWhen( [this] { return mSimulate; } )
             .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
-                if ( !mSimulate ) {
-                    return;
-                }
-
                 const auto &data{ blackboard.Get<WaterWorldInfo>() };
                 context.Bind( data.mSpectrumPipeline );
 
                 for ( u32 index{}; index < mPatches.size(); ++index ) {
                     const auto &patch{ mPatches[index] };
                     const auto offset{ index * kWaterFftSampleCount };
+                    const auto initial{ index * kWaterFftSpectraPerPatch };
+                    const auto &pair{ mSpectrumPairs[index] };
 
                     context.SetParameters( WaterFftSpectrumParameters{
                         .mInitialSpectrum = context.GetAddress( data.Get( eInitialSpectrum ) ),
                         .mOutput = context.GetAddress( data.Get( eSpectrum ) ),
-                        .mInitialOffset = offset,
+                        .mInitialOffset = ( initial + pair.mFrom ) * kWaterFftSampleCount,
                         .mOutputOffset = offset,
                         .mPatchLength = patch.mBand.mPatchLength,
                         .mTime = as<f32>( std::fmod( patch.mTime, kWaterFftLoopSeconds ) ),
                         .mChoppiness = patch.mSettings.mChoppiness,
                         .mDepth = patch.mSettings.mSpectrum == scene::WaterSpectrumType::eTma ? patch.mSettings.mWaterDepth : 0.0f,
+                        .mTargetOffset = ( initial + pair.mTo ) * kWaterFftSampleCount,
+                        .mBlend = patch.mBlend,
                     } );
                     context.Dispatch( kWaterFftResolution / kWaterFftTileSize, kWaterFftResolution / kWaterFftTileSize, 1 );
                 }
             } ) );
-        graph.SetFrameResourceSetup( "WaterWorld_Spectrum", [this, access]( FGNodeBuilder &builder, Blackboard &blackboard ) {
-            const auto &data{ blackboard.Get<WaterWorldInfo>() };
-            builder.UseResource( data.Get( eInitialSpectrum ), FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( data.Get( eSpectrum ), FGPipelineStage::eComputeShader, access( mSimulate ) );
-        } );
 
         // 4. The inverse FFT: one group per row, then per column; the passes order the two axes.
         for ( const bool columns: { false, true } ) {
@@ -509,11 +537,10 @@ namespace mikoto::renderer {
             const auto output{ columns ? eDisplacement : eRows };
 
             graph.AddTask( FGTask::Compute( name )
+                .Reads( info.Get( input ) )
+                .Writes( info.Get( output ) )
+                .RunsWhen( [this] { return mSimulate; } )
                 .Executes( [this, input, output, columns]( ComputeContext &context, Blackboard &blackboard ) {
-                    if ( !mSimulate ) {
-                        return;
-                    }
-
                     const auto &data{ blackboard.Get<WaterWorldInfo>() };
                     context.Bind( data.mTransformPipeline );
 
@@ -527,20 +554,15 @@ namespace mikoto::renderer {
                         context.Dispatch( kWaterFftResolution, 1, 1 );
                     }
                 } ) );
-            graph.SetFrameResourceSetup( name, [this, input, output, access]( FGNodeBuilder &builder, Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<WaterWorldInfo>() };
-                builder.UseResource( data.Get( input ), FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                builder.UseResource( data.Get( output ), FGPipelineStage::eComputeShader, access( mSimulate ) );
-            } );
         }
 
         // 5. Gradients, then their mip chain ( the displacement's filtered levels with it ).
         graph.AddTask( FGTask::Compute( "WaterWorld_Gradients" )
+            .Reads( info.Get( eDisplacement ) )
+            .Reads( info.Get( ePrevious ) )
+            .Writes( info.Get( eGradients ) )
+            .RunsWhen( [this] { return mSimulate; } )
             .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
-                if ( !mSimulate ) {
-                    return;
-                }
-
                 const auto &data{ blackboard.Get<WaterWorldInfo>() };
                 context.Bind( data.mGradientsPipeline );
 
@@ -552,27 +574,25 @@ namespace mikoto::renderer {
                         .mSampleOffset = index * kWaterFftSampleCount,
                         .mInverseDoubleSpacing = kWaterFftResolution / ( 2.0f * mPatches[index].mBand.mPatchLength ),
                         .mInverseDelta = GetInverseDelta( index ),
+                        .mFoamThreshold = mPatches[index].mSettings.mFoamThreshold,
+                        .mFoamGrowth = mPatches[index].mBand.mPatchLength >= kSmallestFoamPatch ? mPatches[index].mSettings.mFoamGrowth : 0.0f,
+                        .mFoamDecay = mPatches[index].mSettings.mFoamDecay,
                     } );
                     context.Dispatch( kWaterFftResolution / kWaterFftTileSize, kWaterFftResolution / kWaterFftTileSize, 1 );
                 }
             } ) );
-        graph.SetFrameResourceSetup( "WaterWorld_Gradients", [this, access]( FGNodeBuilder &builder, Blackboard &blackboard ) {
-            const auto &data{ blackboard.Get<WaterWorldInfo>() };
-            builder.UseResource( data.Get( eDisplacement ), FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( data.Get( ePrevious ), FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( data.Get( eGradients ), FGPipelineStage::eComputeShader, access( mSimulate ) );
-        } );
 
         for ( u32 level{ 1 }; level < kWaterFftGradientMipCount; ++level ) {
             const auto target{ kWaterFftResolution >> level };
             const auto name{ string::Format( "WaterWorld_GradientMip_{}", level ) };
 
+            // A storage write includes read-modify-write: each level is its own pass, so the
+            // graph exposes the previous level before this one reads it.
             graph.AddTask( FGTask::Compute( name )
+                .Writes( info.Get( eGradients ) )
+                .Writes( info.Get( eDisplacement ) )
+                .RunsWhen( [this] { return mSimulate; } )
                 .Executes( [this, level, target]( ComputeContext &context, Blackboard &blackboard ) {
-                    if ( !mSimulate ) {
-                        return;
-                    }
-
                     const auto &data{ blackboard.Get<WaterWorldInfo>() };
                     context.Bind( data.mGradientMipPipeline );
 
@@ -594,27 +614,21 @@ namespace mikoto::renderer {
                         context.Dispatch( GetGroupCount( target ), GetGroupCount( target ), 1 );
                     }
                 } ) );
-            // A storage write includes read-modify-write: each level is its own pass, so the
-            // graph exposes the previous level before this one reads it.
-            graph.SetFrameResourceSetup( name, [this, access]( FGNodeBuilder &builder, Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<WaterWorldInfo>() };
-                builder.UseResource( data.Get( eGradients ), FGPipelineStage::eComputeShader, access( mSimulate ) );
-                builder.UseResource( data.Get( eDisplacement ), FGPipelineStage::eComputeShader, access( mSimulate ) );
-            } );
         }
 
         // 6. One filtered displacement level per patch, packed behind a header and read back
         // for buoyancy. The evaluation counts as complete once this is recorded.
         graph.AddTask( FGTask::Compute( "WaterWorld_Snapshot" )
+            .Reads( info.Get( eDisplacement ) )
+            .Reads( info.Get( eGradients ) )
+            .Writes( info.mSnapshot )
+            .RunsWhen( [this] { return mSimulate; } )
             .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
-                if ( !mSimulate ) {
-                    return;
-                }
-
                 const auto &data{ blackboard.Get<WaterWorldInfo>() };
                 context.Bind( data.mSnapshotPipeline );
                 context.SetParameters( WaterFftSnapshotParameters{
                     .mDisplacement = context.GetAddress( data.Get( eDisplacement ) ),
+                    .mGradients = context.GetAddress( data.Get( eGradients ) ),
                     .mSnapshot = context.GetAddress( data.mSnapshot ),
                     .mLevelOffset = GetMipOffset( kWaterFftSnapshotLevel ),
                     .mResolution = kWaterFftSnapshotResolution,
@@ -626,20 +640,14 @@ namespace mikoto::renderer {
                 mCompletedPatches = mPatches;
                 mHasCompleted = true;
             } ) );
-        graph.SetFrameResourceSetup( "WaterWorld_Snapshot", [this, access]( FGNodeBuilder &builder, Blackboard &blackboard ) {
-            const auto &data{ blackboard.Get<WaterWorldInfo>() };
-            builder.UseResource( data.Get( eDisplacement ), FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( data.mSnapshot, FGPipelineStage::eComputeShader, access( mSimulate ) );
-        } );
 
         graph.AddTask( FGTask::Transfer( "WaterWorld_SnapshotCopy" )
             .CopySource( info.mSnapshot )
             .CopyDestination( info.mSnapshotReadback )
-            .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
-                if ( mSimulate ) {
-                    const auto &data{ blackboard.Get<WaterWorldInfo>() };
-                    context.CopyBuffer( data.mSnapshot, data.mSnapshotReadback );
-                }
+            .RunsWhen( [this] { return mSimulate; } )
+            .Executes( []( TransferContext &context, Blackboard &blackboard ) {
+                const auto &data{ blackboard.Get<WaterWorldInfo>() };
+                context.CopyBuffer( data.mSnapshot, data.mSnapshotReadback );
             } ) );
 
         graph.RegisterReadback( [this]( Blackboard &blackboard, const FGResourceManager &manager ) {

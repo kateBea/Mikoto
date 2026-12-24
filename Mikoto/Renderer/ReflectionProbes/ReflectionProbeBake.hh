@@ -35,10 +35,10 @@ namespace mikoto::renderer {
 
     /** Where a baked probe's cube comes from, for the Inspector and the Stats panel. */
     enum class ReflectionProbeBakeState : core::u32 {
-        eMissing,  // never baked: captured when its scene opens
-        eOutOfDate,// baked with another place, planes or resolution: captured as well
+        eMissing,  /**< never baked: captured when its scene opens */
+        eOutOfDate, /**< baked with another place, planes or resolution: captured as well */
         eBaking,
-        eSaved,    // read from its file
+        eSaved,    /**< read from its file */
     };
 
     /** The file a bake writes, and the settings it stands for. */

@@ -14,6 +14,7 @@
 
 #include <mutex>
 
+#include <Application/EditorPaths.hh>
 #include <Application/PreviewEnvironment.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -31,13 +32,11 @@ namespace mikoto::editor {
     };
 
     auto PreviewEnvironment::StreetPath() -> filesystem::Path {
-        filesystem::Path path{ "Resources/Cubemaps/modern_evening_street_4k.hdr" };
-        return path.Exists() ? path : filesystem::Path{ "Mikoto/Resources/Resources/Cubemaps/modern_evening_street_4k.hdr" };
+        return filesystem::Path{ GetEditorPaths().mPreviews / "Environments/modern_evening_street_4k.hdr" };
     }
 
     auto PreviewEnvironment::DaylightPath() -> filesystem::Path {
-        filesystem::Path path{ "Resources/Cubemaps/farm_field_puresky_4k.hdr" };
-        return path.Exists() ? path : filesystem::Path{ "Mikoto/Resources/Resources/Cubemaps/farm_field_puresky_4k.hdr" };
+        return filesystem::Path{ GetEditorPaths().mPreviews / "Environments/farm_field_puresky_4k.hdr" };
     }
 
     auto PreviewEnvironment::Request( const filesystem::Path &path ) -> void {

@@ -31,12 +31,14 @@
 
 namespace mikoto::filesystem {
 
+    /** What a path leads to. */
     enum class PathFileType {
         eInvalid = -1,
         eFile,
         eDirectory,
     };
 
+    /** A file or folder path in UTF-8. */
     class Path final {
     public:
         Path();
@@ -53,7 +55,7 @@ namespace mikoto::filesystem {
         auto operator=( const Path& ) -> Path& = default;
         auto operator=( Path&& ) noexcept -> Path& = default;
 
-        // Implemented so that this guy can be directly used with unordered_dense
+        /** Implemented so that this guy can be directly used with unordered_dense */
         auto operator==( const Path& other ) const -> bool;
         auto operator<( const Path& other ) const -> bool;
 
@@ -78,7 +80,7 @@ namespace mikoto::filesystem {
         MKT_NODISCARD auto GetDirectory() const -> Path;
         MKT_NODISCARD auto GetFilename() const noexcept -> eastl::string_view;
 
-        // Directory's full name, or the containing directory's name for a file.
+        /** Directory's full name, or the containing directory's name for a file. */
         MKT_NODISCARD auto GetDirectoryName() const noexcept -> eastl::string_view;
 
         MKT_NODISCARD auto GetFileType() const noexcept -> PathFileType;
@@ -111,6 +113,7 @@ namespace mikoto::filesystem {
         bool mIsAbsolutePath{ false };
     };
 
+    /** Joins the parts of a path. */
     class PathBuilder final {
     public:
         template<std::convertible_to<std::string_view> StringLike>

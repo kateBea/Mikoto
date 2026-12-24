@@ -30,12 +30,13 @@
 #include <Animation/SkinningPalette.hh>
 #include <Animation/Utility.hh>
 
+#include <Application/EditorPaths.hh>
+#include <Application/ModelImport.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/Prefab.hh>
-#include <Assets/ImageProcessing.hh>
 #include <Assets/Utility.hh>
 
 #include <Core/Core.hh>
@@ -56,6 +57,7 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/DecalInspector.hh>
 #include <Application/SurfacePick.hh>
+#include <Application/TerrainBrushInspector.hh>
 #include <Application/TransformSnap.hh>
 #include <Application/EditorState.hh>
 
@@ -110,7 +112,25 @@ namespace mikoto::editor {
     // Opacities of theme colours drawn over the scene.
     static constexpr core::f32 kBoxFillOpacity{ 0.18f };
     static constexpr core::f32 kHiddenRingOpacity{ 0.55f };
+
+    // The terrain brush's drawing on the ground: lines in short pieces, and its mask in cells.
+    static constexpr core::u32 kTerrainRingSegments{ 96 };
+    static constexpr core::u32 kTerrainLineSegments{ 24 };
+    static constexpr core::u32 kTerrainMaskCells{ 40 };
+    static constexpr core::f32 kFaintestMask{ 0.02f };
+    static constexpr core::f32 kMaskOpacity{ 0.55f };
+
+    // A press of [ or ] makes the brush this much smaller or larger.
+    static constexpr core::f32 kBrushSizeStep{ 1.15f };
+
+    // The terrain toolbar's lists and sliders, at the default font size.
+    static constexpr core::f32 kTerrainChoiceWidth{ 118.0f };
+    static constexpr core::f32 kTerrainNumberWidth{ 104.0f };
     static constexpr core::f32 kColliderLineOpacity{ 0.63f };
+
+    // The size of an actor's icon in the scene, for the font's size.
+    static constexpr core::f32 kSceneIconSize{ 2.1f };
+
     static constexpr core::f32 kOverlayShadowOpacity{ 0.27f };
 
     static constexpr core::f32 kOverlayLineWidth{ 2.0f };
@@ -124,7 +144,16 @@ namespace mikoto::editor {
     static constexpr core::f32 kBoxHandlePickRadius{ 9.0f };
     // Cloud path handles: a point's radius and that of the smaller ones that add points, in pixels.
     static constexpr core::f32 kPathPointRadius{ 6.0f };
+
+    // The arrows of a water, as shares of the distance to the camera, and how far away they still show.
+    static constexpr core::f32 kWaterArrowLength{ 0.18f };
+    static constexpr core::f32 kWaterArrowHead{ 0.2f };// of the arrow's length
+    static constexpr core::f32 kWaterArrowReach{ 5000.0f };
     static constexpr core::f32 kPathInsertRadius{ 4.0f };
+
+    // A spline's curve: its opacity, and the lines between two points.
+    static constexpr core::f32 kSplineOpacity{ 0.75f };
+    static constexpr core::u32 kSplineSegments{ 12 };
     // A ray along the horizon meets the ground plane far away: points stay within this of the camera, metres.
     static constexpr core::f32 kPathReach{ 200000.0f };
     // Held, a reflection probe's handles are its proxy's instead of its influence's.
@@ -243,12 +272,10 @@ namespace mikoto::editor {
         : Panel{ "Scene", "Panel", createInfo.mGroup, createInfo.mIsToggleable },
           mEditorState{ createInfo.mState },
           mInstanceId{ createInfo.mInstanceId },
-          mGpuDevice{ createInfo.mGpuDevice } 
-    {
+          mGpuDevice{ createInfo.mGpuDevice },
+          mIcons{ *createInfo.mGpuDevice, GetEditorPaths().mIcons / kViewportIcons } {
         const eastl::string icon{ imgui::GetStringFromUnicode( 58359 ) };
         mPanelHeaderName = imgui::widget::MakeIconTitle( icon.c_str(), mPanelName );
-
-        InitOverlayIcons();
 
         ImGuizmo::Style& style{ ImGuizmo::GetStyle() };
 
@@ -352,7 +379,11 @@ namespace mikoto::editor {
                     path = filesystem::Path{ eastl::string_view{ core::as<core::cstr>( payload->Data ), core::as<core::usize>( payload->DataSize - 1 ) } };
                 }
 
-                if ( !path.IsEmpty() ) {
+                // Prefabs become the project's own; the viewer has no project to put them in.
+                if ( IsEditorPrefab( path ) && !mEditorState->mViewerMode ) {
+                    mEditorState->mCommands.mPlacePrefab( path );
+                }
+                else if ( !path.IsEmpty() ) {
                     // Scene ownership begins immediately. The streaming request belongs
                     // to the root entity, so deleting it cancels its demand naturally.
                     const auto reference{ asset::AssetRef<asset::Model>{ path } };
@@ -485,6 +516,14 @@ namespace mikoto::editor {
             DrawUtilitiesOverlay();
         }
 
+        if ( mCursorTool == CursorTool::eLandscape ) {
+            DrawTerrainToolbar();
+        }
+
+        if ( mEditorState->mActiveScene && !mEditorState->mActiveScene->IsPlaying() && !mEditorState->mActiveScene->IsSimulating() ) {
+            mTerrainPathWatch.Update( *mEditorState->mActiveScene, ImGui::GetIO().DeltaTime );
+        }
+
         if ( !IsDisplayTextureValid() ) {
             SuspendInput();
             ImGui::End();
@@ -510,7 +549,7 @@ namespace mikoto::editor {
         BlankSpacePopupMenu();
 
         // Placing a decal or dragging a handle takes the click before selection does.
-        if ( !UpdateDecalPlacement() && !UpdateBoxHandles() && !UpdateCloudPath() ) {
+        if ( !UpdateDecalPlacement() && !UpdateBoxHandles() && !UpdatePath() && !UpdateWaterArrows() ) {
             UpdateCursorTool();
         }
 
@@ -874,7 +913,8 @@ namespace mikoto::editor {
             DrawDecalBoxes();
             DrawReflectionProbeVolumes();
             DrawBoxHandles();
-            DrawCloudPath();
+            DrawPath();
+            DrawWaterArrows();
         }
     }
 
@@ -1338,30 +1378,68 @@ namespace mikoto::editor {
         return true;
     }
 
-    auto ViewportPanel::FindCloudPath() const -> scene::Actor * {
+    auto ViewportPanel::FindPath() const -> eastl::optional<EditedPath> {
         const auto &state{ *mEditorState };
 
         if ( !state.mActiveScene || !state.mActiveCamera || state.mRuntimeActive || state.mSelectedEntityIDs.size() != 1 ) {
-            return nullptr;
+            return eastl::nullopt;
         }
 
         auto *actor{ state.mActiveScene->FindByID( *state.mSelectedEntityIDs.begin() ) };
-        const bool hasPath{ actor && actor->HasComponent<scene::CloudComponent>() && !actor->GetComponent<scene::CloudComponent>().GetPath().empty() };
 
-        return hasPath ? actor : nullptr;
+        if ( actor && actor->HasComponent<scene::SplineComponent>() ) {
+            const auto &spline{ actor->GetComponent<scene::SplineComponent>() };
+            return EditedPath{ .mActor = actor, .mPoints = spline.GetPoints(), .mIsSpline = true, .mIsClosed = spline.IsClosed() };
+        }
+
+        if ( !actor || !actor->HasComponent<scene::CloudComponent>() || actor->GetComponent<scene::CloudComponent>().GetPath().empty() ) {
+            return eastl::nullopt;
+        }
+
+        EditedPath path{ .mActor = actor };
+
+        for ( const auto &point: actor->GetComponent<scene::CloudComponent>().GetPath() ) {
+            path.mPoints.push_back( { .mPosition = point } );
+        }
+
+        path.mCanGrow = path.mPoints.size() < renderer::kMaxCloudPathPoints;
+        return path;
     }
 
-    auto ViewportPanel::DrawCloudPath() -> void {
-        const auto *actor{ FindCloudPath() };
-
-        if ( !actor ) {
+    auto ViewportPanel::SetPath( const EditedPath &path ) -> void {
+        if ( path.mIsSpline ) {
+            path.mActor->GetComponent<scene::SplineComponent>().SetPoints( path.mPoints );
             return;
         }
 
-        const auto &path{ actor->GetComponent<scene::CloudComponent>().GetPath() };
-        const auto world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+        eastl::vector<core::float3> points{};
+
+        for ( const auto &point: path.mPoints ) {
+            points.push_back( point.mPosition );
+        }
+
+        path.mActor->GetComponent<scene::CloudComponent>().SetPath( points );
+    }
+
+    auto ViewportPanel::GetPathMiddle( const EditedPath &path, const core::usize point ) -> scene::SplinePoint {
+        // On a spline the middle lies on its curve.
+        if ( path.mIsSpline ) {
+            return path.mActor->GetComponent<scene::SplineComponent>().Evaluate( static_cast<core::f32>( point ) + 0.5f );
+        }
+
+        return { .mPosition = ( path.mPoints[point].mPosition + path.mPoints[point + 1].mPosition ) * 0.5f };
+    }
+
+    auto ViewportPanel::DrawPath() -> void {
+        const auto path{ FindPath() };
+
+        if ( !path ) {
+            return;
+        }
+
+        const auto world{ path->mActor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
         const auto viewProjection{ mEditorState->mActiveCamera->GetViewProjection() * world };
-        const auto color{ imgui::GetColorU32( imgui::ThemeColor::eVolume ) };
+        const auto color{ imgui::GetColorU32( path->mIsSpline ? imgui::ThemeColor::eGizmoActive : imgui::ThemeColor::eVolume, path->mIsSpline ? kSplineOpacity : 1.0f ) };
         const auto activeColor{ imgui::GetColorU32( imgui::ThemeColor::eGizmoActive ) };
         const PathHandle active{ mPathDragPoint >= 0 ? PathHandle{ .mPoint = mPathDragPoint } : mPathHandleHovered };
 
@@ -1375,41 +1453,89 @@ namespace mikoto::editor {
             }
         } };
 
-        const auto count{ static_cast<core::i32>( path.size() ) };
-        const bool canInsert{ path.size() < renderer::kMaxCloudPathPoints };
+        // A cloud's path is straight between its points; a spline is drawn as short pieces of its curve.
+        eastl::vector<scene::SplinePoint> line{ path->mPoints };
 
-        for ( core::i32 point{ 1 }; point < count; ++point ) {
-            const auto &from{ path[point - 1] };
-            const auto &to{ path[point] };
-            DrawClipSpaceLine( *draw, viewProjection * core::float4{ from, 1.0f }, viewProjection * core::float4{ to, 1.0f }, color, kOverlayLineWidth );
+        if ( path->mIsSpline ) {
+            const auto &spline{ path->mActor->GetComponent<scene::SplineComponent>() };
+            const auto pieces{ static_cast<core::u32>( spline.GetEnd() ) * kSplineSegments };
+            line.clear();
 
-            if ( canInsert ) {
-                drawHandle( ( from + to ) * 0.5f, point - 1, true );
+            for ( core::u32 index{}; index <= pieces; ++index ) {
+                line.push_back( spline.Evaluate( static_cast<core::f32>( index ) / static_cast<core::f32>( kSplineSegments ) ) );
             }
         }
 
+        for ( core::usize index{ 1 }; index < line.size(); ++index ) {
+            DrawClipSpaceLine( *draw, viewProjection * core::float4{ line[index - 1].mPosition, 1.0f }, viewProjection * core::float4{ line[index].mPosition, 1.0f }, color, kOverlayLineWidth );
+        }
+
+        const auto count{ static_cast<core::i32>( path->mPoints.size() ) };
+        const auto stretches{ path->mIsClosed ? count : count - 1 };
+
+        for ( core::i32 point{}; path->mCanGrow && point < stretches; ++point ) {
+            drawHandle( GetPathMiddle( *path, static_cast<core::usize>( point ) ).mPosition, point, true );
+        }
+
         for ( core::i32 point{}; point < count; ++point ) {
-            drawHandle( path[point], point, false );
+            drawHandle( path->mPoints[point].mPosition, point, false );
         }
 
         draw->PopClipRect();
     }
 
-    auto ViewportPanel::UpdateCloudPath() -> bool {
-        auto *actor{ FindCloudPath() };
+    auto ViewportPanel::GetPathTarget( const EditedPath &path, const core::float3 &position ) const -> eastl::optional<core::float3> {
+        core::float3 origin{};
+        core::float3 direction{};
+
+        if ( !GetCursorRay( origin, direction ) ) {
+            return eastl::nullopt;
+        }
+
+        // Shift lifts a spline's point straight up and down.
+        if ( path.mIsSpline && ImGui::GetIO().KeyShift ) {
+            core::f32 height{};
+            const core::float3 up{ 0.0f, 1.0f, 0.0f };
+            return GetClosestAxisParameter( position, up, origin, glm::normalize( direction ), height ) ? eastl::optional{ position + up * height } : eastl::nullopt;
+        }
+
+        // Otherwise it lies on the terrain, if there is one under the mouse.
+        for ( auto [entity, landscape, transform]: mEditorState->mActiveScene->GetRegistry().view<scene::LandscapeComponent, scene::TransformComponent>().each() ) {
+            const auto world{ landscape.GetWorldDescription() };
+            const auto toWorld{ transform.GetWorldTransform() };
+            const auto toLocal{ glm::inverse( toWorld ) };
+            core::float3 hit{};
+
+            if ( path.mIsSpline && renderer::IntersectTerrain( world, landscape.GetHeightmap(), core::float3{ toLocal * core::float4{ origin, 1.0f } },
+                     core::float3{ toLocal * core::float4{ direction, 0.0f } }, hit ) ) {
+                hit.y = GetHeightBelowPaths( landscape, ( core::float2{ hit.x, hit.z } - world.mOrigin ) / world.GetWorldSize() );
+                return core::float3{ toWorld * core::float4{ hit, 1.0f } };
+            }
+        }
+
+        // Or it stays at its height: a cloud's path has none of its own.
+        if ( glm::abs( direction.y ) <= glm::epsilon<core::f32>() ) {
+            return eastl::nullopt;
+        }
+
+        const auto travel{ ( position.y - origin.y ) / direction.y };
+        return travel > 0.0f && travel * glm::length( direction ) < kPathReach ? eastl::optional{ origin + direction * travel } : eastl::nullopt;
+    }
+
+    auto ViewportPanel::UpdatePath() -> bool {
+        auto path{ FindPath() };
         mPathHandleHovered = {};
 
-        if ( !actor || ImGuizmo::IsUsing() ) {
+        if ( !path || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape ) {
             mPathDragPoint = -1;
             return false;
         }
 
-        auto &cloud{ actor->GetComponent<scene::CloudComponent>() };
-        auto path{ cloud.GetPath() };
-        const auto id{ static_cast<core::u64>( actor->GetComponent<scene::TagComponent>().GetGuid() ) };
-        const auto world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+        auto &points{ path->mPoints };
+        const auto id{ static_cast<core::u64>( path->mActor->GetComponent<scene::TagComponent>().GetGuid() ) };
+        const auto world{ path->mActor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
         const auto toWorld{ [&]( const core::float3 &local ) { return core::float3{ world * core::float4{ local, 1.0f } }; } };
-        const auto count{ static_cast<core::i32>( path.size() ) };
+        const auto count{ static_cast<core::i32>( points.size() ) };
 
         if ( mPathDragPoint >= count || mPathDragActor != id ) {
             mPathDragPoint = -1;
@@ -1439,11 +1565,11 @@ namespace mikoto::editor {
             } };
 
             for ( core::i32 point{}; point < count; ++point ) {
-                test( path[point], point, false );
+                test( points[point].mPosition, point, false );
             }
 
-            for ( core::i32 point{}; point + 1 < count && path.size() < renderer::kMaxCloudPathPoints; ++point ) {
-                test( ( path[point] + path[point + 1] ) * 0.5f, point, true );
+            for ( core::i32 point{}; path->mCanGrow && point < ( path->mIsClosed ? count : count - 1 ); ++point ) {
+                test( GetPathMiddle( *path, static_cast<core::usize>( point ) ).mPosition, point, true );
             }
 
             if ( mPathHandleHovered.mPoint < 0 ) {
@@ -1451,26 +1577,26 @@ namespace mikoto::editor {
             }
 
             const auto [point, insert]{ mPathHandleHovered };
-            ImGui::SetTooltip( "%s", MKT_LOC( insert ? "cloud_path_insert_hint" : "cloud_path_point_hint" ).c_str() );
+            ImGui::SetTooltip( "%s", MKT_LOC( insert ? "cloud_path_insert_hint" : path->mIsSpline ? "spline_point_hint" : "cloud_path_point_hint" ).c_str() );
 
             if ( !ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
                 return true;
             }
 
-            BeginGizmoUndo( id, true, "undo_cloud_path" );
+            BeginGizmoUndo( id, true, path->mIsSpline ? "undo_spline" : "undo_cloud_path" );
 
-            if ( ImGui::GetIO().KeyCtrl && !insert ) {
-                path.erase( path.begin() + point );
-                cloud.SetPath( path );
+            if ( ImGui::GetIO().KeyCtrl && !insert && ( !path->mIsSpline || points.size() > scene::SplineComponent::kFewestPoints ) ) {
+                points.erase( points.begin() + point );
+                SetPath( *path );
                 CommitGizmoUndo();
                 mEditorState->mHasUnsavedChanges = true;
                 return true;
             }
 
             if ( insert ) {
-                const auto middle{ ( path[point] + path[point + 1] ) * 0.5f };
-                path.insert( path.begin() + point + 1, middle );
-                cloud.SetPath( path );
+                const auto middle{ GetPathMiddle( *path, static_cast<core::usize>( point ) ) };
+                points.insert( points.begin() + point + 1, middle );
+                SetPath( *path );
             }
 
             mPathDragActor = id;
@@ -1487,22 +1613,168 @@ namespace mikoto::editor {
 
         ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
 
-        // The point follows the mouse over the horizontal plane through it: a path has no height.
-        core::float3 origin{};
-        core::float3 direction{};
-        const auto height{ toWorld( path[mPathDragPoint] ).y };
+        if ( const auto target{ GetPathTarget( *path, toWorld( points[mPathDragPoint].mPosition ) ) }; target && ImGui::IsMouseDragging( ImGuiMouseButton_Left ) ) {
+            points[mPathDragPoint].mPosition = core::float3{ glm::inverse( world ) * core::float4{ *target, 1.0f } };
+            SetPath( *path );
+        }
 
-        if ( !GetCursorRay( origin, direction ) || glm::abs( direction.y ) <= glm::epsilon<core::f32>() ) {
+        return true;
+    }
+
+    auto ViewportPanel::FindWaterArrows() const -> eastl::optional<WaterArrows> {
+        const auto &state{ *mEditorState };
+
+        if ( !state.mActiveScene || !state.mActiveCamera || state.mRuntimeActive || state.mSelectedEntityIDs.size() != 1 ) {
+            return eastl::nullopt;
+        }
+
+        auto *actor{ state.mActiveScene->FindByID( state.mSelectedEntityIDs.front() ) };
+
+        if ( !actor || !actor->HasComponent<scene::WaterSimulationComponent>() || !actor->HasComponent<scene::WaterRenderComponent>() ) {
+            return eastl::nullopt;
+        }
+
+        const auto &water{ actor->GetComponent<scene::WaterRenderComponent>() };
+        const auto &simulation{ actor->GetComponent<scene::WaterSimulationComponent>() };
+
+        // A river's waves go with its current.
+        if ( water.GetShape() != scene::WaterShape::ePlane || simulation.GetType() != scene::WaterSimulationType::eFastFourierTransform ) {
+            return eastl::nullopt;
+        }
+
+        const auto world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+        const auto &settings{ simulation.GetFftSettings() };
+        const auto size{ water.GetPlaneDimensions() };
+        const auto eye{ state.mActiveCamera->GetPosition() };
+        WaterArrows arrows{ .mActor = actor, .mOrigin = core::float3{ world * core::float4{ size.x * 0.5f, 0.0f, size.y * 0.5f, 1.0f } } };
+
+        // An ocean has no middle: the arrows stand where the camera looks at it.
+        if ( water.GetAppearance().mInfiniteOcean ) {
+            const auto forward{ glm::normalize( state.mActiveCamera->GetTargetForward() ) };
+            const auto level{ core::float3{ world[3] }.y };
+            const auto travel{ glm::abs( forward.y ) > glm::epsilon<core::f32>() ? ( level - eye.y ) / forward.y : -1.0f };
+
+            if ( travel <= 0.0f || travel > kWaterArrowReach ) {
+                return eastl::nullopt;
+            }
+
+            arrows.mOrigin = eye + forward * travel;
+        }
+
+        const auto length{ kWaterArrowLength * glm::distance( eye, arrows.mOrigin ) };
+        const auto getTip{ [&]( const core::f32 degrees ) {
+            const auto angle{ glm::radians( degrees ) };
+            const core::float3 direction{ world * core::float4{ glm::cos( angle ), 0.0f, glm::sin( angle ), 0.0f } };
+            return arrows.mOrigin + glm::normalize( direction ) * length;
+        } };
+
+        if ( !settings.mUseWorldWind ) {
+            arrows.mArrows.push_back( { .mTip = getTip( settings.mWindDirection ), .mKey = "water_arrow_wind" } );
+        }
+
+        if ( settings.mSpectrum != scene::WaterSpectrumType::ePhillips && settings.mSwellHeight > 0.0f ) {
+            arrows.mArrows.push_back( { .mTip = getTip( settings.mSwellDirection ), .mKey = "water_arrow_swell", .mIsSwell = true } );
+        }
+
+        return arrows;
+    }
+
+    auto ViewportPanel::DrawWaterArrows() -> void {
+        const auto arrows{ FindWaterArrows() };
+
+        if ( !arrows ) {
+            return;
+        }
+
+        const auto &viewProjection{ mEditorState->mActiveCamera->GetViewProjection() };
+        const auto active{ mWaterArrowDragged >= 0 ? mWaterArrowDragged : mWaterArrowHovered };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+
+        for ( core::i32 index{}; index < static_cast<core::i32>( arrows->mArrows.size() ); ++index ) {
+            const auto &arrow{ arrows->mArrows[index] };
+            const auto color{ imgui::GetColorU32( index == active ? imgui::ThemeColor::eGizmoActive : arrow.mIsSwell ? imgui::ThemeColor::eVolume : imgui::ThemeColor::eFrustum ) };
+            const auto along{ arrow.mTip - arrows->mOrigin };
+            const core::float3 side{ -along.z, 0.0f, along.x };
+            const auto drawLine{ [&]( const core::float3 &from, const core::float3 &to ) {
+                DrawClipSpaceLine( *draw, viewProjection * core::float4{ from, 1.0f }, viewProjection * core::float4{ to, 1.0f }, color, kOverlayLineWidth );
+            } };
+
+            drawLine( arrows->mOrigin, arrow.mTip );
+            drawLine( arrow.mTip, arrow.mTip + ( side * 0.5f - along ) * kWaterArrowHead );
+            drawLine( arrow.mTip, arrow.mTip - ( side * 0.5f + along ) * kWaterArrowHead );
+
+            if ( const auto tip{ GetScreenPosition( arrow.mTip ) } ) {
+                draw->AddCircleFilled( *tip, kPathPointRadius, color );
+                draw->AddText( { tip->x + kPathPointRadius * 2.0f, tip->y - ImGui::GetTextLineHeight() * 0.5f }, color, MKT_LOC( arrow.mKey ).c_str() );
+            }
+        }
+
+        draw->PopClipRect();
+    }
+
+    auto ViewportPanel::UpdateWaterArrows() -> bool {
+        const auto arrows{ FindWaterArrows() };
+        mWaterArrowHovered = -1;
+
+        if ( !arrows || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape || mWaterArrowDragged >= static_cast<core::i32>( arrows->mArrows.size() ) ) {
+            mWaterArrowDragged = -1;
+            return false;
+        }
+
+        if ( mWaterArrowDragged < 0 ) {
+            const bool isAvailable{ mSceneImageHovered && ImGui::IsWindowHovered() && !mPickingBlockedByOverlay && !ImGuizmo::IsOver() &&
+                                    !ImGui::GetIO().KeyAlt && !ImGui::GetDragDropPayload() };
+            const auto mouse{ ImGui::GetMousePos() };
+
+            for ( core::i32 index{}; isAvailable && index < static_cast<core::i32>( arrows->mArrows.size() ); ++index ) {
+                const auto tip{ GetScreenPosition( arrows->mArrows[index].mTip ) };
+
+                if ( tip && glm::distance( core::float2{ tip->x, tip->y }, core::float2{ mouse.x, mouse.y } ) < kBoxHandlePickRadius ) {
+                    mWaterArrowHovered = index;
+                }
+            }
+
+            if ( mWaterArrowHovered < 0 ) {
+                return false;
+            }
+
+            ImGui::SetTooltip( "%s", MKT_LOC( "water_arrow_hint" ).c_str() );
+
+            if ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+                BeginGizmoUndo( static_cast<core::u64>( arrows->mActor->GetComponent<scene::TagComponent>().GetGuid() ), true, "undo_water_direction" );
+                mWaterArrowDragged = mWaterArrowHovered;
+            }
+
             return true;
         }
 
-        const auto travel{ ( height - origin.y ) / direction.y };
-
-        if ( travel > 0.0f && travel * glm::length( direction ) < kPathReach ) {
-            path[mPathDragPoint] = core::float3{ glm::inverse( world ) * core::float4{ origin + direction * travel, 1.0f } };
-            cloud.SetPath( path );
+        if ( !ImGui::IsMouseDown( ImGuiMouseButton_Left ) ) {
+            mWaterArrowDragged = -1;
+            CommitGizmoUndo();
+            mEditorState->mHasUnsavedChanges = true;
+            return false;
         }
 
+        core::float3 origin{};
+        core::float3 direction{};
+
+        // The arrow points at where the mouse meets the water.
+        if ( GetCursorRay( origin, direction ) && glm::abs( direction.y ) > glm::epsilon<core::f32>() ) {
+            const auto travel{ ( arrows->mOrigin.y - origin.y ) / direction.y };
+            const auto world{ arrows->mActor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+            const core::float3 local{ glm::inverse( world ) * core::float4{ origin + direction * travel - arrows->mOrigin, 0.0f } };
+
+            if ( travel > 0.0f && ( local.x != 0.0f || local.z != 0.0f ) ) {
+                auto &simulation{ arrows->mActor->GetComponent<scene::WaterSimulationComponent>() };
+                auto settings{ simulation.GetFftSettings() };
+                auto &angle{ arrows->mArrows[mWaterArrowDragged].mIsSwell ? settings.mSwellDirection : settings.mWindDirection };
+                angle = glm::degrees( glm::atan( local.z, local.x ) );
+                simulation.SetFftSettings( settings );
+            }
+        }
+
+        ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
         return true;
     }
 
@@ -1825,8 +2097,8 @@ namespace mikoto::editor {
             ReleaseTerrainStroke();
         }
 
-        if ( tool == CursorTool::eLandscape && mEditorState->mTerrainTool.mBrush.mMode == TerrainEditMode::eGenerate ) {
-            mEditorState->mTerrainTool.mBrush.mMode = TerrainEditMode::eSculpt;
+        if ( tool == CursorTool::eLandscape && mEditorState->mTerrainTool.mMode == TerrainEditMode::eManage ) {
+            mEditorState->mTerrainTool.mMode = TerrainEditMode::eSculpt;
         }
 
         mEditorState->mTerrainTool.mEnabled = tool == CursorTool::eLandscape;
@@ -1848,11 +2120,8 @@ namespace mikoto::editor {
     }
 
     auto ViewportPanel::ReleaseTerrainStroke() -> void {
-        auto &tool{ mEditorState->mTerrainTool };
-        if ( const auto *entity{ tool.mScene ? tool.mScene->FindByID( tool.mEntity ) : nullptr };
-            entity && entity->HasComponent<scene::LandscapeComponent>() ) {
-            tool.EndStroke( *mEditorState, entity->GetComponent<scene::LandscapeComponent>() );
-        }
+        mEditorState->mTerrainGesture.End( *mEditorState );
+
         if ( mTerrainBrushInputID && ImGui::GetActiveID() == mTerrainBrushInputID ) {
             ImGui::ClearActiveID();
         }
@@ -1860,37 +2129,52 @@ namespace mikoto::editor {
 
     auto ViewportPanel::UpdateTerrainTool() -> void {
         auto &tool{ mEditorState->mTerrainTool };
+        auto &gesture{ mEditorState->mTerrainGesture };
         auto *scene{ mEditorState->mActiveScene };
         auto *entity{ mEditorState->mSelectedEntity };
         const auto *camera{ mEditorState->mActiveCamera };
+
         if ( !scene || !entity || !entity->HasComponent<scene::LandscapeComponent>() || !camera || scene->IsPlaying() || scene->IsSimulating() ) {
             ReleaseTerrainStroke();
-            tool.SetTarget( nullptr, 0 );
+            gesture.SetTarget( *mEditorState, nullptr );
             return;
         }
-        auto &landscape{ entity->GetComponent<scene::LandscapeComponent>() };
-        tool.SetTarget( scene, entity->GetComponent<scene::TagComponent>().GetGuid() );
-        const bool released{ !ImGui::IsMouseDown( ImGuiMouseButton_Left ) || ImGui::GetIO().AppFocusLost };
-        const bool navigating{ ImGui::IsMouseDown( ImGuiMouseButton_Right ) || ImGui::IsMouseDown( ImGuiMouseButton_Middle ) || ImGui::GetIO().KeyAlt };
+
+        const auto &io{ ImGui::GetIO() };
+        const auto &landscape{ entity->GetComponent<scene::LandscapeComponent>() };
+        gesture.SetTarget( *mEditorState, entity );
+        const bool released{ !ImGui::IsMouseDown( ImGuiMouseButton_Left ) || io.AppFocusLost };
+        const bool navigating{ ImGui::IsMouseDown( ImGuiMouseButton_Right ) || ImGui::IsMouseDown( ImGuiMouseButton_Middle ) || io.KeyAlt };
+
         if ( released || navigating ) {
             ReleaseTerrainStroke();
         }
+
         if ( ImGui::IsKeyPressed( ImGuiKey_Escape ) ) {
             SetCursorTool( CursorTool::eSelect );
             return;
         }
+
         // Ctrl+Z and Ctrl+Shift+Z reach strokes through the editor's undo history.
-        if ( ImGui::GetIO().KeyCtrl && ( ImGui::IsKeyPressed( ImGuiKey_Z ) || ImGui::IsKeyPressed( ImGuiKey_Y ) ) ) {
+        if ( io.KeyCtrl && ( ImGui::IsKeyPressed( ImGuiKey_Z ) || ImGui::IsKeyPressed( ImGuiKey_Y ) ) ) {
             ReleaseTerrainStroke();
         }
+
         mTerrainBrushInputID = ImGui::GetID( "##TerrainBrushInput" );
         const bool ownsInput{ ImGui::GetActiveID() == mTerrainBrushInputID };
         const bool available{ mSceneImageHovered && !mPickingBlockedByOverlay &&
                               ImGui::IsWindowHovered( ImGuiHoveredFlags_AllowWhenBlockedByActiveItem ) &&
                               ( !IsViewportWidgetActive() || ownsInput ) && !ImGui::GetDragDropPayload() &&
-                              !navigating && !ImGui::GetIO().AppFocusLost };
+                              !navigating && !io.AppFocusLost };
+
         if ( ( !available && !ownsInput ) || mViewport.mWidth <= 0 || mViewport.mHeight <= 0 ) {
             return;
+        }
+
+        // The bracket keys resize the brush, also while it paints.
+        if ( available && !io.WantTextInput ) {
+            const f32 steps{ ( ImGui::IsKeyPressed( ImGuiKey_RightBracket ) ? 1.0f : 0.0f ) - ( ImGui::IsKeyPressed( ImGuiKey_LeftBracket ) ? 1.0f : 0.0f ) };
+            tool.mBrush.mRadius = glm::clamp( tool.mBrush.mRadius * std::pow( kBrushSizeStep, steps ), kSmallestTerrainBrush, kLargestTerrainBrush );
         }
 
         // Claim the gesture only after toolbar/overlay hit tests. A bare Image
@@ -1901,82 +2185,288 @@ namespace mikoto::editor {
         const bool brushActive{ ImGui::IsItemActive() };
         ImGui::SetCursorPos( cursorPosition );
         ImGui::Dummy( { 0, 0 } );
-        if ( !available ) {
-            return;
-        }
+
         const auto transform{ entity->GetComponent<scene::TransformComponent>().GetWorldTransform() };
-        if ( glm::abs( glm::determinant( transform ) ) < 1e-10f ) {
+        float3 rayOrigin{};
+        float3 rayDirection{};
+
+        if ( !available || glm::abs( glm::determinant( transform ) ) < glm::epsilon<f32>() || !GetCursorRay( rayOrigin, rayDirection ) ) {
             return;
         }
-        const auto inverse{ glm::inverse( transform ) };
-        const auto mouse{ ImGui::GetMousePos() };
-        const float2 cursor{ mouse.x, mViewport.mY + mViewport.mHeight - ( mouse.y - mViewport.mY ) };
-        const float4 viewport{ mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
-        auto a{ glm::unProjectZO( float3{ cursor, 0 }, camera->GetViewMatrix(), camera->GetProjection(), viewport ) };
-        auto b{ glm::unProjectZO( float3{ cursor, 1 }, camera->GetViewMatrix(), camera->GetProjection(), viewport ) };
-        if ( glm::length( a - camera->GetPosition() ) > glm::length( b - camera->GetPosition() ) ) {
-            eastl::swap( a, b );
-        }
-        const float3 origin{ inverse * float4{ a, 1 } };
-        const float3 direction{ inverse * float4{ b - a, 0 } };
-        float3 local{};
-        const auto world{ landscape.GetWorldDescription() };
-        if ( !renderer::IntersectTerrain( world, landscape.GetHeightmap(), origin, direction, local ) ) {
-            return;
-        }
-        const float3 center{ transform * float4{ local, 1 } };
-        const float2 uv{ ( float2{ local.x, local.z } - world.mOrigin ) / world.GetWorldSize() };
-        const float normalizedHeight{ landscape.GetHeightmap() ? landscape.GetHeightmap()->Sample( uv ) : 0 };
-        ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
-        if ( brushActive && !tool.mStrokeActive ) {
-            tool.BeginStroke( landscape, normalizedHeight );
-        }
-        if ( tool.mStrokeActive && brushActive && !released ) {
-            const bool erosion{ tool.mBrush.mMode == TerrainEditMode::eSculpt &&
-                ( tool.mBrush.mSculptTool == TerrainSculptTool::eThermalErosion ||
-                    tool.mBrush.mSculptTool == TerrainSculptTool::eHydraulicErosion ) };
-            tool.mErosionElapsed += ImGui::GetIO().DeltaTime;
-            // Erosion is a bounded local simulation, not a cheap per-frame dab.
-            // Cap authoring updates at 15 Hz while retaining elapsed stroke time.
-            if ( !erosion || tool.mErosionElapsed >= 1.0f / 15.0f ) {
-                ApplyTerrainBrush( landscape, transform, tool.mBrush, center,
-                    erosion ? tool.mErosionElapsed : ImGui::GetIO().DeltaTime,
-                    ImGui::GetIO().KeyShift, tool.mFlattenHeight );
-                tool.mErosionElapsed = 0.0f;
-            }
-        }
-        const auto viewProjection{ camera->GetProjection() * camera->GetViewMatrix() };
-        const auto point{ [&]( float angle, float radius, ImVec2 &screen ) {
-            const float3 worldPoint{ center + float3{ std::cos( angle ) * radius, 0, std::sin( angle ) * radius } };
-            auto terrainPoint{ float3{ inverse * float4{ worldPoint, 1 } } };
-            const float2 coordinates{ ( float2{ terrainPoint.x, terrainPoint.z } - world.mOrigin ) / world.GetWorldSize() };
-            if ( coordinates.x < 0 || coordinates.y < 0 || coordinates.x > 1 || coordinates.y > 1 ) {
-                return false;
-            }
-            terrainPoint.y = world.mBaseElevation + ( landscape.GetHeightmap() ? landscape.GetHeightmap()->Sample( coordinates ) : 0 ) * world.mHeightScale;
-            const float4 clip{ viewProjection * transform * float4{ terrainPoint, 1 } };
-            if ( clip.w <= .0001f ) {
-                return false;
-            }
-            const auto ndc{ float3{ clip } / clip.w };
-            screen = { mViewport.mX + ( ndc.x * .5f + .5f ) * mViewport.mWidth,
-                mViewport.mY + ( .5f - ndc.y * .5f ) * mViewport.mHeight };
-            return true;
+
+        const auto intersect{ [&]( const scene::LandscapeComponent &ground, const float4x4 &toWorld ) -> eastl::optional<float3> {
+            const auto inverse{ glm::inverse( toWorld ) };
+            float3 point{};
+            return renderer::IntersectTerrain( ground.GetWorldDescription(), ground.GetHeightmap(), float3{ inverse * float4{ rayOrigin, 1.0f } },
+                       float3{ inverse * float4{ rayDirection, 0.0f } }, point )
+                       ? eastl::optional{ point }
+                       : eastl::nullopt;
         } };
+
+        const auto found{ intersect( landscape, transform ) };
+
+        // A click beside the terrain takes up the one that is there, such as the next tile.
+        if ( !found ) {
+            for ( auto [other, ground, place, tag]: scene->GetRegistry().view<scene::LandscapeComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+                if ( brushActive && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && intersect( ground, place.GetWorldTransform() ) ) {
+                    mEditorState->SelectEntity( scene->FindByID( static_cast<u64>( tag.GetGuid() ) ) );
+                    break;
+                }
+            }
+
+            return;
+        }
+
+        const auto hit{ *found };
+
+        const float2 position{ hit.x, hit.z };
+
+        if ( brushActive && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+            gesture.Begin( *mEditorState, position, io.KeyCtrl );
+        }
+        else if ( brushActive && !released ) {
+            gesture.Update( *mEditorState, position, { io.MouseDelta.x, io.MouseDelta.y }, io.DeltaTime, io.KeyShift );
+        }
+
+        ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
+        DrawTerrainBrush( *entity, position );
+
+        if ( brushActive && !gesture.GetProblem().empty() ) {
+            ImGui::SetTooltip( "%s", gesture.GetProblem().c_str() );
+        }
+    }
+
+    auto ViewportPanel::DrawTerrainBrush( scene::Actor &terrain, const float2 &position ) -> void {
+        const auto &landscape{ terrain.GetComponent<scene::LandscapeComponent>() };
+        const auto &gesture{ mEditorState->mTerrainGesture };
+        const auto &tool{ mEditorState->mTerrainTool };
+        const auto brush{ tool.GetBrush() };
+        const auto heights{ landscape.GetHeightmap() };
+        const auto world{ landscape.GetWorldDescription() };
+        const auto transform{ mEditorState->mActiveCamera->GetViewProjection() * terrain.GetComponent<scene::TransformComponent>().GetWorldTransform() };
+
+        // A position of the terrain on its ground, in clip space; none past its edge.
+        const auto getClip{ [&]( const float2 place ) -> eastl::optional<float4> {
+            const auto uv{ ( place - world.mOrigin ) / world.GetWorldSize() };
+
+            if ( glm::any( glm::lessThan( uv, float2{ 0.0f } ) ) || glm::any( glm::greaterThan( uv, float2{ 1.0f } ) ) ) {
+                return eastl::nullopt;
+            }
+
+            const f32 height{ world.mBaseElevation + ( heights ? heights->Sample( uv ) * world.mHeightScale : 0.0f ) };
+            return transform * float4{ place.x, height, place.y, 1.0f };
+        } };
+
         auto *draw{ ImGui::GetWindowDrawList() };
         draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
-        for ( int ring{}; ring < 2; ++ring ) {
-            const float radius{ tool.mBrush.mRadius * ( ring == 0 ? 1.0f : 1.0f - tool.mBrush.mFalloff ) };
-            for ( int segment{}; segment < 96 && radius > .001f; ++segment ) {
-                ImVec2 start{};
-                ImVec2 end{};
-                if ( point( segment * 6.2831853f / 96, radius, start ) && point( ( segment + 1 ) * 6.2831853f / 96, radius, end ) ) {
-                    draw->AddLine( start, end, imgui::GetColorU32( imgui::ThemeColor::eOverlayOutline ), 3.0f );
-                    draw->AddLine( start, end, imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, ring == 0 ? 1.0f : kHiddenRingOpacity ), 1.4f );
+
+        const auto drawLine{ [&]( const float2 from, const float2 to, const f32 opacity ) {
+            const auto start{ getClip( from ) };
+            const auto end{ getClip( to ) };
+
+            if ( start && end ) {
+                DrawClipSpaceLine( *draw, *start, *end, imgui::GetColorU32( imgui::ThemeColor::eOverlayOutline, opacity ), 3.0f );
+                DrawClipSpaceLine( *draw, *start, *end, imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, opacity ), 1.4f );
+            }
+        } };
+
+        // A long line follows the ground in short ones.
+        const auto drawLongLine{ [&]( const float2 from, const float2 to, const f32 opacity ) {
+            for ( u32 segment{}; segment < kTerrainLineSegments; ++segment ) {
+                const f32 share{ 1.0f / static_cast<f32>( kTerrainLineSegments ) };
+                drawLine( glm::mix( from, to, static_cast<f32>( segment ) * share ), glm::mix( from, to, static_cast<f32>( segment + 1 ) * share ), opacity );
+            }
+        } };
+
+        const auto drawRing{ [&]( const float2 centre, const f32 radius, const f32 opacity ) {
+            for ( u32 segment{}; segment < kTerrainRingSegments && radius > 0.0f; ++segment ) {
+                const f32 step{ glm::two_pi<f32>() / static_cast<f32>( kTerrainRingSegments ) };
+                const f32 from{ static_cast<f32>( segment ) * step };
+                drawLine( centre + radius * float2{ glm::cos( from ), glm::sin( from ) }, centre + radius * float2{ glm::cos( from + step ), glm::sin( from + step ) }, opacity );
+            }
+        } };
+
+        if ( tool.GetTool() == renderer::TerrainTool::eRamp ) {
+            const auto start{ gesture.IsActive() ? gesture.GetStart() : position };
+            const f32 half{ tool.mSettings.mRampWidth * 0.5f };
+            drawRing( start, half, 1.0f );
+            drawRing( position, half, 1.0f );
+
+            if ( const auto way{ position - start }; glm::length( way ) > 0.0f ) {
+                const auto side{ glm::normalize( float2{ -way.y, way.x } ) };
+
+                for ( const f32 sign: { -1.0f, 1.0f } ) {
+                    drawLongLine( start + side * half * sign, position + side * half * sign, 1.0f );
+                    const f32 outer{ ( half + tool.mSettings.mRampFalloff ) * sign };
+                    drawLongLine( start + side * outer, position + side * outer, kHiddenRingOpacity );
+                }
+            }
+
+            draw->PopClipRect();
+            return;
+        }
+
+        // A mask stays where it was put while the mouse turns it.
+        const bool isPlaced{ gesture.IsActive() && tool.PlacesMask() };
+        const auto dab{ isPlaced ? gesture.GetPlacement() : renderer::TerrainDab{ .mTool = tool.GetTool(), .mPosition = position } };
+
+        if ( brush.mShape == renderer::TerrainBrushShape::eAlpha ) {
+            const f32 turn{ glm::radians( brush.mRotation + dab.mRotation ) };
+            const auto getCorner{ [&]( const u32 corner ) {
+                const f32 angle{ turn + glm::quarter_pi<f32>() + glm::half_pi<f32>() * static_cast<f32>( corner ) };
+                return dab.mPosition + brush.mRadius * glm::root_two<f32>() * float2{ glm::cos( angle ), glm::sin( angle ) };
+            } };
+
+            for ( u32 corner{}; corner < 4; ++corner ) {
+                drawLongLine( getCorner( corner ), getCorner( corner + 1 ), 1.0f );
+            }
+        }
+        else {
+            drawRing( dab.mPosition, brush.mRadius, 1.0f );
+            drawRing( dab.mPosition, brush.mRadius * ( 1.0f - brush.mFalloff ), kHiddenRingOpacity );
+        }
+
+        // The mask itself lies on the ground before it's used; a placed one is the ground.
+        if ( brush.mShape != renderer::TerrainBrushShape::eCircle && brush.mMask && !gesture.IsActive() ) {
+            const f32 reach{ brush.mRadius * ( brush.mShape == renderer::TerrainBrushShape::eAlpha ? glm::root_two<f32>() : 1.0f ) };
+            const f32 cell{ 2.0f * reach / static_cast<f32>( kTerrainMaskCells ) };
+
+            for ( u32 index{}; index < kTerrainMaskCells * kTerrainMaskCells; ++index ) {
+                const float2 corner{ dab.mPosition - reach + cell * float2{ index % kTerrainMaskCells, index / kTerrainMaskCells } };
+                const f32 influence{ renderer::GetTerrainInfluence( corner + cell * 0.5f, dab, brush ) };
+
+                if ( influence <= kFaintestMask ) {
+                    continue;
+                }
+
+                eastl::array<ImVec2, 4> points{};
+                bool isVisible{ true };
+
+                for ( u32 point{}; point < points.size() && isVisible; ++point ) {
+                    // Round the quad: ( 0, 0 ), ( 1, 0 ), ( 1, 1 ), ( 0, 1 ).
+                    const float2 offset{ point == 1 || point == 2 ? cell : 0.0f, point >= 2 ? cell : 0.0f };
+                    const auto clip{ getClip( corner + offset ) };
+                    isVisible = clip && clip->w > glm::epsilon<f32>();
+
+                    if ( isVisible ) {
+                        points[point] = { mViewport.mX + ( clip->x / clip->w * 0.5f + 0.5f ) * mViewport.mWidth, mViewport.mY + ( 0.5f - clip->y / clip->w * 0.5f ) * mViewport.mHeight };
+                    }
+                }
+
+                if ( isVisible ) {
+                    draw->AddQuadFilled( points[0], points[1], points[2], points[3], imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, influence * kMaskOpacity ) );
                 }
             }
         }
+
         draw->PopClipRect();
+    }
+
+    auto ViewportPanel::DrawTerrainToolbar() -> void {
+        auto &tool{ mEditorState->mTerrainTool };
+        const auto cursor{ ImGui::GetCursorPos() };
+        const f32 scale{ ImGui::GetFontSize() / 17.0f };
+        const f32 height{ kToolbarButtonHeight * scale };
+        const f32 inset{ kToolbarInset * scale };
+        const f32 gap{ 4.0f * scale };
+        const bool usesBrush{ tool.GetTool() != renderer::TerrainTool::eRamp };
+        const bool usesShape{ usesBrush && tool.GetTool() != renderer::TerrainTool::eCopy };
+        const bool usesFalloff{ usesShape && tool.mBrush.mShape != renderer::TerrainBrushShape::eAlpha };
+        const bool usesStrength{ !tool.PlacesMask() && tool.GetTool() != renderer::TerrainTool::eCopy && tool.GetTool() != renderer::TerrainTool::eVisibility };
+
+        const f32 choiceWidth{ kTerrainChoiceWidth * scale };
+        const f32 numberWidth{ kTerrainNumberWidth * scale };
+        const u32 choices{ 1u + ( usesShape ? 1u : 0u ) + ( usesFalloff ? 1u : 0u ) };
+        const u32 numbers{ ( usesStrength ? 1u : 0u ) + ( usesBrush ? 1u : 0u ) + ( usesFalloff ? 1u : 0u ) };
+        const ImVec2 size{ static_cast<f32>( choices ) * choiceWidth + static_cast<f32>( numbers ) * numberWidth + static_cast<f32>( choices + numbers - 1 ) * gap + 2.0f * inset,
+            height + 2.0f * inset };
+
+        // Centred below the row of the other toolbars.
+        const auto minimum{ DrawToolbarBackground( { mContentViewport.mX + glm::max( ( mContentViewport.mWidth - size.x ) * 0.5f, gap ),
+            mContentViewport.mY + 2.0f * ( height + 2.0f * inset ) + 3.0f * gap }, size, mTerrainToolbarOffset ) };
+        ImGui::SetCursorScreenPos( { minimum.x + inset, minimum.y + inset } );
+        ImGui::BeginGroup();
+
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 6.0f * scale, ( height - ImGui::GetFontSize() ) * 0.5f } };
+        const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ gap, gap } };
+        const imgui::ImGuiScopedStyleVar popupPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f * scale, 8.0f * scale } };
+        const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, 4.0f * scale };
+
+        // Draws a combo of options and returns the one that was picked.
+        const auto drawChoice{ [&]( const core::cstr id, const core::cstr tooltipKey, const TerrainOption &current, const u32 count, const auto &getOption ) -> eastl::optional<u32> {
+            eastl::optional<u32> picked{};
+            const auto getLabel{ []( const TerrainOption &option ) { return string::Format( "{}  {}", option.mIcon, MKT_LOC( option.mLabelKey ) ); } };
+            ImGui::SetNextItemWidth( choiceWidth );
+
+            if ( ImGui::BeginCombo( id, getLabel( current ).c_str() ) ) {
+                mPickingBlockedByOverlay = true;
+
+                for ( u32 index{}; index < count; ++index ) {
+                    const auto option{ getOption( index ) };
+
+                    if ( ImGui::Selectable( getLabel( option ).c_str(), option.mLabelKey == current.mLabelKey ) ) {
+                        picked = index;
+                    }
+                }
+
+                ImGui::EndCombo();
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( tooltipKey ).c_str() );
+            mPickingBlockedByOverlay |= ImGui::IsItemActive();
+            return picked;
+        } };
+
+        const auto drawNumber{ [&]( const core::cstr id, const core::cstr tooltipKey, f32 &value, const float2 range, const core::cstr format, const ImGuiSliderFlags flags ) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth( numberWidth );
+            ImGui::SliderFloat( id, &value, range.x, range.y, format, ImGuiSliderFlags_AlwaysClamp | flags );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( tooltipKey ).c_str() );
+            mPickingBlockedByOverlay |= ImGui::IsItemActive();
+        } };
+
+        if ( const auto picked{ drawChoice( "##TerrainTool", "terrain_toolbar_tool", GetTerrainToolOption( tool.GetTool() ), static_cast<u32>( renderer::TerrainTool::eCount ),
+                 []( const u32 index ) { return GetTerrainToolOption( static_cast<renderer::TerrainTool>( index ) ); } ) } ) {
+            const auto next{ static_cast<renderer::TerrainTool>( *picked ) };
+            ReleaseTerrainStroke();
+            tool.mMode = next == renderer::TerrainTool::ePaint ? TerrainEditMode::ePaint : TerrainEditMode::eSculpt;
+            tool.mSculptTool = next == renderer::TerrainTool::ePaint ? tool.mSculptTool : next;
+        }
+
+        if ( usesShape ) {
+            ImGui::SameLine();
+
+            if ( const auto picked{ drawChoice( "##TerrainShape", "terrain_toolbar_brush", GetTerrainShapeOption( tool.mBrush.mShape ), static_cast<u32>( renderer::TerrainBrushShape::eCount ),
+                     []( const u32 index ) { return GetTerrainShapeOption( static_cast<renderer::TerrainBrushShape>( index ) ); } ) } ) {
+                tool.mBrush.mShape = static_cast<renderer::TerrainBrushShape>( *picked );
+            }
+        }
+
+        if ( usesFalloff ) {
+            ImGui::SameLine();
+
+            if ( const auto picked{ drawChoice( "##TerrainFalloff", "terrain_toolbar_falloff", GetTerrainFalloffOption( tool.mBrush.mFalloffShape ), static_cast<u32>( renderer::TerrainFalloff::eCount ),
+                     []( const u32 index ) { return GetTerrainFalloffOption( static_cast<renderer::TerrainFalloff>( index ) ); } ) } ) {
+                tool.mBrush.mFalloffShape = static_cast<renderer::TerrainFalloff>( *picked );
+            }
+        }
+
+        if ( usesStrength ) {
+            drawNumber( "##TerrainStrength", "terrain_brush_strength", tool.mBrush.mStrength, { 0.0f, 1.0f }, ICON_FA_GAUGE_HIGH "  %.2f", ImGuiSliderFlags_None );
+        }
+
+        if ( usesBrush ) {
+            drawNumber( "##TerrainSize", "terrain_brush_radius_help", tool.mBrush.mRadius, { kSmallestTerrainBrush, kLargestTerrainBrush }, ICON_FA_CIRCLE "  %.1f m", ImGuiSliderFlags_Logarithmic );
+        }
+
+        if ( usesFalloff ) {
+            drawNumber( "##TerrainFalloffWidth", "terrain_brush_falloff", tool.mBrush.mFalloff, { 0.0f, 1.0f }, ICON_FA_CIRCLE_NOTCH "  %.2f", ImGuiSliderFlags_None );
+        }
+
+        ImGui::EndGroup();
+        const ImRect content{ ImGui::GetItemRectMin(), ImGui::GetItemRectMax() };
+        DragToolbar( "##TerrainToolbarDrag", minimum, size, content, mTerrainToolbarOffset );
+        ImGui::SetCursorPos( cursor );
     }
 
     auto ViewportPanel::ReleaseSoftBodyGrab() -> void {
@@ -2322,7 +2812,7 @@ namespace mikoto::editor {
             }
 
             if ( mTextureUsage == 0 ) {
-                imgui::ToggleSwitch( "Make material unique for this mesh", mTextureUnique );
+                imgui::widget::ToggleSwitch( "Make material unique for this mesh", mTextureUnique );
                 if ( !mTextureTargetID ) {
                     ImGui::TextDisabled( "Drop onto a mesh to assign a material texture." );
                 }
@@ -2538,7 +3028,7 @@ namespace mikoto::editor {
             }
 
             if ( surface ) {
-                imgui::ToggleSwitch( "Create a unique copy for this mesh", mMaterialUnique );
+                imgui::widget::ToggleSwitch( "Create a unique copy for this mesh", mMaterialUnique );
                 ImGui::TextWrapped( "Replace this mesh's entire surface material. A unique copy can be edited independently of the source asset." );
             }
             else if ( skybox ) {
@@ -3181,9 +3671,7 @@ namespace mikoto::editor {
                     const auto &text = entity.GetComponent<scene::TextComponent>();
 
                     if ( text.HasFont() && text.IsWorldText() == ( screenText == nullptr ) ) {
-                        const auto layout{ text::LayoutText( *text.GetFont(), text.GetUnicodeContents(),
-                            { text.GetSize(), text.GetSpacing(),
-                                text.GetLineSpacing(), core::as<text::Alignment>( text.GetAlignment() ), !text.IsWorldText() } ) };
+                        const auto layout{ text::LayoutText( *text.GetFont(), text.GetUnicodeContents(), text.GetLayoutOptions() ) };
 
                         if ( !layout.mGlyphs.empty() ) {
                             for ( core::f32 x: { layout.mMinimum.x, layout.mMaximum.x } ) {
@@ -3771,34 +4259,6 @@ namespace mikoto::editor {
         }
     }
 
-    auto ViewportPanel::InitOverlayIcons() -> void {
-        MKT_BEGIN_PROFILER();
-        using namespace renderer::rhi;
-        constexpr const char *filenames[]{
-            "camera-4-512.png", "idea-512.png", "sun-2-512.png",
-            "text-512.png", "text-bg-color-512.png", "volume-up-4-512.png"
-        };
-
-        for ( core::usize index{}; index < mOverlayIcons.size(); ++index ) {
-            try {
-                const filesystem::Path path{ string::Format( "Resources/Overlay Icon/{}", filenames[index] ) };
-
-                if ( auto image{ asset::ProcessImage2D( path ) } ) {
-                    mOverlayIcons[index] = mGpuDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
-                            .SetName( filenames[index] )
-                            .SetImageData( image )
-                            .SetWidth( image->mWidth )
-                            .SetHeight( image->mHeight )
-                            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                            .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
-                }
-            } catch ( const std::exception &error ) {
-                MKT_CORE_LOGGER_WARN( "Cannot load scene overlay icon '{}': {}", filenames[index], error.what() );
-            }
-        }
-    }
-
     auto ViewportPanel::DrawViewSettings() -> void {
         const auto cursor{ ImGui::GetCursorPos() };
         const bool classic{ mEditorState->mViewSettings.mToolsLayout == EditorState::ViewSettings::ToolsLayout::eClassic };
@@ -4010,7 +4470,7 @@ namespace mikoto::editor {
                 }
 
                 ViewSettingsProperty( MKT_LOC( "viewport_show_play_controls" ).c_str() );
-                imgui::ToggleSwitch( "##ShowPlayControls", view.mShowViewportControls );
+                imgui::widget::ToggleSwitch( "##ShowPlayControls", view.mShowViewportControls );
 
                 auto &orientationAnchor{ classic ? view.mClassicOrientationAnchor : view.mOrientationAnchor };
                 int anchor{ core::as<int>( orientationAnchor ) };
@@ -4070,21 +4530,21 @@ namespace mikoto::editor {
 
             if ( BeginViewSettingsGroup( "viewport_overlay_settings" ) ) {
                 ViewSettingsProperty( MKT_LOC( "viewport_show_icons" ).c_str() );
-                imgui::ToggleSwitch( "##ShowIcons", view.mShowIcons );
+                imgui::widget::ToggleSwitch( "##ShowIcons", view.mShowIcons );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_gizmos" ).c_str() );
-                imgui::ToggleSwitch( "##ShowGizmos", view.mShowGizmos );
+                imgui::widget::ToggleSwitch( "##ShowGizmos", view.mShowGizmos );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_gizmos_in_play_mode" ).c_str() );
-                imgui::ToggleSwitch( "##ShowGizmosInPlay", view.mShowGizmosInPlayMode );
+                imgui::widget::ToggleSwitch( "##ShowGizmosInPlay", view.mShowGizmosInPlayMode );
                 ViewSettingsProperty( MKT_LOC( "viewport_allow_universal_gizmo" ).c_str() );
-                imgui::ToggleSwitch( "##AllowUniversalGizmo", view.mAllowUniversalGizmo );
+                imgui::widget::ToggleSwitch( "##AllowUniversalGizmo", view.mAllowUniversalGizmo );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_grid" ).c_str() );
-                imgui::ToggleSwitch( "##ShowGrid", view.mShowGrid );
+                imgui::widget::ToggleSwitch( "##ShowGrid", view.mShowGrid );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_selected_wireframe" ).c_str() );
-                imgui::ToggleSwitch( "##ShowSelectedWireframe", view.mShowSelectedWireframe );
+                imgui::widget::ToggleSwitch( "##ShowSelectedWireframe", view.mShowSelectedWireframe );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_bounding_boxes" ).c_str() );
-                imgui::ToggleSwitch( "##ShowBounds", view.mShowBounds );
+                imgui::widget::ToggleSwitch( "##ShowBounds", view.mShowBounds );
                 ViewSettingsProperty( MKT_LOC( "viewport_renderer_info" ).c_str() );
-                imgui::ToggleSwitch( "##RendererInfo", mEditorState->mShowRendererInfo );
+                imgui::widget::ToggleSwitch( "##RendererInfo", mEditorState->mShowRendererInfo );
                 ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
                 DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
 
@@ -4093,11 +4553,11 @@ namespace mikoto::editor {
 
             if ( BeginViewSettingsGroup( "viewport_camera_light_settings" ) ) {
                 ViewSettingsProperty( MKT_LOC( "viewport_show_camera_frustums" ).c_str() );
-                imgui::ToggleSwitch( "##ShowCameraFrustums", view.mShowCameraFrustums );
+                imgui::widget::ToggleSwitch( "##ShowCameraFrustums", view.mShowCameraFrustums );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_point_light_ranges" ).c_str() );
-                imgui::ToggleSwitch( "##ShowPointLightRanges", view.mShowPointLightRanges );
+                imgui::widget::ToggleSwitch( "##ShowPointLightRanges", view.mShowPointLightRanges );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_spot_light_ranges" ).c_str() );
-                imgui::ToggleSwitch( "##ShowSpotLightRanges", view.mShowSpotLightRanges );
+                imgui::widget::ToggleSwitch( "##ShowSpotLightRanges", view.mShowSpotLightRanges );
 
                 int volumeVisibility{ view.mCameraLightVolumesSelectedOnly ? 0 : 1 };
                 ViewSettingsProperty( MKT_LOC( "viewport_volume_visibility" ).c_str() );
@@ -4140,7 +4600,7 @@ namespace mikoto::editor {
                 auto settings{ mEditorState->mEditorRenderer->GetSettings() };
                 auto &physics{ settings.mView.mPhysicsDebug };
                 ViewSettingsProperty( MKT_LOC( "viewport_show_physics_colliders" ).c_str() );
-                bool changed{ imgui::ToggleSwitch( "##ShowPhysicsColliders", physics.mEnabled ) };
+                bool changed{ imgui::widget::ToggleSwitch( "##ShowPhysicsColliders", physics.mEnabled ) };
                 int filter{ physics.mSelectedOnly ? 1 : 0 };
                 ViewSettingsProperty( MKT_LOC( "viewport_physics_collider_mode" ).c_str() );
 
@@ -4161,6 +4621,26 @@ namespace mikoto::editor {
 
         ImGui::SetCursorPos( cursor );
         ImGui::Dummy( { 0, 0 } );
+    }
+
+    auto ViewportPanel::DrawActorIcon( const scene::Actor &actor, ImVec2 center ) -> void {
+        const float halfSize{ 0.5f * kSceneIconSize * ImGui::GetFontSize() };
+        const ImVec2 minimum{ center.x - halfSize, center.y - halfSize };
+        const ImVec2 maximum{ center.x + halfSize, center.y + halfSize };
+
+        if ( !ImGui::IsRectVisible( minimum, maximum ) ) {
+            return;
+        }
+
+        const auto name{ GetActorIcon( actor ) };
+
+        if ( name.empty() ) {
+            return;
+        }
+
+        if ( const auto texture{ mIcons.GetTexture( name ) } ) {
+            ImGui::GetWindowDrawList()->AddImage( imgui::ImGuiService::Get()->GetTextureID( texture ), minimum, maximum );
+        }
     }
 
     auto ViewportPanel::DrawSceneAnnotations() -> void {
@@ -4239,38 +4719,10 @@ namespace mikoto::editor {
             const auto world{ entity.GetComponent<scene::TransformComponent>().GetWorldTransform() };
 
             if ( settings.mShowIcons ) {
-                std::optional<OverlayIcon> icon;
+                const auto position{ vp * world[3] };
 
-                if ( entity.HasComponent<scene::LightComponent>() ) {
-                    icon = entity.GetComponent<scene::LightComponent>().GetActiveType() == renderer::LightType::eDirectional
-                               ? OverlayIcon::eSun
-                               : OverlayIcon::eLight;
-                }
-                else if ( entity.HasComponent<scene::CameraComponent>() ) {
-                    icon = OverlayIcon::eCamera;
-                }
-                else if ( entity.HasComponent<scene::AudioSourceComponent>() ) {
-                    icon = OverlayIcon::eAudio;
-                }
-                else if ( entity.HasComponent<scene::TextComponent>() ) {
-                    icon = OverlayIcon::eText;
-                }
-                else if ( entity.HasComponent<scene::CanvasComponent>() ) {
-                    icon = OverlayIcon::eCanvas;
-                }
-
-                const auto p = vp * world[3];
-
-                if ( icon && p.w > 0 && p.z >= 0 && p.z <= p.w ) {
-                    const auto &texture{ mOverlayIcons[static_cast<core::usize>( *icon )] };
-
-                    if ( texture ) {
-                        const auto center{ project( p ) };
-                        constexpr float halfSize{ 14.0f };
-                        draw->AddImage( imgui::ImGuiService::Get()->GetTextureID( texture ),
-                            { center.x - halfSize, center.y - halfSize },
-                            { center.x + halfSize, center.y + halfSize } );
-                    }
+                if ( position.w > 0 && position.z >= 0 && position.z <= position.w ) {
+                    DrawActorIcon( entity, project( position ) );
                 }
             }
 

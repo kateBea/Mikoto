@@ -20,19 +20,8 @@
       "features": [
         "docking-experimental",
         "wchar32",
-        "sdl3-binding",
-        "opengl3-binding",
-        "vulkan-binding"
+        "sdl3-binding"
       ]
-    },
-    {
-      "name": "imgui",
-      "features": [
-        "dx11-binding",
-        "dx12-binding",
-        "win32-binding"
-      ],
-      "platform": "windows"
     },
     "imguizmo",
     "implot",
@@ -52,14 +41,6 @@
         "png"
       ]
     },
-    {
-      "name": "msdfgen",
-      "default-features": false,
-      "features": [
-        "extensions"
-      ]
-    },
-    "msdf-atlas-gen",
     {
       "name": "harfbuzz",
       "default-features": false
@@ -81,8 +62,6 @@
       ]
     },
     "shaderc",
-    "sol2",
-    "lua",
     "spdlog",
     "spirv-cross",
     "spirv-reflect",

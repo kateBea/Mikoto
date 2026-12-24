@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The editor's themes: the ones it ships in Resources/Themes and the user's own, each a .mkttheme
+// The editor's themes: the ones it ships ( EditorPaths::mThemes ) and the user's own, each a .mkttheme
 // file ( TOML: a name, Dear ImGui's colours and sizes, and the editor's colours ).
 
 #ifndef MIKOTO_EDITOR_THEME_LIBRARY_HH
@@ -31,13 +31,15 @@
 
 namespace mikoto::editor {
 
+    /** The themes that come with the editor and the user's own. */
     class ThemeLibrary final {
     public:
+        /** A theme, its file and whether it has changes that aren't saved. */
         struct Entry {
             imgui::Theme mTheme{};
-            imgui::Theme mSaved{};// what Revert goes back to
+            imgui::Theme mSaved{}; /**< what Revert goes back to */
             filesystem::Path mFile{};
-            bool mBuiltIn{};// ships with the editor and is not written to
+            bool mBuiltIn{}; /**< ships with the editor and is not written to */
             bool mUnsaved{};
         };
 

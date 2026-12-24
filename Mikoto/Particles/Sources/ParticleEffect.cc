@@ -20,9 +20,11 @@
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
 #include <Core/Types.hh>
 
 #include <Filesystem/FileService.hh>
+#include <Filesystem/SavedPath.hh>
 
 #include <Particles/ParticleEffect.hh>
 #include <Assets/AssetRegistryService.hh>
@@ -50,12 +52,8 @@ namespace mikoto::particles {
             MKT_THROW_RUNTIME_ERROR( "Save the particle material before saving the effect." );
         }
 
-        const auto absolute{ source.ToAbsolute().GetPathTyped<std::filesystem::path>() };
-        const auto relative{ directory.empty() ? std::filesystem::path{} : absolute.lexically_relative( directory ) };
-        const auto utf8{ ( relative.empty() ? absolute : relative ).generic_u8string() };
-
-        out << YAML::Key << "MaterialPath" << YAML::Value
-            << eastl::string{ reinterpret_cast<const char *>( utf8.data() ), utf8.size() }.c_str();
+        const auto path{ filesystem::MakeSavedPath( source.GetPathTyped<std::filesystem::path>(), directory ) };
+        out << YAML::Key << "MaterialPath" << YAML::Value << path;
     }
 
     static auto ReadMaterial( const YAML::Node &entry, const filesystem::Path &effectFile ) -> particles::ParticleMaterialHandle {
@@ -65,17 +63,12 @@ namespace mikoto::particles {
             return {};
         }
 
-        auto path{ std::filesystem::u8path( materialPath.as<std::string>() ) };
-
-        if ( path.is_relative() && !effectFile.IsEmpty() ) {
-            path = GetEffectDirectory( effectFile ) / path;
-        }
-
-        const auto asset{ AssetRegistryService::Get()->LoadNow<Material>( filesystem::Path{ path.lexically_normal() } ).Get() };
+        const auto path{ filesystem::ResolveSavedPath( materialPath.as<std::string>(), GetEffectDirectory( effectFile ) ) };
+        const auto asset{ AssetRegistryService::Get()->LoadNow<Material>( filesystem::Path{ path } ).Get() };
         const auto material{ asset ? asset->GetResource() : material::MaterialHandle{} };
 
         if ( !dynamic_cast<const particles::ParticleMaterial *>( material.GetPtr() ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Particle emitter material must be a valid particle material asset." );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Particle emitter material '{}' could not be loaded or is not a particle material.", filesystem::Path{ path }.GetC_Str() ).c_str() );
         }
 
         return material.As<particles::ParticleMaterial>();

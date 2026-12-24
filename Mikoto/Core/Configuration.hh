@@ -30,6 +30,7 @@
 
 namespace mikoto::core {
 
+    /** The application's `app-config.toml`, read once at startup. */
     class Configuration {
     public:
         virtual auto Load( const filesystem::Path& filePath ) -> void = 0;

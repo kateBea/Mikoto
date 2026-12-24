@@ -35,6 +35,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Particle Simulation panel is made with. */
     struct ParticleSimulationPanelCreateInfo {
         EditorState* mState{};
 

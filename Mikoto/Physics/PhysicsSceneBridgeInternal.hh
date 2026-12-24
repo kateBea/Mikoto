@@ -43,6 +43,7 @@
 #include <Physics/Features/PhysicsCharacterSimulation.hh>
 #include <Physics/Features/PhysicsDebugDraw.hh>
 #include <Physics/Features/PhysicsJointSimulation.hh>
+#include <Physics/Features/PhysicsRagdollSimulation.hh>
 #include <Physics/Features/PhysicsSoftBodySimulation.hh>
 #include <Physics/Features/PhysicsVehicleSimulation.hh>
 #include <Physics/PhysicsSceneBridge.hh>
@@ -56,19 +57,23 @@
 
 namespace mikoto::physics {
 
-    // A scene pose closer than 0.1 mm to the body's is not an edit ( squared metres ).
+    /** A scene pose closer than 0.1 mm to the body's is not an edit ( squared metres ). */
     inline constexpr core::f64 kPoseEpsilonSquared{ 1e-8 };
 
-    // Rotations closer than this ( |dot| of unit quaternions ) are the same rotation.
+    /** Rotations closer than this ( |dot| of unit quaternions ) are the same rotation. */
     inline constexpr core::f32 kRotationEpsilonDot{ 0.999999f };
 
-    // A synchronization that creates this many bodies or more cooks, creates and prepares
-    // them on a loader job and commits them at a later synchronization. Smaller sets,
-    // such as gameplay spawns, are inserted in the same frame.
+    /**
+     * A synchronization that creates this many bodies or more cooks, creates and prepares
+     * them on a loader job and commits them at a later synchronization. Smaller sets,
+     * such as gameplay spawns, are inserted in the same frame.
+     */
     inline constexpr core::usize kBackgroundBatchThreshold{ 64 };
 
-    // Friction of a collider without a rigid body: the value Jolt gave such colliders before
-    // 31i ( its BodyCreationSettings default ).
+    /**
+     * Friction of a collider without a rigid body: the value Jolt gave such colliders before
+     * 31i ( its BodyCreationSettings default ).
+     */
     inline constexpr core::f32 kColliderOnlyFriction{ 0.2f };
 
     MKT_NODISCARD inline auto GetMotionType( const scene::RigidBodyComponent *rigidBody ) -> PhysicsMotionType {

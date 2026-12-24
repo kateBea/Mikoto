@@ -30,11 +30,13 @@ namespace mikoto::scripting {
      * Where the open project keeps its scripts and their builds. The editor and the runtime set
      * the project when it opens.
      *
-     *   Assets/Scripts/CSharp/*.csproj   the C# project; behaviour slots name it as their source
+     * @code{.unparsed}
+     *   Assets/Scripts/CSharp/           the C# project; behaviour slots name it as their source
      *   Assets/Scripts/Cpp/              the C++ scripts; slots name the folder
      *   Assets/Scripts/Lua/              Lua scripts; slots name the file
      *   <cache>/Scripts/CSharp/          the C# project's build
      *   <cache>/Scripts/Native/          the C++ module's build
+     * @endcode
      *
      * Paths that scripts and saved fields hold ( assets, scriptable assets, prefabs ) are
      * relative to the project's folder, so a project can move.
@@ -64,8 +66,14 @@ namespace mikoto::scripting {
         /** The C# project ( an existing .csproj in Assets/Scripts/CSharp, else Mikoto.Scripts.csproj there ). */
         MKT_NODISCARD static auto GetCSharpProject() -> filesystem::Path;
 
-        /** The build of a C# project: <cache>/Scripts/CSharp/<project name>.dll. */
+        /** The build of a C# project: `<cache>/Scripts/CSharp/<project name>.dll`. */
         MKT_NODISCARD static auto GetCSharpAssembly( const filesystem::Path &project ) -> filesystem::Path;
+
+        /** "lua" or "luau", as Path::GetNormalizedExtension gives them. */
+        MKT_NODISCARD static auto IsLuaExtension( eastl::string_view extension ) -> bool;
+
+        /** The engine's API as Luau types, for code editors: `<cache>/Scripts/Lua/mikoto.d.luau`. */
+        MKT_NODISCARD static auto GetLuaTypes() -> filesystem::Path;
 
         MKT_NODISCARD static auto GetNativeModule() -> filesystem::Path;
         MKT_NODISCARD static auto GetLuaScriptsDirectory() -> filesystem::Path;

@@ -37,6 +37,7 @@ namespace mikoto::renderer {
 
     using FGFrameResourceSetup = eastl::function<void( FGNodeBuilder &, core::Blackboard & )>;
 
+    /** A pass as the graph stores it. */
     struct FrameGraphPass {
         eastl::string mName{};
         eastl::string mDebugLabel{};
@@ -46,19 +47,27 @@ namespace mikoto::renderer {
 
         bool mIsAlive{ true };
 
-        // Dead-pass culling (FrameGraph::SetPassCullingEnabled). mIsAlive stays the
-        // user-facing enable switch; culling never changes it. A kept-alive pass is
-        // treated as a graph output, e.g. a debug view inspected in a capture.
+        /**
+         * Dead-pass culling (FrameGraph::SetPassCullingEnabled). mIsAlive stays the
+         * user-facing enable switch; culling never changes it. A kept-alive pass is
+         * treated as a graph output, e.g. a debug view inspected in a capture.
+         */
         bool mIsCulled{};
         bool mKeepAlive{};
 
+        /** Asked once per frame, before the frame is planned ( FGTask::RunsWhen ); empty runs always. */
+        eastl::function<bool()> mRunsWhen{};
+        bool mHasWork{ true }; /**< This frame's answer. */
+
         FGExecutionPolicy mExecutionPolicy{ FGExecutionPolicy::ePerFrame };
 
-        // Preferred queue. Video passes always run on the decode queue; compute-tagged
-        // passes leave graphics only while async compute is enabled and they qualify.
+        /**
+         * Preferred queue. Video passes always run on their own queue; compute-tagged
+         * passes leave graphics only while async compute is enabled and they qualify.
+         */
         rhi::QueueType mQueue{ rhi::QueueType::eGraphics };
 
-        // Wraps the task's typed callback (FGTask::Executes).
+        /** Wraps the task's typed callback (FGTask::Executes). */
         eastl::function<void( FGPassRecording &, core::Blackboard & )> mExecuteCallback{};
 
         static constexpr core::u32 kMaxDependencies{ 32 };
@@ -68,26 +77,32 @@ namespace mikoto::renderer {
         eastl::fixed_vector<FGResourceHandle, kMaxResources> mReadResources{};
         eastl::fixed_vector<FGResourceHandle, kMaxResources> mWriteResources{};
 
-        // Colour targets the pass also samples or copies while it records ( FGTask::SwitchableTarget ).
+        /** Colour targets the pass also samples or copies while it records ( FGTask::SwitchableTarget ). */
         eastl::fixed_vector<FGResourceHandle, kMaxResources> mSwitchableTargets{};
 
         ankerl::unordered_dense::set<eastl::string> mDependsOn{};
         eastl::fixed_vector<eastl::string, kMaxSuccessors> mSuccessors{};
 
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mResourceUsages{};
-        // Registered once and evaluated in order before recording. Feature modules
-        // append declarations without replacing the pass's own frame setup.
+        /**
+         * Registered once and evaluated in order before recording. Feature modules
+         * append declarations without replacing the pass's own frame setup.
+         */
         eastl::vector<FGFrameResourceSetup> mFrameResourceSetups{};
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mFrameResourceUsages{};
         ankerl::unordered_dense::map<FGResourceHandle, FGResourceTrack> mPreviousFrameResourceUsages{};
 
-        // This frame's read groups ( FrameGraph::PlanReadGroups ): for each resource the pass
-        // reads, the scope of the whole run of reads the read belongs to. Rebuilt every Execute().
+        /**
+         * This frame's read groups ( FrameGraph::PlanReadGroups ): for each resource the pass
+         * reads, the scope of the whole run of reads the read belongs to. Rebuilt every Execute().
+         */
         eastl::vector<eastl::pair<FGResourceHandle, FGBarrierHistory>> mReadGroups{};
 
-        // Resources this pass bound (descriptor or device address) without declaring
-        // them. Recorded by FGPassRecording; culling treats them as reads, so a
-        // bindless consumer can never lose its producer.
+        /**
+         * Resources this pass bound (descriptor or device address) without declaring
+         * them. Recorded by FGPassRecording; culling treats them as reads, so a
+         * bindless consumer can never lose its producer.
+         */
         ankerl::unordered_dense::set<FGResourceHandle> mUndeclaredUses{};
 
         core::u32 mInDegree{};

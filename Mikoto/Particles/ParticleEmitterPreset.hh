@@ -61,10 +61,10 @@ namespace mikoto::particles {
         bool mLooping{ true };
 
         bool mFadeEnabled{ true };
-        core::f32 mFadeIn{ 0.05f };// Fraction of particle lifetime.
+        core::f32 mFadeIn{ 0.05f }; /**< Fraction of particle lifetime. */
         core::f32 mFadeOut{ 0.25f };
 
-        // The module stacks that reproduce this preset.
+        /** The module stacks that reproduce this preset. */
         MKT_NODISCARD auto ToDescription() const -> ParticleEmitterDescription;
     };
 

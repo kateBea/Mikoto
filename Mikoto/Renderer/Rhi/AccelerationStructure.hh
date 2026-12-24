@@ -23,19 +23,23 @@
 
 namespace mikoto::renderer::rhi {
 
+    /** A mesh, or a scene of them. */
     enum class AccelStructureType {
         eBottomLevel,
         eTopLevel
     };
 
+    /** What rays are traced against: a mesh ( bottom level ) or a scene of meshes ( top level ). */
     class IAccelerationStructure : public DeviceObject {
     public:
         using DeviceObject::Initialize;
 
-        // Record initial immutable builds on the graphics queue before any trace.
-        // Build and trace may share a submission. Do not discard that recording.
-        // Input data must be valid and ready; modifying geometry requires a new AS.
-        // TLAS builds its previously unbuilt BLAS dependencies automatically.
+        /**
+         * Record initial immutable builds on the graphics queue before any trace.
+         * Build and trace may share a submission. Do not discard that recording.
+         * Input data must be valid and ready; modifying geometry requires a new AS.
+         * TLAS builds its previously unbuilt BLAS dependencies automatically.
+         */
         virtual auto GetAddress() const -> DeviceAddress = 0;
 
         virtual auto GetType() const -> AccelStructureType = 0;
@@ -52,32 +56,38 @@ namespace mikoto::renderer::rhi {
      * shader. Values match VkOpacityMicromapFormatEXT and D3D12_RAYTRACING_OPACITY_MICROMAP_FORMAT.
      */
     enum class OpacityMicromapFormat : core::u16 {
-        eTwoState = 1, // one bit per micro-triangle: transparent or opaque
-        eFourState = 2,// two bits: transparent, opaque, unknown-transparent, unknown-opaque
+        eTwoState = 1, /**< one bit per micro-triangle: transparent or opaque */
+        eFourState = 2, /**< two bits: transparent, opaque, unknown-transparent, unknown-opaque */
     };
 
-    // A triangle's index into the array, or one of these, as both APIs define them: the whole
-    // triangle takes that state and needs no micromap.
+    /**
+     * A triangle's index into the array, or one of these, as both APIs define them: the whole
+     * triangle takes that state and needs no micromap.
+     */
     inline constexpr core::i32 kOpacityMicromapFullyTransparent{ -1 };
     inline constexpr core::i32 kOpacityMicromapFullyOpaque{ -2 };
 
-    // One micromap in the array: where its packed states start in the state bytes, and its shape.
-    // The layout of VkMicromapTriangleEXT and D3D12_RAYTRACING_OPACITY_MICROMAP_DESC.
+    /**
+     * One micromap in the array: where its packed states start in the state bytes, and its shape.
+     * The layout of VkMicromapTriangleEXT and D3D12_RAYTRACING_OPACITY_MICROMAP_DESC.
+     */
     struct OpacityMicromapTriangle {
         core::u32 mByteOffset{};
         core::u16 mSubdivisionLevel{};
         OpacityMicromapFormat mFormat{ OpacityMicromapFormat::eTwoState };
     };
 
+    /** Which parts of the triangles are opaque, clear or in between. */
     struct OpacityMicromapCreateDescription {
         eastl::string mName{};
-        // States packed from the least significant bit of each byte, per micromap.
+        /** States packed from the least significant bit of each byte, per micromap. */
         eastl::vector<core::ubyte> mStates{};
         eastl::vector<OpacityMicromapTriangle> mMicromaps{};
-        // Per geometry triangle: a micromap index, or a kOpacityMicromapFully* value.
+        /** Per geometry triangle: a micromap index, or a kOpacityMicromapFully* value. */
         eastl::vector<core::i32> mIndices{};
     };
 
+    /** Lets rays pass clear parts of alpha-tested triangles without running a shader. */
     class IOpacityMicromap : public DeviceObject {
     public:
         using DeviceObject::Initialize;
@@ -87,15 +97,17 @@ namespace mikoto::renderer::rhi {
 
     using OpacityMicromapHandle = core::Ref<IOpacityMicromap>;
 
+    /** A bottom level placed in a scene. */
     struct RayTracingInstance {
         AccelStructureHandle mBottomLevel{};
-        // Row-major 3x4 object-to-world transform, identical on both APIs.
+        /** Row-major 3x4 object-to-world transform, identical on both APIs. */
         eastl::array<float, 12> mTransform{ 1, 0, 0, 0,
             0, 1, 0, 0, 0, 0, 1, 0 };
         core::u32 mInstanceID{};
         core::u8 mMask{ 0xFF };
     };
 
+    /** The triangles of a bottom level, or the instances of a top level. */
     struct AccelStructureCreateDescription {
         AccelStructureType mType{ AccelStructureType::eBottomLevel };
         // One opaque triangle geometry. Positions are float3, the first one at mVertexOffset;
@@ -107,10 +119,12 @@ namespace mikoto::renderer::rhi {
         core::u32 mVertexStride{ 12 };
         core::u32 mIndexCount{};
 
-        core::usize mVertexOffset{};// Byte offset of this mesh's first position in the vertex buffer.
+        core::usize mVertexOffset{}; /**< Byte offset of this mesh's first position in the vertex buffer. */
         core::usize mIndexOffset{}; // Byte offset of this mesh in the index buffer.
-        // Optional: per-triangle opacity, baked for this geometry's triangles ( one index each ).
-        // The micromap decides opacity where it is set, in place of the opaque flag.
+        /**
+         * Optional: per-triangle opacity, baked for this geometry's triangles ( one index each ).
+         * The micromap decides opacity where it is set, in place of the opaque flag.
+         */
         OpacityMicromapHandle mOpacityMicromap{};
         eastl::vector<RayTracingInstance> mInstances{};
     };

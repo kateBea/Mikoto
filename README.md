@@ -24,8 +24,14 @@ bloom, depth of field, tone mapping and various other display effects.
 <details>
 <summary>More screenshots</summary>
 
+![Mikoto example](Resources/Screenshots/img42.png)
+![Mikoto example](Resources/Screenshots/img41.png)
+![Mikoto example](Resources/Screenshots/img40.png)
+![Mikoto example](Resources/Screenshots/img39.png)
+![Mikoto example](Resources/Screenshots/img38.png)
 ![Mikoto example](Resources/Screenshots/img37.png)
 ![Mikoto example](Resources/Screenshots/img36.png)
+![Mikoto example](Resources/Screenshots/img44.png)
 ![Mikoto example](Resources/Screenshots/img24.png)
 ![Mikoto example](Resources/Screenshots/img22.png)
 ![Mikoto example](Resources/Screenshots/img21.png)
@@ -46,10 +52,11 @@ Some of the features availables include:
 * **HDR & Environment Maps:** HDR image loading also with `stb_image`, with equirectangular-to-cubemap conversion.
 * **Physics:** Rigid-body physics, collision handling, and vehicle constraint with [jrouwe/JoltPhysics](https://github.com/jrouwe/JoltPhysics).
 * **Audio:** Audio playback and mixing through [mackron/miniaudio](https://github.com/mackron/miniaudio), with spatial audio through [ValveSoftware/steam-audio](https://github.com/ValveSoftware/steam-audio).
-* **Scripting:** Lua scripting through [ThePhD/sol2](https://github.com/ThePhD/sol2) and C# scripting through .NET hosting (scripting with C++ planned for later).
-* **Skeletal Animation:** Animation playback, blending, controllers, and inverse kinematics through [guillaumeblanc/ozz-animation](https://github.com/guillaumeblanc/ozz-animation).
+* **Scripting:** Lua scripting through [Luau](https://github.com/luau-lang/luau), C# scripting through .NET hosting, and native C++ scripts.
+* **Skeletal Animation:** Animation graphs, layers, blend spaces, rigs with goals, retargeting and powered ragdolls, on [guillaumeblanc/ozz-animation](https://github.com/guillaumeblanc/ozz-animation).
 * **Runtime Canvas UI:** Hierarchical canvas widgets with buttons, toggles, sliders, sprites, and text, including input handling.
 * **Video Playback:** Experimental H.264 playback through Vulkan Video, with MP4 demuxing through [lieff/minimp4](https://github.com/lieff/minimp4) and synchronized audio playback.
+* **Video Recording:** The Game view, a game's own scripts and path-traced sequences record to MP4 files (H.264 and AAC) with the GPU's video encoder, on Vulkan and Direct3D 12.
 
 **Rendering**
 
@@ -62,14 +69,15 @@ Some of the features availables include:
 * **Height Mapping:** Bump, parallax, and displacement mapping with material controls.
 * **HDR & Atmospheric Scattering:** HDR rendering, image-based lighting, skyboxes, and experimental atmospheric scattering with aerial perspective.
 * **Post Processing:** Bloom, tone mapping, SSAO, depth of field, vignette, film grain, and composable post-process materials.
-* **Terrain:** Experimental heightmap terrain with GPU geometry generation, procedural noise, and landscape import and preview tools.
+* **Terrain:** A height field with GPU level of detail, a landscape mode with sculpt, stamp, erosion and paint brushes, edit layers for roads and river beds, eight blended material layers with relief, holes, and grass generated on the GPU.
+* **Water:** An FFT ocean with sea states, lasting foam and spray, rivers along splines with a baked flow and falls, dry areas for hulls and rooms, buoyancy, and an underwater view.
 * **Particles:** Configurable emitters with CPU or experimental GPU simulation, playback controls, and reusable particle assets.
 * **Infinite Grid:** Procedural editor/world grid.
-* **Text Rendering:** MSDF text through [Chlumsky/msdfgen](https://github.com/Chlumsky/msdfgen) and experimental Slug text through [AlphaPixel/slughorn](https://github.com/AlphaPixel/slughorn), with Unicode and colour emoji support.
+* **Text Rendering:** Text drawn from its curves with Slug through [AlphaPixel/slughorn](https://github.com/AlphaPixel/slughorn), sharp at any size, with outlines, shadows and glow; world text with shadows and 3D letters; fallback fonts, variable weights and colour emoji.
 
 **Editor**
 
-* **ImGui Integration:** Dockable editor panels through [ocornut/imgui](https://github.com/ocornut/imgui), with separate Scene and Game views and play/pause/simulation controls.
+* **ImGui Integration:** Dockable editor panels through [ocornut/imgui](https://github.com/ocornut/imgui), with separate Scene and Game views and play/pause/simulation controls. The engine draws it with its own frame graph and shaders on every graphics API.
 * **Transform Gizmos:** Move, rotate, and scale tools through [CedricGuillemet/ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo), with smooth camera transitions and orbit/free-fly navigation.
 * **Viewport Selection & Drag-and-Drop:** Object picking, visible rectangle selection, and texture/material drops onto scene meshes or environments.
 * **Asset & Material Tools:** Content browser thumbnails, material previews and persistence, prefab workflows, and asset hot reloading.
@@ -92,7 +100,7 @@ Other distributions, architectures, compilers, and build generators may be suppo
 
 ## Building
 
-For package installation commands, vcpkg setup, and IDE-specific instructions, see [BUILDING.md](BUILDING.md).
+For package installation commands, vcpkg setup, and IDE-specific instructions, see [BUILDING.md](BUILDING.md). It also says how to make the C++ API reference.
 
 ### Requirements
 
@@ -195,8 +203,9 @@ Run the editor with `build/PRESET/Mikoto-Editor` as its **working directory**. T
 - **Rendering quality:** use the editor's Renderer settings for resolution, MSAA, tone mapping, and ray-tracing options.
 - **Scripts:** choose Lua or C# in a Script component. C# scripts are compiled by the editor; you do not need to maintain a separate script `.csproj`.
 
-For a persistent local configuration change, edit [Mikoto/Resources/app-config.toml](Mikoto/Resources/app-config.toml). With every build
-this file gets copied and replaced to the build directory.
+For a persistent local configuration change, edit [Mikoto-Editor/Resources/app-config.toml](Mikoto-Editor/Resources/app-config.toml).
+The build copies it beside the editor whenever the two differ. Its `[paths]` section says where the editor finds its demos, prefabs,
+templates, themes and other files, so those can also be on another drive.
 
 ## Dependencies
 
@@ -216,7 +225,8 @@ When adding a library, update both dependency paths and link it to the module th
 |--------------------------------------|----------------------------------------------------------------------------------|
 | [Mikoto](Mikoto)                     | Engine modules: rendering, scenes, assets, scripting, physics, and other systems |
 | [Mikoto-Editor](Mikoto-Editor)       | Editor application and panels                                                    |
-| [Mikoto/Resources](Mikoto/Resources) | Configuration and runtime resources copied into the editor build                 |
+| [Mikoto/Resources](Mikoto/Resources) | What every application and built game needs: shaders, fonts, basic shapes, texts |
+| [Mikoto-Editor/Resources](Mikoto-Editor/Resources) | The editor's own files: configuration, demos, prefabs, templates, themes, icons |
 | [Mikoto/Vendor](Mikoto/Vendor)       | Vendored and locally maintained third-party code                                 |
 | [CMake](CMake)                       | Dependency provider, package integration, ports, and triplets                    |
 | [Resources](Resources)               | Screenshots and additional repository assets                                     |

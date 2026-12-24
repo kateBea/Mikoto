@@ -58,7 +58,23 @@ namespace mikoto::renderer {
         }
     }
 
+    static bool gGeneralTextureLayout{};
+
+    auto SetGeneralTextureLayout( bool enabled ) -> void {
+        gGeneralTextureLayout = enabled;
+    }
+
+    // Uses with a layout of their own even where textures otherwise keep one.
+    static auto HasOwnLayout( FGPipelineStage stage ) -> bool {
+        return stage == FGPipelineStage::eUnknown || stage == FGPipelineStage::ePresent || stage == FGPipelineStage::eVideoDecodeOutput ||
+               stage == FGPipelineStage::eVideoDecodeReference || stage == FGPipelineStage::eVideoEncodeSource;
+    }
+
     auto GetTextureLayout( const FGPipelineStage state, const FGResourceAccess access ) -> renderer::rhi::TextureLayoutFlags {
+        if ( gGeneralTextureLayout && !HasOwnLayout( state ) ) {
+            return rhi::TextureLayoutBits::General;
+        }
+
         switch ( state ) {
             case FGPipelineStage::eUnknown:
                 return renderer::rhi::TextureLayoutBits::Unknown;
@@ -86,6 +102,8 @@ namespace mikoto::renderer {
                 return rhi::TextureLayoutBits::VideoDecodeOutput;
             case FGPipelineStage::eVideoDecodeReference:
                 return rhi::TextureLayoutBits::VideoDecodeReference;
+            case FGPipelineStage::eVideoEncodeSource:
+                return rhi::TextureLayoutBits::VideoEncodeSource;
             default:
                 return renderer::rhi::TextureLayoutBits::General;
         }
@@ -501,7 +519,7 @@ namespace mikoto::renderer {
                         return false;
                 }
 
-            case FGPassType::eVideo:
+            case FGPassType::eVideoDecode:
                 switch ( stage ) {
                     case Stage::eVideoDecodeSource:
                     case Stage::eVideoDecodeOutput:
@@ -510,6 +528,9 @@ namespace mikoto::renderer {
                     default:
                         return false;
                 }
+
+            case FGPassType::eVideoEncode:
+                return stage == Stage::eVideoEncodeSource;
 
             case FGPassType::eGeneric:
                 return true;
@@ -528,13 +549,26 @@ namespace mikoto::renderer {
                 return "RayTracing";
             case FGPassType::eTransfer:
                 return "Transfer";
-            case FGPassType::eVideo:
-                return "Video";
+            case FGPassType::eVideoDecode:
+                return "VideoDecode";
+            case FGPassType::eVideoEncode:
+                return "VideoEncode";
             case FGPassType::eGeneric:
                 return "General";
         }
 
         return "Unknown";
+    }
+
+    auto GetDefaultQueue( FGPassType type ) -> rhi::QueueType {
+        switch ( type ) {
+            case FGPassType::eVideoDecode:
+                return rhi::QueueType::eVideoDecode;
+            case FGPassType::eVideoEncode:
+                return rhi::QueueType::eVideoEncode;
+            default:
+                return rhi::QueueType::eGraphics;
+        }
     }
 
     auto GetPipelineStageName( FGPipelineStage stage ) -> core::cstr {
@@ -583,6 +617,8 @@ namespace mikoto::renderer {
                 return "VideoDecodeOutput";
             case FGPipelineStage::eVideoDecodeReference:
                 return "VideoDecodeReference";
+            case FGPipelineStage::eVideoEncodeSource:
+                return "VideoEncodeSource";
             case FGPipelineStage::eAccelStructRead:
                 return "AccelStructRead";
             case FGPipelineStage::eAccelStructWrite:

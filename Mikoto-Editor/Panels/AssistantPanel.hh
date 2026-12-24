@@ -32,7 +32,7 @@ namespace mikoto::editor {
     struct EditorState;
     class EditorMcp;
 
-    /** @brief The coding agents the panel hosts through the Agent Client Protocol. */
+    /** The coding agents the panel hosts through the Agent Client Protocol. */
     enum class AssistantAgent : core::u8 {
         eClaudeCode,
         eCodex,
@@ -43,6 +43,7 @@ namespace mikoto::editor {
         COUNT,
     };
 
+    /** What the Assistant panel is made with. */
     struct AssistantPanelCreateInfo {
         EditorState* mState{};
         EditorMcp* mMcp{};
@@ -51,7 +52,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
-    /** @brief Chats with a coding agent that works on the project through the editor's MCP tools.
+    /** Chats with a coding agent that works on the project through the editor's MCP tools.
      *
      * The panel starts the chosen agent ( Claude Code, Codex, … ) as a child process, opens a
      * session in the project folder with the editor's MCP server, and shows the conversation:
@@ -93,7 +94,7 @@ namespace mikoto::editor {
         auto DrawToolRow( const acp::ChatEntry& tool, core::usize index ) -> void;
         auto DrawToolGroup( eastl::span<const acp::ChatEntry> tools, core::usize first ) -> void;
 
-        /** @brief Sends the prompt, starting the agent first when it is not running. */
+        /** Sends the prompt, starting the agent first when it is not running. */
         auto Send() -> void;
         auto StartAgent() -> bool;
         auto NewChat() -> void;

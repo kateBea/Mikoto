@@ -15,18 +15,13 @@
 #ifndef MIKOTO_SCENE_COMPONENTS_VIDEO_SCREEN_HH
 #define MIKOTO_SCENE_COMPONENTS_VIDEO_SCREEN_HH
 
-#include <EASTL/optional.h>
-
-#include <Assets/AssetRegistryService.hh>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
-
-#include <Material/VideoMaterial.hh>
 
 #include <MediaPlayer/Video/VideoPlayer.hh>
 
 #include <Scene/Components/RenderingComponents.hh>
+#include <Scene/Components/ScreenContent.hh>
 
 namespace mikoto::scene {
 
@@ -40,28 +35,17 @@ namespace mikoto::scene {
         /** Follows the component and advances the playback, making it while the actor is active. */
         auto Update( const VideoComponent &video, core::f64 timeStep, bool preview, bool active, const core::float3 &position ) -> void;
 
-        /** Loads the component's material file when it changed; Update does it too. */
-        auto FollowMaterial( const VideoComponent &video ) -> void;
-
         auto ReleasePlayback() -> void;
-        auto ClearMaterialOverride() -> void;
 
-        /** This screen's own copy of the video material, made on first use ( scripts change it at
-         * runtime ). Not saved; another material file or ClearMaterialOverride drops it. */
-        MKT_NODISCARD auto EditMaterial() -> material::VideoMaterialDescription &;
+        /** The video material, following the component's file once it was updated. */
+        MKT_NODISCARD auto GetMaterial() -> ScreenMaterial &;
+        MKT_NODISCARD auto GetMaterial() const -> const ScreenMaterial &;
 
         MKT_NODISCARD auto GetPlayback() const -> mediaplayer::VideoPlaybackHandle;
         MKT_NODISCARD auto GetPlayer() const -> mediaplayer::VideoPlayerHandle;
 
         /** 0 shows the off state, 1 the picture; eases over the material's fade time. */
         MKT_NODISCARD auto GetFade() const -> core::f32;
-
-        /** The video material in use: this screen's override, else the material file's settings ( with
-         * its graph applied ) when it loads, else the default. */
-        MKT_NODISCARD auto GetMaterial() const -> const material::VideoMaterialDescription &;
-
-        /** The loaded material file, shared by every screen using it; editing it changes them all. */
-        MKT_NODISCARD auto GetMaterialResource() const -> material::VideoMaterialHandle;
 
     private:
         mediaplayer::VideoPlaybackHandle mPlayback{};
@@ -72,12 +56,7 @@ namespace mikoto::scene {
         core::u64 mClipID{};
         core::u64 mRevision{};
 
-        eastl::optional<material::VideoMaterialDescription> mMaterialOverride{};
-
-        // The material file in use, loaded through the registry and shared like any material.
-        asset::AssetHandle<asset::Material> mMaterialRequest{};
-        material::VideoMaterialHandle mMaterial{};
-        filesystem::Path mMaterialAsset{};
+        ScreenMaterial mMaterial{};
     };
 }// namespace mikoto::scene
 

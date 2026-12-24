@@ -28,6 +28,7 @@
 
 namespace mikoto::editor {
 
+    /** The imported hair, or why it couldn't be read. */
     struct AlembicImportResult {
         filesystem::Path mGroom{};
         core::u32 mStrands{};

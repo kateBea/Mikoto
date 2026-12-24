@@ -79,6 +79,80 @@ namespace mikoto::physics {
         return shape;
     }
 
+    auto PhysicsSceneBridge::ReadHeightSamples( const asset::Heightmap *heights, const renderer::TerrainHoleMap *holes, const uint2 size, const u32 count ) -> eastl::vector<f32> {
+        // HeightFieldShapeTest: a square grid, with no-collision samples padding a rectangle.
+        eastl::vector<f32> samples( static_cast<usize>( count ) * count, kHeightFieldNoCollision );
+        const bool isSameGrid{ heights && heights->GetWidth() == size.x && heights->GetHeight() == size.y };
+        const bool hasHoles{ holes && holes->mWidth == size.x - 1 && holes->mHeight == size.y - 1 };
+
+        // A sample without collision opens every quad around it, so only one inside a hole can be
+        // one. A hole a single quad wide stays solid.
+        const auto isInHole{ [&]( const u32 x, const u32 z ) {
+            for ( u32 quadZ{ z > 0 ? z - 1 : 0 }; quadZ <= eastl::min( z, holes->mHeight - 1 ); ++quadZ ) {
+                for ( u32 quadX{ x > 0 ? x - 1 : 0 }; quadX <= eastl::min( x, holes->mWidth - 1 ); ++quadX ) {
+                    if ( !holes->IsOpen( quadX, quadZ ) ) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        } };
+
+        for ( u32 z{}; z < size.y; ++z ) {
+            for ( u32 x{}; x < size.x; ++x ) {
+                if ( hasHoles && isInHole( x, z ) ) {
+                    continue;
+                }
+
+                auto &sample{ samples[static_cast<usize>( z ) * count + x] };
+
+                if ( isSameGrid ) {
+                    sample = heights->Load( x, z );
+                }
+                else {
+                    sample = heights ? heights->Sample( float2{ x, z } / float2{ size - 1u } ) : 0.0f;
+                }
+            }
+        }
+
+        return samples;
+    }
+
+    auto PhysicsSceneBridge::FindHeightEdit( const eastl::shared_ptr<const eastl::vector<f32>> &before, const eastl::vector<f32> &after, const u32 count ) -> HeightEdit {
+        HeightEdit edit{ .mFirst = uint2{ count }, .mBefore = before };
+
+        if ( !before || before->size() != after.size() ) {
+            return { .mEnd = uint2{ count } };
+        }
+
+        for ( u32 z{}; z < count; ++z ) {
+            const auto row{ after.begin() + static_cast<usize>( z ) * count };
+            const auto old{ before->begin() + static_cast<usize>( z ) * count };
+            const auto first{ static_cast<u32>( eastl::mismatch( row, row + count, old ).first - row ) };
+
+            if ( first == count ) {
+                continue;
+            }
+
+            u32 end{ count };
+
+            while ( row[end - 1] == old[end - 1] ) {
+                --end;
+            }
+
+            edit.mFirst = glm::min( edit.mFirst, uint2{ first, z } );
+            edit.mEnd = glm::max( edit.mEnd, uint2{ end, z + 1 } );
+        }
+
+        // Nothing changed.
+        if ( edit.mEnd.x == 0 ) {
+            edit.mFirst = {};
+        }
+
+        return edit;
+    }
+
     auto PhysicsSceneBridge::IsTerrainStreaming() const -> bool {
         return mScene.GetPartitionSettings().mEnabled && mScene.GetPartition().IsBuilt();
     }
@@ -100,7 +174,30 @@ namespace mikoto::physics {
 
         // Other samples, spacing or scale invalidate every tile cut so far.
         if ( !( tiles.mDescription == description ) ) {
-            tiles.mShapes.clear();
+            auto before{ tiles.mDescription };
+            const bool isKnownEdit{ before.mHeights && before.mHeights == state.mHeightEdit.mBefore };
+            before.mHeights = description.mHeights;
+
+            // New samples only invalidate the tiles they are in. Neighbours share their border.
+            if ( isKnownEdit && before == description && tiles.mQuads > 0 ) {
+                const auto &edit{ state.mHeightEdit };
+
+                for ( auto tile{ tiles.mShapes.begin() }; tile != tiles.mShapes.end(); ) {
+                    const uint2 first{ uint2{ tile->first % tiles.mSide, tile->first / tiles.mSide } * tiles.mQuads };
+                    const bool isEdited{ glm::all( glm::lessThan( first, edit.mEnd ) ) && glm::all( glm::greaterThan( first + tiles.mQuads + 1u, edit.mFirst ) ) };
+
+                    if ( isEdited ) {
+                        tile = tiles.mShapes.erase( tile );
+                    }
+                    else {
+                        ++tile;
+                    }
+                }
+            }
+            else {
+                tiles.mShapes.clear();
+            }
+
             tiles.mDescription = description;
         }
 
@@ -151,6 +248,8 @@ namespace mikoto::physics {
             const auto quads{ eastl::max( 1u, static_cast<u32>( glm::round( settings.mCellSize / static_cast<f64>( spacing.x ) ) ) ) };
             const auto side{ eastl::min( ( desc.mSampleCount - 2 ) / quads + 1, kMaximumTilesPerSide ) };
             const auto origin{ desc.mOffset * desc.mScale };
+            tiles.mQuads = quads;
+            tiles.mSide = side;
             const auto tileSize{ float2{ spacing.x, spacing.z } * static_cast<f32>( quads ) };
             const auto halfDiagonal{ static_cast<f64>( glm::length( tileSize ) ) * 0.5 };
             bool changed{ tiles.mDirty };

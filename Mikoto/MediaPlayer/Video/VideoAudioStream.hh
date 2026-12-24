@@ -25,6 +25,7 @@
 
 namespace mikoto::mediaplayer {
 
+    /** A piece of decoded sound. */
     struct PcmBlock {
         Timestamp mPresentationTime{};
         core::u32 mSampleRate{};
@@ -34,11 +35,13 @@ namespace mikoto::mediaplayer {
 
     class VideoAudioStream;
 
+    /** Lets miniaudio read from a VideoAudioStream. */
     struct VideoPcmDataSource {
         ma_data_source_base mBase{};
         VideoAudioStream *mStream{};
     };
 
+    /** A video's sound. The video follows its clock, so that both stay together. */
     class VideoAudioStream final : public core::INonCopyable {
     public:
         /** speed is the media clock's rate; the sound's pitch follows it, so the consumed PCM keeps time. */
@@ -50,7 +53,7 @@ namespace mikoto::mediaplayer {
         auto Finish() -> void;
         auto Push( const PcmBlock &block ) -> bool;
 
-        // Called by miniaudio; never decode, allocate or wait on the audio thread.
+        /** Called by miniaudio; never decode, allocate or wait on the audio thread. */
         auto ReadFrames( void *output, core::u64 count, core::u64 &read ) -> ma_result;
 
         /** The media time leaving the speakers now: what the device consumed, less what it still buffers. */

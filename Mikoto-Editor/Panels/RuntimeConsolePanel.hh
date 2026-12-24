@@ -26,6 +26,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Runtime Console panel is made with. */
     struct RuntimeConsolePanelCreateInfo {
         EditorState *mState{};
 
@@ -33,6 +34,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** Messages of the engine and of scripts, and a command line. */
     class RuntimeConsolePanel final : public Panel {
     public:
         explicit RuntimeConsolePanel( const RuntimeConsolePanelCreateInfo& info );

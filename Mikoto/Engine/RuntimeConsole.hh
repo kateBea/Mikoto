@@ -33,6 +33,7 @@
 
 namespace mikoto::engine {
 
+    /** How serious a line is. */
     enum class ConsoleLogLevel {
         eError,
         eInfo,
@@ -40,12 +41,14 @@ namespace mikoto::engine {
         eWarning,
     };
 
+    /** A line to add to the console. */
     struct ConsoleMessage {
         ConsoleLogLevel mLevel{};
         eastl::string mMessage{};
         eastl::string mCategory{ "Runtime" };
     };
 
+    /** A line in the console, with when and where it came from. */
     struct ConsoleLogEntry {
         core::u64 mID{};
         ConsoleLogLevel mLevel{};
@@ -59,17 +62,21 @@ namespace mikoto::engine {
         core::usize mMessageOffset{};
     };
 
+    /** Settings of the console. */
     struct RuntimeConsoleCreateInfo {
         core::usize mMaxLogEntries{ 10000 };
     };
 
+    /** The console's lines and commands. The editor's Console panel shows them; lines may come from any thread. */
     class RuntimeConsole final : public core::ServiceBase, public core::Singleton<RuntimeConsole> {
     public:
+        /** A command's name and help, for lists and completion. */
         struct CommandInfo {
             eastl::string mName{};
             eastl::string mDescription{};
         };
 
+        /** A command and what it runs. */
         struct Command {
             eastl::string mName{};
             eastl::string mDescription{};
@@ -81,6 +88,7 @@ namespace mikoto::engine {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
+        /** Adds a command, or replaces the one of that name. It is called with the words after its name. */
         auto RegisterCommand(
             const eastl::string& name,
             const eastl::string& desc,
@@ -95,23 +103,29 @@ namespace mikoto::engine {
         auto Warning(eastl::string_view message) -> void;
 
         auto AddLog(ConsoleMessage message) -> void;
-        // Categories describe the producer, independent of severity and message
-        // formatting, so the editor can filter engine and script output reliably.
+        /**
+         * Categories describe the producer, independent of severity and message
+         * formatting, so the editor can filter engine and script output reliably.
+         */
         auto AddLog( ConsoleLogLevel level, eastl::string_view message,
                      eastl::string_view category = "Runtime" ) -> void;
 
-        // Copies only entries at/after nextID under the producer lock. Returns
-        // the oldest retained ID so consumers can evict expired cached rows.
+        /**
+         * Copies only entries at/after nextID under the producer lock. Returns
+         * the oldest retained ID so consumers can evict expired cached rows.
+         */
         auto ReadLogUpdates( core::u64& nextID, eastl::vector<ConsoleLogEntry>& entries ) const -> core::u64;
 
         MKT_NODISCARD auto GetCommands() const -> eastl::vector<CommandInfo>;
 
-        // Snapshot for occasional callers. Panels should consume incremental
-        // updates instead of copying the entire history every frame.
+        /**
+         * Snapshot for occasional callers. Panels should consume incremental
+         * updates instead of copying the entire history every frame.
+         */
         MKT_NODISCARD auto GetLogs() const -> eastl::vector<eastl::string>;
 
         /**
-         * @brief Returns the message counts in the retained console history.
+         * Returns the message counts in the retained console history.
          * @returns Counts indexed by ConsoleLogLevel, independent of panel filters and visibility.
          */
         MKT_NODISCARD auto GetLogCounts() const -> eastl::array<core::usize, 4>;

@@ -29,7 +29,7 @@
 namespace mikoto::core {
 
     /**
-    * @brief A type-based registry for storing and accessing systems or services.
+    * A type-based registry for storing and accessing systems or services.
     *
     * This final class uses `typeid().hash_code()` to uniquely identify types
     * and stores them in an unordered_dense map, ensuring fast lookups and ownership
@@ -44,7 +44,7 @@ namespace mikoto::core {
     class Registry final {
     public:
         /**
-        * @brief Registers a new system/service of type RegisteredType into the registry.
+        * Registers a new system/service of type RegisteredType into the registry.
         *
         * Constructs a unique instance using the provided arguments and stores it
         * under the hash of its type. Ensures the type hasn't been registered yet.
@@ -74,7 +74,7 @@ namespace mikoto::core {
         }
 
         /**
-        * @brief Unregisters a system/service of the specified type.
+        * Unregisters a system/service of the specified type.
         *
         * Removes the associated instance from the registry if it exists.
         *
@@ -91,7 +91,7 @@ namespace mikoto::core {
         }
 
         /**
-        * @brief Retrieves a previously registered system/service by type.
+        * Retrieves a previously registered system/service by type.
         *
         * Returns a pointer to the instance if it exists in the registry,
         * or nullptr otherwise.
@@ -124,14 +124,14 @@ namespace mikoto::core {
             return nullptr;
         }
 
-        // Iterators
+        /** Iterators */
         constexpr auto begin() -> decltype(auto) { return mRegistry.begin(); }
         constexpr auto end() -> decltype(auto) { return mRegistry.end(); }
         constexpr auto begin() const -> decltype(auto) { return mRegistry.begin(); }
         constexpr auto end() const -> decltype(auto) { return mRegistry.end(); }
 
         /**
-        * @brief Clears all registered systems/services from the registry.
+        * Clears all registered systems/services from the registry.
         */
         auto Clear() -> void {
             MKT_BEGIN_PROFILER();

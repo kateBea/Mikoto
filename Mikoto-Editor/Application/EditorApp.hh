@@ -31,10 +31,11 @@ namespace mikoto::editor {
     /** Startup progress for the splash window: a fraction from 0 to 1 and the current step. */
     using StartupProgressTask = eastl::function<void( core::f32, eastl::string_view )>;
 
-    // The splash's progress bar: the engine's services fill the first part, then the editor.
+    /** The splash's progress bar: the engine's services fill the first part, then the editor. */
     inline constexpr core::f32 kStartupEngineShare{ 0.8f };
     inline constexpr core::f32 kStartupEditorProgress{ 0.9f };
 
+    /** The editor: starts the engine behind a splash window, then runs the editor's layers. */
     class EditorApp final : public engine::Application, public platform::Subscriber {
     public:
         explicit EditorApp( platform::IWindow* window, core::u32 textureCompressionWorkerCount = 0 );

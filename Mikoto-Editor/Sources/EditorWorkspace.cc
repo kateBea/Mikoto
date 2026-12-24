@@ -43,6 +43,8 @@
 #include <Animation/AnimationWorld.hh>
 
 #include <Application/EditorFolders.hh>
+#include <Application/EditorPaths.hh>
+#include <Application/ModelImport.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/SceneViewer.hh>
@@ -433,7 +435,6 @@ namespace mikoto::editor {
 
         mContext.mProject = eastl::move( project );
         mContext.mEditorState->mHasProject = true;
-        mContext.mEditorState->mSandboxMode = false;
         mContext.mEditorState->mViewerMode = false;
 
         const auto folder{ mContext.mProject->GetLocation().GetPathTyped<std::filesystem::path>().parent_path().lexically_normal() };
@@ -477,7 +478,7 @@ namespace mikoto::editor {
     auto EditorWorkspace::PersistEditorCamera() -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( !mContext.mProject || !mContext.mEditorCamera || mContext.mEditorState->mSandboxMode ) {
+        if ( !mContext.mProject || !mContext.mEditorCamera || mContext.mEditorState->mViewerMode ) {
             return;
         }
 
@@ -567,7 +568,7 @@ namespace mikoto::editor {
 
     auto EditorWorkspace::CreateProject() -> void {
         MKT_BEGIN_PROFILER();
-        if ( mContext.mEditorState->mSandboxMode || mContext.mEditorState->mRuntimeActive ) {
+        if ( mContext.mEditorState->mViewerMode || mContext.mEditorState->mRuntimeActive ) {
             return;
         }
         if ( !ConfirmWorkspaceChange( WorkspaceAction::eCreateProject ) ) {
@@ -639,21 +640,8 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorWorkspace::OpenProject( filesystem::Path path, bool sandbox ) -> void {
+    auto EditorWorkspace::OpenProject( filesystem::Path path ) -> void {
         MKT_BEGIN_PROFILER();
-
-        // The Sandbox only opens bundled demos; the scene viewer opens anything.
-        sandbox = sandbox || ( mContext.mEditorState->mSandboxMode && !mContext.mEditorState->mViewerMode );
-
-        if ( sandbox ) {
-            if ( path.IsEmpty() ) {
-                return;
-            }
-
-            if ( !IsDemoProject( path ) ) {
-                return;
-            }
-        }
 
         if ( !ConfirmWorkspaceChange( WorkspaceAction::eOpenProject, path ) ) {
             return;
@@ -709,18 +697,10 @@ namespace mikoto::editor {
                                                                                                                                         throw;
                                                                                                                                     }
                                                                                                                                 } },
-                                                                                                                               { MKT_LOC( "editor_layer_applying_project_and_renderer_settings" ).c_str(), [this, state, sandbox]() {
+                                                                                                                               { MKT_LOC( "editor_layer_applying_project_and_renderer_settings" ).c_str(), [this, state]() {
                                                                                                                                     ActivateProject( state->mProject, state->mScene );
-                                                                                                                                    mContext.mEditorState->mSandboxMode = sandbox;
-
-                                                                                                                                    if ( sandbox ) {
-                                                                                                                                        MatchEditorCameraToScene();
-                                                                                                                                        mShowSandboxNotice = true;
-                                                                                                                                    }
-                                                                                                                                    else {
-                                                                                                                                        mStartScreen.GetRecentProjects().MarkOpened( state->mProject->GetLocation(), state->mProject->GetName() );
-                                                                                                                                        SchedulePreviewCapture();
-                                                                                                                                    }
+                                                                                                                                    mStartScreen.GetRecentProjects().MarkOpened( state->mProject->GetLocation(), state->mProject->GetName() );
+                                                                                                                                    SchedulePreviewCapture();
                                                                                                                                 } } } ) };
 
         if ( !started ) {
@@ -731,7 +711,7 @@ namespace mikoto::editor {
     auto EditorWorkspace::SaveProject() -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( mContext.mProject.IsEmpty() || mContext.mEditorState->mRuntimeActive || mContext.mEditorState->mSandboxMode ) {
+        if ( mContext.mProject.IsEmpty() || mContext.mEditorState->mRuntimeActive || mContext.mEditorState->mViewerMode ) {
             return;
         }
 
@@ -749,7 +729,7 @@ namespace mikoto::editor {
     auto EditorWorkspace::CreateScene() -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( mContext.mEditorState->mSandboxMode ) {
+        if ( mContext.mEditorState->mViewerMode ) {
             return;
         }
 
@@ -781,12 +761,7 @@ namespace mikoto::editor {
             mContext.mEditorRenderer->ApplySettings( settings );
             mContext.mProject->SetSceneRendererSettings( settings );
 
-            if ( mContext.mEditorState->mSandboxMode ) {
-                MatchEditorCameraToScene();
-            }
-            else {
-                mContext.mEditorCamera->LookAt( { 8.0f, 6.5f, 10.0f }, { 0.0f, 1.0f, 0.0f } );
-            }
+            mContext.mEditorCamera->LookAt( { 8.0f, 6.5f, 10.0f }, { 0.0f, 1.0f, 0.0f } );
 
             mContext.mWorkflowError.clear();
         } catch ( const std::exception &error ) {
@@ -797,7 +772,7 @@ namespace mikoto::editor {
     auto EditorWorkspace::OpenScene( filesystem::Path path ) -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( mContext.mEditorState->mSandboxMode ) {
+        if ( mContext.mEditorState->mViewerMode ) {
             return;
         }
 
@@ -841,7 +816,7 @@ namespace mikoto::editor {
     auto EditorWorkspace::QueueSceneSave( bool saveAs, bool projectSave, WorkspaceAction nextAction, filesystem::Path nextPath ) -> bool {
         MKT_BEGIN_PROFILER();
 
-        if ( !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mSandboxMode || mContext.mEditorState->mRuntimeActive || mContext.mWorkspaceOperation.IsVisible() ) {
+        if ( !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mViewerMode || mContext.mEditorState->mRuntimeActive || mContext.mWorkspaceOperation.IsVisible() ) {
             return false;
         }
 
@@ -935,7 +910,7 @@ namespace mikoto::editor {
             return false;
         }
 
-        if ( mWorkspaceChangeApproved || !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mSandboxMode ) {
+        if ( mWorkspaceChangeApproved || !mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mViewerMode ) {
             mWorkspaceChangeApproved = false;
             return true;
         }
@@ -983,7 +958,6 @@ namespace mikoto::editor {
             CreateProjectFromSettings();
         }
 
-        DrawSandboxNotice();
         DrawWorkflowError();
     }
 
@@ -1140,7 +1114,7 @@ namespace mikoto::editor {
         // not before the scene's queued actors ( models still streaming in ) are created.
         const auto *scene{ mContext.mEditorState->mActiveScene };
 
-        if ( !mContext.mProject || mContext.mEditorState->mSandboxMode ) {
+        if ( !mContext.mProject || mContext.mEditorState->mViewerMode ) {
             mPreviewCaptureTime = kNoPreviewCapture;
             return;
         }
@@ -1173,9 +1147,6 @@ namespace mikoto::editor {
             case StartScreenAction::eDemoProjects:
                 mContext.mWorldSelector.Open();
                 break;
-            case StartScreenAction::eSandbox:
-                EnterSandbox();
-                break;
             case StartScreenAction::eNone:
                 break;
         }
@@ -1185,34 +1156,6 @@ namespace mikoto::editor {
         if ( !mContext.mEditorState->mRuntimeActive ) {
             mContext.mWorldSelector.Close();
             mStartScreen.Open();
-        }
-    }
-
-    auto EditorWorkspace::DrawSandboxNotice() -> void {
-        MKT_BEGIN_PROFILER();
-        const auto sandboxTitle{ MKT_LOC( "editor_layer_sandbox" ) };
-
-        if ( eastl::exchange( mShowSandboxNotice, false ) ) {
-            ImGui::OpenPopup( sandboxTitle.c_str() );
-        }
-
-        const auto *sandboxViewport{ ImGui::GetMainViewport() };
-        const float sandboxWidth{ eastl::min( 480.0f, eastl::max( 1.0f, sandboxViewport->WorkSize.x - 32.0f ) ) };
-        ImGui::SetNextWindowViewport( sandboxViewport->ID );
-        ImGui::SetNextWindowPos( sandboxViewport->GetWorkCenter(), ImGuiCond_Always, { 0.5f, 0.5f } );
-        ImGui::SetNextWindowSizeConstraints( { sandboxWidth, 0.0f },
-            { sandboxWidth, eastl::max( 1.0f, sandboxViewport->WorkSize.y - 32.0f ) } );
-
-        if ( ImGui::BeginPopupModal( sandboxTitle.c_str(), nullptr,
-                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
-            ImGui::TextWrapped( "%s", MKT_LOC( "editor_layer_sandbox_notice" ).c_str() );
-            ImGui::Spacing();
-
-            if ( imgui::widget::AccentButton( "OK", { ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() + 8.0f } ) ) {
-                ImGui::CloseCurrentPopup();
-            }
-
-            ImGui::EndPopup();
         }
     }
 
@@ -1316,29 +1259,6 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorWorkspace::EnterSandbox() -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mContext.mEditorState->HasWorkspace() || mContext.mEditorState->mRuntimeActive ) {
-            return;
-        }
-
-        OpenProject( filesystem::Path{ "Resources/Demo Projects/Mikoto_Sandbox/Sandbox.mktproj" }, true );
-    }
-
-    auto EditorWorkspace::MatchEditorCameraToScene() -> void {
-        MKT_BEGIN_PROFILER();
-        // Match the demo's camera and clipping range in both Edit and Play.
-        auto &scene{ *mContext.mEditorState->mActiveScene };
-
-        for ( auto [entity, camera, tag]: scene.GetRegistry().view<scene::CameraComponent, scene::TagComponent>().each() ) {
-            if ( camera.IsMainCamera() ) {
-                MatchEditorCamera( *mContext.mEditorCamera, *scene.FindByID( tag.GetGuid() ) );
-                break;
-            }
-        }
-    }
-
     auto EditorWorkspace::OpenSceneFile( filesystem::Path path ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1435,7 +1355,6 @@ namespace mikoto::editor {
             } },
             { MKT_LOC( "scene_viewer_applying" ).c_str(), [this, state, settings]() {
                 ActivateProject( state->mProject, state->mScene );
-                mContext.mEditorState->mSandboxMode = true;
                 mContext.mEditorState->mViewerMode = true;
                 mViewerFolder = state->mFolder;
                 mViewerSettings = settings;
@@ -1550,7 +1469,7 @@ namespace mikoto::editor {
             const filesystem::Path target{ project.GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scripts" / language / name };
             if ( !target.Exists() ) {
                 const auto source{ filesystem::FileHandle::New( filesystem::Path{
-                    std::filesystem::path{ "Resources/Script-Examples" } / name } ) };
+                    GetEditorPaths().mTemplates / "Scripts" / name } ) };
                 auto file{ filesystem::FileService::Get()->CreateNewFile( target ) };
                 if ( file.IsEmpty() ) {
                     MKT_THROW_RUNTIME_ERROR( "Cannot create the starter controller script." );
@@ -1559,7 +1478,7 @@ namespace mikoto::editor {
             }
             return target;
         } };
-        // Only the playground has scripts and a cloud layer to install.
+        // Only the playground has scripts and a character to install.
         StarterWorldResources resources{
             .mTemplate = type,
             .mCube = mContext.mEditorState->LoadPrefabNow( PrefabModelType::eCube ),
@@ -1569,8 +1488,7 @@ namespace mikoto::editor {
             resources.mCubeController = installController( "Lua", "StarterCubesController.lua" );
             ( void )installController( "CSharp", "ThirdPersonPlayer.cs" );
             resources.mCharacterProject = project.GetScriptProjectPath();
-            resources.mCloudMaterial = GetStarterCloudMaterial(
-                filesystem::Path{ project.GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Materials/Procedural_Cumulus_Sky.mktmtl" } );
+            resources.mCharacterModel = ImportEditorModel( GetStarterCharacterPath(), project.GetAssetsDirectory() );
         }
 
         auto *world{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };

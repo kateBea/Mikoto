@@ -28,24 +28,24 @@ namespace mikoto::editor::mcp {
 
     inline constexpr core::u16 kDefaultPort{ 47800 };
 
-    /** @brief How agents may use the editor; saved in the editor preferences. */
+    /** How agents may use the editor; saved in the editor preferences. */
     struct McpSettings {
-        // Starts the server with the editor; the Assistant panel starts it when it hosts an agent.
+        /** Starts the server with the editor; the Assistant panel starts it when it hosts an agent. */
         bool mAutoStart{};
         core::u16 mPort{ kDefaultPort };
 
-        // Only tools that read: nothing an agent does can change the project.
+        /** Only tools that read: nothing an agent does can change the project. */
         bool mReadOnly{};
 
-        // Tools that run code ( run_lua ) are offered only when allowed.
+        /** Tools that run code ( run_lua ) are offered only when allowed. */
         bool mAllowCode{};
 
         eastl::vector<std::string> mDisabledTools{};
 
-        // Agents see only the tool search, and load the tools they need from it.
+        /** Agents see only the tool search, and load the tools they need from it. */
         bool mToolSearch{};
 
-        // The command lines that start agents in the Assistant panel, by agent key, where the user changed the default.
+        /** The command lines that start agents in the Assistant panel, by agent key, where the user changed the default. */
         eastl::vector<eastl::pair<std::string, std::string>> mAgentCommands{};
 
         MKT_NODISCARD auto operator==( const McpSettings& ) const -> bool = default;

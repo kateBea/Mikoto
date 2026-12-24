@@ -93,7 +93,6 @@ namespace mikoto::renderer {
         OutlineSet mSet{};
         ActorMaskPass mMaskPass;
         BufferUploadBatch mUploads{};
-        core::u32 mFirstJump{ 1 };
 
         // Graph resources.
         FGBufferHandle mStyleBuffer{};

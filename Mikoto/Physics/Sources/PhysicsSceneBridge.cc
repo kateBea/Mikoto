@@ -30,6 +30,7 @@ namespace mikoto::physics {
         // Null where the world lacks the capability; the matching components are skipped.
         mJointSimulation = mWorld->GetFeature<PhysicsJointSimulation>();
         mCharacterSimulation = mWorld->GetFeature<PhysicsCharacterSimulation>();
+        mRagdollSimulation = mWorld->GetFeature<PhysicsRagdollSimulation>();
         mVehicleSimulation = mWorld->GetFeature<PhysicsVehicleSimulation>();
         mSoftBodySimulation = mWorld->GetFeature<PhysicsSoftBodySimulation>();
         mBuoyancy = mWorld->GetFeature<PhysicsBuoyancy>();
@@ -194,6 +195,7 @@ namespace mikoto::physics {
         MoveCharacters( mStepDelta );
         ApplyBuoyancy( mStepDelta );
         PrepareSoftBodies();
+        DriveRagdolls( mStepDelta );
 
         mWorld->StartStep( mStepDelta );
     }
@@ -213,6 +215,7 @@ namespace mikoto::physics {
         UpdateVehicleWheels();
         ReadCharacters();
         ReadSoftBodies();
+        ReadRagdolls();
     }
 
     auto PhysicsSceneBridge::Step( const core::f32 step ) -> void {
@@ -387,7 +390,9 @@ namespace mikoto::physics {
             RemoveSoftBody( mSoftBodies.begin()->first );
         }
 
-        mRagdolls.clear();
+        while ( !mRagdolls.empty() ) {
+            RemoveRagdoll( mRagdolls.begin()->first );
+        }
 
         while ( !mEntityBodies.empty() ) {
             RemoveEntityBody( mEntityBodies.begin()->first );

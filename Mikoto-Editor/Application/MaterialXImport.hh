@@ -39,9 +39,10 @@
 
 namespace mikoto::editor {
 
+    /** The imported materials and what couldn't be read. */
     struct MaterialXImportResult {
-        eastl::vector<filesystem::Path> mMaterials{};// The surface materials written.
-        eastl::vector<eastl::string> mMessages{};    // What was approximated or left out, by MaterialX element path.
+        eastl::vector<filesystem::Path> mMaterials{}; /**< The surface materials written. */
+        eastl::vector<eastl::string> mMessages{};    /**< What was approximated or left out, by MaterialX element path. */
     };
 
     /**

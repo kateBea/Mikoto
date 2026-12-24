@@ -30,6 +30,7 @@
 
 namespace mikoto::script::json {
 
+    /** A JSON value. Whole numbers of 64 bits stay exact, as actors' identifiers need. */
     class Value {
     private:
         // [Internal types]

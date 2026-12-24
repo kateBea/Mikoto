@@ -31,6 +31,7 @@ struct stbtt_fontinfo;
 
 namespace mikoto::editor {
 
+    /** What the splash window shows. */
     struct SplashDescription {
         /** The background at twice the window's size: panel, logo, credits and art. */
         filesystem::Path mImage{};
@@ -40,7 +41,7 @@ namespace mikoto::editor {
     };
 
     /**
-     * @brief The window shown while the editor starts, before the main window.
+     * The window shown while the editor starts, before the main window.
      *
      * It is drawn with SDL's own renderer, since the engine's renderer is one of the services
      * still starting, and its text is rasterized with stb_truetype. The static parts ( logo,
@@ -50,20 +51,20 @@ namespace mikoto::editor {
     class SplashWindow final : public core::INonCopyable, public core::INonMoveable {
     public:
         /**
-         * @brief Shows how far startup has come and keeps the window responsive.
+         * Shows how far startup has come and keeps the window responsive.
          * @param fraction Progress from 0 to 1.
          * @param step What is starting now.
          */
         auto SetProgress( core::f32 fraction, eastl::string_view step ) -> void;
 
         /**
-         * @brief Shows why startup failed and waits until the user closes the splash
+         * Shows why startup failed and waits until the user closes the splash
          * ( a key, a click or the window's close ).
          */
         auto ShowFailure( eastl::string_view message ) -> void;
 
         /**
-         * @brief Opens the splash.
+         * Opens the splash.
          * @return The window, or null when it cannot be shown: the editor then starts without it.
          */
         MKT_NODISCARD static auto Create( const SplashDescription &description ) -> eastl::unique_ptr<SplashWindow>;

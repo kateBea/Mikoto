@@ -21,14 +21,14 @@
 namespace mikoto::editor::markdown {
 
     /**
-     * @brief Draws Markdown as agents write it, wrapped to the space left on the line.
+     * Draws Markdown as agents write it, wrapped to the space left on the line.
      *
      * Headings, paragraphs, bullet, numbered and task lists, block quotes, rules, tables and fenced
      * code, with inline **strong**, *emphasis*, `code` and [links]( url ). Anything else shows as written.
      */
     auto Draw( eastl::string_view text ) -> void;
 
-    /** @brief Draws text as a code block: the code face on a rounded panel, with a copy button on hover. */
+    /** Draws text as a code block: the code face on a rounded panel, with a copy button on hover. */
     auto DrawCode( eastl::string_view code ) -> void;
 }// namespace mikoto::editor::markdown
 

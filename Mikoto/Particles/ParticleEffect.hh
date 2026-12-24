@@ -28,6 +28,7 @@
 
 namespace mikoto::particles {
 
+    /** Which effect to load. */
     struct ParticleEffectLoadDescription {
         filesystem::Path mPath{};
         asset::LoadPriority mPriority{ asset::LoadPriority::eNormal };
@@ -35,6 +36,7 @@ namespace mikoto::particles {
 
     // TODO: Like other assets impleemtn serialization interface (ISerializable)
     // as all assets can be serialized to disk and deserialized from disk.
+    /** Emitters that belong together and the parameters they share, saved in a file. */
     class ParticleEffect final : public core::ReferenceCounted<ParticleEffect> {
     public:
         using Description = ParticleEffectLoadDescription;
@@ -43,7 +45,7 @@ namespace mikoto::particles {
     public:
         explicit ParticleEffect( eastl::vector<ParticleEmitterHandle> emitters, eastl::vector<ParticleUserParameter> parameters = {} );
 
-        // Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh.
+        /** Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh. */
         auto Save( const filesystem::Path& path ) const -> void;
 
         auto Serialize( YAML::Emitter& out, const filesystem::Path& effectFile = {} ) const -> void;
@@ -51,7 +53,7 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> asset::AssetMemoryUsage;
         MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<ParticleEmitterHandle>&;
 
-        // What the effect exposes to components and scripts.
+        /** What the effect exposes to components and scripts. */
         MKT_NODISCARD auto GetParameters() const -> const eastl::vector<ParticleUserParameter>&;
         MKT_NODISCARD auto FindParameter( eastl::string_view name ) const -> const ParticleUserParameter*;
 

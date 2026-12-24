@@ -27,8 +27,8 @@
 namespace mikoto::runtime {
 
     /**
-     * @brief Standalone player application without editor UI.
-     * @details Borrows the window and project; both must outlive this application.
+     * Standalone player application without editor UI.
+     * Borrows the window and project; both must outlive this application.
      * Owns the engine and game layer. Shutdown releases the game layer while
      * engine services are still alive and also handles a partially completed Init.
      */

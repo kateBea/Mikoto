@@ -25,7 +25,7 @@
 namespace mikoto::core {
 
     /**
-     * @brief Parses startup command line into deferred CVar overrides.
+     * Parses startup command line into deferred CVar overrides.
      *
      * The parser deliberately records overrides instead of applying them directly.
      * This lets the executable parse arguments before engine services, the renderer,
@@ -34,14 +34,14 @@ namespace mikoto::core {
     class CLAParser final {
     public:
         /**
-         * @brief Constructs the parser with a default or custom program name.
+         * Constructs the parser with a default or custom program name.
          *
          * @param programName Name of the application used in help and error messages.
          */
         explicit CLAParser( eastl::string_view programName = "Mikoto" );
 
         /**
-         * @brief Parses command-line arguments.
+         * Parses command-line arguments.
          *
          * @param argc Number of command-line arguments.
          * @param argv Command-line argument array.
@@ -50,21 +50,21 @@ namespace mikoto::core {
         MKT_NODISCARD auto Parse( int argc, char **argv ) -> bool;
 
         /**
-         * @brief Returns CVar assignments supplied through repeated @c --set name=value arguments.
+         * Returns CVar assignments supplied through repeated @c --set name=value arguments.
          *
          * @returns Deferred CVar assignments.
          */
         MKT_NODISCARD auto GetCVarOverrides() const -> const eastl::vector<eastl::string>&;
 
         /**
-         * @brief Returns parser help text or the most recent parsing error.
+         * Returns parser help text or the most recent parsing error.
          *
          * @returns Human-readable parser output.
          */
         MKT_NODISCARD auto GetMessageOutput() const -> const eastl::string&;
 
         /**
-         * @brief Returns whether the parser stopped because help was requested.
+         * Returns whether the parser stopped because help was requested.
          *
          * @returns True when @c --help was supplied.
          */

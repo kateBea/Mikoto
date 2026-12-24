@@ -534,10 +534,7 @@ namespace mikoto::material {
                 }
                 const auto asset{ entry["Asset"].as<std::string>( "" ) };
                 if ( !asset.empty() ) {
-                    const auto resolved{ ( mSourcePath.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() /
-                                           std::filesystem::path{ asset } )
-                            .lexically_normal() };
-                    layer.mAssetPath = filesystem::Path{ resolved }.GetC_Str();
+                    layer.mAssetPath = asset.c_str();
                 }
                 if ( const auto fluid{ entry["Fluid"] } ) {
                     layer.mFluid.mCloudForm = as<renderer::CloudForm>( fluid["CloudForm"].as<u32>( as<u32>( layer.mFluid.mCloudForm ) ) );
@@ -566,48 +563,15 @@ namespace mikoto::material {
         YAML::Node root{};
         root["Version"] = mCloudGrid.empty() ? 1 : 2;
         root["Type"] = "VolumeMaterial";
-        if ( mGraph.IsAuthored() ) {
-            auto graph{ mGraph.Serialize() };
-            const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
-            const auto relativize{ [&]( const auto& self, YAML::Node value ) -> void {
-                if ( value.IsMap() ) {
-                    for ( auto entry: value ) {
-                        const auto key{ entry.first.as<std::string>() };
-                        const bool texture{ key == "Data" && value["Type"] && ( value["Type"].as<std::string>() == "Texture2D" || value["Type"].as<std::string>() == "TextureCube" ) };
-                        if ( ( key == "TexturePath" || key == "Asset" || texture ) && entry.second.IsScalar() && !entry.second.as<std::string>().empty() ) {
-                            const auto path{ std::filesystem::absolute( std::filesystem::path{ entry.second.as<std::string>() } ) };
-                            const auto relative{ path.lexically_relative( directory ) };
-                            value[key] = ( relative.empty() ? path : relative ).generic_string();
-                        }
-                        else {
-                            self( self, entry.second );
-                        }
-                    }
-                }
-                else if ( value.IsSequence() ) {
-                    for ( auto entry: value ) {
-                        self( self, entry );
-                    }
-                }
-            } };
-            relativize( relativize, graph );
-            graph::RelativizeGraphPaths( graph, directory );
-            root["Material"]["Graph"] = graph;
-        }
         root["Name"] = mName.c_str();
         auto node{ root["Material"] };
-        const auto graph{ YAML::Clone( node["Graph"] ) };
         node = SerializeProperties();
+
         if ( mGraph.IsAuthored() ) {
-            node["Graph"] = graph;
+            node["Graph"] = mGraph.Serialize();
         }
-        for ( auto layer: node["CloudAuthoring"]["Layers"] ) {
-            if ( const auto asset{ layer["Asset"] } ) {
-                const auto source{ filesystem::Path{ asset.as<std::string>().c_str() }.GetPathTyped<std::filesystem::path>() };
-                const auto relative{ source.lexically_relative( filename.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() ) };
-                layer["Asset"] = ( relative.empty() ? source : relative ).generic_string();
-            }
-        }
+
+        graph::RelativizeMaterialPaths( node, filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
         if ( !mDensityGrid.empty() ) {
             for ( i32 axis{}; axis < 3; ++axis ) {
@@ -650,11 +614,13 @@ namespace mikoto::material {
             MKT_THROW_INVALID_ARGUMENT( "Volume material file is null." );
         }
         const auto root{ YAML::Load( file->GetContentsString().c_str() ) };
-        const auto node{ root["Material"] };
+        auto node{ root["Material"] };
         const auto version{ root["Version"].as<i32>() };
         if ( root["Type"].as<std::string>() != "VolumeMaterial" || ( version != 1 && version != 2 ) || !node.IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Unsupported volume material asset." );
         }
+
+        graph::ResolveMaterialPaths( node, file->GetDirectory().GetPathTyped<std::filesystem::path>() );
 
         // Restore into a candidate; a malformed grid must not partially replace an asset.
         auto candidate{ Ref<VolumeMaterial>::New( root["Name"].as<std::string>( "Volume Material" ).c_str() ) };
@@ -703,31 +669,7 @@ namespace mikoto::material {
 
         mName = eastl::move( candidate->mName );
         if ( node["Graph"] ) {
-            auto graph{ YAML::Clone( node["Graph"] ) };
-            const auto directory{ file->GetDirectory().GetPathTyped<std::filesystem::path>() };
-            const auto resolve{ [&]( const auto& self, YAML::Node value ) -> void {
-                if ( value.IsMap() ) {
-                    for ( auto entry: value ) {
-                        const auto key{ entry.first.as<std::string>() };
-                        const bool texture{ key == "Data" && value["Type"] && ( value["Type"].as<std::string>() == "Texture2D" || value["Type"].as<std::string>() == "TextureCube" ) };
-                        if ( ( key == "TexturePath" || key == "Asset" || texture ) && entry.second.IsScalar() && !entry.second.as<std::string>().empty() ) {
-                            const std::filesystem::path path{ entry.second.as<std::string>() };
-                            value[key] = ( path.is_relative() ? directory / path : path ).lexically_normal().string();
-                        }
-                        else {
-                            self( self, entry.second );
-                        }
-                    }
-                }
-                else if ( value.IsSequence() ) {
-                    for ( auto entry: value ) {
-                        self( self, entry );
-                    }
-                }
-            } };
-            resolve( resolve, graph );
-            graph::ResolveGraphPaths( graph, directory );
-            candidate->mGraph.Deserialize( graph );
+            candidate->mGraph.Deserialize( node["Graph"] );
         }
         mGraph = eastl::move( candidate->mGraph );
         mSettings = candidate->mSettings;

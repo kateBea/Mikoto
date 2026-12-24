@@ -34,6 +34,7 @@
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Behaviour/ExecutionOrder.hh>
 #include <Scripting/Game/GameFlow.hh>
+#include <Scripting/Game/GameRecorder.hh>
 #include <Scripting/Game/GameSettings.hh>
 
 #include <Ui/RmlUiService.hh>
@@ -160,12 +161,13 @@ namespace mikoto::runtime {
         UpdateCamera();
 
         // Lay out the game UI with what this frame's scripts set, before the view draws it.
-        renderer::RenderSystem::Get()->UpdateInterfaces();
+        ui::RmlUiService::Get()->UpdateInterfaces();
 
         // Render from the pose produced by this frame's scripts and physics.
         mRenderer->PrepareView( { .mWorld = mScene, .mCamera = &mCamera, .mUiTarget = ui::kScreenTarget } );
         mRenderer->Render();
         renderer::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
+        scripting::GameRecorder::Submit( mRenderer->GetFinalImage() );
 
         // A settings menu's changes reach the renderer the frame after.
         if ( mSettingsRevision != scripting::GameSettings::GetRevision() ) {
@@ -206,6 +208,7 @@ namespace mikoto::runtime {
         }
 
         CancelInput();
+        scripting::GameRecorder::Stop();
         scripting::GameSettings::SetWindow( nullptr );
 
         if ( mScene ) {

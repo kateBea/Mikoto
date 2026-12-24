@@ -33,18 +33,22 @@ namespace mikoto::renderer {
 
     inline constexpr core::u32 kMaxActiveLights{ 16'384 };
     inline constexpr core::u32 kMaxLightPerCluster{ 256 };
-    // Matches LightCulling_Comp.slang's group size and small-light-set threshold.
+    /** Matches LightCulling_Comp.slang's group size and small-light-set threshold. */
     inline constexpr core::u32 kLightCullingGroupSize{ 128 };
-    // Dense clusters reuse the light-list storage as one bit per active-light
-    // slot. Keep this stride consistent with ClusteringLights_Helpers.slang.
+    /**
+     * Dense clusters reuse the light-list storage as one bit per active-light
+     * slot. Keep this stride consistent with ClusteringLights_Helpers.slang.
+     */
     inline constexpr core::u32 kClusterLightMaskBits{ 32 };
     inline constexpr core::u32 kClusterLightStorageWords{ glm::max( kMaxLightPerCluster, ( kMaxActiveLights + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits ) };
 
+    /** The size of the light grid. */
     struct ClusteredShadingParams {
         core::float4 mGridSize{};
         core::u32 mActiveLightCount{};
     };
 
+    /** A cell of the light grid and the lights that reach it. */
     struct ClusterParameters {
         core::float4 mCenter{};
         core::float4 mClosestPoint{};
@@ -58,16 +62,19 @@ namespace mikoto::renderer {
         core::u32 mLightIndices[kClusterLightStorageWords]{};
     };
 
+    /** A light as shaders read it. */
     struct alignas( 16 ) LightParameters {
         core::float4 mPosition{};
-        core::float4 mDirection{};// w marks the directional light used as the atmospheric sun.
-        core::float4 mDiffuse{};  // Linear color; shaders light with color × mIntensity.
+        core::float4 mDirection{}; /**< w marks the directional light used as the atmospheric sun. */
+        core::float4 mDiffuse{};  /**< Linear color; shaders light with color × mIntensity. */
 
         core::f32 mCutOff{};
         core::f32 mOuterCutOff{};
 
-        // Shader units ( GetShaderIntensity, LightUnits.hh ): directional illuminance, point luminous
-        // intensity Φ / 4π, spot Φ / Ω over its cone, area luminance, each × kPhotometricScale.
+        /**
+         * Shader units ( GetShaderIntensity, LightUnits.hh ): directional illuminance, point luminous
+         * intensity Φ / 4π, spot Φ / Ω over its cone, area luminance, each × kPhotometricScale.
+         */
         core::f32 mIntensity{};
         core::f32 mRadius{};
 
@@ -77,7 +84,7 @@ namespace mikoto::renderer {
         core::u32 mShadowSlot{};
         core::f32 mPadding{};
 
-        // Area basis vectors; w stores half width/length and half height, respectively.
+        /** Area basis vectors; w stores half width/length and half height, respectively. */
         core::float4 mAreaAxisX{};
         core::float4 mAreaAxisY{};
         // Bindless texture/sampler, manual sRGB decode, source mip count.
@@ -98,6 +105,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto operator==( const WorldLightSourceRevision & ) const -> bool = default;
     };
 
+    /** A world's lights, ready to upload. */
     struct WorldLightData {
         eastl::vector<WorldLightSourceRevision> mSources{};
 
@@ -105,6 +113,9 @@ namespace mikoto::renderer {
         eastl::vector<LightParameters> mLights{};
         eastl::vector<rhi::TextureHandle> mEmissionTextures{};
         eastl::vector<core::u32> mActorIDs{};
+
+        /** Lights with a shadow slot, by type: directional, point, spot. Their slots count up from 0. */
+        eastl::array<core::u32, 3> mShadowLights{};
 
         // Revisions it was gathered at.
         core::u64 mPreparedWorldRevision{ ~core::u64{} };
@@ -114,12 +125,13 @@ namespace mikoto::renderer {
 
     /** Parameters for the normalized sum of successive Perlin noise octaves. */
     struct FractalBrownianMotionParameters {
-        core::u32 mOctaves{ 7 };         // Number of noise layers, [1, 12].
-        core::f32 mPersistence{ 0.5f };  // Amplitude multiplier per octave, [0, 1].
-        core::f32 mLacunarity{ 2.7f };   // Frequency multiplier per octave, [1, 4].
-        core::f32 mBaseFrequency{ 1.0f };// Initial lattice cells across the texture, (0, 64].
+        core::u32 mOctaves{ 7 };         /**< Number of noise layers, [1, 12]. */
+        core::f32 mPersistence{ 0.5f };  /**< Amplitude multiplier per octave, [0, 1]. */
+        core::f32 mLacunarity{ 2.7f };   /**< Frequency multiplier per octave, [1, 4]. */
+        core::f32 mBaseFrequency{ 1.0f }; /**< Initial lattice cells across the texture, (0, 64]. */
     };
 
+    /** What the passes before shading made: depth, normals, motion and lights. */
     struct PrepassModuleInfo {
         FGTextureHandle mPerlinNoiseTarget{};
         FGTextureHandle mFractalBrownianMotionTarget{};
@@ -134,15 +146,17 @@ namespace mikoto::renderer {
         // GBuffer
         FGTextureHandle mGBufferPositionTarget{};
         FGTextureHandle mGBufferNormalTarget{};
-        FGTextureHandle mGBufferContourTarget{};// RGB contour colour; alpha = width / 12.
+        FGTextureHandle mGBufferContourTarget{}; /**< RGB contour colour; alpha = width / 12. */
         FGTextureHandle mGBufferColorTarget{};
         FGTextureHandle mGBufferEmissiveTarget{};
         GeometryPipelines mGBufferPipelines{};
 
-        // Visibility buffer (SceneRenderSettings::mVisibilityBufferEnabled). The
-        // depth passes ( seed and recovery with occlusion ) also write mVisibilityTarget,
-        // ( instance slot, mesh triangle ) per pixel, and the G-buffer guides above are
-        // resolved from it in compute, not rasterized.
+        /**
+         * Visibility buffer (SceneRenderSettings::mVisibilityBufferEnabled). The
+         * depth passes ( seed and recovery with occlusion ) also write mVisibilityTarget,
+         * ( instance slot, mesh triangle ) per pixel, and the G-buffer guides above are
+         * resolved from it in compute, not rasterized.
+         */
         bool mVisibilityBufferEnabled{};
         FGTextureHandle mVisibilityTarget{};
         // Opaque instances (no discard) and MASK/BLEND coverage instances.
@@ -166,6 +180,7 @@ namespace mikoto::renderer {
         core::float4 mGridSize{};
     };
 
+    /** Draws depth and identifiers before shading, and sorts the lights into a grid. */
     class PrepassModule {
     public:
         explicit PrepassModule( renderer::rhi::RenderResolution resolution );
@@ -184,16 +199,18 @@ namespace mikoto::renderer {
          */
         auto SetVisibilityBufferEnabled( bool enabled ) -> void;
 
-        // Editor selection/overlays also need depth when lighting is path traced.
+        /** Editor selection/overlays also need depth when lighting is path traced. */
         auto RegisterDepthPrepass( FrameGraph &graph ) -> void;
 
         /** After GeometryModule::RegisterOcclusionCulling: draws the instances the seed depth
          * missed into the same depth ( and visibility ) target. No-op without occlusion. */
         auto RegisterOcclusionRecovery( FrameGraph &graph ) -> void;
 
-        // https://rtouti.github.io/graphics/perlin-noise-algorithm
-        // Each registers a 1024x1024 fullscreen draw and readback, once per graph.
-        // Linear grayscale PNGs are saved beneath Resources/Noise in the working directory.
+        /**
+         * https://rtouti.github.io/graphics/perlin-noise-algorithm
+         * Each registers a 1024x1024 fullscreen draw and readback, once per graph.
+         * Linear grayscale PNGs are saved in the user's cache ( CacheDirectories::kImagesFolder ).
+         */
         auto RegisterPerlinNoise( FrameGraph &graph ) -> void;
         auto RegisterFractalBrownianMotion( FrameGraph &graph ) -> void;
 

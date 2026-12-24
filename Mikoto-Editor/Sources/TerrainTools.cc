@@ -14,10 +14,16 @@
 
 #include <cmath>
 
-#include <EASTL/shared_ptr.h>
+#include <EASTL/algorithm.h>
+
+#include <glm/glm.hpp>
 
 #include <Application/EditorState.hh>
+#include <Application/TerrainPaths.hh>
+#include <Application/TerrainTiles.hh>
 #include <Application/TerrainTools.hh>
+
+#include <Core/String.hh>
 
 #include <Text/LocalizationService.hh>
 
@@ -25,330 +31,420 @@ namespace mikoto::editor {
 
     using namespace mikoto::core;
 
-    static auto CaptureTerrain( const scene::LandscapeComponent &landscape ) -> TerrainEditSnapshot {
-        return { landscape.GetSculptedHeightmap(), landscape.GetPaintMap() };
+    // How often a held brush works, in seconds. Erosion simulates, so it takes larger steps.
+    static constexpr f32 kBrushPeriod{ 1.0f / 30.0f };
+    static constexpr f32 kErosionPeriod{ 1.0f / 15.0f };
+
+    // The longest a brush works at once: a slow frame shouldn't dig a pit.
+    static constexpr f32 kLongestStep{ 0.1f };
+
+    // How long each mask of an alpha stroke works, in seconds, and the least distance between two in radii.
+    static constexpr f32 kDabSeconds{ 0.25f };
+    static constexpr f32 kSmallestSpacing{ 0.05f };
+
+    // A dragged mask turns this many degrees a pixel, and its height changes by this share.
+    static constexpr f32 kTurnPerPixel{ 0.5f };
+    static constexpr f32 kHeightPerPixel{ 0.01f };
+
+    static auto IsErosion( const renderer::TerrainTool tool ) -> bool {
+        return tool == renderer::TerrainTool::eErosion || tool == renderer::TerrainTool::eHydro;
     }
 
-    auto TerrainToolState::SetTarget( scene::World *scene, u64 entity ) -> void {
-        if ( mScene.GetPtr() != scene || mEntity != entity ) {
-            mScene = scene::WorldHandle{ scene };
-            mEntity = entity;
-            mStrokeActive = false;
-            mBefore = {};
+    // Tools whose alpha strokes are rows of masks. The others keep working where the brush is.
+    static auto WorksInDabs( const renderer::TerrainTool tool ) -> bool {
+        return tool == renderer::TerrainTool::eSculpt || tool == renderer::TerrainTool::eNoise ||
+               tool == renderer::TerrainTool::ePaint || tool == renderer::TerrainTool::eVisibility;
+    }
+
+    auto TerrainToolState::GetTool() const -> renderer::TerrainTool {
+        return mMode == TerrainEditMode::ePaint ? renderer::TerrainTool::ePaint : mSculptTool;
+    }
+
+    auto TerrainToolState::PlacesMask() const -> bool {
+        if ( GetTool() == renderer::TerrainTool::eCopy ) {
+            return mClip.mMask != nullptr;
         }
+
+        return GetTool() == renderer::TerrainTool::eSculpt && mIsStamping && mBrush.mShape == renderer::TerrainBrushShape::eAlpha && mBrush.mMask;
     }
 
-    auto TerrainToolState::BeginStroke( const scene::LandscapeComponent &landscape, f32 height ) -> void {
-        mBefore = CaptureTerrain( landscape );
-        mFlattenHeight = height;
-        mErosionElapsed = 1.0f / 15.0f;
-        mStrokeActive = true;
-    }
+    auto TerrainToolState::GetBrush() const -> renderer::TerrainBrush {
+        auto brush{ mBrush };
 
-    auto TerrainToolState::EndStroke( EditorState &state, const scene::LandscapeComponent &landscape ) -> void {
-        if ( !mStrokeActive ) {
-            return;
+        if ( GetTool() == renderer::TerrainTool::eCopy ) {
+            brush.mShape = mClip.mMask ? renderer::TerrainBrushShape::eAlpha : renderer::TerrainBrushShape::eCircle;
+            brush.mMask = mClip.mMask;
         }
 
-        mStrokeActive = false;
-        const auto after{ CaptureTerrain( landscape ) };
-        auto before{ eastl::move( mBefore ) };
-        mBefore = {};
-
-        // Brushes replace the shared maps, so an unchanged pointer means an unchanged map.
-        if ( after.mHeightmap == before.mHeightmap && after.mPaintMap == before.mPaintMap ) {
-            return;
-        }
-
-        const auto label{ MKT_LOC( mBrush.mMode == TerrainEditMode::ePaint ? "undo_terrain_paint" : "undo_terrain_sculpt" ) };
-        state.mUndo.Push( state, label, eastl::make_unique<TerrainStrokeCommand>( mEntity, TerrainStroke{ eastl::move( before ), after } ) );
+        return brush;
     }
 
-    TerrainStrokeCommand::TerrainStrokeCommand( u64 entity, TerrainStroke stroke )
-        : mEntity{ entity }, mStroke{ eastl::move( stroke ) } {
+    auto CaptureTerrain( const scene::LandscapeComponent &landscape ) -> TerrainSnapshot {
+        return {
+            .mMaps = landscape.GetMaps(),
+            .mMapsBelowLayers = landscape.GetMapsBelowLayers(),
+            .mLayers = landscape.GetEditLayers(),
+            .mSurface = landscape.GetSurfaceSettings(),
+        };
     }
 
-    static auto ApplyTerrainSnapshot( EditorState &state, u64 entity, const TerrainEditSnapshot &snapshot ) -> void {
-        auto *actor{ state.mActiveScene ? state.mActiveScene->FindByID( entity ) : nullptr };
+    TerrainEditCommand::TerrainEditCommand( const u64 actor, TerrainSnapshot before, TerrainSnapshot after )
+        : mActor{ actor }, mBefore{ eastl::move( before ) }, mAfter{ eastl::move( after ) } {
+    }
+
+    auto TerrainEditCommand::Apply( const EditorState &state, const TerrainSnapshot &snapshot ) const -> void {
+        auto *actor{ state.mActiveScene ? state.mActiveScene->FindByID( mActor ) : nullptr };
 
         if ( !actor || !actor->HasComponent<scene::LandscapeComponent>() ) {
             return;
         }
 
         auto &landscape{ actor->GetComponent<scene::LandscapeComponent>() };
-        landscape.SetSculptedHeightmap( snapshot.mHeightmap );
-        landscape.SetPaintMap( snapshot.mPaintMap );
+        landscape.SetEditLayers( snapshot.mLayers );
+        landscape.SetMapsBelowLayers( snapshot.mMapsBelowLayers );
+        landscape.SetMaps( snapshot.mMaps );
+        landscape.SetSurfaceSettings( snapshot.mSurface );
     }
 
-    auto TerrainStrokeCommand::Undo( EditorState &state ) -> void {
-        ApplyTerrainSnapshot( state, mEntity, mStroke.mBefore );
+    auto TerrainEditCommand::Undo( EditorState &state ) -> void {
+        Apply( state, mBefore );
     }
 
-    auto TerrainStrokeCommand::Redo( EditorState &state ) -> void {
-        ApplyTerrainSnapshot( state, mEntity, mStroke.mAfter );
+    auto TerrainEditCommand::Redo( EditorState &state ) -> void {
+        Apply( state, mAfter );
     }
 
-    auto TerrainStrokeCommand::GetMemorySize() const -> usize {
-        // Each side keeps its maps alive; heights are 32-bit floats, paint weights four of them.
-        const auto size = []( const TerrainEditSnapshot &snapshot ) -> usize {
+    auto TerrainEditCommand::GetMemorySize() const -> usize {
+        // What only this step keeps alive: the maps it replaced.
+        const auto measure{ []( const renderer::TerrainMaps &before, const renderer::TerrainMaps &after ) {
             usize bytes{};
 
-            if ( snapshot.mHeightmap ) {
-                bytes += usize{ snapshot.mHeightmap->mWidth } * snapshot.mHeightmap->mHeight * sizeof( f32 );
+            if ( before.mHeights && before.mHeights != after.mHeights ) {
+                bytes += before.mHeights->GetData().size();
             }
 
-            if ( snapshot.mPaintMap ) {
-                bytes += snapshot.mPaintMap->mWeights.size() * sizeof( float4 );
+            if ( before.mPaint && before.mPaint != after.mPaint ) {
+                bytes += before.mPaint->mWeights.size() * sizeof( renderer::TerrainWeights );
+            }
+
+            if ( before.mHoles && before.mHoles != after.mHoles ) {
+                bytes += before.mHoles->mBits.size() * sizeof( u32 );
             }
 
             return bytes;
-        };
-
-        return sizeof( *this ) + size( mStroke.mBefore ) + size( mStroke.mAfter );
-    }
-
-    static auto ApplyTerrainErosionBrush( eastl::vector<f32> &heights, u32 width, u32 height,
-        const renderer::WorldDescription &world, const float4x4 &transform, const TerrainBrushSettings &brush,
-        float3 center, int x0, int x1, int y0, int y1, f32 strength ) -> bool {
-        // Simulate only the brush patch. Large brushes use a bounded simulation
-        // grid, then interpolate height DELTAS back to the original map. This
-        // retains fine authored detail instead of replacing it by a coarse map.
-        constexpr u32 maxPatchSide{ 129 };
-        x0 = glm::max( x0 - 1, 0 );
-        y0 = glm::max( y0 - 1, 0 );
-        x1 = glm::min( x1 + 1, as<int>( width - 1 ) );
-        y1 = glm::min( y1 + 1, as<int>( height - 1 ) );
-        const auto patchWidth{ glm::min( as<u32>( x1 - x0 + 1 ), maxPatchSide ) };
-        const auto patchHeight{ glm::min( as<u32>( y1 - y0 + 1 ), maxPatchSide ) };
-        if ( patchWidth < 2 || patchHeight < 2 ) {
-            return false;
-        }
-        const auto size{ world.GetWorldSize() };
-        const auto scaleX{ glm::length( float3{ transform[0] } ) };
-        const auto scaleY{ glm::length( float3{ transform[1] } ) };
-        const auto scaleZ{ glm::length( float3{ transform[2] } ) };
-        if ( scaleX < 0.0001f || scaleY < 0.0001f || scaleZ < 0.0001f ) {
-            return false;
-        }
-        const auto read{ []( const eastl::vector<f32> &values, u32 columns, u32 rows, float2 point ) {
-            point = glm::clamp( point, float2{}, float2{ columns - 1, rows - 1 } );
-            const auto x{ as<u32>( std::floor( point.x ) ) };
-            const auto y{ as<u32>( std::floor( point.y ) ) };
-            const auto nx{ glm::min( x + 1, columns - 1 ) };
-            const auto ny{ glm::min( y + 1, rows - 1 ) };
-            const auto fraction{ glm::fract( point ) };
-            return glm::mix( glm::mix( values[usize{ y } * columns + x], values[usize{ y } * columns + nx], fraction.x ),
-                glm::mix( values[usize{ ny } * columns + x], values[usize{ ny } * columns + nx], fraction.x ), fraction.y );
         } };
-        eastl::vector<f32> localHeights( usize{ patchWidth } * patchHeight );
-        eastl::vector<f32> mask( localHeights.size() );
-        const float2 extent{ as<f32>( x1 - x0 ), as<f32>( y1 - y0 ) };
-        for ( u32 y{}; y < patchHeight; ++y ) {
-            for ( u32 x{}; x < patchWidth; ++x ) {
-                const float2 cell{ float2{ x0, y0 } + float2{ f32( x ) / ( patchWidth - 1 ), f32( y ) / ( patchHeight - 1 ) } * extent };
-                const float2 uv{ cell / float2{ width - 1, height - 1 } };
-                const auto normalized{ read( heights, width, height, cell ) };
-                const float3 point{ transform * float4{ world.mOrigin.x + uv.x * size.x,
-                    world.mBaseElevation + normalized * world.mHeightScale, world.mOrigin.y + uv.y * size.y, 1.0f } };
-                const auto distance{ glm::length( float2{ point.x - center.x, point.z - center.z } ) / brush.mRadius };
-                const auto index{ usize{ y } * patchWidth + x };
-                localHeights[index] = normalized * world.mHeightScale * scaleY;
-                mask[index] = 1.0f - glm::smoothstep( 1.0f - glm::clamp( brush.mFalloff, 0.001f, 1.0f ), 1.0f, distance );
-            }
+
+        usize bytes{ sizeof( *this ) + measure( mBefore.mMaps, mAfter.mMaps ) + measure( mBefore.mMapsBelowLayers, mAfter.mMapsBelowLayers ) };
+
+        for ( usize index{}; index < mBefore.mLayers.size(); ++index ) {
+            const auto &before{ mBefore.mLayers[index] };
+            const auto after{ index < mAfter.mLayers.size() ? mAfter.mLayers[index] : renderer::TerrainEditLayer{} };
+            bytes += measure( { .mHeights = before.mHeights, .mPaint = before.mPaint }, { .mHeights = after.mHeights, .mPaint = after.mPaint } );
         }
-        const auto original{ localHeights };
-        const renderer::TerrainErosionPatch patch{
-            .mHeights = { localHeights.data(), localHeights.size() },
-            .mMask = { mask.data(), mask.size() },
-            .mWidth = patchWidth,
-            .mHeight = patchHeight,
-            .mSpacing = size * float2{ scaleX, scaleZ } * extent /
-                ( float2{ width - 1, height - 1 } * float2{ patchWidth - 1, patchHeight - 1 } ),
-            .mOrigin = world.mOrigin + size * float2{ x0, y0 } / float2{ width - 1, height - 1 },
-        };
-        const bool changed{ brush.mSculptTool == TerrainSculptTool::eThermalErosion ?
-            renderer::ApplyThermalErosion( patch, brush.mThermalErosion, strength ) :
-            renderer::ApplyHydraulicErosion( patch, brush.mHydraulicErosion, strength ) };
-        if ( !changed ) {
-            return false;
-        }
-        for ( usize index{}; index < localHeights.size(); ++index ) {
-            localHeights[index] -= original[index];
-        }
-        bool applied{};
-        for ( int y{ y0 }; y <= y1; ++y ) {
-            for ( int x{ x0 }; x <= x1; ++x ) {
-                const auto index{ usize{ as<u32>( y ) } * width + x };
-                const float2 uv{ float2{ x, y } / float2{ width - 1, height - 1 } };
-                const float3 point{ transform * float4{ world.mOrigin.x + uv.x * size.x,
-                    world.mBaseElevation + heights[index] * world.mHeightScale, world.mOrigin.y + uv.y * size.y, 1.0f } };
-                if ( glm::length( float2{ point.x - center.x, point.z - center.z } ) >= brush.mRadius ) {
-                    continue;
-                }
-                const auto coordinate{ ( float2{ x - x0, y - y0 } / extent ) * float2{ patchWidth - 1, patchHeight - 1 } };
-                const auto before{ heights[index] };
-                heights[index] += read( localHeights, patchWidth, patchHeight, coordinate ) / ( world.mHeightScale * scaleY );
-                applied |= heights[index] != before;
-            }
-        }
-        return applied;
+
+        return bytes;
     }
 
-    MKT_NODISCARD static auto GetTerrainHeightSamples( const eastl::shared_ptr<const asset::Heightmap> &source,
-        u32 width, u32 height ) -> eastl::vector<f32> {
-        eastl::vector<f32> heights( usize{ width } * height, 0.0f );
-        if ( !source ) {
-            return heights;
+    auto TerrainGesture::GetLandscape() -> scene::LandscapeComponent * {
+        auto *actor{ mScene ? mScene->FindByID( mActor ) : nullptr };
+        return actor && actor->HasComponent<scene::LandscapeComponent>() ? &actor->GetComponent<scene::LandscapeComponent>() : nullptr;
+    }
+
+    auto TerrainGesture::SetTarget( EditorState &state, scene::Actor *terrain ) -> void {
+        auto *scene{ terrain ? state.mActiveScene : nullptr };
+        const auto actor{ terrain ? static_cast<u64>( terrain->GetComponent<scene::TagComponent>().GetGuid() ) : 0 };
+
+        if ( mScene.GetPtr() == scene && mActor == actor ) {
+            return;
         }
-        // The sculpt grid uses the source's exact dimensions. Copy texels
-        // directly, avoiding four bilinear reads and UV conversion per sample.
-        // Heightmap already validates four-channel float/byte storage.
-        constexpr usize channelCount{ 4 };
-        const auto *pixels{ source->mImage->mBufferSpan->GetData() };
-        if ( source->mImage->mFormat == asset::ImageFormat::eRGBA32_FLOAT ) {
-            const auto *values{ static_cast<const f32 *>( pixels ) };
-            for ( usize index{}; index < heights.size(); ++index ) {
-                heights[index] = values[index * channelCount];
-            }
+
+        End( state );
+        mScene = scene::WorldHandle{ scene };
+        mActor = actor;
+        mProblem.clear();
+    }
+
+    auto TerrainGesture::GetLayerProblem( const scene::LandscapeComponent &landscape, const TerrainToolState &tool ) -> eastl::string {
+        // Holes belong to the terrain, not to a layer.
+        if ( landscape.GetEditLayers().empty() || tool.GetTool() == renderer::TerrainTool::eVisibility ) {
+            return {};
+        }
+
+        if ( tool.mEditLayer >= landscape.GetEditLayers().size() ) {
+            return MKT_LOC( "terrain_problem_no_layer" );
+        }
+
+        const auto &layer{ landscape.GetEditLayers()[tool.mEditLayer] };
+
+        if ( layer.mKind != renderer::TerrainEditLayerKind::eSculpt ) {
+            return MKT_LOC( "terrain_problem_layer_kind" );
+        }
+
+        if ( layer.mIsLocked ) {
+            return MKT_LOC( "terrain_problem_layer_locked" );
+        }
+
+        return layer.mIsVisible ? eastl::string{} : eastl::string{ MKT_LOC( "terrain_problem_layer_hidden" ) };
+    }
+
+    auto TerrainGesture::StartStroke( const EditorState &state ) -> bool {
+        const auto *landscape{ GetLandscape() };
+
+        if ( !landscape ) {
+            return false;
+        }
+
+        // The ground isn't there before its noise is.
+        if ( landscape->GetNoiseGeneration() && !landscape->GetHeightmap() ) {
+            mProblem = MKT_LOC( "terrain_problem_noise" );
+            return false;
+        }
+
+        mProblem = GetLayerProblem( *landscape, state.mTerrainTool );
+
+        if ( !mProblem.empty() ) {
+            return false;
+        }
+
+        mBefore = CaptureTerrain( *landscape );
+        mStroke.emplace( landscape->GetWorldDescription(), landscape->GetSurfaceSettings(), mBefore.mMaps );
+        mFitted = mStroke->GetMaps();
+
+        // Painting starts from what height and slope show.
+        if ( state.mTerrainTool.GetTool() == renderer::TerrainTool::ePaint ) {
+            mFitted.mPaint = eastl::make_shared<renderer::TerrainPaintMap>( mStroke->GetPaint() );
+        }
+
+        mHasChanged = false;
+        mPending = 0.0f;
+        mPlaced.reset();
+        mLastDab.reset();
+        return true;
+    }
+
+    auto TerrainGesture::Begin( EditorState &state, const float2 position, const bool picksUp ) -> void {
+        End( state );
+        auto &tool{ state.mTerrainTool };
+
+        if ( !StartStroke( state ) ) {
+            return;
+        }
+
+        if ( tool.GetTool() == renderer::TerrainTool::eCopy && ( picksUp || !tool.mClip.mMask ) ) {
+            tool.mClip = mStroke->Copy( position, tool.mBrush.mRadius );
+            mStroke.reset();
+            return;
+        }
+
+        mStart = position;
+        mPosition = position;
+        mStartHeight = mStroke->GetHeight( position );
+        mPlacement = {
+            .mTool = tool.GetTool(),
+            .mPosition = position,
+        };
+        mPlacementHeight = tool.GetTool() == renderer::TerrainTool::eCopy ? tool.mClip.mHeight : tool.mSettings.mStampHeight;
+    }
+
+    auto TerrainGesture::Update( EditorState &state, const float2 position, const float2 mouseMove, const f32 seconds, const bool reverse ) -> void {
+        if ( !mStroke ) {
+            return;
+        }
+
+        const auto &tool{ state.mTerrainTool };
+        mPosition = position;
+        mPending += seconds;
+
+        if ( tool.PlacesMask() ) {
+            mPlacement.mReverse = reverse;
+            mPlacement.mRotation += mouseMove.x * kTurnPerPixel;
+            mPlacementHeight *= glm::max( 1.0f - mouseMove.y * kHeightPerPixel, 0.0f );
+        }
+
+        if ( mPending < ( IsErosion( tool.GetTool() ) ? kErosionPeriod : kBrushPeriod ) || tool.GetTool() == renderer::TerrainTool::eRamp ) {
+            return;
+        }
+
+        Work( state, glm::min( mPending, kLongestStep ), reverse );
+        mPending = 0.0f;
+    }
+
+    // Lets the tool work once where the mouse is, and shows the result.
+    auto TerrainGesture::Work( const EditorState &state, const f32 seconds, const bool reverse ) -> void {
+        const auto &tool{ state.mTerrainTool };
+        const auto brush{ tool.GetBrush() };
+
+        if ( tool.PlacesMask() ) {
+            Place( state );
+        }
+        else if ( brush.mShape == renderer::TerrainBrushShape::eAlpha && brush.mMask && WorksInDabs( tool.GetTool() ) ) {
+            PlaceDabs( state, mPosition, reverse );
         }
         else {
-            const auto *values{ static_cast<const ubyte *>( pixels ) };
-            for ( usize index{}; index < heights.size(); ++index ) {
-                heights[index] = values[index * channelCount] / 255.0f;
+            const renderer::TerrainDab dab{
+                .mTool = tool.GetTool(),
+                .mPosition = mPosition,
+                .mSeconds = seconds,
+                .mReverse = reverse,
+                .mHeight = mStartHeight,
+            };
+
+            if ( dab.mTool == renderer::TerrainTool::eErosion ) {
+                const auto angle{ tool.mSettings.mErosion.mAngle };
+                mProblem = mStroke->HasSlope( mPosition, brush.mRadius, angle ) ? eastl::string{} : eastl::string{ MKT_LOC( "terrain_problem_flat" ) };
             }
+
+            mHasChanged |= mStroke->Apply( dab, brush, tool.mSettings );
         }
-        return heights;
+
+        if ( auto *landscape{ GetLandscape() }; landscape && mHasChanged ) {
+            landscape->SetMaps( mStroke->GetMaps() );
+        }
     }
 
-    auto ApplyTerrainBrush( scene::LandscapeComponent &landscape, const float4x4 &transform,
-        const TerrainBrushSettings &brush, float3 center, f32 elapsed, bool reverse, f32 flattenHeight ) -> bool {
-        const auto world{ landscape.GetWorldDescription() };
-        const auto source{ landscape.GetHeightmap() };
-        const auto paint{ landscape.GetPaintMap() };
-        const bool sculpt{ brush.mMode == TerrainEditMode::eSculpt };
-        if ( brush.mMode == TerrainEditMode::eGenerate || elapsed <= 0 || brush.mRadius <= 0 ||
-             ( sculpt && world.mHeightScale <= .0001f ) || ( source && ( source->mWidth > 2049 || source->mHeight > 2049 ) ) ) {
-            return false;
+    // Shows the mask as it's dragged: the last try is taken away exactly, then the new one is added.
+    auto TerrainGesture::Place( const EditorState &state ) -> void {
+        const auto brush{ state.mTerrainTool.GetBrush() };
+        const auto height{ mPlacement.mReverse ? -mPlacementHeight : mPlacementHeight };
+
+        if ( mPlaced && mPlaced->mRotation == mPlacement.mRotation && mPlacedHeight == height ) {
+            return;
         }
-        if ( const auto noise{ landscape.GetNoiseGeneration() }; noise && !source ) {
-            return false;
+
+        if ( mPlaced ) {
+            mStroke->Stamp( *mPlaced, brush, -mPlacedHeight );
         }
-        const u32 width{ sculpt ? source ? source->mWidth : glm::min( world.GetResolutionX(), 1025u ) : paint ? paint->mWidth
-                                                                                                              : glm::min( world.GetResolutionX(), 1025u ) };
-        const u32 height{ sculpt ? source ? source->mHeight : glm::min( world.GetResolutionY(), 1025u ) : paint ? paint->mHeight
-                                                                                                                : glm::min( world.GetResolutionY(), 1025u ) };
-        const auto size{ world.GetWorldSize() };
-        if ( glm::abs( glm::determinant( float3x3{ transform } ) ) < 1e-8f ) {
-            return false;
-        }
-        const auto inverse{ glm::inverse( transform ) };
-        const float3 localCenter{ inverse * float4{ center, 1 } };
-        const float localRadius{ brush.mRadius * ( glm::length( float3{ inverse[0] } ) + glm::length( float3{ inverse[2] } ) ) };
-        const auto centerUV{ ( float2{ localCenter.x, localCenter.z } - world.mOrigin ) / size };
-        const auto radiusUV{ float2{ localRadius } / size };
-        const int x0{ glm::clamp( as<int>( std::floor( ( centerUV.x - radiusUV.x ) * ( width - 1 ) ) ), 0, as<int>( width - 1 ) ) };
-        const int x1{ glm::clamp( as<int>( std::ceil( ( centerUV.x + radiusUV.x ) * ( width - 1 ) ) ), 0, as<int>( width - 1 ) ) };
-        const int y0{ glm::clamp( as<int>( std::floor( ( centerUV.y - radiusUV.y ) * ( height - 1 ) ) ), 0, as<int>( height - 1 ) ) };
-        const int y1{ glm::clamp( as<int>( std::ceil( ( centerUV.y + radiusUV.y ) * ( height - 1 ) ) ), 0, as<int>( height - 1 ) ) };
-        const auto sample{ [&]( float2 uv ) {
-            return source ? source->Sample( uv ) : 0.0f;
+
+        mPlaced = mPlacement;
+        mPlacedHeight = height;
+        mHasChanged |= mStroke->Stamp( mPlacement, brush, height );
+    }
+
+    auto TerrainGesture::PlaceDabs( const EditorState &state, const float2 position, const bool reverse ) -> void {
+        const auto &tool{ state.mTerrainTool };
+        const auto brush{ tool.GetBrush() };
+        const auto spacing{ glm::max( brush.mSpacing, kSmallestSpacing ) * brush.mRadius };
+        const auto random{ [this] { return static_cast<f32>( mRandom() ) / static_cast<f32>( std::minstd_rand::max() ); } };
+
+        const auto place{ [&]( const float2 where, const f32 direction ) {
+            const renderer::TerrainDab dab{
+                .mTool = tool.GetTool(),
+                .mPosition = where,
+                .mSeconds = kDabSeconds,
+                .mReverse = reverse,
+                .mHeight = mStartHeight,
+                .mRotation = ( brush.mFollowStroke ? direction : 0.0f ) + brush.mRotationJitter * 360.0f * random(),
+                .mScale = 1.0f - brush.mScaleJitter * random(),
+            };
+
+            mHasChanged |= mStroke->Apply( dab, brush, tool.mSettings );
+            mLastDab = where;
         } };
-        eastl::vector<f32> heights{};
-        eastl::shared_ptr<renderer::TerrainPaintMap> weights{};
-        if ( sculpt ) {
-            heights = GetTerrainHeightSamples( source, width, height );
-        }
-        else {
-            weights = eastl::make_shared<renderer::TerrainPaintMap>();
-            weights->mWidth = width;
-            weights->mHeight = height;
-            if ( paint ) {
-                weights->mWeights = paint->mWeights;
+
+        if ( !mLastDab ) {
+            // A stroke that turns its masks waits for a direction.
+            if ( brush.mFollowStroke && position == mStart ) {
+                return;
             }
-            else {
-                weights->mWeights.reserve( usize{ width } * height );
-                const float2 texel{ 1.0f / ( width - 1 ), 1.0f / ( height - 1 ) };
-                for ( u32 y{}; y < height; ++y ) {
-                    for ( u32 x{}; x < width; ++x ) {
-                        const float2 uv{ float( x ) / ( width - 1 ), float( y ) / ( height - 1 ) };
-                        const float dx{ ( sample( uv + float2{ texel.x, 0 } ) - sample( uv - float2{ texel.x, 0 } ) ) * world.mHeightScale / ( 2 * size.x * texel.x ) };
-                        const float dz{ ( sample( uv + float2{ 0, texel.y } ) - sample( uv - float2{ 0, texel.y } ) ) * world.mHeightScale / ( 2 * size.y * texel.y ) };
-                        weights->mWeights.push_back( renderer::TerrainAutomaticWeights( sample( uv ), 1 / std::sqrt( 1 + dx * dx + dz * dz ), landscape.GetSurfaceSettings() ) );
-                    }
-                }
-            }
-        }
-        bool changed{};
-        const float strength{ glm::clamp( brush.mStrength, 0.0f, 1.0f ) * glm::min( elapsed, .1f ) };
-        const float scaleY{ glm::max( glm::length( float3{ transform[1] } ), .001f ) };
-        if ( sculpt && ( brush.mSculptTool == TerrainSculptTool::eThermalErosion || brush.mSculptTool == TerrainSculptTool::eHydraulicErosion ) ) {
-            const bool eroded{ ApplyTerrainErosionBrush( heights, width, height, world, transform, brush, center,
-                x0, x1, y0, y1, glm::clamp( strength * 15.0f, 0.0f, 1.0f ) ) };
-            if ( eroded ) {
-                landscape.SetSculptedHeightmap( asset::CreateHeightmap( width, height, heights ) );
-            }
-            return eroded;
+
+            const auto way{ position - mStart };
+            place( mStart, glm::degrees( std::atan2( way.y, way.x ) ) );
         }
 
-        for ( int y{ y0 }; y <= y1; ++y ) {
-            for ( int x{ x0 }; x <= x1; ++x ) {
-                const float2 uv{ float( x ) / ( width - 1 ), float( y ) / ( height - 1 ) };
-                const float normalized{ sample( uv ) };
-                const float3 point{ transform * float4{ world.mOrigin.x + uv.x * size.x, world.mBaseElevation + normalized * world.mHeightScale, world.mOrigin.y + uv.y * size.y, 1 } };
-                const float distance{ glm::length( float2{ point.x - center.x, point.z - center.z } ) / brush.mRadius };
-                if ( distance >= 1 ) {
-                    continue;
-                }
-                const float inner{ 1 - glm::clamp( brush.mFalloff, .001f, 1.0f ) };
-                const float influence{ 1 - glm::smoothstep( inner, 1.0f, distance ) };
-                const auto index{ usize{ as<u32>( y ) } * width + x };
-                if ( sculpt ) {
-                    float value{ normalized };
-                    if ( brush.mSculptTool == TerrainSculptTool::eRaiseLower ) {
-                        value += ( reverse ? -1 : 1 ) * strength * influence * brush.mRadius * .2f / ( world.mHeightScale * scaleY );
-                    }
-                    else {
-                        const float2 texel{ 1.0f / ( width - 1 ), 1.0f / ( height - 1 ) };
-                        const float target{ brush.mSculptTool == TerrainSculptTool::eFlatten ? flattenHeight : ( sample( uv + float2{ texel.x, 0 } ) + sample( uv - float2{ texel.x, 0 } ) + sample( uv + float2{ 0, texel.y } ) + sample( uv - float2{ 0, texel.y } ) ) * .25f };
-                        value = glm::mix( normalized, target, glm::clamp( strength * influence * 8, 0.0f, 1.0f ) );
-                    }
-                    heights[index] = value;
-                    changed |= value != normalized;
-                }
-                else {
-                    auto &weight{ weights->mWeights[index] };
-                    const auto layer{ glm::min( brush.mLayer, renderer::kTerrainSurfaceLayerCount - 1 ) };
-                    const float blend{ glm::clamp( strength * influence * 4, 0.0f, 1.0f ) };
-                    float4 target{};
-                    if ( reverse ) {
-                        target = weight;
-                        target[layer] = 0;
-                        const float total{ glm::dot( target, float4{ 1 } ) };
-                        if ( total > 1e-6f ) {
-                            target /= total;
-                        }
-                        else {
-                            target[( layer + 1 ) % renderer::kTerrainSurfaceLayerCount] = 1;
-                        }
-                    }
-                    else {
-                        target[layer] = 1;
-                    }
-                    const auto before{ weight };
-                    weight = glm::mix( weight, target, blend );
-                    changed |= weight != before;
-                }
-            }
+        while ( glm::length( position - *mLastDab ) >= spacing ) {
+            const auto way{ glm::normalize( position - *mLastDab ) };
+            place( *mLastDab + way * spacing, glm::degrees( std::atan2( way.y, way.x ) ) );
         }
-        if ( changed ) {
-            if ( sculpt ) {
-                landscape.SetSculptedHeightmap( asset::CreateHeightmap( width, height, heights ) );
-            }
-            else {
-                landscape.SetPaintMap( weights );
-            }
-        }
-        return changed;
     }
 
+    auto TerrainGesture::End( EditorState &state ) -> void {
+        if ( !mStroke ) {
+            return;
+        }
+
+        const auto &tool{ state.mTerrainTool };
+
+        if ( tool.GetTool() == renderer::TerrainTool::eRamp ) {
+            mHasChanged |= mStroke->Ramp( mStart, mPosition, tool.mSettings, tool.mBrush.mStrength );
+        }
+        else if ( tool.PlacesMask() ) {
+            Place( state );
+        }
+
+        mStroke->Finish();
+        Commit( state, mStroke->GetMaps() );
+    }
+
+    auto TerrainGesture::Mirror( EditorState &state, const u32 axis, const bool fromHigher ) -> void {
+        End( state );
+
+        if ( StartStroke( state ) ) {
+            mHasChanged = mStroke->Mirror( axis, fromHigher );
+            Commit( state, mStroke->GetMaps() );
+        }
+    }
+
+    auto TerrainGesture::SetPaint( EditorState &state, const renderer::TerrainPaintMapHandle &paint ) -> void {
+        End( state );
+
+        if ( StartStroke( state ) ) {
+            auto maps{ mStroke->GetMaps() };
+            maps.mPaint = paint;
+            mHasChanged = true;
+            Commit( state, maps );
+        }
+    }
+
+    // Leaves the finished stroke in the terrain, in its layer and in the undo history.
+    auto TerrainGesture::Commit( EditorState &state, const renderer::TerrainMaps &finished ) -> void {
+        // The stroke, which owns them, ends here.
+        const auto maps{ finished };
+
+        auto *landscape{ GetLandscape() };
+
+        mStroke.reset();
+
+        if ( !landscape || !mHasChanged ) {
+            return;
+        }
+
+        landscape->SetMaps( maps );
+
+        const auto tool{ state.mTerrainTool.GetTool() };
+        const auto index{ state.mTerrainTool.mEditLayer };
+
+        if ( auto layers{ landscape->GetEditLayers() }; index < layers.size() && tool != renderer::TerrainTool::eVisibility ) {
+            renderer::AddToTerrainLayer( landscape->GetWorldDescription(), layers[index], mFitted, maps );
+            const bool isCovered{ eastl::any_of( layers.begin() + index + 1, layers.end(), []( const auto &layer ) { return layer.mIsVisible; } ) };
+            landscape->SetEditLayers( eastl::move( layers ) );
+
+            if ( isCovered ) {
+                ComposeTerrain( *mScene, *mScene->FindByID( mActor ) );
+            }
+        }
+
+        const auto label{ MKT_LOC( tool == renderer::TerrainTool::ePaint ? "undo_terrain_paint" : "undo_terrain_sculpt" ) };
+        state.mUndo.BeginTransaction( state, label );
+        state.mUndo.Push( state, label, eastl::make_unique<TerrainEditCommand>( mActor, eastl::move( mBefore ), CaptureTerrain( *landscape ) ) );
+        StitchTerrain( state, *mScene->FindByID( mActor ) );
+        state.mUndo.EndTransaction( state );
+        mBefore = {};
+        mFitted = {};
+    }
+
+    auto TerrainGesture::IsActive() const -> bool {
+        return mStroke.has_value();
+    }
+
+    auto TerrainGesture::GetStart() const -> float2 {
+        return mStart;
+    }
+
+    auto TerrainGesture::GetPlacement() const -> const renderer::TerrainDab & {
+        return mPlacement;
+    }
+
+    auto TerrainGesture::GetProblem() const -> const eastl::string & {
+        return mProblem;
+    }
 }// namespace mikoto::editor

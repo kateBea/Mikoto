@@ -69,7 +69,7 @@ namespace mikoto::editor {
         if ( ImGui::BeginTable( "##GradientProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
             EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
             bool enabled{ settings.mOptions.x != 0 };
-            if ( imgui::ToggleSwitch( "##Enabled", enabled ) ) {
+            if ( imgui::widget::ToggleSwitch( "##Enabled", enabled ) ) {
                 settings.mOptions.x = enabled ? 1u : 0u;
                 changed = true;
             }
@@ -122,7 +122,7 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( "##strength", &settings.mRange.z, { 0.0f, 1.0f }, "%.3f", false );
             EffectPropertyRow( MKT_LOC( "fx_repeat" ).c_str() );
             bool repeat{ settings.mOptions.w != 0 };
-            if ( imgui::ToggleSwitch( "##Repeat", repeat ) ) {
+            if ( imgui::widget::ToggleSwitch( "##Repeat", repeat ) ) {
                 settings.mOptions.w = repeat ? 1u : 0u;
                 changed = true;
             }
@@ -214,7 +214,7 @@ namespace mikoto::editor {
             bool edited{};
             if ( ImGui::BeginTable( "##CorrectionProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-                edited |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
+                edited |= imgui::widget::ToggleSwitch( "##Enabled", settings.mEnabled );
                 EffectPropertyRow( MKT_LOC( "fx_correction_exposure" ).c_str() );
                 edited |= DrawFloatProperty( "##correction_exposure", &settings.mExposure, { -20.0f, 20.0f }, "%.3f", false );
                 EffectPropertyRow( MKT_LOC( "fx_temperature" ).c_str() );
@@ -239,7 +239,7 @@ namespace mikoto::editor {
             bool edited{};
             if ( ImGui::BeginTable( "##GradingProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-                edited |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
+                edited |= imgui::widget::ToggleSwitch( "##Enabled", settings.mEnabled );
                 EffectPropertyRow( MKT_LOC( "fx_slope" ).c_str() );
                 edited |= DrawFloatVectorProperty( "##slope", &settings.mSlope.x, 3, { 0.0f, 4.0f }, "%.3f", false );
                 EffectPropertyRow( MKT_LOC( "fx_offset" ).c_str() );
@@ -278,9 +278,9 @@ namespace mikoto::editor {
             bool edited{};
             if ( ImGui::BeginTable( "##LensProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-                edited |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
+                edited |= imgui::widget::ToggleSwitch( "##Enabled", settings.mEnabled );
                 EffectPropertyRow( MKT_LOC( "fx_lens_fine_controls" ).c_str() );
-                edited |= imgui::ToggleSwitch( "##FineLensControls", settings.mUseCalibration );
+                edited |= imgui::widget::ToggleSwitch( "##FineLensControls", settings.mUseCalibration );
                 if ( ImGui::IsItemHovered() ) {
                     ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_fine_help" ).c_str() );
                 }
@@ -311,7 +311,7 @@ namespace mikoto::editor {
                     EffectPropertyRow( MKT_LOC( "fx_lens_vertical" ).c_str() );
                     edited |= DrawFloatProperty( "##Vertical", &settings.mAxisMultiplier.y, { 0.0f, 1.0f }, "%.2f", false );
                     EffectPropertyRow( MKT_LOC( "fx_lens_auto_crop" ).c_str() );
-                    edited |= imgui::ToggleSwitch( "##AutoCrop", settings.mAutoCrop );
+                    edited |= imgui::widget::ToggleSwitch( "##AutoCrop", settings.mAutoCrop );
                     if ( ImGui::IsItemHovered() ) {
                         ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_auto_crop_help" ).c_str() );
                     }
@@ -331,7 +331,7 @@ namespace mikoto::editor {
         }
         if ( ImGui::CollapsingHeader( MKT_LOC( "fx_grain" ).c_str() ) ) {
             bool enabled{ material.IsFilmGrainEnabled() };
-            if ( imgui::ToggleSwitch( MKT_LOC( "fx_enabled" ).c_str(), enabled ) ) {
+            if ( imgui::widget::ToggleSwitch( MKT_LOC( "fx_enabled" ).c_str(), enabled ) ) {
                 material.SetFilmGrainEnabled( enabled );
                 changed = true;
             }
@@ -348,7 +348,7 @@ namespace mikoto::editor {
         bool changed{};
         if ( ImGui::BeginTable( "##ExposureProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
             EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-            changed |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
+            changed |= imgui::widget::ToggleSwitch( "##Enabled", settings.mEnabled );
             if ( showScope ) {
                 EffectPropertyRow( MKT_LOC( "fx_scope" ).c_str() );
                 const core::cstr scopes[]{ MKT_LOC( "fx_local" ).c_str(), MKT_LOC( "fx_global" ).c_str(), MKT_LOC( "fx_overlap" ).c_str() };
@@ -443,7 +443,7 @@ namespace mikoto::editor {
         ImGui::SeparatorText( MKT_LOC( "renderer_bloom" ).c_str() );
 
         auto settings{ material.GetBloomSettings() };
-        bool changed{ imgui::ToggleSwitch(
+        bool changed{ imgui::widget::ToggleSwitch(
             imgui::widget::LocalizedLabel( "post_process_bloom_enabled", "PostProcessBloom" ).c_str(), settings.mEnabled ) };
 
         ImGui::BeginDisabled( !settings.mEnabled );
@@ -483,7 +483,7 @@ namespace mikoto::editor {
         ImGui::PushID( "PostProcessChromaticAberration" );
 
         auto settings{ material.GetChromaticAberrationSettings() };
-        bool changed{ imgui::ToggleSwitch(
+        bool changed{ imgui::widget::ToggleSwitch(
             imgui::widget::LocalizedLabel( "renderer_enabled", "ChromaticAberrationEnabled" ).c_str(), settings.mEnabled ) };
 
         ImGui::SameLine();
@@ -894,7 +894,7 @@ namespace mikoto::editor {
             }
             if ( !recipe.mLayers.empty() ) {
                 auto &layer{ recipe.mLayers[selection] };
-                recipeChanged |= imgui::ToggleSwitch( "Layer enabled", layer.mEnabled );
+                recipeChanged |= imgui::widget::ToggleSwitch( "Layer enabled", layer.mEnabled );
                 i32 source{ as<i32>( layer.mSource ) }, operation{ as<i32>( layer.mOperation ) };
                 if ( ImGui::Combo( "Source", &source, "Fluid simulation\0Ellipsoid\0Box\0Imported grid\0Closed mesh\0Point cloud\0" ) ) {
                     layer.mSource = as<renderer::CloudLayerSource>( source );
@@ -1058,7 +1058,7 @@ namespace mikoto::editor {
                 } };
 
                 row( "material_checkerboard_enabled" );
-                edited |= imgui::ToggleSwitch( "##CheckerboardEnabled", checker.mEnabled );
+                edited |= imgui::widget::ToggleSwitch( "##CheckerboardEnabled", checker.mEnabled );
                 ImGui::BeginDisabled( !checker.mEnabled );
                 row( "material_checkerboard_cell_size" );
                 edited |= DrawFloatProperty( "##CheckerboardCellSize", &checker.mCellSize, { 0.01f, 100.0f }, "%.2f", false );
@@ -1082,7 +1082,7 @@ namespace mikoto::editor {
             auto wind{ material.GetFoliageWind() };
             bool edited{};
             ImGui::PushID( "FoliageWind" );
-            edited |= imgui::ToggleSwitch( "Enabled", wind.mEnabled );
+            edited |= imgui::widget::ToggleSwitch( "Enabled", wind.mEnabled );
             ImGui::BeginDisabled( !wind.mEnabled );
             edited |= DrawFloatProperty( "Tree height (m)", &wind.mHeight, { .01f, 100.0f }, "%.2f", true );
             edited |= DrawFloatProperty( "Root height (m)", &wind.mRootHeight, { -100, 100 }, "%.3f", false );

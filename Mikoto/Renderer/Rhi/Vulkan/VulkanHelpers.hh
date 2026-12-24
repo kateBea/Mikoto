@@ -59,6 +59,12 @@ namespace mikoto::renderer::vulkan {
     MKT_NODISCARD auto GetViewType( rhi::TextureDimension dimensions ) -> VkImageViewType;
     MKT_NODISCARD auto GetTextureType( rhi::TextureDimension dimensions ) -> VkImageType;
 
+    /**
+     * Keeps every image in GENERAL, apart from presentation and video decoding, so that barriers
+     * carry no layout change. Set once, before the device creates anything.
+     */
+    auto SetGeneralLayoutEnabled( bool enabled ) -> void;
+
     MKT_NODISCARD auto GetImageLayout( rhi::TextureLayoutFlags layout ) -> VkImageLayout;
 
     MKT_NODISCARD auto GetStageMask( rhi::PipelineStageFlags stages ) -> VkPipelineStageFlags2;

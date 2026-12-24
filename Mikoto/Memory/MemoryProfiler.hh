@@ -33,6 +33,7 @@ namespace mikoto::memory {
     inline constexpr core::usize kMemorySampleCapacity{ 512 };
     inline constexpr core::u32 kAllMemoryCategories{ ~core::u32{} };
 
+    /** The operating system's numbers for this process. */
     struct ProcessMemoryStatistics {
         core::u64 mPrivateBytes{};
         core::u64 mResidentBytes{};
@@ -41,12 +42,14 @@ namespace mikoto::memory {
         bool mAvailable{};
     };
 
+    /** The heap and the process at one moment. */
     struct MemorySnapshot {
         core::u64 mTimestampNs{};
         ProcessMemoryStatistics mProcess{};
         HeapStatistics mHeap{};
     };
 
+    /** How counters changed between two snapshots. Negative when less is in use. */
     struct MemoryCountersDifference {
         // In use.
         core::i64 mLiveBytes{};
@@ -60,6 +63,7 @@ namespace mikoto::memory {
         core::i64 mFrees{};
     };
 
+    /** How the heap and the process changed between two snapshots. */
     struct MemorySnapshotDifference {
         core::i64 mPrivateBytes{};
         core::i64 mResidentBytes{};
@@ -67,15 +71,19 @@ namespace mikoto::memory {
         bool mProcessAvailable{};
     };
 
+    /** What a capture records, and how much room it gets. */
     struct MemoryCaptureOptions {
-        // Storage is bounded and allocated with the CRT, outside our allocation
-        // hooks. Overflow is reported, never hidden by growing the capture.
+        /**
+         * Storage is bounded and allocated with the CRT, outside our allocation
+         * hooks. Overflow is reported, never hidden by growing the capture.
+         */
         core::u32 mEventCapacity{ 65536 };
         core::u32 mLiveCapacity{ 65536 };
         bool mCaptureAllocations{ true };
         bool mSampleProcessScopes{};
     };
 
+    /** An allocation that a capture saw and that wasn't freed yet. */
     struct MemoryAllocation {
         core::u64 mId{};
         core::u64 mAddress{};
@@ -90,11 +98,13 @@ namespace mikoto::memory {
         AllocationKind mKind{};
     };
 
+    /** What an event did. */
     enum class MemoryAllocationOperation : core::u32 {
         eAllocate,
         eFree,
     };
 
+    /** An allocation or a free, in the order they happened. */
     struct MemoryAllocationEvent {
         MemoryAllocation mAllocation{};
         core::u64 mTimestampNs{};
@@ -102,6 +112,7 @@ namespace mikoto::memory {
         MemoryAllocationOperation mOperation{};
     };
 
+    /** What happened in memory while a named scope ran. */
     struct MemoryScopeRecord {
         std::array<char, kMemoryNameCapacity> mName{};
         std::array<char, kMemoryPhaseCapacity> mPhase{};
@@ -125,6 +136,7 @@ namespace mikoto::memory {
         bool mFailed{};
     };
 
+    /** One point of the memory graph over time. */
     struct MemorySample {
         core::u64 mTimestampNs{};
 
@@ -140,6 +152,7 @@ namespace mikoto::memory {
         bool mProcessAvailable{};
     };
 
+    /** How much a capture recorded, and how much it had to drop. */
     struct MemoryCaptureStatistics {
         // The capture.
         std::array<char, kMemoryNameCapacity> mName{};
@@ -171,6 +184,7 @@ namespace mikoto::memory {
         bool mCapturing{};
     };
 
+    /** Which of the captured allocations to list. */
     struct MemoryAllocationQuery {
         core::usize mOffset{};
         core::u32 mCategory{ kAllMemoryCategories };
@@ -178,25 +192,35 @@ namespace mikoto::memory {
         bool mFilterKind{};
     };
 
+    /** How many allocations matched, and how many fitted into the caller's buffer. */
     struct MemoryQueryResult {
         core::usize mTotal{};
         core::usize mWritten{};
     };
 
-    // General CPU profiler, independent of renderer lifetime and graphics API.
-    // Tags retain allocation ownership after their scope ends; capture records
-    // describe observed lifetimes since capture started, not every process heap.
-    // LLM tags/overhead: https://dev.epicgames.com/documentation/en-us/unreal-engine/using-the-low-level-memory-tracker-in-unreal-engine
-    // Monitors: https://docs.godotengine.org/en/stable/classes/class_performance.html
+    /**
+     * General CPU profiler, independent of renderer lifetime and graphics API.
+     * Tags retain allocation ownership after their scope ends; capture records
+     * describe observed lifetimes since capture started, not every process heap.
+     * LLM tags/overhead: https://dev.epicgames.com/documentation/en-us/unreal-engine/using-the-low-level-memory-tracker-in-unreal-engine
+     * Monitors: https://docs.godotengine.org/en/stable/classes/class_performance.html
+     */
     class MemoryProfiler final {
     public:
+        /** Adds a point to the memory graph of a running capture. */
         static auto Sample() -> void;
         static auto StopCapture() -> void;
+
+        /** Throws away the last capture. False while one runs. */
         MKT_NODISCARD static auto ClearCapture() -> bool;
+
+        /** Begins to record. False when a capture already runs or there is no room for it. */
         MKT_NODISCARD static auto StartCapture( eastl::string_view name, const MemoryCaptureOptions &options = {} ) -> bool;
 
-        // Application preference for automatic zones, normally loaded from TOML.
-        // Explicit/manual captures remain independent of this preference.
+        /**
+         * Application preference for automatic zones, normally loaded from TOML.
+         * Explicit/manual captures remain independent of this preference.
+         */
         static auto SetAutomaticCaptureEnabled( bool enabled ) noexcept -> void;
 
         MKT_NODISCARD static auto IsCapturing() noexcept -> bool;
@@ -206,8 +230,10 @@ namespace mikoto::memory {
         MKT_NODISCARD static auto GetDifference( const MemorySnapshot &before, const MemorySnapshot &after ) -> MemorySnapshotDifference;
         MKT_NODISCARD static auto GetCountersDifference( const AllocationCounters &before, const AllocationCounters &after ) -> MemoryCountersDifference;
 
-        // Copy into caller-owned spans; getters neither allocate nor consume.
-        // Events/scopes return the newest window in chronological order.
+        /**
+         * Copy into caller-owned spans; getters neither allocate nor consume.
+         * Events/scopes return the newest window in chronological order.
+         */
         MKT_NODISCARD static auto GetLiveAllocations( std::span<MemoryAllocation> output, const MemoryAllocationQuery &query = {} ) -> MemoryQueryResult;
         MKT_NODISCARD static auto GetAllocationEvents( std::span<MemoryAllocationEvent> output ) -> core::usize;
         MKT_NODISCARD static auto GetScopes( std::span<MemoryScopeRecord> output ) -> core::usize;
@@ -216,14 +242,18 @@ namespace mikoto::memory {
         MKT_NODISCARD static auto ExportSnapshotCSV( const std::filesystem::path &destination, const MemorySnapshot &snapshot ) -> bool;
         static auto DumpCaptureLog() -> void;
 
-        // Allocator bridge: call after tracker locks are released and before a
-        // freed address can be reused. These notifications never allocate.
+        /**
+         * Allocator bridge: call after tracker locks are released and before a
+         * freed address can be reused. These notifications never allocate.
+         */
         static auto RecordAllocation( void *address, core::usize requested, core::usize backing, core::u32 category, AllocationKind kind ) noexcept -> void;
         static auto RecordFree( void *address, core::usize requested, core::usize backing, core::u32 category, AllocationKind kind ) noexcept -> void;
     };
 
-    // A scoped capture joins another automatic capture, or leaves a manually
-    // started capture running. Only the final automatic owner stops it.
+    /**
+     * A scoped capture joins another automatic capture, or leaves a manually
+     * started capture running. Only the final automatic owner stops it.
+     */
     class MemoryCapture final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit MemoryCapture( eastl::string_view name, bool enabled = true, bool logOnStop = false, bool sampleProcessScopes = false );
@@ -236,6 +266,7 @@ namespace mikoto::memory {
         bool mLogOnStop{};
     };
 
+    /** Records what a scope does to memory while a capture runs. */
     class MemoryScope final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit MemoryScope( core::cstr phase = "scope", eastl::string_view name = {}, bool concurrent = false,
@@ -257,8 +288,10 @@ namespace mikoto::memory {
         bool mEnabled{};
     };
 
-    // One zone starts a capture when needed, or joins an existing one without
-    // replacing its data. Manual captures keep their application-owned lifetime.
+    /**
+     * One zone starts a capture when needed, or joins an existing one without
+     * replacing its data. Manual captures keep their application-owned lifetime.
+     */
     class MemoryCaptureZone final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit MemoryCaptureZone( core::cstr phase = "scope", eastl::string_view name = {}, bool concurrent = false,

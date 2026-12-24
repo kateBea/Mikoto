@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
 
 #include <glm/common.hpp>
 
@@ -33,6 +34,16 @@ namespace mikoto::renderer {
     static auto PushChildren( const scene::Actor &actor, eastl::vector<core::u64> &pending ) -> void {
         for ( const auto child: actor.GetComponent<scene::RelationComponent>().GetChildren() ) {
             pending.push_back( child );
+        }
+    }
+
+    // An actor's render parts, like the letters of a text, are outlined as the actor is.
+    static auto AddRenderParts( const scene::World &world, ankerl::unordered_dense::map<entt::entity, OutlineSet::Item> &items ) -> void {
+        for ( const auto [entity, part, mesh]: world.GetRegistry().view<scene::RenderPartComponent, scene::MeshComponent>().each() ) {
+            if ( const auto owner{ mesh.IsShadowOnly() ? items.end() : items.find( part.mOwner ) }; owner != items.end() ) {
+                const auto item{ owner->second };
+                items.try_emplace( entity, item );
+            }
         }
     }
 
@@ -68,6 +79,8 @@ namespace mikoto::renderer {
                 PushChildren( *actor, mPending );
             }
         }
+
+        AddRenderParts( *world, mItems );
     }
 
     auto OutlineSet::SetComponents( const scene::World *world ) -> void {
@@ -121,6 +134,8 @@ namespace mikoto::renderer {
                 }
             }
         }
+
+        AddRenderParts( *world, mItems );
     }
 
     auto OutlineSet::Clear() -> void {

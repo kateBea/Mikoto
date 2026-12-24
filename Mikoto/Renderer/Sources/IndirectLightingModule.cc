@@ -181,10 +181,8 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Transfer( "SSR_Upload" )
             .CopyDestination( frameBuffer )
+            .RunsWhen( [this] { return mCanRenderReflections; } )
             .Executes( [=, this]( TransferContext& ctx, core::Blackboard& ) {
-                if ( !mCanRenderReflections ) {
-                    return;
-                }
                 const auto& projection{ mCamera->GetProjection() };
                 const auto nearClip{ projection * core::float4{ 0, 0, -mCamera->GetNearPlane(), 1 } };
                 const auto farClip{ projection * core::float4{ 0, 0, -mCamera->GetFarPlane(), 1 } };
@@ -234,10 +232,8 @@ namespace mikoto::renderer {
                 .Writes( output )
                 .Reads( frameBuffer )
                 .Reads( camera )
+                .RunsWhen( [this] { return mCanRenderReflections; } )
                 .Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
-                    if ( !mCanRenderReflections ) {
-                        return;
-                    }
                     struct Parameters {
                         SPointer mFrame;
                         SPointer mCamera;
@@ -313,10 +309,8 @@ namespace mikoto::renderer {
                 task.Writes( output );
             }
 
-            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
-                if ( !mCanRenderReflections ) {
-                    return;
-                }
+            graph.AddTask( task.RunsWhen( [this] { return mCanRenderReflections; } )
+                .Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 struct Parameters {
                     SPointer mFrame;
                     SPointer mCamera;
@@ -363,10 +357,8 @@ namespace mikoto::renderer {
                 task.Writes( output );
             }
 
-            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
-                if ( !mCanRenderReflections ) {
-                    return;
-                }
+            graph.AddTask( task.RunsWhen( [this] { return mCanRenderReflections; } )
+                .Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 struct Parameters {
                     SPointer mFrame;
                     SPointer mCamera;
@@ -415,13 +407,8 @@ namespace mikoto::renderer {
                 task.Writes( output );
             }
 
-            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
-                if ( !mCanRenderReflections ) {
-                    // The history pair still swaps after this pass; its contents are stale.
-                    mReflectionHistoryValid = false;
-                    return;
-                }
-
+            graph.AddTask( task.RunsWhen( [this] { return mCanRenderReflections; } )
+                .Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 struct Parameters {
                     SPointer mFrame;
                     SPointer mCamera;
@@ -464,10 +451,8 @@ namespace mikoto::renderer {
 
             task.Writes( composite );
 
-            graph.AddTask( task.Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
-                if ( !mCanRenderReflections ) {
-                    return;
-                }
+            graph.AddTask( task.RunsWhen( [this] { return mCanRenderReflections; } )
+                .Executes( [=, this]( ComputeContext& ctx, core::Blackboard& ) {
                 struct Parameters {
                     SPointer mFrame;
                     core::u32 mScene;
@@ -493,11 +478,8 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "SSR_Store" )
             .CopySource( composite )
             .CopyDestination( sceneColor )
+            .RunsWhen( [this] { return mCanRenderReflections; } )
             .Executes( [=, this]( TransferContext& ctx, core::Blackboard& ) {
-                if ( !mCanRenderReflections ) {
-                    return;
-                }
-
                 // Copy back to the existing HDR handle so later glass, water and
                 // post-process passes keep their established render-target bindings.
                 const rhi::TextureSlice slice{

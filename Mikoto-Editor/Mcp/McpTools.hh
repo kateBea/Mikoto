@@ -33,7 +33,7 @@ namespace mikoto::editor::mcp {
     auto RegisterDiagnosticTools( Catalog& catalog, EditorContext& context ) -> void;
     auto RegisterHistoryTools( Catalog& catalog, EditorContext& context ) -> void;
 
-    /** @brief Documentation, project instructions and agent memory as resources. */
+    /** Documentation, project instructions and agent memory as resources. */
     auto RegisterResources( Catalog& catalog, EditorContext& context ) -> void;
 }// namespace mikoto::editor::mcp
 

@@ -31,12 +31,13 @@ namespace mikoto::material::graph {
      */
     struct LoweredMaterial {
         MaterialIR mIR{};
-        eastl::array<IRValue, kMaterialGraphOutputCount> mFields{};// kInvalidIRValue: the domain does not author it.
+        eastl::array<IRValue, kMaterialGraphOutputCount> mFields{}; /**< kInvalidIRValue: the domain does not author it. */
         eastl::vector<IRDiagnostic> mDiagnostics{};
     };
 
     MKT_NODISCARD auto LowerClosures( const MaterialIR &ir, MaterialDomain domain ) -> LoweredMaterial;
 
+    /** What the program is encoded for. */
     struct EncodeOptions {
         /** Outputs whose input is linked. Constant outputs outside it fall back to the
          * material's own settings, and the normal is only written when linked.
@@ -47,6 +48,7 @@ namespace mikoto::material::graph {
         eastl::span<const Value> mParameters{};
     };
 
+    /** The program for the graphics card, or why it doesn't fit. */
     struct EncodeResult {
         MaterialGraphProgram mProgram{};
         eastl::vector<IRDiagnostic> mDiagnostics{};

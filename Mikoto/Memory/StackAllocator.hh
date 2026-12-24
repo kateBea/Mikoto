@@ -24,13 +24,15 @@
 
 namespace mikoto::memory {
 
-    // Stack allocator (LIFO):
-    // Allocates memory linearly like a linear allocator, but supports freeing only in
-    // last-in-first-out order. Free rewinds the offset if the last allocation is released.
-    // Allocation: O(1)
-    // Free: O(1) (only if freeing most recent allocation)
-    // Reset: O(1)
-    // Useful for scoped allocations and temporary data with strict lifetimes.
+    /**
+     * Stack allocator (LIFO):
+     * Allocates memory linearly like a linear allocator, but supports freeing only in
+     * last-in-first-out order. Free rewinds the offset if the last allocation is released.
+     * Allocation: O(1)
+     * Free: O(1) (only if freeing most recent allocation)
+     * Reset: O(1)
+     * Useful for scoped allocations and temporary data with strict lifetimes.
+     */
     class StackAllocator final : public IAllocator {
     public:
         explicit StackAllocator(core::usize sizeBytes);

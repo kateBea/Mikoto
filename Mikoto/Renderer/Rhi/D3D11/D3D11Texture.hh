@@ -79,6 +79,9 @@ namespace mikoto::renderer::d3d11 {
     public:
         explicit Texture( const renderer::rhi::TextureCreateDescription &data );
 
+        // Views an image that somebody else created, such as a swap chain's.
+        explicit Texture( const renderer::rhi::TextureCreateDescription &data, Microsoft::WRL::ComPtr<ID3D11Texture2D> image );
+
         MKT_NODISCARD operator ID3D11Resource *() const;
         MKT_NODISCARD operator ID3D11RenderTargetView *() const;
 

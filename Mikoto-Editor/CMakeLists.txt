@@ -41,15 +41,17 @@ else()
 endif()
 
 if(MSVC)
-    # File too complex for MSVC to compile with default settings.
-    set_property(SOURCE Sources/InspectorPanel.cc APPEND PROPERTY COMPILE_OPTIONS /bigobj)
+    # These instantiate templates for every component, which can exceed the COFF section limit
+    # ( C1128 ). /bigobj raises that limit.
+    set_property(SOURCE Sources/InspectorPanel.cc Sources/ComponentCatalog.cc
+        APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
  
-# Editor branding lives in Resources/Branding and is deployed to Resources/Editor/Branding.
-# The executable embeds the folder's Mikoto.ico through the folder's Editor.rc.in at build
+# The editor's own files are in Resources, deployed to Resources/Editor beside the executable; its
+# configuration, Resources/app-config.toml, goes next to the executable itself.
+# The executable embeds the branding folder's Mikoto.ico through the folder's Editor.rc.in at build
 # time ( Windows only reads an executable's icon from its resources ); the window and
-# title-bar icon is picked at startup by [visual] logo in the editor's own configuration,
-# Resources/app-config.toml.
+# title-bar icon is picked at startup by [visual] logo in the configuration.
 set(MIKOTO_EDITOR_BRANDING "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Branding")
 set(MIKOTO_EDITOR_ICON_ICO "${MIKOTO_EDITOR_BRANDING}/Mikoto.ico")
 set(MIKOTO_EDITOR_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/app-config.toml")
@@ -59,7 +61,6 @@ foreach(branding IN ITEMS MIKOTO_EDITOR_ICON_ICO MIKOTO_EDITOR_BRANDING MIKOTO_E
         message(FATAL_ERROR "${branding} does not exist: ${${branding}}")
     endif()
 endforeach()
-get_filename_component(MIKOTO_EDITOR_BRANDING_NAME "${MIKOTO_EDITOR_BRANDING}" NAME)
 
 if(WIN32)
     enable_language(RC)
@@ -173,38 +174,24 @@ set_target_properties(${PROJECT_NAME} PROPERTIES PROJECT_LABEL "Mikoto-Editor")
 
 include("${CMAKE_SOURCE_DIR}/CMake/Deployment.cmake")
 
-# Keep editor-only branding in the editor resource target while the shared
-# deployment helper handles the common runtime files for both applications.
-add_custom_target(${PROJECT_NAME}Resources
-    COMMAND "${CMAKE_COMMAND}"
-        "-DMIKOTO_RESOURCE_SOURCE=${CMAKE_SOURCE_DIR}/Mikoto/Resources"
-        "-DMIKOTO_RESOURCE_DESTINATION=$<TARGET_FILE_DIR:${PROJECT_NAME}>"
-        "-DMIKOTO_RESOURCE_MANIFEST=$<TARGET_FILE_DIR:${PROJECT_NAME}>/MikotoResources.manifest"
-        -P "${CMAKE_SOURCE_DIR}/CMake/PruneDeployedResources.cmake"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory
-        "${CMAKE_SOURCE_DIR}/Mikoto/Resources" "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory
-        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor"
+mikoto_deploy_application(${PROJECT_NAME})
+
+# The editor's own files, beside the engine's.
+mikoto_deploy_folder(${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/Resources" Resources/Editor MikotoEditorResources.manifest "^(app-config.toml$|Icons/Sources/)")
+
+add_custom_command(TARGET ${PROJECT_NAME}Resources POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${MIKOTO_EDITOR_CONFIG}"
-        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/app-config.toml"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory
-        "${MIKOTO_EDITOR_BRANDING}"
-        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/${MIKOTO_EDITOR_BRANDING_NAME}"
-    # The MaterialX data library ( see above ), on every build: a post-build step would only
-    # restore it when the executable relinks.
+        "${MIKOTO_EDITOR_CONFIG}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/app-config.toml"
+    # The MaterialX data library ( see above ), on every build: a post-build step of the editor
+    # would only restore it when the executable relinks.
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
         "${MIKOTO_MATERIALX_LIBRARIES}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/MaterialX/libraries"
-    # What agents read through the MCP server: the Assistant's instructions and the engine's guides.
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Assistant" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/Assistant"
+    # What agents read through the MCP server besides the Assistant's own files: the engine's guides.
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/Assistant/Docs"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Scripting.md" "${CMAKE_SOURCE_DIR}/FEATURE.md"
         "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/Assistant/Docs"
-    COMMENT "Synchronizing ${PROJECT_NAME} resources..."
     VERBATIM)
-mikoto_deploy_application(${PROJECT_NAME})
 
 # The scripting API reference is generated with the engine, so it is copied once the generator ran.
 add_custom_target(${PROJECT_NAME}AssistantDocs

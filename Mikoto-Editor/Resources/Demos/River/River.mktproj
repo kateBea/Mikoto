@@ -1,0 +1,42 @@
+# A mountain lake, a river with a fall and rapids, and the sea: rivers as splines, a carved bed, a baked flow and boats that stay dry inside.
+{
+  "Version": 1,
+  "Project": "River",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/River.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      30,
+      44,
+      20
+    ],
+    "Direction": [
+      -0.45,
+      -0.35,
+      -0.82
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 2000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

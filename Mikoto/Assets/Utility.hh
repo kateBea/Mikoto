@@ -45,10 +45,11 @@ namespace mikoto::asset {
      * @param path Source asset to copy.
      * @param assetsDirectory Project Assets directory.
      * @param type Destination category, such as Models, Animations, Audio or Textures.
+     * @param name The new folder's name; the file's by default. A number follows a name that is taken.
      * @return Absolute path of the project-local source.
      */
     MKT_NODISCARD auto MakeAssetProjectLocal( const filesystem::Path &path,
-        const filesystem::Path &assetsDirectory, AssetType type ) -> filesystem::Path;
+        const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name = {} ) -> filesystem::Path;
 
     /** Resolves source references, including project-local remappings of authored absolute paths. */
     class AssetDependencyResolver final {
@@ -68,20 +69,20 @@ namespace mikoto::asset {
     };
 
     /**
-     * @brief Configures the shared import/texture-compression CPU budget before its first use.
+     * Configures the shared import/texture-compression CPU budget before its first use.
      * Zero leaves three logical processors available to the editor, with a minimum of one worker.
      * @param count Requested worker count; zero selects the default hardware budget.
      */
     auto SetImportWorkerCount( core::u32 count ) -> void;
 
     /**
-     * @brief Queries the resolved import-worker budget.
+     * Queries the resolved import-worker budget.
      * @returns Configured worker count without starting the pool.
      */
     MKT_NODISCARD auto GetImportWorkerCount() -> core::u32;
 
     /**
-     * @brief Processes independent indexed results and joins before returning.
+     * Processes independent indexed results and joins before returning.
      * Nested work executes inline: texture jobs may compress blocks without spawning another
      * pool or blocking all workers waiting for their own children. The caller owns all inputs
      * and preallocates result slots; jobs must not append to shared containers.
@@ -91,56 +92,56 @@ namespace mikoto::asset {
     auto RunImportJobs( core::usize count, const eastl::function<void( core::usize )>& job ) -> void;
 
     /**
-     * @brief Checks whether an extension or file type identifies a supported image.
+     * Checks whether an extension or file type identifies a supported image.
      * @param path Source file path.
      * @returns True for a supported image extension or type.
      */
     MKT_NODISCARD auto IsFileImage( const filesystem::Path& path ) -> bool;
 
     /**
-     * @brief Checks whether an extension or file type identifies a supported image.
+     * Checks whether an extension or file type identifies a supported image.
      * @param type Filesystem file type to classify.
      * @returns True for a supported image extension or type.
      */
     MKT_NODISCARD auto IsFileImage( filesystem::FileType type ) -> bool;
 
     /**
-     * @brief Checks whether an extension or file type identifies a supported model.
+     * Checks whether an extension or file type identifies a supported model.
      * @param path Source file path.
      * @returns True for a supported model extension or type.
      */
     MKT_NODISCARD auto IsFileModel( const filesystem::Path& path ) -> bool;
 
     /**
-     * @brief Checks whether an extension or file type identifies a supported model.
+     * Checks whether an extension or file type identifies a supported model.
      * @param type Filesystem file type to classify.
      * @returns True for a supported model extension or type.
      */
     MKT_NODISCARD auto IsFileModel( filesystem::FileType type ) -> bool;
 
     /**
-     * @brief Checks for Mikoto's scene-file extension.
+     * Checks for Mikoto's scene-file extension.
      * @param path Source file path.
      * @returns True for a Mikoto scene path.
      */
     MKT_NODISCARD auto IsFileScene( const filesystem::Path& path ) -> bool;
 
     /**
-     * @brief Checks for a supported audio-file extension.
+     * Checks for a supported audio-file extension.
      * @param path Source file path.
      * @returns True for a supported audio path.
      */
     MKT_NODISCARD auto IsFileAudio( const filesystem::Path& path ) -> bool;
 
     /**
-     * @brief Checks for a supported font-file extension.
+     * Checks for a supported font-file extension.
      * @param path Source file path.
      * @returns True for a supported font path.
      */
     MKT_NODISCARD auto IsFileFont( const filesystem::Path& path ) -> bool;
 
     /**
-     * @brief Checks for Mikoto's material-file extension.
+     * Checks for Mikoto's material-file extension.
      * @param path Source file path.
      * @returns True for a material path.
      */

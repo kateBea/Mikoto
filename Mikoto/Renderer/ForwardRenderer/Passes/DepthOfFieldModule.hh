@@ -27,6 +27,7 @@
 
 namespace mikoto::renderer {
 
+    /** How many samples the blur takes. */
     enum class DepthOfFieldQuality {
         eOff,
         eLow,
@@ -35,9 +36,10 @@ namespace mikoto::renderer {
         eCinematic,
     };
 
+    /** The blurred picture in the graph. */
     struct DepthOfFieldModuleInfo {
-        FGTextureHandle mColor{};// the scene after depth of field, or the scene itself when quality is off
-        bool mVisualized{};      // this frame's colour shows the blur amounts instead
+        FGTextureHandle mColor{}; /**< the scene after depth of field, or the scene itself when quality is off */
+        bool mVisualized{};      /**< this frame's colour shows the blur amounts instead */
     };
 
     /**
@@ -62,7 +64,7 @@ namespace mikoto::renderer {
         auto RegisterPasses( FrameGraph &graph, bool enabled ) -> void;
         auto SetQuality( DepthOfFieldQuality quality, bool visualize ) -> void;
 
-        // Whether this frame's camera blurs anything.
+        /** Whether this frame's camera blurs anything. */
         MKT_NODISCARD auto IsActive() const -> bool;
 
     private:

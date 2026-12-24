@@ -62,7 +62,7 @@ namespace mikoto::scene {
     enum class DecalTexture : core::u32 {
         eBaseColor,
         eNormal,
-        eOrm,// occlusion, roughness, metallic, as glTF packs them
+        eOrm, /**< occlusion, roughness, metallic, as glTF packs them */
         eEmission,
         eCount,
     };
@@ -71,9 +71,9 @@ namespace mikoto::scene {
 
     /** Where a decal's frame comes from when its textures are atlases. */
     enum class DecalFrameSource : core::u32 {
-        eNone, // the whole image
-        eGrid, // columns x rows of equal frames, numbered left to right from the top
-        eSheet,// a TexturePacker XML sheet ( SpriteSheet ), Kenney's included; frames in file order
+        eNone, /**< the whole image */
+        eGrid, /**< columns x rows of equal frames, numbered left to right from the top */
+        eSheet, /**< a TexturePacker XML sheet ( SpriteSheet ), Kenney's included; frames in file order */
     };
 
     inline constexpr core::f32 kDefaultDecalFramesPerSecond{ 12.0f };
@@ -90,13 +90,13 @@ namespace mikoto::scene {
         core::u32 mColumns{ 1 };
         core::u32 mRows{ 1 };
         filesystem::Path mSheet{};
-        eastl::string mFrameName{};// a sheet's first frame by name; empty uses mFirstFrame
+        eastl::string mFrameName{}; /**< a sheet's first frame by name; empty uses mFirstFrame */
 
         // Playback.
         core::u32 mFirstFrame{};
-        core::u32 mFrameCount{ 1 };// 1 is a still frame
+        core::u32 mFrameCount{ 1 }; /**< 1 is a still frame */
         core::f32 mFramesPerSecond{ kDefaultDecalFramesPerSecond };
-        bool mLoop{ true };        // else the flipbook holds its last frame
+        bool mLoop{ true };        /**< else the flipbook holds its last frame */
 
         auto operator==( const DecalFrames & ) const -> bool = default;
     };
@@ -243,22 +243,23 @@ namespace mikoto::scene {
 
     /** One decal spawned at runtime ( DecalPool ). */
     struct PooledDecal {
-        core::float4x4 mTransform{ 1.0f };// box to world, the size included
-        DecalComponent mDecal{};          // look and options; its mSize is folded into mTransform
+        core::float4x4 mTransform{ 1.0f }; /**< box to world, the size included */
+        DecalComponent mDecal{};          /**< look and options; its mSize is folded into mTransform */
         DecalPlayback mPlayback{};
         core::f32 mAge{};
-        core::f32 mLifetime{};            // 0 lives until recycled
-        core::f32 mFadeOut{};             // seconds at the end of its life over which it fades
+        core::f32 mLifetime{};            /**< 0 lives until recycled */
+        core::f32 mFadeOut{};             /**< seconds at the end of its life over which it fades */
     };
 
+    /** A decal that a script or an effect leaves behind, such as a bullet hole. */
     struct DecalSpawn {
         filesystem::Path mAsset{};
 
         // Placement.
         core::float3 mPosition{};
-        core::float3 mNormal{ 0.0f, 1.0f, 0.0f };// the surface's normal: the decal projects against it
+        core::float3 mNormal{ 0.0f, 1.0f, 0.0f }; /**< the surface's normal: the decal projects against it */
         core::float3 mSize{ 0.5f, 0.5f, 0.5f };
-        core::f32 mRotation{};                    // degrees about the normal
+        core::f32 mRotation{};                    /**< degrees about the normal */
 
         core::f32 mLifetime{};
         core::f32 mFadeOut{ 1.0f };
@@ -267,7 +268,7 @@ namespace mikoto::scene {
         core::i32 mSortOrder{};
         core::u32 mLayers{ kDecalLayersAll };
 
-        core::i32 mFrame{ -1 };// the atlas frame to start from; -1 keeps the asset's
+        core::i32 mFrame{ -1 }; /**< the atlas frame to start from; -1 keeps the asset's */
     };
 
     /**

@@ -66,8 +66,8 @@ namespace mikoto::renderer {
                 try {
                     texture.mRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
                         .mPath = path,
-                        .mDimension = cube ? rhi::TextureDimension::eTextureCube : rhi::TextureDimension::eTexture2D,
                         .mPriority = asset::LoadPriority::eBackground,
+                        .mDimension = cube ? rhi::TextureDimension::eTextureCube : rhi::TextureDimension::eTexture2D,
                     } );
                 }
                 catch ( const std::exception& error ) {

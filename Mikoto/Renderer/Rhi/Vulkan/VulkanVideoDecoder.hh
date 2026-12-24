@@ -22,31 +22,10 @@
 
 #include <Renderer/Rhi/Buffer.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>
+#include <Renderer/Rhi/Vulkan/VulkanVideoSession.hh>
 
-#include <MediaPlayer/Video/H264Parser.hh>
 
 namespace mikoto::renderer::vulkan {
-
-    class VideoImageStorage final : public rhi::DeviceObject {
-    public:
-        VideoImageStorage( const VkVideoProfileInfoKHR &profile, VkExtent2D extent, VkImageUsageFlags usage );
-
-        MKT_NODISCARD auto GetImage() const -> VkImage;
-
-        ~VideoImageStorage() override;
-
-    private:
-        // [Internal usage]
-        auto Destroy() -> void override;
-        auto Initialize() -> void override;
-
-    private:
-        VkVideoDecodeH264ProfileInfoKHR mH264Profile{};
-        VkVideoProfileInfoKHR mProfile{};
-        VkImageCreateInfo mImageInfo{};
-        VkImage mImage{};
-        VkDeviceMemory mMemory{};
-    };
 
     class VideoSurface final : public rhi::IVideoSurface {
     public:
@@ -94,7 +73,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetBitstreamLayout() const -> rhi::VideoBitstreamLayout override;
         MKT_NODISCARD auto CreateBitstream( eastl::span<const core::ubyte> bytes ) -> rhi::BufferHandle override;
 
-        MKT_NODISCARD auto MatchesConfiguration( const mediaplayer::H264Picture &picture ) const -> bool;
+        MKT_NODISCARD auto MatchesConfiguration( const rhi::H264Picture &picture ) const -> bool;
 
         ~VideoDecoder() override;
 
@@ -104,7 +83,7 @@ namespace mikoto::renderer::vulkan {
         auto Initialize() -> void override;
 
     private:
-        core::Ref<mediaplayer::H264Picture> mConfiguration{};
+        rhi::H264PictureHandle mConfiguration{};
 
         VkVideoSessionKHR mSession{};
 

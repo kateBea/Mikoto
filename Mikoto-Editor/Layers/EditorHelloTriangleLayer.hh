@@ -43,9 +43,11 @@
 
 namespace mikoto::editor {
 
-    // The hello world of Graphics programming,
-    // features a simple color interpolated triangle
-    // No passing resources, everything is handled by the shader
+    /**
+     * The hello world of Graphics programming,
+     * features a simple color interpolated triangle
+     * No passing resources, everything is handled by the shader
+     */
     class EditorHelloTriangleLayer final : public engine::ILayer {
     public:
         explicit EditorHelloTriangleLayer( platform::IWindow *window );

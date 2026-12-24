@@ -25,6 +25,7 @@ namespace mikoto::material {
 
     inline constexpr core::u32 kColorGradientStops{ 8 };
 
+    /** What a gradient runs along. */
     enum class ColorGradientSource : core::u32 {
         eUvU,
         eUvV,
@@ -37,15 +38,19 @@ namespace mikoto::material {
         eLuminance,
     };
 
-    // Structured-buffer ABI shared with ColorGradient_Helpers.slang. Stop colors
-    // are linear RGBA. Range maps source units to [0,1]; Z is blend strength.
+    /**
+     * Structured-buffer ABI shared with ColorGradient_Helpers.slang. Stop colors
+     * are linear RGBA. Range maps source units to [0,1]; Z is blend strength.
+     */
     struct ColorGradientSettings {
         eastl::array<core::float4, kColorGradientStops> mColors{
             core::float4{ 0.0f, 0.0f, 0.0f, 1.0f }, core::float4{ 1.0f } };
         eastl::array<core::float4, kColorGradientStops / 4> mPositions{ core::float4{ 0.0f, 1.0f, 1.0f, 1.0f }, core::float4{ 1.0f } };
         core::float4 mRange{ 0.0f, 1.0f, 1.0f, 0.0f };
-        // Enabled, ColorGradientSource, number of stops, repeat instead of clamp.
+        /** Enabled, ColorGradientSource, number of stops, repeat instead of clamp. */
         core::uint4 mOptions{ 0u, 0u, 2u, 0u };
+
+        MKT_NODISCARD auto operator==( const ColorGradientSettings & ) const -> bool = default;
     };
 
     auto SanitizeColorGradient( ColorGradientSettings &settings ) -> void;

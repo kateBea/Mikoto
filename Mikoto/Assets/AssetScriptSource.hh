@@ -24,13 +24,16 @@
 
 namespace mikoto::asset {
 
+    /** Which script to load. */
     struct ScriptLoadDescription {
         filesystem::Path mPath{};
         LoadPriority mPriority{ LoadPriority::eNormal };
     };
 
-    // Source residency is independent of entity-bound Lua/managed instances.
-    // Constructed by streaming workers; loading never executes the script.
+    /**
+     * Source residency is independent of entity-bound Lua/managed instances.
+     * Constructed by streaming workers; loading never executes the script.
+     */
     class ScriptSource final : public core::ReferenceCounted<ScriptSource> {
     public:
         using Description = ScriptLoadDescription;

@@ -30,6 +30,7 @@
 
 namespace mikoto::editor {
 
+    /** What the user chose this frame. */
     enum class StartScreenAction {
         eNone,
         eNewProject,
@@ -37,18 +38,16 @@ namespace mikoto::editor {
         eOpenRecentProject,
         eOpenSceneFile,
         eDemoProjects,
-        eSandbox,
     };
 
     /**
-     * @brief The windows the editor starts on: Recent projects on the left, Start on the right.
+     * The windows the editor starts on: Recent projects on the left, Start on the right.
      *
      * The left side shows the chosen recent project ( its cached preview, name, folder and dates )
      * above the rest of the list; every row of the list has its own Open and Remove buttons; 
      * with no recent projects yet, the splash art and a welcome. The
-     * right side has the buttons: New project, Open project, Open a scene file, Demo projects and,
-     * before any workspace is open, Sandbox. With a workspace open it is reached from
-     * File > Start screen and can be closed.
+     * right side has the buttons: New project, Open project, Open a scene file, Demo projects.
+     * With a workspace open it is reached from File > Start screen and can be closed.
      */
     class StartScreen final {
     public:
@@ -69,7 +68,7 @@ namespace mikoto::editor {
         // [Internal usage]
         auto Reload() -> void;
         auto DrawWelcome( renderer::rhi::IGpuDevice *device ) -> void;
-        auto DrawButtons( bool hasWorkspace, StartScreenAction &action ) -> void;
+        auto DrawButtons( StartScreenAction &action ) -> void;
         auto DrawList( renderer::rhi::IGpuDevice *device, StartScreenAction &action ) -> void;
         auto DrawProject( renderer::rhi::IGpuDevice *device, const RecentProject &project ) -> void;
 

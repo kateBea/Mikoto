@@ -40,7 +40,7 @@ namespace mikoto::filesystem {
     static constexpr eastl::string_view kUserPrefix{ "user:/" };
     static constexpr eastl::string_view kApplicationPrefix{ "app:/" };
 
-    // Folders of the application whose projects ship with it: the demos and a packaged game.
+    // Folders of the application whose projects ship with it: a build's demos and a packaged game.
     static constexpr eastl::string_view kBundledFolders[]{ "Resources", "Game" };
 
     // Keeps cached paths well below Windows' 260 characters.
@@ -57,6 +57,7 @@ namespace mikoto::filesystem {
     struct ProjectState {
         std::mutex mMutex{};
         CacheRoots mRoots{};
+        fs::path mBundledFolder{};
     };
 
     static auto GetState() -> ProjectState & {
@@ -120,13 +121,24 @@ namespace mikoto::filesystem {
         return fs::current_path( error );
     }
 
+    static auto IsInsideOrSame( const eastl::string &path, const fs::path &folder ) -> bool {
+        const auto text{ ToText( folder ) };
+        return IsSameText( path, text ) || !GetInside( path, text ).empty();
+    }
+
     static auto IsBundled( const fs::path &project ) -> bool {
         const auto text{ ToText( project ) };
+        const bool isApplications{ std::ranges::any_of( kBundledFolders, [&]( eastl::string_view folder ) {
+            return IsInsideOrSame( text, GetApplicationFolder() / FromText( folder ) );
+        } ) };
 
-        return std::ranges::any_of( kBundledFolders, [&]( eastl::string_view folder ) {
-            const auto bundled{ ToText( GetApplicationFolder() / FromText( folder ) ) };
-            return IsSameText( text, bundled ) || !GetInside( text, bundled ).empty();
-        } );
+        if ( isApplications ) {
+            return true;
+        }
+
+        auto &state{ GetState() };
+        const std::lock_guard lock{ state.mMutex };
+        return !state.mBundledFolder.empty() && IsInsideOrSame( text, state.mBundledFolder );
     }
 
     // A folder the operating system names in an environment variable; empty when it is not set.
@@ -143,13 +155,14 @@ namespace mikoto::filesystem {
     auto CacheDirectories::SetProject( const Path &project, const Path &cache ) -> void {
         const auto root{ Native( project.ToAbsolute() ).lexically_normal() };
         const auto cached{ Native( cache.ToAbsolute() ).lexically_normal() };
+        const auto work{ IsBundled( root ) ? cached : root };
 
         auto &state{ GetState() };
         const std::lock_guard lock{ state.mMutex };
         state.mRoots = {
             .mProject = Path{ root },
             .mCache = Path{ cached },
-            .mWork = Path{ ( IsBundled( root ) ? cached : root ) / FromText( kWorkFolder ) },
+            .mWork = Path{ work / FromText( kWorkFolder ) },
         };
     }
 
@@ -157,6 +170,12 @@ namespace mikoto::filesystem {
         auto &state{ GetState() };
         const std::lock_guard lock{ state.mMutex };
         state.mRoots = {};
+    }
+
+    auto CacheDirectories::SetBundledFolder( const Path &folder ) -> void {
+        auto &state{ GetState() };
+        const std::lock_guard lock{ state.mMutex };
+        state.mBundledFolder = Native( folder.ToAbsolute() ).lexically_normal();
     }
 
     auto CacheDirectories::Touch( const Path &path ) -> void {
@@ -206,6 +225,17 @@ namespace mikoto::filesystem {
 
     auto CacheDirectories::GetUserDirectory( eastl::string_view folder ) -> Path {
         return Path{ Native( GetUserRoot() ) / FromText( folder ) };
+    }
+
+    auto CacheDirectories::GetPipelinesFile( const eastl::string_view api, const eastl::string_view card ) -> Path {
+        eastl::string name{ card };
+
+        for ( auto &character: name ) {
+            const bool isPlain{ ( character >= 'a' && character <= 'z' ) || ( character >= 'A' && character <= 'Z' ) || ( character >= '0' && character <= '9' ) || character == ' ' || character == '-' };
+            character = isPlain ? character : '_';
+        }
+
+        return Path{ Native( GetUserDirectory( kPipelinesFolder ) ) / FromText( eastl::string{ api } + "." + name + ".bin" ) };
     }
 
     auto CacheDirectories::GetProjectCache( const Path &projectFile ) -> Path {

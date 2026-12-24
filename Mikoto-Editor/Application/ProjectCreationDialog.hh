@@ -23,6 +23,7 @@
 
 namespace mikoto::editor {
 
+    /** What the user chose for the new project. */
     struct ProjectCreationSettings {
         eastl::string mName{ "New Project" };
         eastl::string mLocation{};
@@ -49,12 +50,14 @@ namespace mikoto::editor {
     /** The render resolution and MSAA rows, shared by New Project and the scene viewer. */
     auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void;
 
+    /** What the user chose this frame. */
     enum class ProjectCreationAction {
         eNone,
         eCreate,
         eCancel,
     };
 
+    /** Asks for a new project's name, folder and template. */
     class ProjectCreationDialog final {
     public:
         auto Close() -> void;

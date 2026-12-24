@@ -47,7 +47,7 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto Find( eastl::string_view name ) const -> const CollectionEntry *;
         MKT_NODISCARD auto Write() const -> YAML::Node;
 
-        /** @return Nullopt when @p data is not a collection; malformed entries are skipped. */
+        /** Nullopt when @p data is not a collection; malformed entries are skipped. */
         MKT_NODISCARD static auto Read( const YAML::Node &data ) -> eastl::optional<ParameterCollection>;
 
         MKT_NODISCARD auto operator==( const ParameterCollection &other ) const -> bool = default;

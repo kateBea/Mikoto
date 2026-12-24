@@ -51,38 +51,39 @@ namespace mikoto::renderer {
     class RasterContext;
     class WorldRenderGraph;
 
-    // The cube faces in sampling order: +X, -X, +Y, -Y, +Z, -Z.
+    /** The cube faces in sampling order: +X, -X, +Y, -Y, +Z, -Z. */
     inline constexpr core::u32 kReflectionProbeFaceCount{ 6 };
 
-    // The largest face size ( scene::ReflectionProbeResolution::e512 ) and its mip count.
+    /** The largest face size ( scene::ReflectionProbeResolution::e512 ) and its mip count. */
     inline constexpr core::u32 kReflectionProbeMaxFaceSize{ 512 };
     inline constexpr core::u32 kReflectionProbeMaxMips{ 10 };
 
     /** One captured face, handed over by a capture view ( its HDR radiance image ). */
     struct ReflectionProbeFace {
-        core::u64 mProbe{};// the probe's actor ID
-        core::u32 mFace{}; // kReflectionProbeFaceCount order
-        core::u32 mSize{}; // face size in pixels
+        core::u64 mProbe{}; /**< the probe's actor ID */
+        core::u32 mFace{}; /**< kReflectionProbeFaceCount order */
+        core::u32 mSize{}; /**< face size in pixels */
 
         core::float4x4 mViewProjection{};
 
-        rhi::TextureHandle mImage{};// the face target of mSlot ( AcquireFaceTarget ), sampled-ready
-        core::u32 mSlot{};          // which face target of its size it was copied into
+        rhi::TextureHandle mImage{}; /**< the face target of mSlot ( AcquireFaceTarget ), sampled-ready */
+        core::u32 mSlot{};          /**< which face target of its size it was copied into */
 
-        bool mRefilterEachFace{};   // filter after this face, from the probe's own source cube
+        bool mRefilterEachFace{};   /**< filter after this face, from the probe's own source cube */
 
-        eastl::optional<ReflectionProbeBakeFile> mBake{};// save the finished cube here
+        eastl::optional<ReflectionProbeBakeFile> mBake{}; /**< save the finished cube here */
     };
 
     /** Where a capture view copies a face ( ViewInputs::mRadianceTarget ). */
     struct ReflectionProbeFaceTarget {
         rhi::TextureHandle mTexture{};
-        bool mInitialized{};// a submitted face left it sampled-ready
+        bool mInitialized{}; /**< a submitted face left it sampled-ready */
     };
 
-    // The faces handed over for one frame: those of one probe, from different capture views.
+    /** The faces handed over for one frame: those of one probe, from different capture views. */
     using ReflectionProbeFaces = eastl::fixed_vector<ReflectionProbeFace, kReflectionProbeFaceCount, false>;
 
+    /** A world's probe captures: what to capture next, and the filtered cubemaps. */
     class ReflectionProbeWorld final : public core::INonCopyable {
     public:
         /** Adds a face for the next world graph; the faces of one frame belong to one probe. */

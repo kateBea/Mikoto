@@ -25,9 +25,9 @@ namespace mikoto::renderer {
 
     /** OpenPBR's tables on the GPU ( material::OpenPbrTable order ), for every shading path. */
     struct OpenPbrTablesInfo {
-        // R32F 1D ( as a row ), 2D and 3D textures; the fuzz LTC table is RGBA32F.
+        /** R32F 1D ( as a row ), 2D and 3D textures; the fuzz LTC table is RGBA32F. */
         eastl::array<FGTextureHandle, material::kOpenPbrTableCount> mTables{};
-        FGSamplerHandle mSampler{};// linear, clamped: the tables' axes end at their edge texels' centres
+        FGSamplerHandle mSampler{}; /**< linear, clamped: the tables' axes end at their edge texels' centres */
         FGBufferHandle mSource{};
         FGPipelineHandle mPipeline{};
     };
@@ -35,7 +35,7 @@ namespace mikoto::renderer {
     /**
      * Puts OpenPBR's energy and fuzz tables ( material::LoadOpenPbrTables ) on the GPU once per
      * graph: one buffer of floats, unpacked into textures by OpenPbrTables_Comp.slang.
-     * @details Shared by raster, the path tracer and thumbnails, like SheenModule. The data never
+     * Shared by raster, the path tracer and thumbnails, like SheenModule. The data never
      * changes, so the unpacking runs once ( FGExecutionPolicy::eOnce ).
      */
     class OpenPbrTablesModule final {

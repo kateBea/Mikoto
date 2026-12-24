@@ -30,6 +30,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Material Function panel is made with. */
     struct MaterialFunctionPanelCreateInfo {
         EditorState *mState{};
         eastl::string mGroup{ "Other" };

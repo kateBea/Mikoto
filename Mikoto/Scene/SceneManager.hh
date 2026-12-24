@@ -36,25 +36,29 @@ namespace mikoto::scene {
 
     
 
-    // Manages scenes currently active. Scenes are identified uniquely by their name for now.
+    /** Manages scenes currently active. Scenes are identified uniquely by their name for now. */
     class SceneManager final : public core::ServiceBase, public core::Singleton<SceneManager> {
     public:
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        // Opens a file dialog
+        /** Opens a file dialog */
         auto SaveToDisk( const World* scene ) -> void;
         auto Save( const World* scene, const filesystem::Path& path ) -> void;
 
+        /** Stops a world at once and destroys it when nothing in the background uses it any more. */
         auto Unload( World* scene ) -> void;
-        // Call on the editor thread, after pending imports have dropped their
-        // scene handles. Scene destruction touches physics and animation state.
+        /**
+         * Call on the editor thread, after pending imports have dropped their
+         * scene handles. Scene destruction touches physics and animation state.
+         */
         auto CollectRetiredScenes() -> void;
 
-        // Opens a file dialog
+        /** Opens a file dialog */
         MKT_NODISCARD auto LoadFromDisk() -> World*;
         MKT_NODISCARD auto Load( const filesystem::Path& path ) -> World*;
 
+        /** Makes an empty world. The manager owns it. */
         MKT_NODISCARD auto CreateScene( eastl::string_view name, bool compressOnSave = false ) -> World*;
 
         MKT_NODISCARD auto GetByName( eastl::string_view name ) -> World*;

@@ -32,6 +32,7 @@ namespace mikoto::renderer {
 
     // Earth-like participating media. Distances inside the solver are kilometers;
     // mWorldUnitsPerKilometer explicitly defines the scene-to-atmosphere scale.
+    /** The planet's size and what its air is made of. */
     struct AtmosphereSettings {
         // The planet.
         core::f32 mPlanetRadius{ 6360.0f };
@@ -49,13 +50,15 @@ namespace mikoto::renderer {
 
         core::f32 mSunElevation{ 35.0f };
         core::f32 mSunAzimuth{ 135.0f };
-        // The sun's illuminance in lux when no directional light is the sun ( mUseDirectionalLight ).
+        /** The sun's illuminance in lux when no directional light is the sun ( mUseDirectionalLight ). */
         core::f32 mSunIlluminance{ kDefaultSunIlluminance };
         core::f32 mSunAngularRadius{ 0.266f };
         core::f32 mAerialDistance{ 128.0f };
 
-        // The actor whose directional light is the sun, or 0 for automatic: the brightest
-        // active directional light ( World::FindSunLight ).
+        /**
+         * The actor whose directional light is the sun, or 0 for automatic: the brightest
+         * active directional light ( World::FindSunLight ).
+         */
         core::u32 mSunActor{};
 
         bool mUseDirectionalLight{ true };
@@ -65,6 +68,7 @@ namespace mikoto::renderer {
         auto operator==( const AtmosphereSettings & ) const -> bool = default;
     };
 
+    /** The atmosphere's resources in the graph. */
     struct AtmosphereModuleInfo {
         FGBufferHandle mParameters{};
         FGSamplerHandle mSampler{};
@@ -88,8 +92,10 @@ namespace mikoto::renderer {
         eastl::optional<core::u32> mSunLight{};
     };
 
-    // Matches AtmosphereData in Atmosphere_Common.slang. Vector-sized fields
-    // keep the buffer ABI explicit across C++ and Slang.
+    /**
+     * Matches AtmosphereData in Atmosphere_Common.slang. Vector-sized fields
+     * keep the buffer ABI explicit across C++ and Slang.
+     */
     struct AtmosphereData {
         // The planet and its air.
         core::float4 mRadii{};
@@ -104,6 +110,7 @@ namespace mikoto::renderer {
         core::float4 mView{};
     };
 
+    /** Draws the sky, and the air in front of distant things. */
     class AtmosphereModule {
     public:
         explicit AtmosphereModule( rhi::RenderResolution resolution );
@@ -124,8 +131,10 @@ namespace mikoto::renderer {
         auto SetSkyVisible( bool visible ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
 
-        // Returns true when the environment cube map changes and IBL must be
-        // regenerated. Camera motion only updates the view-dependent LUTs.
+        /**
+         * Returns true when the environment cube map changes and IBL must be
+         * regenerated. Camera motion only updates the view-dependent LUTs.
+         */
         MKT_NODISCARD auto Prepare( const scene::World* scene, FrameGraph& graph ) -> bool;
 
         MKT_NODISCARD auto IsEnabled() const -> bool;

@@ -115,6 +115,7 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Transfer( "SceneVolumes_Upload" )
             .CopyDestination( mVolumeLinesBuffer )
+            .RunsWhen( [this] { return HasVolumeLines(); } )
             .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
                 GatherSceneVolumes();
 
@@ -128,6 +129,7 @@ namespace mikoto::renderer {
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .RunsWhen( [this] { return HasVolumeLines(); } )
             .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( mVolumeLines.empty() ) {
                     return;
@@ -279,6 +281,17 @@ namespace mikoto::renderer {
         mPostProcessVolumeDebugEnabled = enabled;
     }
 
+    auto DebugOverlayModule::ShowsSceneVolumes() const -> bool {
+        const auto &settings{ mSceneVolumeSettings };
+
+        return mPostProcessVolumeDebugEnabled || settings.mShowBounds || settings.mWindDebugView != WindDebugView::eDisabled ||
+               settings.mShowCameraFrustums || settings.mShowPointLightRanges || settings.mShowSpotLightRanges;
+    }
+
+    auto DebugOverlayModule::HasVolumeLines() const -> bool {
+        return mScene && mCamera && ( ShowsSceneVolumes() || !mScene->GetDebugDraw().GetLines().empty() );
+    }
+
     auto DebugOverlayModule::GatherSceneVolumes() -> void {
         MKT_BEGIN_PROFILER();
         mVolumeLines.clear();
@@ -295,9 +308,7 @@ namespace mikoto::renderer {
             }
         }
 
-        if ( !mScene || !mCamera ||
-             ( !mPostProcessVolumeDebugEnabled && !settings.mShowBounds && settings.mWindDebugView == WindDebugView::eDisabled &&
-                 !settings.mShowCameraFrustums && !settings.mShowPointLightRanges && !settings.mShowSpotLightRanges ) ) {
+        if ( !mScene || !mCamera || !ShowsSceneVolumes() ) {
             return;
         }
 
@@ -583,8 +594,9 @@ namespace mikoto::renderer {
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .RunsWhen( [this] { return mPhysicsSettings.mEnabled; } )
             .Executes( [this, depthPipeline, overlayPipeline]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( !mPhysicsSettings.mEnabled || mPhysicsLineCount == 0 ) {
+                if ( mPhysicsLineCount == 0 ) {
                     return;
                 }
 

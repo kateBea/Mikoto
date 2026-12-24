@@ -31,16 +31,20 @@
 
 namespace mikoto::math {
 
-    // Immutable mesh vertices are indexed once at import. A transformed bound
-    // is six support queries: each rejects subtrees that cannot improve the
-    // current extremum. This preserves exact vertex bounds under rotation and
-    // shear without visiting the whole mesh for every selected instance.
+    /**
+     * Immutable mesh vertices are indexed once at import. A transformed bound
+     * is six support queries: each rejects subtrees that cannot improve the
+     * current extremum. This preserves exact vertex bounds under rotation and
+     * shear without visiting the whole mesh for every selected instance.
+     */
     class PointBoundsTree {
     public:
         auto Build( eastl::span<const core::float3> points ) -> void;
 
-        // Points must be the unchanged geometry used by Build. The tree owns
-        // indices only, so it neither duplicates positions nor retains pointers.
+        /**
+         * Points must be the unchanged geometry used by Build. The tree owns
+         * indices only, so it neither duplicates positions nor retains pointers.
+         */
         auto Transform( eastl::span<const core::float3> points, const core::float4x4& transform ) const -> Bounds;
 
     private:

@@ -25,6 +25,7 @@
 
 namespace mikoto::engine {
 
+    /** An application's layers, updated from the bottom up. */
     class LayerStack final {
     public:
         template<typename LayerType, typename... Args>

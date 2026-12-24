@@ -29,7 +29,7 @@ namespace mikoto::asset {
 
 namespace mikoto::renderer {
 
-    // Order shared with GeometryMeshRecord stream offsets and the packed mesh upload.
+    /** Order shared with GeometryMeshRecord stream offsets and the packed mesh upload. */
     enum class MeshStream : core::u32 {
         Position = 0,
         Normal = 1,
@@ -44,11 +44,14 @@ namespace mikoto::renderer {
     };
     inline constexpr core::usize kMeshStreamCount{ static_cast<core::usize>( MeshStream::Count ) };
 
-    // Shared with MeshletDebug_Helpers.slang. Byte-sized local triangle indices
-    // address at most 64 vertices; 124 triangles fit both Vulkan and D3D12 limits.
+    /**
+     * Shared with MeshletDebug_Helpers.slang. Byte-sized local triangle indices
+     * address at most 64 vertices; 124 triangles fit both Vulkan and D3D12 limits.
+     */
     inline constexpr core::u32 kMeshletMaxVertices{ 64 };
     inline constexpr core::u32 kMeshletMaxTriangles{ 124 };
 
+    /** A meshlet's ranges and bounds. */
     struct MeshletDescription {
         core::u32 mVertexOffset{};
         core::u32 mTriangleOffset{};
@@ -58,11 +61,13 @@ namespace mikoto::renderer {
         core::float4 mBoundsExtent{};
     };
 
+    /** A meshlet's triangle and which triangle of the mesh it was. */
     struct MeshletTriangle {
         core::u32 mVertexIndices{};
         core::u32 mOriginalTriangle{};
     };
 
+    /** A mesh cut into meshlets, ready to upload. */
     struct MeshletStreams {
         core::u64 mDescriptions{};
         core::u64 mVertices{};
@@ -71,10 +76,11 @@ namespace mikoto::renderer {
         core::u32 mCount{};
     };
 
+    /** A simpler version of the mesh for shadows, and how far it is off in meters. */
     struct ShadowLod {
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
-        core::f32 mError{};// Object-space position error relative to the original mesh.
+        core::f32 mError{}; /**< Object-space position error relative to the original mesh. */
     };
 
     // Immutable upload source shared by instances and renderers. Attribute arrays
@@ -105,6 +111,7 @@ namespace mikoto::renderer {
         bool mSkinned{};
     };
 
+    /** A mesh as the renderer keeps it: packed attributes, indices, meshlets and shadow versions. */
     class MeshRenderData final : public core::ReferenceCounted<MeshRenderData>, public core::RevisionTracked {
     public:
         MeshRenderData( eastl::span<const asset::VertexDescription_Std430Alignment> vertices,
@@ -142,7 +149,7 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetShadowLod( const core::float4x4 &localToClip, core::u32 resolution, core::f32 maximumError ) const -> core::u32;
         MKT_NODISCARD auto GetVertexCount() const -> core::u32;
-        // Immutable index ordering, computed once and shared by runtime deformation copies.
+        /** Immutable index ordering, computed once and shared by runtime deformation copies. */
         MKT_NODISCARD auto GetTopologyHash() const -> core::u64;
         MKT_NODISCARD auto GetOffsets() const -> const eastl::array<core::u64, kMeshStreamCount> &;
         MKT_NODISCARD auto GetSortCenter() const -> core::float3;

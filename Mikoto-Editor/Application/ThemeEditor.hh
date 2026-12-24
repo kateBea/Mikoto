@@ -27,11 +27,12 @@
 
 namespace mikoto::editor {
 
+    /** The window that edits a theme's colors and sizes. */
     class ThemeEditor final {
     public:
         /** What happened to the theme in use. */
         struct Result {
-            bool mChanged{};// it looks different, or is another one
+            bool mChanged{}; /**< it looks different, or is another one */
             bool mWantsSave{};
         };
 

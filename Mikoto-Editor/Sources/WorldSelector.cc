@@ -36,7 +36,7 @@
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/IconsMaterialDesign.h>
 
-#include <Application/EditorFolders.hh>
+#include <Application/EditorPaths.hh>
 #include <Application/PreviewImage.hh>
 #include <Panels/WorldSelector.hh>
 
@@ -97,7 +97,7 @@ namespace mikoto::editor {
         constexpr auto options{ fs::directory_options::skip_permission_denied };
         eastl::vector<filesystem::Path> projects{};
 
-        for ( fs::directory_iterator directory{ fs::path{ kDemoProjectsFolder }, options, rootError }, end;
+        for ( fs::directory_iterator directory{ GetEditorPaths().mDemos, options, rootError }, end;
               !rootError && directory != end; directory.increment( rootError ) ) {
             std::error_code typeError{};
             if ( !directory->is_directory( typeError ) ) {

@@ -214,6 +214,7 @@ namespace mikoto::scripting::api {
             case ComponentType::eCamera: return visit.template operator()<scene::CameraComponent>();
             case ComponentType::eAudioSource: return visit.template operator()<scene::AudioSourceComponent>();
             case ComponentType::eAnimator: return visit.template operator()<scene::AnimatorComponent>();
+            case ComponentType::eRagdoll: return visit.template operator()<scene::RagdollComponent>();
             case ComponentType::eCharacterController: return visit.template operator()<scene::CharacterControllerComponent>();
             case ComponentType::eVehicle: return visit.template operator()<scene::VehicleComponent>();
             case ComponentType::eCanvas: return visit.template operator()<scene::CanvasComponent>();
@@ -223,7 +224,11 @@ namespace mikoto::scripting::api {
             case ComponentType::eTilemap: return visit.template operator()<scene::TilemapComponent>();
             case ComponentType::eDecal: return visit.template operator()<scene::DecalComponent>();
             case ComponentType::eVideoPlayer: return visit.template operator()<scene::VideoComponent>();
+            case ComponentType::eCameraCapture: return visit.template operator()<scene::TextureRenderComponent>();
             case ComponentType::eReflectionProbe: return visit.template operator()<scene::ReflectionProbeComponent>();
+            case ComponentType::eSpline: return visit.template operator()<scene::SplineComponent>();
+            case ComponentType::eWater: return visit.template operator()<scene::WaterSimulationComponent>();
+            case ComponentType::eDryArea: return visit.template operator()<scene::DryAreaComponent>();
             case ComponentType::eSpringArm: return visit.template operator()<scene::SpringArmComponent>();
             case ComponentType::eCameraShakeSource: return visit.template operator()<scene::CameraShakeSourceComponent>();
             case ComponentType::eOutline: return visit.template operator()<scene::OutlineComponent>();

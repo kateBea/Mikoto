@@ -57,32 +57,40 @@ namespace mikoto::renderer {
     typedef core::u64 SPointer;
     typedef core::u64 SArraySize;
 
-    // Represents the handle for any resource
+    /** Represents the handle for any resource */
     using FGResourceHandle = core::u32;
 
+    /** Names a texture of a graph. */
     struct FGTextureHandle {
         FGResourceHandle mHandle{};
     };
+    /** Names a buffer of a graph. */
     struct FGBufferHandle {
         FGResourceHandle mHandle{};
     };
+    /** Names a denoiser of a graph. */
     struct FGDenoiserHandle {
         FGResourceHandle mHandle{};
     };
+    /** Names a sampler of a graph. */
     struct FGSamplerHandle {
         FGResourceHandle mHandle{};
     };
+    /** Names a pipeline of a graph. */
     struct FGPipelineHandle {
         FGResourceHandle mHandle{};
     };
 
+    /** Names a shader table of a graph. */
     struct FGShaderTableHandle {
         FGResourceHandle mHandle{};
     };
+    /** Names a ray-tracing scene of a graph. */
     struct FGAccelerationStructureHandle {
         FGResourceHandle mHandle{};
     };
 
+    /** The shader stages of a graph's pipeline. */
     enum class FGStageType {
         eVertex,
         eHull,
@@ -105,7 +113,7 @@ namespace mikoto::renderer {
         eCount,
     };
 
-    // These should represent pipeline stageFGPipelineStage::eUnorderedAccess
+    /** These should represent pipeline stageFGPipelineStage::eUnorderedAccess */
     enum class FGPipelineStage {
         eUnknown,
         eConstantBuffer,
@@ -132,6 +140,7 @@ namespace mikoto::renderer {
         eVideoDecodeSource,
         eVideoDecodeOutput,
         eVideoDecodeReference,
+        eVideoEncodeSource,
 
         eAccelStructRead,
         eAccelStructWrite,
@@ -139,17 +148,19 @@ namespace mikoto::renderer {
         eAccelStructBuildBlas,
     };
 
-    // This will represent resource access
+    /** This will represent resource access */
     enum class FGResourceAccess {
         eNone,
         eRead,
-        // Read-only shader storage access (GENERAL), still a dependency reader.
+        /** Read-only shader storage access (GENERAL), still a dependency reader. */
         eReadStorage,
         eWrite,
-        // A write that may overlap the other concurrent writes of the same resource next to it,
-        // in any order and without a barrier between them: atomic accumulation ( adds, ors ) or
-        // writes to disjoint parts. Like a read group, the run shares one barrier from what came
-        // before, and whatever comes after waits for every writer of the run.
+        /**
+         * A write that may overlap the other concurrent writes of the same resource next to it,
+         * in any order and without a barrier between them: atomic accumulation ( adds, ors ) or
+         * writes to disjoint parts. Like a read group, the run shares one barrier from what came
+         * before, and whatever comes after waits for every writer of the run.
+         */
         eWriteConcurrent,
     };
 
@@ -158,12 +169,14 @@ namespace mikoto::renderer {
         return access == FGResourceAccess::eWrite || access == FGResourceAccess::eWriteConcurrent;
     }
 
+    /** When a pass runs: in each frame, when it is woken, or once. */
     enum class FGExecutionPolicy {
         ePerFrame,
         eOnWake,
         eOnce,
     };
 
+    /** What a resource is. */
     enum class FGResourceType {
         eInvalid = -1,
         eTexture,
@@ -179,12 +192,13 @@ namespace mikoto::renderer {
      * ( IsStageAllowed ), following Daxa's task types:
      * https://github.com/Ipotrick/Daxa/blob/master/include/daxa/utils/task_graph_types.hpp */
     enum class FGPassType {
-        eGraphics,  // draws
-        eCompute,   // dispatches, external compute and denoisers
-        eRayTracing,// ray dispatches and acceleration-structure builds
-        eTransfer,  // uploads, copies and resolves
-        eVideo,     // decode work on the video queue
-        eGeneric,   // records nothing; declares uses of any stage, e.g. layout transitions
+        eGraphics,  /**< draws */
+        eCompute,   /**< dispatches, external compute and denoisers */
+        eRayTracing, /**< ray dispatches and acceleration-structure builds */
+        eTransfer,  /**< uploads, copies and resolves */
+        eVideoDecode, /**< picture decoding, on the decode queue */
+        eVideoEncode, /**< picture encoding, on the encode queue */
+        eGeneric,   /**< records nothing; declares uses of any stage, e.g. layout transitions */
     };
 
     /** Kinds a compute queue can run: dispatches, ray dispatches and copies. */
@@ -192,49 +206,60 @@ namespace mikoto::renderer {
         return type == FGPassType::eCompute || type == FGPassType::eRayTracing || type == FGPassType::eTransfer;
     }
 
+    /** Kinds that run on a video queue of their own, never on the graphics queue. */
+    MKT_NODISCARD constexpr auto IsVideoPass( FGPassType type ) -> bool {
+        return type == FGPassType::eVideoDecode || type == FGPassType::eVideoEncode;
+    }
+
     /** The kind of work a pass records on its queue. Changing kind on one queue is a subchannel
      * switch: the GPU waits for the queue to go idle first ( NVIDIA, "Advanced API Performance:
      * Async Compute and Overlap" ), so the frame order keeps each kind together where it can. */
     enum class FGWorkload : core::u8 {
-        eNone,    // nothing recorded, or no GPU work ( generic passes )
-        eGraphics,// draws
-        eCompute, // dispatches and ray dispatches
-        eCopy,    // copies and uploads
+        eNone,    /**< nothing recorded, or no GPU work ( generic passes ) */
+        eGraphics, /**< draws */
+        eCompute, /**< dispatches and ray dispatches */
+        eCopy,    /**< copies and uploads */
         eCount
     };
 
+    /** A resource between two writes: who wrote it and who reads it. */
     struct ResourceVersion {
-        eastl::string mWriterPass{};                 // Each Read() links to the current version's writer -> automatic dependency edge.
-        eastl::vector<eastl::string> mReaderPasses{};// Each Write() to a resource creates a new version.
+        eastl::string mWriterPass{};                 /**< Each Read() links to the current version's writer -> automatic dependency edge. */
+        eastl::vector<eastl::string> mReaderPasses{}; /**< Each Write() to a resource creates a new version. */
 
-        // A version written by a run of concurrent writers instead of one writer: the writers,
-        // and the passes the run starts after, which every writer of the run depends on.
+        /**
+         * A version written by a run of concurrent writers instead of one writer: the writers,
+         * and the passes the run starts after, which every writer of the run depends on.
+         */
         eastl::vector<eastl::string> mConcurrentWriters{};
         eastl::vector<eastl::string> mRunPredecessors{};
 
         MKT_NODISCARD auto HasWriter() const -> bool;
     };
 
+    /** A resource as the graph's passes see it. */
     struct FGNodeResource {
         eastl::string mName{};
         eastl::any mDescription{};
-        eastl::vector<ResourceVersion> mVersions{};// version 0, 1, 2...
-        bool mIsImported{ false };                 // imported = externally owned (e.g. swapchain)
+        eastl::vector<ResourceVersion> mVersions{}; /**< version 0, 1, 2... */
+        bool mIsImported{ false };                 /**< imported = externally owned (e.g. swapchain) */
 
-        // Rebuilds must reload or replace initializer data released after upload.
+        /** Rebuilds must reload or replace initializer data released after upload. */
         bool mInitializersReleased{};
         filesystem::Path mSourcePath{};
 
-        // Storage is placed by the transient allocator, aliasing other transients.
+        /** Storage is placed by the transient allocator, aliasing other transients. */
         bool mIsTransient{};
     };
 
+    /** How a pass uses a resource. */
     struct FGResourceTrack {
-        // Keep each declared stage; a Vulkan barrier combines their stage masks.
+        /** Keep each declared stage; a Vulkan barrier combines their stage masks. */
         eastl::fixed_vector<FGPipelineStage, 2> mStages{};
         FGResourceAccess mAccess{};
     };
 
+    /** A denoiser for the graph to make. */
     struct FGDenoiserDescription : rhi::DenoiserDescription {
         eastl::string mName{};
 
@@ -246,8 +271,9 @@ namespace mikoto::renderer {
         auto SetOutputSize( core::uint2 size ) -> FGDenoiserDescription &;
     };
 
+    /** What a denoiser reads and writes in a frame. */
     struct FGDenoiserDispatch {
-        // Noisy colour.
+        /** Noisy colour. */
         FGTextureHandle mColor{};
 
         // Guides.
@@ -261,6 +287,7 @@ namespace mikoto::renderer {
         rhi::DenoiserFrameParameters mFrame{};
     };
 
+    /** A sampler for the graph to make. */
     struct FGSamplerDescription {
         eastl::string mName{};
 
@@ -291,6 +318,7 @@ namespace mikoto::renderer {
         auto SetWrapW( renderer::rhi::SamplerWrapMode wrap ) -> FGSamplerDescription &;
     };
 
+    /** A pipeline for the graph to make. Its layout is the graph's own, the same for every pipeline. */
     struct FGPipelineDescription {
         eastl::string mName{};
 
@@ -312,15 +340,17 @@ namespace mikoto::renderer {
         core::u32 mRayRecursionDepth{ 1 };
         eastl::fixed_hash_map<FGStageType, eastl::string, core::as<core::u32>( FGStageType::eCount )> mEntryPoints{};
 
-        // Preprocessor macros for every stage, after the device's own ( ShaderLibrary ).
+        /** Preprocessor macros for every stage, after the device's own ( ShaderLibrary ). */
         eastl::vector<shaders::ShaderMacro> mMacros{};
 
         bool mEnableDepthTest{ true };
         bool mEnableDepthWrite{ true };
         rhi::BlendState mAlphaBlendState{};
 
-        // Fixed resource slots and vertex input, for graphs without bindless tables
-        // (FrameGraph::IsBindless). Bindless graphs reject them.
+        /**
+         * Fixed resource slots and vertex input, for graphs without bindless tables
+         * (FrameGraph::IsBindless). Bindless graphs reject them.
+         */
         eastl::vector<rhi::BindingLayoutItem> mBindings{};
         rhi::ShaderFlags mBindingVisibility{ rhi::ShaderFlagsBits::All };
         eastl::vector<rhi::VertexBindingDescription> mVertexStreams{};
@@ -351,12 +381,13 @@ namespace mikoto::renderer {
         auto AddVertexAttribute( const rhi::VertexAttributeDescription &attribute ) -> FGPipelineDescription &;
     };
 
+    /** A buffer for the graph to make. */
     struct FGBufferDescription {
         eastl::string mName{};
         rhi::Format mFormat{ rhi::Format::eUnknown };
 
         core::u32 mElementCount{};
-        core::u32 mElementSizeBytes{};// If we do not know the size of individual elements this is equal to the whole range
+        core::u32 mElementSizeBytes{}; /**< If we do not know the size of individual elements this is equal to the whole range */
 
         rhi::HeapType mHeapType{ rhi::HeapType::eDeviceLocal };
         rhi::BufferUsageFlags mBufferUsageFlags{ renderer::rhi::BufferUsageFlagsBits::Structured };
@@ -372,25 +403,29 @@ namespace mikoto::renderer {
         auto SetHeapType( rhi::HeapType heap ) -> FGBufferDescription &;
     };
 
+    /** A ray-tracing scene for the graph to make. */
     struct FGAccelerationStructureDescription {
         eastl::string mName{};
     };
 
+    /** A shader table for the graph to make. */
     struct FGShaderTableDescription {
         eastl::string mName{};
         FGPipelineHandle mPipeline{};
     };
 
-    // A vertex/index buffer pair that bottom-level builds read positions and indices from.
+    /** A vertex/index buffer pair that bottom-level builds read positions and indices from. */
     struct FGAccelerationSource {
         FGBufferHandle mVertices{};
         FGBufferHandle mIndices{};
     };
 
-    // One mesh range in a build source and its TLAS instance transform. Indices are
-    // relative to the range's first vertex, found at mVertexOffset bytes into the source.
+    /**
+     * One mesh range in a build source and its TLAS instance transform. Indices are
+     * relative to the range's first vertex, found at mVertexOffset bytes into the source.
+     */
     struct FGAccelerationGeometry {
-        core::u32 mSource{};// Index into the sources passed to the build.
+        core::u32 mSource{}; /**< Index into the sources passed to the build. */
 
         // Range of indices and vertices.
         core::u32 mFirstIndex{};
@@ -405,10 +440,11 @@ namespace mikoto::renderer {
         core::u8 mMask{ 0xFF };
 
         core::u64 mRevision{};// Nonzero local-shape identity permits reuse of an unchanged BLAS.
-        // Optional per-triangle opacity, part of the shape's identity: the revision covers it.
+        /** Optional per-triangle opacity, part of the shape's identity: the revision covers it. */
         rhi::OpacityMicromapHandle mOpacityMicromap{};
     };
 
+    /** A texture for the graph to make. */
     struct FGTextureDescription {
         eastl::string mName{};
 
@@ -446,11 +482,13 @@ namespace mikoto::renderer {
         rhi::TextureLayoutFlags mLayout{ rhi::TextureLayoutBits::Unknown };
         bool mIsValid{};
 
-        // The scope is a run of concurrent writes ( FGResourceAccess::eWriteConcurrent ).
+        /** The scope is a run of concurrent writes ( FGResourceAccess::eWriteConcurrent ). */
         bool mConcurrentWrite{};
 
-        // Graph-owned history survives command buffers; it advances only when
-        // the corresponding barrier is recorded, never during pass registration.
+        /**
+         * Graph-owned history survives command buffers; it advances only when
+         * the corresponding barrier is recorded, never during pass registration.
+         */
         MKT_NODISCARD auto Next( rhi::TextureLayoutFlags layout,
             rhi::PipelineStageFlags stages, rhi::BarrierAccessFlags accesses, bool concurrentWrite = false ) const -> FGBarrierHistory;
     };
@@ -480,7 +518,7 @@ namespace mikoto::renderer {
      * an explicit submission dependency before using this binding.
      */
     struct FGSharedBufferStorage {
-        // Creation metadata follows the world-owned allocation, not any view graph.
+        /** Creation metadata follows the world-owned allocation, not any view graph. */
         rhi::BufferCreateDescription mDescription{};
         rhi::BufferHandle mBuffer{};
         FGBarrierHistory mBarrierHistory{};
@@ -489,6 +527,7 @@ namespace mikoto::renderer {
     using FGBufferImportSource = eastl::function<eastl::shared_ptr<FGSharedBufferStorage>()>;
     using FGAccelerationImportSource = eastl::function<eastl::shared_ptr<FGSharedAccelerationStorage>()>;
 
+    /** A resource that exists, with the state it was left in. */
     struct FGResource {
         core::Ref<core::Resource> mResource{};
         FGResourceHandle mResourceID{};
@@ -504,12 +543,15 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetBarrierHistory() -> FGBarrierHistory &;
         MKT_NODISCARD auto GetBarrierHistory() const -> const FGBarrierHistory &;
 
-        // Registration allocates only this slot; compilation creates its GPU object.
+        /** Registration allocates only this slot; compilation creates its GPU object. */
         bool mNeedsRebuild{ true };
 
-        // Contents are undefined at the first use of every frame (aliased memory).
+        /** Contents are undefined at the first use of every frame (aliased memory). */
         bool mIsTransient{};
     };
+
+    /** Declares every use in the general layout, for a device that keeps its textures in it. */
+    auto SetGeneralTextureLayout( bool enabled ) -> void;
 
     /** Resolves the layout for a graph-declared sampled/storage/attachment use. */
     MKT_NODISCARD auto GetTextureLayout( FGPipelineStage stage, FGResourceAccess access ) -> rhi::TextureLayoutFlags;
@@ -521,6 +563,9 @@ namespace mikoto::renderer {
     MKT_NODISCARD auto IsStageAllowed( FGPassType type, FGPipelineStage stage ) -> bool;
 
     MKT_NODISCARD auto GetPassTypeName( FGPassType type ) -> core::cstr;
+
+    /** The queue a pass runs on unless it asks for another: graphics, or the video queue of its kind. */
+    MKT_NODISCARD auto GetDefaultQueue( FGPassType type ) -> rhi::QueueType;
     MKT_NODISCARD auto GetPipelineStageName( FGPipelineStage stage ) -> core::cstr;
 
 }// namespace mikoto::renderer

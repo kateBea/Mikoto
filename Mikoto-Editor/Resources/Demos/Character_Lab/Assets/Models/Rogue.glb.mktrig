@@ -1,0 +1,258 @@
+AnimationRig: 1
+Model: Rogue.glb
+Hips: hips
+Chains:
+  - {Name: Spine, Root: spine, Tip: chest}
+  - {Name: Neck, Root: head, Tip: head}
+  - {Name: Look, Root: chest, Tip: head}
+  - {Name: LeftArm, Root: upperarm.l, Tip: wrist.l}
+  - {Name: LeftLeg, Root: upperleg.l, Tip: foot.l}
+  - {Name: LeftToes, Root: toes.l, Tip: toes.l}
+  - {Name: RightArm, Root: upperarm.r, Tip: wrist.r}
+  - {Name: RightLeg, Root: upperleg.r, Tip: foot.r}
+  - {Name: RightToes, Root: toes.r, Tip: toes.r}
+Goals:
+  - {Name: LeftHand, Joint: wrist.l, Position: 1, Rotation: 0}
+  - {Name: LeftFoot, Joint: foot.l, Position: 1, Rotation: 0}
+  - {Name: RightHand, Joint: wrist.r, Position: 1, Rotation: 0}
+  - {Name: RightFoot, Joint: foot.r, Position: 1, Rotation: 0}
+  - {Name: LookAt, Joint: head, Position: 1, Rotation: 0}
+Solvers:
+  - Type: Feet
+    Name: Feet on the ground
+    Enabled: true
+    Weight: 1
+    WeightName: ""
+    Chain: ""
+    Limit: 75
+    Follow: 0.12
+    Reach: 0.45
+    Tilt: 35
+    Goals:
+      - LeftFoot
+      - RightFoot
+  - Type: LookAt
+    Name: Look at
+    Enabled: true
+    Weight: 1
+    WeightName: ""
+    Chain: Look
+    Limit: 75
+    Follow: 0.12
+    Reach: 0.45
+    Tilt: 35
+    Goals:
+      - LookAt
+  - Type: Limb
+    Name: LeftArm
+    Enabled: true
+    Weight: 1
+    WeightName: ""
+    Chain: ""
+    Limit: 75
+    Follow: 0.12
+    Reach: 0.45
+    Tilt: 35
+    Goals:
+      - LeftHand
+  - Type: Limb
+    Name: LeftLeg
+    Enabled: true
+    Weight: 1
+    WeightName: ""
+    Chain: ""
+    Limit: 75
+    Follow: 0.12
+    Reach: 0.45
+    Tilt: 35
+    Goals:
+      - LeftFoot
+  - Type: Limb
+    Name: RightArm
+    Enabled: true
+    Weight: 1
+    WeightName: ""
+    Chain: ""
+    Limit: 75
+    Follow: 0.12
+    Reach: 0.45
+    Tilt: 35
+    Goals:
+      - RightHand
+  - Type: Limb
+    Name: RightLeg
+    Enabled: true
+    Weight: 1
+    WeightName: ""
+    Chain: ""
+    Limit: 75
+    Follow: 0.12
+    Reach: 0.45
+    Tilt: 35
+    Goals:
+      - RightFoot
+Masks:
+  - Name: UpperBody
+    Joints:
+      - {Joint: spine, Weight: 0.5}
+      - {Joint: chest, Weight: 1}
+  - Name: LowerBody
+    Joints:
+      - {Joint: hips, Weight: 1}
+      - {Joint: spine, Weight: 0}
+  - Name: Head
+    Joints:
+      - {Joint: head, Weight: 1}
+  - Name: LeftArm
+    Joints:
+      - {Joint: upperarm.l, Weight: 1}
+  - Name: LeftLeg
+    Joints:
+      - {Joint: upperleg.l, Weight: 1}
+  - Name: RightArm
+    Joints:
+      - {Joint: upperarm.r, Weight: 1}
+  - Name: RightLeg
+    Joints:
+      - {Joint: upperleg.r, Weight: 1}
+Bodies:
+  - Joint: hips
+    Start: [-0.09572928, 0.090869814, 1.113862e-08]
+    End: [0.09572928, 0.090869814, 1.113862e-08]
+    Radius: 0.06577131
+    Mass: 19.332792
+    Swing: 18
+    Side: 15
+    Twist: 15
+    Bend: 0
+    BendAxis: [1, 0, 0]
+  - Joint: spine
+    Start: [0, 0.07015604, 0]
+    End: [0, 0.22983438, 0]
+    Radius: 0.07015606
+    Mass: 19.952911
+    Swing: 18
+    Side: 15
+    Twist: 15
+    Bend: 0
+    BendAxis: [1, 0, 1.4210854e-14]
+  - Joint: chest
+    Start: [0, 0.07015604, 0]
+    End: [0, 0.14488125, 0]
+    Radius: 0.07015606
+    Mass: 13.258874
+    Swing: 18
+    Side: 15
+    Twist: 15
+    Bend: 0
+    BendAxis: [1, 0, 1.4210854e-14]
+  - Joint: head
+    Start: [0, 0.052617013, 0]
+    End: [0, 0.07892555, 0]
+    Radius: 0.052617043
+    Mass: 4.275621
+    Swing: 35
+    Side: 25
+    Twist: 40
+    Bend: 0
+    BendAxis: [1, 0, 2.384186e-07]
+  - Joint: upperarm.l
+    Start: [0, 0.024554621, -1.094304e-08]
+    End: [1.4901161e-08, 0.16896321, -1.2759119e-07]
+    Radius: 0.024554621
+    Mass: 1.7099416
+    Swing: 75
+    Side: 60
+    Twist: 45
+    Bend: 0
+    BendAxis: [4.172325e-07, -4.7683716e-07, -0.9999999]
+  - Joint: lowerarm.l
+    Start: [3.7252903e-09, 0.021046823, -8.381903e-09]
+    End: [2.9802322e-08, 0.1869883, -2.142042e-08]
+    Radius: 0.021046817
+    Mass: 1.3758203
+    Swing: 62
+    Side: 6
+    Twist: 30
+    Bend: 65
+    BendAxis: [3.2782555e-07, -7.1525574e-07, -0.99999976]
+  - Joint: upperarm.r
+    Start: [0, 0.024554625, -8.731149e-09]
+    End: [1.4901161e-08, 0.1689633, -7.4505806e-08]
+    Radius: 0.024554621
+    Mass: 1.7099422
+    Swing: 75
+    Side: 60
+    Twist: 45
+    Bend: 0
+    BendAxis: [5.956972e-07, 2.9802322e-07, 1]
+  - Joint: lowerarm.r
+    Start: [0, 0.021046828, -7.450581e-09]
+    End: [0, 0.1869883, -1.3038516e-08]
+    Radius: 0.021046817
+    Mass: 1.3758199
+    Swing: 62
+    Side: 6
+    Twist: 30
+    Bend: 65
+    BendAxis: [4.7648794e-07, 1.7881393e-07, 1]
+  - Joint: upperleg.l
+    Start: [5.4874962e-09, 0.038585834, -1.1641532e-09]
+    End: [-9.4547e-09, 0.14307615, -3.259629e-09]
+    Radius: 0.038585834
+    Mass: 3.7169464
+    Swing: 50
+    Side: 30
+    Twist: 20
+    Bend: -30
+    BendAxis: [1, -1.4221533e-07, -2.6560205e-08]
+  - Joint: lowerleg.l
+    Start: [-4.8254223e-10, 0.028939385, 0]
+    End: [-1.5108576e-09, 0.090610236, 3.7252903e-09]
+    Radius: 0.028939374
+    Mass: 1.3442184
+    Swing: 60
+    Side: 5
+    Twist: 8
+    Bend: 62
+    BendAxis: [1, 1.6674246e-08, 1.2493834e-07]
+  - Joint: foot.l
+    Start: [0, 0, 0]
+    End: [5.9748606e-09, 0.13252, -2.2351742e-08]
+    Radius: 0.019292917
+    Mass: 0.9429767
+    Swing: 25
+    Side: 12
+    Twist: 10
+    Bend: 0
+    BendAxis: [1, -4.5086473e-08, 1.467941e-07]
+  - Joint: upperleg.r
+    Start: [-5.7728804e-09, 0.038585834, -1.1641532e-09]
+    End: [8.396496e-09, 0.14307615, -3.259629e-09]
+    Radius: 0.038585834
+    Mass: 3.7169464
+    Swing: 50
+    Side: 30
+    Twist: 20
+    Bend: -30
+    BendAxis: [1, 1.4961142e-07, -6.086252e-08]
+  - Joint: lowerleg.r
+    Start: [8.0778345e-10, 0.028939385, 0]
+    End: [2.529199e-09, 0.090610236, 3.7252903e-09]
+    Radius: 0.028939374
+    Mass: 1.3442184
+    Swing: 60
+    Side: 5
+    Twist: 8
+    Bend: 62
+    BendAxis: [1, -2.791295e-08, -2.1195058e-07]
+  - Joint: foot.r
+    Start: [0, 0, 0]
+    End: [-4.57554e-11, 0.13252, -2.2351742e-08]
+    Radius: 0.019292917
+    Mass: 0.9429767
+    Swing: 25
+    Side: 12
+    Twist: 10
+    Bend: 0
+    BendAxis: [1, 3.452918e-10, 1.46794e-07]

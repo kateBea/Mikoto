@@ -60,6 +60,7 @@ namespace mikoto::script {
 
     /** What a suspended coroutine waits for. */
     struct CoroutineWait {
+        /** What a coroutine waits for. */
         enum class Kind : std::uint8_t {
             eNextFrame,
             eSeconds,
@@ -73,8 +74,10 @@ namespace mikoto::script {
 
         Kind mKind{ Kind::eNextFrame };
 
-        // The frame the coroutine suspended in: what waits for Update resumes in a later frame,
-        // as Unity's yield return null does.
+        /**
+         * The frame the coroutine suspended in: what waits for Update resumes in a later frame,
+         * as Unity's yield return null does.
+         */
         std::uint32_t mFrame{};
 
         double mWake{};

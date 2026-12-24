@@ -21,6 +21,7 @@
 
 namespace mikoto::asset {
 
+    /** Which image to load, and as what kind of texture. */
     struct TextureLoadDescription {
         filesystem::Path mPath{};
         LoadPriority mPriority{ LoadPriority::eNormal };

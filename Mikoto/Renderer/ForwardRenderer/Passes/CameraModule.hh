@@ -27,13 +27,15 @@
 
 namespace mikoto::renderer {
 
-    // Shadow diagnostics the forward shading pass draws over the shaded image. The values
-    // are mirrored by kShadowDebugView* in Camera_Helpers.slang.
+    /**
+     * Shadow diagnostics the forward shading pass draws over the shaded image. The values
+     * are mirrored by kShadowDebugView* in Camera_Helpers.slang.
+     */
     enum class ShadowDebugView : core::u32 {
         eOff,
-        // Tint by the directional cascade that shades the pixel.
+        /** Tint by the directional cascade that shades the pixel. */
         eCascades,
-        // Tint by why a pixel did or did not read the screen-space visibility image.
+        /** Tint by why a pixel did or did not read the screen-space visibility image. */
         eShadowPath,
     };
 
@@ -42,21 +44,22 @@ namespace mikoto::renderer {
     // https://www.pbr-book.org/3ed-2018/Camera_Models/Realistic_Cameras
     // https://www.pbr-book.org/3ed-2018/Camera_Models/Environment_Camera
 
+    /** The camera as every shader reads it. */
     struct CameraData {
         core::float4x4 mView{};
         core::float4x4 mProjection{};
 
         core::float4x4 mInverseProjection{};
-        core::float4x4 mInverseViewProjection{};// inverse(proj * view)
+        core::float4x4 mInverseViewProjection{}; /**< inverse(proj * view) */
 
         core::float4 mCameraPosition{};
 
-        core::float4 mPlaneBounds{};     // Near and far plane (x = zNear, y = zFar)
-        core::float4 mScreenDimensions{};// Width and Height (x = Width, y = Height)
+        core::float4 mPlaneBounds{};     /**< Near and far plane (x = zNear, y = zFar) */
+        core::float4 mScreenDimensions{}; /**< Width and Height (x = Width, y = Height) */
 
         core::f32 mGamma{ 2.0f };
         core::f32 mExposure{ 1.0f };
-        core::u32 mShadowDebugView{};// ShadowDebugView
+        core::u32 mShadowDebugView{}; /**< ShadowDebugView */
         core::u64 mVolumes{};
         core::u64 mFogFrame{};
 
@@ -65,30 +68,32 @@ namespace mikoto::renderer {
         core::u32 mAtmosphereSampler{};
         core::u64 mClouds{};
 
-        // The world's grooms, for hair shadows on other surfaces.
+        /** The world's grooms, for hair shadows on other surfaces. */
         core::u64 mHairGrooms{};
         core::u64 mHairDensity{};
         core::u32 mHairGroomCount{};
-        core::u64 mHairShadow{};// HairOpacityRecord ( HairModule ), or 0.
+        core::u64 mHairShadow{}; /**< HairOpacityRecord ( HairModule ), or 0. */
 
-        // Order-independent transparency's frame record ( TransparencyModule ); 0 without.
+        /** Order-independent transparency's frame record ( TransparencyModule ); 0 without. */
         core::u64 mTransparency{};
 
-        // The decals' frame record ( DecalModule ); 0 without.
+        /** The decals' frame record ( DecalModule ); 0 without. */
         core::u64 mDecals{};
 
-        // The reflection probes' frame record ( ReflectionProbeModule ); 0 without.
+        /** The reflection probes' frame record ( ReflectionProbeModule ); 0 without. */
         core::u64 mReflectionProbes{};
 
-        // OpenPBR's tables and their sampler ( OpenPbrTablesModule; the shaders' OpenPbrTableBindings ).
+        /** OpenPBR's tables and their sampler ( OpenPbrTablesModule; the shaders' OpenPbrTableBindings ). */
         eastl::array<core::u32, material::kOpenPbrTableCount> mOpenPbrTables{};
         core::u32 mOpenPbrSampler{};
     };
 
+    /** The camera's buffer in the graph. */
     struct CameraModuleInfo {
         FGBufferHandle mCameraData{};
     };
 
+    /** Uploads the camera, so later passes can read it. */
     class CameraModule {
     public:
         explicit CameraModule( rhi::RenderResolution resolution );

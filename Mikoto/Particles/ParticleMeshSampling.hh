@@ -40,14 +40,17 @@
 
 namespace mikoto::particles {
 
-    // One triangle and its slot of the alias table: the slot's own triangle below the
-    // threshold, the alias' above it.
+    /**
+     * One triangle and its slot of the alias table: the slot's own triangle below the
+     * threshold, the alias' above it.
+     */
     struct ParticleMeshTriangle {
         core::uint3 mVertices{};
         core::u32 mAlias{};
         core::f32 mThreshold{ 1.0f };
     };
 
+    /** A point on a mesh where a particle may start. */
     struct ParticleMeshPoint {
         core::float3 mPosition{};
         core::float3 mNormal{ 0.0f, 1.0f, 0.0f };
@@ -65,7 +68,7 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetNormals() const -> eastl::span<const core::float3>;
         MKT_NODISCARD auto GetTriangles() const -> eastl::span<const ParticleMeshTriangle>;
 
-        // A point in the mesh's own space, skinned when @p palette is not empty.
+        /** A point in the mesh's own space, skinned when @p palette is not empty. */
         MKT_NODISCARD auto Sample( ParticleMeshSource source, eastl::span<const core::float4x4> palette, ParticleRandom &random ) const -> ParticleMeshPoint;
 
     private:
@@ -88,20 +91,27 @@ namespace mikoto::particles {
     struct ParticleMeshPose {
         ParticleMeshTableHandle mTable{};
 
-        // From the mesh's space to the emitter's; the normals' takes the emitter's scale into
-        // account, so a normal leaves the surface at a right angle in the world.
+        /**
+         * From the mesh's space to the emitter's; the normals' takes the emitter's scale into
+         * account, so a normal leaves the surface at a right angle in the world.
+         */
         core::float4x4 mToEmitter{ 1.0f };
         core::float4x4 mNormalToEmitter{ 1.0f };
 
-        eastl::vector<core::float4x4> mPalette{};// Empty for a mesh that is not animated.
+        eastl::vector<core::float4x4> mPalette{}; /**< Empty for a mesh that is not animated. */
+
+        /** Where a water's crests break this frame, in the emitter's space ( the water crests module ). */
+        eastl::vector<ParticleMeshPoint> mCrests{};
 
         MKT_NODISCARD auto IsValid() const -> bool;
 
-        // A point in the emitter's space, with a unit normal.
+        /** A point in the emitter's space, with a unit normal. */
         MKT_NODISCARD auto Sample( ParticleMeshSource source, ParticleRandom &random ) const -> ParticleMeshPoint;
 
-        // The pose of a mesh placed by @p mesh for an emitter placed by @p emitter; not valid when
-        // either is flattened to nothing.
+        /**
+         * The pose of a mesh placed by @p mesh for an emitter placed by @p emitter; not valid when
+         * either is flattened to nothing.
+         */
         MKT_NODISCARD static auto Create( ParticleMeshTableHandle table, const core::float4x4 &mesh, const core::float4x4 &emitter ) -> ParticleMeshPose;
     };
 

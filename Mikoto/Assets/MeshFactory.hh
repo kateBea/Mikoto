@@ -15,7 +15,9 @@
 #ifndef MIKOTO_ASSETS_MESH_FACTORY_HH
 #define MIKOTO_ASSETS_MESH_FACTORY_HH
 
+#include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -31,10 +33,12 @@
 
 namespace mikoto::asset {
 
+    /** Settings of the mesh factory. */
     struct MeshFactoryCreateInfo {
         renderer::rhi::IGpuDevice* mDevice{ nullptr };
     };
 
+    /** Makes models from files or from vertices. */
     class MeshFactory final : public core::Singleton<MeshFactory>, public core::ServiceBase {
     public:
         explicit MeshFactory(const MeshFactoryCreateInfo& createInfo);
@@ -44,9 +48,12 @@ namespace mikoto::asset {
 
         auto ImportModel( const ModelLoadDescription& loadInfo ) -> ModelHandle;
 
+        /** Makes a model from meshes built at runtime. It has no path, so scenes can't refer to it. */
+        MKT_NODISCARD auto CreateModel( eastl::string_view name, eastl::vector<MeshNodeDescription> nodes ) -> ModelHandle;
+
     private:
         // [Internal usage]
-        auto ConstructModel( CookedModel& model, const ModelLoadDescription& loadInfo ) -> ModelHandle;
+        auto ConstructModel( CookedModel& model, const filesystem::Path& source, bool loadTextures ) -> ModelHandle;
 
     private:
         renderer::rhi::IGpuDevice* mDevice{ nullptr };

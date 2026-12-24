@@ -29,29 +29,34 @@
 #include <Core/Types.hh>
 
 namespace mikoto::scene {
+    class World;
     class WaterSimulationComponent;
 
+    /** The water's surface at a point. */
     struct WaterSurfaceSample {
-        core::float3 mPoint{};// On the surface, straight above or below the query.
+        core::float3 mPoint{}; /**< On the surface, straight above or below the query. */
         core::float3 mNormal{ 0.0f, 1.0f, 0.0f };
+        core::float3 mFlow{}; /**< Metres per second: a river's current. */
+        core::f32 mFoam{};   /**< 0 to 1. */
     };
 
-    /** FFT water displacement read back from the GPU for one water entity ( renderer → physics ).
+    /** FFT water displacement and foam read back from the GPU for one water entity ( renderer → physics ).
      * Each cascade is a periodic grid of local displacements ( x, height, z ) over a square patch;
      * the surface at rest position p is p plus the sum of every cascade sampled at p / length.
      */
     struct WaterFftSnapshot {
         static constexpr core::u32 kMaxCascades{ 4 };
 
+        /** A size of waves. Several sizes add up to the sea. */
         struct Cascade {
-            core::f32 mInverseLength{};// 1 / patch length, in the water's local units.
+            core::f32 mInverseLength{}; /**< 1 / patch length, in the water's local units. */
         };
 
-        core::f64 mTime{};                   // Ocean time the displacement belongs to.
-        core::u32 mResolution{};             // Samples per side of every cascade grid.
-        core::f32 mTexelOffset{};            // Grid origin shift of a filtered level, in samples.
+        core::f64 mTime{};                   /**< Ocean time the displacement belongs to. */
+        core::u32 mResolution{};             /**< Samples per side of every cascade grid. */
+        core::f32 mTexelOffset{};            /**< Grid origin shift of a filtered level, in samples. */
         eastl::fixed_vector<Cascade, kMaxCascades, false> mCascades{};
-        eastl::vector<core::float3> mDisplacement{};// Cascade-major, then row-major samples.
+        eastl::vector<core::float4> mDisplacement{}; /**< Cascade-major, then row-major samples; foam in w. */
     };
 
     /** The latest FFT snapshots of a world, keyed by water entity. The renderer publishes from
@@ -85,6 +90,14 @@ namespace mikoto::scene {
      */
     MKT_NODISCARD auto SampleWaterSurface( const WaterSimulationComponent &simulation, const core::float4x4 &world,
         const core::float3 &position, const WaterFftSnapshot *fft = nullptr ) -> eastl::optional<WaterSurfaceSample>;
+
+    /** The surface of one water, whatever it is: a simulated plane, a still one or a river.
+     * @return Nothing where @p position isn't above or below this water.
+     */
+    MKT_NODISCARD auto SampleWater( const World &world, entt::entity water, const core::float3 &position ) -> eastl::optional<WaterSurfaceSample>;
+
+    /** The same for the water nearest to @p position's height; nothing in a dry area. */
+    MKT_NODISCARD auto SampleWater( const World &world, const core::float3 &position, entt::entity body = entt::null ) -> eastl::optional<WaterSurfaceSample>;
 }// namespace mikoto::scene
 
 #endif// MIKOTO_SCENE_WATER_SURFACE_HH

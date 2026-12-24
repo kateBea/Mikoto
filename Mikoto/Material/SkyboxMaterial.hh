@@ -36,6 +36,7 @@
 
 namespace mikoto::material {
 
+    /** The faces of the sky. */
     enum class SkyboxFace {
         eFront,
         eBack,
@@ -45,14 +46,17 @@ namespace mikoto::material {
         eBottom
     };
 
-    // Can either be an equirectangular
-    // HDR image or a split into 6 faces
+    /**
+     * Can either be an equirectangular
+     * HDR image or a split into 6 faces
+     */
     enum class SkyboxType {
         eCubeFaces,
         eEquirectangular,
         eCount,
     };
 
+    /** How a sky material starts. */
     struct SkyboxMaterialDescription {
         eastl::string_view mName{};
         SkyboxType mSkyboxType{ SkyboxType::eEquirectangular };
@@ -62,13 +66,14 @@ namespace mikoto::material {
 
         auto SetName( eastl::string_view name ) -> SkyboxMaterialDescription&;
 
-        // Automatically sets type to equirectangular
+        /** Automatically sets type to equirectangular */
         auto SetEquirectangular( asset::AssetHandle<asset::Texture> texture ) -> SkyboxMaterialDescription&;
 
-        // Automatically sets type to cubes
+        /** Automatically sets type to cubes */
         auto SetCubeFace( SkyboxFace face, asset::AssetHandle<asset::Texture> texture ) -> SkyboxMaterialDescription&;
     };
 
+    /** The sky's picture: one panorama or six faces. */
     class SkyboxMaterial final : public IMaterial {
     public:
         explicit SkyboxMaterial( eastl::string_view name = "SkyboxMaterial" );

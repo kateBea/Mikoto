@@ -45,7 +45,7 @@ namespace mikoto::asset {
     struct CookedModel {
         ModelDataDescription mData{};
 
-        // One entry per mesh node; set for nodes that own their geometry, empty for aliases and lights.
+        /** One entry per mesh node; set for nodes that own their geometry, empty for aliases and lights. */
         eastl::vector<renderer::MeshRenderDataHandle> mRenderData{};
     };
 

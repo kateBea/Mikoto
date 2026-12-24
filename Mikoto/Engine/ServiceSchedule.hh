@@ -27,6 +27,7 @@
 
 namespace mikoto::engine {
 
+    /** A service in a schedule and the ones that come before it. */
     struct ServiceScheduleNode {
         core::cstr mName{ "Unnamed service" };
         bool mMainThread{ false };
@@ -36,6 +37,7 @@ namespace mikoto::engine {
     // Compiles a dependency DAG into reusable worker taskflows separated by
     // main-thread calls. Build/Clear/Run belong to the engine's owning thread;
     // Run joins every worker batch before returning, including on failure.
+    /** Runs a set of services in an order that respects their dependencies, side by side where that allows it. */
     class ServiceSchedule final {
     public:
         static constexpr core::usize kNoNode{ ~core::usize{} };
@@ -47,7 +49,7 @@ namespace mikoto::engine {
         auto Build( eastl::span<const ServiceScheduleNode> nodes, eastl::function<void( core::usize )> callback, core::cstr name ) -> void;
 
         /**
-         * @brief Runs every batch in order.
+         * Runs every batch in order.
          * @param executor Runs the worker batches.
          * @param poll Called on the calling thread while a worker batch runs ( with kNoNode ) and
          * before each main-thread call ( with its node ), so the caller can keep a window

@@ -34,9 +34,10 @@
 
 namespace mikoto::renderer {
 
-    // Keep preview grounds and subjects above the editor grid's Y=0 plane.
+    /** Keep preview grounds and subjects above the editor grid's Y=0 plane. */
     inline constexpr core::f32 kPreviewStageElevation{ 0.2f };
 
+    /** The camera and the lighting of a preview. */
     struct ThumbnailPreviewSettings {
         core::f32 mYaw{ 35.0f };
         core::f32 mPitch{ 18.0f };
@@ -49,16 +50,16 @@ namespace mikoto::renderer {
         core::f32 mExposure{ 1.0f };
         core::f32 mEnvironmentIntensity{ 1.0f };
 
-        // Perceptual roughness of the prefiltered background (0 = sharp, 1 = diffuse).
+        /** Perceptual roughness of the prefiltered background (0 = sharp, 1 = diffuse). */
         core::f32 mBackgroundBlur{ 0.0f };
 
         // The key light.
         core::f32 mLightYaw{ -35.0f };
         core::f32 mLightElevation{ 55.0f };
-        core::f32 mLightIntensity{ 3.0f };// In shader units ( LightUnits.hh ): 3 is a 30,000 lx sun.
+        core::f32 mLightIntensity{ 3.0f }; /**< In shader units ( LightUnits.hh ): 3 is a 30,000 lx sun. */
 
         bool mGround{ true };
-        bool mInfiniteGrid{}; // Interactive previews opt in; browser tiles stay uncluttered.
+        bool mInfiniteGrid{}; /**< Interactive previews opt in; browser tiles stay uncluttered. */
         bool mShadows{ true };
 
         rhi::TextureHandle mEnvironment{};
@@ -68,9 +69,11 @@ namespace mikoto::renderer {
         core::f32 mAnimationRatio{ 0.35f };
     };
 
-    // A compact preview scene: no editor entities, physics world, selection,
-    // clustered-light buffers, or full-scene geometry arena. All preview graph
-    // resources and passes are declared here and in ThumbnailPasses.cc.
+    /**
+     * A compact preview scene: no editor entities, physics world, selection,
+     * clustered-light buffers, or full-scene geometry arena. All preview graph
+     * resources and passes are declared here and in ThumbnailPasses.cc.
+     */
     class ThumbnailPasses final {
     public:
         ThumbnailPasses( asset::ModelHandle model, core::u32 width, core::u32 height,

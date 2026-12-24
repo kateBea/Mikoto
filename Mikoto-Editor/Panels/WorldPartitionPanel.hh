@@ -26,6 +26,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the World Partition panel is made with. */
     struct WorldPartitionPanelCreateInfo {
         EditorState *mState{};
 

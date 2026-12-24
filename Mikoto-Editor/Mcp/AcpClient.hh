@@ -43,16 +43,18 @@ namespace mikoto::editor::acp {
 
     inline constexpr core::i32 kProtocolVersion{ 1 };
 
+    /** What the assistant is doing. */
     enum class AgentState : core::u8 {
         eStopped,
-        eStarting,///< The process runs; initialize and session/new are on their way.
-        eReady,   ///< A session is open and waits for a prompt.
-        eWorking, ///< A prompt turn runs.
-        eFailed,  ///< The process could not start, exited or refused the session.
+        eStarting, /**< /< The process runs; initialize and session/new are on their way. */
+        eReady,   /**< /< A session is open and waits for a prompt. */
+        eWorking, /**< /< A prompt turn runs. */
+        eFailed,  /**< /< The process could not start, exited or refused the session. */
     };
 
-    /** @brief One block of the conversation as the panel shows it. */
+    /** One block of the conversation as the panel shows it. */
     struct ChatEntry {
+        /** Who or what an entry is from. */
         enum class Kind : core::u8 {
             eUser,
             eAgent,
@@ -66,23 +68,24 @@ namespace mikoto::editor::acp {
         Kind mKind{ Kind::eNotice };
         std::string mText{};
 
-        // Tool calls: the agent's id, its kind ( read, edit, execute… ), status and input.
+        /** Tool calls: the agent's id, its kind ( read, edit, execute… ), status and input. */
         std::string mToolId{};
         std::string mToolKind{};
         std::string mStatus{};
         std::string mDetail{};
 
-        // Message chunks with the same id extend one entry.
+        /** Message chunks with the same id extend one entry. */
         std::string mMessageId{};
     };
 
+    /** An answer the user can give when the assistant asks for permission. */
     struct PermissionOption {
         std::string mId{};
         std::string mName{};
         std::string mKind{};
     };
 
-    /** @brief The agent asks before a tool call: the user picks one of its options. */
+    /** The agent asks before a tool call: the user picks one of its options. */
     struct PermissionRequest {
         nlohmann::json mRequestId{};
         std::string mTitle{};
@@ -90,17 +93,17 @@ namespace mikoto::editor::acp {
         eastl::vector<PermissionOption> mOptions{};
     };
 
-    /** @brief How to start an agent and where it works. */
+    /** How to start an agent and where it works. */
     struct AgentLaunch {
-        // A command line run through the system shell ( "npx -y @agentclientprotocol/claude-agent-acp" ).
+        /** A command line run through the system shell ( "npx -y @agentclientprotocol/claude-agent-acp" ). */
         std::string mCommand{};
         std::filesystem::path mFolder{};
 
-        // The MCP servers handed to the session: the editor's, when the agent speaks HTTP.
+        /** The MCP servers handed to the session: the editor's, when the agent speaks HTTP. */
         nlohmann::json mHttpServers{ nlohmann::json::array() };
     };
 
-    /** @brief One hosted agent: its process, its session and the conversation so far.
+    /** One hosted agent: its process, its session and the conversation so far.
      *
      * Everything runs on the main thread: Update reads what the agent wrote ( the pipes do not
      * block ) and answers its requests.
@@ -115,21 +118,21 @@ namespace mikoto::editor::acp {
 
         auto Stop() -> void;
 
-        /** @brief Reads the agent's messages, sends what waits, and notices the process exiting. */
+        /** Reads the agent's messages, sends what waits, and notices the process exiting. */
         auto Update() -> void;
 
-        /** @brief Asks the agent to end the turn; pending permission requests are cancelled. */
+        /** Asks the agent to end the turn; pending permission requests are cancelled. */
         auto Cancel() -> void;
 
-        /** @brief Answers the oldest permission request with one of its options. */
+        /** Answers the oldest permission request with one of its options. */
         auto AnswerPermission( std::string_view optionId ) -> void;
 
-        /** @brief Replaces the conversation, for a chat loaded from disk. */
+        /** Replaces the conversation, for a chat loaded from disk. */
         auto SetEntries( eastl::vector<ChatEntry> entries ) -> void;
 
         MKT_NODISCARD auto Start( const AgentLaunch& launch ) -> bool;
 
-        /** @brief Sends a prompt; false unless a session waits for one. */
+        /** Sends a prompt; false unless a session waits for one. */
         MKT_NODISCARD auto Prompt( std::string_view text ) -> bool;
 
         MKT_NODISCARD auto GetState() const -> AgentState { return mState; }

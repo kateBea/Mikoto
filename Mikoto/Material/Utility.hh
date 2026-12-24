@@ -26,14 +26,14 @@
 namespace mikoto::material {
 
     /**
-     * @brief Creates the file's material type and loads it through ISerializable.
+     * Creates the file's material type and loads it through ISerializable.
      * @param file Material file whose cached contents should be read.
      * @return The deserialized material.
      */
     auto LoadMaterial( filesystem::FileHandle file ) -> MaterialHandle;
 
     /**
-     * @brief Returns the material's last successfully saved or loaded file.
+     * Returns the material's last successfully saved or loaded file.
      * @param material Material whose source is queried.
      * @return An empty path for a new or cloned material.
      */
@@ -56,7 +56,7 @@ namespace mikoto::material {
     MKT_NODISCARD auto GetMaterialSavePath( const IMaterial& material, const filesystem::Path& ownerFile ) -> filesystem::Path;
 
     /**
-     * @brief Allocates a material through its concrete copy constructor without retaining the source file.
+     * Allocates a material through its concrete copy constructor without retaining the source file.
      * @param material Material to copy.
      * @return An independent material with no assigned file path.
      */

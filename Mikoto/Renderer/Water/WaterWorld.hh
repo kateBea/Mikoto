@@ -18,11 +18,13 @@
 //
 // Each FFT water entity contributes one patch per cascade. A frame whose patches ( entity,
 // settings, band, ocean time ) match the last completed ones records nothing:
-//   1. upload:    initial spectra h0 for patches whose settings or band changed;
+//   1. upload:    initial spectra h0 for patches whose settings or band changed; two of them
+//                 while the water changes from one sea state to another;
 //   2. history:   the previous displacement, for the gradients' time derivative;
 //   3. spectrum:  h0 evolved to the patch's time ( Tessendorf, "Simulating Ocean Water" );
 //   4. rows, columns: the inverse FFT, one row or column per group;
-//   5. gradients and their mip chain, filtered displacement included;
+//   5. gradients, the foam folding crests leave behind, and their mip chain, filtered
+//                 displacement included;
 //   6. snapshot:  one filtered displacement level per patch is read back for buoyancy
 //                 ( scene::WaterSurfaceSnapshots ).
 //
@@ -63,6 +65,7 @@ namespace mikoto::scene {
 namespace mikoto::renderer {
     class FrameGraph;
     class FGResourcePreparationContext;
+    class TransferContext;
 
     // Keep in sync with base/WaterFFT_Helpers.slang.
     inline constexpr core::u32 kWaterFftResolution{ kWaterSpectrumResolution };
@@ -70,60 +73,72 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kWaterFftSampleCount{ kWaterFftResolution * kWaterFftResolution };
     inline constexpr core::u32 kWaterFftGradientComponents{ 3 };
     inline constexpr core::u32 kWaterFftGradientMipCount{ std::bit_width( kWaterFftResolution ) };
-    // Every level of a patch's mip chain, 1x1 included: sum( 4^-i N^2 ).
+    /** The settings a patch comes from, and those it changes to. */
+    inline constexpr core::u32 kWaterFftSpectraPerPatch{ 2 };
+    /** Every level of a patch's mip chain, 1x1 included: sum( 4^-i N^2 ). */
     inline constexpr core::u32 kWaterFftGradientSampleCount{ ( kWaterFftSampleCount * 4 - 1 ) / 3 };
-    // Spectrum frequencies are snapped to this period, so times wrap without a seam.
+    /** Spectrum frequencies are snapped to this period, so times wrap without a seam. */
     inline constexpr core::f64 kWaterFftLoopSeconds{ 600.0 };
 
-    // The level read back for buoyancy: 64 x 64 samples per patch, 64 KiB, fine enough for
-    // bodies a metre across on the default cascades.
+    /**
+     * The level read back for buoyancy: 64 x 64 samples per patch, 64 KiB, fine enough for
+     * bodies a metre across on the default cascades.
+     */
     inline constexpr core::u32 kWaterFftSnapshotLevel{ 2 };
     inline constexpr core::u32 kWaterFftSnapshotResolution{ kWaterFftResolution >> kWaterFftSnapshotLevel };
-    // Patches read back at most: four FFT waters of four cascades ( 1 MiB ).
+    /** Patches read back at most: four FFT waters of four cascades ( 1 MiB ). */
     inline constexpr core::u32 kWaterFftSnapshotMaxPatches{ 16 };
 
+    /** A simulated size of waves of one water. */
     struct WaterFftPatch {
         entt::entity mEntity{ entt::null };
-        scene::WaterSimulationComponent::FftSettings mSettings{};
+        scene::WaterSimulationComponent::FftSettings mSettings{}; /**< As seen now. */
         WaterSpectrumBand mBand{};
         core::f64 mTime{};
+
+        /** The waves are mBlend of the way between these two; the same without a change under way. */
+        scene::WaterSimulationComponent::FftSettings mFrom{};
+        scene::WaterSimulationComponent::FftSettings mTo{};
+        core::f32 mBlend{};
 
         auto operator==( const WaterFftPatch & ) const -> bool = default;
     };
 
+    /** The simulation's textures. */
     enum class WaterFftStorage : core::u8 {
-        eInitialSpectrum,// h0 per patch ( float2 per sample ).
-        eSpectrum,       // h evolved to the patch's time.
-        eRows,           // After the row transform.
-        eDisplacement,   // Displacement mip chain per patch ( float4 per sample ).
-        ePrevious,       // Last frame's displacement.
-        eGradients,      // Gradient mip chain, three float4 per sample.
+        eInitialSpectrum, /**< h0, two per patch ( float2 per sample ). */
+        eSpectrum,       /**< h evolved to the patch's time. */
+        eRows,           /**< After the row transform. */
+        eDisplacement,   /**< Displacement mip chain per patch ( float4 per sample ). */
+        ePrevious,       /**< Last frame's displacement. */
+        eGradients,      /**< Gradient mip chain, three float4 per sample. */
         eCount
     };
 
     inline constexpr core::usize kWaterFftStorageCount{ static_cast<core::usize>( WaterFftStorage::eCount ) };
 
+    /** A world's sea on the graphics card, simulated once a frame before any view draws it. */
     class WaterWorld final : public core::INonCopyable, public core::INonMoveable {
     public:
         static constexpr core::u32 kInvalidPatch{ ~0u };
 
         explicit WaterWorld( const scene::World *world );
 
-        // World graph work ( "Water" ).
+        /** World graph work ( "Water" ). */
         auto RegisterWorldGraph( FrameGraph &graph ) -> void;
         auto Prepare( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
 
         /** Uploads every spectrum again and starts without history ( world reset ). */
         auto Invalidate() -> void;
 
-        // For views.
+        /** For views. */
         MKT_NODISCARD auto GetStorage( WaterFftStorage storage ) const -> const eastl::shared_ptr<FGSharedBufferStorage> &;
 
         /** The first of the entity's consecutive cascade patches this frame, or kInvalidPatch. */
         MKT_NODISCARD auto GetFirstPatch( entt::entity entity ) const -> core::u32;
 
         /** The FFT settings to simulate: the authored ones, with wind from the world when asked. */
-        MKT_NODISCARD auto ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent &simulation ) const
+        MKT_NODISCARD auto ResolveFftSettings( entt::entity entity, const scene::WaterSimulationComponent::FftSettings &settings ) const
             -> scene::WaterSimulationComponent::FftSettings;
 
         /** Whether the world has FFT water ( views register the work only then ). */
@@ -134,6 +149,7 @@ namespace mikoto::renderer {
 
         // What the readback of one frame holds: patch ranges per entity, matched by sequence.
         struct SnapshotLayout {
+            /** Where a water's patches are in the data read back for buoyancy. */
             struct Entity {
                 entt::entity mEntity{ entt::null };
                 core::u32 mFirstPatch{};
@@ -146,6 +162,21 @@ namespace mikoto::renderer {
             eastl::vector<Entity> mEntities{};
         };
 
+        // What an uploaded spectrum was made from.
+        struct Spectrum {
+            entt::entity mEntity{ entt::null };
+            scene::WaterSimulationComponent::FftSettings mSettings{};
+            WaterSpectrumBand mBand{};
+
+            auto operator==( const Spectrum & ) const -> bool = default;
+        };
+
+        // Which of a patch's two spectra its waves come from and go to.
+        struct SpectrumPair {
+            core::u32 mFrom{};
+            core::u32 mTo{};
+        };
+
         // Readbacks complete a few frames late; a layout is kept for this many frames.
         static constexpr core::u32 kSnapshotLayoutCount{ 8 };
 
@@ -154,6 +185,7 @@ namespace mikoto::renderer {
         auto ResetStorages() -> void;
         auto CollectPatches() -> void;
         auto RecordSnapshotLayout() -> void;
+        auto UploadSpectra( TransferContext &context, FGBufferHandle target ) -> void;
         auto PublishSnapshot( const core::float4 *data, core::usize count ) -> void;
 
         MKT_NODISCARD auto GetSnapshotPatchCount() const -> core::u32;
@@ -168,9 +200,11 @@ namespace mikoto::renderer {
         eastl::vector<WaterFftPatch> mPatches{};
         eastl::hash_map<entt::entity, core::u32> mFirstPatches{};
 
-        // The last patches the GPU evaluated, and the spectra uploaded for each patch slot.
+        // The last patches the GPU evaluated, and the spectra uploaded for each patch slot
+        // ( kWaterFftSpectraPerPatch apiece ).
         eastl::vector<WaterFftPatch> mCompletedPatches{};
-        eastl::vector<WaterFftPatch> mUploadedSpectra{};
+        eastl::vector<Spectrum> mUploadedSpectra{};
+        eastl::vector<SpectrumPair> mSpectrumPairs{};
         bool mHasCompleted{};
 
         // This frame: evaluate the FFT, and whether last frame's displacement is its history.

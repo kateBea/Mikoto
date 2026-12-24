@@ -50,8 +50,9 @@ namespace mikoto::renderer {
     }
 
     // World extraction, which fills the instance slots, ends before the graph executes.
-    auto ActorMaskPass::Register( FrameGraph &graph, eastl::function<void( ActorMask & )> gather ) -> void {
+    auto ActorMaskPass::Register( FrameGraph &graph, eastl::function<bool()> isNeeded, eastl::function<void( ActorMask & )> gather ) -> void {
         MKT_BEGIN_PROFILER();
+        mIsNeeded = eastl::move( isNeeded );
         mGather = eastl::move( gather );
 
         const auto createBuffer{ [&]( eastl::string_view name, rhi::BufferUsageFlags usage, core::usize stride ) {
@@ -69,6 +70,7 @@ namespace mikoto::renderer {
             .CopyDestination( mDrawBuffer )
             .CopyDestination( mInstanceBuffer )
             .CopyDestination( mQuadBuffer )
+            .RunsWhen( mIsNeeded )
             .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
                 mUploads.Clear();
                 mMask.Clear();
@@ -91,6 +93,7 @@ namespace mikoto::renderer {
             .CopyDestination( mDrawBuffer )
             .CopyDestination( mInstanceBuffer )
             .CopyDestination( mQuadBuffer )
+            .RunsWhen( mIsNeeded )
             .Executes( [this]( TransferContext &context ) {
                 mUploads.Submit( context );
             } ) );
@@ -138,11 +141,8 @@ namespace mikoto::renderer {
 
         graph.AddTask( task
             .ColorAttachment( description.mTarget )
+            .RunsWhen( [this, isNeeded = description.mIsNeeded] { return mIsNeeded() && ( !isNeeded || isNeeded() ); } )
             .Executes( [this, description, meshPipeline, quadPipeline, drawers]( RasterContext &context, core::Blackboard &blackboard ) {
-                if ( !IsActive() || ( description.mIsNeeded && !description.mIsNeeded() ) ) {
-                    return;
-                }
-
                 const auto [width, height]{ rhi::InferDimensions( mResolution ) };
                 const auto getLoad{ []( const bool clear ) { return clear ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad; } };
                 auto render{ RenderBeginDescription{}
@@ -167,10 +167,6 @@ namespace mikoto::renderer {
                 DrawMeshes( context, blackboard, meshPipeline );
                 context.EndRender();
             } ) );
-    }
-
-    auto ActorMaskPass::IsActive() const -> bool {
-        return !mMask.IsEmpty();
     }
 
     auto ActorMaskPass::GatherMeshes( const GeometrySceneInfo &scene ) -> void {

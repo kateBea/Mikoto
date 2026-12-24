@@ -15,172 +15,139 @@
 #ifndef MIKOTO_RENDERER_TEXT_FONT_HH
 #define MIKOTO_RENDERER_TEXT_FONT_HH
 
+#include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
-#include <EASTL/vector.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
-#include <Core/Types.hh>
-#include <Core/Profiler.hh>
 #include <Core/Resource.hh>
+#include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::asset {
     class FontFactory;
 }
 
+namespace mikoto::text {
+    class FontFace;
+}
+
 namespace mikoto::renderer {
 
-    /** Colour bitmaps bypass outline coverage and preserve their intrinsic RGB. */
-    enum class GlyphImageType : core::u32 { eOutline, eColor };
+    /** The key of the box a font shows for characters it lacks. */
+    inline constexpr core::u32 kMissingGlyph{ 0 };
 
-    // Represents the specific characters of a given font
-    class FontGlyph final {
-    public:
-        explicit FontGlyph( const core::u32 characterCode ) noexcept;
+    /** Whether a glyph has curves or colors. */
+    enum class GlyphImageType : core::u32 {
+        eOutline, /**< curves, drawn by Slug in the text's colour */
+        eColor,  /**< a bitmap with colours of its own: emoji */
+    };
 
-        auto SetCodepoint( const core::u32 cp ) noexcept -> void;
-
-        auto SetWidth( const core::f64 width ) noexcept -> void;
-        auto SetHeight( const core::f64 height ) noexcept -> void;
-
-        auto SetBearingX( const core::f64 bx ) noexcept -> void;
-        auto SetBearingY( const core::f64 by ) noexcept -> void;
-
-        auto SetAdvanceX( const core::f64 adv ) noexcept -> void;
-
-        auto SetBearingUnderline( const core::f64 bu ) noexcept -> void;
-
-        auto SetAtlasBounds( const core::float4& bounds ) noexcept -> void;
-        auto SetPlaneBounds( const core::float4& bounds ) noexcept -> void;
-
-        MKT_NODISCARD constexpr auto IsSpace() const noexcept -> bool { return mCodepoint == core::as<core::u32>( L' ' ); }
-        MKT_NODISCARD constexpr auto IsLineFeed() const noexcept -> bool { return mCodepoint == core::as<core::u32>( L'\n' ); }
-
-        MKT_NODISCARD constexpr auto GetCodepoint() const noexcept -> core::u32 { return mCodepoint; }
-
-        MKT_NODISCARD constexpr auto GetWidth() const noexcept -> core::f64 { return mWidth; }
-        MKT_NODISCARD constexpr auto GetHeight() const noexcept -> core::f64 { return mHeight; }
-
-        MKT_NODISCARD constexpr auto GetBearingX() const noexcept -> core::f64 { return mBearingX; }
-        MKT_NODISCARD constexpr auto GetBearingY() const noexcept -> core::f64 { return mBearingY; }
-
-        MKT_NODISCARD constexpr auto GetAdvanceX() const noexcept -> core::f64 { return mAdvanceX; }
-
-        MKT_NODISCARD constexpr auto GetBearingUnderline() const noexcept -> core::f64 { return mBearingUnderline; }
-
-        MKT_NODISCARD constexpr auto GetAtlasBounds() const noexcept -> const core::float4& { return mAtlasBounds; }
-        MKT_NODISCARD constexpr auto GetPlaneBounds() const noexcept -> const core::float4& { return mPlaneBounds; }
-
-    public:
-        // adjust
-        core::u32 mCodepoint{};
-        core::u32 mAtlasPage{};
-
+    /** One glyph of a font. Lengths are in ems, y points up from the baseline. */
+    struct FontGlyph {
+        core::u32 mKey{}; /**< its character, or a number past Unicode for a joined emoji */
+        core::u32 mPage{}; /**< index of its GlyphPage */
         GlyphImageType mImageType{ GlyphImageType::eOutline };
+        core::f32 mAdvance{};
 
-        // Outline, for Slug.
-        core::float4 mSlugBandTransform{};
-        core::u32 mSlugGlyph[4]{};
-        core::u32 mSlugStrokeStart{};
-        core::u32 mSlugStrokeCount{};
+        core::float4 mBounds{};     /**< left, bottom, right, top */
+        core::float4 mImageBounds{}; /**< a colour glyph's bitmap in its page: left, bottom, right, top from 0 to 1 */
 
-        // we will go with these
-        core::f64 mWidth{};
-        core::f64 mHeight{};
-        core::f64 mBearingX{};
-        core::f64 mBearingY{};
-        core::f64 mAdvanceX{};
-        core::f64 mBearingUnderline{};
+        // An outline's curves in its page.
+        core::float4 mBandTransform{};
+        core::uint4 mBands{}; /**< first header texel ( x, y ), last band ( x, y ) */
+        core::u32 mStrokeStart{};
+        core::u32 mStrokeCount{};
 
-        core::float4 mAtlasBounds{};
-        core::float4 mPlaneBounds{};
+        /** False for spaces, which only advance. */
+        MKT_NODISCARD auto HasImage() const -> bool;
     };
 
-    struct SlugTexturePage {
-        rhi::TextureHandle curves{};
-        rhi::TextureHandle bands{};
-        rhi::TextureHandle strokeCurves{};
+    /** The textures a batch of glyphs is drawn from. Pages never change once made, so glyphs in flight stay valid. */
+    struct GlyphPage {
+        rhi::TextureHandle mCurves{};
+        rhi::TextureHandle mBands{};
+        rhi::TextureHandle mStrokeCurves{};
+        rhi::TextureHandle mColor{};
     };
 
+    /**
+     * A font as text is drawn with it. Glyphs are made when a text first needs them ( FontFactory::EnsureGlyphs );
+     * characters the font lacks come from its fallback fonts and are kept here like its own.
+     */
     class Font final : public core::ReferenceCounted<Font> {
     public:
-        explicit Font( rhi::TextureHandle fontAtlas, core::f32 pixelSize, filesystem::Path path );
+        Font( filesystem::Path path, core::f32 pixelSize );
 
-        auto RegisterGlyph( core::u32 characterCode, const FontGlyph& glyph ) -> void;
+        /** The asset: a font file, or a .mktfont that names one. */
+        MKT_NODISCARD auto GetPath() const -> const filesystem::Path &;
 
-        auto SetMaxWidth( core::f64 maxWidth ) -> void;
-        auto SetMaxHeight( core::f64 maxHeight ) -> void;
-
-        MKT_NODISCARD auto GetAtlas() const -> rhi::TextureHandle;
-        MKT_NODISCARD auto GetAtlas( core::usize page ) const -> rhi::TextureHandle;
-        MKT_NODISCARD auto GetAtlasPageCount() const -> core::usize;
-        MKT_NODISCARD auto GetSlugPage( core::usize page ) const -> SlugTexturePage;
-        /** Returns a prepared emoji cluster, or nullptr when the font cannot combine it. */
-        MKT_NODISCARD auto FindColorGlyph( eastl::span<const core::u32> sequence ) const -> const FontGlyph*;
-        MKT_NODISCARD auto FindGlyph( core::u32 codepoint ) const -> const FontGlyph*;
-        MKT_NODISCARD auto GetFallbackGlyph() const -> const FontGlyph*;
-        MKT_NODISCARD auto GetKerning( core::u32 left, core::u32 right ) const -> double;
-        MKT_NODISCARD auto GetLineHeight() const -> double;
-        MKT_NODISCARD auto GetAscender() const -> double;
-        MKT_NODISCARD auto GetDistanceRange() const -> float;
-
+        /** The font file itself. */
+        MKT_NODISCARD auto GetFile() const -> const filesystem::Path &;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
-        MKT_NODISCARD auto GetPath() const -> const filesystem::Path&;
 
-        MKT_NODISCARD auto GetGlyph( core::u32 characterCode ) const -> const FontGlyph&;
+        /** The size colour glyphs are drawn at, in pixels. Outlines have none. */
+        MKT_NODISCARD auto GetSize() const -> core::f32;
+        MKT_NODISCARD auto GetLineHeight() const -> core::f32;
+        MKT_NODISCARD auto GetAscender() const -> core::f32;
 
-        MKT_NODISCARD auto GetMaxWidth() const -> core::f64;
-        MKT_NODISCARD auto GetMaxHeight() const -> core::f64;
+        /** What two characters move together or apart, in ems; 0 for a pair no text had yet. */
+        MKT_NODISCARD auto GetKerning( core::u32 left, core::u32 right ) const -> core::f32;
 
-        MKT_NODISCARD auto HasGlyph( core::u32 unicodePoint ) const -> bool;
+        /** The glyph of a character, null while it isn't made or no font has it. */
+        MKT_NODISCARD auto FindGlyph( core::u32 key ) const -> const FontGlyph *;
 
-        MKT_NODISCARD auto GetSize() const -> core::f64;
+        /** The glyph of a joined emoji, null when the emoji font can't join it. */
+        MKT_NODISCARD auto FindColorGlyph( eastl::span<const core::u32> sequence ) const -> const FontGlyph *;
+
+        /** What is shown in place of a character no font has. */
+        MKT_NODISCARD auto GetFallbackGlyph() const -> const FontGlyph *;
+
         MKT_NODISCARD auto GetGlyphCount() const -> core::usize;
+        MKT_NODISCARD auto GetPages() const -> eastl::span<const GlyphPage>;
 
-        /**
-        * @brief Default destructor.
-        */
         ~Font() override = default;
 
-    protected:
-        filesystem::Path mPath{};
-        filesystem::Path mColorFontPath{};
-
-        // Binary UTF-32 keys retain the whole sequence, avoiding hash-only identity.
-        ankerl::unordered_dense::map<eastl::string, core::u32> mColorGlyphs{};
-
-        core::u32 mNextColorGlyph{ 0x110000 };
-        rhi::TextureHandle mAtlas{};
-
-        double mPixelSize{ 5.0 };
-        double mMaxHeight{};
-        double mMaxWidth{};
-        double mLineHeight{ 1.2 };
-        double mAscender{ 1.0 };
-        float mDistanceRange{ 4.0f };
-
-        eastl::vector<SlugTexturePage> mSlugPages{};
-        eastl::vector<rhi::TextureHandle> mAtlasPages{};
-
-        ankerl::unordered_dense::set<core::u32> mRequestedGlyphs{};
-        ankerl::unordered_dense::map<core::u64, double> mKerning{};
-        ankerl::unordered_dense::map<core::u32, FontGlyph> mGlyphs{};
+    private:
+        // Made and filled by the factory.
+        friend class asset::FontFactory;
 
     private:
-        // Parameters filled from FontFactory class
-        friend class asset::FontFactory;
+        // Where it comes from.
+        filesystem::Path mPath{};
+        filesystem::Path mFile{};
+        filesystem::Path mColorFontPath{};
+        eastl::vector<filesystem::Path> mFallbackPaths{};
+        core::f32 mWeight{};
+
+        // Open while the font lives.
+        eastl::shared_ptr<text::FontFace> mFace{};
+        eastl::shared_ptr<text::FontFace> mColorFace{};
+
+        core::f32 mPixelSize{};
+        core::f32 mLineHeight{ 1.2f };
+        core::f32 mAscender{ 1.0f };
+
+        // Glyphs by key, and the characters asked for already, found or not.
+        eastl::vector<GlyphPage> mPages{};
+        ankerl::unordered_dense::map<core::u32, FontGlyph> mGlyphs{};
+        ankerl::unordered_dense::set<core::u32> mRequested{};
+        ankerl::unordered_dense::map<core::u64, core::f32> mKerning{};
+
+        // Joined emoji: the whole sequence in UTF-32 to its glyph's key, or kMissingGlyph.
+        ankerl::unordered_dense::map<eastl::string, core::u32> mColorGlyphs{};
+        core::u32 mNextColorGlyph{ 0x110000 };// after the last character of Unicode
     };
 
     using FontHandle = core::Ref<Font>;
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_TEXT_FONT_HH
-

@@ -1,0 +1,8 @@
+# MikotoDocsCheck: the same input as the site, only for its warnings.
+
+@INCLUDE               = "@MIKOTO_DOCS_OUTPUT@/Doxyfile"
+OUTPUT_DIRECTORY       = "@MIKOTO_DOCS_OUTPUT@/check"
+GENERATE_HTML          = NO
+GENERATE_XML           = NO
+WARN_IF_UNDOCUMENTED   = YES
+WARN_LOGFILE           = "@MIKOTO_DOCS_OUTPUT@/check.log"

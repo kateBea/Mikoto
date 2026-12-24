@@ -23,12 +23,14 @@
 
 namespace mikoto::core {
 
+    /** Whether a time is local or in UTC. */
     enum class DateTimeKind { eUnspecified, eUtc, eLocal };
+    /** The days, starting at Sunday. */
     enum class DayOfWeek { eSunday, eMonday, eTuesday, eWednesday, eThursday, eFriday, eSaturday };
 
     /**
-     * @brief Immutable Gregorian date/time, following System.DateTime's value semantics.
-     * @details Ticks count 100 ns intervals since 0001-01-01 00:00:00. The supported
+     * Immutable Gregorian date/time, following System.DateTime's value semantics.
+     * Ticks count 100 ns intervals since 0001-01-01 00:00:00. The supported
      * range ends at 9999-12-31 23:59:59.9999999. Kind describes interpretation;
      * comparison and subtraction compare wall-clock ticks and ignore Kind, as in .NET.
      * Formatting/parsing use the invariant English culture; see DateTime.md for
@@ -53,17 +55,17 @@ namespace mikoto::core {
         static constexpr i64 kMaxTicks{ 3155378975999999999 };
         static constexpr i64 kUnixEpochTicks{ 621355968000000000 };
 
-        /** @brief Constructs MinValue with Unspecified kind. */
+        /** Constructs MinValue with Unspecified kind. */
         DateTime() = default;
-        /** @brief Constructs a value from ticks; invalid ticks/kind throw std::out_of_range/std::invalid_argument. */
+        /** Constructs a value from ticks; invalid ticks/kind throw std::out_of_range/std::invalid_argument. */
         explicit DateTime( i64 ticks, DateTimeKind kind = DateTimeKind::eUnspecified );
-        /** @brief Constructs midnight. Year is 1..9999; month/day must form a valid Gregorian date. */
+        /** Constructs midnight. Year is 1..9999; month/day must form a valid Gregorian date. */
         DateTime( i32 year, i32 month, i32 day );
-        /** @brief Constructs a time of day. Hours: 0..23; minutes/seconds: 0..59. Leap seconds are unsupported. */
+        /** Constructs a time of day. Hours: 0..23; minutes/seconds: 0..59. Leap seconds are unsupported. */
         DateTime( i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, DateTimeKind kind = DateTimeKind::eUnspecified );
-        /** @brief Adds the millisecond field (0..999), preserving the requested Kind. */
+        /** Adds the millisecond field (0..999), preserving the requested Kind. */
         DateTime( i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 millisecond, DateTimeKind kind = DateTimeKind::eUnspecified );
-        /** @brief Adds millisecond and microsecond fields, each in 0..999. */
+        /** Adds millisecond and microsecond fields, each in 0..999. */
         DateTime( i32 year, i32 month, i32 day, i32 hour, i32 minute, i32 second, i32 millisecond, i32 microsecond, DateTimeKind kind = DateTimeKind::eUnspecified );
 
         DateTime( const DateTime& other ) = default;
@@ -91,11 +93,11 @@ namespace mikoto::core {
         MKT_NODISCARD auto GetMillisecond() const -> i32;
         MKT_NODISCARD auto GetMicrosecond() const -> i32;
         MKT_NODISCARD auto GetNanosecond() const -> i32;
-        /** @brief Returns midnight on the same date, retaining Kind. */
+        /** Returns midnight on the same date, retaining Kind. */
         MKT_NODISCARD auto GetDate() const -> DateTime;
         MKT_NODISCARD auto GetTimeOfDay() const -> Duration;
 
-        /** @brief Adds time, preserving Kind. All arithmetic throws std::out_of_range on overflow. */
+        /** Adds time, preserving Kind. All arithmetic throws std::out_of_range on overflow. */
         MKT_NODISCARD auto Add( Duration value ) const -> DateTime;
         MKT_NODISCARD auto AddTicks( i64 value ) const -> DateTime;
         MKT_NODISCARD auto AddMicroseconds( f64 value ) const -> DateTime;
@@ -104,24 +106,24 @@ namespace mikoto::core {
         MKT_NODISCARD auto AddMinutes( f64 value ) const -> DateTime;
         MKT_NODISCARD auto AddHours( f64 value ) const -> DateTime;
         MKT_NODISCARD auto AddDays( f64 value ) const -> DateTime;
-        /** @brief Calendar arithmetic clamps the day to the destination month's last day, like .NET. */
+        /** Calendar arithmetic clamps the day to the destination month's last day, like .NET. */
         MKT_NODISCARD auto AddMonths( i32 months ) const -> DateTime;
         MKT_NODISCARD auto AddYears( i32 years ) const -> DateTime;
         MKT_NODISCARD auto Subtract( Duration value ) const -> DateTime;
         MKT_NODISCARD auto Subtract( const DateTime& value ) const -> Duration;
 
-        /** @brief Converts using the host timezone; Unspecified is treated as UTC for this conversion. */
+        /** Converts using the host timezone; Unspecified is treated as UTC for this conversion. */
         MKT_NODISCARD auto ToLocalTime() const -> DateTime;
-        /** @brief Converts using the host timezone; Unspecified is treated as local for this conversion. */
+        /** Converts using the host timezone; Unspecified is treated as local for this conversion. */
         MKT_NODISCARD auto ToUniversalTime() const -> DateTime;
-        /** @brief Converts to UTC first; 100 ns precision covers the entire DateTime range. */
+        /** Converts to UTC first; 100 ns precision covers the entire DateTime range. */
         MKT_NODISCARD auto ToSystemTime() const -> SystemTime;
-        /** @brief Local values convert to UTC; Unspecified is interpreted as UTC, matching .NET. */
+        /** Local values convert to UTC; Unspecified is interpreted as UTC, matching .NET. */
         MKT_NODISCARD auto ToFileTimeUtc() const -> i64;
-        /** @brief Converts to UTC first; dates before 1601 throw std::out_of_range. */
+        /** Converts to UTC first; dates before 1601 throw std::out_of_range. */
         MKT_NODISCARD auto ToFileTime() const -> i64;
 
-        /** @brief Formats .NET-style invariant standard/custom patterns. Empty format means G. */
+        /** Formats .NET-style invariant standard/custom patterns. Empty format means G. */
         MKT_NODISCARD auto ToString( eastl::string_view format = {} ) const -> eastl::string;
 
         MKT_NODISCARD auto Equals( const DateTime& other ) const -> bool;
@@ -134,20 +136,20 @@ namespace mikoto::core {
         MKT_NODISCARD static auto Today() -> DateTime;
         MKT_NODISCARD static auto IsLeapYear( i32 year ) -> bool;
         MKT_NODISCARD static auto DaysInMonth( i32 year, i32 month ) -> i32;
-        /** @brief Changes interpretation without converting or changing ticks. */
+        /** Changes interpretation without converting or changing ticks. */
         MKT_NODISCARD static auto SpecifyKind( const DateTime& value, DateTimeKind kind ) -> DateTime;
 
-        /** @brief Bridges C++ system-clock instants; returned DateTime has Utc Kind. */
+        /** Bridges C++ system-clock instants; returned DateTime has Utc Kind. */
         MKT_NODISCARD static auto FromSystemTime( SystemTime time ) -> DateTime;
-        /** @brief Windows FILETIME interoperability: 100 ns ticks since 1601-01-01 UTC. */
+        /** Windows FILETIME interoperability: 100 ns ticks since 1601-01-01 UTC. */
         MKT_NODISCARD static auto FromFileTimeUtc( i64 fileTime ) -> DateTime;
         MKT_NODISCARD static auto FromFileTime( i64 fileTime ) -> DateTime;
 
-        /** @brief Parses invariant ISO-8601 or invariant numeric dates; offsets normalize to UTC. */
+        /** Parses invariant ISO-8601 or invariant numeric dates; offsets normalize to UTC. */
         MKT_NODISCARD static auto Parse( eastl::string_view text ) -> DateTime;
-        /** @brief Parses a supported pattern exactly; invalid input throws std::invalid_argument. */
+        /** Parses a supported pattern exactly; invalid input throws std::invalid_argument. */
         MKT_NODISCARD static auto ParseExact( eastl::string_view text, eastl::string_view format ) -> DateTime;
-        /** @brief On failure returns false and resets result to MinValue. */
+        /** On failure returns false and resets result to MinValue. */
         MKT_NODISCARD static auto TryParse( eastl::string_view text, DateTime& result ) noexcept -> bool;
         MKT_NODISCARD static auto TryParseExact( eastl::string_view text, eastl::string_view format, DateTime& result ) noexcept -> bool;
 

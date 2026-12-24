@@ -23,11 +23,13 @@
 
 namespace mikoto::renderer {
 
+    /** How long a pass took on the graphics card. */
     struct GpuPassTiming {
         eastl::string mName{};
         core::f64 mMilliseconds{};
     };
 
+    /** The graphics card's measurements of a frame, a few frames late. */
     struct GpuQuerySnapshot {
         core::u64 mSubmission{};
         core::f64 mFrameMilliseconds{};
@@ -39,14 +41,18 @@ namespace mikoto::renderer {
         bool mHasTiming{};
     };
 
-    // Measures graph submissions using only the RHI. A full ring drops samples
-    // instead of waiting for the GPU, including when capture has been paused.
+    /**
+     * Measures graph submissions using only the RHI. A full ring drops samples
+     * instead of waiting for the GPU, including when capture has been paused.
+     */
     class GpuQueryProfiler final {
     public:
         explicit GpuQueryProfiler( rhi::IGpuDevice* device );
 
-        // Detailed per-pass/pipeline queries are optional. Whole-graph timestamps
-        // remain available independently for runtime frame-budget diagnostics.
+        /**
+         * Detailed per-pass/pipeline queries are optional. Whole-graph timestamps
+         * remain available independently for runtime frame-budget diagnostics.
+         */
         auto SetEnabled( bool enabled ) -> void;
         auto SetFrameTimingEnabled( bool enabled ) -> void;
 

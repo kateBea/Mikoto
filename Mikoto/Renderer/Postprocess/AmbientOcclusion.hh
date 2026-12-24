@@ -23,7 +23,7 @@ namespace mikoto::renderer {
 
     inline constexpr core::f32 kMaxAmbientOcclusionIntensity{ 4.0f };
 
-    // Hemisphere-kernel SSAO ( Crytek 2007, Chapman 2013 ): SSAO_Comp.slang and SSAOBlur_Comp.slang.
+    /** Hemisphere-kernel SSAO ( Crytek 2007, Chapman 2013 ): SSAO_Comp.slang and SSAOBlur_Comp.slang. */
     struct SsaoSettings {
         // Limits the settings are kept within.
         static constexpr core::u32 kMinSamples{ 4 };
@@ -37,17 +37,19 @@ namespace mikoto::renderer {
 
         core::f32 mIntensity{ 1.0f };
         core::u32 mSamples{ 32 };
-        core::f32 mRadius{ 0.5f };// View-space meters.
+        core::f32 mRadius{ 0.5f }; /**< View-space meters. */
         core::f32 mBias{ 0.025f };
-        core::u32 mBlurRadius{ 2 };// Pixels on each side; 0 disables the blur.
+        core::u32 mBlurRadius{ 2 }; /**< Pixels on each side; 0 disables the blur. */
         core::f32 mBlurDepthSigma{ 0.1f };
 
         auto operator==( const SsaoSettings &other ) const -> bool = default;
     };
 
-    // CORTAO ( Circular Occluder Ray-Traced AO ). The shader receives these through its own
-    // parameter block, built in PostProcessModule.cc. Defaults are the upstream recommendations
-    // ( vendor/CORTAO in the shader folder ).
+    /**
+     * CORTAO ( Circular Occluder Ray-Traced AO ). The shader receives these through its own
+     * parameter block, built in PostProcessModule.cc. Defaults are the upstream recommendations
+     * ( vendor/CORTAO in the shader folder ).
+     */
     struct CortaoSettings {
         // Limits the settings are kept within.
         static constexpr core::f32 kMinScreenRadius{ 0.02f };
@@ -65,7 +67,7 @@ namespace mikoto::renderer {
         static constexpr core::f32 kMaxFilterNormalSensitivity{ 256.0f };
 
         core::f32 mIntensity{ 1.0f };
-        core::f32 mMaxScreenRadius{ 0.2f };// Fraction of the screen a sample disc may span.
+        core::f32 mMaxScreenRadius{ 0.2f }; /**< Fraction of the screen a sample disc may span. */
 
         // Tracing.
         core::f32 mMipBias{ -4.0f };
@@ -80,8 +82,10 @@ namespace mikoto::renderer {
         auto operator==( const CortaoSettings &other ) const -> bool = default;
     };
 
-    // Screen-space ambient occlusion: one method at a time feeds the lighting passes.
-    // Ray-traced AO, when enabled, replaces whichever method is chosen here.
+    /**
+     * Screen-space ambient occlusion: one method at a time feeds the lighting passes.
+     * Ray-traced AO, when enabled, replaces whichever method is chosen here.
+     */
     enum class AmbientOcclusionMethod : core::u8 {
         eNone,
         eCortao,
@@ -91,6 +95,7 @@ namespace mikoto::renderer {
 
     inline constexpr core::u32 kAmbientOcclusionMethodCount{ 4 };
 
+    /** Which method darkens corners, and its settings. */
     struct AmbientOcclusionSettings {
         AmbientOcclusionMethod mMethod{ AmbientOcclusionMethod::eCortao };
         SsaoSettings mSsao{};

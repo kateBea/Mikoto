@@ -46,26 +46,30 @@
 
 namespace mikoto::renderer {
 
-    // CORTAO ( base/Cortao_Helpers.slang ): packed depth and normal mips, workgroup sizes.
+    /** CORTAO ( base/Cortao_Helpers.slang ): packed depth and normal mips, workgroup sizes. */
     inline constexpr core::u32 kCortaoMipCount{ 6 };
     inline constexpr core::u32 kCortaoMaxMips{ 8 };
     inline constexpr core::u32 kCortaoGroupSize{ 8 };
     inline constexpr core::u32 kCortaoMainGroupSize{ 16 };
 
-    // SSAO compute passes; matches kSsaoGroupSize in base/SSAO_Helpers.slang.
+    /** SSAO compute passes; matches kSsaoGroupSize in base/SSAO_Helpers.slang. */
     inline constexpr core::u32 kSsaoGroupSize{ 8 };
 
-    // Set on a shading pass's AO texture index when the texture carries bent normals; matches
-    // kAoBentNormalBit in PBR_Shading_Frag.slang.
+    /**
+     * Set on a shading pass's AO texture index when the texture carries bent normals; matches
+     * kAoBentNormalBit in PBR_Shading_Frag.slang.
+     */
     inline constexpr core::u32 kAoBentNormalBit{ 1u << 30 };
 
-    // Match GTAO_Helpers.slang. Separate textures expose each reduction to the
-    // graph until texture-subresource views are part of its public API.
+    /**
+     * Match GTAO_Helpers.slang. Separate textures expose each reduction to the
+     * graph until texture-subresource views are part of its public API.
+     */
     inline constexpr core::u32 kGtaoDepthLevelCount{ 5 };
     inline constexpr core::u32 kGtaoGroupSize{ 8 };
 
     inline constexpr core::u32 kMaxBloomChainImages{ 7 };
-    // Structured-buffer ABI mirrored by PostProcessMaterial_Frag.slang.
+    /** Structured-buffer ABI mirrored by PostProcessMaterial_Frag.slang. */
     struct PostProcessMaterialData {
         core::float4 mTintColor{ 1.0f };
         core::f32 mContrast{ 1.0f };
@@ -98,10 +102,11 @@ namespace mikoto::renderer {
 
         LensDistortionParameters mLens{};
 
-        core::float4 mBlend{ 1.0f, 0.0f, 0.0f, 0.0f };// weight, volume flag.
+        core::float4 mBlend{ 1.0f, 0.0f, 0.0f, 0.0f }; /**< weight, volume flag. */
         material::MaterialGraphBinding mGraph{};
     };
 
+    /** Resources of the post-process materials that run at one point of the frame. */
     struct PostProcessMaterialStageInfo {
         FGBufferHandle mMaterials{};
         FGTextureHandle mColorImage{};
@@ -109,16 +114,19 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
         core::u32 mMaterialCount{};
         core::float2 mChromaticAberration{};// x the fringe's width ( percent ), y its start offset
-        // This cache belongs to the graph buffer and starts empty after rebuilds.
+        /** This cache belongs to the graph buffer and starts empty after rebuilds. */
         eastl::vector<PostProcessMaterialData> mUploadedMaterials{};
         MaterialGraphPayload mGraphPayload{};
     };
 
+    /** What post-processing reads and writes in the graph. */
     struct PostProcessModuleInfo {
-        // Published by either CORTAO or GTAO; lighting and diagnostic consumers
-        // depend on this handle rather than an algorithm-specific blur target.
+        /**
+         * Published by either CORTAO or GTAO; lighting and diagnostic consumers
+         * depend on this handle rather than an algorithm-specific blur target.
+         */
         FGTextureHandle mScreenSpaceAoTarget{};
-        bool mScreenSpaceAoHasBentNormals{};// CORTAO: yzw hold the world-space bent normal.
+        bool mScreenSpaceAoHasBentNormals{}; /**< CORTAO: yzw hold the world-space bent normal. */
 
         FGBufferHandle mExposureHistogram{};
         FGBufferHandle mExposureHistory{};
@@ -126,7 +134,7 @@ namespace mikoto::renderer {
         core::f32 mExposureDeltaTime{};
         bool mResetExposure{ true };
 
-        // CORTAO: occluder and bent-normal lookup tables, uploaded once per graph.
+        /** CORTAO: occluder and bent-normal lookup tables, uploaded once per graph. */
         FGTextureHandle mCortaoOccluderTable{};
         FGBufferHandle mCortaoBentNormalTable{};
         // GTAO
@@ -136,6 +144,7 @@ namespace mikoto::renderer {
 
         // Bloom
         BloomSettings mBloomSettings{};
+        FGTextureHandle mBloomSource{}; /**< what the chain starts from: the scene or a material's output */
         FGSamplerHandle mBloomSampler{};
         FGTextureHandle mBloomResult{};
 
@@ -144,6 +153,7 @@ namespace mikoto::renderer {
 
         // Starts at half resolution. Keep each downsample for reconstruction;
         // upsampling writes separate images, never sampling its own attachment.
+        /** A picture and its size. */
         struct ImageDescription {
             core::u32 mWidth{};
             core::u32 mHeight{};
@@ -156,10 +166,11 @@ namespace mikoto::renderer {
         PostProcessMaterialStageInfo mBeforeToneMapping{};
         PostProcessMaterialStageInfo mAfterToneMapping{};
 
-        // Infinite grid
+        /** Infinite grid */
         FGPipelineHandle mInfiniteGridPipeline{};
     };
 
+    /** Bloom, exposure and post-process materials. */
     class PostEffectsPass {
     public:
         /** Maximum material applications per stage, matching the upload buffer. */
@@ -171,7 +182,7 @@ namespace mikoto::renderer {
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void;
 
-        // Raster scenes can keep their emissive source unless a material supplies full-image bloom.
+        /** Raster scenes can keep their emissive source unless a material supplies full-image bloom. */
         auto RegisterBloom( FrameGraph& graph, FGTextureHandle source,
             FGTextureHandle materialSource = {} ) -> void;
         /** GPU histogram and per-view adaptation history. Register after the HDR
@@ -182,11 +193,11 @@ namespace mikoto::renderer {
          */
         auto RegisterEyeAdaptationPass( FrameGraph &graph, FGTextureHandle hdrSource ) -> void;
 
-        /** @brief Registers a material filter/upload pass and a full-screen draw pass.
+        /** Registers a material filter/upload pass and a full-screen draw pass.
          * @param graph Graph receiving the stage's material buffer and output texture.
          * @param stage Selects HDR input before tone mapping or display color after it.
          * @param source Optional input override in the stage's color space (HDR before tone mapping).
-         * @details Register after the stage's source image has been created. Every active
+         * Register after the stage's source image has been created. Every active
          * scene component applies in stable entity-ID order. Volume coverage blends
          * priority-ordered grades of the ungraded input over that scene stack, so a
          * referenced scene material remains global without applying twice inside.
@@ -198,7 +209,7 @@ namespace mikoto::renderer {
             material::PostProcessStage stage = material::PostProcessStage::eBeforeToneMapping,
             FGTextureHandle source = {} ) -> void;
 
-        // Editor overlay in display color space; register after tone mapping.
+        /** Editor overlay in display color space; register after tone mapping. */
         auto RegisterInfiniteGrid( FrameGraph& graph ) -> void;
         auto SetInfiniteGridSettings( const InfiniteGridSettings &settings ) -> void;
 

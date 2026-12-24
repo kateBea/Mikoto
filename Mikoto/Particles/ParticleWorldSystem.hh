@@ -24,6 +24,7 @@
 #include <Core/Core.hh>
 
 #include <Particles/ParticleMeshSampling.hh>
+#include <Particles/ParticleModules.hh>
 
 #include <Scene/WorldSystem.hh>
 
@@ -62,6 +63,7 @@ namespace mikoto::particles {
         // Sampling tables in use, one per mesh however many components emit from it. A table keeps
         // its model alive, so a mesh address is not reused while its entry has not expired.
         ankerl::unordered_dense::map<const asset::MeshNode *, eastl::weak_ptr<const ParticleMeshTable>> mTables{};
+        ParticleRandom mRandom{};
     };
 }// namespace mikoto::particles
 

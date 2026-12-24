@@ -32,6 +32,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 
 #include <ImGui/Utility.hh>
+#include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
 
 #include <Layers/EditorHelloTriangleLayer.hh>
@@ -88,7 +89,6 @@ namespace mikoto::editor {
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
 
-            .SetUseReflection( false )
 
             .SetPolygonMode( renderer::rhi::PolygonMode::eFill )
             .SetWindingOrder( renderer::rhi::WindingOrder::eCounterClockwise )

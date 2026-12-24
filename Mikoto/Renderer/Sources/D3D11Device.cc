@@ -36,7 +36,6 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
-#include <Renderer/Core/RenderSystem.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 
@@ -44,7 +43,6 @@
 
 #include <Renderer/Rhi/D3D11/D3D11Buffer.hh>
 #include <Renderer/Rhi/D3D11/D3D11Device.hh>
-#include <Renderer/Rhi/D3D11/D3D11Context.hh>
 #include <Renderer/Rhi/D3D11/D3D11Texture.hh>
 #include <Renderer/Rhi/D3D11/D3D11Pipeline.hh>
 #include <Renderer/Rhi/D3D11/Direct3D11Helpers.hh>
@@ -208,6 +206,18 @@ namespace mikoto::renderer::d3d11 {
 
     auto CommandList::DecodeVideo( const rhi::VideoDecodeDescription& ) -> void {
         MKT_THROW_RUNTIME_ERROR( "Video decoding is not supported by the D3D11 command-list backend." );
+    }
+
+    auto CommandList::WriteVideoPicture( rhi::IVideoSurface *, rhi::ITexture *, rhi::ITexture * ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Video encoding is not supported by the D3D11 command-list backend." );
+    }
+
+    auto CommandList::EncodeVideo( const rhi::VideoEncodeDescription & ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Video encoding is not supported by the D3D11 command-list backend." );
+    }
+
+    auto CommandList::ReadVideoPicture( rhi::IVideoEncoder *, core::u32 ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Video encoding is not supported by the D3D11 command-list backend." );
     }
 
     auto CommandList::AcquireResource( const rhi::BufferBarrierDescription &, rhi::IQueue * ) -> void {
@@ -885,38 +895,65 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto CommandList::Copy( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void {
-    
+        MKT_BEGIN_PROFILER();
+        RetainResource( src );
+        RetainResource( dest );
+
+        ID3D11Resource *source{ *core::checked_cast<Texture *>( src ) };
+        ID3D11Resource *destination{ *core::checked_cast<Texture *>( dest ) };
+        const D3D11_BOX region{ srcSlice.x, srcSlice.y, 0, srcSlice.x + srcSlice.mWidth, srcSlice.y + srcSlice.mHeight, 1 };
+
+        mDeviceContextDeferred->CopySubresourceRegion(
+            destination, D3D11CalcSubresource( destSlice.mMipLevel, destSlice.mArrayLayer, dest->GetMipLevelCount() ), destSlice.x, destSlice.y, 0,
+            source, D3D11CalcSubresource( srcSlice.mMipLevel, srcSlice.mArrayLayer, src->GetMipLevelCount() ), &region );
     }
 
     auto CommandList::Resolve( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void {
     }
 
-    auto CommandList::Write( renderer::rhi::IBuffer *target, core::usize destOffset, const void *data, core::usize byteSize ) -> void {
+    auto CommandList::Write( renderer::rhi::IBuffer *target, const void *data, core::usize byteSize ) -> void {
+        Write( target, 0, data, byteSize );
     }
 
-    auto CommandList::Write( renderer::rhi::IBuffer *target, const void *data, core::usize byteSize ) -> void {
-        RetainResource( target );
-
+    auto CommandList::Write( renderer::rhi::IBuffer *target, core::usize destOffset, const void *data, core::usize byteSize ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( byteSize == 0 ) {
+            return;
+        }
+
+        RetainResource( target );
         ID3D11Buffer *buffer{ target->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
         D3D11_BUFFER_DESC description{};
         buffer->GetDesc( &description );
 
-        if ( byteSize == 0 || byteSize > description.ByteWidth ) {
-            return;
+        if ( destOffset > description.ByteWidth || byteSize > description.ByteWidth - destOffset ) {
+            MKT_THROW_OUT_OF_RANGE( "Buffer write exceeds allocation." );
+        }
+
+        const bool isWhole{ byteSize == description.ByteWidth };
+
+        // Discarding a dynamic buffer loses the bytes this write doesn't cover, and constant buffers take whole updates only.
+        if ( !isWhole && destOffset != 0 && description.Usage != D3D11_USAGE_DEFAULT ) {
+            MKT_THROW_INVALID_ARGUMENT( "D3D11 writes a buffer of the upload heap from its start." );
+        }
+
+        if ( !isWhole && description.Usage == D3D11_USAGE_DEFAULT && ( description.BindFlags & D3D11_BIND_CONSTANT_BUFFER ) != 0 ) {
+            MKT_THROW_INVALID_ARGUMENT( "D3D11 writes a device-local constant buffer whole." );
         }
 
         // Mesh uploads target DEFAULT buffers. Dynamic uniform buffers use DISCARD.
         // https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-updatesubresource
         if ( description.Usage == D3D11_USAGE_DEFAULT ) {
-            if ( byteSize == description.ByteWidth ) {
-                mDeviceContextDeferred->UpdateSubresource( buffer, 0, nullptr, data, 0, 0 );
-            }
-            else if ( !( description.BindFlags & D3D11_BIND_CONSTANT_BUFFER ) ) {
-                const D3D11_BOX range{ 0, 0, 0, core::as<UINT>( byteSize ), 1, 1 };
-                mDeviceContextDeferred->UpdateSubresource( buffer, 0, &range, data, 0, 0 );
+            const auto *source{ static_cast<const core::ubyte *>( data ) };
+
+            // Without the driver's own command lists, the runtime adds the range's start to the source as well.
+            if ( mAreCommandListsEmulated ) {
+                source -= destOffset;
             }
 
+            const D3D11_BOX range{ core::as<UINT>( destOffset ), 0, 0, core::as<UINT>( destOffset + byteSize ), 1, 1 };
+            mDeviceContextDeferred->UpdateSubresource( buffer, 0, isWhole ? nullptr : &range, source, 0, 0 );
             return;
         }
 
@@ -954,15 +991,20 @@ namespace mikoto::renderer::d3d11 {
         for ( const auto &v: state.mCurrentRenderTargets ) {
             auto &rtv{ renderTargetViews.emplace_back( core::as<ID3D11RenderTargetView *>( v.mRenderTarget->GetNativeHandle( renderer::rhi::ObjectType::D3D11_RTV ) ) ) };
 
-            const eastl::array clearColor{ v.mClearColor.mR, v.mClearColor.mG, v.mClearColor.mB, v.mClearColor.mA };
-            mDeviceContextDeferred->ClearRenderTargetView( rtv, clearColor.data() );
+            if ( v.mLoadOp == renderer::rhi::LoadOp::eClear ) {
+                const eastl::array clearColor{ v.mClearColor.mR, v.mClearColor.mG, v.mClearColor.mB, v.mClearColor.mA };
+                mDeviceContextDeferred->ClearRenderTargetView( rtv, clearColor.data() );
+            }
         }
 
         ID3D11DepthStencilView *dsv{ nullptr };
 
         if ( !state.mDepthTarget.mRenderTarget.IsEmpty() ) {
             dsv = state.mDepthTarget.mRenderTarget->GetNativeHandle( renderer::rhi::ObjectType::D3D11_DSV );
-            mDeviceContextDeferred->ClearDepthStencilView( dsv, D3D11_CLEAR_FLAG::D3D11_CLEAR_DEPTH, 1.0f, 0 );
+
+            if ( state.mDepthTarget.mLoadOp == renderer::rhi::LoadOp::eClear ) {
+                mDeviceContextDeferred->ClearDepthStencilView( dsv, D3D11_CLEAR_FLAG::D3D11_CLEAR_DEPTH, 1.0f, 0 );
+            }
         }
 
         mDeviceContextDeferred->OMSetRenderTargets(
@@ -1198,6 +1240,14 @@ namespace mikoto::renderer::d3d11 {
         mDeviceContextDeferred->Dispatch( groupsX, groupsY, groupsZ );
     }
 
+    auto CommandList::DispatchIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void {
+        MKT_BEGIN_PROFILER();
+        RetainResource( arguments );
+        ++mStatistics.mDispatchCallCount;
+        ID3D11Buffer *d3dBuffer{ arguments->GetNativeHandle( renderer::rhi::ObjectType::D3D11_Buffer ) };
+        mDeviceContextDeferred->DispatchIndirect( d3dBuffer, offset );
+    }
+
     auto CommandList::SetPushConstants( renderer::rhi::IPipelineLayout *pipelineLayout, const void *data, core::usize byteSize, renderer::rhi::ShaderFlags visibility ) -> void {
     }
 
@@ -1244,6 +1294,7 @@ namespace mikoto::renderer::d3d11 {
 
         // The caller must wait for submitted work before releasing this list.
         // Lifetime errors must not be hidden by a blocking destructor.
+        core::checked_cast<Device *>( mDevice )->UnregisterCommandList( this );
         mCurrentRecordingContext.reset();
         mRecordingContexts.clear();
         mIsAllocated = false;
@@ -1257,8 +1308,13 @@ namespace mikoto::renderer::d3d11 {
             MKT_THROW_RUNTIME_ERROR( "Failed to create deferred context" );
         }
 
+        D3D11_FEATURE_DATA_THREADING threading{};
+        mAreCommandListsEmulated = SUCCEEDED( device->CheckFeatureSupport( D3D11_FEATURE_THREADING, &threading, sizeof( threading ) ) ) &&
+                                   !threading.DriverCommandLists;
+
         mQueue = core::checked_cast<Queue*>( mDevice->GetQueue( mQueueType ) );
         mRecordingContexts.reserve( mSelfManagedCommandListCount );
+        core::checked_cast<Device *>( mDevice )->RegisterCommandList( this );
         mIsAllocated = true;
     }
 
@@ -1308,50 +1364,6 @@ namespace mikoto::renderer::d3d11 {
 
     auto InputLayout::Initialize() -> void {
         MKT_BEGIN_PROFILER();
-        // https://shader-slang.org/slang/user-guide/reflection
-
-        // slang::ProgramLayout *layout = core::checked_cast<Shader*>( mDesc.mShaderModule.GetRaw() )->GetProgram()->getLayout();
-        //
-        // auto entryPoint{ layout->getEntryPointByIndex( 0 ) };
-        // SlangInt paramCount{ entryPoint->getParameterCount() };
-        //
-        // for ( SlangInt i{ 0 }; i < paramCount; ++i ) {
-        //     auto param{ entryPoint->getParameterByIndex( i ) };
-        //     auto type{ param->getType() };
-        //
-        //     if ( type->getKind() != slang::TypeReflection::Kind::Struct )
-        //         continue;
-        //
-        //     // ----------------------------------------
-        //     // 3. Iterate struct fields
-        //     // ----------------------------------------
-        //     SlangInt fieldCount{ type->getFieldCount() };
-        //
-        //     UINT runningOffset{ 0 };
-        //
-        //     for ( SlangInt f = 0; f < fieldCount; ++f ) {
-        //         auto field = type->getFieldByIndex( f );
-        //
-        //         D3D11_INPUT_ELEMENT_DESC desc{};
-        //         desc.SemanticName = param->getSemanticName();
-        //         desc.SemanticIndex = param->getSemanticIndex();
-        //
-        //         desc.InputSlot = 0;// TODO: multi-stream support later
-        //         desc.AlignedByteOffset = runningOffset;
-        //
-        //         desc.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
-        //         desc.InstanceDataStepRate = 0;
-        //
-        //         outDescs.push_back( desc );
-        //         //
-        //         // // ----------------------------------------
-        //         // // 4. Compute offset
-        //         // // ----------------------------------------
-        //         // auto size = fieldType->getFieldByIndex(i)->;// Slang gives byte size
-        //         // runningOffset += static_cast<UINT>( size );
-        //     }
-        // }
-
         mInputDescriptions.clear();
         mInputDescriptions.reserve( mDesc.mVertexAttributeDescriptions.size() );
 
@@ -1390,7 +1402,15 @@ namespace mikoto::renderer::d3d11 {
     }
 
     Device::Device( const renderer::rhi::GpuDeviceCreateInfo &createInfo )
-        : mApi{ createInfo.mApi }, mDeviceType{ createInfo.mDeviceType }, mFeatureSupportFlags{ createInfo.mFeatureSupportFlags } {
+        : mApi{ createInfo.mApi },
+          mValidation{ createInfo.mValidation },
+          mDeviceType{ createInfo.mDeviceType },
+          mCrashReporter{ createInfo.mApi, createInfo.mCrashDiagnostics },
+          mFeatureSupportFlags{ createInfo.mFeatureSupportFlags } {
+    }
+
+    auto Device::GetCrashDiagnostics() -> renderer::rhi::ICrashDiagnostics & {
+        return mCrashReporter;
     }
 
     auto Device::GetGraphicsApi() const -> renderer::rhi::GraphicsAPI {
@@ -1422,41 +1442,9 @@ namespace mikoto::renderer::d3d11 {
         UINT deviceFlags{ D3D11_CREATE_DEVICE_FLAG::D3D11_CREATE_DEVICE_BGRA_SUPPORT };
 
         // Enable debug messages
-#if !defined( NDEBUG )
-        deviceFlags |= D3D11_CREATE_DEVICE_FLAG::D3D11_CREATE_DEVICE_DEBUG;
-#endif
-
-#if false// Choose Adapter (Physical device)
-        IDXGIFactory2 *factory{ core::as<Context *>( RenderSystem::Get()->GetContext() )->GetDxiFactory() };
-
-        IDXGIAdapter* pAdapter{};
-        eastl::vector<IDXGIAdapter *> vAdapters{};
-
-        for ( UINT i{};
-              factory->EnumAdapters( i, &pAdapter ) != DXGI_ERROR_NOT_FOUND;
-              ++i ) {
-            vAdapters.push_back( pAdapter );
+        if ( mValidation != rhi::ValidationLevel::eOff ) {
+            deviceFlags |= D3D11_CREATE_DEVICE_FLAG::D3D11_CREATE_DEVICE_DEBUG;
         }
-
-        // Better way of achieving this
-        // https://stackoverflow.com/questions/55435230/how-to-ensure-directx-11-app-use-the-discrete-gpu-on-a-dual-gpu-laptop-with-c
-
-        // Right now I just pick one with highest memory
-        core::usize maxVideoMemory{};
-
-        for (IDXGIAdapter* adapter : vAdapters) {
-            DXGI_ADAPTER_DESC desc{};
-            adapter->GetDesc( MKT_ADDRESSOF( desc ) );
-
-            if (desc.DedicatedVideoMemory > maxVideoMemory) {
-                maxVideoMemory = desc.DedicatedVideoMemory;
-                mAdapter = adapter;
-                mDeviceName = string::FromWChar( desc.Description, desc.Description + 128 );
-            }
-        }
-
-        MKT_CORE_LOGGER_DEBUG( "Picked adapter: {}", mDeviceName.c_str() );
-#endif
 
         D3D_FEATURE_LEVEL chosenDeviceFeatureLevel{};
 
@@ -1673,7 +1661,11 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::CreateSwapChain( const renderer::rhi::SwapChainDescription &description ) -> rhi::SwapChainHandle {
-        return rhi::SwapChainHandle::CreateEmpty();
+        MKT_BEGIN_PROFILER();
+        rhi::SwapChainHandle swapChain{ core::Ref<SwapChain>::New( description ) };
+        swapChain->Initialize( this );
+
+        return swapChain;
     }
 
     auto Device::CreateQueryPool( const renderer::rhi::QueryPoolDescription &description ) -> renderer::rhi::QueryPoolHandle {
@@ -1702,6 +1694,10 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::CreateVideoDecoder( const rhi::VideoDecoderDescription & ) -> rhi::VideoDecoderHandle {
+        return {};
+    }
+
+    auto Device::CreateVideoEncoder( const rhi::VideoEncoderDescription & ) -> rhi::VideoEncoderHandle {
         return {};
     }
 
@@ -1923,6 +1919,24 @@ namespace mikoto::renderer::d3d11 {
         if ( mQueue ) {
             core::checked_cast<Queue *>( mQueue.GetPtr() )->CollectGarbage( true );
         }
+
+        // Finished recordings keep their resources until they are reused, and ResizeBuffers needs
+        // every reference to the back buffer gone.
+        std::scoped_lock lock{ mCommandListsMutex };
+
+        for ( auto *commandList: mCommandLists ) {
+            commandList->ReleaseCompletedResources();
+        }
+    }
+
+    auto Device::RegisterCommandList( CommandList *commandList ) -> void {
+        std::scoped_lock lock{ mCommandListsMutex };
+        mCommandLists.emplace( commandList );
+    }
+
+    auto Device::UnregisterCommandList( CommandList *commandList ) -> void {
+        std::scoped_lock lock{ mCommandListsMutex };
+        mCommandLists.erase( commandList );
     }
 
     auto Device::CreateShaderTable( const rhi::ShaderTableDescription & ) -> rhi::ShaderTableHandle {
@@ -1960,6 +1974,10 @@ namespace mikoto::renderer::d3d11 {
     auto Device::RunGarbageCollection() -> void {
         if ( mQueue ) {
             core::checked_cast<Queue *>( mQueue.GetPtr() )->CollectGarbage();
+        }
+
+        if ( mValidation != rhi::ValidationLevel::eOff ) {
+            DumpErrorMessages();
         }
     }
 
@@ -2019,17 +2037,6 @@ namespace mikoto::renderer::d3d11 {
         }
 
         infoQueue->ClearStoredMessages();
-    }
-
-    auto Device::CreateSwapChain( platform::IWindow *window, Microsoft::WRL::ComPtr<IDXGIFactory2> dxgiFactory ) -> D3D11SwapChainHandle {
-        MKT_BEGIN_PROFILER();
-        auto handle{ D3D11SwapChainHandle::New( window, dxgiFactory ) };
-
-        if ( !handle.IsEmpty() ) {
-            handle->Initialize( this );
-        }
-
-        return handle;
     }
 
     auto Queue::GetType() const -> rhi::QueueType {

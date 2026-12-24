@@ -27,7 +27,6 @@
 
 #include <Memory/Allocator.hh>
 
-#include <Renderer/Rhi/Vulkan/VulkanContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryBlock.hh>

@@ -38,12 +38,16 @@ namespace mikoto::renderer {
     struct FGNodeControl;
     class FGResourceManager;
 
+    /** The passes that will run, in their order. */
     struct FGExecutionPlan : public core::ReferenceCounted<FGExecutionPlan> {
-        // Pass names in execution order. Barriers are not part of the plan: they depend on the
-        // passes that execute and are resolved from the pass declarations when recording.
+        /**
+         * Pass names in execution order. Barriers are not part of the plan: they depend on the
+         * passes that execute and are resolved from the pass declarations when recording.
+         */
         eastl::vector<eastl::string> mSortedPasses{};
     };
 
+    /** Turns declared passes into an execution plan: finds the dependencies and drops passes nobody needs. */
     class FGCompiler final {
     public:
         explicit FGCompiler( rhi::IGpuDevice* device );

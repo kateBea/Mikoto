@@ -23,8 +23,8 @@
 namespace mikoto::editor {
 
     /**
-     * @brief CPU benchmark for the production BC7/BC6H texture import path.
-     * @details Scans Resources/Textures and Resources/Cubemaps. Runs one image
+     * CPU benchmark for the production BC7/BC6H texture import path.
+     * Scans the preview and prefab folders ( EditorPaths ). Runs one image
      * at a time on an owned worker, independently of project compression settings.
      * Reports source decode, encoding, KTX2 write/read and payload sizes. No GPU
      * work is timed. F9 toggles the window; shutdown joins the current codec stage.

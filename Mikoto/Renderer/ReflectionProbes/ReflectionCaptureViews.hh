@@ -34,6 +34,7 @@
 namespace mikoto::renderer {
     class ISceneRenderer;
 
+    /** The scene renderers that capture probes, one per resolution, shared by every world. */
     class ReflectionCaptureViews final : public core::INonCopyable {
     public:
         ReflectionCaptureViews();

@@ -1,0 +1,349 @@
+AnimationGraph: 1
+NextID: 76
+Root: 1
+Model: "../Models/Rogue.glb"
+Parameters:
+  - {ID: 3, Name: Side, Type: Float, Default: 0.0}
+  - {ID: 4, Name: Forward, Type: Float, Default: 0.0}
+  - {ID: 5, Name: Grounded, Type: Bool, Default: 1.0}
+  - {ID: 6, Name: Aim, Type: Bool, Default: 0.0}
+  - {ID: 7, Name: Jump, Type: Trigger, Default: 0.0}
+  - {ID: 8, Name: Dodge, Type: Trigger, Default: 0.0}
+  - {ID: 9, Name: Shoot, Type: Trigger, Default: 0.0}
+  - {ID: 10, Name: Reload, Type: Trigger, Default: 0.0}
+  - {ID: 11, Name: Hit, Type: Trigger, Default: 0.0}
+Graphs:
+  - ID: 1
+    Name: Character
+    Nodes:
+      - ID: 2
+        Type: Output
+        Place: [520, 120]
+        Inputs: [75]
+      - ID: 13
+        Type: StateMachine
+        Place: [-320, 40]
+        Name: Body
+        Machine: 12
+      - ID: 42
+        Type: StateMachine
+        Place: [-320, 240]
+        Name: Arms
+        Machine: 41
+      - ID: 74
+        Type: Layer
+        Place: [0, 100]
+        Name: Arms over body
+        Mask: UpperBody
+        KeepsDirection: true
+        Inputs: [13, 42]
+      - ID: 75
+        Type: Rig
+        Place: [260, 110]
+        Name: "Feet, hands, eyes"
+        Inputs: [74]
+  - ID: 14
+    Name: Move
+    Nodes:
+      - ID: 15
+        Type: Output
+        Place: [520, 120]
+        Inputs: [17]
+      - ID: 17
+        Type: BlendSpace
+        Place: [200, 120]
+        Name: Walk and run
+        X: 3
+        Y: 4
+        Smoothing: 0.05
+        Points:
+          - {At: [0.0, 0.0], Clip: Idle, Speed: 1.0}
+          - {At: [0.0, 1.2], Clip: Walking_A, Speed: 1.8}
+          - {At: [0.0, 3.5], Clip: Running_A, Speed: 1.0}
+          - {At: [0.0, -1.2], Clip: Walking_Backwards, Speed: 1.7}
+          - {At: [-3.1, 1.8], Clip: Running_Strafe_Left, Speed: 1.0}
+          - {At: [3.1, 1.8], Clip: Running_Strafe_Right, Speed: 1.0}
+  - ID: 18
+    Name: Jump
+    Nodes:
+      - ID: 19
+        Type: Output
+        Place: [520, 120]
+        Inputs: [21]
+      - ID: 21
+        Type: Clip
+        Place: [200, 120]
+        Name: Jump_Start
+        Clip: Jump_Start
+        Speed: 2.0
+        Loop: false
+  - ID: 22
+    Name: Air
+    Nodes:
+      - ID: 23
+        Type: Output
+        Place: [520, 120]
+        Inputs: [25]
+      - ID: 25
+        Type: Clip
+        Place: [200, 120]
+        Name: Jump_Idle
+        Clip: Jump_Idle
+  - ID: 26
+    Name: Land
+    Nodes:
+      - ID: 27
+        Type: Output
+        Place: [520, 120]
+        Inputs: [29]
+      - ID: 29
+        Type: Clip
+        Place: [200, 120]
+        Name: Jump_Land
+        Clip: Jump_Land
+        Speed: 1.5
+        Loop: false
+  - ID: 30
+    Name: Dodge
+    Nodes:
+      - ID: 31
+        Type: Output
+        Place: [520, 120]
+        Inputs: [33]
+      - ID: 33
+        Type: BlendSpace
+        Place: [200, 120]
+        Name: Dodge
+        X: 3
+        Y: 4
+        Loop: false
+        Points:
+          - {At: [0.0, 0.0], Clip: Dodge_Backward, Speed: 0.75}
+          - {At: [0.0, 1.0], Clip: Dodge_Forward, Speed: 0.75}
+          - {At: [0.0, -1.0], Clip: Dodge_Backward, Speed: 0.75}
+          - {At: [-1.0, 0.0], Clip: Dodge_Left, Speed: 0.75}
+          - {At: [1.0, 0.0], Clip: Dodge_Right, Speed: 0.75}
+  - ID: 43
+    Name: Free
+    Nodes:
+      - ID: 44
+        Type: Output
+        Place: [520, 120]
+        Inputs: [0]
+  - ID: 46
+    Name: Aim
+    Nodes:
+      - ID: 47
+        Type: Output
+        Place: [520, 120]
+        Inputs: [49]
+      - ID: 49
+        Type: Clip
+        Place: [200, 120]
+        Name: "2H_Ranged_Aiming"
+        Clip: "2H_Ranged_Aiming"
+  - ID: 50
+    Name: Shoot
+    Nodes:
+      - ID: 51
+        Type: Output
+        Place: [520, 120]
+        Inputs: [53]
+      - ID: 53
+        Type: Clip
+        Place: [200, 120]
+        Name: "2H_Ranged_Shoot"
+        Clip: "2H_Ranged_Shoot"
+        Loop: false
+  - ID: 54
+    Name: Reload
+    Nodes:
+      - ID: 55
+        Type: Output
+        Place: [520, 120]
+        Inputs: [57]
+      - ID: 57
+        Type: Clip
+        Place: [200, 120]
+        Name: "2H_Ranged_Reload"
+        Clip: "2H_Ranged_Reload"
+        Loop: false
+  - ID: 58
+    Name: Struck
+    Nodes:
+      - ID: 59
+        Type: Output
+        Place: [520, 120]
+        Inputs: [61]
+      - ID: 61
+        Type: Clip
+        Place: [200, 120]
+        Name: Hit_A
+        Clip: Hit_A
+        Loop: false
+Machines:
+  - ID: 12
+    Name: Body
+    Entry: 16
+    EntryPlace: [-260, 0]
+    AnyPlace: [-260, 220]
+    States:
+      - ID: 16
+        Name: Move
+        Graph: 14
+        Place: [0, 0]
+      - ID: 20
+        Name: Jump
+        Graph: 18
+        Place: [260, -120]
+      - ID: 24
+        Name: Air
+        Graph: 22
+        Place: [520, 0]
+      - ID: 28
+        Name: Land
+        Graph: 26
+        Place: [260, 120]
+      - ID: 32
+        Name: Dodge
+        Graph: 30
+        Place: [0, 260]
+    Transitions:
+      - ID: 34
+        From: 0
+        To: 32
+        Blend: 0.06
+        Conditions:
+          - {Parameter: 8, Is: "==", Value: 1.0}
+      - ID: 35
+        From: 16
+        To: 20
+        Blend: 0.08
+        Conditions:
+          - {Parameter: 7, Is: "==", Value: 1.0}
+      - ID: 36
+        From: 16
+        To: 24
+        Blend: 0.2
+        Conditions:
+          - {Parameter: 5, Is: "==", Value: 0.0}
+      - ID: 37
+        From: 20
+        To: 24
+        Blend: 0.12
+        ExitTime: 0.9
+      - ID: 38
+        From: 24
+        To: 28
+        Blend: 0.06
+        Conditions:
+          - {Parameter: 5, Is: "==", Value: 1.0}
+      - ID: 39
+        From: 28
+        To: 16
+        Blend: 0.2
+        ExitTime: 0.55
+      - ID: 40
+        From: 32
+        To: 16
+        Blend: 0.18
+        ExitTime: 0.9
+  - ID: 41
+    Name: Arms
+    Entry: 45
+    EntryPlace: [-260, 0]
+    AnyPlace: [-260, 220]
+    States:
+      - ID: 45
+        Name: Free
+        Graph: 43
+        Place: [0, 0]
+      - ID: 48
+        Name: Aim
+        Graph: 46
+        Place: [300, 0]
+      - ID: 52
+        Name: Shoot
+        Graph: 50
+        Place: [300, 160]
+      - ID: 56
+        Name: Reload
+        Graph: 54
+        Place: [0, 160]
+      - ID: 60
+        Name: Struck
+        Graph: 58
+        Place: [0, 300]
+    Transitions:
+      - ID: 62
+        From: 0
+        To: 56
+        Blend: 0.15
+        Conditions:
+          - {Parameter: 10, Is: "==", Value: 1.0}
+      - ID: 63
+        From: 0
+        To: 60
+        Blend: 0.06
+        Conditions:
+          - {Parameter: 11, Is: "==", Value: 1.0}
+      - ID: 64
+        From: 48
+        To: 52
+        Blend: 0.04
+        Conditions:
+          - {Parameter: 9, Is: "==", Value: 1.0}
+      - ID: 65
+        From: 45
+        To: 52
+        Blend: 0.1
+        Conditions:
+          - {Parameter: 9, Is: "==", Value: 1.0}
+      - ID: 66
+        From: 52
+        To: 52
+        Blend: 0.05
+        ExitTime: 0.35
+        Conditions:
+          - {Parameter: 9, Is: "==", Value: 1.0}
+      - ID: 67
+        From: 45
+        To: 48
+        Blend: 0.15
+        Conditions:
+          - {Parameter: 6, Is: "==", Value: 1.0}
+      - ID: 68
+        From: 48
+        To: 45
+        Blend: 0.25
+        Conditions:
+          - {Parameter: 6, Is: "==", Value: 0.0}
+      - ID: 69
+        From: 52
+        To: 48
+        Blend: 0.2
+        ExitTime: 0.7
+      - ID: 70
+        From: 56
+        To: 48
+        Blend: 0.2
+        ExitTime: 0.92
+        Conditions:
+          - {Parameter: 6, Is: "==", Value: 1.0}
+      - ID: 71
+        From: 56
+        To: 45
+        Blend: 0.2
+        ExitTime: 0.92
+      - ID: 72
+        From: 60
+        To: 48
+        Blend: 0.2
+        ExitTime: 0.8
+        Conditions:
+          - {Parameter: 6, Is: "==", Value: 1.0}
+      - ID: 73
+        From: 60
+        To: 45
+        Blend: 0.2
+        ExitTime: 0.8

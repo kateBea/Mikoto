@@ -59,15 +59,16 @@ namespace mikoto::renderer {
     class FrameGraph;
     class FGResourcePreparationContext;
 
+    /** The simulation's buffers. */
     enum class HairStorage : core::u32 {
-        eRest,     // float4 per point: groom-space position, radius
-        ePositions,// float4 per point: world position ( relative to the origin ), radius
-        ePrevious, // float4 per point: last step's position ( guides only )
-        eStrands,  // HairStrandRecord per strand
-        eGuides,   // u32 per guide: its global strand index
-        eGrooms,   // HairGroomRecord per groom
-        eFrames,   // float4x4 per skinned guide root
-        eDensity,  // per groom kHairDensityWords u32: its measured box, then its density cells
+        eRest,     /**< float4 per point: groom-space position, radius */
+        ePositions, /**< float4 per point: world position ( relative to the origin ), radius */
+        ePrevious, /**< float4 per point: last step's position ( guides only ) */
+        eStrands,  /**< HairStrandRecord per strand */
+        eGuides,   /**< u32 per guide: its global strand index */
+        eGrooms,   /**< HairGroomRecord per groom */
+        eFrames,   /**< float4x4 per skinned guide root */
+        eDensity,  /**< per groom kHairDensityWords u32: its measured box, then its density cells */
         eCount
     };
 
@@ -75,9 +76,9 @@ namespace mikoto::renderer {
 
     /** A groom's fibre optics, from its appearance. */
     struct HairOptics {
-        core::float3 mAbsorption{};// sigma_a per unit fibre radius
-        core::float3 mColor{};     // raster single-pass colour exp( -4 sigma_a )
-        core::float4 mTrace{};     // eta, beta_m, beta_n, cuticle tilt ( radians ): the traced material's optics
+        core::float3 mAbsorption{}; /**< sigma_a per unit fibre radius */
+        core::float3 mColor{};     /**< raster single-pass colour exp( -4 sigma_a ) */
+        core::float4 mTrace{};     /**< eta, beta_m, beta_n, cuticle tilt ( radians ): the traced material's optics */
     };
 
     /** sigma_a from melanin ( d'Eon et al. 2011 ) or from a target colour ( Chiang et al. 2016 ),
@@ -85,6 +86,7 @@ namespace mikoto::renderer {
      */
     MKT_NODISCARD auto ComputeHairOptics( const scene::GroomAppearance &appearance ) -> HairOptics;
 
+    /** The simulation's buffers and pipelines in the world's frame graph. */
     struct HairWorldInfo {
         eastl::array<FGBufferHandle, kHairStorageCount> mBuffers{};
         FGPipelineHandle mSimulatePipeline{};
@@ -96,9 +98,10 @@ namespace mikoto::renderer {
         }
     };
 
+    /** A world's hair on the graphics card, simulated once a frame before any view draws it. */
     class HairWorld {
     public:
-        // One groom of the world this frame, in record order.
+        /** One groom of the world this frame, in record order. */
         struct Groom {
             entt::entity mEntity{ entt::null };
             asset::GroomHandle mSource{};
@@ -109,28 +112,28 @@ namespace mikoto::renderer {
             core::u32 mPointsPerStrand{};
             core::u32 mFirstPoint{};
             core::u32 mGuideCount{};
-            core::u32 mFirstFrame{};       // its skinned root frames, if any
+            core::u32 mFirstFrame{};       /**< its skinned root frames, if any */
             core::u32 mFrameCount{};
-            core::u32 mFirstCapsule{};     // its body capsules, if skinned
+            core::u32 mFirstCapsule{};     /**< its body capsules, if skinned */
             core::u32 mCapsuleCount{};
 
-            core::f32 mRootRadius{};       // groom space, the widest root
-            core::f32 mWorldRootRadius{};  // the same in world units
-            core::f32 mReach{};            // groom space, the farthest point from its root
+            core::f32 mRootRadius{};       /**< groom space, the widest root */
+            core::f32 mWorldRootRadius{};  /**< the same in world units */
+            core::f32 mReach{};            /**< groom space, the farthest point from its root */
 
-            core::float3 mMinimum{};       // world box of every reachable point
+            core::float3 mMinimum{};       /**< world box of every reachable point */
             core::float3 mMaximum{};
 
             // Level of detail.
-            core::f32 mStrandPixels{};     // LOD: projected width below which strands are dropped, 0 for no LOD
+            core::f32 mStrandPixels{};     /**< LOD: projected width below which strands are dropped, 0 for no LOD */
             core::f32 mMinimumFraction{ 1.0f };
 
             // For ray tracing.
-            core::float4 mTraceMaterial{}; // eta, beta_m, beta_n, alpha for the traced material
-            core::float3 mAbsorption{};    // sigma_a
-            core::float3 mColor{};         // the raster colour, exp( -4 sigma_a )
+            core::float4 mTraceMaterial{}; /**< eta, beta_m, beta_n, alpha for the traced material */
+            core::float3 mAbsorption{};    /**< sigma_a */
+            core::float3 mColor{};         /**< the raster colour, exp( -4 sigma_a ) */
 
-            bool mMoving{ true };          // its strands may have moved this frame ( traced strips are rewritten )
+            bool mMoving{ true };          /**< its strands may have moved this frame ( traced strips are rewritten ) */
         };
 
         explicit HairWorld( const scene::World *world );

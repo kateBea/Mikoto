@@ -18,6 +18,7 @@
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
+    /** Starts and stops Play, and shows the game's view while it runs. */
     class EditorPlaySession {
     public:
         explicit EditorPlaySession( EditorContext &context )
@@ -25,7 +26,7 @@ namespace mikoto::editor {
         }
 
         /**
-         * @brief Applies queued Stop and Play requests before updating the scene.
+         * Applies queued Stop and Play requests before updating the scene.
          */
         auto UpdatePlayRequests() -> void;
 

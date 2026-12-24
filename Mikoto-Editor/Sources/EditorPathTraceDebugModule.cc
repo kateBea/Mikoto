@@ -59,8 +59,8 @@ namespace mikoto::editor {
                 MKT_THROW_RUNTIME_ERROR( "This showcase requires Vulkan ray tracing or D3D12 DXR." );
             }
 
-            const auto cube{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ "Resources/Prefabs/cube/gltf/scene.gltf" } ).Get() };
-            const auto sphere{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ "Resources/Prefabs/sphere/gltf/scene.gltf" } ).Get() };
+            const auto cube{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ "Resources/Shapes/cube/scene.gltf" } ).Get() };
+            const auto sphere{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ "Resources/Shapes/sphere/scene.gltf" } ).Get() };
             stage = "creating showcase scene";
             mScene = eastl::make_unique<scene::World>( "Path Tracing Cornell Room" );
             const auto shape{ [&]( core::cstr name, bool round, core::float3 center, core::float3 size, core::float3 color, float metal, float rough, float emission ) {
@@ -189,7 +189,7 @@ namespace mikoto::editor {
                     const float width{ glm::min( available.x, available.y * 16.0f / 9.0f ) };
 
                     if ( output && width > 0.0f ) {
-                        ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( output ), { width, width * 9.0f / 16.0f } );
+                        imgui::widget::Image( output, { width, width * 9.0f / 16.0f } );
                     }
                 }
             } catch ( const std::exception& error ) {

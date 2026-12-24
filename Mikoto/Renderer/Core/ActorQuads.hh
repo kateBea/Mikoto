@@ -36,10 +36,10 @@ namespace mikoto::renderer {
     struct ActorQuad {
         static constexpr core::u32 kNoTexture{ ~0u };
 
-        core::float4 mPositions[4]{};// clip space: top left, top right, bottom right, bottom left
+        core::float4 mPositions[4]{}; /**< clip space: top left, top right, bottom right, bottom left */
         core::float4 mUv{ 0.0f, 0.0f, 1.0f, 1.0f };
         core::u32 mValue{};
-        core::u32 mTexture{ kNoTexture };// transparent texels are left out
+        core::u32 mTexture{ kNoTexture }; /**< transparent texels are left out */
         core::u32 mPadding[2]{};
     };
 
@@ -49,7 +49,7 @@ namespace mikoto::renderer {
         core::i32 mOrder{};
         core::f32 mDistance{};
         core::float4x4 mWorld{ 1.0f };
-        core::float4 mRect{};// left, bottom, right, top in the actor's space
+        core::float4 mRect{}; /**< left, bottom, right, top in the actor's space */
         core::float4 mUv{};
         core::float4 mColor{ 1.0f };
         rhi::TextureHandle mTexture{};

@@ -28,11 +28,13 @@ namespace mikoto::renderer {
      * grows towards the corners. Applied to HDR colour before tone mapping.
      */
     struct ChromaticAberrationSettings {
-        // The fringe's width at a corner, in percent of the half-diagonal ( about 11 px at 1080p for
-        // 1 % ). Past 3 % the 16 wavelength samples start to separate.
+        /**
+         * The fringe's width at a corner, in percent of the half-diagonal ( about 11 px at 1080p for
+         * 1 % ). Past 3 % the 16 wavelength samples start to separate.
+         */
         static constexpr core::f32 kMaxIntensity{ 3.0f };
         static constexpr core::f32 kDefaultIntensity{ 0.5f };
-        // Field height where the fringe starts: 0 the centre, 1 a corner.
+        /** Field height where the fringe starts: 0 the centre, 1 a corner. */
         static constexpr core::f32 kMaxStartOffset{ 0.95f };
 
         bool mEnabled{};

@@ -75,6 +75,7 @@ namespace mikoto::scene {
 
     inline constexpr core::usize kNoTransformParent{ eastl::numeric_limits<core::usize>::max() };
 
+    /** What lights a scene besides its lights. */
     enum class EnvironmentLightingSource : core::u8 {
         eEnvironmentMap,
         eSceneLightsOnly,
@@ -106,6 +107,7 @@ namespace mikoto::scene {
         auto operator==( const SceneGameRules & ) const -> bool = default;
     };
 
+    /** How much of everything a world holds. */
     struct WorldStatistics {
         core::usize mEntityCount{ 0 };
         core::usize mMeshCount{ 0 };
@@ -131,22 +133,30 @@ namespace mikoto::scene {
     // Parents precede children. Dirty flags enter as local changes and leave as
     // world changes; the caller supplies fresh local flags before each update.
     // This pass touches only contiguous arrays, without ECS or hierarchy lookups.
-    /** @brief The scene's sun as the renderer uses it. */
+    /** The scene's sun as the renderer uses it. */
     struct SunLight {
-        core::float3 mDirection{};// Toward the sun, unit length.
-        core::float3 mIlluminance{}; // Color times illuminance, in lux ( IlluminanceToShader for shaders ).
+        core::float3 mDirection{}; /**< Toward the sun, unit length. */
+        core::float3 mIlluminance{}; /**< Color times illuminance, in lux ( IlluminanceToShader for shaders ). */
         core::u32 mGuid{};
     };
 
+    /**
+     * A world: its actors, the systems that update them and its settings. The editor, Play and the runtime each
+     * have their own.
+     */
     class World final : public core::ISerializable, public core::RevisionTracked {
     public:
-        // Observers retain the signal, not the scene. Connections can therefore
-        // be released safely after a workspace destroys its previous scene.
+        /**
+         * Observers retain the signal, not the scene. Connections can therefore
+         * be released safely after a workspace destroys its previous scene.
+         */
         using HierarchySignal = entt::sigh<void( bool )>;
 
-        // Camera-relative rendering: the origin stays within this distance of
-        // the camera, on a grid of this size. A power-of-two grid keeps textures and spectra
-        // that tile at a power-of-two size continuous across a shift.
+        /**
+         * Camera-relative rendering: the origin stays within this distance of
+         * the camera, on a grid of this size. A power-of-two grid keeps textures and spectra
+         * that tile at a power-of-two size continuous across a shift.
+         */
         static constexpr core::f64 kOriginGrid{ 1024.0 };
         static constexpr core::f64 kOriginRecenterDistance{ 2048.0 };
 
@@ -155,6 +165,7 @@ namespace mikoto::scene {
 
         auto Update( core::f32 timeStep ) -> void;
 
+        /** Tells asset streaming what a view sees. Give each view its own owner; with retainDistant, far assets stay loaded. */
         auto UpdateStreamingView( const void *owner, const Camera &camera, bool retainDistant = false ) const -> void;
 
         auto SetEnvironmentLightingSource( EnvironmentLightingSource source ) -> void;
@@ -176,9 +187,15 @@ namespace mikoto::scene {
         template<typename Callback, typename... ComponentTypes>
         auto ForAll( const Callback &c ) -> void;
 
+        /** Calls back with every actor that has all the given components. */
         template<typename Callback, typename... ComponentTypes>
         auto ForEachGroup( const Callback &c ) -> void;
 
+        /** Whether any actor has this component, active or not. Costs nothing: storages know their size. */
+        template<typename ComponentType>
+        MKT_NODISCARD auto HasAny() const -> bool;
+
+        /** Makes an actor at the next update. Use it from other threads and while iterating over actors. */
         auto PushActor( eastl::string_view name ) -> void;
         auto PushActor( const ActorCreateInfo &createInfo = {} ) -> void;
 
@@ -190,8 +207,10 @@ namespace mikoto::scene {
         auto Deserialize( filesystem::FileHandle file ) -> void override;
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
+        /** Puts an actor under another one, or into a group, and keeps its place in the world. A target of 0 takes it out. */
         auto MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> void;
 
+        /** Destroys an actor and everything under it at the next update. */
         auto RemoveActor( core::u64 uniqueID ) -> void;
 
         /** Removes an actor and its transform children now, instead of at the next update as
@@ -213,6 +232,7 @@ namespace mikoto::scene {
          */
         auto CancelQueuedActor( core::u64 uniqueID ) -> bool;
 
+        /** Tells listeners that the tree changed; without structureChanged, only names or switches did. */
         auto NotifyHierarchyChanged( bool structureChanged ) -> void;
 
         auto Clear() -> void;
@@ -280,6 +300,14 @@ namespace mikoto::scene {
         /** Set by the world's physics system while it is attached. */
         auto SetPhysics( physics::PhysicsSceneBridge *physics ) -> void;
 
+        /** Creates an entity that is only a piece of @p owner to draw, like a letter of a text: it has no actor,
+         * isn't saved and follows the owner's transform. It answers for the owner when it is picked.
+         * The caller gives it a mesh and removes it with the owner.
+         */
+        MKT_NODISCARD auto CreateRenderPart( entt::entity owner, const core::double3 &position, const core::float3x3 &basis ) -> entt::entity;
+
+        auto DestroyRenderPart( entt::entity part ) -> void;
+
         /** Recomputes world matrices from local ones in parent-first order. Physics calls it
          * after writing body poses back.
          */
@@ -298,7 +326,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetAtmosphereSettings() const -> const renderer::AtmosphereSettings &;
 
         /**
-         * @brief The directional light that is the sun, for the atmosphere, clouds and shadows alike.
+         * The directional light that is the sun, for the atmosphere, clouds and shadows alike.
          *
          * The atmosphere's chosen actor while it is an active directional light; else the
          * brightest active one, the lowest GUID breaking ties. A dark light is never chosen
@@ -357,7 +385,7 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal>;
 
-        /** Changes when actors are created, destroyed or moved to another parent. */
+        /** Changes when actors or render parts are created or destroyed, or actors are moved to another parent. */
         MKT_NODISCARD auto GetHierarchyRevision() const -> core::u64;
         MKT_NODISCARD auto GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> &;
 
@@ -369,6 +397,7 @@ namespace mikoto::scene {
          */
         MKT_NODISCARD auto GetRenderState() const -> core::Ref<renderer::WorldRenderState>;
 
+        /** Changes an actor's parent and leaves its local transform as it is. False when that would make a cycle. */
         MKT_NODISCARD auto ReparentActor( core::u64 entityID, core::u64 parentID ) -> bool;
 
         MKT_NODISCARD auto IsPlaying() const -> bool;
@@ -412,8 +441,11 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetWorldStats() const -> const WorldStatistics&;
 
+        /** Null when the world has no such actor. */
         MKT_NODISCARD auto FindByID( core::u64 uniqueID ) -> Actor *;
         MKT_NODISCARD auto FindByHandle( entt::entity handle ) -> Actor *;
+
+        /** Names aren't unique: which one of several comes back isn't defined. Null when there is none. */
         MKT_NODISCARD auto FindFirstByName( eastl::string_view name ) -> Actor *;
 
         MKT_NODISCARD auto DuplicateActor( Actor *other ) -> Actor *;
@@ -430,6 +462,8 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetActorGroup( core::u64 entityID ) const -> core::u64;
         MKT_NODISCARD auto GetHierarchyParent( core::u64 entityID ) const -> core::u64;
+
+        /** Makes a folder in the hierarchy. It has no transform of its own. */
         MKT_NODISCARD auto CreateGroup( eastl::string_view name, Actor *container = nullptr ) -> Actor *;
 
         MKT_NODISCARD auto CreateActor( eastl::string_view name ) -> Actor *;
@@ -474,6 +508,9 @@ namespace mikoto::scene {
         static auto SetCookedCellsEnabled( bool enabled ) -> void;
 
         static auto ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
+
+        /** Whether a saved scene's value of this name is the path of an asset. */
+        MKT_NODISCARD static auto IsAssetPathKey( eastl::string_view key ) -> bool;
 
         ~World() override;
 

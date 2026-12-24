@@ -21,12 +21,12 @@
 namespace mikoto::core {
 
     /**
-    * @brief Base class for services following the singleton pattern.
+    * Base class for services following the singleton pattern.
     */
     class ServiceBase : public INonCopyable, public INonMoveable {
     public:
         /**
-         * @brief Initializes the service.
+         * Initializes the service.
          *
          * This function must be implemented by derived classes to define
          * the necessary setup operations when the service starts.
@@ -37,7 +37,7 @@ namespace mikoto::core {
         virtual auto Initialize() -> void = 0;
 
         /**
-         * @brief Shuts down the service.
+         * Shuts down the service.
          *
          * This function must be implemented by derived classes to handle
          * cleanup and resource deallocation when the service is stopped.
@@ -47,29 +47,29 @@ namespace mikoto::core {
         virtual auto Shutdown() -> void = 0;
 
         /**
-         * @brief Sets the sleeping state of the service.
+         * Sets the sleeping state of the service.
          */
         auto Sleep() -> void;
 
         /**
-         * @brief Sets the sleeping state of the service.
+         * Sets the sleeping state of the service.
          */
         auto Wake() -> void;
 
         /**
-         * @brief Checks if the service is initialized.
+         * Checks if the service is initialized.
          * @return True if the service is initialized, false otherwise.
          */
         MKT_NODISCARD auto IsInitialized() const -> bool;
 
         /**
-         * @brief Checks if the service is sleeping.
+         * Checks if the service is sleeping.
          * @return True if the service is sleeping, false otherwise.
          */
         MKT_NODISCARD auto Sleeping() const -> bool;
 
         /**
-         * @brief Default virtual destructor.
+         * Default virtual destructor.
          * Ensures proper cleanup of derived service instances.
          */
         virtual ~ServiceBase() = default;
@@ -79,6 +79,7 @@ namespace mikoto::core {
         bool mIsInitialized{ false };
     };
 
+    /** A service that also runs once per frame. */
     class SubsystemBase : public ServiceBase {
     public:
         virtual auto Update(float ts) -> void = 0;

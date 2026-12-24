@@ -25,8 +25,9 @@
 
 namespace mikoto::renderer {
 
+    /** The vignette's resources in the graph. */
     struct DisplayEffectsModuleInfo {
-        // Camera vignette: shape mask followed by the color composite.
+        /** Camera vignette: shape mask followed by the color composite. */
         FGTextureHandle mVignetteShapeTarget{};
         FGTextureHandle mVignetteCompositeTarget{};
         FGPipelineHandle mVignetteShapePipeline{};
@@ -34,6 +35,7 @@ namespace mikoto::renderer {
         bool mVignetteEnabled{};
     };
 
+    /** Effects of a lens and a screen, such as the vignette. */
     class DisplayEffectsModule final {
     public:
         explicit DisplayEffectsModule( rhi::RenderResolution resolution );
@@ -43,9 +45,6 @@ namespace mikoto::renderer {
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
 
-        auto RegisterLensDirtPass( FrameGraph& graph ) -> void;
-        auto RegisterLensFlarePass( FrameGraph& graph ) -> void;
-        auto RegisterMotionBlurrPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeRenderPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeCompositePass( FrameGraph& graph ) -> void;
 

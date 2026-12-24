@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <system_error>
 
+#include <EASTL/array.h>
 #include <EASTL/utility.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -37,11 +38,13 @@
 #include <Filesystem/FileSystem.hh>
 
 #include <Platform/Window.hh>
+#include <Platform/Utility.hh>
 #include <Platform/WindowsService.hh>
 #include <Platform/Windows/Windows.hh>
 
 #include <Application/EditorApp.hh>
 #include <Application/Configuration.hh>
+#include <Application/EditorPaths.hh>
 #include <Application/SplashWindow.hh>
 
 #include <Layers/EditorLayer.hh>
@@ -58,6 +61,10 @@
 #endif
 
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Core/RenderSystem.hh>
+
+#include <Text/LocalizationService.hh>
 
 using namespace mikoto::core;
 using namespace mikoto::editor;
@@ -77,9 +84,8 @@ eastl::string gStartupError{};
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
 
-// The editor's own settings ( branding ), deployed from Mikoto-Editor/Resources/app-config.toml.
-constexpr eastl::string_view kEditorConfigPath{ "Resources/Editor/app-config.toml" };
-mikoto::editor::BaseConfiguration gEditorConfiguration{};
+// Seconds a call into Lua may take while the configuration does not say.
+constexpr mikoto::core::f64 kLuaTimeLimit{ 2.0 };
 
 template<typename DebugClass, typename... Args>
 auto RegisterDebugLayer( const char *configName, Args &&...args ) -> void {
@@ -122,7 +128,7 @@ auto InitCVariables() -> void {
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "editor.splash",
         "The editor's splash image, also the start screen's welcome art.",
-        gEditorConfiguration.Get<eastl::string>( "visual.splash", "" ),
+        gConfiguration.Get<eastl::string>( "visual.splash", "" ),
         mikoto::core::CVarFlags::eReadOnly );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
@@ -159,10 +165,10 @@ auto InitCVariables() -> void {
         gConfiguration.Get<eastl::string>( "renderer.api", "vulkan" ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
-    mikoto::core::CVarRegistry::Get()->Register<bool>(
-        "renderer.gpu_validation",
-        "Enable expensive GPU-based validation in Debug builds.",
-        gConfiguration.Get<bool>( "renderer.gpu_validation", false ),
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "renderer.d3d12_validation",
+        "D3D12 validation: off, core ( API usage ) or gpu ( also GPU-based, slow ).",
+        gConfiguration.Get<eastl::string>( "renderer.d3d12_validation", "" ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
@@ -172,9 +178,33 @@ auto InitCVariables() -> void {
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "renderer.crash_diagnostics",
+        "What a GPU crash leaves behind: off, basic ( a report ) or full ( also NVIDIA's crash dump ).",
+        gConfiguration.Get<eastl::string>( "renderer.crash_diagnostics", "full" ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "renderer.general_layout",
+        "Vulkan: keep every texture in one layout, so that barriers change none. For measuring.",
+        gConfiguration.Get<bool>( "renderer.general_layout", false ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "renderer.present_method",
+        "How the picture gets into the window: quad or copy. Empty keeps the API's default.",
+        gConfiguration.Get<eastl::string>( "renderer.present_method", "" ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<mikoto::core::f32>(
+        "scripting.lua_time_limit",
+        "Seconds one call into a Lua script may take before it is stopped with an error; 0 for no limit.",
+        static_cast<mikoto::core::f32>( gConfiguration.Get<mikoto::core::f64>( "scripting.lua_time_limit", kLuaTimeLimit ) ),
+        mikoto::core::CVarFlags::eArchive );
+
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "visual.logo",
-        "Editor window and title-bar icon ( editor configuration, [visual] logo ).",
-        gEditorConfiguration.Get<eastl::string>( "visual.logo", "" ),
+        "Editor window and title-bar icon ( [visual] logo ).",
+        gConfiguration.Get<eastl::string>( "visual.logo", "" ),
         mikoto::core::CVarFlags::eReadOnly | mikoto::core::CVarFlags::eStartupOnly );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
@@ -270,7 +300,7 @@ auto InitCVariables() -> void {
     mikoto::core::CVarRegistry::Get()->Register<bool>(
         "device_feature_video_encoding",
         "Request support for video encoding.",
-        gConfiguration.Get<bool>( "renderer.device_feature_video_encoding", false ),
+        gConfiguration.Get<bool>( "renderer.device_feature_video_encoding", true ),
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<bool>(
@@ -298,8 +328,8 @@ auto InitWindow() -> bool {
 
     // The splash needs the window service ( SDL's video ) and nothing else; it is optional.
     gSplash = mikoto::editor::SplashWindow::Create( mikoto::editor::SplashDescription{
-        .mImage = mikoto::filesystem::Path{ gEditorConfiguration.Get<eastl::string>( "visual.splash", "" ) },
-        .mFont = mikoto::filesystem::Path{ gEditorConfiguration.Get<eastl::string>( "visual.splash_font", "" ) },
+        .mImage = mikoto::filesystem::Path{ gConfiguration.Get<eastl::string>( "visual.splash", "" ) },
+        .mFont = mikoto::filesystem::Path{ gConfiguration.Get<eastl::string>( "visual.splash_font", "" ) },
         .mVersion = mikoto::string::Format( "Version {}.{}.{}",
             gConfiguration.Get<mikoto::core::i64>( "engine.version_major" ),
             gConfiguration.Get<mikoto::core::i64>( "engine.version_minor" ),
@@ -363,6 +393,40 @@ auto InitializeMainLayers() -> void {
     gApplication->PushLayer<mikoto::editor::EditorLayer>( gWindow );
 }
 
+// The device is gone, and with it the editor's own windows: the operating system says what happened.
+auto ShowGpuCrash() -> void {
+    MKT_BEGIN_PROFILER();
+    auto* render{ mikoto::renderer::RenderSystem::GetPtr() };
+    auto* device{ render ? render->GetGpuDevice() : nullptr };
+
+    if ( !device ) {
+        return;
+    }
+
+    const auto summary{ device->GetCrashDiagnostics().GetSummary() };
+
+    if ( !summary ) {
+        return;
+    }
+
+    auto text{ mikoto::string::Format( "{}\n\n{}\n", MKT_LOC( "gpu_crash_message" ), summary->mFault ) };
+
+    if ( !summary->mPass.empty() ) {
+        text += mikoto::string::Format( "{}: {}\n", MKT_LOC( "gpu_crash_pass" ), summary->mPass );
+    }
+
+    if ( !summary->mShader.empty() ) {
+        text += mikoto::string::Format( "{}: {}\n", MKT_LOC( "gpu_crash_shader" ), summary->mShader );
+    }
+
+    text += mikoto::string::Format( "\n{}: {}", MKT_LOC( "gpu_crash_report" ), summary->mReport.GetPath() );
+    const eastl::array buttons{ eastl::string{ MKT_LOC( "gpu_crash_open_folder" ).c_str() }, eastl::string{ MKT_LOC( "gpu_crash_close" ).c_str() } };
+
+    if ( mikoto::platform::ShowMessageBox( MKT_LOC( "gpu_crash_title" ).c_str(), text, buttons ) == 0 ) {
+        mikoto::filesystem::OpenInExplorer( device->GetCrashDiagnostics().GetReportDirectory() );
+    }
+}
+
 auto InitEditor() -> bool {
     MKT_BEGIN_PROFILER();
 
@@ -389,6 +453,7 @@ auto InitEditor() -> bool {
         MKT_FILE_LOGGER_ERROR( "Exception message\n{}", e.what() );
 
         gStartupError = e.what();
+        ShowGpuCrash();
         return false;
     }
 
@@ -426,6 +491,7 @@ auto Run() -> void {
     } catch ( const std::exception& e ) {
         MKT_CORE_LOGGER_ERROR( "Run App Exception: e.what(): {}", e.what() );
         MKT_FILE_LOGGER_ERROR( "Run App Exception: {}", e.what() );
+        ShowGpuCrash();
     }
 }
 
@@ -453,12 +519,7 @@ auto RunEditor( const int argc, char** argv ) -> int {
         return EXIT_FAILURE;
     }
 
-    // Optional: without it the editor starts with no logo.
-    try {
-        gEditorConfiguration.Load( mikoto::filesystem::Path{ kEditorConfigPath } );
-    } catch ( const std::exception& error ) {
-        MKT_CORE_LOGGER_WARN( "Cannot load the editor configuration: {}", error.what() );
-    }
+    mikoto::editor::SetEditorPaths( gConfiguration );
 
     if ( !InitWindow() ) {
         return EXIT_FAILURE;

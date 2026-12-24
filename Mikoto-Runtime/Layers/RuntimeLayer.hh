@@ -29,8 +29,8 @@
 namespace mikoto::runtime {
 
     /**
-     * @brief Runs the project's startup scene and renders its active Main Camera.
-     * @details SceneManager owns the scene; this layer owns the renderer. OnDestroy
+     * Runs the project's startup scene and renders its active Main Camera.
+     * SceneManager owns the scene; this layer owns the renderer. OnDestroy
      * stops Play and releases GPU resources before unloading the scene.
      */
     class RuntimeLayer final : public engine::ILayer {

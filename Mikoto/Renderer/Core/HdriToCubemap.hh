@@ -1,7 +1,7 @@
 /**
  * @file HdriToCubemap.hh
  *
- * @brief Simple single-header library to convert an equirectangular hdri image to cubemap images.
+ * Simple single-header library to convert an equirectangular hdri image to cubemap images.
  *
  * @author Ingvar Out
  * Contact: ivarout2@gmail.com
@@ -27,6 +27,7 @@
 #include <iostream>
 #include <algorithm>
 
+/** Cuts a panorama into the six faces of a cube on the processor. */
 template <typename T>
 class HdriToCubemap
 {

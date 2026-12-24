@@ -32,33 +32,33 @@ namespace mikoto::material {
 
     /** Where the picture goes on the surface material. */
     enum class VideoOutputMode : core::u32 {
-        eEmissive,  // a display: the picture glows under the surface's coat
-        eBaseColor, // a projection or a print: the picture is lit like paint
-        eBoth,      // both at once
+        eEmissive,  /**< a display: the picture glows under the surface's coat */
+        eBaseColor, /**< a projection or a print: the picture is lit like paint */
+        eBoth,      /**< both at once */
         eCount,
     };
 
     /** What a stopped or not yet decoded video shows. */
     enum class VideoOffState : core::u32 {
-        eOffColor,   // the off colour ( a dark screen )
-        ePosterFrame,// the clip's first frame
-        eLastFrame,  // the last frame shown
+        eOffColor,   /**< the off colour ( a dark screen ) */
+        ePosterFrame, /**< the clip's first frame */
+        eLastFrame,  /**< the last frame shown */
         eCount,
     };
 
     /** The display's own structure, added on top of the picture. */
     enum class VideoDisplayLook : core::u32 {
         eNone,
-        eLcd,    // RGB subpixel stripes
-        eLedWall,// round emitters on a dark board
-        eCrt,    // curvature, scanlines and vignette
+        eLcd,    /**< RGB subpixel stripes */
+        eLedWall, /**< round emitters on a dark board */
+        eCrt,    /**< curvature, scanlines and vignette */
         eCount,
     };
 
     /**
      * How a video shows on a surface, beside the surface material of the screen itself. A
      * VideoMaterial holds one as its authored settings.
-     * @details Mapping, colour and the CRT look are applied once per decoded frame when the player
+     * Mapping, colour and the CRT look are applied once per decoded frame when the player
      * converts it to RGB ( GetPicture ); brightness, the output mode, the pixel grid and the
      * viewing-angle falloff are applied where the surface is shaded ( renderer::ApplyVideoMaterial ).
      */
@@ -125,7 +125,7 @@ namespace mikoto::material {
     /**
      * A video material file ( .mktmtl, Type VideoMaterial ). It holds authored settings and a
      * graph in the Video domain; a linked Tint or Luminance pin replaces that setting.
-     * @details The graph decides one value per material, so it may use constants and parameters
+     * The graph decides one value per material, so it may use constants and parameters
      * ( scripts and material instances change those ), not surface inputs, textures or time.
      * Screens share one loaded material and edit it in place, like any other material.
      */

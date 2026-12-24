@@ -34,14 +34,15 @@
 
 #include <Panels/LayoutsPanel.hh>
 
+#include <Application/EditorFolders.hh>
+
 namespace mikoto::editor {
     LayoutsPanel::LayoutsPanel( const LayoutsPanelCreateInfo& info )
         : Panel{ "Layouts", "Layouts", info.mGroup, info.mIsToggleable },
           mCallbacks{ info } {
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_DASHBOARD, mPanelName );
         mPanelIsVisible = true;
-        const auto* ini{ ImGui::GetIO().IniFilename };
-        mDirectory = filesystem::Path{ ( ini ? std::filesystem::path{ ini }.parent_path() : std::filesystem::path{ "Resources/ImGui" } ) / "Layouts" }.ToAbsolute();
+        mDirectory = filesystem::Path{ GetEditorPreferencePath( "Layouts" ) };
         RefreshLayouts();
     }
 

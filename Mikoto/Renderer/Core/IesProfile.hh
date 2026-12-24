@@ -45,13 +45,14 @@
  */
 namespace mikoto::renderer {
 
-    // The resampled grid: φ along the rows ( texture x ), θ down the columns ( texture y ).
+    /** The resampled grid: φ along the rows ( texture x ), θ down the columns ( texture y ). */
     inline constexpr core::u32 kIesHorizontalSamples{ 64 };
     inline constexpr core::u32 kIesVerticalSamples{ 64 };
     inline constexpr core::u32 kIesSampleCount{ kIesHorizontalSamples * kIesVerticalSamples };
 
+    /** How a lamp spreads its light, read from an IES file. */
     struct IesProfile {
-        eastl::vector<core::f32> mValues{};// kIesSampleCount, row by row ( θ ), sphere mean 1
+        eastl::vector<core::f32> mValues{}; /**< kIesSampleCount, row by row ( θ ), sphere mean 1 */
     };
 
     /** @throws RuntimeException When the text is not an LM-63 file with type C photometry. */

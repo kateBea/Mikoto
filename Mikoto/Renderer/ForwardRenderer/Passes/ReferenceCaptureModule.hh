@@ -29,9 +29,9 @@ namespace mikoto::renderer {
     /** A reference render's first-hit AOVs: RGBA32F at the trace size, running means like the
      *  accumulation ( RenderPathAovs in PathTracing_Pixel.slang ). Empty handles when not traced. */
     struct PathAovs {
-        FGTextureHandle mAlbedoDepth{};// diffuse albedo; alpha the hit distance times coverage
-        FGTextureHandle mNormal{};     // world shading normal; alpha the coverage
-        FGTextureHandle mSpecular{};   // specular albedo
+        FGTextureHandle mAlbedoDepth{}; /**< diffuse albedo; alpha the hit distance times coverage */
+        FGTextureHandle mNormal{};     /**< world shading normal; alpha the coverage */
+        FGTextureHandle mSpecular{};   /**< specular albedo */
     };
 
     /** The pixel formats a reference capture reads back: the accumulation's, and raster's HDR colour's. */

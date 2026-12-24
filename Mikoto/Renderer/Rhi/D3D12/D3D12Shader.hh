@@ -15,6 +15,8 @@
 #ifndef MIKOTO_RENDERER_RHI_D3D12_D3D12_SHADER_HH
 #define MIKOTO_RENDERER_RHI_D3D12_D3D12_SHADER_HH
 
+#include <mutex>
+
 #include <EASTL/string.h>
 
 #include <Core/Core.hh>
@@ -22,6 +24,7 @@
 #include <Core/Platform.hh>
 
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/Reflection.hh>
 #include <Renderer/Rhi/Shader.hh>
 
 #if defined(MIKOTO_PLATFORM_WINDOWS)
@@ -47,6 +50,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType object ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType object ) const -> rhi::Object override;
 
+        MKT_NODISCARD auto GetInterface() const -> const rhi::ShaderInterface& override;
         MKT_NODISCARD auto GetContents() const -> const void* override;
         MKT_NODISCARD auto GetContentsByteSize() const -> core::usize override;
 
@@ -59,9 +63,9 @@ namespace mikoto::renderer::d3d12 {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        /** @brief Accepts native DXIL without entering the compiler. */
+        /** Accepts native DXIL without entering the compiler. */
         auto PrepareForDxIL() -> void;
-        /** @brief Compiles HLSL with the backend's shared DXC settings. */
+        /** Compiles HLSL with the backend's shared DXC settings. */
         auto PrepareForHlsl() -> void;
 
     private:
@@ -73,6 +77,10 @@ namespace mikoto::renderer::d3d12 {
         rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
 
         Microsoft::WRL::ComPtr<IDxcBlob> mBytecode{};
+
+        // Read when first asked for.
+        mutable std::once_flag mReflected{};
+        mutable rhi::ShaderInterface mInterface{};
 
 #if !defined(NDEBUG)
         eastl::string mShaderCode{};

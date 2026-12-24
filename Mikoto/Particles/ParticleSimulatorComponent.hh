@@ -43,7 +43,7 @@ namespace mikoto::particles {
 
         auto SetEffect( ParticleEffectHandle effect ) -> void;
 
-        // Switching simulation restarts this component's emitter instances only.
+        /** Switching simulation restarts this component's emitter instances only. */
         auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
 
         auto SetEmitter( core::usize index, ParticleEmitterHandle emitter ) -> void;
@@ -54,13 +54,13 @@ namespace mikoto::particles {
          */
         auto SetMeshSource( core::u64 actor ) -> void;
 
-        // That mesh this frame; an invalid pose without one. ParticleWorldSystem keeps it current.
+        /** That mesh this frame; an invalid pose without one. ParticleWorldSystem keeps it current. */
         auto SetMeshPose( ParticleMeshPose pose ) -> void;
 
-        // Replaces what the effect exposes, keeping its emitters and live particles ( editor ).
+        /** Replaces what the effect exposes, keeping its emitters and live particles ( editor ). */
         auto SetUserParameters( eastl::vector<ParticleUserParameter> parameters ) -> void;
 
-        // Back to the effect's default.
+        /** Back to the effect's default. */
         auto ResetParameter( eastl::string_view name ) -> void;
 
         /** This component's own value for one of the effect's user parameters, from the next
@@ -69,16 +69,17 @@ namespace mikoto::particles {
          */
         auto SetParameter( eastl::string_view name, const core::float4 &value ) -> bool;
 
-        // Names the effect does not have are kept but do nothing, so they return with it.
+        /** Names the effect does not have are kept but do nothing, so they return with it. */
         auto SetOverrides( eastl::vector<ParticleParameterOverride> overrides ) -> void;
 
         MKT_NODISCARD auto UsesMesh() const -> bool;
+        MKT_NODISCARD auto GetWaterCrests() const -> const ParticleModule *;
         MKT_NODISCARD auto GetMeshSource() const -> core::u64;
         MKT_NODISCARD auto GetMeshPose() const -> const ParticleMeshPose &;
 
         MKT_NODISCARD auto GetOverrides() const -> eastl::span<const ParticleParameterOverride>;
 
-        // The value in use: this component's or the effect's default. Empty for an unknown name.
+        /** The value in use: this component's or the effect's default. Empty for an unknown name. */
         MKT_NODISCARD auto GetParameter( eastl::string_view name ) const -> eastl::optional<core::float4>;
 
         MKT_NODISCARD auto GetEffect() const -> const ParticleEffectHandle &;

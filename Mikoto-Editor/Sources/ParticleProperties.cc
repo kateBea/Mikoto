@@ -384,7 +384,7 @@ namespace mikoto::editor {
 
             case Kind::eBool: {
                 bool enabled{ value.x != 0.0f };
-                const bool changed{ imgui::ToggleSwitch( label, enabled ) };
+                const bool changed{ imgui::widget::ToggleSwitch( label, enabled ) };
                 value.x = enabled ? 1.0f : 0.0f;
                 return changed;
             }
@@ -437,7 +437,7 @@ namespace mikoto::editor {
 
             ImGui::PushID( static_cast<core::i32>( index ) );
 
-            changed |= imgui::ToggleSwitch( "##Enabled", module.mEnabled );
+            changed |= imgui::widget::ToggleSwitch( "##Enabled", module.mEnabled );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_module_enabled" ).c_str() );
             ImGui::SameLine();
 
@@ -569,7 +569,7 @@ namespace mikoto::editor {
 
         changed |= DrawParticleEnum( "particle_sprite_facing", sprite.mFacing, "particle_facing_", kFacing );
         changed |= DrawParticleEnum( "particle_sprite_blend", sprite.mBlend, "particle_blend_", kBlend );
-        changed |= imgui::ToggleSwitch( ParticleControlRow( "draw_after_depth_of_field" ).c_str(), sprite.mAfterDepthOfField );
+        changed |= imgui::widget::ToggleSwitch( ParticleControlRow( "draw_after_depth_of_field" ).c_str(), sprite.mAfterDepthOfField );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_draw_after_depth_of_field_tooltip" ).c_str() );
 
         if ( sprite.mFacing == particles::ParticleFacing::eFixedAxis ) {
@@ -637,7 +637,7 @@ namespace mikoto::editor {
 
             case Kind::eBool: {
                 bool enabled{ value.x != 0.0f };
-                const bool changed{ imgui::ToggleSwitch( label, enabled ) };
+                const bool changed{ imgui::widget::ToggleSwitch( label, enabled ) };
                 value.x = enabled ? 1.0f : 0.0f;
                 return changed;
             }
@@ -700,7 +700,7 @@ namespace mikoto::editor {
         changed |= DrawUserValue( ParticleControlRow( "particle_user_parameter_default" ), parameter, parameter.mDefault );
 
         if ( parameter.mKind == Kind::eFloat || parameter.mKind == Kind::eInteger || parameter.mKind == Kind::eFloat3 ) {
-            changed |= imgui::ToggleSwitch( ParticleControlRow( "particle_user_parameter_limit" ), parameter.mHasRange );
+            changed |= imgui::widget::ToggleSwitch( ParticleControlRow( "particle_user_parameter_limit" ), parameter.mHasRange );
 
             if ( parameter.mHasRange ) {
                 ImGui::DragFloat2( ParticleControlRow( "particle_user_parameter_range" ).c_str(), &parameter.mMin, 0.05f, 0.0f, 0.0f, "%.3f" );
@@ -844,7 +844,7 @@ namespace mikoto::editor {
             changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_simulation_capacity" ), &capacity, 1, particles::kMaxEmitterParticles );
             description.mCapacity = core::as<core::u32>( eastl::max( 1, capacity ) );
 
-            changed |= imgui::ToggleSwitch( ParticleControlRow( "particle_simulation_loop" ), description.mLooping );
+            changed |= imgui::widget::ToggleSwitch( ParticleControlRow( "particle_simulation_loop" ), description.mLooping );
             changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_duration" ), &description.mDuration, { 0.02f, 3600 }, "%.3f", true );
             changed |= ImGui::InputScalar( ParticleControlRow( "particle_simulation_seed" ).c_str(), ImGuiDataType_U32, &description.mSeed );
 
@@ -907,7 +907,7 @@ namespace mikoto::editor {
             }
 
             bool bloom{ material.IsBloomEnabled() };
-            if ( imgui::ToggleSwitch( ParticleControlRow( "particle_material_bloom" ).c_str(), bloom ) ) {
+            if ( imgui::widget::ToggleSwitch( ParticleControlRow( "particle_material_bloom" ).c_str(), bloom ) ) {
                 material.SetBloomEnabled( bloom );
                 changed = true;
             }
@@ -951,7 +951,7 @@ namespace mikoto::editor {
 
             {
                 const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 2, 2 } };
-                chooseTexture = imgui::PushImageButton( "##ParticleTexturePreview",
+                chooseTexture = imgui::widget::PushImageButton( "##ParticleTexturePreview",
                     imgui::ImGuiService::Get()->GetTextureID( preview ), { previewSize - 4, previewSize - 4 } );
             }
 
@@ -1005,7 +1005,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawParticleEmitterMaterial( particles::ParticleMaterialHandle &material, bool sandbox ) -> bool {
+    auto DrawParticleEmitterMaterial( particles::ParticleMaterialHandle &material, bool readOnly ) -> bool {
         bool hasChanged{};
         bool choose{};
         bool create{};
@@ -1098,7 +1098,7 @@ namespace mikoto::editor {
             bool saveAs{};
 
             if ( BeginParticleSettingsRows( "##EmitterMaterialPersistence" ) ) {
-                ImGui::BeginDisabled( sandbox );
+                ImGui::BeginDisabled( readOnly );
 
                 ( void )ParticleControlRow( "inspector_save_material" );
                 save = ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_save", "Save##EmitterMaterial" ).c_str(), { -1, 0 } );

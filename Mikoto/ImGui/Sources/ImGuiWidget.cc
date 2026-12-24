@@ -31,10 +31,11 @@
 
 #include <Memory/Allocator.hh>
 
+#include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/IconsMaterialDesign.h>
 
-namespace mikoto::imgui {
+namespace mikoto::imgui::widget {
 
     // How far a checkbox's fill moves toward the text colour under the pointer and when pressed.
     static constexpr core::f32 kCheckboxHoverLift{ 0.065f };
@@ -64,6 +65,15 @@ namespace mikoto::imgui {
         draw.PathArcTo( points[1], radius, quarterTurn, quarterTurn * 3.0f );
         draw.PathArcTo( points[0], radius, quarterTurn * 3.0f, quarterTurn * 7.0f );
         draw.PathFillConcave( color );
+    }
+
+    auto Image( const renderer::rhi::TextureHandle &texture, ImVec2 size, const ImageOptions &options ) -> void {
+        if ( texture ) {
+            ImGui::Image( ImGuiService::Get()->GetTextureID( texture, options ), size );
+        }
+        else {
+            ImGui::Dummy( size );
+        }
     }
 
     auto PushImageButton( eastl::string_view ID, ImTextureID textureHandle, ImVec2 size ) -> bool {
@@ -257,21 +267,6 @@ namespace mikoto::imgui {
         return active;
     }
 
-    auto DragFloat3( eastl::string_view label, core::c_str format, glm::vec3& vect, float speed, float minVal, float maxVal ) -> bool {
-        MKT_BEGIN_PROFILER();
-        ImGuiScopedStyleVar borderSize{ ImGuiStyleVar_FrameBorderSize, 1.5f };
-        ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, 3.5f };
-        ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemInnerSpacing, ImVec2{ 5.0f, 5.0f } };
-
-        bool active{ ImGui::DragFloat3( label.data(), value_ptr( vect ), speed, minVal, maxVal, format ) };
-
-        if ( ImGui::IsItemHovered() ) {
-            ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-        }
-
-        return active;
-    }
-
     auto ColorEdit4( eastl::string_view label, glm::vec4& vect ) -> bool {
         MKT_BEGIN_PROFILER();
         constexpr ImGuiColorEditFlags colorEditFlags{
@@ -451,7 +446,7 @@ namespace mikoto::imgui {
         return v;
     }
 
-    auto widget::LocalizedLabel( core::cstr key, core::cstr stableId ) -> eastl::string {
+    auto LocalizedLabel( core::cstr key, core::cstr stableId ) -> eastl::string {
         eastl::string label{ MKT_LOC( key ) };
         label += "###";
         label += stableId ? stableId : key;
@@ -469,7 +464,7 @@ namespace mikoto::imgui {
         return ImGui::GetStyleColorVec4( color );
     }
 
-    auto widget::BeginItemTooltip( float delay ) -> bool {
+    auto BeginItemTooltip( float delay ) -> bool {
         auto &style{ ImGui::GetStyle() };
         const float savedDelay{ style.HoverDelayNormal };
         const float wait{ delay < 0.0f ? savedDelay : delay };
@@ -510,14 +505,14 @@ namespace mikoto::imgui {
         return true;
     }
 
-    auto widget::EndItemTooltip() -> void {
+    auto EndItemTooltip() -> void {
         ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
         ImGui::EndTooltip();
         ImGui::PopStyleVar( 2 );
     }
 
-    auto widget::ItemTooltip( core::cstr format, ... ) -> void {
+    auto ItemTooltip( core::cstr format, ... ) -> void {
         if ( BeginItemTooltip() ) {
             va_list arguments;
             va_start( arguments, format );
@@ -527,19 +522,19 @@ namespace mikoto::imgui {
         }
     }
 
-    auto widget::TooltipText( eastl::string_view text, float delay ) -> void {
+    auto TooltipText( eastl::string_view text, float delay ) -> void {
         if ( BeginItemTooltip( delay ) ) {
             ImGui::TextUnformatted( text.data(), text.data() + text.size() );
             EndItemTooltip();
         }
     }
 
-    auto widget::MakeIconTitle( eastl::string_view panelIcon, eastl::string_view panelName ) -> eastl::string {
+    auto MakeIconTitle( eastl::string_view panelIcon, eastl::string_view panelName ) -> eastl::string {
         MKT_BEGIN_PROFILER();
         return string::Format( "{} {}", panelIcon.data(), panelName.data() );
     }
 
-    auto widget::MakeHelpPopUp( eastl::string_view description, eastl::string_view placeHolder ) -> void {
+    auto MakeHelpPopUp( eastl::string_view description, eastl::string_view placeHolder ) -> void {
         if ( !placeHolder.empty() ) {
             ImGui::TextDisabled( "%.*s", core::as<int>( placeHolder.size() ), placeHolder.data() );
         }
@@ -547,7 +542,7 @@ namespace mikoto::imgui {
         TooltipText( description );
     }
 
-    auto widget::MakeHelpPopUpDelay( eastl::string_view description, eastl::string_view placeHolder, float duration ) -> void {
+    auto MakeHelpPopUpDelay( eastl::string_view description, eastl::string_view placeHolder, float duration ) -> void {
         if ( !placeHolder.empty() ) {
             ImGui::TextDisabled( "%.*s", core::as<int>( placeHolder.size() ), placeHolder.data() );
         }
@@ -555,7 +550,7 @@ namespace mikoto::imgui {
         TooltipText( description, duration );
     }
 
-    auto widget::SearchFilter( core::cstr id, ImGuiTextFilter& filter, eastl::string_view hint, float width ) -> bool {
+    auto SearchFilter( core::cstr id, ImGuiTextFilter& filter, eastl::string_view hint, float width ) -> bool {
         const auto placeholder{ string::Format( "{} {}", ICON_MD_SEARCH, hint ) };
         ImGui::SetNextItemWidth( width );
 
@@ -609,7 +604,7 @@ namespace mikoto::imgui {
         }
     }
 
-    auto widget::IconButton( core::cstr id, core::cstr icon, ImVec2 size ) -> bool {
+    auto IconButton( core::cstr id, core::cstr icon, ImVec2 size ) -> bool {
         ImGui::PushID( id );
         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{ 0.0f, 0.0f } );
         const bool clicked{ ImGui::Button( "##Icon", size ) };
@@ -623,7 +618,7 @@ namespace mikoto::imgui {
         return clicked;
     }
 
-    auto widget::ToggleIconButton( core::cstr id, core::cstr icon, bool selected, ImVec2 size ) -> bool {
+    auto ToggleIconButton( core::cstr id, core::cstr icon, bool selected, ImVec2 size ) -> bool {
         PushSelectedButtonColors( selected );
         const bool clicked{ IconButton( id, icon, size ) };
         PopSelectedButtonColors( selected );
@@ -633,7 +628,7 @@ namespace mikoto::imgui {
     }
 
     // Layout: frame padding | icon | inner spacing | label | frame padding.
-    auto widget::IconLabelButtonWidth( core::cstr icon, eastl::string_view label ) -> float {
+    auto IconLabelButtonWidth( core::cstr icon, eastl::string_view label ) -> float {
         const auto &style{ ImGui::GetStyle() };
         const float iconWidth{ ImGui::CalcTextSize( icon ).x };
         const float labelWidth{ ImGui::CalcTextSize( label.data(), label.data() + label.size() ).x };
@@ -641,7 +636,7 @@ namespace mikoto::imgui {
         return style.FramePadding.x + iconWidth + style.ItemInnerSpacing.x + labelWidth + style.FramePadding.x;
     }
 
-    auto widget::IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size ) -> bool {
+    auto IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size ) -> bool {
         const auto &style{ ImGui::GetStyle() };
         const ImVec2 frame{ size.x > 0.0f ? size.x : IconLabelButtonWidth( icon, label ), size.y };
 
@@ -666,7 +661,7 @@ namespace mikoto::imgui {
         return clicked;
     }
 
-    auto widget::FadingImageButton( core::cstr id, ImTextureRef texture, ImVec2 imageSize,
+    auto FadingImageButton( core::cstr id, ImTextureRef texture, ImVec2 imageSize,
         ImVec2 uv0, ImVec2 uv1, ImVec4 background, ImVec4 tint, float fadeDuration ) -> bool {
         auto* window{ ImGui::GetCurrentWindow() };
 
@@ -723,12 +718,12 @@ namespace mikoto::imgui {
         return pressed;
     }
 
-    auto widget::ToolbarIconButton( core::cstr id, core::cstr icon, core::cstr tooltip ) -> bool {
+    auto ToolbarIconButton( core::cstr id, core::cstr icon, core::cstr tooltip ) -> bool {
         const float extent{ ImGui::GetFrameHeight() + 4.0f };
         return ToolbarButton( id, icon, tooltip, { extent, extent } );
     }
 
-    auto widget::ToolbarButton( core::cstr id, core::cstr label, core::cstr tooltip, ImVec2 size ) -> bool {
+    auto ToolbarButton( core::cstr id, core::cstr label, core::cstr tooltip, ImVec2 size ) -> bool {
         ImGui::PushID( id );
         // Flat toolbar treatment: no border, shadow or resting background.
         // Low-opacity theme text provides a subtle, readable hover/press tint.
@@ -749,7 +744,7 @@ namespace mikoto::imgui {
         return clicked;
     }
 
-    auto widget::AccentButton( core::cstr label, ImVec2 size ) -> bool {
+    auto AccentButton( core::cstr label, ImVec2 size ) -> bool {
         ImGui::PushStyleColor( ImGuiCol_Button, ImGui::GetStyleColorVec4( ImGuiCol_Header ) );
         ImGui::PushStyleColor( ImGuiCol_ButtonHovered, ImGui::GetStyleColorVec4( ImGuiCol_HeaderHovered ) );
         ImGui::PushStyleColor( ImGuiCol_ButtonActive, ImGui::GetStyleColorVec4( ImGuiCol_HeaderActive ) );
@@ -760,7 +755,7 @@ namespace mikoto::imgui {
         return pressed;
     }
 
-    auto widget::DangerButton( core::cstr label, ImVec2 size ) -> bool {
+    auto DangerButton( core::cstr label, ImVec2 size ) -> bool {
         // A soft red mixed into the theme's own button colour, more of it per state. Mixed rather
         // than drawn see-through, so the button looks the same on a panel, a selected row or a popup.
         static constexpr ImVec4 kRed{ 0.85f, 0.45f, 0.45f, 1.0f };
@@ -784,7 +779,7 @@ namespace mikoto::imgui {
         return pressed;
     }
 
-    auto widget::CircleInt( eastl::string_view id, core::i32* value, core::i32 min, core::i32 max ) -> bool {
+    auto CircleInt( eastl::string_view id, core::i32* value, core::i32 min, core::i32 max ) -> bool {
         if ( value == nullptr || min >= max ) {
             return false;
         }
@@ -938,7 +933,7 @@ namespace mikoto::imgui {
         return changed;
     }
 
-    auto widget::CircleSlider( eastl::string_view id, core::f32* value, core::f32 min, core::f32 max, eastl::string_view format, bool clampInput,
+    auto CircleSlider( eastl::string_view id, core::f32* value, core::f32 min, core::f32 max, eastl::string_view format, bool clampInput,
         bool logarithmic ) -> bool {
         if ( value == nullptr || min >= max ) {
             return false;
@@ -1098,7 +1093,7 @@ namespace mikoto::imgui {
         return changed;
     }
 
-    auto widget::FormatMediaTime( core::f64 seconds, core::f64 duration ) -> eastl::string {
+    auto FormatMediaTime( core::f64 seconds, core::f64 duration ) -> eastl::string {
         static constexpr core::i64 kSecondsPerMinute{ 60 };
         static constexpr core::i64 kSecondsPerHour{ 3600 };
 
@@ -1111,7 +1106,7 @@ namespace mikoto::imgui {
                                                                       : string::Format( "{:02}:{:02}", hours * kSecondsPerMinute + minutes, rest );
     }
 
-    auto widget::MediaTimeline( core::cstr id, core::f64 &seconds, core::f64 duration ) -> bool {
+    auto MediaTimeline( core::cstr id, core::f64 &seconds, core::f64 duration ) -> bool {
         // The track thickens and the handle grows while the pointer is over it, as media players do.
         static constexpr float kTrackHeight{ 4.0f };
         static constexpr float kHoveredTrackHeight{ 6.0f };
@@ -1188,7 +1183,27 @@ namespace mikoto::imgui {
         return changed;
     }
 
-    auto widget::ToggleButton(
+    auto PlacedButton( const core::cstr id, const ImVec2 &minimum, const ImVec2 &maximum ) -> void {
+        auto *window{ ImGui::GetCurrentWindow() };
+
+        if ( window->SkipItems ) {
+            return;
+        }
+
+        const ImRect box{ minimum, maximum };
+        const auto item{ window->GetID( id ) };
+
+        // As InvisibleButton does, without ItemSize, which is what would move the cursor.
+        if ( !ImGui::ItemAdd( box, item, nullptr, ImGuiItemFlags_NoNav ) ) {
+            return;
+        }
+
+        bool isHovered{};
+        bool isHeld{};
+        ImGui::ButtonBehavior( box, item, &isHovered, &isHeld );
+    }
+
+    auto ToggleButton(
         core::cstr label,
         bool state,
         bool handOnHover,
@@ -1229,4 +1244,4 @@ namespace mikoto::imgui {
         return clicked;
     }
 
-}// namespace mikoto::imgui
+}// namespace mikoto::imgui::widget

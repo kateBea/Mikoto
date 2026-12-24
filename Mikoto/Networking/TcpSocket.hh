@@ -21,14 +21,14 @@
 namespace mikoto::network {
 
     /**
-     * @brief TCP client socket with optional TLS transport.
+     * TCP client socket with optional TLS transport.
      *
      * TLS uses SNI and certificate verification. It never silently downgrades
      * an HTTPS connection to plaintext when OpenSSL is absent.
      */
     class TcpSocket final : public ISocket {
     public:
-        /** @brief Creates a disconnected socket; call Connect or ConnectAsync to open it.
+        /** Creates a disconnected socket; call Connect or ConnectAsync to open it.
          *
          * @param context Shared networking context.
          * @param security Transport security used for subsequent connections.

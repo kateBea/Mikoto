@@ -32,6 +32,7 @@ namespace mikoto::renderer::rhi {
      * Type-erased native backend handle returned by an RHI resource.
      */
     struct Object {
+        /** What the native object is stored as. */
         enum class Type {
             Pointer,
             Integer,
@@ -87,39 +88,32 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Associates the object with a device and initializes its backend resource.
-         * @param device Input value used by this operation.
          */
         auto Initialize( IGpuDevice* device ) -> void;
 
         /**
          * Sets the human-readable debug label for this resource.
-         * @param name Input value used by this operation.
          */
         virtual auto SetDebugName( eastl::string_view name ) -> void;
 
         /**
          * Returns the debug label assigned to this resource.
-         * @returns The result of GetDebugName.
          */
         MKT_NODISCARD auto GetDebugName() const -> eastl::string_view;
 
         /**
          * Returns a mutable native backend handle of the requested type.
          * @param type Requested native-object type.
-         * @returns The result of GetNativeHandle.
          */
         MKT_NODISCARD virtual auto GetNativeHandle( ObjectType type ) -> Object;
 
         /**
          * Returns a native backend handle without mutating this resource.
-         * @param type Input value used by this operation.
-         * @returns The result of GetNativeHandle.
          */
         MKT_NODISCARD virtual auto GetNativeHandle( ObjectType type ) const -> Object;
 
         /**
          * Returns the memory heap selected for this resource.
-         * @returns The result of GetHeapType.
          */
         MKT_NODISCARD auto GetHeapType() const -> HeapType;
 
@@ -130,7 +124,6 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Returns the fallback debug label for this resource type.
-         * @returns The result of GetDefaultDebugName.
          */
         MKT_NODISCARD static auto GetDefaultDebugName() -> eastl::string_view;
 

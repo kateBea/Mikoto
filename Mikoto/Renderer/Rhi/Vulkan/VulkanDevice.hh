@@ -48,7 +48,6 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/Core/RenderContext.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -64,7 +63,7 @@
 #include <Renderer/Rhi/Vulkan/VulkanPipeline.hh>
 #include <Renderer/Rhi/Vulkan/VulkanSwapchain.hh>
 #include <Renderer/Rhi/Vulkan/VulkanQueryPool.hh>
-#include <Renderer/Rhi/Vulkan/VulkanDeviceFault.hh>
+#include <Renderer/Rhi/CrashReporter.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 
 namespace mikoto::renderer::vulkan {
@@ -298,6 +297,7 @@ namespace mikoto::renderer::vulkan {
         auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+        auto DispatchIndirect( renderer::rhi::IBuffer *arguments, core::u32 offset ) -> void override;
 
         auto DispatchRays( const rhi::RayTracingDispatchDescription& desc ) -> void override;
 
@@ -322,11 +322,16 @@ namespace mikoto::renderer::vulkan {
 
         auto Build( rhi::IAccelerationStructure* structure ) -> void override;
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
+        auto WriteVideoPicture( rhi::IVideoSurface* picture, rhi::ITexture* luma, rhi::ITexture* chroma ) -> void override;
+        auto EncodeVideo( const rhi::VideoEncodeDescription& description ) -> void override;
+        auto ReadVideoPicture( rhi::IVideoEncoder* encoder, core::u32 slot ) -> void override;
 
         auto ReleaseCompletedResources() -> void;
         auto RetainResource( const rhi::DeviceObject* resource ) -> void;
         auto ValidateSubmission( const rhi::IQueue* queue ) const -> void;
         auto MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void;
+
+        MKT_NODISCARD auto GetCrashMarkers() const -> eastl::span<const rhi::CrashLog::Marker>;
 
         MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics & override;
 
@@ -370,6 +375,9 @@ namespace mikoto::renderer::vulkan {
         auto ClearState() -> void;
         auto ClearState( RecordingContext& context ) -> void;
 
+        // Where the GPU leaves off when it crashes.
+        auto SetCheckpoint( rhi::CrashLog::Marker marker ) -> void;
+
     private:
         rhi::IQueue* mQueue{};
         rhi::IBuffer* mIndirectBuffer{};
@@ -403,23 +411,7 @@ namespace mikoto::renderer::vulkan {
         rhi::Color mLabelColor{};
         eastl::string mRecordingScopeName{};
         eastl::string mRenderingScopeName{};
-    };
-
-    struct SubmitSemaphoresInfo {
-        eastl::fixed_vector<VkSemaphoreSubmitInfo, 5> mWaitSemaphores{};
-        eastl::fixed_vector<VkSemaphoreSubmitInfo, 5> mSignalSemaphores{};
-
-        eastl::fixed_vector<rhi::CommandListHandle, 5> mCommands{};
-        // The native submit arrays borrow these semaphores until completion.
-        eastl::vector<rhi::DeviceObjectHandle> mSyncObjects{};
-
-        auto AddCommandList( rhi::CommandListHandle cmd ) -> SubmitSemaphoresInfo&;
-
-        auto AddWaitFence( rhi::FenceHandle fence, core::u64 value, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo&;
-        auto AddSignalFence( rhi::FenceHandle fence, core::u64 value, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo&;
-
-        auto AddWaitSemaphore( BinarySemaphoreHandle semaphore, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo&;
-        auto AddSignalSemaphore( BinarySemaphoreHandle semaphore, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo&;
+        rhi::CrashLabels mCrashLabels{};
     };
 
     // Every Queue is a unique VkQueue this is very important
@@ -437,7 +429,6 @@ namespace mikoto::renderer::vulkan {
 
         // Vulkan Specifics
         auto WaitCompletionValue( core::u64 value ) -> void;
-        auto ExecuteCommandLists( SubmitSemaphoresInfo&& submitInfo ) -> core::u64;
 
         // We still specify queue type because this queue might be a graphics queue
         // but still support transfer operations
@@ -818,12 +809,10 @@ namespace mikoto::renderer::vulkan {
 
         // Native failure observation stays in the backend. This only reports
         // device loss; callers preserve success/timeout/out-of-date/error handling.
-        auto ReportDeviceFault( VkResult result, const char *operation,
+        auto ReportDeviceFault( VkResult result, eastl::string_view operation,
             const std::source_location &location = std::source_location::current() ) noexcept -> void;
 
         auto SetDebugName( VkObjectType objectType, core::u64 handle, eastl::string_view name ) -> void;
-
-        auto CreateSwapChain( const SwapChainCreateInfo& createInfo ) -> VulkanSwapChainHandle;
 
         MKT_NODISCARD auto CreateTexture( const rhi::TextureCreateDescription& description ) -> rhi::TextureHandle override;
         MKT_NODISCARD auto CreateTextureNative( rhi::ObjectType type, rhi::Object object, const rhi::TextureCreateDescription& description ) -> rhi::TextureHandle override;
@@ -883,6 +872,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetQueryCapabilities( rhi::QueryType type, rhi::QueueType queue ) const -> rhi::QueryCapabilities override;
 
         MKT_NODISCARD auto CreateVideoDecoder( const rhi::VideoDecoderDescription& description ) -> rhi::VideoDecoderHandle override;
+        MKT_NODISCARD auto CreateVideoEncoder( const rhi::VideoEncoderDescription& description ) -> rhi::VideoEncoderHandle override;
 
         MKT_NODISCARD auto GetQueue( rhi::QueueType type ) -> renderer::rhi::IQueue* override;
 
@@ -906,12 +896,19 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetCrashDiagnostics() -> rhi::ICrashDiagnostics& override;
+        MKT_NODISCARD auto GetCrashReporter() -> rhi::CrashReporter&;
+
+        // VK_NV_device_diagnostic_checkpoints is on.
+        MKT_NODISCARD auto HasCheckpoints() const -> bool;
 
         MKT_NODISCARD auto IsDeviceLost() const noexcept -> bool;
 
         // Vulkan specifics ================================================
         MKT_NODISCARD auto CreateTexture( const ExternalTextureDescription& info ) -> rhi::TextureHandle;
         MKT_NODISCARD auto CreateBinarySemaphore() -> BinarySemaphoreHandle;
+
+        MKT_NODISCARD auto GetInstance() const -> const Instance&;
 
         MKT_NODISCARD auto GetDummySampler() -> Sampler*;
         MKT_NODISCARD auto GetDummyPipelineLayout() -> PipelineLayout*;
@@ -942,11 +939,16 @@ namespace mikoto::renderer::vulkan {
 
     private:
         // [Internal constants]
+        static constexpr core::u32 kVersionMajor{ 1 };
+        static constexpr core::u32 kVersionMinor{ 3 };
+        static constexpr core::u32 kVersionPatch{ 0 };
+
         static constexpr core::u32 kMaxQueuesPerFamily{ 4 };
         static constexpr core::f32 kQueueDefaultPriority{ 1.0f };
 
     private:
         // [Internal usage]
+        auto InitInstance() -> void;
         auto InitLogicalDevice() -> void;
         auto InitLogicalQueues() -> void;
         auto InitPipelineCache() -> void;
@@ -958,6 +960,8 @@ namespace mikoto::renderer::vulkan {
 
         auto SerializePipelineCache() -> void;
 
+        auto CollectCrash( eastl::string_view stem, rhi::CrashLog::ReportInfo& info ) -> void;
+
         MKT_NODISCARD auto IsDeviceSuitable( const PhysicalDevice& device ) -> bool;
 
     private:
@@ -966,6 +970,9 @@ namespace mikoto::renderer::vulkan {
         eastl::string mDriverVersion{};
 
         rhi::GraphicsAPI mApi{};
+        rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
+        core::u32 mFramesInFlight{};
+        bool mGeneralTextureLayout{};
         bool mIsInitialized{ false };
 
         // OpenGL convention
@@ -979,6 +986,8 @@ namespace mikoto::renderer::vulkan {
         // One queue per family index
         ankerl::unordered_dense::map<rhi::QueueType, core::Ref<Queue>> mQueues{};
 
+        // Owns the physical devices too.
+        eastl::unique_ptr<Instance> mInstance{};
         VkDevice mLogicalDevice{};
         PhysicalDevice* mPhysicalDevice{};
 
@@ -999,16 +1008,16 @@ namespace mikoto::renderer::vulkan {
         bool mOidnSupported{};
         bool mDlssExtensionsReady{};
         DlssContext mDlssContext{};
-        DeviceFaultReporter mDeviceFaultReporter{};
-
-        // Presentation support (only if requested)
-        VkSurfaceKHR mSurface{};
+        rhi::CrashReporter mCrashReporter;
 
         VkPhysicalDeviceFeatures mEnabledFeatures{};
         VkPhysicalDeviceFeatures2 mEnabledFeatures2{};
         VkPhysicalDeviceVulkan11Features mEnabled11Features{};
         VkPhysicalDeviceVulkan12Features mEnabled12Features{};
         VkPhysicalDeviceVulkan13Features mEnabled13Features{};
+        bool mFaultBinaryEnabled{};
+        bool mCheckpointsEnabled{};
+        bool mVideoEncodingEnabled{};
         bool mOpacityMicromapsEnabled{};// VK_EXT_opacity_micromap was enabled ( InitLogicalDevice ).
     };
 }// namespace mikoto::renderer::vulkan

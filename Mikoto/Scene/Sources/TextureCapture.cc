@@ -18,7 +18,6 @@
 
 #include <Core/Profiler.hh>
 
-#include <Renderer/Core/LightUnits.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
@@ -29,59 +28,23 @@ namespace mikoto::scene {
 
     using namespace mikoto::renderer;
 
-    // Gamma that leaves colour linear: captures feed materials, and the consuming view applies display gamma.
-    static constexpr core::f32 kLinearGamma{ 1.0f };
+    // H.273's code for sRGB, which views encode their images with.
+    static constexpr core::u32 kTransferSrgb{ 13 };
 
-    struct TextureCaptureGuard {
-        bool &mCapturing;
+    struct DrawingGuard {
+        bool &mDrawing;
 
-        ~TextureCaptureGuard() {
-            mCapturing = false;
+        ~DrawingGuard() {
+            mDrawing = false;
         }
     };
 
-    auto TextureCapture::PrepareMaterial( const TextureRenderComponent &component, const material::MaterialHandle &source ) -> void {
-        // Use a rendering-only material clone: authored assets remain shared.
-        // Viewport-texture reference: https://docs.godotengine.org/en/stable/tutorials/shaders/using_viewport_as_texture.html
-        const auto *physical{ dynamic_cast<const material::SurfaceMaterial *>( source.GetPtr() ) };
-        if ( !physical ) {
-            mSource.Reset();
-            mMaterial.Reset();
-            return;
-        }
-
-        if ( !mMaterial || mSource.GetPtr() != physical || mSourceRevision != physical->GetRevision() ||
-             mOutput != component.GetRenderOutput() ) {
-            mDirty = true;
-            mSource = source;
-            mSourceRevision = physical->GetRevision();
-            mOutput = component.GetRenderOutput();
-            mMaterial = material::SurfaceMaterialHandle::New( *physical );
-
-            if ( component.GetRenderOutput() == TextureRenderOutput::eEmissive ) {
-                // The map shows as it is: white emission of shader radiance one.
-                auto parameters{ mMaterial->GetOpenPbr() };
-                parameters.mEmission.mColor = core::float3{ 1.0f };
-                parameters.mEmission.mLuminance = renderer::ShaderToLuminance( 1.0f );
-                mMaterial->SetOpenPbr( parameters );
-            }
-        }
-
-        if ( !mTexture ) {
-            return;
-        }
-
-        const auto map{ component.GetRenderOutput() == TextureRenderOutput::eEmissive ? material::MapType::eEmission : material::MapType::eBaseColor };
-        mMaterial->SetTexture( map, mTexture );
-        mMaterial->UseTexture( map );
-    }
-
     auto TextureCapture::Update(
         World &scene, const TextureRenderComponent &component, const CameraComponent &camera,
-        const core::float4x4 &cameraWorld,
-        const material::MaterialHandle &source,
-        core::f32 timeStep ) -> void {
+        const core::float4x4 &cameraWorld, core::f32 timeStep ) -> void {
         MKT_BEGIN_PROFILER();
+
+        mMaterial.Follow( component.GetMaterialAsset() );
 
         auto *rendering{ RenderSystem::GetPtr() };
         auto *device{ rendering ? rendering->GetGpuDevice() : nullptr };
@@ -90,15 +53,12 @@ namespace mikoto::scene {
             return;
         }
 
-        PrepareMaterial( component, source );
-
-        const core::f64 interval{ 1.0 / ( component.GetRenderRate() == TextureRenderRate::e120FPS ? 120.0 : component.GetRenderRate() == TextureRenderRate::e60FPS ? 60.0
-                                                                                                                                       : 30.0 ) };
+        const core::f64 interval{ 1.0 / component.GetFrameRate() };
         mElapsed += glm::max( core::f64{ timeStep }, 0.0 );
 
         // Like a SubViewport, a capture renders an additional view without ticking its world again.
         // Reference: https://docs.godotengine.org/en/stable/classes/class_subviewport.html
-        if ( !mDirty && mRevision == component.GetRevision() && mElapsed < interval ) {
+        if ( mRevision == component.GetRevision() && mElapsed < interval ) {
             return;
         }
 
@@ -108,6 +68,7 @@ namespace mikoto::scene {
                                     .SetDevice( device )
                                     .SetRenderResolution( component.GetResolution() )
                                     .Build();
+            mPicture = mediaplayer::ScreenPictureHandle::New( *device );
         }
 
         auto &renderer{ *mRenderer };
@@ -128,40 +89,44 @@ namespace mikoto::scene {
         mCamera.SetViewportSize( dimensions.first, dimensions.second );
         mCamera.SetRenderPose( Camera::ExtractRenderPose( cameraWorld ) );
 
-        // Material sampling expects linear values; the consuming view applies display gamma.
-        auto look{ mCamera.GetLook() };
-        look.mGamma = kLinearGamma;
-        mCamera.SetLook( look );
-
-        // The receiving surface uses its authored material in its own capture. Sampling this
-        // renderer's output while writing it would create an attachment feedback loop.
-        mCapturing = true;
-        const TextureCaptureGuard capture{ mCapturing };
+        mDrawing = true;
+        const DrawingGuard drawing{ mDrawing };
         renderer.PrepareView( { .mWorld = &scene, .mCamera = &mCamera } );
         renderer.Render();
-        mTexture = renderer.GetFinalImage();
 
-        if ( !mTexture ) {
+        mElapsed = std::fmod( mElapsed, interval );
+        mRevision = component.GetRevision();
+
+        const auto image{ renderer.GetFinalImage() };
+
+        if ( !image ) {
             return;
         }
 
-        ++mTextureRevision;
-        mElapsed = std::fmod( mElapsed, interval );
-        mDirty = false;
-        mRevision = component.GetRevision();
-
-        PrepareMaterial( component, source );
+        mPicture->SetSource( mediaplayer::PictureSource{
+            .mSize = { image->GetWidth(), image->GetHeight() },
+            .mTransfer = kTransferSrgb,
+            .mIsRgb = true,
+        } );
+        mPicture->SetFrame( mediaplayer::PictureFrame{
+            .mColor = image,
+            .mGeneration = ++mFrameCount,
+        } );
     }
 
-    auto TextureCapture::GetMaterial() const -> material::MaterialHandle {
+    auto TextureCapture::GetMaterial() -> ScreenMaterial & {
         return mMaterial;
     }
 
-    auto TextureCapture::GetViewMaterial() const -> material::MaterialHandle {
-        return mCapturing ? material::MaterialHandle{} : GetMaterial();
+    auto TextureCapture::GetMaterial() const -> const ScreenMaterial & {
+        return mMaterial;
     }
 
-    auto TextureCapture::GetTextureRevision() const -> core::u64 {
-        return mCapturing ? 0 : mTextureRevision;
+    auto TextureCapture::GetPicture() const -> const mediaplayer::ScreenPictureHandle & {
+        return mPicture;
+    }
+
+    auto TextureCapture::IsDrawing() const -> bool {
+        return mDrawing;
     }
 }// namespace mikoto::scene

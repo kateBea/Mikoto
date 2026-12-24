@@ -186,6 +186,12 @@ namespace mikoto::particles {
         { .mKey = "offset", .mKind = Kind::eFloat, .mDefault = { 0.0f, 0, 0, 0 }, .mMin = -kMaxDistance, .mMax = kMaxDistance },
     };
 
+    static const ParticleParameterDescriptor kWaterCrests[]{
+        { .mKey = "radius", .mKind = Kind::eFloat, .mDefault = { 40.0f, 0, 0, 0 }, .mMin = 1.0f, .mMax = kMaxDistance },
+        { .mKey = "foam", .mKind = Kind::eFloat, .mDefault = { 0.35f, 0, 0, 0 }, .mMin = 0.0f, .mMax = 1.0f },
+        { .mKey = "follow_view", .mKind = Kind::eBool, .mDefault = { 1.0f, 0, 0, 0 } },
+    };
+
     static const ParticleParameterDescriptor kInitialVelocity[]{
         { .mKey = "mode", .mKind = Kind::eEnum, .mDefault = { static_cast<f32>( ParticleVelocityMode::eCone ), 0, 0, 0 }, .mOptions = kVelocityModeOptions },
         { .mKey = "direction", .mKind = Kind::eFloat3, .mDefault = { 0.0f, 1.0f, 0.0f, 0 }, .mMin = -1.0f, .mMax = 1.0f },
@@ -268,6 +274,7 @@ namespace mikoto::particles {
         { ParticleModuleType::eRotationRate, "rotation_rate", kUpdateStages, kRotationRate },
         { ParticleModuleType::eCollision, "collision", kUpdateStages, kCollision },
         { ParticleModuleType::eMeshLocation, "mesh_location", kInitialStages, kMeshLocation },
+        { ParticleModuleType::eWaterCrests, "water_crests", kInitialStages, kWaterCrests },
     };
 
     static constexpr core::cstr kStageKeys[kParticleStageCount]{ "emitter_spawn", "emitter_update", "particle_spawn", "particle_update" };
@@ -773,6 +780,18 @@ namespace mikoto::particles {
                     const auto point{ state.mMesh->Sample( static_cast<ParticleMeshSource>( module.GetOption( P::kSource ) ), random ) };
                     state.mLocalNormal = point.mNormal;
                     state.mLocalPosition = point.mPosition + point.mNormal * module.GetFloat( P::kOffset );
+                }
+                break;
+            }
+
+            case ParticleModuleType::eWaterCrests: {
+                state.mIsBorn = state.mMesh && !state.mMesh->mCrests.empty();
+
+                if ( state.mIsBorn ) {
+                    const auto &crests{ state.mMesh->mCrests };
+                    const auto &crest{ crests[eastl::min( static_cast<usize>( random.Next() * static_cast<f32>( crests.size() ) ), crests.size() - 1 )] };
+                    state.mLocalPosition = crest.mPosition;
+                    state.mLocalNormal = crest.mNormal;
                 }
                 break;
             }

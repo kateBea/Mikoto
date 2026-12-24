@@ -30,24 +30,24 @@ namespace mikoto::renderer {
 
     /** How the planner sees one pass of the frame order. */
     struct FGPlanPass {
-        // Queue the pass runs on when it leaves graphics.
+        /** Queue the pass runs on when it leaves graphics. */
         rhi::QueueType mQueue{ rhi::QueueType::eGraphics };
 
         bool mExecutes{};
 
-        // May move off graphics to overlap it (async compute); stays when it cannot.
+        /** May move off graphics to overlap it (async compute); stays when it cannot. */
         bool mMayLeaveGraphics{};
 
-        // Must run on mQueue (video decode); never falls back to graphics.
+        /** Must run on mQueue (video decode); never falls back to graphics. */
         bool mMustLeaveGraphics{};
 
-        // Resources the pass declares or binds, texture views resolved to their storage.
+        /** Resources the pass declares or binds, texture views resolved to their storage. */
         eastl::vector<FGResourceHandle> mResources{};
 
-        // Explicit dependencies on earlier frame-order passes.
+        /** Explicit dependencies on earlier frame-order passes. */
         eastl::vector<core::u32> mDependencies{};
 
-        // Equal inputs plan equal batches ( FrameGraph reuses the last plan ).
+        /** Equal inputs plan equal batches ( FrameGraph reuses the last plan ). */
         auto operator==( const FGPlanPass &other ) const -> bool = default;
     };
 
@@ -55,23 +55,29 @@ namespace mikoto::renderer {
     struct FGBatch {
         rhi::QueueType mQueue{ rhi::QueueType::eGraphics };
 
-        // Graphics batches record the frame-order passes [mBegin, mEnd). A batch on
-        // another queue records mPasses while graphics records that same range: it
-        // starts after the graphics batch ending at mBegin and finishes before the
-        // graphics batch starting at mEnd.
+        /**
+         * Graphics batches record the frame-order passes [mBegin, mEnd). A batch on
+         * another queue records mPasses while graphics records that same range: it
+         * starts after the graphics batch ending at mBegin and finishes before the
+         * graphics batch starting at mEnd.
+         */
         core::u32 mBegin{};
         core::u32 mEnd{};
         eastl::vector<core::u32> mPasses{};
 
-        // Resources of a non-graphics batch. Their ownership enters at its start and
-        // returns to graphics at its end.
+        /**
+         * Resources of a non-graphics batch. Their ownership enters at its start and
+         * returns to graphics at its end.
+         */
         eastl::vector<FGResourceHandle> mResources{};
 
-        // Batches this submission waits for, as indices into FGSchedule::mBatches.
+        /** Batches this submission waits for, as indices into FGSchedule::mBatches. */
         eastl::fixed_vector<core::u32, 4> mWaits{};
 
-        // Filled by FGTaskRecorder::Assign: the batch's command list, and the value it
-        // signals on its queue's timeline (zero when nothing waits for it).
+        /**
+         * Filled by FGTaskRecorder::Assign: the batch's command list, and the value it
+         * signals on its queue's timeline (zero when nothing waits for it).
+         */
         rhi::CommandListHandle mCommands{};
         core::u64 mSignal{};
     };
@@ -81,7 +87,7 @@ namespace mikoto::renderer {
         eastl::vector<FGBatch> mBatches{};
         core::u32 mGraphicsBatchCount{};
 
-        // Batch recording each frame-order pass, by index into mBatches.
+        /** Batch recording each frame-order pass, by index into mBatches. */
         eastl::vector<core::i32> mBatchOfPass{};
 
         /** Batches and passes placed on @p queue. */

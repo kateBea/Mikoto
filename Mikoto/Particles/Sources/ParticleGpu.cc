@@ -638,11 +638,8 @@ namespace mikoto::particles {
             .ReadsWrites( info.Get( eAliveLists ) )
             .ReadsWrites( info.Get( eCounters ) )
             .ReadsWrites( info.Get( eLiveCounts ) )
+            .RunsWhen( [this] { return mSpawnTotal != 0; } )
             .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
-                if ( mSpawnTotal == 0 ) {
-                    return;
-                }
-
                 const auto &data{ blackboard.Get<ParticleGpuWorldInfo>() };
 
                 context.Bind( data.mSpawnPipeline );

@@ -36,10 +36,12 @@
 
 namespace mikoto::threading {
 
+    /** Settings of the task service. Without an executor it makes its own. */
     struct TaskServiceCreateInfo {
         tf::Executor* mExecutor{};
     };
 
+    /** The engine's worker threads: single tasks, task graphs, parallel loops, and work that has to run on the main thread. */
     class TaskService final : public core::ServiceBase, public core::Singleton<TaskService> {
     public:
         explicit TaskService( const TaskServiceCreateInfo& options );
@@ -47,8 +49,10 @@ namespace mikoto::threading {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
+        /** Runs a graph. Waiting from inside a task is allowed: the worker helps out meanwhile. */
         auto ExecuteTaskGraph( tf::Taskflow& flow, bool wait ) -> void;
 
+        /** Runs a function on the main thread in the next frame. Dropped after shutdown began. */
         template<typename Func>
         auto PushMainThreadTask( Func&& func ) -> void {
             const std::lock_guard lock{ mMainThreadTasksMutex };
@@ -60,8 +64,10 @@ namespace mikoto::threading {
             mMainThreadTasks.emplace_back( eastl::forward<Func>( func ) );
         }
 
+        /** Runs what was pushed until now. Tasks they push wait for the next frame. */
         auto ExecuteMainThreadTasks() -> void;
 
+        /** Runs a function on a worker. Arguments are copied; nobody hears when it is done. */
         template<typename Func, typename... Args>
         auto ExecuteWorkerTask( Func&& func, Args&&... args ) -> void {
             auto newTask{
@@ -74,6 +80,7 @@ namespace mikoto::threading {
             mTaskManager->SubmitTask( eastl::move( newTask ) );
         }
 
+        /** Runs a function for every entry and waits for all. Keys and values are copied. */
         template<typename KeyType, typename ValueType, typename Func>
         auto ExecuteParallelFor(const ankerl::unordered_dense::map<KeyType, ValueType>& map, Func&& func) -> void {
             tf::Taskflow flow{};

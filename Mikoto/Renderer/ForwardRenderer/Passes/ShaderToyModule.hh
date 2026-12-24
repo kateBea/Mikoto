@@ -23,6 +23,7 @@
 
 namespace mikoto::renderer {
 
+    /** A test pass that fills a picture from a compute shader. */
     class ShaderToyModule {
     public:
         explicit ShaderToyModule( rhi::RenderResolution resolution );

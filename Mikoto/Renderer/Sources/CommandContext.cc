@@ -490,6 +490,14 @@ namespace mikoto::renderer {
         mRecording.GetCommands().Copy( mRecording.GetTexture( source ), sourceSlice, mRecording.GetTexture( destination ), destinationSlice );
     }
 
+    auto TransferContext::WriteVideoPicture( rhi::VideoSurfaceHandle picture, FGTextureHandle luma, FGTextureHandle chroma ) -> void {
+        mRecording.GetCommands().WriteVideoPicture( picture.GetPtr(), mRecording.GetTexture( luma ), mRecording.GetTexture( chroma ) );
+    }
+
+    auto TransferContext::ReadVideoPicture( rhi::VideoEncoderHandle encoder, core::u32 slot ) -> void {
+        mRecording.GetCommands().ReadVideoPicture( encoder.GetPtr(), slot );
+    }
+
     auto TransferContext::Resolve( FGTextureHandle source, FGTextureHandle destination ) -> void {
         auto *src{ mRecording.GetTexture( source ) };
         auto *dst{ mRecording.GetTexture( destination ) };
@@ -587,6 +595,11 @@ namespace mikoto::renderer {
         mRecording.GetCommands().Dispatch( groupsX, groupsY, groupsZ );
     }
 
+    auto ComputeContext::DispatchIndirect( FGBufferHandle arguments, core::u32 offset ) -> void {
+        mRecording.PrepareWork();
+        mRecording.GetCommands().DispatchIndirect( mRecording.GetBuffer( arguments ), offset );
+    }
+
     auto ComputeContext::DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void {
         MKT_ASSERT( dispatch.mDevice && dispatch.mPipeline, "External compute requires a device and pipeline." );
 
@@ -602,16 +615,19 @@ namespace mikoto::renderer {
         BarrierDescription after{};
         eastl::fixed_hash_set<FGResourceHandle, kMaxTransitions> transitioned{};
 
-        // Sampled inputs move General -> ShaderResource for the dispatch and back after it;
-        // storage images stay General.
-        const auto barrier{ []( ITexture *texture, bool restore, bool storage ) {
+        // The pass holds these as storage images. Sampled ones become shader resources for the
+        // dispatch and storage images again after it.
+        const auto storageLayout{ GetTextureLayout( FGPipelineStage::eComputeShader, FGResourceAccess::eWrite ) };
+        const auto sampledLayout{ GetTextureLayout( FGPipelineStage::eComputeShader, FGResourceAccess::eRead ) };
+
+        const auto barrier{ [storageLayout, sampledLayout]( ITexture *texture, bool restore, bool storage ) {
             constexpr auto kStorageAccess{ BarrierAccessFlagsBits::ShaderStorageRead | BarrierAccessFlagsBits::ShaderStorageWrite };
 
             TextureBarrierDescription description{};
             description.mTexture = texture;
             description.mStageBefore = description.mStageAfter = PipelineStageFlagsBits::ComputeShader;
-            description.mLayoutBefore = restore ? TextureLayoutBits::ShaderResource : TextureLayoutBits::General;
-            description.mLayoutAfter = restore || storage ? TextureLayoutBits::General : TextureLayoutBits::ShaderResource;
+            description.mLayoutBefore = restore ? sampledLayout : storageLayout;
+            description.mLayoutAfter = restore || storage ? storageLayout : sampledLayout;
             description.mAccessBefore = restore ? BarrierAccessFlagsBits::ShaderSampledRead : kStorageAccess;
             description.mAccessAfter = restore || storage ? kStorageAccess : BarrierAccessFlagsBits::ShaderSampledRead;
 
@@ -991,21 +1007,27 @@ namespace mikoto::renderer {
     }
 
     // =================================================
-    // VideoContext
+    // VideoDecodeContext
     // =================================================
 
-    VideoContext::VideoContext( FGPassRecording &recording )
+    VideoDecodeContext::VideoDecodeContext( FGPassRecording &recording )
         : mRecording{ recording } {
     }
 
-    auto VideoContext::DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void {
-        auto &commands{ mRecording.GetCommands() };
+    auto VideoDecodeContext::DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void {
+        mRecording.GetCommands().DecodeVideo( description );
+    }
 
-        if ( commands.GetQueueType() != rhi::QueueType::eVideoDecode ) {
-            MKT_THROW_RUNTIME_ERROR( "Video decode must be recorded on the decode queue." );
-        }
+    // =================================================
+    // VideoEncodeContext
+    // =================================================
 
-        commands.DecodeVideo( description );
+    VideoEncodeContext::VideoEncodeContext( FGPassRecording &recording )
+        : mRecording{ recording } {
+    }
+
+    auto VideoEncodeContext::EncodeVideo( const rhi::VideoEncodeDescription &description ) -> void {
+        mRecording.GetCommands().EncodeVideo( description );
     }
 
     // =================================================

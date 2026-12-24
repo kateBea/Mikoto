@@ -30,12 +30,14 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Script Graph panel is made with. */
     struct ScriptGraphPanelCreateInfo {
         EditorState* mState{};
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
     };
 
+    /** Edits script graphs and shows the Lua they become. */
     class ScriptGraphPanel final : public Panel {
     public:
         explicit ScriptGraphPanel( const ScriptGraphPanelCreateInfo& info );

@@ -18,6 +18,7 @@
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
+    /** Imports files that are dropped on the editor. */
     class EditorAssetDrop {
     public:
         explicit EditorAssetDrop( EditorContext &context )
@@ -25,7 +26,7 @@ namespace mikoto::editor {
         }
 
         /**
-         * @brief Opens a dropped workspace or queues the files for import in Edit mode.
+         * Opens a dropped workspace or queues the files for import in Edit mode.
          * @param event Batch of dropped paths.
          */
         auto HandleContentDropped( const platform::ContentDroppedEvent &event ) -> void;
@@ -33,12 +34,12 @@ namespace mikoto::editor {
         auto HandleUploadAsset() -> void;
 
         /**
-         * @brief Validates dropped assets, saves import policies and queues models or images.
+         * Validates dropped assets, saves import policies and queues models or images.
          */
         auto ImportDroppedAssets() -> void;
 
         /**
-         * @brief Opens the first project or scene in a drop batch.
+         * Opens the first project or scene in a drop batch.
          * @param event Batch of dropped paths.
          * @returns True when the drop requested a workspace change.
          */

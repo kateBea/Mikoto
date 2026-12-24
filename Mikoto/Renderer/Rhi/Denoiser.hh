@@ -22,18 +22,20 @@
 namespace mikoto::renderer::rhi {
     class ITexture;
 
+    /** The denoisers that work on whole pictures. */
     enum class ImageDenoiserType {
         eOidn,
         eDlssRayReconstruction,
     };
 
+    /** How long a denoiser may take. */
     enum class ImageDenoiserQuality {
         eFast,
         eBalanced,
         eHigh,
     };
 
-    // Only functional RR presets exposed by the pinned NGX SDK.
+    /** Only functional RR presets exposed by the pinned NGX SDK. */
     enum class RayReconstructionPreset : core::u32 {
         eDefault = 0,
         eD = 4,
@@ -41,12 +43,14 @@ namespace mikoto::renderer::rhi {
         eF = 6,
     };
 
+    /** Whether this system can run a denoiser. */
     enum class DenoiserSupport {
         ePreparing,
         eAvailable,
         eUnavailable,
     };
 
+    /** The render resolutions a denoiser accepts for an output size. */
     struct DenoiserInputSizes {
         core::uint2 mOptimal{};
         core::uint2 mMinimum{};
@@ -54,6 +58,7 @@ namespace mikoto::renderer::rhi {
         DenoiserSupport mSupport{ DenoiserSupport::eUnavailable };
     };
 
+    /** How a dispatch went. */
     enum class DenoiserResult {
         eSuccess,
         eBusy,
@@ -61,6 +66,7 @@ namespace mikoto::renderer::rhi {
         eFailed,
     };
 
+    /** Which denoiser to make, and for which sizes. */
     struct DenoiserDescription {
         ImageDenoiserType mType{ ImageDenoiserType::eOidn };
         ImageDenoiserQuality mQuality{ ImageDenoiserQuality::eHigh };
@@ -69,8 +75,10 @@ namespace mikoto::renderer::rhi {
         core::uint2 mOutputSize{};
     };
 
-    // Matrices are row-major. Motion is in input pixels, depth is hardware depth,
-    // and normal/roughness contains world-space XYZ plus perceptual roughness.
+    /**
+     * Matrices are row-major. Motion is in input pixels, depth is hardware depth,
+     * and normal/roughness contains world-space XYZ plus perceptual roughness.
+     */
     struct DenoiserFrameParameters {
         eastl::array<float, 16> mWorldToView{};
         eastl::array<float, 16> mViewToClip{};
@@ -79,10 +87,12 @@ namespace mikoto::renderer::rhi {
         bool mReset{};
     };
 
-    // Images must be in unordered-access layout. Inputs are read-only storage
-    // images; the caller owns barriers between initialization and evaluations.
+    /**
+     * Images must be in unordered-access layout. Inputs are read-only storage
+     * images; the caller owns barriers between initialization and evaluations.
+     */
     struct DenoiserDispatch {
-        // Noisy colour.
+        /** Noisy colour. */
         ITexture *mColor{};
 
         // Guides.
@@ -96,9 +106,11 @@ namespace mikoto::renderer::rhi {
         DenoiserFrameParameters mFrame{};
     };
 
-    // Owns one view's SDK feature, weights, scratch buffers and temporal history.
-    // CreateDenoiser runs on a graph compilation worker and submits no GPU work.
-    // Unsupported implementations remain valid resources and report IsReady=false.
+    /**
+     * Owns one view's SDK feature, weights, scratch buffers and temporal history.
+     * CreateDenoiser runs on a graph compilation worker and submits no GPU work.
+     * Unsupported implementations remain valid resources and report IsReady=false.
+     */
     class DenoiserBase : public DeviceObject {
     public:
         explicit DenoiserBase( const DenoiserDescription &description );

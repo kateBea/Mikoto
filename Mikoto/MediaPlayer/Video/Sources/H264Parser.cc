@@ -190,6 +190,8 @@ namespace mikoto::mediaplayer {
         picture->mPresentationTime = packet.mPresentationTime;
         picture->mDuration = packet.mDuration;
 
+        auto &coded{ *picture->mCoded };
+
         const eastl::span<const ubyte> sample{ packet.mBytes.data(), packet.mBytes.size() };
         // Size of the packed picture so far: a start code and the NAL unit per slice.
         u64 packedSize{};
@@ -230,11 +232,11 @@ namespace mikoto::mediaplayer {
             const bool idr{ header.type == h264::NAL_UNIT_TYPE_CODED_SLICE_IDR };
             const bool reference{ header.idc != 0 };
 
-            if ( !picture->mSlices.empty() &&
-                 ( slice.frame_num != picture->mSlices.front().frame_num || ppsId != static_cast<u32>( picture->mPps.pic_parameter_set_id ) ||
-                   idr != picture->mIdr || reference != picture->mReference ||
-                   slice.idr_pic_id != picture->mSlices.front().idr_pic_id ||
-                   slice.pic_order_cnt_lsb != picture->mSlices.front().pic_order_cnt_lsb ) ) {
+            if ( !coded.mSlices.empty() &&
+                 ( slice.frame_num != coded.mSlices.front().frame_num || ppsId != static_cast<u32>( coded.mPps.pic_parameter_set_id ) ||
+                   idr != coded.mIsIdr || reference != coded.mIsReference ||
+                   slice.idr_pic_id != coded.mSlices.front().idr_pic_id ||
+                   slice.pic_order_cnt_lsb != coded.mSlices.front().pic_order_cnt_lsb ) ) {
                 MKT_THROW_RUNTIME_ERROR( "MP4 sample contains more than one H.264 picture." );
             }
 
@@ -243,17 +245,17 @@ namespace mikoto::mediaplayer {
             }
 
             // Vulkan's slice offsets point to start codes in the packed picture.
-            picture->mSliceOffsets.push_back( static_cast<u32>( packedSize ) );
+            coded.mSliceOffsets.push_back( static_cast<u32>( packedSize ) );
             packedSize += kStartCodeSize + nal.size();
-            picture->mSlices.push_back( slice );
+            coded.mSlices.push_back( slice );
 
-            picture->mSps = sps;
-            picture->mPps = pps;
-            picture->mIdr = idr;
-            picture->mReference = reference;
+            coded.mSps = sps;
+            coded.mPps = pps;
+            coded.mIsIdr = idr;
+            coded.mIsReference = reference;
         }
 
-        if ( picture->mSlices.empty() ) {
+        if ( coded.mSlices.empty() ) {
             MKT_THROW_RUNTIME_ERROR( "MP4 sample contains no supported H.264 picture." );
         }
 
@@ -264,20 +266,20 @@ namespace mikoto::mediaplayer {
         return mSampleIndex;
     }
 
+    auto H264Picture::GetCoded() const -> renderer::rhi::H264PictureHandle {
+        return mCoded;
+    }
+
     auto H264Picture::GetSps() const -> const h264::SPS& {
-        return mSps;
+        return mCoded->mSps;
     }
 
     auto H264Picture::GetPps() const -> const h264::PPS& {
-        return mPps;
+        return mCoded->mPps;
     }
 
     auto H264Picture::GetSlices() const -> eastl::span<const h264::SliceHeader> {
-        return { mSlices.data(), mSlices.size() };
-    }
-
-    auto H264Picture::GetSliceOffsets() const -> eastl::span<const u32> {
-        return { mSliceOffsets.data(), mSliceOffsets.size() };
+        return { mCoded->mSlices.data(), mCoded->mSlices.size() };
     }
 
     auto H264Picture::GetPresentationTime() const -> Timestamp {
@@ -289,11 +291,11 @@ namespace mikoto::mediaplayer {
     }
 
     auto H264Picture::IsReference() const -> bool {
-        return mReference;
+        return mCoded->mIsReference;
     }
 
     auto H264Picture::IsIdr() const -> bool {
-        return mIdr;
+        return mCoded->mIsIdr;
     }
 
 }

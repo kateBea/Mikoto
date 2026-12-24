@@ -37,12 +37,13 @@ namespace mikoto::asset {
     using AssetID = core::u64;
 
     /**
-     * @brief Hashes an asset's absolute path into a registry identifier.
+     * Hashes an asset's absolute path into a registry identifier.
      * @param path Source file path.
      * @returns Path-derived asset identifier.
      */
     MKT_NODISCARD auto GetHashedAssetID( const filesystem::Path& path ) -> AssetID;
 
+    /** How far a load is. */
     enum class AssetState {
         eUnloaded,
         eQueued,
@@ -52,6 +53,7 @@ namespace mikoto::asset {
         eEvicting
     };
 
+    /** Which waiting load goes first. */
     enum class LoadPriority {
         eBackground,
         eLow,
@@ -60,6 +62,7 @@ namespace mikoto::asset {
         eCritical
     };
 
+    /** What an asset is. */
     enum class AssetType : core::u32 {
         eUnknown,
         eFont,
@@ -77,6 +80,7 @@ namespace mikoto::asset {
         eVideo,
     };
 
+    /** What an asset takes in memory and on the graphics card, in bytes. */
     struct AssetMemoryUsage {
         core::usize mCpuBytes{};
         core::usize mGpuBytes{};
@@ -102,7 +106,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetMemoryUsage() const -> AssetMemoryUsage;
         MKT_NODISCARD auto GetDependencies() const -> const eastl::vector<AssetID>&;
 
-        // File timestamp/size fingerprint persisted in the cache, distinct from GetRevision().
+        /** File timestamp/size fingerprint persisted in the cache, distinct from GetRevision(). */
         MKT_NODISCARD auto GetSourceRevision() const -> core::u64;
         MKT_NODISCARD auto IsPersistent() const -> bool;
 
@@ -131,6 +135,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetID() const -> AssetID { return mId; }
         MKT_NODISCARD auto GetPath() const -> const filesystem::Path& { return mPath; }
 
+        MKT_NODISCARD auto operator==( const AssetRef& other ) const -> bool { return mId == other.mId; }
+
     private:
         AssetID mId{};
         filesystem::Path mPath{};
@@ -154,6 +160,7 @@ namespace mikoto::asset {
     template<typename T> class AssetTicket;
     template<typename T> class AssetLoadRegistry;
 
+    /** One cached asset: its state, who still wants it and what it takes in memory. */
     template<typename T>
     class AssetCacheEntry final : public core::RevisionTracked {
     private:
@@ -177,7 +184,7 @@ namespace mikoto::asset {
         bool mInvalidated{};
     };
 
-    // Loading and residency operate on the same record, rather than duplicate caches.
+    /** Loading and residency operate on the same record, rather than duplicate caches. */
     template<typename T>
     using AssetLoadEntry = AssetCacheEntry<T>;
 
@@ -256,7 +263,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto IsReady() const -> bool { return GetState() == AssetState::eReady; }
         MKT_NODISCARD auto GetTicket() const -> AssetTicket<T> { return AssetTicket<T>{ *this }; }
 
-        // Importers currently report completion, not byte-level progress.
+        /** Importers currently report completion, not byte-level progress. */
         MKT_NODISCARD auto GetProgress() const -> core::f32 { return IsReady() ? 1.0f : 0.0f; }
 
     private:

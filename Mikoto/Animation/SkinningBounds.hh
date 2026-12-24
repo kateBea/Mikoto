@@ -27,8 +27,10 @@
 
 namespace mikoto::animation {
 
-    // Immutable per-mesh influence bounds. Updating a pose visits joints instead
-    // of skinning every vertex on the editor thread.
+    /**
+     * Immutable per-mesh influence bounds. Updating a pose visits joints instead
+     * of skinning every vertex on the editor thread.
+     */
     class SkinningBounds {
     public:
         auto Build( eastl::span<const SkinningVertex> vertices, core::usize paletteSize ) -> void;

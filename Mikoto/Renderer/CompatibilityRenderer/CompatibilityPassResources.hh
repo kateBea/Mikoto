@@ -32,10 +32,10 @@ namespace mikoto::renderer {
     inline constexpr rhi::Format kCompatibilityShadowFormat{ rhi::Format::eR32_FLOAT };
     inline constexpr core::u32 kFullscreenTriangleVertexCount{ 3 };
 
-    // Matches CompatibilityOutline_Frag.slang; further styles share the last one.
+    /** Matches CompatibilityOutline_Frag.slang; further styles share the last one. */
     inline constexpr core::u32 kMaxCompatibilityOutlineStyles{ 32 };
 
-    // Fixed slots shared by the compatibility shaders (Shaders/compatibility/slang).
+    /** Fixed slots shared by the compatibility shaders (Shaders/compatibility/slang). */
     inline constexpr core::u32 kCompatibilityFrameSlot{};// CompatibilityFrame.slang ( b0 )
 
     // CompatibilityFullscreen_Vert.slang and the fullscreen fragment shaders.
@@ -49,28 +49,33 @@ namespace mikoto::renderer {
      */
     struct CompatibilityTargets {
         rhi::Extent2D mSize{};
-        core::u32 mShadowResolution{};
+        core::u32 mShadowResolution{}; /**< Of one cascade. */
 
         // Scene.
         FGTextureHandle mSceneColor{};
         FGTextureHandle mSceneDepth{};
 
-        // Sun shadow.
+        // Sun shadow: the cascades are tiles of one map.
         FGTextureHandle mShadowMap{};
         FGTextureHandle mShadowDepth{};
 
         // Selection.
-        FGTextureHandle mSelection{};// Entity IDs and the highlight mask ( editor overlays only ).
+        FGTextureHandle mSelection{}; /**< Entity IDs and the highlight mask ( editor overlays only ). */
         FGTextureHandle mSelectionDepth{};
 
         // Final image.
         FGTextureHandle mToneMapped{};
-        FGTextureHandle mAberration{};// Chromatic aberration ( when enabled ).
-        FGTextureHandle mOutline{};// Scene outlines and the selection.
+        FGTextureHandle mAberration{}; /**< Chromatic aberration ( when enabled ). */
+        FGTextureHandle mOutline{}; /**< Scene outlines and the selection. */
 
-        FGTextureHandle mFallback{};// White texel bound in every unused texture slot.
+        FGTextureHandle mFallback{}; /**< White texel bound in every unused texture slot. */
         FGTextureHandle mBrdfLut{};
         FGTextureHandle mEnvironmentLighting{};
+
+        // The atmosphere ( CompatibilityAtmosphereModule ).
+        FGTextureHandle mAtmosphereTransmittance{};
+        FGTextureHandle mAtmosphereScattering{};
+        FGTextureHandle mAtmosphereSky{}; /**< Panorama the skybox and the image lighting read. */
 
         FGSamplerHandle mClampSampler{};
         FGSamplerHandle mMaterialSampler{};

@@ -36,12 +36,14 @@ namespace mikoto::renderer {
 
 namespace mikoto::scripting {
 
+    /** How the game covers the screen. */
     enum class GameWindowMode : core::u8 {
         eWindowed,
         eFullscreen,
         eBorderless,
     };
 
+    /** A set of graphics settings. */
     enum class GameQualityPreset : core::u8 {
         eLow,
         eMedium,
@@ -50,12 +52,14 @@ namespace mikoto::scripting {
         eCustom,
     };
 
+    /** How sharp shadows are. */
     enum class GameShadowQuality : core::u8 {
         eLow,
         eMedium,
         eHigh,
     };
 
+    /** Samples per pixel. */
     enum class GameAntiAliasing : core::u8 {
         eOff,
         eMsaa2x,
@@ -63,6 +67,7 @@ namespace mikoto::scripting {
         eMsaa8x,
     };
 
+    /** The size the game is drawn at, before it is scaled to the window. */
     enum class GameRenderResolution : core::u8 {
         e720p,
         e1080p,

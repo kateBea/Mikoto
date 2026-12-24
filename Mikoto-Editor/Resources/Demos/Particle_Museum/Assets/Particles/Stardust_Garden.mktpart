@@ -1,0 +1,1613 @@
+{
+  "ParticleEffect": {
+    "Version": 2,
+    "Emitters": [
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1159,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.55,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  3,
+                  1.6,
+                  0.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.55
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    3,
+                    1.6,
+                    0.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": -0.6
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_01.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1160,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.7000000000000001,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  2.8,
+                  0.35,
+                  1.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.7000000000000001
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    2.8,
+                    0.35,
+                    1.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": 0.4
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_02.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1161,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.8500000000000001,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  3,
+                  1.6,
+                  0.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.8500000000000001
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    3,
+                    1.6,
+                    0.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": -0.6
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_03.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1162,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.55,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  2.8,
+                  0.35,
+                  1.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.55
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    2.8,
+                    0.35,
+                    1.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": 0.4
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_04.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1163,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.7000000000000001,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  3,
+                  1.6,
+                  0.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.7000000000000001
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    3,
+                    1.6,
+                    0.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": -0.6
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_05.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1164,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.8500000000000001,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  2.8,
+                  0.35,
+                  1.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.8500000000000001
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    2.8,
+                    0.35,
+                    1.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": 0.4
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_06.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1165,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.55,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  3,
+                  1.6,
+                  0.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.55
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    3,
+                    1.6,
+                    0.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": -0.6
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_07.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1166,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.7000000000000001,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  2.8,
+                  0.35,
+                  1.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.7000000000000001
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    2.8,
+                    0.35,
+                    1.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": 0.4
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_08.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1167,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.8500000000000001,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  3,
+                  1.6,
+                  0.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.8500000000000001
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    3,
+                    1.6,
+                    0.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": -0.6
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_star_09.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1168,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.55,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  2.8,
+                  0.35,
+                  1.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.55
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    2.8,
+                    0.35,
+                    1.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": 0.4
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_symbol_01.mktmtl"
+      },
+      {
+        "Emitter": {
+          "Version": 2,
+          "Capacity": 64,
+          "Seed": 1169,
+          "Duration": 8,
+          "Looping": true,
+          "Sprite": {
+            "Softness": 0.8
+          },
+          "Stacks": {
+            "emitter_spawn": [
+              {
+                "Type": "spawn_burst",
+                "Enabled": true,
+                "count": 4,
+                "time": 0
+              }
+            ],
+            "emitter_update": [
+              {
+                "Type": "spawn_rate",
+                "Enabled": true,
+                "rate": 5
+              }
+            ],
+            "particle_spawn": [
+              {
+                "Type": "shape_location",
+                "Enabled": true,
+                "shape": "sphere",
+                "radius": 1.9,
+                "extent": [
+                  0.5,
+                  0.5,
+                  0.5
+                ],
+                "surface_only": false
+              },
+              {
+                "Type": "initial_velocity",
+                "Enabled": true,
+                "mode": "cone",
+                "direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "cone_angle": 30,
+                "speed": 1.8,
+                "speed_variation": 0.2
+              },
+              {
+                "Type": "initial_lifetime",
+                "Enabled": true,
+                "lifetime": 2.8,
+                "variation": 0.18
+              },
+              {
+                "Type": "initial_size",
+                "Enabled": true,
+                "size": 0.7000000000000001,
+                "variation": 0
+              },
+              {
+                "Type": "initial_color",
+                "Enabled": true,
+                "color": [
+                  3,
+                  1.6,
+                  0.2,
+                  0.8
+                ]
+              },
+              {
+                "Type": "initial_rotation",
+                "Enabled": true,
+                "minimum": 0,
+                "maximum": 360
+              }
+            ],
+            "particle_update": [
+              {
+                "Type": "acceleration",
+                "Enabled": true,
+                "acceleration": [
+                  0.1,
+                  0.05,
+                  0
+                ]
+              },
+              {
+                "Type": "drag",
+                "Enabled": true,
+                "drag": 0.08
+              },
+              {
+                "Type": "size_over_life",
+                "Enabled": true,
+                "size": [
+                  [
+                    0,
+                    0.7000000000000001
+                  ],
+                  [
+                    1,
+                    0.15
+                  ]
+                ]
+              },
+              {
+                "Type": "color_over_life",
+                "Enabled": true,
+                "color": [
+                  [
+                    0,
+                    3,
+                    1.6,
+                    0.2,
+                    0.8
+                  ],
+                  [
+                    1,
+                    0.4,
+                    0.1,
+                    0.7,
+                    0
+                  ]
+                ]
+              },
+              {
+                "Type": "alpha_fade",
+                "Enabled": true,
+                "fade_in": 0.08,
+                "fade_out": 0.4
+              },
+              {
+                "Type": "rotation_rate",
+                "Enabled": true,
+                "speed": -0.6
+              }
+            ]
+          }
+        },
+        "MaterialPath": "../../../Shared/Particles/Particle_symbol_02.mktmtl"
+      }
+    ]
+  }
+}

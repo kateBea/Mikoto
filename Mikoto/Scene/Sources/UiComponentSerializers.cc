@@ -259,9 +259,33 @@ namespace mikoto::scene {
         emitter << YAML::BeginMap;
 
         emitter << YAML::Key << "Contents" << YAML::Value << textComponent.GetContents().c_str();
-        emitter << YAML::Key << "Color" << YAML::Value << textComponent.GetColor();
-        emitter << YAML::Key << "OutlineWidth" << YAML::Value << textComponent.GetOutlineWidth();
-        emitter << YAML::Key << "OutlineColor" << YAML::Value << textComponent.GetOutlineColor();
+
+        const auto &style{ textComponent.GetStyle() };
+        emitter << YAML::Key << "Color" << YAML::Value << style.mColor;
+        emitter << YAML::Key << "OutlineWidth" << YAML::Value << style.mOutlineWidth;
+        emitter << YAML::Key << "OutlineColor" << YAML::Value << style.mOutlineColor;
+        emitter << YAML::Key << "ShadowColor" << YAML::Value << style.mShadowColor;
+        emitter << YAML::Key << "ShadowOffset" << YAML::Value;
+        EmitFloats( emitter, { style.mShadowOffset.x, style.mShadowOffset.y } );
+        emitter << YAML::Key << "ShadowBlur" << YAML::Value << style.mShadowBlur;
+        emitter << YAML::Key << "GlowColor" << YAML::Value << style.mGlowColor;
+        emitter << YAML::Key << "GlowRadius" << YAML::Value << style.mGlowRadius;
+
+        emitter << YAML::Key << "CastShadows" << YAML::Value << textComponent.IsCastingShadows();
+        emitter << YAML::Key << "Depth" << YAML::Value << textComponent.GetDepth();
+        emitter << YAML::Key << "Bevel" << YAML::Value << textComponent.GetBevel();
+
+        const auto emitSurface{ [&]( const char *key, const material::MaterialHandle &material ) {
+            if ( material ) {
+                emitter << YAML::Key << key << YAML::Value << YAML::BeginMap;
+                emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( material ).GetC_Str();
+                emitter << YAML::EndMap;
+            }
+        } };
+
+        emitSurface( "FrontMaterial", textComponent.GetFrontMaterial() );
+        emitSurface( "SideMaterial", textComponent.GetSideMaterial() );
+
         emitter << YAML::Key << "BackgroundColor" << YAML::Value << textComponent.GetBackground();
         emitter << YAML::Key << "BackgroundPadding" << YAML::Value << textComponent.GetBackgroundPadding();
 
@@ -283,7 +307,6 @@ namespace mikoto::scene {
         emitter << YAML::Key << "ScreenRotation" << YAML::Value << screen.mRotation;
         emitter << YAML::Key << "LineSpacing" << YAML::Value << textComponent.GetLineSpacing();
         emitter << YAML::Key << "Alignment" << YAML::Value << static_cast<int>( textComponent.GetAlignment() );
-        emitter << YAML::Key << "Backend" << YAML::Value << static_cast<int>( textComponent.GetBackend() );
 
         if ( textComponent.HasFont() ) {
             emitter << YAML::Key << "FontPath" << YAML::Value << textComponent.GetFont()->GetPath().GetC_Str();
@@ -484,8 +507,31 @@ namespace mikoto::scene {
         // once, when its actor stands in the hierarchy. World Z no longer clips it.
         const bool placeFromTransform{ !text["ScreenPosition"] && !component.IsWorldText() };
 
-        if ( text["Color"] ) {
-            component.SetColor( text["Color"].as<mikoto::core::float4>() );
+        // Effects a scene doesn't have stay as a new text's.
+        auto style{ component.GetStyle() };
+        style.mColor = text["Color"].as<core::float4>( style.mColor );
+        style.mOutlineWidth = text["OutlineWidth"].as<core::f32>( style.mOutlineWidth );
+        style.mOutlineColor = text["OutlineColor"].as<core::float4>( style.mOutlineColor );
+        style.mShadowColor = text["ShadowColor"].as<core::float4>( style.mShadowColor );
+        style.mShadowBlur = text["ShadowBlur"].as<core::f32>( style.mShadowBlur );
+        style.mGlowColor = text["GlowColor"].as<core::float4>( style.mGlowColor );
+        style.mGlowRadius = text["GlowRadius"].as<core::f32>( style.mGlowRadius );
+
+        if ( const auto offset = text["ShadowOffset"]; offset && offset.IsSequence() && offset.size() == 2 ) {
+            style.mShadowOffset = { offset[0].as<core::f32>(), offset[1].as<core::f32>() };
+        }
+
+        component.SetStyle( style );
+        component.SetCastShadows( text["CastShadows"].as<bool>( false ) );
+        component.SetDepth( text["Depth"].as<core::f32>( 0.0f ) );
+        component.SetBevel( text["Bevel"].as<core::f32>( 0.0f ) );
+
+        if ( const auto front = text["FrontMaterial"] ) {
+            component.SetFrontMaterial( materialFiles.Load( front ) );
+        }
+
+        if ( const auto side = text["SideMaterial"] ) {
+            component.SetSideMaterial( materialFiles.Load( side ) );
         }
 
         if ( text["MaterialPath"] || text["Material"] ) {
@@ -496,15 +542,6 @@ namespace mikoto::scene {
             }
 
             component.SetMaterial( loaded.As<material::TextMaterial>() );
-        }
-
-        // Older scenes retain the default disabled outline.
-        if ( text["OutlineWidth"] ) {
-            component.SetOutlineWidth( text["OutlineWidth"].as<float>() );
-        }
-
-        if ( text["OutlineColor"] ) {
-            component.SetOutlineColor( text["OutlineColor"].as<mikoto::core::float4>() );
         }
 
         if ( text["BackgroundColor"] ) {
@@ -536,16 +573,6 @@ namespace mikoto::scene {
                 component.SetFont(
                     asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ path.c_str() } ).GetResource() );
             }
-        }
-
-        if ( text["Backend"] ) {
-            const int backend = text["Backend"].as<int>();
-
-            if ( backend < 0 || backend > 1 ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid text backend." );
-            }
-
-            component.SetBackend( static_cast<TextBackend>( backend ) );
         }
 
         return [component = eastl::move( component ), placeFromTransform]( ComponentTarget &target ) {

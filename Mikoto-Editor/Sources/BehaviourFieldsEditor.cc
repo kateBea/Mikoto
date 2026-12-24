@@ -14,6 +14,7 @@
 
 
 #include <cctype>
+#include <exception>
 #include <string>
 
 #include <imgui.h>
@@ -29,6 +30,8 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
 #include <Scene/Components/CoreComponents.hh>
@@ -39,6 +42,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/BehaviourFieldsEditor.hh>
+#include <Application/ModelImport.hh>
 #include <Application/ScriptClassCatalog.hh>
 
 namespace mikoto::editor {
@@ -80,7 +84,18 @@ namespace mikoto::editor {
             return {};
         }
 
-        return scripting::ProjectScripts::MakeRelative( filesystem::Path{ bytes } );
+        filesystem::Path file{ bytes };
+
+        if ( IsEditorPrefab( file ) ) {
+            try {
+                file = ImportEditorModel( file, scripting::ProjectScripts::GetAssetsDirectory() );
+            } catch ( const std::exception &error ) {
+                MKT_CORE_LOGGER_ERROR( "Cannot import the prefab: {}", error.what() );
+                return {};
+            }
+        }
+
+        return scripting::ProjectScripts::MakeRelative( file );
     }
 
     // Whether the scriptable asset file at @p path is of @p className ( C#: the full name, Lua: the file's stem ).
@@ -342,7 +357,7 @@ namespace mikoto::editor {
             case BehaviourFieldType::eBool: {
                 bool flag{ value.is_boolean() && value.get<bool>() };
 
-                if ( imgui::ToggleSwitch( label, flag ) ) {
+                if ( imgui::widget::ToggleSwitch( label, flag ) ) {
                     value = flag;
                     return true;
                 }

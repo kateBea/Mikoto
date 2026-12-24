@@ -24,6 +24,7 @@
 
 namespace mikoto::asset {
 
+    /** Which font to load. */
     struct FontLoadDescription {
         filesystem::FileHandle mFile{};
         float mSize{ 48 };
@@ -56,7 +57,7 @@ namespace mikoto::asset {
         ~Font() override;
 
     public:
-        // Fonts loaded by path alone are rasterized at this size.
+        /** Fonts loaded by path alone are rasterized at this size. */
         static inline const Description kDefaultDescription{ .mSize = 24.0f };
 
     private:

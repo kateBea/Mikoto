@@ -1,0 +1,71 @@
+AnimationGraph: 1
+NextID: 16
+Root: 1
+Model: "../Models/Rogue.glb"
+Parameters:
+  - {ID: 3, Name: Cheer, Type: Trigger, Default: 0.0}
+Graphs:
+  - ID: 1
+    Name: Character
+    Nodes:
+      - ID: 2
+        Type: Output
+        Place: [520, 120]
+        Inputs: [5]
+      - ID: 5
+        Type: StateMachine
+        Place: [120, 120]
+        Name: Onlooker
+        Machine: 4
+  - ID: 6
+    Name: Watch
+    Nodes:
+      - ID: 7
+        Type: Output
+        Place: [520, 120]
+        Inputs: [9]
+      - ID: 9
+        Type: Clip
+        Place: [200, 120]
+        Name: Idle
+        Clip: Idle
+  - ID: 10
+    Name: Cheer
+    Nodes:
+      - ID: 11
+        Type: Output
+        Place: [520, 120]
+        Inputs: [13]
+      - ID: 13
+        Type: Clip
+        Place: [200, 120]
+        Name: Cheer
+        Clip: Cheer
+        Loop: false
+Machines:
+  - ID: 4
+    Name: Onlooker
+    Entry: 8
+    EntryPlace: [-260, 0]
+    AnyPlace: [-260, 220]
+    States:
+      - ID: 8
+        Name: Watch
+        Graph: 6
+        Place: [0, 0]
+      - ID: 12
+        Name: Cheer
+        Graph: 10
+        Place: [300, 0]
+    Transitions:
+      - ID: 14
+        From: 0
+        To: 12
+        Blend: 0.2
+        Conditions:
+          - {Parameter: 3, Is: "==", Value: 1.0}
+      - ID: 15
+        From: 12
+        To: 8
+        Blend: 0.3
+        ExitTime: 0.95

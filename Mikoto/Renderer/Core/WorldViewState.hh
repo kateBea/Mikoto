@@ -82,33 +82,33 @@ namespace mikoto::renderer {
     struct RenderGraphKey {
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
-        // Path tracer and denoiser input size; DLSS can make it smaller than the output.
+        /** Path tracer and denoiser input size; DLSS can make it smaller than the output. */
         core::uint2 mTraceDimensions{};
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
         ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
         bool mCascadedShadows{ true };
 
-        // Device capability: ray-traced lighting passes in raster mode.
+        /** Device capability: ray-traced lighting passes in raster mode. */
         bool mRayTracingPipelines{};
 
         // Path tracing.
         bool mPathTracing{};
-        bool mRayQueryCompute{};// the trace pass runs as compute with inline ray queries
-        bool mOpenPbrOracle{};  // the path tracer shades with Adobe's openpbr-bsdf
-        bool mPathAovs{};       // the path tracer accumulates reference AOVs
-        bool mAdaptiveSampling{};// the path tracer keeps per-pixel statistics
-        bool mRestirDirect{};    // ReSTIR DI resamples the first surface's direct light ( DLSS RR, ray queries )
-        bool mRestirIndirect{};  // ReSTIR GI resamples its first bounce ( DLSS RR, ray queries )
-        bool mRestirPaths{};     // ReSTIR PT resamples whole paths after it ( DLSS RR, ray queries )
-        bool mRadianceCache{};   // the DLSS RR input's paths end in a world-space radiance cache ( ray queries )
-        bool mPathGuiding{};     // reference paths learn and use a guide ( PathGuiding_Comp )
+        bool mRayQueryCompute{}; /**< the trace pass runs as compute with inline ray queries */
+        bool mOpenPbrOracle{};  /**< the path tracer shades with Adobe's openpbr-bsdf */
+        bool mPathAovs{};       /**< the path tracer accumulates reference AOVs */
+        bool mAdaptiveSampling{}; /**< the path tracer keeps per-pixel statistics */
+        bool mRestirDirect{};    /**< ReSTIR DI resamples the first surface's direct light ( DLSS RR, ray queries ) */
+        bool mRestirIndirect{};  /**< ReSTIR GI resamples its first bounce ( DLSS RR, ray queries ) */
+        bool mRestirPaths{};     /**< ReSTIR PT resamples whole paths after it ( DLSS RR, ray queries ) */
+        bool mRadianceCache{};   /**< the DLSS RR input's paths end in a world-space radiance cache ( ray queries ) */
+        bool mPathGuiding{};     /**< reference paths learn and use a guide ( PathGuiding_Comp ) */
 
-        DisplayEncoding mDisplayEncoding{};// the tone-mapped target's format follows it
+        DisplayEncoding mDisplayEncoding{}; /**< the tone-mapped target's format follows it */
 
         // Raster.
         bool mOcclusionCulling{ true };
         bool mVisibilityBuffer{ true };
-        bool mDepthOfField{ true };// any quality but Off: the levels share their passes
+        bool mDepthOfField{ true }; /**< any quality but Off: the levels share their passes */
         AmbientOcclusionMethod mAmbientOcclusion{};
         core::u32 mGtaoDenoisePasses{};
 
@@ -120,7 +120,7 @@ namespace mikoto::renderer {
         core::u32 mCloudFieldResolution{};
         core::u32 mCloudShadowMapResolution{};
 
-        // Denoiser fields that change its passes; unused fields keep their defaults.
+        /** Denoiser fields that change its passes; unused fields keep their defaults. */
         bool mDenoiser{};
 
         DenoiserBackend mDenoiserBackend{};
@@ -130,13 +130,13 @@ namespace mikoto::renderer {
         // DLSS ray reconstruction.
         DlssInputResolution mDlssInputResolution{};
         rhi::RayReconstructionPreset mDlssPreset{};
-        bool mDlssHandOff{};// DLSS RR hands still views off to OIDN
+        bool mDlssHandOff{}; /**< DLSS RR hands still views off to OIDN */
         bool mReconstructionGuides{};
 
         // Views and overlays.
         bool mMeshletView{};
-        bool mSceneRadianceOutput{};// capture views: the final image is HDR radiance
-        bool mInfoOverlay{};// the statistics overlay's passes ( DebugModule )
+        bool mSceneRadianceOutput{}; /**< capture views: the final image is HDR radiance */
+        bool mInfoOverlay{}; /**< the statistics overlay's passes ( DebugModule ) */
 
         // Scene requirements.
         bool mEnvironment{};
@@ -144,18 +144,18 @@ namespace mikoto::renderer {
 
         bool mFog{};
         core::u32 mCloudVolumes{};
-        bool mCloudLighting{};// Cloud light caches and shadow maps ( SceneRequirements ).
+        bool mCloudLighting{}; /**< Cloud light caches and shadow maps ( SceneRequirements ). */
 
         core::u32 mWaterRefractionPlanes{};
 
-        bool mTerrainVirtualTexture{};// A landscape bakes its layers ( raster views only ).
+        bool mTerrainVirtualTexture{}; /**< A landscape bakes its layers ( raster views only ). */
 
-        bool mGameUiLayers{};// Images for UI layers and filters, once a document is open ( GameUiModule ).
+        bool mGameUiLayers{}; /**< Images for UI layers and filters, once a document is open ( GameUiModule ). */
 
-        // Order-independent transparency: on only without MSAA, in raster views.
+        /** Order-independent transparency: on only without MSAA, in raster views. */
         TransparencyLayout mTransparency{};
 
-        // Compiled materials changed the shaders.
+        /** Compiled materials changed the shaders. */
         core::u64 mShaderRevision{};
 
         MKT_NODISCARD auto operator==( const RenderGraphKey & ) const -> bool = default;
@@ -188,8 +188,10 @@ namespace mikoto::renderer {
         const RenderGraphKey mKey;
         const rhi::RenderResolution mTargetResolution;
 
-        // Only transport and its denoiser use the SDK-selected input size.
-        // Picking, overlays, prepass and presentation keep viewport dimensions.
+        /**
+         * Only transport and its denoiser use the SDK-selected input size.
+         * Picking, overlays, prepass and presentation keep viewport dimensions.
+         */
         const core::uint2 mTraceDimensions;
 
         // Scene prepass
@@ -197,7 +199,7 @@ namespace mikoto::renderer {
         CameraModule mCameraPass{ mTargetResolution };
         PrepassModule mRenderPrepass{ mTargetResolution };
 
-        // Shadows.
+        /** Shadows. */
         ShadowMappingModule mShadowMapping{};
 
         // What the scene is made of.
@@ -213,17 +215,17 @@ namespace mikoto::renderer {
         MousePickingModule mMousePickingModule{ mTargetResolution };
         OutlineModule mSelectionOutline{ "SelectionOutline", mTargetResolution };
 
-        // The scene's OutlineComponents.
+        /** The scene's OutlineComponents. */
         OutlineModule mSceneOutlines{ "Outline", mTargetResolution };
 
         // Lighting before shading.
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
         DenoiserModule mDenoiserModule{ mTraceDimensions, rhi::GetRenderDimensions( mTargetResolution ) };
 
-        // Simulations
+        /** Simulations */
         WaterSimulationModule mWaterSimulation{ mTargetResolution };
 
-        // Features of other modules ( particles ), one each, from ViewFeatureRegistry.
+        /** Features of other modules ( particles ), one each, from ViewFeatureRegistry. */
         eastl::vector<eastl::unique_ptr<IViewFeature>> mFeatures{ ViewFeatureRegistry::Create( mTargetResolution ) };
 
         // Scene shading
@@ -237,7 +239,7 @@ namespace mikoto::renderer {
         OpenPbrTablesModule mOpenPbrTables{};
         SubsurfaceScatteringModule mSubsurfaceScattering{};
 
-        // Environment map this graph's derived maps were made from.
+        /** Environment map this graph's derived maps were made from. */
         material::MaterialHandle mSkyboxMaterial{};
         eastl::array<rhi::TextureHandle, 6> mSkyboxTextures{};
         material::SkyboxType mSkyboxType{ material::SkyboxType::eEquirectangular };
@@ -262,13 +264,13 @@ namespace mikoto::renderer {
         CaptureModule mCaptureModule{ mTargetResolution };
         ReferenceCaptureModule mReferenceCapture{};
 
-        // Ray tracing: each exists only in the mode that uses it.
+        /** Ray tracing: each exists only in the mode that uses it. */
         eastl::unique_ptr<PathTracingModule> mPathTracing{};
         eastl::unique_ptr<RayTracingModule> mRayTracingPass{};
 
-        // Debug passes
+        /** Debug passes */
         bool mArmatureMeshesHidden{};
-        // Whether each pass the armature-only view hid was alive before, by name.
+        /** Whether each pass the armature-only view hid was alive before, by name. */
         eastl::hash_map<eastl::string, bool> mArmatureHiddenPasses{};
         DebugModule mDebugPasses{ mTargetResolution };
         MaterialModule mMaterialModule{ mTargetResolution };

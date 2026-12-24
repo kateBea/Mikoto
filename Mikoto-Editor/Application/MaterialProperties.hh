@@ -32,6 +32,7 @@ namespace mikoto::editor {
     auto DrawVolumeMaterial( material::VolumeMaterial& material ) -> bool;
     auto DrawPostProcessBloom( material::PostProcessMaterial& material ) -> bool;
     auto DrawPostProcessChromaticAberration( material::PostProcessMaterial& material ) -> bool;
+    /** What a gradient colors, which decides what it can run along. */
     enum class GradientDomain {
         eSurface,
         eParticle,

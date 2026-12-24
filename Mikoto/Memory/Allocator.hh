@@ -56,20 +56,23 @@ template <class T>
 
 namespace mikoto::memory {
 
-    // Alignment must be >= 1 (power of two). 0 is invalid.
+    /** Alignment must be >= 1 (power of two). 0 is invalid. */
     MKT_NODISCARD auto AlignUp(core::usize value, core::usize alignment) -> core::usize;
 
+    /** A range that an allocator handed out. */
     struct Allocation {
         core::usize mOffset{};
         core::usize mSize{};
     };
 
+    /** Hands out ranges of a block. It only counts offsets: the memory itself is the caller's. */
     class IAllocator {
     public:
         virtual auto Free(const Allocation& allocation) -> void = 0;
 
         virtual auto Reset() -> void; // optional override
 
+        /** Empty when there is no room left. The alignment is in bytes. */
         MKT_NODISCARD virtual auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> = 0;
 
         virtual ~IAllocator() = default;

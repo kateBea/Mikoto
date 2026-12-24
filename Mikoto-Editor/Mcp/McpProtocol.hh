@@ -31,11 +31,13 @@
 // https://modelcontextprotocol.io/specification/2026-07-28
 namespace mikoto::editor::mcp {
 
-    // The modern revision is stateless: every request names its version in _meta.
+    /** The modern revision is stateless: every request names its version in _meta. */
     inline constexpr std::string_view kModernVersion{ "2026-07-28" };
 
-    // Legacy revisions open with an initialize handshake. The first is the one offered
-    // to a client that asks for a version this list does not hold.
+    /**
+     * Legacy revisions open with an initialize handshake. The first is the one offered
+     * to a client that asks for a version this list does not hold.
+     */
     inline constexpr std::array<std::string_view, 3> kLegacyVersions{ "2025-11-25", "2025-06-18", "2025-03-26" };
 
     inline constexpr std::string_view kServerName{ "mikoto-editor" };
@@ -46,10 +48,11 @@ namespace mikoto::editor::mcp {
     inline constexpr std::string_view kMetaClientInfo{ "io.modelcontextprotocol/clientInfo" };
     inline constexpr std::string_view kMetaServerInfo{ "io.modelcontextprotocol/serverInfo" };
 
-    // How long clients may cache list and discovery results.
+    /** How long clients may cache list and discovery results. */
     inline constexpr core::i64 kListCacheMilliseconds{ 0 };
     inline constexpr core::i64 kDiscoverCacheMilliseconds{ 60'000 };
 
+    /** JSON-RPC's error codes and the protocol's own. */
     enum class ErrorCode : core::i32 {
         eParseError = -32700,
         eInvalidRequest = -32600,
@@ -61,14 +64,14 @@ namespace mikoto::editor::mcp {
     };
 
     /**
-     * @brief Builds a JSON-RPC success response.
+     * Builds a JSON-RPC success response.
      * @param id Request id, copied as sent.
      * @param result Result object.
      */
     MKT_NODISCARD auto MakeResult( const nlohmann::json& id, nlohmann::json result ) -> nlohmann::json;
 
     /**
-     * @brief Builds a JSON-RPC error response.
+     * Builds a JSON-RPC error response.
      * @param id Request id, or null when the request could not be read.
      * @param code Error code.
      * @param message Short description.
@@ -76,24 +79,24 @@ namespace mikoto::editor::mcp {
      */
     MKT_NODISCARD auto MakeError( const nlohmann::json& id, ErrorCode code, std::string_view message, nlohmann::json data = nullptr ) -> nlohmann::json;
 
-    /** @brief Encodes bytes as standard Base64 with padding. */
+    /** Encodes bytes as standard Base64 with padding. */
     MKT_NODISCARD auto EncodeBase64( eastl::span<const core::u8> bytes ) -> std::string;
 
     /**
-     * @brief Decodes standard Base64; padding is optional.
+     * Decodes standard Base64; padding is optional.
      * @param[out] bytes Receives the decoded bytes.
      * @returns False on a character outside the alphabet.
      */
     MKT_NODISCARD auto DecodeBase64( std::string_view text, std::string& bytes ) -> bool;
 
-    /** @brief Decodes a header value written as =?base64?...?=; other values pass through. */
+    /** Decodes a header value written as =?base64?...?=; other values pass through. */
     MKT_NODISCARD auto DecodeHeaderValue( std::string_view value ) -> std::string;
 
-    /** @brief Makes a random secret: 32 bytes from the system's random device, as hex. */
+    /** Makes a random secret: 32 bytes from the system's random device, as hex. */
     MKT_NODISCARD auto MakeRandomToken() -> std::string;
 
     /**
-     * @brief Reads a member of a JSON object, or the fallback when it is absent or of another type.
+     * Reads a member of a JSON object, or the fallback when it is absent or of another type.
      * @param object Object to read; anything else yields the fallback.
      * @param key Member name.
      * @param fallback Value used when the member cannot be read as T.

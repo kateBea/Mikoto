@@ -206,6 +206,15 @@ namespace mikoto::particles {
         } );
     }
 
+    auto ParticleEmitterDescription::GetWaterCrests() const -> const ParticleModule * {
+        const auto &stack{ GetStack( ParticleStage::eParticleSpawn ) };
+        const auto found{ eastl::find_if( stack.begin(), stack.end(), []( const ParticleModule &module ) {
+            return module.mEnabled && module.mType == ParticleModuleType::eWaterCrests;
+        } ) };
+
+        return found != stack.end() ? &*found : nullptr;
+    }
+
     auto ParticleEmitterDescription::UsesCollision() const -> bool {
         const auto &stack{ GetStack( ParticleStage::eParticleUpdate ) };
 
@@ -595,6 +604,10 @@ namespace mikoto::particles {
                 if ( module.mEnabled ) {
                     EvaluateParticleSpawnModule( module, state, mRandom );
                 }
+            }
+
+            if ( !state.mIsBorn ) {
+                continue;
             }
 
             // Into world space. The emitter's scale moves positions but never changes speeds.

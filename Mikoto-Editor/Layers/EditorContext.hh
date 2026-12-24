@@ -28,6 +28,7 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/AssetImportDialog.hh>
 #include <Application/BackgroundTasks.hh>
+#include <Application/ModelImport.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
 #include <Application/WorkspaceOperation.hh>
@@ -74,7 +75,7 @@ namespace mikoto::editor {
 
     inline constexpr float kTitleBarVerticalPadding{ 8.0f };
 
-    // Workspace changes that may wait for a save or a confirmation.
+    /** Workspace changes that may wait for a save or a confirmation. */
     enum class WorkspaceAction : core::u8 {
         eNone,
         eCreateProject,
@@ -94,10 +95,10 @@ namespace mikoto::editor {
         renderer::rhi::IGpuDevice *mDevice{};
         core::Registry<Panel> mPanelRegistry{};
 
-        // State the panels share.
+        /** State the panels share. */
         eastl::unique_ptr<EditorState> mEditorState{};
 
-        // The editor's camera and the renderers of its views.
+        /** The editor's camera and the renderers of its views. */
         eastl::unique_ptr<scene::SceneCamera> mEditorCamera{};
         eastl::unique_ptr<renderer::ISceneRenderer> mEditorRenderer{};
         eastl::unique_ptr<renderer::ISceneRenderer> mGameRenderer{};
@@ -108,9 +109,10 @@ namespace mikoto::editor {
 
         // Work in progress.
         WorkspaceOperation mWorkspaceOperation{};
-        BackgroundTasks mBackgroundTasks{};// non-modal work, shown in the status bar
+        BackgroundTasks mBackgroundTasks{}; /**< non-modal work, shown in the status bar */
+        eastl::unique_ptr<PrefabPlacer> mPrefabPlacer{};
 
-        // Dock area, and the message of the last failed workflow.
+        /** Dock area, and the message of the last failed workflow. */
         ImVec2 mWorkspacePosition{};
         ImVec2 mWorkspaceSize{};
         eastl::string mWorkflowError{};
@@ -132,7 +134,7 @@ namespace mikoto::editor {
         bool mShowPolygonComplexity{};
         bool mShowPerformanceOverlay{};
 
-        // The parts, set by the EditorLayer at construction.
+        /** The parts, set by the EditorLayer at construction. */
         EditorLayer *mLayer{};
 
         EditorMenuBar *mMenuBar{};

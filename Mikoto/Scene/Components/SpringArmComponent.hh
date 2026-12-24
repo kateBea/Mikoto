@@ -20,12 +20,12 @@
 
 namespace mikoto::scene {
 
-    // The shortest arm, and how far pitch may turn before the view flips.
+    /** The shortest arm, and how far pitch may turn before the view flips. */
     inline constexpr core::f32 kSpringArmMinLength{ 0.1f };
     inline constexpr core::f32 kSpringArmPitchLimit{ 89.0f };
     inline constexpr core::f32 kSpringArmRollLimit{ 180.0f };
 
-    // Orbit and Zoom steps at a speed of 1.
+    /** Orbit and Zoom steps at a speed of 1. */
     inline constexpr core::f32 kOrbitDegreesPerPixel{ 0.15f };
     inline constexpr core::f32 kZoomMetresPerNotch{ 0.5f };
 
@@ -38,53 +38,59 @@ namespace mikoto::scene {
      * closer and tighter. The SpringArmSystem moves the camera in Play.
      */
     struct SpringArmComponent {
-        core::u64 mTarget{};           // the followed actor ( TagComponent guid ); 0 follows nothing
-        core::f32 mPivotHeight{ 1.6f };// metres above the target's origin the arm turns about
+        core::u64 mTarget{};           /**< the followed actor ( TagComponent guid ); 0 follows nothing */
+        core::f32 mPivotHeight{ 1.6f }; /**< metres above the target's origin the arm turns about */
 
-        // The arm's length ( zoom ) and its range, in metres.
+        /** The arm's length ( zoom ) and its range, in metres. */
         core::f32 mArmLength{ 4.0f };
         core::f32 mMinArmLength{ 1.5f };
         core::f32 mMaxArmLength{ 8.0f };
 
-        // The arm's angles in degrees: the starting view, turned by scripts; and the pitch range.
+        /** The arm's angles in degrees: the starting view, turned by scripts; and the pitch range. */
         core::f32 mYaw{};
         core::f32 mPitch{ -15.0f };
         core::f32 mMinPitch{ -70.0f };
         core::f32 mMaxPitch{ 60.0f };
-        core::f32 mRoll{};// degrees about the view axis ( a Dutch angle ); positive leans the view right
+        core::f32 mRoll{}; /**< degrees about the view axis ( a Dutch angle ); positive leans the view right */
 
-        // Orbit turns kOrbitDegreesPerPixel per mouse pixel and Zoom kZoomMetresPerNotch per wheel
-        // notch, each times these.
+        /**
+         * Orbit turns kOrbitDegreesPerPixel per mouse pixel and Zoom kZoomMetresPerNotch per wheel
+         * notch, each times these.
+         */
         core::f32 mRotationSpeed{ 1.0f };
         core::f32 mZoomSensitivity{ 1.0f };
 
-        // Over the shoulder: metres right of the pivot ( left on the left shoulder ), and the
-        // pivot's extra height when zoomed all the way in and out.
+        /**
+         * Over the shoulder: metres right of the pivot ( left on the left shoulder ), and the
+         * pivot's extra height when zoomed all the way in and out.
+         */
         core::f32 mShoulderOffset{ 0.6f };
         core::f32 mHeightNear{};
         core::f32 mHeightFar{ 0.3f };
         bool mRightShoulder{ true };
-        bool mAutoSwapShoulder{ true };     // move to the open side while a wall blocks the shoulder
-        core::f32 mShoulderSwapTime{ 0.25f };// seconds to cross to the other side
+        bool mAutoSwapShoulder{ true };     /**< move to the open side while a wall blocks the shoulder */
+        core::f32 mShoulderSwapTime{ 0.25f }; /**< seconds to cross to the other side */
 
-        // A sphere of this radius, swept from the pivot to the camera against static colliders,
-        // shortens the arm.
+        /**
+         * A sphere of this radius, swept from the pivot to the camera against static colliders,
+         * shortens the arm.
+         */
         bool mCollision{ true };
         core::f32 mProbeRadius{ 0.2f };
 
-        // How fast the pivot catches up with the target, per second; 0 follows it rigidly.
+        /** How fast the pivot catches up with the target, per second; 0 follows it rigidly. */
         core::f32 mFollowSpeed{ 12.0f };
 
-        // The framing while aiming, blended in over mAimBlendTime seconds.
+        /** The framing while aiming, blended in over mAimBlendTime seconds. */
         core::f32 mAimArmLength{ 1.6f };
         core::f32 mAimShoulderOffset{ 0.75f };
         core::f32 mAimFieldOfView{ 45.0f };
         core::f32 mAimBlendTime{ 0.2f };
 
-        // The camera's vertical field of view in degrees; 0 keeps the camera component's own.
+        /** The camera's vertical field of view in degrees; 0 keeps the camera component's own. */
         core::f32 mFieldOfView{};
 
-        // Runtime only, not saved: scripts set it while the aim input is held.
+        /** Runtime only, not saved: scripts set it while the aim input is held. */
         bool mAiming{};
 
         /** Turns the arm by a mouse movement in pixels, scaled by mRotationSpeed. */

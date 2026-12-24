@@ -192,7 +192,8 @@ namespace mikoto::asset {
         const auto& ext{ path.GetNormalizedExtension() };
 
         return ext == "ttf" ||
-               ext == "otf";
+               ext == "otf" ||
+               ext == "mktfont";
     }
 
     auto IsFileMaterial( const filesystem::Path& path ) -> bool {

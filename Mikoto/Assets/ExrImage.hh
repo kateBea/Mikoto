@@ -29,8 +29,8 @@ namespace mikoto::asset {
 
     /** How an EXR channel stores its samples ( OpenEXR's PixelType; UINT is not used here ). */
     enum class ExrPixelType : core::u32 {
-        eHalf = 1, // 16-bit float: AOVs, previews
-        eFloat = 2,// 32-bit float: reference radiance
+        eHalf = 1, /**< 16-bit float: AOVs, previews */
+        eFloat = 2, /**< 32-bit float: reference radiance */
     };
 
     /** One channel of an EXR image: its name ( "R", "albedo.G" ) and width x height samples, row by row from the top. */
@@ -41,8 +41,8 @@ namespace mikoto::asset {
 
     /**
      * A scene-linear image as OpenEXR stores it: any number of named float channels.
-     * @details The engine writes the path tracer's references and their AOVs this way
-     * ( phase 83-0 ) and reads them back to compare; RGB channels are named R, G and B, AOV
+     * The engine writes the path tracer's references and their AOVs this way
+     * and reads them back to compare; RGB channels are named R, G and B, AOV
      * layers "layer.R" and so on, as OpenEXR's multi-layer convention does.
      */
     struct ExrImage {
@@ -50,7 +50,7 @@ namespace mikoto::asset {
         core::u32 mHeight{};
         eastl::vector<ExrChannel> mChannels{};
 
-        // Text attributes kept in the header, such as how a reference was rendered.
+        /** Text attributes kept in the header, such as how a reference was rendered. */
         eastl::vector<eastl::pair<eastl::string, eastl::string>> mAttributes{};
 
         /** The text attribute named @p name, or null. */

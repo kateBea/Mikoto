@@ -32,6 +32,7 @@
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityPostProcessModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilitySelectionModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityShadowModule.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityTextModule.hh>
 
 namespace mikoto::renderer {
     static constexpr eastl::string_view kScenePass{ "Compatibility.Scene" };
@@ -47,6 +48,7 @@ namespace mikoto::renderer {
         CompatibilityEnvironmentModule mEnvironment{};
         CompatibilityGeometryModule mGeometry{};
         CompatibilityShadowModule mShadows{};
+        CompatibilityTextModule mText{};
         CompatibilitySelectionModule mSelection{};
         CompatibilityPostProcessModule mPostProcess{};
     };
@@ -144,8 +146,10 @@ namespace mikoto::renderer {
         passes.mGeometry.Register( graphRef, passes.mMeshes );
         passes.mEnvironment.Register( graphRef, mTargets );
         passes.mShadows.Register( graphRef, mTargets, passes.mGeometry, passes.mEnvironment );
+        passes.mText.Register( graphRef, mTargets );
         RegisterScenePass();
         passes.mPostProcess.Register( graphRef, mTargets );
+        passes.mText.RegisterScreenText( graphRef, mTargets, CompatibilityPostProcessModule::GetDisplay( mTargets ) );
 
         passes.mSelection.Register( graphRef, mTargets, CompatibilityPostProcessModule::GetDisplay( mTargets ),
             passes.mGeometry, passes.mEnvironment, passes.mFrame );
@@ -158,6 +162,7 @@ namespace mikoto::renderer {
         auto task{ FGTask::Raster( kScenePass ) };
         CompatibilityEnvironmentModule::DeclareReads( task, mTargets );
         mPasses->mGeometry.DeclareMeshReads( task );
+        mPasses->mText.DeclareReads( task );
 
         mGraph->AddTask( task
             .Samples( mTargets.mShadowMap )
@@ -177,6 +182,8 @@ namespace mikoto::renderer {
                 if ( mSceneView.mDrawGeometry ) {
                     mPasses->mGeometry.DrawScene( context, mTargets, mPasses->mEnvironment, frame, mSceneView.mShadowed );
                 }
+
+                mPasses->mText.DrawWorldText( context, mTargets );
 
                 context.EndRender();
             } ) );
@@ -209,7 +216,7 @@ namespace mikoto::renderer {
         const auto look{ camera ? camera->GetLook() : scene::CameraLook{} };
         const auto background{ GetSceneBackground( look.mClearFlags ) };
 
-        passes.mEnvironment.Prepare( graph, dynamic_cast<const material::SkyboxMaterial *>( mEnvironment.mSkybox.GetPtr() ),
+        passes.mEnvironment.Prepare( graph, scene, dynamic_cast<const material::SkyboxMaterial *>( mEnvironment.mSkybox.GetPtr() ),
             mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f,
             background == SceneBackgroundType::ePrefilterMap ? look.mSkyboxBlur : 0.0f );
         const auto &environment{ passes.mEnvironment.GetEnvironment() };
@@ -231,7 +238,12 @@ namespace mikoto::renderer {
 
         // Uploads this frame's new meshes; meshes left unused go after a while.
         passes.mMeshes.Prepare( graph );
-        passes.mFrame.Prepare( scene, camera, environment.mParameters, passes.mShadows.GetMatrix(), passes.mShadows.GetLightIndex() );
+        passes.mFrame.Prepare( scene, camera, environment.mParameters, passes.mEnvironment.GetAtmosphere(), passes.mShadows.GetMatrices(),
+            passes.mShadows.GetLightIndex() );
+
+        // OpenGL's previews are written upside down ( CompatibilityTonemap_Frag.slang ).
+        passes.mText.Prepare( graph, drawScene ? scene : nullptr, camera, mTargets.mSize,
+            view.mOutputForPreview && mDevice->IsGraphicsApi( rhi::GraphicsAPI::eOpenGL ) );
 
         const auto &aberration{ mSettings.mChromaticAberration };
         passes.mPostProcess.SetSettings( {
@@ -245,7 +257,7 @@ namespace mikoto::renderer {
         } );
 
         mSceneView = SceneView{
-            .mDrawSky = camera && background != SceneBackgroundType::eClearColor && environment.mHasSkybox,
+            .mDrawSky = camera && background != SceneBackgroundType::eClearColor && environment.mHasSky,
             .mDrawGeometry = drawScene,
             .mShadowed = shadowed,
         };

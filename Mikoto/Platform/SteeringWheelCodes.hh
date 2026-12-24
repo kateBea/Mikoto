@@ -19,14 +19,16 @@
 
 namespace mikoto::platform {
 
-    // Nonnegative values are native device indices. Wheel layouts vary by model.
-    // https://wiki.libsdl.org/SDL3/SDL_GetJoystickAxis
+    /**
+     * Nonnegative values are native device indices. Wheel layouts vary by model.
+     * https://wiki.libsdl.org/SDL3/SDL_GetJoystickAxis
+     */
     enum class SteeringWheelAxis : core::i16 {
         eUnknown = -1,
         eFirst = 0
     };
 
-    // https://wiki.libsdl.org/SDL3/SDL_GetJoystickButton
+    /** https://wiki.libsdl.org/SDL3/SDL_GetJoystickButton */
     enum class SteeringWheelButton : core::i16 {
         eUnknown = -1,
         eFirst = 0

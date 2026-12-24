@@ -25,7 +25,7 @@ namespace mikoto::material {
     /**
      * OpenPBR Surface 1.1's parameters, grouped and named as the specification's parameter
      * reference, with its defaults. The one surface model both renderers evaluate.
-     * @details Colours are linear in the working space; lengths are in scene units except the thin
+     * Colours are linear in the working space; lengths are in scene units except the thin
      * film's thickness, in micrometres. Roughnesses are perceptual: the GGX alpha is roughness².
      * https://academysoftwarefoundation.github.io/OpenPBR/
      */
@@ -34,7 +34,7 @@ namespace mikoto::material {
         struct Base {
             core::f32 mWeight{ 1.0f };
             core::float3 mColor{ 0.8f };
-            core::f32 mDiffuseRoughness{};// EON diffuse; zero is Lambert
+            core::f32 mDiffuseRoughness{}; /**< EON diffuse; zero is Lambert */
             core::f32 mMetalness{};
 
             MKT_NODISCARD auto operator==( const Base & ) const -> bool = default;
@@ -42,11 +42,11 @@ namespace mikoto::material {
 
         /** The specular interface over the base. */
         struct Specular {
-            core::f32 mWeight{ 1.0f };// scales F0; above one it raises the effective IOR
-            core::float3 mColor{ 1.0f };// dielectric tint; a metal's edge tint ( F82 )
+            core::f32 mWeight{ 1.0f }; /**< scales F0; above one it raises the effective IOR */
+            core::float3 mColor{ 1.0f }; /**< dielectric tint; a metal's edge tint ( F82 ) */
             core::f32 mRoughness{ 0.3f };
             core::f32 mRoughnessAnisotropy{};
-            core::f32 mAnisotropyRotation{};// turns about the normal; Mikoto's extension ( Eclair's in Adobe's library )
+            core::f32 mAnisotropyRotation{}; /**< turns about the normal; Mikoto's extension ( Eclair's in Adobe's library ) */
             core::f32 mIor{ 1.5f };
 
             MKT_NODISCARD auto operator==( const Specular & ) const -> bool = default;
@@ -56,7 +56,7 @@ namespace mikoto::material {
         struct Transmission {
             core::f32 mWeight{};
 
-            core::float3 mColor{ 1.0f };// colour reached at mDepth inside; white at depth zero tints the interface
+            core::float3 mColor{ 1.0f }; /**< colour reached at mDepth inside; white at depth zero tints the interface */
             core::f32 mDepth{};
 
             // Scattering inside the volume.
@@ -87,7 +87,7 @@ namespace mikoto::material {
 
             core::f32 mRoughness{};
             core::f32 mRoughnessAnisotropy{};
-            core::f32 mAnisotropyRotation{};// turns about the normal
+            core::f32 mAnisotropyRotation{}; /**< turns about the normal */
 
             core::f32 mIor{ 1.6f };
             core::f32 mDarkening{ 1.0f };
@@ -107,7 +107,7 @@ namespace mikoto::material {
         /** Thin-film interference on the base's interface. */
         struct ThinFilm {
             core::f32 mWeight{};
-            core::f32 mThickness{ 0.5f };// micrometres
+            core::f32 mThickness{ 0.5f }; /**< micrometres */
             core::f32 mIor{ 1.4f };
 
             MKT_NODISCARD auto operator==( const ThinFilm & ) const -> bool = default;
@@ -115,12 +115,13 @@ namespace mikoto::material {
 
         /** Light leaving the base, under the coat and fuzz. */
         struct Emission {
-            core::f32 mLuminance{};// nits
+            core::f32 mLuminance{}; /**< nits */
             core::float3 mColor{ 1.0f };
 
             MKT_NODISCARD auto operator==( const Emission & ) const -> bool = default;
         };
 
+        /** What isn't a lobe: opacity, and whether the surface is a thin sheet. */
         struct Geometry {
             core::f32 mOpacity{ 1.0f };
             bool mThinWalled{};
@@ -145,8 +146,10 @@ namespace mikoto::material {
         MKT_NODISCARD auto operator==( const OpenPbrParameters & ) const -> bool = default;
     };
 
-    // The layers a material needs, so a shader skips the rest: the path tracer's specialization
-    // ( MKT_PATH_FEATURES ) and the record's optional sections both read these bits.
+    /**
+     * The layers a material needs, so a shader skips the rest: the path tracer's specialization
+     * ( MKT_PATH_FEATURES ) and the record's optional sections both read these bits.
+     */
     inline constexpr core::u32 kOpenPbrFeatureMetal{ 1u << 0 };
     inline constexpr core::u32 kOpenPbrFeatureTransmission{ 1u << 1 };
     inline constexpr core::u32 kOpenPbrFeatureSubsurface{ 1u << 2 };
@@ -184,8 +187,8 @@ namespace mikoto::material {
         core::f32 mMetallic{ 1.0f };
         core::f32 mRoughness{ 1.0f };
         core::float3 mEmissive{};
-        core::f32 mEmissiveStrength{ 1.0f };// KHR_materials_emissive_strength
-        core::f32 mIor{ 1.5f };              // KHR_materials_ior
+        core::f32 mEmissiveStrength{ 1.0f }; /**< KHR_materials_emissive_strength */
+        core::f32 mIor{ 1.5f };              /**< KHR_materials_ior */
 
         // KHR_materials_specular
         core::f32 mSpecular{ 1.0f };
@@ -204,7 +207,7 @@ namespace mikoto::material {
         bool mHasVolume{};
         core::f32 mThickness{};
         core::float3 mAttenuationColor{ 1.0f };
-        core::f32 mAttenuationDistance{};// zero: infinite, glTF's default
+        core::f32 mAttenuationDistance{}; /**< zero: infinite, glTF's default */
 
         // KHR_materials_diffuse_transmission
         core::f32 mDiffuseTransmission{};
@@ -220,7 +223,7 @@ namespace mikoto::material {
         core::f32 mAnisotropyStrength{};
         core::f32 mAnisotropyRotation{};
 
-        // KHR_materials_dispersion: 20 / Abbe number
+        /** KHR_materials_dispersion: 20 / Abbe number */
         core::f32 mDispersion{};
     };
 

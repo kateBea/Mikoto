@@ -50,6 +50,8 @@
 #include <Scene/GeometryChanges.hh>
 #include <Scene/SceneCamera.hh>
 
+#include <Text/TextLayout.hh>
+#include <Text/TextStyle.hh>
 #include <Text/Utility.hh>
 
 namespace mikoto::renderer {
@@ -60,9 +62,10 @@ namespace mikoto::scene {
     class World;
     class CameraComponent;
 
+    /** The material of the actor's mesh. */
     class MaterialComponent : public GeometryChangeSource {
     public:
-        // Is internal is used for material that are part of loaded models
+        /** Is internal is used for material that are part of loaded models */
         explicit MaterialComponent( material::MaterialHandle mat =
                                         material::MaterialHandle::CreateEmpty(),
             bool isInternal = true );
@@ -75,7 +78,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto HasMaterial() const -> bool;
         MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
 
-        // Borrow for render gathering without incrementing the reference count.
+        /** Borrow for render gathering without incrementing the reference count. */
         MKT_NODISCARD auto GetMaterialReference() const -> const material::MaterialHandle &;
         MKT_NODISCARD auto IsInternal() const -> bool;
 
@@ -103,8 +106,8 @@ namespace mikoto::scene {
          * it sits slightly in front in depth, casts no shadow and receives no projected decals. */
         enum class DecalMeshMode : core::u32 {
             eNone,
-            eBlended,// its whole lit surface, drawn with the transparent ones, whatever its material's alpha mode
-            eBuffer, // through the DBuffer: only mDecalMeshChannels of its material change the surface ( raster only )
+            eBlended, /**< its whole lit surface, drawn with the transparent ones, whatever its material's alpha mode */
+            eBuffer, /**< through the DBuffer: only mDecalMeshChannels of its material change the surface ( raster only ) */
         };
 
         explicit MeshComponent( asset::ModelHandle model = asset::ModelHandle::CreateEmpty(), core::i32 meshIndex = {} );
@@ -125,6 +128,9 @@ namespace mikoto::scene {
 
         /** The decal channels a DBuffer mesh decal writes ( scene::kDecalChannel* bits ). */
         auto SetDecalMeshChannels( core::u32 channels ) -> void;
+
+        /** Lights see the mesh, cameras don't. For render parts ( World::CreateRenderPart ): scenes don't save it. */
+        auto SetShadowOnly( bool value ) -> void;
 
         MKT_NODISCARD auto GetStreamingCenter() const -> const core::float3 &;
         MKT_NODISCARD auto GetStreamingExtent() const -> const core::float3 &;
@@ -154,6 +160,8 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetDecalMeshChannels() const -> core::u32;
 
+        MKT_NODISCARD auto IsShadowOnly() const -> bool;
+
         ~MeshComponent() = default;
 
     private:
@@ -161,6 +169,7 @@ namespace mikoto::scene {
         core::u32 mDecalLayers{ kDecalLayersAutomatic };
         DecalMeshMode mDecalMeshMode{ DecalMeshMode::eNone };
         core::u32 mDecalMeshChannels{ kDecalChannelAll };
+        bool mIsShadowOnly{};
 
         asset::ModelHandle mModel{};
         asset::AssetHandle<asset::Model> mResidencyRequest{};
@@ -179,6 +188,7 @@ namespace mikoto::scene {
         bool mIsSkinned{ false };
     };
 
+    /** A light: directional, point, spot or area. */
     class LightComponent {
     public:
         explicit LightComponent( renderer::LightType type = renderer::LightType::ePoint );
@@ -270,47 +280,44 @@ namespace mikoto::scene {
         filesystem::Path mMaterialAsset{};
     };
 
-    enum class TextureRenderOutput {
-        eBaseColor,
-        eEmissive
-    };
-
-    enum class TextureRenderRate {
-        e30FPS,
-        e60FPS,
-        e120FPS
-    };
-
+    /** How a camera's texture is drawn. */
     enum class TextureRenderPath {
         eRasterization,
         ePathTracing,
     };
 
-    /** Shows what an actor's camera sees on this actor's material. TextureCapture draws it. The revision
-     * changes with the settings. */
+    /** Shows what an actor's camera sees on this actor's mesh, as a video would: the video material says
+     * how the picture shows. TextureCapture draws it. The revision changes with the settings. */
     class TextureRenderComponent final : public core::RevisionTracked {
     public:
+        static constexpr core::u32 kMaxFrameRate{ 120 };
+
+    public:
         auto SetCameraEntityID( core::u64 entityID ) -> void;
-        auto SetRenderRate( TextureRenderRate rate ) -> void;
+        /** Pictures a second, 1 to kMaxFrameRate. */
+        auto SetFrameRate( core::u32 rate ) -> void;
         auto SetRenderPath( TextureRenderPath path ) -> void;
-        auto SetRenderOutput( TextureRenderOutput output ) -> void;
+        /** A video material file ( .mktmtl, Type VideoMaterial ); empty uses the built-in default. */
+        auto SetMaterialAsset( const filesystem::Path &path ) -> void;
         auto SetResolution( renderer::rhi::RenderResolution resolution ) -> void;
 
         MKT_NODISCARD auto GetCameraEntityID() const -> core::u64;
-        MKT_NODISCARD auto GetRenderRate() const -> TextureRenderRate;
+        MKT_NODISCARD auto GetFrameRate() const -> core::u32;
         MKT_NODISCARD auto GetRenderPath() const -> TextureRenderPath;
-        MKT_NODISCARD auto GetRenderOutput() const -> TextureRenderOutput;
+        MKT_NODISCARD auto GetMaterialAsset() const -> const filesystem::Path &;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
 
     private:
         core::u64 mCameraEntityID{};
         renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
 
-        TextureRenderRate mRenderRate{ TextureRenderRate::e30FPS };
         TextureRenderPath mRenderPath{ TextureRenderPath::eRasterization };
-        TextureRenderOutput mRenderOutput{ TextureRenderOutput::eBaseColor };
+        core::u32 mFrameRate{ 30 };
+
+        filesystem::Path mMaterialAsset{};
     };
 
+    /** A camera. The main one shows the game. */
     class CameraComponent {
     public:
         explicit CameraComponent( platform::IWindow *window = nullptr );
@@ -358,12 +365,12 @@ namespace mikoto::scene {
         bool mFixedAspectRatio{ false };
     };
 
-    enum class TextBackend { eMSDF,
-        eSlug };
+    /** Which side lines start at. */
     enum class TextAlignment { eLeft,
         eCenter,
         eRight };
 
+    /** Text in the world or on the screen. */
     class TextComponent {
     public:
         static constexpr core::f32 kMaxBackgroundPadding{ 64.0f };
@@ -384,8 +391,22 @@ namespace mikoto::scene {
 
         auto SetIsWorldText( bool value ) -> void;
 
-        auto SetOutlineWidth( core::f32 width ) -> void;
-        auto SetOutlineColor( const core::float4 &color ) -> void;
+        /** Its colour, outline, shadow and glow, with lengths kept in the ranges of TextStyle.hh. */
+        auto SetStyle( const text::TextStyle &style ) -> void;
+
+        /** World text only: its letters cast shadows. */
+        auto SetCastShadows( bool value ) -> void;
+
+        /** World text only: how thick its letters are, in metres; 0 is flat. Thick letters are meshes with
+         * materials of their own, so the colour, outline, shadow, glow and text material don't apply. */
+        auto SetDepth( core::f32 depth ) -> void;
+
+        /** How wide the slanted edge of thick letters is, in metres; narrowed where strokes are thinner. */
+        auto SetBevel( core::f32 bevel ) -> void;
+
+        /** The surfaces of thick letters; null uses a plain one in the text's colour. */
+        auto SetFrontMaterial( material::MaterialHandle material ) -> void;
+        auto SetSideMaterial( material::MaterialHandle material ) -> void;
 
         /** A rounded card behind screen text; zero alpha draws none. */
         auto SetBackground( const core::float4 &color ) -> void;
@@ -393,7 +414,6 @@ namespace mikoto::scene {
         auto SetMaterial( core::Ref<material::TextMaterial> material ) -> void;
 
         auto SetLineSpacing( float value ) -> void;
-        auto SetBackend( TextBackend value ) -> void;
         auto SetAlignment( TextAlignment value ) -> void;
 
         auto SetSize( float value ) -> void;
@@ -406,7 +426,7 @@ namespace mikoto::scene {
         template<typename... Args>
         auto SetColor( Args &&...args ) -> void {
             MKT_BEGIN_PROFILER();
-            mColor = core::float4{ eastl::forward<Args>( args )... };
+            mStyle.mColor = core::float4{ eastl::forward<Args>( args )... };
         }
 
         MKT_NODISCARD auto HasFont() const -> bool;
@@ -421,18 +441,32 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetRenderColor() const -> core::float4;
 
+        MKT_NODISCARD auto GetStyle() const -> const text::TextStyle &;
+
+        /** The style with the material's colour in it. */
+        MKT_NODISCARD auto GetRenderStyle() const -> text::TextStyle;
+
+        /** How the text is laid out: y up in the world, down on the screen. */
+        MKT_NODISCARD auto GetLayoutOptions() const -> text::LayoutOptions;
+
+        MKT_NODISCARD auto GetDepth() const -> core::f32;
+        MKT_NODISCARD auto GetBevel() const -> core::f32;
+        MKT_NODISCARD auto IsCastingShadows() const -> bool;
+        MKT_NODISCARD auto GetFrontMaterial() const -> const material::MaterialHandle &;
+        MKT_NODISCARD auto GetSideMaterial() const -> const material::MaterialHandle &;
+
+        /** Whether its letters are meshes: world text with a depth. */
+        MKT_NODISCARD auto IsExtruded() const -> bool;
+
         MKT_NODISCARD auto GetSize() const -> float;
         MKT_NODISCARD auto GetSpacing() const -> float;
         MKT_NODISCARD auto GetLineSpacing() const -> float;
-        MKT_NODISCARD auto GetBackend() const -> TextBackend;
         MKT_NODISCARD auto GetSize( bool world ) const -> float;
-        MKT_NODISCARD auto GetOutlineWidth() const -> core::f32;
         MKT_NODISCARD auto GetAlignment() const -> TextAlignment;
         MKT_NODISCARD auto GetSpacing( bool world ) const -> float;
         MKT_NODISCARD auto GetBackgroundPadding() const -> core::f32;
         MKT_NODISCARD auto GetBackground() const -> const core::float4 &;
         MKT_NODISCARD auto GetScreenPlacement() -> text::ScreenPlacement &;
-        MKT_NODISCARD auto GetOutlineColor() const -> const core::float4 &;
         MKT_NODISCARD auto GetScreenPlacement() const -> const text::ScreenPlacement &;
 
         MKT_NODISCARD auto GetContents() const -> const eastl::string &;
@@ -453,8 +487,15 @@ namespace mikoto::scene {
         eastl::string mTextContent{};
         text::UnicodeString mStringContent{};
 
-        core::float4 mColor{ 1.0f, 1.0f, 0.4f, 1.0f };
+        text::TextStyle mStyle{ .mColor = { 1.0f, 1.0f, 0.4f, 1.0f } };
         core::Ref<material::TextMaterial> mMaterial{};
+
+        // Letters as solid things.
+        core::f32 mDepth{};
+        core::f32 mBevel{};
+        material::MaterialHandle mFrontMaterial{};
+        material::MaterialHandle mSideMaterial{};
+        bool mCastsShadows{};
 
         core::f32 mWorldSize{ 1.0f };
 
@@ -463,14 +504,11 @@ namespace mikoto::scene {
         core::f32 mLineSpacing{ 1.0f };
         core::f32 mScreenSize{ 32.0f };
 
-        core::f32 mOutlineWidth{};
-        core::float4 mOutlineColor{ 0, 0, 0, 1 };
         core::float4 mBackground{ 0, 0, 0, 0 };
         core::f32 mBackgroundPadding{ 10.0f };
 
         text::ScreenPlacement mScreenPlacement{};
 
-        TextBackend mBackend{ TextBackend::eSlug };
         TextAlignment mAlignment{ TextAlignment::eLeft };
 
         bool mIsWorldText{ false };
@@ -497,6 +535,7 @@ namespace mikoto::scene {
         core::u64 mSceneMaterialEntityID{};
     };
 
+    /** Runs a material over a camera's picture. */
     class PostProcessMaterialComponent {
     public:
         explicit PostProcessMaterialComponent( material::MaterialHandle material = {} );
@@ -520,6 +559,7 @@ namespace mikoto::scene {
         material::MaterialHandle mMaterial{};
     };
 
+    /** What the light from the sky is taken from. */
     enum class SkyLightSource : core::u32 {
         eAtmosphere,
         eEnvironmentMap
@@ -557,6 +597,7 @@ namespace mikoto::scene {
         material::MaterialHandle mEnvironmentMaterial{};
     };
 
+    /** The world's sky picture. */
     class SkyboxMaterialComponent {
     public:
         explicit SkyboxMaterialComponent() = default;
@@ -577,6 +618,7 @@ namespace mikoto::scene {
         material::MaterialHandle mMaterial{};
     };
 
+    /** A user interface made of widgets, on the screen or in the world. */
     class CanvasComponent {
     public:
         explicit CanvasComponent( const scene::Camera *camera = nullptr );

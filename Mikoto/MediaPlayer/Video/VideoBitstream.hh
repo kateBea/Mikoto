@@ -27,7 +27,7 @@
 namespace mikoto::mediaplayer {
 
     /** A clip's whole compressed video stream in one GPU buffer, laid out for one decoder.
-     * @details Packed once per clip; decode commands point at a picture's range, so nothing
+     * Packed once per clip; decode commands point at a picture's range, so nothing
      * compressed is uploaded per frame. Shared by every player showing the same clip.
      */
     struct VideoBitstream final : public core::ReferenceCounted<VideoBitstream> {

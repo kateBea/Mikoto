@@ -18,6 +18,7 @@
 #include <array>
 #include <string>
 
+#include <EASTL/optional.h>
 #include <EASTL/array.h>
 #include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
@@ -42,6 +43,7 @@
 namespace mikoto::scene {
     class World;
 
+    /** What a vehicle drives on. */
     enum class VehicleType {
         eWheeled,
         eMotorcycle,
@@ -86,7 +88,7 @@ namespace mikoto::scene {
         auto operator=( const VehicleComponent &other ) -> VehicleComponent & = default;
         auto operator=( VehicleComponent &&other ) -> VehicleComponent & = default;
 
-        // An empty wheel list selects the corresponding Jolt sample's wheel layout.
+        /** An empty wheel list selects the corresponding Jolt sample's wheel layout. */
         auto SetVehicleType( VehicleType type ) -> void;
         auto SetWheelDescriptions( const eastl::vector<VehicleWheelDescription> &wheels ) -> void;
 
@@ -153,8 +155,10 @@ namespace mikoto::scene {
         bool mFollowSpin{ true };
     };
 
+    /** Lets physics move the actor, or lets the actor push others. */
     class RigidBodyComponent : public core::RevisionTracked {
     public:
+        /** Whether a body stays, is moved by code, or moves by forces. */
         enum class BodyType {
             eStatic,
             eKinematic,
@@ -236,6 +240,7 @@ namespace mikoto::scene {
         bool mIsValidBody{ false };
     };
 
+    /** Collides with the actor's own mesh, or with its convex hull. */
     class MeshColliderComponent {
     public:
         explicit MeshColliderComponent() = default;
@@ -249,30 +254,30 @@ namespace mikoto::scene {
         auto SetConvex( bool value ) -> void;
 
         /**
-         * @brief Updates the local collider offset.
+         * Updates the local collider offset.
          * @param offset Offset from the entity origin. */
         auto SetOffset( const core::float3 &offset ) -> void;
 
         /**
-         * @brief Updates trigger behaviour.
+         * Updates trigger behaviour.
          * @param value True to make the collider a trigger. */
         auto SetTrigger( const bool value ) -> void;
 
-        // Convex hulls support moving bodies. Triangle meshes are static only.
+        /** Convex hulls support moving bodies. Triangle meshes are static only. */
         MKT_NODISCARD auto IsConvex() const -> bool;
 
         /**
-         * @brief Returns the local collider offset.
+         * Returns the local collider offset.
          * @returns Offset from the entity origin. */
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
 
         /**
-         * @brief Returns whether the shape emits overlap events without physical response.
+         * Returns whether the shape emits overlap events without physical response.
          * @returns Trigger state. */
         MKT_NODISCARD auto IsTrigger() const -> bool;
 
         /**
-         * @brief Returns the concrete collider kind.
+         * Returns the concrete collider kind.
          * @returns Mesh collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -284,6 +289,7 @@ namespace mikoto::scene {
         bool mConvex{ true };
     };
 
+    /** A capsule to collide with. */
     class CapsuleColliderComponent : public core::RevisionTracked {
     public:
         explicit CapsuleColliderComponent() = default;
@@ -294,25 +300,25 @@ namespace mikoto::scene {
         auto operator=( const CapsuleColliderComponent &other ) -> CapsuleColliderComponent & = default;
         auto operator=( CapsuleColliderComponent &&other ) -> CapsuleColliderComponent & = default;
 
-        /** @brief Sets the radius of the capsule hemispheres. @param radius New non-negative radius. */
+        /** Sets the radius of the capsule hemispheres. @param radius New non-negative radius. */
         auto SetRadius( const core::f32 radius ) -> void;
-        /** @brief Sets half the height of the cylindrical capsule section. @param height New non-negative half-height. */
+        /** Sets half the height of the cylindrical capsule section. @param height New non-negative half-height. */
         auto SetHalfHeight( const core::f32 height ) -> void;
-        /** @brief Updates the local collider offset. @param offset Offset from the entity origin. */
+        /** Updates the local collider offset. @param offset Offset from the entity origin. */
         auto SetOffset( const core::float3 &offset ) -> void;
-        /** @brief Updates trigger behaviour. @param value True to make the collider a trigger. */
+        /** Updates trigger behaviour. @param value True to make the collider a trigger. */
         auto SetTrigger( const bool value ) -> void;
 
-        /** @brief Returns the radius of the capsule hemispheres. @returns Non-negative radius. */
+        /** Returns the radius of the capsule hemispheres. @returns Non-negative radius. */
         MKT_NODISCARD auto GetRadius() const -> core::f32;
-        /** @brief Returns half the height of the cylindrical capsule section. @returns Half-height. */
+        /** Returns half the height of the cylindrical capsule section. @returns Half-height. */
         MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
-        /** @brief Returns the local collider offset. @returns Offset from the entity origin. */
+        /** Returns the local collider offset. @returns Offset from the entity origin. */
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
-        /** @brief Returns whether the shape is a trigger. @returns Trigger state. */
+        /** Returns whether the shape is a trigger. @returns Trigger state. */
         MKT_NODISCARD auto IsTrigger() const -> bool;
 
-        /** @brief Returns the concrete collider kind. @returns Capsule collider type. */
+        /** Returns the concrete collider kind. @returns Capsule collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
         ~CapsuleColliderComponent() = default;
@@ -324,6 +330,7 @@ namespace mikoto::scene {
         bool mIsTrigger{};
     };
 
+    /** A sphere to collide with. */
     class SphereColliderComponent : public core::RevisionTracked {
     public:
         explicit SphereColliderComponent() = default;
@@ -334,21 +341,21 @@ namespace mikoto::scene {
         auto operator=( const SphereColliderComponent &other ) -> SphereColliderComponent & = default;
         auto operator=( SphereColliderComponent &&other ) -> SphereColliderComponent & = default;
 
-        /** @brief Sets the sphere radius. @param radius New non-negative radius. */
+        /** Sets the sphere radius. @param radius New non-negative radius. */
         auto SetRadius( const core::f32 radius ) -> void;
-        /** @brief Updates the local collider offset. @param offset Offset from the entity origin. */
+        /** Updates the local collider offset. @param offset Offset from the entity origin. */
         auto SetOffset( const core::float3 &offset ) -> void;
-        /** @brief Updates trigger behaviour. @param value True to make the collider a trigger. */
+        /** Updates trigger behaviour. @param value True to make the collider a trigger. */
         auto SetTrigger( const bool value ) -> void;
 
-        /** @brief Returns the sphere radius. @returns Non-negative radius. */
+        /** Returns the sphere radius. @returns Non-negative radius. */
         MKT_NODISCARD auto GetRadius() const -> core::f32;
-        /** @brief Returns the local collider offset. @returns Offset from the entity origin. */
+        /** Returns the local collider offset. @returns Offset from the entity origin. */
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
-        /** @brief Returns whether the shape is a trigger. @returns Trigger state. */
+        /** Returns whether the shape is a trigger. @returns Trigger state. */
         MKT_NODISCARD auto IsTrigger() const -> bool;
 
-        /** @brief Returns the concrete collider kind. @returns Sphere collider type. */
+        /** Returns the concrete collider kind. @returns Sphere collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
         ~SphereColliderComponent() = default;
@@ -359,6 +366,7 @@ namespace mikoto::scene {
         bool mIsTrigger{};
     };
 
+    /** A box to collide with. */
     class BoxColliderComponent : public core::RevisionTracked {
     public:
         explicit BoxColliderComponent() = default;
@@ -369,21 +377,21 @@ namespace mikoto::scene {
         auto operator=( const BoxColliderComponent &other ) -> BoxColliderComponent & = default;
         auto operator=( BoxColliderComponent &&other ) -> BoxColliderComponent & = default;
 
-        /** @brief Sets box half extents in local space. @param extents Positive half extents. */
+        /** Sets box half extents in local space. @param extents Positive half extents. */
         auto SetHalfExtents( const core::float3 &extents ) -> void;
-        /** @brief Updates the local collider offset. @param offset Offset from the entity origin. */
+        /** Updates the local collider offset. @param offset Offset from the entity origin. */
         auto SetOffset( const core::float3 &offset ) -> void;
-        /** @brief Updates trigger behaviour. @param value True to make the collider a trigger. */
+        /** Updates trigger behaviour. @param value True to make the collider a trigger. */
         auto SetTrigger( const bool value ) -> void;
 
-        /** @brief Returns box half extents in local space. @returns Positive half extents. */
+        /** Returns box half extents in local space. @returns Positive half extents. */
         MKT_NODISCARD auto GetHalfExtents() const -> const core::float3 &;
-        /** @brief Returns the local collider offset. @returns Offset from the entity origin. */
+        /** Returns the local collider offset. @returns Offset from the entity origin. */
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
-        /** @brief Returns whether the shape is a trigger. @returns Trigger state. */
+        /** Returns whether the shape is a trigger. @returns Trigger state. */
         MKT_NODISCARD auto IsTrigger() const -> bool;
 
-        /** @brief Returns the concrete collider kind. @returns Box collider type. */
+        /** Returns the concrete collider kind. @returns Box collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
         ~BoxColliderComponent() = default;
@@ -394,25 +402,30 @@ namespace mikoto::scene {
         bool mIsTrigger{};
     };
 
-    // Physics authoring sketches: settings/accessors only. Jolt integration, editor UI and
-    // scene serialization remain pending. Setters store authored values without cooking or validation.
-    // Distances use meters, angles use radians, and entity IDs are scene GUIDs (0 means unassigned unless noted).
+    /**
+     * Physics authoring sketches: settings/accessors only. Jolt integration, editor UI and
+     * scene serialization remain pending. Setters store authored values without cooking or validation.
+     * Distances use meters, angles use radians, and entity IDs are scene GUIDs (0 means unassigned unless noted).
+     */
     enum class CompoundColliderMode {
-        eStatic,// Immutable shape collection; the owning rigid body may still be dynamic.
+        eStatic, /**< Immutable shape collection; the owning rigid body may still be dynamic. */
         eMutable
     };
 
+    /** Whether a character is a body in the simulation or only collides with it. */
     enum class CharacterControllerType {
         eVirtual,
         eRigidBody
     };
 
+    /** What an axis of a joint may do. */
     enum class JointAxisMotion {
         eFixed,
         eFree,
         eLimited
     };
 
+    /** What a joint's motor holds. */
     enum class JointMotorMode {
         eOff,
         eVelocity,
@@ -441,13 +454,6 @@ namespace mikoto::scene {
         core::float3 mPosition{};
         core::float3 mTangent{ 1.0f, 0.0f, 0.0f };
         core::float3 mNormal{ 0.0f, 1.0f, 0.0f };
-    };
-
-    /** Associates an imported skeleton bone with its authored body and optional joint entity. */
-    struct RagdollBoneDescription {
-        eastl::string mBoneName{};
-        core::u64 mBodyEntityID{};
-        core::u64 mJointEntityID{};
     };
 
     /** Describes landscape collision from a landscape entity or a heightmap asset. No height data is loaded here. */
@@ -1189,8 +1195,29 @@ namespace mikoto::scene {
         bool mGrounded{};
     };
 
-    /** Maps skeleton bones to authored body/joint entities for ragdoll simulation and animation/physics pose blending.
-     * SimulationBlend is an authoring weight: 0 uses animation, 1 uses the simulated pose. */
+    /** What moves a character with a ragdoll. */
+    enum class RagdollMode {
+        eAnimated, /**< the animation alone */
+        ePowered, /**< the bodies, pulled toward the animation as strongly as each part is set to */
+        eLimp     /**< the bodies, falling */
+    };
+
+    /** A push at a point, in newton seconds. */
+    struct RagdollPush {
+        core::double3 mPoint{};
+        core::float3 mImpulse{};
+    };
+
+    /** The strength of the joints in one of the rig's masks, from now on, and the seconds it takes them
+     * to be at full strength again; none keeps them so. */
+    struct RagdollStrength {
+        eastl::string mMask{};
+        core::f32 mStrength{ 1.0f };
+        core::f32 mRecovery{};
+    };
+
+    /** Lets the character of this actor's Animator give way and fall. The bodies come from its rig, and
+     * are in the world only while they are needed. */
     class RagdollComponent final : public core::RevisionTracked {
     public:
         explicit RagdollComponent() = default;
@@ -1201,31 +1228,55 @@ namespace mikoto::scene {
         auto operator=( const RagdollComponent &other ) -> RagdollComponent & = default;
         auto operator=( RagdollComponent &&other ) -> RagdollComponent & = default;
 
-        auto SetSkeleton( const asset::AssetRef<asset::Skeleton> &value ) -> void;
-
-        auto SetBoneMappings( const eastl::vector<RagdollBoneDescription> &value ) -> void;
-
-        auto SetSimulationBlend( core::f32 value ) -> void;
-
+        auto SetMode( RagdollMode value ) -> void;
+        /** How closely all parts follow the animation while powered: 1 leaves no give. */
+        auto SetStrength( core::f32 value ) -> void;
+        /** Clips that begin lying down; getting up plays the one that begins most like the body lies. */
+        auto SetGetUpClips( const eastl::vector<eastl::string> &value ) -> void;
         auto SetEnabled( bool value ) -> void;
 
+        /** Requests, held until physics takes them. */
+        auto Push( const RagdollPush &push ) -> void;
+        auto SetPartStrength( const RagdollStrength &strength ) -> void;
+        /** Back to the animation where the body lies, over @p seconds. */
+        auto GetUp( core::f32 seconds ) -> void;
+
+        /** Physics: how the body lies. */
+        auto SetLying( bool resting, bool faceDown ) -> void;
+
+        MKT_NODISCARD auto TakePushes() -> eastl::vector<RagdollPush>;
+        MKT_NODISCARD auto TakePartStrengths() -> eastl::vector<RagdollStrength>;
+        /** Nothing when no one asked to get up since the last call. */
+        MKT_NODISCARD auto TakeGetUp() -> eastl::optional<core::f32>;
+
+        MKT_NODISCARD auto GetMode() const -> RagdollMode;
+        MKT_NODISCARD auto GetStrength() const -> core::f32;
+        MKT_NODISCARD auto GetGetUpClips() const -> const eastl::vector<eastl::string> &;
         MKT_NODISCARD auto IsEnabled() const -> bool;
-        MKT_NODISCARD auto GetSimulationBlend() const -> core::f32;
-        MKT_NODISCARD auto GetSkeleton() const -> const asset::AssetRef<asset::Skeleton> &;
-        MKT_NODISCARD auto GetBoneMappings() const -> const eastl::vector<RagdollBoneDescription> &;
+        /** Whether it is limp and has come to rest. */
+        MKT_NODISCARD auto IsResting() const -> bool;
+        MKT_NODISCARD auto IsFaceDown() const -> bool;
 
         ~RagdollComponent() = default;
 
     private:
-        asset::AssetRef<asset::Skeleton> mSkeleton{};
-        eastl::vector<RagdollBoneDescription> mBoneMappings{};
-        core::f32 mSimulationBlend{ 1.0f };
+        RagdollMode mMode{ RagdollMode::eAnimated };
+        core::f32 mStrength{ 1.0f };
+        eastl::vector<eastl::string> mGetUpClips{};
         bool mEnabled{ true };
+
+        eastl::vector<RagdollPush> mPushes{};
+        eastl::vector<RagdollStrength> mPartStrengths{};
+        eastl::optional<core::f32> mGetUp{};
+        bool mResting{};
+        bool mFaceDown{};
     };
 
-    // Solver iterations: constraint passes per collision step. More keep stiff fabric from
-    // stretching; each one costs a pass over every particle. Soft bodies start at Jolt's own
-    // default, cloth higher, since light fabric stretches sooner.
+    /**
+     * Solver iterations: constraint passes per collision step. More keep stiff fabric from
+     * stretching; each one costs a pass over every particle. Soft bodies start at Jolt's own
+     * default, cloth higher, since light fabric stretches sooner.
+     */
     inline constexpr core::u32 kDefaultSoftBodySolverIterations{ 5 };
     inline constexpr core::u32 kDefaultClothSolverIterations{ 10 };
     inline constexpr core::u32 kMinSoftBodySolverIterations{ 1 };

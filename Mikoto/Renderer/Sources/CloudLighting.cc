@@ -365,6 +365,7 @@ namespace mikoto::renderer {
         }
 
         // Every redrawn map is a view of one GPU caster cull; UploadMeshLighting picks the views.
+        mCasters.SetCondition( [this] { return mGeometry && !mClouds.empty(); } );
         mCasters.Register( graph, "Clouds_Casters", mCapacity + kMaxCloudLocalLights * kCloudCubeFaces, GeometryDrawSet::eLight, info.mMeshShadows );
         mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
             views.assign( mCasterViews.begin(), mCasterViews.end() );
@@ -392,11 +393,8 @@ namespace mikoto::renderer {
         UseGeometryScene( task, scene, FGPipelineStage::eVertexShader );
         mCasters.Use( task, FGPipelineStage::eVertexShader );
 
-        graph.AddTask( task.Executes( [this, pipelines]( RasterContext &ctx, Blackboard &b ) {
-            if ( !mGeometry ) {
-                return;
-            }
-
+        graph.AddTask( task.RunsWhen( [this] { return mGeometry && !mClouds.empty(); } )
+            .Executes( [this, pipelines]( RasterContext &ctx, Blackboard &b ) {
             const auto &scene{ b.Get<GeometrySceneInfo>() };
             const auto &info{ b.Get<CloudsModuleInfo>() };
 
@@ -555,7 +553,7 @@ namespace mikoto::renderer {
             auto task{ FGTask::Compute( string::Format( "Pass_Clouds_LocalLighting_{}", index ) ) };
 
             for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mHullPlanes, info.mPaths, info.mLocalLights, info.mMeshShadows, info.mDistanceFields,
-                      terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
+                      terrain.mGrids, terrain.mHeights, terrain.mHoles, terrain.mHeightBounds } ) {
                 task.Reads( handle );
             }
 
@@ -574,11 +572,8 @@ namespace mikoto::renderer {
             }
 
             graph.AddTask( task.Writes( info.mVolumes[index].mLocalLighting )
+                .RunsWhen( [this, index] { return index < mClouds.size() && !mLocalLights.empty(); } )
                 .Executes( [this, pipeline, index]( ComputeContext &ctx, Blackboard &b ) {
-                    if ( index >= mClouds.size() || mLocalLights.empty() ) {
-                        return;
-                    }
-
                     const auto size{ mFrame.mFieldSize / kLocalCacheDivisor };
                     const CloudLightParameters parameters{
                         .mFrame = ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ),
@@ -634,11 +629,8 @@ namespace mikoto::renderer {
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
 
-        graph.AddTask( task.Executes( [this, pipeline]( RasterContext &ctx, Blackboard &b ) {
-            if ( mBolts.empty() ) {
-                return;
-            }
-
+        graph.AddTask( task.RunsWhen( [this] { return !mBolts.empty(); } )
+            .Executes( [this, pipeline]( RasterContext &ctx, Blackboard &b ) {
             struct LightningParameters {
                 SPointer mFrame{};
                 SPointer mCamera{};

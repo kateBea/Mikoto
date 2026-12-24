@@ -118,11 +118,8 @@ namespace mikoto::renderer {
         // Cascades not written this frame keep their contents.
         graph.AddTask( task.Writes( clouds.mShadowOpticalDepth )
             .Writes( clouds.mShadowDepth )
+            .RunsWhen( [this] { return mFrame.mShadow.mEnabled != 0 && mShadowUpdates != 0; } )
             .Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
-                if ( mFrame.mShadow.mEnabled == 0 || mShadowUpdates == 0 ) {
-                    return;
-                }
-
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
                 const u32 side{ glm::max( mSettings.mShadowMapResolution, 1u ) };
                 const u32 groups{ ( side + kImageGroupSide - 1 ) / kImageGroupSide };

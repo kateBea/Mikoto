@@ -21,6 +21,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Game Preview panel is made with. */
     struct GamePreviewPanelCreateInfo {
         EditorState* mState{};
 
@@ -28,6 +29,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The game as its main camera sees it. */
     class GamePreviewPanel final : public Panel {
     public:
         explicit GamePreviewPanel( const GamePreviewPanelCreateInfo& createInfo );
@@ -42,6 +44,10 @@ namespace mikoto::editor {
         /** Gives the game's UI documents this frame's pointer and, while the view is focused, the
          * keys. Returns whether a document element is under the pointer. */
         auto FeedGameUi( core::float2 pointer, bool hovered ) -> bool;
+
+        /** Starts and stops a recording, over the picture's top right corner while playing.
+         * Returns whether the pointer is on it, so the game leaves that click alone. */
+        auto DrawRecordButton( core::float2 corner ) -> bool;
 
     private:
         EditorState* mState{};

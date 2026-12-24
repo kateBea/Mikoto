@@ -25,8 +25,11 @@
 
 #include <Core/Profiler.hh>
 
+#include <Filesystem/FileSystem.hh>
+
 #include <Logging/Logger.hh>
 
+#include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
 #include <Scripting/Behaviour/BehaviourWorldSystem.hh>
 #include <Scripting/Behaviour/DotnetBehaviourRuntime.hh>
@@ -205,6 +208,12 @@ auto {0}::Update() -> void {{
     auto ScriptingService::SetProject( const filesystem::Path &directory, const filesystem::Path &assets, const filesystem::Path &cache, bool editor ) -> void {
         ProjectScripts::SetProject( directory, assets, cache );
         ProjectScripts::SetEditor( editor );
+
+        const std::string_view types{ api::GetLuaTypeDefinitions() };
+
+        if ( editor && !filesystem::ReplaceFileContents( ProjectScripts::GetLuaTypes(), types.data(), types.size() ) ) {
+            MKT_CORE_LOGGER_WARN( "The Lua types for code editors could not be written to the project's cache." );
+        }
     }
 
     auto ScriptingService::SetInputFocus( bool focused, bool pointerOver ) -> void {

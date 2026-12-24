@@ -19,6 +19,7 @@
 
 namespace mikoto::asset {
 
+    /** A clip found in a file before it is imported. */
     struct AnimationSourceClip {
         eastl::string mName{};
         core::u32 mIndex{};

@@ -20,6 +20,8 @@
 
 #include <fmt/format.h>
 
+#include <Filesystem/SavedPath.hh>
+
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -42,13 +44,8 @@ namespace mikoto::editor::mcp {
     }
 
     static auto ResolveProjectPath( const EditorContext& context, const std::string& relative ) -> filesystem::Path {
-        const std::filesystem::path path{ relative };
-
-        if ( path.is_absolute() || !context.mProject ) {
-            return filesystem::Path{ path };
-        }
-
-        return filesystem::Path{ context.mProject->GetLocation().GetPathTyped<std::filesystem::path>().parent_path() / path };
+        const auto folder{ context.mProject ? context.mProject->GetLocation().GetPathTyped<std::filesystem::path>().parent_path() : std::filesystem::path{} };
+        return filesystem::Path{ filesystem::ResolveSavedPath( relative, folder ) };
     }
 
     static auto MakeStatus( const EditorContext& context ) -> nlohmann::json {

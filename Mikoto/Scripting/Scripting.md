@@ -1,9 +1,9 @@
-# Scripting in Mikoto
+# Scripting in Mikoto {#scripting}
 
 Gameplay code in Mikoto is a **behaviour**: a class attached to an actor that the engine calls at set moments. You can write behaviours in **C#**, **Lua** or **C++**. All three languages share one API, and one actor can mix them. The model follows Unity's MonoBehaviour for the API and messages. Native C++ uses Unreal's reflection macros.
 
 - **API reference:** generated from `Api/ScriptApi.yaml` at build time as `<build>/Generated/ScriptApi/ScriptingApi.md`. It lists every type, property and function in all three languages.
-- **Demos:** Scripting Basic, Scripting Medium and Scripting Advanced (`Resources/Resources/Demo Projects/Scripting_*`). Each shows every feature in the three languages side by side.
+- **Demos:** Scripting Basic, Scripting Medium and Scripting Advanced (`Mikoto-Editor/Resources/Demos/Scripting_*`). Each shows every feature in the three languages side by side.
 
 ## Where scripts live
 
@@ -235,11 +235,63 @@ There is no DontDestroyOnLoad. Whatever must persist belongs in the Game Instanc
 ## Hot reload
 
 You can save a script during Play:
-- **Lua** reloads at once.
+- **Lua** reloads at once. The editor also checks the project's Lua scripts, for syntax and types, and reports in Compiler Status.
 - **C# and C++** rebuild in the background, then swap in.
 
 Running behaviours are re-created with their fields kept.
 
+## Lua
+
+Mikoto's Lua is [Luau](https://luau.org): Lua 5.1 with types, string interpolation, `+=`, `continue` and `if a then b else c` as a value. Scripts end in `.lua` or `.luau`.
+
+- **`Vector3` is a value**, like a number: it makes no garbage, and it can't be changed in place. Write `v = Vector3( v.X, 2, v.Z )`, not `v.Y = 2`. `==` compares it exactly.
+- **A whole-number field says so.** `Count = { Default = 3 }` is a Float; `Count = { Type = "Int", Default = 3 }` is an Int.
+- **Every script has globals of its own.** What scripts share goes in the table `Shared`, or in a behaviour they find.
+- **No `require`.** Get other behaviours with `actor:GetBehaviour( "Name" )`.
+- **Not in Luau:** the operators `& | ~ << >>` ( use `bit32` ), `goto`, integers as a type of their own ( every number is a double ), and the libraries `io` and `package`.
+
+**Types** are optional. The engine's API is known to the checker, so a misspelled property shows in Compiler Status even in a script without a type. `--!strict` on the first line checks everything, `--!nocheck` nothing:
+
+```lua
+--!strict
+local Turret = {
+    Properties = {
+        Target = { Type = "Actor" },
+        Range = { Default = 6 },
+    },
+}
+
+type Turret = typeof( Turret ) & Behaviour & { Target: Actor?, Range: number }
+
+function Turret.Update( self: Turret )
+    if self.Target then
+        self.Transform:LookAt( self.Target.Transform.Position )
+    end
+end
+
+return Turret
+```
+
+A type error does not stop a script from running; a syntax error does.
+
+**Endless loops** end by themselves: a call into a script that runs for over two seconds is stopped with an error that names the line, and the game goes on. `lua_time_limit` in `app-config.toml` changes the time. Built games have no limit.
+
+**Native code.** A script that starts with `--!native` is compiled to machine code when it loads. That helps loops that do maths ( a simulation, procedural geometry ), often several times over. It does nothing for calls into the engine. Say what the types are ( `position: Vector3` ), as the compiler then needs no checks. Compiler Status says whether a script runs as native code, and why not.
+
+**Visual Studio Code.** Install the extension Luau Language Server ( JohnnyMorganz.luau-lsp ). The editor writes the engine's types to `Scripts/Lua/mikoto.d.luau` in the project's cache folder. In the workspace settings:
+
+```json
+{
+  "luau-lsp.platform.type": "standard",
+  "luau-lsp.types.definitionFiles": { "@mikoto": "Assets/.cache/Scripts/Lua/mikoto.d.luau" },
+  "files.associations": { "*.lua": "luau" }
+}
+```
+
+The demo Lua Lab shows all of this.
+
 ## Native modules
 
 The editor writes the C++ module's `CMakeLists.txt` into the project cache. Before compiling, MikotoHeaderTool reads the `MKT_` markers in the headers, the way Unreal Header Tool does. It writes each class's description and registers the class. Keep reflected classes in headers (`.hh`, `.h`, `.hpp`) and their code in `.cpp` or `.cc` files.
+
+**Debugging.** Start the editor from Visual Studio, or attach to it, and set breakpoints in your `.cpp` files. You can save and rebuild while the debugger is attached: the editor runs a copy of the module with its own `.pdb`, so the build can write the originals.

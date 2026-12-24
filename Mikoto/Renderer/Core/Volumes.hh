@@ -29,15 +29,17 @@ namespace mikoto::renderer {
     // GPU transport evaluates the corresponding medium and phase operations in Slang.
     // RGB coefficients use inverse world units. Spectral transport is deferred.
 
+    /** A direction that light was scattered into, and how likely it was. */
     struct PhaseFunctionSample {
         core::f32 mValue{};
         core::float3 mDirection{};
         core::f32 mPdf{};
     };
 
+    /** How a medium scatters light over directions. */
     class PhaseFunction : public core::ReferenceCounted<PhaseFunction> {
     public:
-        // Both unit directions point away from the scattering point, as in PBRT.
+        /** Both unit directions point away from the scattering point, as in PBRT. */
         MKT_NODISCARD virtual auto Evaluate( const core::float3& outgoing, const core::float3& incoming ) const -> core::f32 = 0;
         MKT_NODISCARD virtual auto Sample( const core::float3& outgoing, const core::float2& sample ) const -> eastl::optional<PhaseFunctionSample> = 0;
         MKT_NODISCARD virtual auto Pdf( const core::float3& outgoing, const core::float3& incoming ) const -> core::f32 = 0;
@@ -51,6 +53,7 @@ namespace mikoto::renderer {
     // Positive anisotropy favors forward scattering; zero is isotropic.
     class HenyeyGreensteinPhaseFunction;
 
+    /** A medium at a point. Coefficients are per meter. */
     struct MediumProperties {
         core::float3 mAbsorption{};
         core::float3 mScattering{};
@@ -60,15 +63,18 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetExtinction() const -> core::float3;
     };
 
+    /** A part of a ray and the densest the medium gets there. */
     struct RayMajorantSegment {
         core::f32 mTMin{};
         core::f32 mTMax{};
         core::float3 mExtinctionMajorant{};
     };
 
-    // Emit non-overlapping segments front to back; nullopt means traversal ended.
-    // The majorant bounds extinction throughout its segment, for null scattering.
-    // https://pbr-book.org/4ed/Volume_Scattering/Media#RayMajorantIteratorDefinition
+    /**
+     * Emit non-overlapping segments front to back; nullopt means traversal ended.
+     * The majorant bounds extinction throughout its segment, for null scattering.
+     * https://pbr-book.org/4ed/Volume_Scattering/Media#RayMajorantIteratorDefinition
+     */
     class RayMajorantIterator {
     public:
         MKT_NODISCARD virtual auto Next() -> eastl::optional<RayMajorantSegment> = 0;
@@ -76,11 +82,12 @@ namespace mikoto::renderer {
         virtual ~RayMajorantIterator() = default;
     };
 
+    /** Something light passes through, such as fog or smoke. */
     class Medium : public core::ReferenceCounted<Medium> {
     public:
         MKT_NODISCARD virtual auto IsEmissive() const -> bool = 0;
 
-        // Evaluate local coefficients, independently of the enclosing shape.
+        /** Evaluate local coefficients, independently of the enclosing shape. */
         MKT_NODISCARD virtual auto SamplePoint( const core::float3& position ) const -> MediumProperties = 0;
 
         // TODO: add PBRT's SampleRay contract when ray and caller-owned iterator
@@ -98,6 +105,7 @@ namespace mikoto::renderer {
     class GridMedium;
     class CloudMedium;
 
+    /** The media on the two sides of a surface. */
     class MediumInterface {
     public:
         MediumInterface() = default;
@@ -116,7 +124,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetInside() const -> MediumHandle;
         MKT_NODISCARD auto GetOutside() const -> MediumHandle;
 
-        // Null handles denote vacuum. The normal points out of the boundary.
+        /** Null handles denote vacuum. The normal points out of the boundary. */
         MKT_NODISCARD auto GetMedium( const core::float3& direction, const core::float3& outwardNormal ) const -> MediumHandle;
 
         ~MediumInterface() = default;
@@ -126,7 +134,7 @@ namespace mikoto::renderer {
         MediumHandle mOutside{};
     };
 
-    // A volume interaction has no surface normal or surface BSDF.
+    /** A volume interaction has no surface normal or surface BSDF. */
     struct MediumInteraction {
         core::float3 mPosition{};
         core::float3 mOutgoing{};

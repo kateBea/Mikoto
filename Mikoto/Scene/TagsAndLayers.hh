@@ -30,7 +30,7 @@ namespace YAML {
 
 namespace mikoto::scene {
 
-    // Layers, after Unity's: 32 of them, so a set of layers fits one mask bit each.
+    /** Layers, after Unity's: 32 of them, so a set of layers fits one mask bit each. */
     inline constexpr core::u32 kLayerCount{ 32 };
     inline constexpr core::u32 kDefaultLayer{ 0 };      // every new actor's
     inline constexpr core::u32 kIgnoreRaycastLayer{ 1 };// queries skip it unless their mask asks for it
@@ -61,7 +61,7 @@ namespace mikoto::scene {
         return ( collisions[a] & ( 1u << b ) ) != 0;
     }
 
-    // The tag of an actor with none; actors store no tag for it.
+    /** The tag of an actor with none; actors store no tag for it. */
     inline constexpr eastl::string_view kUntagged{ "Untagged" };
 
     /** The project's tags and layer names ( Unity's Tags and Layers settings ). An actor holds one
@@ -69,8 +69,8 @@ namespace mikoto::scene {
      * bodies collide with and filters physics queries.
      */
     struct TagsAndLayers {
-        eastl::vector<eastl::string> mTags{};             // besides Untagged, which every project has
-        eastl::array<eastl::string, kLayerCount> mLayers{};// an empty name is an unused layer
+        eastl::vector<eastl::string> mTags{};             /**< besides Untagged, which every project has */
+        eastl::array<eastl::string, kLayerCount> mLayers{}; /**< an empty name is an unused layer */
         LayerCollisions mCollisions{ MakeAllLayerCollisions() };
 
         auto operator==( const TagsAndLayers &other ) const -> bool = default;

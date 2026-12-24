@@ -29,11 +29,13 @@ namespace mikoto::material::graph {
     /** Finds a material function by its asset path; null when it cannot be loaded. */
     using FunctionResolver = eastl::function<const MaterialDocument *( eastl::string_view path )>;
 
+    /** What a graph is compiled with besides its nodes. */
     struct CompileOptions {
         FunctionResolver mFunctions{};
-        ankerl::unordered_dense::map<eastl::string, bool> mStaticSwitches{};// Instance overrides by parameter name.
+        ankerl::unordered_dense::map<eastl::string, bool> mStaticSwitches{}; /**< Instance overrides by parameter name. */
     };
 
+    /** The compiled graph, or why it didn't compile. */
     struct CompileResult {
         MaterialIR mIR{};
         eastl::vector<IRDiagnostic> mDiagnostics{};

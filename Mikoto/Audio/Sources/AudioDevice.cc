@@ -29,6 +29,8 @@ namespace mikoto::audio {
 
     using namespace mikoto::core;
 
+    static constexpr u32 kChannelCount{ 2 };
+
     AudioDevice::AudioDevice( const AudioDeviceDescription& desc )
         : mImpl{ eastl::make_unique<Impl>() } {
         MKT_BEGIN_PROFILER();
@@ -38,9 +40,18 @@ namespace mikoto::audio {
 
         // A stereo graph lets 2D voices pass through unchanged and 3D voices
         // deliver Steam Audio's binaural output on the same endpoint.
-        mImpl->mEngineConfig.channels = 2;
+        mImpl->mEngineConfig.channels = kChannelCount;
         mImpl->mEngineConfig.sampleRate = 48000;
         mImpl->mEngineConfig.periodSizeInFrames = kAudioBlockFrames;
+        mImpl->mEngineConfig.pProcessUserData = mImpl.get();
+        mImpl->mEngineConfig.onProcess = []( void *self, float *frames, ma_uint64 count ) {
+            auto &impl{ *static_cast<Impl *>( self ) };
+
+            if ( impl.mIsCapturing ) {
+                const std::lock_guard lock{ impl.mCaptureMutex };
+                impl.mCaptured.insert( impl.mCaptured.end(), frames, frames + count * kChannelCount );
+            }
+        };
     }
 
     auto AudioDevice::Initialize() -> void {
@@ -196,6 +207,27 @@ namespace mikoto::audio {
         // The engine fills one period while the device plays the ones before it.
         const auto frames{ static_cast<f64>( device->playback.internalPeriodSizeInFrames ) * device->playback.internalPeriods };
         return frames / device->playback.internalSampleRate;
+    }
+
+    auto AudioDevice::GetSampleRate() const -> u32 {
+        return mInitialized ? ma_engine_get_sample_rate( &mImpl->mAudioEngine ) : 0;
+    }
+
+    auto AudioDevice::StartCapture() -> void {
+        const std::lock_guard lock{ mImpl->mCaptureMutex };
+        mImpl->mCaptured.clear();
+        mImpl->mIsCapturing = true;
+    }
+
+    auto AudioDevice::StopCapture() -> void {
+        mImpl->mIsCapturing = false;
+    }
+
+    auto AudioDevice::TakeCapture() -> eastl::vector<float> {
+        eastl::vector<float> samples{};
+        const std::lock_guard lock{ mImpl->mCaptureMutex };
+        samples.swap( mImpl->mCaptured );
+        return samples;
     }
 
     AudioDevice::~AudioDevice() {

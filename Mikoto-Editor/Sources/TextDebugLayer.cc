@@ -31,6 +31,7 @@
 
 #include <Layers/TextDebugLayer.hh>
 
+#include <Application/EditorPaths.hh>
 #include <Application/RendererTools.hh>
 
 namespace mikoto::editor {
@@ -38,6 +39,9 @@ namespace mikoto::editor {
     using namespace renderer;
     using namespace renderer::rhi;
     using namespace scene;
+
+    // Inside the preview folder.
+    static constexpr core::cstr kSampleFile{ "Text/Unicode and emoji.txt" };
 
     TextDebugLayer::TextDebugLayer()
         : mName{ "Text Rendering Debug" } {
@@ -54,13 +58,9 @@ namespace mikoto::editor {
             // Keep diagnostic entities out of the user's project and save files.
             mScene = eastl::make_unique<scene::World>( "Unicode and Emoji Debug" );
 
-            for ( core::usize column{}; column < mEntities.size(); ++column ) {
-                auto* entity{ mScene->CreateActor( column == 0 ? "MSDF" : "Slug" ) };
-                mEntities[column] = entity->Get();
-                auto& component{ entity->AddComponent<scene::TextComponent>() };
-                component.SetIsWorldText( false );
-                component.SetBackend( column == 0 ? scene::TextBackend::eMSDF : scene::TextBackend::eSlug );
-            }
+            auto* entity{ mScene->CreateActor( "Text" ) };
+            mEntity = entity->Get();
+            entity->AddComponent<scene::TextComponent>().SetIsWorldText( false );
 
             mCamera.SetViewportSize( 1280.0f, 720.0f );
             mCamera.LookAt( { 0, 0, 5 }, { 0, 0, 0 } );
@@ -87,7 +87,7 @@ namespace mikoto::editor {
     auto TextDebugLayer::ReloadSample() -> void {
         // An owned snapshot bypasses cached contents so Reload always reflects
         // the user's latest edit without changing the currently open project.
-        filesystem::File sample{ "Resources/Text samples/Unicode and emoji.txt" };
+        const filesystem::File sample{ filesystem::Path{ GetEditorPaths().mPreviews / kSampleFile } };
         eastl::string contents{ sample.GetContentsString() };
         // Accept UTF-8 files saved with a BOM, without drawing it as a glyph.
         if ( contents.size() >= 3 && contents.compare( 0, 3, "\xEF\xBB\xBF" ) == 0 ) {
@@ -109,25 +109,20 @@ namespace mikoto::editor {
     }
 
     auto TextDebugLayer::UpdateText() -> void {
-        // Deliberate line breaks keep the two columns comparable. The repeat
-        // count stresses atlas paging and upload capacity without adding entities.
+        // Repeating the page loads glyph paging and the quads' capacity without adding actors.
         mContents.clear();
 
         for ( core::i32 repeat{}; repeat < mRepetitions; ++repeat ) {
             mContents += mSample;
         }
 
-        for ( core::usize column{}; column < mEntities.size(); ++column ) {
-            auto& component{ mScene->GetRegistry().get<scene::TextComponent>( mEntities[column] ) };
-            component.SetFont( mFonts[mFontIndex] );
-            component.SetContents( mContents );
-            component.SetSize( mFontSize );
-            component.SetLineSpacing( 1.25f );
-            component.SetColor( core::float4{ 0.8f, 0.9f, 1.0f, mOpacity } );
-            component.SetOutlineWidth( mOutlineWidth );
-            component.SetOutlineColor( mOutlineColor );
-            component.GetScreenPlacement().mPosition = { 16.0f + core::as<core::f32>( column ) * 640.0f, 12.0f - mScroll };
-        }
+        auto& component{ mScene->GetRegistry().get<scene::TextComponent>( mEntity ) };
+        component.SetFont( mFonts[mFontIndex] );
+        component.SetContents( mContents );
+        component.SetSize( mFontSize );
+        component.SetLineSpacing( 1.25f );
+        component.SetStyle( mStyle );
+        component.GetScreenPlacement().mPosition = { 16.0f, 12.0f - mScroll };
     }
 
     auto TextDebugLayer::OnUpdate( core::f32 timeStep ) -> void {
@@ -142,7 +137,7 @@ namespace mikoto::editor {
             return;
         }
 
-        ImGui::TextDisabled( "Resources/Text samples/Unicode and emoji.txt" );
+        ImGui::TextDisabled( "%s", kSampleFile );
 
         if ( mRenderer && ImGui::Button( imgui::widget::LocalizedLabel( "text_debug_layer_reload_sample", "Reload sample" ).c_str() ) ) {
             try {
@@ -158,12 +153,12 @@ namespace mikoto::editor {
         }
         else if ( mRenderer ) {
             bool changed{ ImGui::Combo( imgui::widget::LocalizedLabel( "text_debug_layer_font", "Font" ).c_str(), &mFontIndex, "Noto Sans JP\0Inter\0" ) };
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "text_debug_layer_font_size", "Font size" ).c_str(), &mFontSize, 10.0f, 24.0f );
+            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "text_debug_layer_font_size", "Font size" ).c_str(), &mFontSize, 6.0f, 64.0f );
             changed |= ImGui::SliderInt( imgui::widget::LocalizedLabel( "text_debug_layer_passage_repetitions", "Passage repetitions" ).c_str(), &mRepetitions, 1, 60 );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "text_debug_layer_opacity", "Opacity" ).c_str(), &mOpacity, 0.0f, 1.0f );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "text_debug_layer_outline_width", "Outline width" ).c_str(), &mOutlineWidth, 0.0f, 0.125f, "%.3f em<" );// units: em's?
-            changed |= ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "text_debug_layer_outline_colour", "Outline colour" ).c_str(), &mOutlineColor.x );
-            const core::f32 maximumScroll{ eastl::max( 0.0f, core::as<core::f32>( mFonts[mFontIndex]->GetLineHeight() ) * mFontSize * 1.25f * mSampleLines * mRepetitions - 660.0f ) };
+            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "text_debug_layer_opacity", "Opacity" ).c_str(), &mStyle.mColor.a, 0.0f, 1.0f );
+            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "text_debug_layer_outline_width", "Outline width" ).c_str(), &mStyle.mOutlineWidth, 0.0f, text::kMaxOutlineWidth, "%.3f em" );
+            changed |= ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "text_debug_layer_outline_colour", "Outline colour" ).c_str(), &mStyle.mOutlineColor.x );
+            const core::f32 maximumScroll{ eastl::max( 0.0f, mFonts[mFontIndex]->GetLineHeight() * mFontSize * 1.25f * mSampleLines * mRepetitions - 660.0f ) };
             mScroll = eastl::min( mScroll, maximumScroll );
             changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "text_debug_layer_scroll", "Scroll" ).c_str(), &mScroll, 0.0f, maximumScroll, "%.0f px" );
 
@@ -171,7 +166,6 @@ namespace mikoto::editor {
                 UpdateText();
             }
 
-            ImGui::TextUnformatted( MKT_LOC( "text_debug_layer_msdf_left_slug_right_colour_emoji_should_match_in_both" ).c_str() );
             ImGui::TextWrapped( MKT_LOC( "text_debug_layer_font_coverage_differs_inter_may_show_replacements_for_japanese_general" ).c_str() );
 
             try {
@@ -182,7 +176,7 @@ namespace mikoto::editor {
                 const core::f32 width{ eastl::min( available.x, available.y * 16.0f / 9.0f ) };
 
                 if ( output && width > 0 ) {
-                    ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( output ), { width, width * 9.0f / 16.0f } );
+                    imgui::widget::Image( output, { width, width * 9.0f / 16.0f } );
                 }
             } catch ( const std::exception& error ) {
                 mError = error.what();

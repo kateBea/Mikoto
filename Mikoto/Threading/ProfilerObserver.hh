@@ -27,8 +27,10 @@
 
 namespace mikoto::threading {
 
-    // Observe execution, not submission: asynchronous tasks belong to their
-    // worker timeline. Reused slots keep non-movable zones at stable addresses.
+    /**
+     * Observe execution, not submission: asynchronous tasks belong to their
+     * worker timeline. Reused slots keep non-movable zones at stable addresses.
+     */
     class ProfilerObserver final : public tf::ObserverInterface {
     public:
         auto set_up( core::usize workers ) -> void override;

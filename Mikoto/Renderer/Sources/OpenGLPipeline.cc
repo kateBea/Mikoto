@@ -47,10 +47,6 @@ namespace mikoto::renderer::opengl {
     auto Pipeline::Initialize() -> void {
         mState->RequireOwner();
 
-        if ( mGraphics.mUseReflection || mCompute.mUseReflection ) {
-            Unsupported( "automatic pipeline layout reflection" );
-        }
-
         mProgram = glCreateProgram();
         const auto attach{ [&]( const renderer::rhi::ShaderModuleHandle &shader ) {
             const auto *glShader{ dynamic_cast<const Shader *>( shader.operator->() ) };

@@ -25,7 +25,7 @@
 namespace mikoto::scene {
 
     auto VideoScreen::Update( const VideoComponent &video, core::f64 timeStep, bool preview, bool active, const core::float3 &position ) -> void {
-        FollowMaterial( video );
+        mMaterial.Follow( video.GetMaterialAsset() );
         const auto clipID{ static_cast<core::u64>( video.GetClip().GetID() ) };
 
         if ( !active || !clipID ) {
@@ -62,9 +62,10 @@ namespace mikoto::scene {
 
         // The picture fades in once a frame is shown and out when the video stops.
         const auto state{ mPlayback->GetState() };
+        const auto &material{ mMaterial.GetSettings() };
         const bool showing{ mPlayer->GetCurrentFrame() && ( state == mediaplayer::PlaybackState::ePlaying || state == mediaplayer::PlaybackState::ePaused ||
-                                                            GetMaterial().mOffState != material::VideoOffState::eOffColor ) };
-        const auto fadeSeconds{ GetMaterial().mFadeSeconds };
+                                                            material.mOffState != material::VideoOffState::eOffColor ) };
+        const auto fadeSeconds{ material.mFadeSeconds };
         const auto step{ fadeSeconds > 0.0f ? static_cast<core::f32>( timeStep ) / fadeSeconds : 1.0f };
         mFade = glm::clamp( mFade + ( showing ? step : -step ), 0.0f, 1.0f );
     }
@@ -75,41 +76,12 @@ namespace mikoto::scene {
         mFade = 0.0f;
     }
 
-    auto VideoScreen::ClearMaterialOverride() -> void {
-        mMaterialOverride.reset();
+    auto VideoScreen::GetMaterial() -> ScreenMaterial & {
+        return mMaterial;
     }
 
-    auto VideoScreen::EditMaterial() -> material::VideoMaterialDescription & {
-        if ( !mMaterialOverride ) {
-            mMaterialOverride = GetMaterial();
-        }
-
-        return *mMaterialOverride;
-    }
-
-    auto VideoScreen::FollowMaterial( const VideoComponent &video ) -> void {
-        if ( mMaterialAsset == video.GetMaterialAsset() ) {
-            return;
-        }
-
-        mMaterialAsset = video.GetMaterialAsset();
-        mMaterialRequest = {};
-        mMaterial = {};
-        mMaterialOverride.reset();
-
-        if ( mMaterialAsset.IsEmpty() ) {
-            return;
-        }
-
-        mMaterialRequest = asset::AssetRegistryService::Get()->LoadNow<asset::Material>( mMaterialAsset );
-        const auto resource{ mMaterialRequest.GetResource() };
-
-        if ( dynamic_cast<const material::VideoMaterial *>( resource.GetPtr() ) ) {
-            mMaterial = resource.As<material::VideoMaterial>();
-        }
-        else {
-            MKT_CORE_LOGGER_WARN( "'{}' is not a video material; the screen uses the default.", mMaterialAsset.GetC_Str() );
-        }
+    auto VideoScreen::GetMaterial() const -> const ScreenMaterial & {
+        return mMaterial;
     }
 
     auto VideoScreen::GetPlayback() const -> mediaplayer::VideoPlaybackHandle {
@@ -124,12 +96,4 @@ namespace mikoto::scene {
         return mFade;
     }
 
-    auto VideoScreen::GetMaterial() const -> const material::VideoMaterialDescription & {
-        static const material::VideoMaterialDescription kDefault{};
-        return mMaterialOverride ? *mMaterialOverride : mMaterial ? mMaterial->GetSettings() : kDefault;
-    }
-
-    auto VideoScreen::GetMaterialResource() const -> material::VideoMaterialHandle {
-        return mMaterial;
-    }
 }// namespace mikoto::scene

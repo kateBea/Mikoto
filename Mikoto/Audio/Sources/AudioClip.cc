@@ -23,13 +23,15 @@
 #include <Audio/AudioDevice.hh>
 #include <Audio/AudioBackend.hh>
 
+#include <Math/Math.hh>
+
 namespace mikoto::audio {
 
     using namespace mikoto::core;
 
     Audio::Audio( filesystem::FileHandle file, core::f32 volume )
         : mFileSource{ eastl::move( file ) },
-          mDefaultVolume{ AudioValue( volume, 0, 20 ) } {
+          mDefaultVolume{ math::Clamp( volume, 0.0f, 20.0f ) } {
     }
 
     Audio::~Audio() {

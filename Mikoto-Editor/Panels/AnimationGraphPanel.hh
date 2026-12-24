@@ -15,90 +15,107 @@
 #ifndef MIKOTO_PANELS_ANIMATION_GRAPH_PANEL_HH
 #define MIKOTO_PANELS_ANIMATION_GRAPH_PANEL_HH
 
-#include <filesystem>
-
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
 
-#include <ankerl/unordered_dense.h>
-
+#include <Animation/AnimationGraph.hh>
+#include <Animation/AnimationGraphInstance.hh>
 #include <Animation/Animator.hh>
-#include <Animation/AnimationController.hh>
 
-#include <ImGui/GraphEditor.hh>
+#include <Filesystem/Path.hh>
 
+#include <Application/AnimationGraphCanvas.hh>
+#include <Application/CharacterPreview.hh>
 #include <Application/UndoGestureTracker.hh>
 
 #include <Panels/Panel.hh>
 
-
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Animation Graph panel is made with. */
     struct AnimationGraphPanelCreateInfo {
-        EditorState* mState{};
+        EditorState *mState{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
     };
 
+    /** Edits an animation graph: a character that shows it on the left with its clips, the graph in the
+     * middle, what is selected and the parameters on the right. Edits show at once on every character
+     * that uses the graph; Save writes them. In Play the graph follows the selected actor. */
     class AnimationGraphPanel final : public Panel {
     public:
-        explicit AnimationGraphPanel( const AnimationGraphPanelCreateInfo& info );
+        explicit AnimationGraphPanel( const AnimationGraphPanelCreateInfo &info );
 
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
         // [Internal types]
-        struct DocumentView {
-            std::filesystem::path mPath{};
-            bool mDirty{};
-        };
-
-        // The selected actor's controller as JSON. It lives in the scene, so a step is a scene
-        // step and finds its animator again through the actor.
         struct UndoState {
-            core::u64 mActor{};
-            eastl::string mJson{};
+            filesystem::Path mPath{};
+            animation::AnimationGraph mGraph{};
 
-            MKT_NODISCARD friend auto operator==( const UndoState&, const UndoState& ) -> bool = default;
+            MKT_NODISCARD friend auto operator==( const UndoState &left, const UndoState &right ) -> bool {
+                return left.mPath.GetPath() == right.mPath.GetPath() && left.mGraph == right.mGraph;
+            }
         };
 
     private:
         // [Internal usage]
-        auto GetSelectedAnimator( core::u64& id ) const -> animation::Animator*;
-        auto Changed( DocumentView& document, animation::Animator* animator ) -> void;
-        auto DrawParameters( animation::AnimationController& controller, DocumentView& document ) -> void;
-        auto Save( animation::AnimationController& controller, DocumentView& document, bool saveAs ) -> void;
-        auto Open( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
-        auto DrawGraph( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
-        auto DrawToolbar( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
-        auto DrawInspector( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
+        auto New() -> void;
+        auto Save() -> void;
+        auto Open( const filesystem::Path &path ) -> void;
+        auto RequestOpen( const filesystem::Path &path ) -> void;
+        auto ApplyUndoState( const UndoState &state ) -> void;
+        auto Changed() -> void;
 
-        auto ApplyUndoState( const UndoState& state ) -> void;
+        auto DrawToolbar() -> void;
+        auto DrawDiscardPrompt() -> void;
+        auto DrawPreview( core::f32 height, core::f32 seconds ) -> void;
+        auto DrawClips() -> void;
+        auto DrawParameters( animation::Animator *live ) -> void;
 
-        MKT_NODISCARD auto CaptureUndoState() const -> eastl::optional<UndoState>;
+        // What is selected.
+        auto DrawDetails() -> void;
+        auto DrawNodeDetails( animation::PoseNode &node ) -> void;
+        auto DrawBlendSpace( animation::PoseNode &node ) -> void;
+        auto DrawStateDetails( animation::StateMachine &machine, animation::MachineState &state ) -> void;
+        auto DrawTransitionDetails( animation::StateMachine &machine, animation::MachineTransition &transition ) -> void;
+
+        // Fields that change the graph; true when they did.
+        auto EditMask( eastl::string &mask ) -> bool;
+        auto EditClip( core::cstr label, eastl::string &clip, core::cstr help = nullptr ) -> bool;
+        auto EditParameter( core::cstr label, animation::GraphID &parameter ) -> bool;
+
+        /** The actor that is watched, or else the character of the preview. */
+        MKT_NODISCARD auto FindLive() -> animation::Animator *;
 
     private:
-        UndoGestureTracker<UndoState> mUndoGesture{};
+        EditorState *mState{};
+        AnimationGraphCanvas mCanvas{};
+        CharacterPreview mPreview{};
 
-        EditorState* mEditorState{};
-        imgui::NodeEditorContext mContext{};
-
-        animation::AnimationController mScratch{};
-        ankerl::unordered_dense::map<core::u64, DocumentView> mDocuments{};
-        core::u64 mLastAnimatorID{ ~core::u64{} };
-
-        animation::ControllerID mSelectedState{};
-        animation::ControllerID mSelectedTransition{};
-        core::i32 mNewParameterType{};
-
-        bool mRestorePositions{ true };
-        bool mFitRequested{ true };
-        core::i32 mFitDelay{ 2 };
-
+        animation::AnimationGraph mGraph{};
+        filesystem::Path mPath{};
+        bool mUnsaved{};
         eastl::string mMessage{};
+
+        // Set when opening another file would drop edits.
+        filesystem::Path mPendingPath{};
+        bool mAsksToDiscard{};
+
+        bool mPreviewPlays{ true };
+        core::f32 mPreviewSpeed{ 1.0f };
+        ImGuiTextFilter mClipFilter{};
+
+        /** The blend space's point that is edited. */
+        core::usize mPoint{};
+        core::f32 mSideWidth{ 300.0f };
+        core::f32 mDetailsWidth{ 320.0f };
+
+        UndoGestureTracker<UndoState> mUndoGesture{};
     };
 }// namespace mikoto::editor
 
 #endif// MIKOTO_PANELS_ANIMATION_GRAPH_PANEL_HH
-

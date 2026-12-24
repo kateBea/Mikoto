@@ -57,22 +57,22 @@
 
 #include <Memory/Allocator.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/Vulkan/VulkanAccelerationStructure.hh>
 #include <Renderer/Rhi/Vulkan/VulkanOpacityMicromap.hh>
-#include <Renderer/Rhi/Vulkan/VulkanContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDenoiser.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
+#include <Renderer/Rhi/Vulkan/VulkanDeviceFault.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryBlock.hh>
 #include <Renderer/Rhi/Vulkan/VulkanPipeline.hh>
 #include <Renderer/Rhi/Vulkan/VulkanQueryPool.hh>
 #include <Renderer/Rhi/Vulkan/VulkanTexture.hh>
 #include <Renderer/Rhi/Vulkan/VulkanVideoDecoder.hh>
+#include <Renderer/Rhi/Vulkan/VulkanVideoEncoder.hh>
 
 namespace mikoto::renderer::vulkan {
 
@@ -361,7 +361,25 @@ namespace mikoto::renderer::vulkan {
     }
 
     Device::Device( const renderer::rhi::GpuDeviceCreateInfo &createInfo )
-        : mApi{ createInfo.mApi }, mDeviceType{ createInfo.mDeviceType }, mRequestedFeatures{ createInfo.mFeatureSupportFlags } {
+        : mApi{ createInfo.mApi },
+          mValidation{ createInfo.mValidation },
+          mFramesInFlight{ createInfo.mFramesInFlight },
+          mGeneralTextureLayout{ createInfo.mGeneralTextureLayout },
+          mDeviceType{ createInfo.mDeviceType },
+          mRequestedFeatures{ createInfo.mFeatureSupportFlags },
+          mCrashReporter{ createInfo.mApi, createInfo.mCrashDiagnostics } {
+    }
+
+    auto Device::GetCrashDiagnostics() -> rhi::ICrashDiagnostics & {
+        return mCrashReporter;
+    }
+
+    auto Device::GetCrashReporter() -> rhi::CrashReporter & {
+        return mCrashReporter;
+    }
+
+    auto Device::HasCheckpoints() const -> bool {
+        return mCheckpointsEnabled;
     }
 
     auto Device::GetGraphicsApi() const -> renderer::rhi::GraphicsAPI {
@@ -399,23 +417,27 @@ namespace mikoto::renderer::vulkan {
     auto Device::Initialize() -> void {
         MKT_CORE_LOGGER_INFO( "VulkanDevice::Init - Initializing Vulkan Device." );
 
-        // Instance info
-        Instance& instanceInfo{ core::checked_cast<Context *>( RenderSystem::Get()->GetContext() )->GetInstance() };
+        InitInstance();
+        Instance& instanceInfo{ *mInstance };
 
         // Request for support for WSI
         if ( IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) ) {
-            mSurface = instanceInfo.mSurface;
             mExtensions.emplace_back( VK_KHR_SWAPCHAIN_EXTENSION_NAME );
         }
 
         // Choose primary physical device
-        const auto pdIt{
-            std::ranges::find_if(
-                instanceInfo.mPhysicalDevices,
-                [this]( PhysicalDevice &dev ) {
-                    return IsDeviceSuitable( dev );
-                } )
-        };
+        const auto findDevice{ [&]( rhi::GpuDeviceType type ) {
+            return std::ranges::find_if( instanceInfo.mPhysicalDevices, [&]( const PhysicalDevice &candidate ) {
+                return ( type == rhi::GpuDeviceType::eInvalid || GetGpuDeviceType( type ) == candidate.mProperties.deviceType ) && IsDeviceSuitable( candidate );
+            } );
+        } };
+
+        const bool hasPreference{ mDeviceType != rhi::GpuDeviceType::eInvalid };
+        auto pdIt{ findDevice( hasPreference ? mDeviceType : rhi::GpuDeviceType::eDiscrete ) };
+
+        if ( !hasPreference && pdIt == instanceInfo.mPhysicalDevices.end() ) {
+            pdIt = findDevice( rhi::GpuDeviceType::eInvalid );
+        }
 
         if ( pdIt != instanceInfo.mPhysicalDevices.end() ) {
             // Once initialized the instance, the physical devices list never mutates
@@ -442,6 +464,28 @@ namespace mikoto::renderer::vulkan {
         mIsInitialized = true;
     }
 
+    auto Device::InitInstance() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( volkInitialize() != VK_SUCCESS ) {
+            MKT_THROW_RUNTIME_ERROR( "No Vulkan loader found." );
+        }
+
+        if ( mValidation != rhi::ValidationLevel::eOff ) {
+            MKT_CORE_LOGGER_INFO( "Vulkan validation: {}.", mValidation == rhi::ValidationLevel::eGpuAssisted ? "GPU-assisted" : "core" );
+        }
+
+        mInstance = InstanceBuilder{}
+            .SetAppName( "Mikoto Application" )
+            .SetEngineName( "Mikoto Vulkan Engine" )
+            .SetAppVersion( 1, 0, 0 )
+            .SetEngineVersion( 1, 0, 0 )
+            .SetApiVersion( kVersionMajor, kVersionMinor, kVersionPatch )
+            .SetValidationLevel( mValidation )
+            .QueryWindowExtensions( IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) )
+            .Build();
+    }
+
     auto Device::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -461,7 +505,7 @@ namespace mikoto::renderer::vulkan {
             }
         }
 
-        mDeviceFaultReporter.WaitForReport();
+        mCrashReporter.WaitForReport();
         DestroyDummyResources();
 
         // Avoid further driver queries/cache writes against the lost device.
@@ -491,6 +535,7 @@ namespace mikoto::renderer::vulkan {
         // Destroy the device
         vkDestroyDevice( mLogicalDevice, nullptr );
 
+        mInstance.reset();
         mIsInitialized = false;
     }
 
@@ -636,6 +681,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         result->Initialize( this );
+        mCrashReporter.RegisterShader( { static_cast<const core::ubyte *>( result->GetContents() ), result->GetContentsByteSize() }, desc.mSourceName );
 
         return result;
     }
@@ -653,6 +699,16 @@ namespace mikoto::renderer::vulkan {
 
         decoder->Initialize( this );
         return decoder;
+    }
+
+    auto Device::CreateVideoEncoder( const VideoEncoderDescription &description ) -> VideoEncoderHandle {
+        if ( !GetQueue( QueueType::eVideoEncode ) ) {
+            return {};
+        }
+
+        VideoEncoderHandle encoder{ Ref<VideoEncoder>::New( description ) };
+        encoder->Initialize( this );
+        return encoder;
     }
 
     auto Device::CreateInputLayout( const renderer::rhi::InputLayoutCreateDescription &desc ) -> renderer::rhi::InputLayoutHandle {
@@ -719,7 +775,10 @@ namespace mikoto::renderer::vulkan {
 
     auto Device::CreateSwapChain( const renderer::rhi::SwapChainDescription &description ) -> rhi::SwapChainHandle {
         MKT_BEGIN_PROFILER();
-        return rhi::SwapChainHandle::CreateEmpty();
+        rhi::SwapChainHandle swapChain{ core::Ref<SwapChain>::New( description ) };
+        swapChain->Initialize( this );
+
+        return swapChain;
     }
 
     auto Device::CreateFence( core::u64 fenceInitialValue ) -> renderer::rhi::FenceHandle {
@@ -827,7 +886,7 @@ namespace mikoto::renderer::vulkan {
                     item.mBindingIndex,
                     core::checked_cast<Texture *>( item.mResource )->GetNativeHandle( renderer::rhi::ObjectType::Vk_ImageView ),
                     GetDescriptorType( item.mResourceType ),
-                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, resourceIndex );
+                    GetImageLayout( rhi::TextureLayoutBits::ShaderResource ), resourceIndex );
                 break;
             case renderer::rhi::ResourceType::eTexture_UAV:
                 // Bindless ray dispatches write their output and accumulation
@@ -1167,17 +1226,50 @@ namespace mikoto::renderer::vulkan {
         mDescriptorAllocatorPool->Flip();
     }
 
-    auto Device::ReportDeviceFault( VkResult result, const char *operation,
+    auto Device::ReportDeviceFault( VkResult result, eastl::string_view operation,
         const std::source_location &location ) noexcept -> void {
-        mDeviceFaultReporter.Report( result, operation, location );
+        if ( result != VK_ERROR_DEVICE_LOST ) {
+            return;
+        }
+
+        mCrashReporter.Report( operation, location, [this]( rhi::CrashLog::ReportInfo &info, eastl::string_view stem ) {
+            CollectCrash( stem, info );
+        } );
+    }
+
+    auto Device::CollectCrash( eastl::string_view stem, rhi::CrashLog::ReportInfo &info ) -> void {
+        info.mApi = "Vulkan";
+        info.mGpu = mDeviceName;
+        info.mDriver = mDriverVersion;
+        info.mFault = "The device was lost (VK_ERROR_DEVICE_LOST)";
+
+        CollectDeviceFault( mLogicalDevice, mFaultBinaryEnabled, stem, info );
+
+        if ( mCheckpointsEnabled ) {
+            for ( const auto &queue: mQueues | std::ranges::views::values ) {
+                info.mProgress.push_back( GetQueueProgress( queue->GetQueue(), queue->GetType() ) );
+            }
+        }
+        else {
+            info.mDetails += "The GPU does not say which pass it was in (VK_NV_device_diagnostic_checkpoints).\n";
+        }
+    }
+
+    auto Device::GetInstance() const -> const Instance & {
+        return *mInstance;
     }
 
     auto Device::IsDeviceLost() const noexcept -> bool {
-        return mDeviceFaultReporter.IsDeviceLost();
+        return mCrashReporter.IsDeviceLost();
     }
 
     auto Device::WaitIdle() -> void {
         MKT_BEGIN_PROFILER();
+
+        // Nothing completes any more: shutting down goes on without waiting.
+        if ( IsDeviceLost() ) {
+            return;
+        }
 
         const auto result{ vkDeviceWaitIdle( mLogicalDevice ) };
         ReportDeviceFault( result, "vkDeviceWaitIdle" );
@@ -1280,17 +1372,6 @@ namespace mikoto::renderer::vulkan {
         return mEnabled13Features;
     }
 
-    auto Device::CreateSwapChain( const SwapChainCreateInfo &createInfo ) -> VulkanSwapChainHandle {
-        MKT_BEGIN_PROFILER();
-        VulkanSwapChainHandle handle{ VulkanSwapChainHandle::New( createInfo ) };
-
-        if ( !handle.IsEmpty() ) {
-            handle->Initialize( this );
-        }
-
-        return handle;
-    }
-
     auto Device::InitLogicalDevice() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1313,16 +1394,53 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT reorderFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_EXT };
         VkPhysicalDeviceOpacityMicromapFeaturesEXT micromapFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT };
 
-        // Fault data is only queryable after loss when the feature was enabled at
-        // creation. Unsupported optional diagnostics must not prevent startup.
+        // What a crash report asks for has to be on before the crash.
         // https://docs.vulkan.org/samples/latest/samples/extensions/device_fault/README.html
-        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::DeviceFaultReporting ) &&
-             IsFeatureSupported( GpuFeatureSupportFlagsBits::DeviceFaultReporting ) ) {
+        mCrashReporter.Start();
+
+        if ( mCrashReporter.IsEnabled() && IsFeatureSupported( GpuFeatureSupportFlagsBits::DeviceFaultReporting ) ) {
             mExtensions.emplace_back( VK_EXT_DEVICE_FAULT_EXTENSION_NAME );
             faultFeatures.deviceFault = VK_TRUE;
             faultFeatures.deviceFaultVendorBinary = mPhysicalDevice->mFaultFeatures.deviceFaultVendorBinary;
             faultFeatures.pNext = mEnabled13Features.pNext;
             mEnabled13Features.pNext = &faultFeatures;
+            mFaultBinaryEnabled = faultFeatures.deviceFaultVendorBinary == VK_TRUE;
+        }
+
+        // One layout for everything: with the extension the driver promises it costs nothing.
+        // https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_unified_image_layouts.html
+        VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR layoutFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR, .unifiedImageLayouts = VK_TRUE };
+        const bool unifiedLayouts{ mGeneralTextureLayout && mPhysicalDevice->IsExtensionAvailable( VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME ) };
+        SetGeneralLayoutEnabled( mGeneralTextureLayout );
+
+        if ( unifiedLayouts ) {
+            mExtensions.emplace_back( VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME );
+            layoutFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = MKT_ADDRESSOF( layoutFeatures );
+        }
+
+        if ( mGeneralTextureLayout ) {
+            MKT_CORE_LOGGER_INFO( "Images stay in the general layout ({}).", unifiedLayouts ? "VK_KHR_unified_image_layouts" : "without VK_KHR_unified_image_layouts" );
+        }
+
+        if ( mCrashReporter.IsEnabled() && mPhysicalDevice->IsExtensionAvailable( VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME ) ) {
+            mExtensions.emplace_back( VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME );
+            mCheckpointsEnabled = true;
+        }
+
+        // Shader lines in the dump, and the resource behind a bad address.
+        VkPhysicalDeviceDiagnosticsConfigFeaturesNV dumpFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DIAGNOSTICS_CONFIG_FEATURES_NV, .diagnosticsConfig = VK_TRUE };
+        VkDeviceDiagnosticsConfigCreateInfoNV dumpConfig{
+            .sType = VK_STRUCTURE_TYPE_DEVICE_DIAGNOSTICS_CONFIG_CREATE_INFO_NV,
+            .flags = VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_SHADER_DEBUG_INFO_BIT_NV | VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_RESOURCE_TRACKING_BIT_NV |
+                     VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_SHADER_ERROR_REPORTING_BIT_NV
+        };
+
+        if ( mCrashReporter.GetAftermath().IsActive() && mPhysicalDevice->IsExtensionAvailable( VK_NV_DEVICE_DIAGNOSTICS_CONFIG_EXTENSION_NAME ) ) {
+            mExtensions.emplace_back( VK_NV_DEVICE_DIAGNOSTICS_CONFIG_EXTENSION_NAME );
+            dumpFeatures.pNext = mEnabled13Features.pNext;
+            dumpConfig.pNext = MKT_ADDRESSOF( dumpFeatures );
+            mEnabled13Features.pNext = MKT_ADDRESSOF( dumpConfig );
         }
 
         const bool rayTracingPipelines{
@@ -1440,6 +1558,16 @@ namespace mikoto::renderer::vulkan {
             mEnabled11Features.samplerYcbcrConversion = VK_TRUE;
         }
 
+        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::VideoEncoding ) && IsFeatureSupported( GpuFeatureSupportFlagsBits::VideoEncoding ) ) {
+            if ( !mEnabled11Features.samplerYcbcrConversion ) {
+                mExtensions.emplace_back( VK_KHR_VIDEO_QUEUE_EXTENSION_NAME );
+            }
+
+            mExtensions.emplace_back( VK_KHR_VIDEO_ENCODE_QUEUE_EXTENSION_NAME );
+            mExtensions.emplace_back( VK_KHR_VIDEO_ENCODE_H264_EXTENSION_NAME );
+            mVideoEncodingEnabled = true;
+        }
+
         // --- Core device features ---
         mEnabledFeatures.sampleRateShading = VK_TRUE;
         // Fragment shaders that read SV_PrimitiveID declare the Geometry capability in SPIR-V.
@@ -1494,7 +1622,7 @@ namespace mikoto::renderer::vulkan {
             }
 
             std::vector<const char *> extensions{};
-            vkoidn::getRequiredDeviceExtensions( Context::Get()->GetInstance().mInstance, physicalDevice.mPhysicalDevice, vkGetInstanceProcAddr, extensions );
+            vkoidn::getRequiredDeviceExtensions( mInstance->mInstance, physicalDevice.mPhysicalDevice, vkGetInstanceProcAddr, extensions );
             for ( const auto *extension: extensions ) {
                 if ( !cooperative && std::strcmp( extension, VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME ) == 0 ) {
                     continue;
@@ -1521,8 +1649,8 @@ namespace mikoto::renderer::vulkan {
 
         // These extensions must be enabled at device creation. Feature startup
         // itself is deferred to the device-owned NGX worker, shared by all views.
-        const auto dlss{ DlssContext::GetRequiredDeviceExtensions( Context::Get()->GetInstance().mInstance, mPhysicalDevice->mPhysicalDevice ) };
-        mDlssExtensionsReady = Context::Get()->GetInstance().mDlssExtensionsReady && dlss.mAvailable &&
+        const auto dlss{ DlssContext::GetRequiredDeviceExtensions( mInstance->mInstance, mPhysicalDevice->mPhysicalDevice ) };
+        mDlssExtensionsReady = mInstance->mDlssExtensionsReady && dlss.mAvailable &&
             std::ranges::all_of( dlss.mNames, [this]( const auto &extension ) {
                 return mPhysicalDevice->IsExtensionAvailable( extension.c_str() );
             } );
@@ -1554,6 +1682,10 @@ namespace mikoto::renderer::vulkan {
 
         if ( mEnabled11Features.samplerYcbcrConversion ) {
             queueFamilies.emplace( mPhysicalDevice->GetFamilyIndexWithSupport( rhi::QueueOpSupportFlagsBits::VideoDecode ) );
+        }
+
+        if ( mVideoEncodingEnabled ) {
+            queueFamilies.emplace( mPhysicalDevice->GetFamilyIndexWithSupport( rhi::QueueOpSupportFlagsBits::VideoEncode ) );
         }
 
         if ( IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) ) {
@@ -1604,13 +1736,9 @@ namespace mikoto::renderer::vulkan {
           * */
         volkLoadDevice( mLogicalDevice );
 
-        mDeviceFaultReporter.Initialize( mLogicalDevice, mPhysicalDevice->mProperties,
-            faultFeatures.deviceFault ? vkGetDeviceFaultInfoEXT : nullptr,
-            faultFeatures.deviceFaultVendorBinary == VK_TRUE, {} );
-
-        MKT_CORE_LOGGER_INFO( "Vulkan device-fault diagnostics: {} (vendor binary: {}).",
-            faultFeatures.deviceFault ? "enabled" : "unavailable or not requested",
-            faultFeatures.deviceFaultVendorBinary ? "enabled" : "unavailable" );
+        MKT_CORE_LOGGER_INFO( "GPU crash data: driver faults {}, pass checkpoints {}.",
+            faultFeatures.deviceFault ? "on" : "unavailable",
+            mCheckpointsEnabled ? "on" : "unavailable" );
     }
 
     auto Device::InitLogicalQueues() -> void {
@@ -1628,6 +1756,10 @@ namespace mikoto::renderer::vulkan {
         if ( mEnabled11Features.samplerYcbcrConversion &&
              IsFeatureRequested( GpuFeatureSupportFlagsBits::VideoDecoding ) ) {
             queuesIndices[rhi::QueueType::eVideoDecode] = mPhysicalDevice->GetQueueWithSupport( rhi::QueueOpSupportFlagsBits::VideoDecode );
+        }
+
+        if ( mVideoEncodingEnabled ) {
+            queuesIndices[rhi::QueueType::eVideoEncode] = mPhysicalDevice->GetQueueWithSupport( rhi::QueueOpSupportFlagsBits::VideoEncode );
         }
 
         if ( IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) ) {
@@ -1673,18 +1805,6 @@ namespace mikoto::renderer::vulkan {
 
     // One file per GPU: a pipeline cache only works on the device and driver that made it.
     // https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html#pipelines-cache-header
-    static auto GetPipelineCachePath( const eastl::string &deviceName ) -> filesystem::Path {
-        eastl::string name{ deviceName };
-
-        for ( auto &character: name ) {
-            const bool isPlain{ ( character >= 'a' && character <= 'z' ) || ( character >= 'A' && character <= 'Z' ) || ( character >= '0' && character <= '9' ) || character == ' ' || character == '-' };
-            character = isPlain ? character : '_';
-        }
-
-        const auto folder{ filesystem::CacheDirectories::GetUserDirectory( filesystem::CacheDirectories::kPipelinesFolder ) };
-        return filesystem::Path{ folder.GetPathTyped<std::filesystem::path>() / string::Format( "Vulkan.{}.bin", name ).c_str() };
-    }
-
     auto Device::InitPipelineCache() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1692,7 +1812,7 @@ namespace mikoto::renderer::vulkan {
             return;
         }
 
-        mPipelineCachePath = GetPipelineCachePath( mDeviceName );
+        mPipelineCachePath = filesystem::CacheDirectories::GetPipelinesFile( "Vulkan", mDeviceName );
 
         const filesystem::FileHandle file{ filesystem::FileService::Get()->LoadFile( mPipelineCachePath ) };
         VkPipelineCacheCreateInfo cacheInfo{ initializers::PipelineCacheCreateInfo() };
@@ -1708,8 +1828,7 @@ namespace mikoto::renderer::vulkan {
     auto Device::InitDescriptorAllocator() -> void {
         MKT_BEGIN_PROFILER();
 
-        Context *ctx{ core::checked_cast<Context *>( RenderSystem::Get()->GetContext() ) };
-        mDescriptorAllocatorPool = IDescriptorAllocatorPool::Create( mLogicalDevice, ctx->GetMaxFramesInFlight() );
+        mDescriptorAllocatorPool = IDescriptorAllocatorPool::Create( mLogicalDevice, core::as<core::i32>( mFramesInFlight ) );
 
         constexpr float poolMultiplier{ 3.0f };
 
@@ -1764,6 +1883,11 @@ namespace mikoto::renderer::vulkan {
     auto Device::SerializePipelineCache() -> void {
         MKT_BEGIN_PROFILER();
 
+        // Without a file service there is no cache.
+        if ( mPipelineCache == VK_NULL_HANDLE ) {
+            return;
+        }
+
         core::usize dataSize{};
         vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), nullptr );
 
@@ -1783,9 +1907,8 @@ namespace mikoto::renderer::vulkan {
     auto Device::IsDeviceSuitable( const PhysicalDevice &device ) -> bool {
         MKT_BEGIN_PROFILER();
 
-        // Device class and Vulkan 1.3 are renderer requirements, independently of optional requests.
-        if ( GetGpuDeviceType( mDeviceType ) != device.mProperties.deviceType ||
-             device.mProperties.apiVersion < VK_API_VERSION_1_3 ) {
+        // Vulkan 1.3 is a renderer requirement, independently of optional requests.
+        if ( device.mProperties.apiVersion < VK_API_VERSION_1_3 ) {
             return false;
         }
 
@@ -1911,6 +2034,9 @@ namespace mikoto::renderer::vulkan {
         labelInfo.color[3] = mLabelColor.mA;
 
         vkCmdBeginDebugUtilsLabelEXT( mCurrentCommandBuffer, &labelInfo );
+
+        mCrashLabels.Clear();
+        SetCheckpoint( mCrashLabels.Begin( device->GetCrashReporter(), mRecordingScopeName ) );
     }
 
     CommandList::operator VkCommandBuffer() const {
@@ -1933,7 +2059,7 @@ namespace mikoto::renderer::vulkan {
 #if defined( MIKOTO_ENABLE_TRACY )
         EndGpuProfileZone();
 #endif
-        vkCmdEndDebugUtilsLabelEXT( mCurrentCommandBuffer );
+        EndDebugLabel();
         MKT_VK_CHECK( vkEndCommandBuffer( mCurrentCommandBuffer ) );
 
         mRecording = false;
@@ -2195,22 +2321,22 @@ namespace mikoto::renderer::vulkan {
             vkCmdControlVideoCodingKHR( mCurrentCommandBuffer, &reset );
         }
 
-        const auto &slice{ description.mPicture->GetSlices().front() };
+        const auto &slice{ description.mPicture->mSlices.front() };
 
         StdVideoDecodeH264PictureInfo picture{};
-        picture.seq_parameter_set_id = description.mPicture->GetSps().seq_parameter_set_id;
+        picture.seq_parameter_set_id = description.mPicture->mSps.seq_parameter_set_id;
         picture.pic_parameter_set_id = slice.pic_parameter_set_id;
         picture.frame_num = slice.frame_num;
         picture.idr_pic_id = slice.idr_pic_id;
         picture.PicOrderCnt[0] = picture.PicOrderCnt[1] = description.mReconstruction.mPictureOrderCount;
-        picture.flags.IdrPicFlag = description.mPicture->IsIdr();
-        picture.flags.is_reference = description.mPicture->IsReference();
+        picture.flags.IdrPicFlag = description.mPicture->mIsIdr;
+        picture.flags.is_reference = description.mPicture->mIsReference;
         picture.flags.is_intra = h264::is_slice_type( slice.slice_type, h264::SH_SLICE_TYPE_I );
 
         VkVideoDecodeH264PictureInfoKHR h264Picture{ initializers::VideoDecodeH264PictureInfoKHR() };
         h264Picture.pStdPictureInfo = &picture;
-        h264Picture.sliceCount = static_cast<u32>( description.mPicture->GetSlices().size() );
-        h264Picture.pSliceOffsets = description.mPicture->GetSliceOffsets().data();
+        h264Picture.sliceCount = static_cast<u32>( description.mPicture->mSlices.size() );
+        h264Picture.pSliceOffsets = description.mPicture->mSliceOffsets.data();
 
         auto output{ description.mOutput->GetImage() };
 
@@ -2237,6 +2363,58 @@ namespace mikoto::renderer::vulkan {
 
         auto end{ initializers::VideoEndCodingInfoKHR() };
         vkCmdEndVideoCodingKHR( mCurrentCommandBuffer, &end );
+    }
+
+    auto CommandList::WriteVideoPicture( IVideoSurface *picture, ITexture *luma, ITexture *chroma ) -> void {
+        RetainResource( picture );
+        RetainResource( luma );
+        RetainResource( chroma );
+
+        const auto image{ core::checked_cast<VideoEncodeSurface *>( picture )->GetNativeImage() };
+
+        // Each plane takes a copy from an ordinary image of its format.
+        // https://docs.vulkan.org/spec/latest/chapters/formats.html#formats-compatible-planes
+        const auto copyPlane{ [&]( ITexture *source, VkImageAspectFlags plane ) {
+            auto region{ initializers::ImageCopy2() };
+            region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+            region.dstSubresource = { plane, 0, 0, 1 };
+            region.extent = { source->GetWidth(), source->GetHeight(), 1 };
+
+            VkCopyImageInfo2 copy{ .sType = VK_STRUCTURE_TYPE_COPY_IMAGE_INFO_2 };
+            copy.srcImage = *core::checked_cast<Texture *>( source );
+            copy.srcImageLayout = GetImageLayout( TextureLayoutBits::CopySource );
+            copy.dstImage = image;
+            copy.dstImageLayout = GetImageLayout( TextureLayoutBits::CopyDest );
+            copy.regionCount = 1;
+            copy.pRegions = &region;
+            vkCmdCopyImage2( mCurrentCommandBuffer, &copy );
+        } };
+
+        copyPlane( luma, VK_IMAGE_ASPECT_PLANE_0_BIT );
+        copyPlane( chroma, VK_IMAGE_ASPECT_PLANE_1_BIT );
+    }
+
+    auto CommandList::EncodeVideo( const VideoEncodeDescription &description ) -> void {
+        if ( !mRecording || mIsRenderScopeActive || GetQueueType() != QueueType::eVideoEncode ) {
+            MKT_THROW_RUNTIME_ERROR( "Video encoding requires a recording command list of the encode queue." );
+        }
+
+        auto owner{ description.mEncoder };
+        auto surface{ description.mPicture };
+        auto *encoder{ core::checked_cast<VideoEncoder *>( owner.GetPtr() ) };
+
+        if ( !encoder || !surface || description.mSlot >= encoder->GetSlotCount() ) {
+            MKT_THROW_INVALID_ARGUMENT( "Video encoding requires an encoder, a picture and one of the encoder's slots." );
+        }
+
+        RetainResource( encoder );
+        RetainResource( surface.GetPtr() );
+        encoder->Record( mCurrentCommandBuffer, *core::checked_cast<VideoEncodeSurface *>( surface.GetPtr() ), description.mSlot );
+    }
+
+    auto CommandList::ReadVideoPicture( IVideoEncoder *encoder, u32 ) -> void {
+        // The encoder writes to memory the CPU can read.
+        RetainResource( encoder );
     }
 
     auto CommandList::BindShaderTable( rhi::IShaderTable *table ) -> void {
@@ -2489,7 +2667,7 @@ namespace mikoto::renderer::vulkan {
             for ( core::u32 layer{}; layer < layers; ++layer ) {
                 VkRenderingAttachmentInfo attachment{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
                 attachment.imageView = texture->GetRenderView( mip, layer );
-                attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                attachment.imageLayout = GetImageLayout( rhi::TextureLayoutBits::RenderTarget );
                 attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
                 attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
                 attachment.clearValue.color = { color.mR, color.mG, color.mB, color.mA };
@@ -2535,7 +2713,7 @@ namespace mikoto::renderer::vulkan {
             mCurrentCommandBuffer,
             src->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ),
             dest->GetNativeHandle( renderer::rhi::ObjectType::Vk_Image ),
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            GetImageLayout( rhi::TextureLayoutBits::CopyDest ),
             1,
             &copyRegion );
     }
@@ -2565,7 +2743,7 @@ namespace mikoto::renderer::vulkan {
             copy.imageExtent = { region.mWidth, region.mHeight, region.mDepth };
             vkCmdCopyBufferToImage( mCurrentCommandBuffer,
                 allocation->mBuffer->GetNativeHandle( rhi::ObjectType::Vk_Buffer ),
-                texture->GetNativeHandle( rhi::ObjectType::Vk_Image ), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy );
+                texture->GetNativeHandle( rhi::ObjectType::Vk_Image ), GetImageLayout( rhi::TextureLayoutBits::CopyDest ), 1, &copy );
             mRecordingContext[mRecordingContextIndex].mInFlightSubAllocations.emplace_back( allocation );
         }
     }
@@ -2981,7 +3159,7 @@ namespace mikoto::renderer::vulkan {
         VkImage image{ src->GetNativeHandle( renderer::rhi::ObjectType::Vk_Image ) };
         VkBuffer buffer{ dest->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ) };
 
-        vkCmdCopyImageToBuffer( mCurrentCommandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, core::as<core::u32>( regions.size() ), regions.data() );
+        vkCmdCopyImageToBuffer( mCurrentCommandBuffer, image, GetImageLayout( rhi::TextureLayoutBits::CopySource ), buffer, core::as<core::u32>( regions.size() ), regions.data() );
     }
 
     auto CommandList::Copy( rhi::IBuffer *dest, rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice ) -> void {
@@ -3026,7 +3204,7 @@ namespace mikoto::renderer::vulkan {
         VkImage image{ src->GetNativeHandle( renderer::rhi::ObjectType::Vk_Image ) };
         VkBuffer buffer{ dest->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ) };
 
-        vkCmdCopyImageToBuffer( mCurrentCommandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, core::as<core::u32>( regions.size() ), regions.data() );
+        vkCmdCopyImageToBuffer( mCurrentCommandBuffer, image, GetImageLayout( rhi::TextureLayoutBits::CopySource ), buffer, core::as<core::u32>( regions.size() ), regions.data() );
     }
 
     auto CommandList::BeginRenderPass( renderer::rhi::RenderPassDescription &state ) -> void {
@@ -3096,7 +3274,7 @@ namespace mikoto::renderer::vulkan {
             VkRenderingAttachmentInfo &colorAttachment{ colorImages.emplace_back( VkRenderingAttachmentInfo{} ) };
             colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
             colorAttachment.imageView = texture->GetRenderView( renderTargetProps.mSubresourceSet.mBaseMipLevel, renderTargetProps.mSubresourceSet.mBaseArraySlice );
-            colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            colorAttachment.imageLayout = GetImageLayout( rhi::TextureLayoutBits::RenderTarget );
             colorAttachment.loadOp = loadOp;
             colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             colorAttachment.clearValue.color = {
@@ -3116,7 +3294,7 @@ namespace mikoto::renderer::vulkan {
             depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
             depthAttachment.imageView = texture->GetNativeHandle( renderer::rhi::ObjectType::Vk_ImageView );// Depth for now defaults to mip 0
             const auto depthUsage{ GetTextureUsage( texture, rhi::kAllSubResources ) };
-            depthAttachment.imageLayout = depthUsage ? GetImageLayout( depthUsage->mLayout ) : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            depthAttachment.imageLayout = depthUsage ? GetImageLayout( depthUsage->mLayout ) : GetImageLayout( rhi::TextureLayoutBits::DepthStencil );
             depthAttachment.loadOp = loadOp;
             depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             depthAttachment.clearValue.depthStencil = { 1.0f, 0 };
@@ -3415,9 +3593,9 @@ namespace mikoto::renderer::vulkan {
                 .sType = VK_STRUCTURE_TYPE_COPY_IMAGE_INFO_2,
                 .pNext = nullptr,
                 .srcImage = srcImage,
-                .srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                .srcImageLayout = GetImageLayout( rhi::TextureLayoutBits::CopySource ),
                 .dstImage = dstImage,
-                .dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                .dstImageLayout = GetImageLayout( rhi::TextureLayoutBits::CopyDest ),
                 .regionCount = 1,
                 .pRegions = &copyRegion
             };
@@ -3452,9 +3630,9 @@ namespace mikoto::renderer::vulkan {
                 .sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2,
                 .pNext = nullptr,
                 .srcImage = srcImage,
-                .srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                .srcImageLayout = GetImageLayout( rhi::TextureLayoutBits::CopySource ),
                 .dstImage = dstImage,
-                .dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                .dstImageLayout = GetImageLayout( rhi::TextureLayoutBits::CopyDest ),
                 .regionCount = 1,
                 .pRegions = &blitRegion,
                 .filter = VK_FILTER_NEAREST
@@ -3509,9 +3687,9 @@ namespace mikoto::renderer::vulkan {
         VkResolveImageInfo2 info{};
         info.sType = VK_STRUCTURE_TYPE_RESOLVE_IMAGE_INFO_2;
         info.srcImage = srcImage;
-        info.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        info.srcImageLayout = GetImageLayout( rhi::TextureLayoutBits::CopySource );
         info.dstImage = dstImage;
-        info.dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        info.dstImageLayout = GetImageLayout( rhi::TextureLayoutBits::CopyDest );
         info.regionCount = 1;
         info.pRegions = &imageResolve;
 
@@ -3553,6 +3731,22 @@ namespace mikoto::renderer::vulkan {
 
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mDispatchCallCount;
         vkCmdDispatch( mCurrentCommandBuffer, x, y, z );
+    }
+
+    auto CommandList::DispatchIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( !arguments || offset % sizeof( core::u32 ) != 0 || offset + sizeof( VkDispatchIndirectCommand ) > arguments->GetSizeBytes() ) {
+            MKT_THROW_RUNTIME_ERROR( "Dispatch arguments are outside the buffer." );
+        }
+
+        if ( mIsRenderScopeActive ) {
+            EndRenderPass();
+        }
+
+        RetainResource( arguments );
+        ++mRecordingContext[mRecordingContextIndex].mStatistics.mDispatchCallCount;
+        vkCmdDispatchIndirect( mCurrentCommandBuffer, *core::checked_cast<Buffer *>( arguments ), offset );
     }
 
     auto CommandList::GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object {
@@ -3734,11 +3928,26 @@ namespace mikoto::renderer::vulkan {
         labelInfo.color[3] = color.mA;
 
         vkCmdBeginDebugUtilsLabelEXT( mCurrentCommandBuffer, &labelInfo );
+        SetCheckpoint( mCrashLabels.Begin( core::checked_cast<Device *>( mDevice )->GetCrashReporter(), name ) );
     }
 
     auto CommandList::EndDebugLabel() -> void {
         MKT_BEGIN_PROFILER();
+        SetCheckpoint( mCrashLabels.End() );
         vkCmdEndDebugUtilsLabelEXT( mCurrentCommandBuffer );
+    }
+
+    auto CommandList::SetCheckpoint( rhi::CrashLog::Marker marker ) -> void {
+        // Video queues have no checkpoints.
+        const bool supported{ mQueueType != QueueType::eVideoDecode && mQueueType != QueueType::eVideoEncode };
+
+        if ( marker != rhi::CrashLog::kNoMarker && supported && core::checked_cast<Device *>( mDevice )->HasCheckpoints() ) {
+            vkCmdSetCheckpointNV( mCurrentCommandBuffer, reinterpret_cast<const void *>( static_cast<std::uintptr_t>( marker ) ) );
+        }
+    }
+
+    auto CommandList::GetCrashMarkers() const -> eastl::span<const rhi::CrashLog::Marker> {
+        return mCrashLabels.GetMarkers();
     }
 
     auto CommandList::MarkExecuted( rhi::IQueue *queue, core::u64 submissionID ) -> void {
@@ -3880,59 +4089,6 @@ namespace mikoto::renderer::vulkan {
 #if defined( MIKOTO_ENABLE_TRACY )
         context.mGpuProfiler.reset();
 #endif
-    }
-
-    auto SubmitSemaphoresInfo::AddCommandList( renderer::rhi::CommandListHandle cmd ) -> SubmitSemaphoresInfo & {
-        mCommands.emplace_back( cmd );
-        return *this;
-    }
-
-    auto SubmitSemaphoresInfo::AddWaitFence( renderer::rhi::FenceHandle fence, core::u64 value, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo & {
-        mSyncObjects.emplace_back( fence.GetPtr() );
-        mWaitSemaphores.emplace_back( VkSemaphoreSubmitInfo{
-            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-            .pNext = nullptr,
-            .semaphore = fence->GetNativeHandle( renderer::rhi::ObjectType::Vk_Semaphore ),
-            .value = value,
-            .stageMask = pipelineStage,
-            .deviceIndex = 0 } );
-        return *this;
-    }
-
-    auto SubmitSemaphoresInfo::AddSignalFence( renderer::rhi::FenceHandle fence, core::u64 value, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo & {
-        mSyncObjects.emplace_back( fence.GetPtr() );
-        mSignalSemaphores.emplace_back( VkSemaphoreSubmitInfo{
-            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-            .pNext = nullptr,
-            .semaphore = fence->GetNativeHandle( renderer::rhi::ObjectType::Vk_Semaphore ),
-            .value = value,
-            .stageMask = pipelineStage,
-            .deviceIndex = 0 } );
-        return *this;
-    }
-
-    auto SubmitSemaphoresInfo::AddWaitSemaphore( BinarySemaphoreHandle semaphore, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo & {
-        mSyncObjects.emplace_back( semaphore.GetPtr() );
-        mWaitSemaphores.emplace_back( VkSemaphoreSubmitInfo{
-            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-            .pNext = nullptr,
-            .semaphore = *semaphore,
-            .value = 0,
-            .stageMask = pipelineStage,
-            .deviceIndex = 0 } );
-        return *this;
-    }
-
-    auto SubmitSemaphoresInfo::AddSignalSemaphore( BinarySemaphoreHandle semaphore, VkPipelineStageFlags2 pipelineStage ) -> SubmitSemaphoresInfo & {
-        mSyncObjects.emplace_back( semaphore.GetPtr() );
-        mSignalSemaphores.emplace_back( VkSemaphoreSubmitInfo{
-            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-            .pNext = nullptr,
-            .semaphore = *semaphore,
-            .value = 0,
-            .stageMask = pipelineStage,
-            .deviceIndex = 0 } );
-        return *this;
     }
 
     Queue::Queue( renderer::rhi::QueueType type, renderer::rhi::QueueOpSupportFlags opFlags, core::u32 queueFamilyIndex, core::u32 queueIndex )
@@ -4122,6 +4278,23 @@ namespace mikoto::renderer::vulkan {
             }
         }
 
+        // The swap chain keeps the binary semaphores, and reuses one once this submission is done.
+        const auto addBinary{ []( auto &infos, VkSemaphore semaphore ) {
+            infos.emplace_back( VkSemaphoreSubmitInfo{
+                .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+                .semaphore = semaphore,
+                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
+            } );
+        } };
+
+        for ( auto swapChain: submitInfo.mAcquireWaits ) {
+            addBinary( waitInfos, core::checked_cast<SwapChain *>( swapChain.GetPtr() )->TakeAcquireSemaphore( *this, mTimelineValue ) );
+        }
+
+        for ( auto swapChain: submitInfo.mPresentSignals ) {
+            addBinary( signalInfos, core::checked_cast<SwapChain *>( swapChain.GetPtr() )->GetPresentSemaphore() );
+        }
+
         VkSubmitInfo2 submitInfo2{
             .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
             .pNext = nullptr,
@@ -4143,6 +4316,11 @@ namespace mikoto::renderer::vulkan {
             labelInfo.color[1] = mSubmissionLabelColor.mG;
             labelInfo.color[2] = mSubmissionLabelColor.mB;
             labelInfo.color[3] = mSubmissionLabelColor.mA;
+
+            for ( const auto &commandHandle: submitInfo.mCommands ) {
+                const auto *commands{ core::checked_cast<const CommandList *>( commandHandle.GetPtr() ) };
+                core::checked_cast<Device *>( mDevice )->GetCrashReporter().GetLog().Submit( mType, commands->GetCrashMarkers() );
+            }
 
             vkQueueBeginDebugUtilsLabelEXT( mQueue, &labelInfo );
             const auto result{ vkQueueSubmit2( mQueue, 1, &submitInfo2, VK_NULL_HANDLE ) };
@@ -4188,91 +4366,6 @@ namespace mikoto::renderer::vulkan {
         const auto result{ vkWaitSemaphores( device->GetDevice(), &waitInfo, UINT64_MAX ) };
         device->ReportDeviceFault( result, "vkWaitSemaphores (queue completion)" );
         MKT_VK_CHECK( result );
-    }
-
-    auto Queue::ExecuteCommandLists( SubmitSemaphoresInfo && submitInfo ) -> core::u64 {
-        MKT_BEGIN_PROFILER();
-
-        // A frame without an acquired image still needs its completion signal.
-        if ( submitInfo.mCommands.empty() && submitInfo.mWaitSemaphores.empty() && submitInfo.mSignalSemaphores.empty() ) {
-            return 0;
-        }
-
-        std::lock_guard lock{ mSubmissionMutex };
-
-        const core::u64 submissionID{ mTimelineValue };
-        Fence *timeline{ core::checked_cast<Fence *>( mTimelineSemaphore.GetPtr() ) };
-
-        eastl::fixed_vector<VkCommandBufferSubmitInfo, kMaxSubmits> cmdInfos{};
-
-        for ( auto &commandHandle: submitInfo.mCommands ) {
-            CommandList *pCommandList{ core::checked_cast<CommandList *>( commandHandle.GetPtr() ) };
-            VkCommandBuffer native{ *pCommandList };
-
-            if ( eastl::any_of( cmdInfos.begin(), cmdInfos.end(), [native]( const auto &entry ) {
-                     return entry.commandBuffer == native;
-                 } ) ) {
-                MKT_THROW_RUNTIME_ERROR( "Vulkan submission contains the same recording twice." );
-            }
-
-            cmdInfos.emplace_back( VkCommandBufferSubmitInfo{
-                .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-                .pNext = nullptr,
-                .commandBuffer = pCommandList->GetNativeHandle( renderer::rhi::ObjectType::Vk_CmdBuffer ),
-                .deviceMask = 0 } );
-
-            pCommandList->ValidateSubmission( this );
-        }
-
-        auto waitInfos{ eastl::move( submitInfo.mWaitSemaphores ) };
-        auto signalInfos{ eastl::move( submitInfo.mSignalSemaphores ) };
-
-        // --- Timeline signal ---
-        signalInfos.emplace_back( VkSemaphoreSubmitInfo{
-            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-            .pNext = nullptr,
-            .semaphore = timeline->GetNativeHandle( renderer::rhi::ObjectType::Vk_Semaphore ),
-            .value = submissionID,
-            .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            .deviceIndex = 0 } );
-
-        {
-            mSubmissionLabel = string::Format( "Queue {} SubmissionID: {}", GetQueueName( mType ).data(), submissionID ).c_str();
-            VkDebugUtilsLabelEXT labelInfo = {};
-            labelInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
-            labelInfo.pLabelName = mSubmissionLabel.c_str();
-            labelInfo.color[0] = mSubmissionLabelColor.mR;
-            labelInfo.color[1] = mSubmissionLabelColor.mG;
-            labelInfo.color[2] = mSubmissionLabelColor.mB;
-            labelInfo.color[3] = mSubmissionLabelColor.mA;
-
-            vkQueueBeginDebugUtilsLabelEXT( mQueue, &labelInfo );
-
-            VkSubmitInfo2 queueSubmitInfo{
-                .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-                .pNext = nullptr,
-                .flags = 0,
-                .waitSemaphoreInfoCount = ( core::u32 )waitInfos.size(),
-                .pWaitSemaphoreInfos = waitInfos.data(),
-                .commandBufferInfoCount = ( core::u32 )cmdInfos.size(),
-                .pCommandBufferInfos = cmdInfos.data(),
-                .signalSemaphoreInfoCount = ( core::u32 )signalInfos.size(),
-                .pSignalSemaphoreInfos = signalInfos.data()
-            };
-            const auto result{ vkQueueSubmit2( mQueue, 1, &queueSubmitInfo, VK_NULL_HANDLE ) };
-            core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueueSubmit2" );
-            MKT_VK_CHECK( result );
-
-            for ( auto command: submitInfo.mCommands ) {
-                core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, submissionID );
-            }
-
-            vkQueueEndDebugUtilsLabelEXT( mQueue );
-
-            ++mTimelineValue;
-        }
-
-        return submissionID;
     }
 
     auto Queue::AllocateCmdList( renderer::rhi::QueueType type ) -> renderer::rhi::CommandListHandle {
@@ -5254,7 +5347,7 @@ namespace mikoto::renderer::vulkan {
                             item.mBindingIndex,
                             core::checked_cast<Texture *>( item.mResource )->GetNativeHandle( renderer::rhi::ObjectType::Vk_ImageView ),
                             GetDescriptorType( item.mResourceType ),
-                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+                            GetImageLayout( rhi::TextureLayoutBits::ShaderResource ) );
                         break;
                     case renderer::rhi::ResourceType::eTexture_UAV:
                         writer.WriteImage(

@@ -20,7 +20,7 @@
 
 namespace mikoto::physics {
 
-    /** @brief Stores a physics ray query result in world coordinates. */
+    /** Stores a physics ray query result in world coordinates. */
     class RayCastHit {
     public:
         RayCastHit() = default;
@@ -33,7 +33,7 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetNormal() const -> core::float3;
         MKT_NODISCARD auto GetPosition() const -> core::float3;
 
-        /** @brief Returns the hit's position along the ray segment, from zero to one. */
+        /** Returns the hit's position along the ray segment, from zero to one. */
         MKT_NODISCARD auto GetFraction() const -> core::f32;
         MKT_NODISCARD auto HasHit() const -> bool;
 
@@ -45,24 +45,24 @@ namespace mikoto::physics {
         bool mHit{};
     };
 
-    /** @brief Stores a ray origin and direction for physics queries. */
+    /** Stores a ray origin and direction for physics queries. */
     class RayCast {
     public:
         /**
-         * @brief Stores a ray without normalizing its direction.
+         * Stores a ray without normalizing its direction.
          * @param point Ray origin in world coordinates.
          * @param direction Ray direction, including its supplied magnitude.
          */
         RayCast( const core::float3& point, const core::float3& direction );
 
         /**
-         * @brief Retrieves the ray's origin.
+         * Retrieves the ray's origin.
          * @returns Origin in world coordinates.
          */
         MKT_NODISCARD auto GetOrigin() const -> core::float3;
 
         /**
-         * @brief Retrieves the stored direction.
+         * Retrieves the stored direction.
          * @returns Direction with its original magnitude.
          */
         MKT_NODISCARD auto GetDirection() const -> core::float3;

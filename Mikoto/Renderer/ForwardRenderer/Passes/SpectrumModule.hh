@@ -19,9 +19,11 @@
 
 namespace mikoto::renderer {
 
-    // The RGB-to-spectrum table of spectral path tracing; mirrors pbrt/Spectrum.slang. One table of
-    // resolution^3 cells per largest colour component, three sigmoid coefficients per cell, then
-    // the CIE rows ( x_bar, y_bar, z_bar, D65 ) at 5 nm.
+    /**
+     * The RGB-to-spectrum table of spectral path tracing; mirrors pbrt/Spectrum.slang. One table of
+     * resolution^3 cells per largest colour component, three sigmoid coefficients per cell, then
+     * the CIE rows ( x_bar, y_bar, z_bar, D65 ) at 5 nm.
+     */
     inline constexpr core::u32 kRgbToSpectrumResolution{ 64 };
     inline constexpr core::u32 kRgbToSpectrumTables{ 3 };
     inline constexpr core::u32 kSigmoidCoefficientCount{ 3 };
@@ -34,15 +36,19 @@ namespace mikoto::renderer {
         sizeof( core::f32 )
     };
 
+    /** The table that turns colors into spectra, in the graph. */
     struct SpectrumModuleInfo {
         FGBufferHandle mTable{};
         FGPipelineHandle mPipeline{};
     };
 
+    /** Prepares rendering with wavelengths. */
     class SpectrumModule final {
     public:
-        // Builds the table once per graph on the GPU ( RgbToSpectrumTable_Comp, PBRT 4.6.6 ); it
-        // depends on nothing the scene or the settings change.
+        /**
+         * Builds the table once per graph on the GPU ( RgbToSpectrumTable_Comp, PBRT 4.6.6 ); it
+         * depends on nothing the scene or the settings change.
+         */
         auto RegisterPasses( FrameGraph &graph ) -> void;
     };
 }// namespace mikoto::renderer

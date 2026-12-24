@@ -29,6 +29,7 @@ namespace mikoto::animation {
 
     static inline constexpr core::u32 kMaxBonesPerVertex{ 8 };
 
+    /** A clip for a skeleton, compressed by ozz-animation. */
     class SkinnedAnimation {
     public:
         explicit SkinnedAnimation( ozz::unique_ptr<ozz::animation::Animation>&& data = nullptr );

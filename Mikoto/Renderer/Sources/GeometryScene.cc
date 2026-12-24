@@ -42,8 +42,6 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
 
-#include <Scene/Components/TextureCapture.hh>
-#include <Scene/Components/VideoScreen.hh>
 #include <Scene/Component.hh>
 #include <Scene/Components/DecalComponent.hh>
 #include <Scene/World.hh>
@@ -236,7 +234,7 @@ namespace mikoto::renderer {
         mMaterialDeforms.clear();
         mSubsurfaceKernels.clear();
         mMaterialSlots.clear();
-        mVideoMaterialSlots.clear();
+        mScreenMaterialSlots.clear();
         mFreeMaterials.clear();
         mPalettes.clear();
         mPaletteData.clear();
@@ -584,14 +582,10 @@ namespace mikoto::renderer {
                               glm::abs( float3{ derived.mTransform[2] } ) * extent.z;
         }
 
-        // Presentations override the authored material: a capture replaces it, a video goes on top.
-        const auto *video{ registry.try_get<scene::VideoScreen>( entity ) };
-        const auto *capture{ registry.try_get<scene::TextureCapture>( entity ) };
-        const auto capturedMaterial{ capture ? capture->GetMaterial() : material::MaterialHandle{} };
-        const bool videoShown{ !capturedMaterial && video && video->GetPlayer() };
-
-        const auto materialSlot{ videoShown ? ResolveVideoMaterial( materialComponent.GetMaterialReference(), *video )
-                                            : ResolveMaterial( capturedMaterial ? capturedMaterial : materialComponent.GetMaterialReference() ) };
+        // A screen's picture goes on top of the authored material.
+        const auto screen{ scene::FindScreenContent( registry, entity ) };
+        const auto authored{ materialComponent.GetMaterialReference() };
+        const auto materialSlot{ screen && screen->mPicture ? ResolveScreenMaterial( authored, *screen ) : ResolveMaterial( authored ) };
 
         if ( instance.mMaterial != materialSlot ) {
             const bool classChanged{ instance.mMaterial == kGeometryInvalidIndex ||
@@ -637,6 +631,11 @@ namespace mikoto::renderer {
             mMembershipDirty = true;
         }
 
+        if ( meshComponent.IsShadowOnly() != instance.mShadowOnly ) {
+            instance.mShadowOnly = meshComponent.IsShadowOnly();
+            mMembershipDirty = true;
+        }
+
         instance.mDecalChannels = decalBuffer ? meshComponent.GetDecalMeshChannels() : 0u;
 
         if ( instance.mDecalMesh ) {
@@ -644,7 +643,7 @@ namespace mikoto::renderer {
         }
 
         // Only these change without a geometry notification.
-        const bool dynamic{ surface || posed || video || capture };
+        const bool dynamic{ surface || posed || screen };
 
         if ( dynamic != instance.mDynamic ) {
             instance.mDynamic = dynamic;
@@ -694,6 +693,7 @@ namespace mikoto::renderer {
         flags |= instance.mDecalMesh ? kGeometryDecalMeshBit : 0u;
         flags |= instance.mDecalBuffer ? kGeometryDecalBufferBit : 0u;
         flags |= instance.mActorStatic ? kGeometryActorStaticBit : 0u;
+        flags |= instance.mShadowOnly ? kGeometryShadowOnlyBit : 0u;
         flags |= derived.mMirrored ? kGeometryMirroredBit : 0u;
         flags |= instance.mPickable ? 0u : kGeometryUnpickableBit;
         flags |= cullable ? kGeometryCullableBit : 0u;
@@ -743,13 +743,13 @@ namespace mikoto::renderer {
             }
         }
 
-        for ( auto it{ mVideoMaterialSlots.begin() }; it != mVideoMaterialSlots.end(); ) {
+        for ( auto it{ mScreenMaterialSlots.begin() }; it != mScreenMaterialSlots.end(); ) {
             auto &material{ mMaterials[it->second] };
 
             if ( material.mLastSeen != mPreparationRevision ) {
                 mFreeMaterials.push_back( it->second );
                 material = {};
-                it = mVideoMaterialSlots.erase( it );
+                it = mScreenMaterialSlots.erase( it );
                 ++mMaterialRevision;
             }
             else {
@@ -793,9 +793,8 @@ namespace mikoto::renderer {
         return slot;
     }
 
-    auto GeometryWorld::ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoScreen &video ) -> u32 {
-        const auto player{ video.GetPlayer() };
-        auto [found, inserted]{ mVideoMaterialSlots.try_emplace( VideoMaterialKey{ source.GetPtr(), player.GetPtr() }, kGeometryInvalidIndex ) };
+    auto GeometryWorld::ResolveScreenMaterial( const material::MaterialHandle &source, const scene::ScreenContent &screen ) -> u32 {
+        auto [found, inserted]{ mScreenMaterialSlots.try_emplace( ScreenMaterialKey{ source.GetPtr(), screen.mPicture.GetPtr() }, kGeometryInvalidIndex ) };
 
         if ( inserted ) {
             u32 slot{};
@@ -803,7 +802,7 @@ namespace mikoto::renderer {
             try {
                 slot = AllocateMaterialSlot();
             } catch ( ... ) {
-                mVideoMaterialSlots.erase( found );
+                mScreenMaterialSlots.erase( found );
                 throw;
             }
 
@@ -815,11 +814,9 @@ namespace mikoto::renderer {
             RefreshMaterial( slot );
         }
 
-        // Views pack the frame, brightness and fade every frame ( GeometryModule::ResolveMaterials ).
+        // Views pack the picture, brightness and fade every frame ( GeometryModule::ResolveMaterials ).
         auto &state{ mMaterials[found->second] };
-        state.mVideoPlayer = player;
-        state.mVideoMaterial = video.GetMaterial();
-        state.mVideoFade = video.GetFade();
+        state.mScreen = screen;
         state.mLastSeen = mPreparationRevision;
         return found->second;
     }
@@ -1353,14 +1350,18 @@ namespace mikoto::renderer {
         } };
 
         // DBuffer mesh decals: drawn one by one into the DecalModule's ID target, never by the camera passes.
+        const auto isDecalBuffer{ [&]( u32 slot ) {
+            return ( mRecords[slot].mFlags & kGeometryDecalBufferBit ) != 0;
+        } };
+
         const auto inCameraSet{ [&]( u32 slot ) {
-            return ( mRecords[slot].mFlags & kGeometryDecalBufferBit ) == 0;
+            return !isDecalBuffer( slot ) && ( mRecords[slot].mFlags & kGeometryShadowOnlyBit ) == 0;
         } };
 
         mDecalMeshDraws.clear();
 
         for ( const auto slot: mLiveInstances ) {
-            if ( !inCameraSet( slot ) ) {
+            if ( isDecalBuffer( slot ) ) {
                 const auto &record{ mArena.GetRecord( mInstances[slot].mMesh ) };
                 mDecalMeshDraws.push_back( GeometryDecalMeshDraw{ .mSlot = slot, .mIndexCount = record.mIndexCount, .mFirstIndex = record.mFirstIndex } );
             }
@@ -1376,7 +1377,7 @@ namespace mikoto::renderer {
         for ( const auto slot: mLiveInstances ) {
             const auto geometryClass{ classOf( slot ) };
 
-            if ( geometryClass != as<u32>( GeometryClass::eBlend ) ) {
+            if ( inCameraSet( slot ) && geometryClass != as<u32>( GeometryClass::eBlend ) ) {
                 ++counts[usize{ mInstances[slot].mMesh } * 2 + geometryClass];
             }
         }
@@ -1443,7 +1444,7 @@ namespace mikoto::renderer {
         for ( const auto slot: mLiveInstances ) {
             const auto geometryClass{ classOf( slot ) };
 
-            if ( geometryClass < 2 ) {
+            if ( inCameraSet( slot ) && geometryClass < 2 ) {
                 jobs[geometryClass] += ( mArena.GetRecord( mInstances[slot].mMesh ).mMeshletCount + kGeometryTaskMeshlets - 1 ) / kGeometryTaskMeshlets;
             }
         }

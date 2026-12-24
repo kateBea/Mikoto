@@ -334,12 +334,9 @@ namespace mikoto::renderer {
 
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
 
-        graph.AddTask( task.Executes( [stage, width, height]( RasterContext &ctx, Blackboard &b ) {
+        graph.AddTask( task.RunsWhen( [&graph] { return HasGeometryClass( graph.GetData<GeometrySceneInfo>(), GeometryClass::eBlend ); } )
+            .Executes( [stage, width, height]( RasterContext &ctx, Blackboard &b ) {
             const auto &scene{ b.Get<GeometrySceneInfo>() };
-
-            if ( !HasGeometryClass( scene, GeometryClass::eBlend ) ) {
-                return;
-            }
 
             const auto &data{ b.Get<TransparencyModuleInfo>() };
             const auto &view{ b.Get<GeometryViewInfo>() };
@@ -444,11 +441,8 @@ namespace mikoto::renderer {
             .Reads( info.mTransmittance )
             .Reads( depth )
             .ColorAttachment( color )
+            .RunsWhen( [this] { return mSettings.mDebugView != TransparencyDebugView::eNone; } )
             .Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
-                if ( mSettings.mDebugView == TransparencyDebugView::eNone ) {
-                    return;
-                }
-
                 const auto &data{ b.Get<TransparencyModuleInfo>() };
 
                 ctx.BeginRender( RenderBeginDescription{}

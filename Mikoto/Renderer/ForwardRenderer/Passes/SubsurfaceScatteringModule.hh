@@ -22,6 +22,7 @@ namespace mikoto::renderer {
 
     class GeometryShadingModule;
 
+    /** Resources of the blur that lets light through skin and wax. */
     struct SubsurfaceScatteringInfo {
         // Lighting of the marked pixels.
         FGTextureHandle mDiffuse{};
@@ -35,7 +36,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mBlurPipeline{};
     };
 
-    /** @brief Separate diffuse/specular/ambient capture, two diffuse convolutions, and explicit composition.
+    /** Separate diffuse/specular/ambient capture, two diffuse convolutions, and explicit composition.
      * Discrete RGB Gaussian kernels are normalized on CPU and uploaded on edits.
      * Raster opaque/masked surfaces, including MSAA; path tracing remains separate.
      * https://github.com/iryoku/separable-sss/tree/master
@@ -47,7 +48,7 @@ namespace mikoto::renderer {
      */
     class SubsurfaceScatteringModule {
     public:
-        // Register lighting first, then axis 0 (horizontal), axis 1 (vertical), and composition.
+        /** Register lighting first, then axis 0 (horizontal), axis 1 (vertical), and composition. */
         auto RegisterBlurPass( FrameGraph& graph, core::u32 axis, rhi::RenderResolution resolution ) -> void;
         auto RegisterCompositePass( FrameGraph& graph,
             rhi::RenderResolution resolution, rhi::Multisampling multisampling ) -> void;

@@ -30,19 +30,19 @@ namespace mikoto::renderer {
 
     /** Output transforms ( Tonemap_Helpers.slang ); saved scenes store the number, so new ones go last. */
     enum class ToneMapper : core::i32 {
-        eAces,// ACES 2.0, baked into LUTs by OpenColorIO ( ToneMapping/Aces2Luts.bin )
+        eAces, /**< ACES 2.0, baked into LUTs by OpenColorIO ( ToneMapping/Aces2Luts.bin ) */
         eLinear,
         eReinhard,
         eUncharted2,
         eKhronos_Neutral,
-        eAgX,// Blender's default view; the default for new scenes
+        eAgX, /**< Blender's default view; the default for new scenes */
         eCount,
     };
 
     /** How the tone-mapped image is encoded for the display. */
     enum class DisplayEncoding : core::u32 {
-        eSrgb,// SDR: the sRGB transfer function
-        ePq,  // HDR10: PQ in Rec.2020 on an HDR swapchain
+        eSrgb, /**< SDR: the sRGB transfer function */
+        ePq,  /**< HDR10: PQ in Rec.2020 on an HDR swapchain */
     };
 
     /** What the tone mapping shows instead of the image ( Tonemap_Frag.slang ). */
@@ -53,24 +53,25 @@ namespace mikoto::renderer {
         eDifference,
     };
 
-    // ITU-R BT.2408's HDR reference white and a common HDR10 mastering peak.
+    /** ITU-R BT.2408's HDR reference white and a common HDR10 mastering peak. */
     inline constexpr core::f32 kDefaultPaperWhiteNits{ 203.0f };
     inline constexpr core::f32 kDefaultPeakNits{ 1000.0f };
 
+    /** How colors are encoded for the screen, in standard or high dynamic range. */
     struct DisplayOutputSettings {
         DisplayEncoding mEncoding{ DisplayEncoding::eSrgb };
-        core::f32 mPaperWhite{ kDefaultPaperWhiteNits };// nits of display-referred white in HDR10
-        core::f32 mPeak{ kDefaultPeakNits };            // the display's peak luminance, nits
+        core::f32 mPaperWhite{ kDefaultPaperWhiteNits }; /**< nits of display-referred white in HDR10 */
+        core::f32 mPeak{ kDefaultPeakNits };            /**< the display's peak luminance, nits */
 
         MKT_NODISCARD auto operator==( const DisplayOutputSettings & ) const -> bool = default;
     };
 
     /** ACES 2.0's output transforms baked by OpenColorIO; see LoadToneMapLuts. */
     struct ToneMapLuts {
-        core::u32 mSize{};// entries per axis
-        core::f32 mLogMin{};// the log2 shaper's range of exposed scene-linear values
+        core::u32 mSize{}; /**< entries per axis */
+        core::f32 mLogMin{}; /**< the log2 shaper's range of exposed scene-linear values */
         core::f32 mLogMax{};
-        eastl::vector<core::f32> mValues{};// mSize³ RGB per LUT: SDR ( sRGB ), then HDR ( PQ )
+        eastl::vector<core::f32> mValues{}; /**< mSize³ RGB per LUT: SDR ( sRGB ), then HDR ( PQ ) */
     };
 
     inline constexpr core::u32 kToneMapLutCount{ 2 };
@@ -79,6 +80,7 @@ namespace mikoto::renderer {
     /** Reads Aces2Luts.bin ( its README gives the format ). @throws RuntimeException when missing or malformed. */
     MKT_NODISCARD auto LoadToneMapLuts( const filesystem::Path &path = filesystem::Path{ kToneMapLutsPath } ) -> ToneMapLuts;
 
+    /** Turns the scene's light into colors a screen can show. */
     class TonemapModule {
     public:
         explicit TonemapModule( rhi::RenderResolution resolution );

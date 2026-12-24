@@ -33,6 +33,7 @@
 
 #include <Threading/TaskService.hh>
 
+#include <Assets/FontFactory.hh>
 #include <Assets/Utility.hh>
 #include <Assets/ImageProcessing.hh>
 
@@ -394,7 +395,9 @@ namespace mikoto::renderer {
             return renderer::rhi::TextureHandle::CreateEmpty();
         }
 
-        return GenerateThumbnail( font->GetAtlas(), width, height );
+        // Drawn large, then scaled to the card.
+        static constexpr core::u32 kSampleSize{ 128 };
+        return GenerateThumbnail( asset::FontFactory::Get()->DrawSample( *font, kSampleSize ), width, height );
     }
 
     auto ThumbnailRenderer::GenerateThumbnail( rhi::TextureHandle original, const rhi::TextureSlice &slice ) -> rhi::TextureHandle {

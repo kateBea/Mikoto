@@ -15,204 +15,206 @@
 #ifndef MIKOTO_ANIMATION_ANIMATOR_HH
 #define MIKOTO_ANIMATION_ANIMATOR_HH
 
-#include <EASTL/vector.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/span.h>
 #include <EASTL/string_view.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
-#include <ankerl/unordered_dense.h>
-
-#include <ozz/base/maths/simd_math.h>
 #include <ozz/base/containers/vector.h>
-#include <ozz/base/maths/soa_transform.h>
-#include <ozz/animation/runtime/skeleton.h>
-#include <ozz/animation/runtime/sampling_job.h>
+#include <ozz/base/maths/simd_math.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Assets/AssetModel.hh>
 #include <Assets/AssetAnimation.hh>
+#include <Assets/AssetModel.hh>
 
+#include <Filesystem/Path.hh>
+
+#include <Animation/AnimationGraphInstance.hh>
+#include <Animation/AnimationNodes.hh>
+#include <Animation/ClipPlayer.hh>
+#include <Animation/JointConstraints.hh>
+#include <Animation/Pose.hh>
+#include <Animation/RigInstance.hh>
 #include <Animation/SkinnedAnimation.hh>
-#include <Animation/AnimationController.hh>
 
 namespace mikoto::animation {
 
-    // Targets and pole directions use skeleton model space. Joint axes and
-    // offsets use the corresponding joint's local space, matching Ozz jobs.
-    struct AimIKConstraint {
-        core::i32 mJoint{ -1 };
-
-        // Goal, in model space.
-        core::float3 mTarget{};
-
-        // Axes of the joint.
-        core::float3 mForward{ 1, 0, 0 };
-        core::float3 mUp{ 0, 1, 0 };
-
-        core::float3 mPole{ 0, 1, 0 };
-        core::float3 mOffset{};
-
-        core::f32 mWeight{ 1.0f };
-        core::f32 mTwist{};
-
-        bool mEnabled{ true };
-        bool mReached{};
+    /** How much work a character is worth: a far one moves in larger steps and leaves its rig alone. */
+    struct AnimationDetail {
+        /** It is animated every this many frames. */
+        core::u32 mInterval{ 1 };
+        /** Which of them, so far characters take turns. */
+        core::u32 mTurn{};
+        bool mSolvesRig{ true };
     };
 
-    struct TwoBoneIKConstraint {
-        // The chain.
-        core::i32 mStart{ -1 };
-        core::i32 mMiddle{ -1 };
-        core::i32 mEnd{ -1 };
-
-        // Goal, and the axis the middle joint bends about.
-        core::float3 mTarget{};
-        core::float3 mMiddleAxis{ 0, 0, 1 };
-        core::float3 mPole{ 0, 1, 0 };
-
-        core::f32 mWeight{ 1.0f };
-        core::f32 mSoften{ 1.0f };
-        core::f32 mTwist{};
-
-        bool mEnabled{ true };
-        bool mReached{};
-    };
-
-    enum class AnimatorState {
-        ePlaying,
-        eStopped,
-    };
-
+    /** Animates one character. It plays a clip or a graph, then its rig and what scripts ask of single
+     * joints change the pose; physics may take over last. A model may have several armatures, such as a
+     * cape's beside the body's; they play together, and the rig is the first one's. */
     class Animator {
     public:
         explicit Animator( asset::ModelHandle handle );
 
+        /** Looks whether the graph, the rig or the clips' settings were edited. Main thread. */
+        auto FollowAssets() -> void;
+
         auto Update( core::f32 deltaTime ) -> void;
 
-        // Rebuild model-space matrices from the current local pose, then apply IK.
-        // This also supports a stationary/rest pose without advancing a clip.
+        /** Makes the pose again without moving on in time: from the clips, then the rig. */
         auto EvaluatePose() -> void;
 
         auto SetSuspended( bool suspended ) -> void;
-        auto SetAnimatorState( AnimatorState state ) -> void;
+        auto SetDetail( const AnimationDetail &detail ) -> void;
 
-        auto CopyAnimationPose( eastl::vector<core::float4x4> &matrices, core::u32 rig = 0 ) const -> void;
-        auto PublishPhysicsPose( eastl::span<const core::float4x4> matrices, core::f32 weight, core::u32 rig = 0 ) -> void;
-
-        auto StopController() -> void;
-
-        auto StopCurrentAnimation() -> void;
-        auto PlayCurrentAnimation() -> void;
-
-        auto PlayAnimation( eastl::string_view name ) -> void;
+        // Clips
+        /** Seconds from one clip to another when nothing else says so. */
         auto SetTransitionDuration( core::f32 seconds ) -> void;
-        auto SetCurrentAnimation( eastl::string_view name ) -> void;
-
         auto SetAnimationTime( core::f32 seconds ) -> void;
+        /** Chooses a clip without playing it. */
+        auto SetCurrentAnimation( eastl::string_view name ) -> void;
+        /** Plays a clip asset, if it fits. */
         auto SetAnimation( core::Ref<asset::Animation> animation, asset::AssetRef<asset::Animation> reference = {} ) -> void;
 
+        /** Fades over to a clip. Names that don't exist are logged. */
+        auto PlayAnimation( eastl::string_view name ) -> void;
+
+        /** Plays from the start: the graph if it has one, or else the chosen clip. */
+        auto PlayCurrentAnimation() -> void;
+
+        /** Stops without a fade; the character goes back to its rest pose. */
+        auto StopCurrentAnimation() -> void;
+
+        /** Graph and rig */
+        auto SetGraph( const filesystem::Path &path ) -> void;
+        /** None gives it the rig that belongs to its model. */
+        auto SetRig( const filesystem::Path &path ) -> void;
+
+        /** Ragdoll */
+        auto CopyAnimationPose( eastl::vector<core::float4x4> &matrices, core::u32 armature = 0 ) const -> void;
+
+        /** Blends the pose with one made by physics, joint by joint: a weight of 1 takes the physics. */
+        auto PublishPhysicsPose( eastl::span<const core::float4x4> matrices, eastl::span<const core::f32> weights, core::u32 armature = 0 ) -> void;
+
+        /** The number of the event scripts are being told of. */
+        auto SetEventValue( core::f32 value ) -> void;
+        MKT_NODISCARD auto GetEventValue() const -> core::f32;
+
+        /** What the clips called out since they were last asked. */
+        MKT_NODISCARD auto TakeEvents() -> eastl::vector<AnimationEvent>;
+
+        /** False when it has no clip of the name. */
+        MKT_NODISCARD auto CrossFadeAnimation( eastl::string_view name, core::f32 seconds ) -> bool;
+        /** Plays a clip once, then hands over to the graph, or stays at the clip's end without one. */
+        MKT_NODISCARD auto PlayOnce( eastl::string_view name, core::f32 seconds ) -> bool;
+        /** The joints of the first armature as a clip begins; empty when it has no clip of the name. */
+        MKT_NODISCARD auto GetFirstPose( eastl::string_view name ) -> eastl::vector<core::float4x4>;
+        /** Hands over to the graph, from a clip that played instead; false without one. */
+        MKT_NODISCARD auto PlayGraph( core::f32 seconds ) -> bool;
+
+        MKT_NODISCARD auto IsPlaying() const -> bool;
         MKT_NODISCARD auto IsSuspended() const -> bool;
         MKT_NODISCARD auto GetModel() const -> asset::ModelHandle;
-        MKT_NODISCARD auto GetJointModelMatrices( core::u32 rig = 0 ) const -> const eastl::vector<core::float4x4>&;
-        MKT_NODISCARD auto GetUnconstrainedJointModelMatrices( core::u32 rig = 0 ) const -> const eastl::vector<core::float4x4>&;
 
-        MKT_NODISCARD auto GetPoseRevision( core::u32 rig = 0 ) const -> core::u64;
-
-        MKT_NODISCARD auto GetAnimatorState() const -> AnimatorState;
-        MKT_NODISCARD auto IsAnimatorState( AnimatorState state ) const -> bool;
-
-        MKT_NODISCARD auto GetCurrentAnimation() const -> const SkinnedAnimation*;
-        MKT_NODISCARD auto GetAnimationList() const -> const asset::AnimationList&;
-
+        MKT_NODISCARD auto GetCurrentAnimation() const -> const SkinnedAnimation *;
+        MKT_NODISCARD auto GetAnimationList() const -> const asset::AnimationList &;
         MKT_NODISCARD auto GetAnimationTime() const -> core::f32;
         MKT_NODISCARD auto GetAnimationAsset() const -> core::Ref<asset::Animation>;
         MKT_NODISCARD auto GetAnimationReference() const -> const asset::AssetRef<asset::Animation> &;
-
         MKT_NODISCARD auto GetTransitionDuration() const -> core::f32;
-        MKT_NODISCARD auto CrossFadeAnimation( eastl::string_view name, core::f32 seconds ) -> bool;
 
-        MKT_NODISCARD auto GetAimConstraints( core::u32 rig = 0 ) -> eastl::vector<AimIKConstraint>&;
-        MKT_NODISCARD auto GetTwoBoneConstraints( core::u32 rig = 0 ) -> eastl::vector<TwoBoneIKConstraint>&;
-        MKT_NODISCARD auto GetAimConstraints( core::u32 rig = 0 ) const -> const eastl::vector<AimIKConstraint>&;
-        MKT_NODISCARD auto GetTwoBoneConstraints( core::u32 rig = 0 ) const -> const eastl::vector<TwoBoneIKConstraint>&;
+        /** The graph as it runs here; null without one. */
+        MKT_NODISCARD auto GetGraph() -> AnimationGraphInstance *;
+        MKT_NODISCARD auto GetGraph() const -> const AnimationGraphInstance *;
+        MKT_NODISCARD auto GetGraphPath() const -> const filesystem::Path &;
+        MKT_NODISCARD auto IsGraphPlaying() const -> bool;
 
-        MKT_NODISCARD auto FindJoint( eastl::string_view name, core::u32 rig = 0 ) const -> core::i32;
+        /** Null for a model without a skeleton. */
+        MKT_NODISCARD auto GetRig() -> RigInstance *;
+        MKT_NODISCARD auto GetRig() const -> const RigInstance *;
+        MKT_NODISCARD auto GetRigPath() const -> const filesystem::Path &;
 
-        MKT_NODISCARD auto PlayController() -> bool;
-        MKT_NODISCARD auto GetController() -> AnimationController&;
-        MKT_NODISCARD auto GetController() const -> const AnimationController&;
-        MKT_NODISCARD auto GetControllerPlayback() const -> const ControllerPlayback&;
+        /** What the clips had to say in the last update: events, curves, and how the root moved. */
+        MKT_NODISCARD auto GetOutput() const -> const AnimationOutput &;
 
-        MKT_NODISCARD auto IsPlaying() const -> bool;
+        MKT_NODISCARD auto GetConstraints( core::u32 armature = 0 ) -> JointConstraints &;
+
+        /** The final pose: each joint in the model's space. */
+        MKT_NODISCARD auto GetJointModelMatrices( core::u32 armature = 0 ) const -> const eastl::vector<core::float4x4> &;
+        /** The pose before scripts' constraints. */
+        MKT_NODISCARD auto GetUnconstrainedJointModelMatrices( core::u32 armature = 0 ) const -> const eastl::vector<core::float4x4> &;
+        MKT_NODISCARD auto GetPoseRevision( core::u32 armature = 0 ) const -> core::u64;
+        MKT_NODISCARD auto FindJoint( eastl::string_view name, core::u32 armature = 0 ) const -> core::i32;
 
     private:
         // [Internal types]
+        struct ArmaturePose {
+            /** What the clips or the graph make. */
+            Pose mLocals{};
+            /** With the rig and the constraints. */
+            Pose mSolved{};
+            ozz::vector<ozz::math::Float4x4> mModels{};
 
-        // Playback time/controller are shared. Sampling contexts, poses and IK
-        // belong to each rig and each character instance, never to the asset.
-        struct RigPose {
             // Results: with constraints, and before them.
             eastl::vector<core::float4x4> mFinalMatrices{};
             eastl::vector<core::float4x4> mUnconstrainedMatrices{};
 
-            // Working memory of the ozz jobs.
-            ozz::vector<ozz::math::Float4x4> mModelMatrices{};
-            ozz::vector<ozz::math::SoaTransform> mLocalMatrices{};
-            ozz::vector<ozz::math::SoaTransform> mSampledLocals{};
-            ozz::vector<ozz::math::SoaTransform> mFadeLocals{};
-            ozz::vector<ozz::math::SoaTransform> mIKLocals{};
-
-            // Sampling caches.
-            ozz::unique_ptr<ozz::animation::SamplingJob::Context> mContext{};
-            ozz::unique_ptr<ozz::animation::SamplingJob::Context> mFadeContext{};
-
-            const SkinnedAnimation* mClip{};
-            const SkinnedAnimation* mFadeAnimation{};
-
-            bool mFadeFromSnapshot{};
-            bool mHadIKConstraints{};
-
+            JointConstraints mConstraints{};
             core::u64 mRevision{};
-
-            eastl::vector<AimIKConstraint> mAimConstraints{};
-            eastl::vector<TwoBoneIKConstraint> mTwoBoneConstraints{};
         };
 
     private:
         // [Internal usage]
-        auto StartCurrentClip() -> void;
-        auto UpdateOzzAnimation( core::f32 ts ) -> void;
+        auto MakeRig() -> void;
+        auto MakeClips() -> void;
+        auto MakeGraph() -> void;
 
-        auto ApplyInverseKinematics( core::u32 rig ) -> void;
+        /** Has the next pose blend from the present one. */
+        auto LeavePose( core::f32 seconds ) -> void;
+        auto Play( const CharacterClip *clip, core::f32 seconds, bool loop ) -> void;
+        auto Advance( core::f32 seconds ) -> void;
+        auto Evaluate( core::f32 seconds ) -> void;
+        auto EvaluateArmature( core::u32 armature, core::f32 seconds, const RigInstance::WeightReader &weights ) -> void;
+        auto FinishArmature( core::u32 armature ) -> void;
 
-        MKT_NODISCARD auto InitializeOzzAnimation() -> bool;
-        MKT_NODISCARD auto EvaluateRig( core::u32 rig ) -> bool;
-
-        MKT_NODISCARD auto BeginClip( const SkinnedAnimation* clip, core::f32 seconds ) -> bool;
+        MKT_NODISCARD auto IsHeld() const -> bool;
 
     private:
         asset::ModelHandle mModel{};
+        eastl::vector<ArmaturePose> mPoses{};
 
-        AnimationController mController{};
-        ControllerPlayback mControllerPlayback{};
+        filesystem::Path mRigPath{};
+        eastl::unique_ptr<RigInstance> mRig{};
 
-        core::f32 mCurrentTime{};
-
-        const SkinnedAnimation* mCurrentAnimation{};
-        core::Ref<asset::Animation> mExternalAnimation{};
+        // The clip it plays, the one it leaves, and the way from one to the other.
+        eastl::shared_ptr<CharacterClips> mClips{};
+        eastl::unique_ptr<ClipPlayer> mPlayer{};
+        eastl::unique_ptr<ClipPlayer> mPrevious{};
+        PoseFade mFade{};
+        core::f32 mTransitionDuration{ 0.2f };
+        /** The clip plays once, and the graph takes over at its end. */
+        bool mPlaysOnce{};
+        core::Ref<asset::Animation> mAnimation{};
         asset::AssetRef<asset::Animation> mAnimationReference{};
 
-        eastl::vector<RigPose> mPoses{};
+        filesystem::Path mGraphPath{};
+        eastl::unique_ptr<AnimationGraphInstance> mGraph{};
+        bool mUsesGraph{};
 
-        core::f32 mFadeTime{};
-        core::f32 mFadeElapsed{};
-        core::f32 mFadeDuration{};
-        core::f32 mTransitionDuration{ 0.2f };
+        AnimationOutput mOutput{};
+        core::f32 mEventValue{};
+        core::u64 mAssetRevision{};
 
-        AnimatorState mState{ AnimatorState::eStopped };
+        AnimationDetail mDetail{};
+        core::u32 mFrame{};
+        core::f32 mPending{};
 
+        bool mIsPlaying{};
         bool mIsSuspended{};
-        bool mIsPlaying{ false };
+        /** Something changed the pose last time, so it has to be made again without it. */
+        bool mWasHeld{};
     };
 }// namespace mikoto::animation
 

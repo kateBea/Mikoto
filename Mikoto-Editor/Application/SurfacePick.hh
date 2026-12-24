@@ -30,9 +30,10 @@ namespace mikoto::scene {
 
 namespace mikoto::editor {
 
+    /** The surface under the mouse. */
     struct SurfaceHit {
         core::float3 mPosition{};
-        core::float3 mNormal{};// unit length, facing the ray's origin
+        core::float3 mNormal{}; /**< unit length, facing the ray's origin */
         core::f32 mDistance{};
         entt::entity mEntity{ entt::null };
     };

@@ -1,0 +1,3628 @@
+# Transparency showcase ( AVBOIT ): crossing panes, nested glass, smoke through glass, near and far
+# panes, stained glass, hair behind glass. Black walls explain each station.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Transparency (order-independent)",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          -15
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          36,
+          0.1,
+          50
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Illuminance": 30000,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Shared/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Intro / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Intro / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -20.3,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "ORDER-INDEPENDENT TRANSPARENCY",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Intro / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -20.3,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "AVBOIT ( Drobot, SIGGRAPH 2025 ). Every blended mesh,\nparticle and hair strand adds its extinction -ln( 1 - alpha ) to a\ncamera-space voxel grid with logarithmic slices. The grid is\nintegrated towards the camera, and each fragment is weighted by\nthe transmittance in front of it: no sorting, any draw order.\n\nThis project starts in Order independent. Compare it with Sorted:\nRenderer panel > Transparency > Method. Debug views show the\noccupied slices and the transmittance.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Crossing / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Crossing / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.299999999999999,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  ·  PANES THAT CROSS",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Crossing / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.299999999999999,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Three coloured panes cut through each other. Sorting draws whole\nobjects back to front, so one pane is always wrong where they\nintersect, and the order flips as you walk around them.\n\nWith the grid, each pixel blends by depth inside the cell, so the\ncrossing lines stay put from every side. Walk around the stand.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Crossing / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          0.15,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.9,
+          0.15,
+          0.9
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Crossing / pane 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.3,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.85,
+          0.85,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Crossing / pane 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.3,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          60,
+          0
+        ],
+        "Scale": [
+          0.85,
+          0.85,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Crossing / pane 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12,
+          1.3,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          120,
+          0
+        ],
+        "Scale": [
+          0.85,
+          0.85,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Nested / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Nested / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.299999999999999,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  ·  GLASS INSIDE GLASS",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Nested / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.299999999999999,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "A clear box holds an amber sphere, which holds a violet cube.\nEvery surface is seen through the ones around it: objects sorted\nby their centres cannot order surfaces that share one.\n\nColour stays separate per channel ( Transparency > Coloured ):\nturn it off to see the single-channel fallback.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Nested / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          0.15,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.9,
+          0.15,
+          0.9
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Nested / clear box",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          1.25,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          0.8,
+          0.8
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Nested / amber sphere",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          1.25,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.55,
+          0.55,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Nested / violet cube",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6,
+          1.25,
+          -1.6
+        ],
+        "Rotation": [
+          30,
+          45,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Smoke / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Smoke / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.3000000000000003,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  ·  SMOKE THROUGH GLASS",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Smoke / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.3000000000000003,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "GPU-simulated smoke rises through a horizontal glass shelf and\nbetween tinted panes. Particles splat into the same grid as the\nmeshes, so the shelf hides the smoke above it only where it is\nin front, never by a whole-object decision.\n\nAdditive sparks draw after the resolve, dimmed by the\ntransmittance in front of them.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Smoke / burner",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.2,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.35,
+          0.2,
+          0.35
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Smoke / glass shelf",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.6,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.1,
+          0.015,
+          0.8
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "Smoke / left pane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.9,
+          1.5,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.02,
+          1.2,
+          0.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Smoke / right pane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.9,
+          1.5,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.02,
+          1.2,
+          0.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "Smoke / white smoke ( GPU )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.45,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "ParticleSimulatorComponent": {
+        "SimulationMode": 1,
+        "Effect": {
+          "Version": 2,
+          "Emitters": [
+            {
+              "Emitter": {
+                "Version": 2,
+                "Capacity": 256,
+                "Seed": 11,
+                "Duration": 5.0,
+                "Looping": true,
+                "Sprite": {
+                  "Facing": "camera",
+                  "Blend": "alpha",
+                  "Softness": 0.8
+                },
+                "Stacks": {
+                  "emitter_spawn": [],
+                  "emitter_update": [
+                    {
+                      "Type": "spawn_rate",
+                      "Enabled": true,
+                      "rate": 14
+                    }
+                  ],
+                  "particle_spawn": [
+                    {
+                      "Type": "shape_location",
+                      "Enabled": true,
+                      "shape": "sphere",
+                      "radius": 0.35,
+                      "extent": [
+                        0.35,
+                        0.35,
+                        0.35
+                      ],
+                      "surface_only": false
+                    },
+                    {
+                      "Type": "initial_velocity",
+                      "Enabled": true,
+                      "mode": "cone",
+                      "direction": [
+                        0,
+                        1,
+                        0
+                      ],
+                      "cone_angle": 18,
+                      "speed": 1.2,
+                      "speed_variation": 0.3
+                    },
+                    {
+                      "Type": "initial_lifetime",
+                      "Enabled": true,
+                      "lifetime": 4.0,
+                      "variation": 0.2
+                    },
+                    {
+                      "Type": "initial_size",
+                      "Enabled": true,
+                      "size": 0.5,
+                      "variation": 0.25
+                    },
+                    {
+                      "Type": "initial_color",
+                      "Enabled": true,
+                      "color": [
+                        0.92,
+                        0.94,
+                        0.97,
+                        0.55
+                      ]
+                    },
+                    {
+                      "Type": "initial_rotation",
+                      "Enabled": true,
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    }
+                  ],
+                  "particle_update": [
+                    {
+                      "Type": "acceleration",
+                      "Enabled": true,
+                      "acceleration": [
+                        0.05,
+                        0.25,
+                        0.0
+                      ]
+                    },
+                    {
+                      "Type": "drag",
+                      "Enabled": true,
+                      "drag": 0.3
+                    },
+                    {
+                      "Type": "size_over_life",
+                      "Enabled": true,
+                      "size": [
+                        [
+                          0,
+                          0.6
+                        ],
+                        [
+                          1,
+                          2.4
+                        ]
+                      ]
+                    },
+                    {
+                      "Type": "color_over_life",
+                      "Enabled": true,
+                      "color": [
+                        [
+                          0,
+                          1,
+                          1,
+                          1,
+                          0.6
+                        ],
+                        [
+                          1,
+                          0.85,
+                          0.88,
+                          0.92,
+                          0.0
+                        ]
+                      ]
+                    },
+                    {
+                      "Type": "alpha_fade",
+                      "Enabled": true,
+                      "fade_in": 0.15,
+                      "fade_out": 0.5
+                    },
+                    {
+                      "Type": "rotation_rate",
+                      "Enabled": true,
+                      "speed": 0.4
+                    }
+                  ]
+                }
+              },
+              "MaterialPath": "../../Shared/Particles/Particle_smoke_03.mktmtl"
+            },
+            {
+              "Emitter": {
+                "Version": 2,
+                "Capacity": 256,
+                "Seed": 12,
+                "Duration": 5.0,
+                "Looping": true,
+                "Sprite": {
+                  "Facing": "camera",
+                  "Blend": "alpha",
+                  "Softness": 0.8
+                },
+                "Stacks": {
+                  "emitter_spawn": [],
+                  "emitter_update": [
+                    {
+                      "Type": "spawn_rate",
+                      "Enabled": true,
+                      "rate": 10
+                    }
+                  ],
+                  "particle_spawn": [
+                    {
+                      "Type": "shape_location",
+                      "Enabled": true,
+                      "shape": "sphere",
+                      "radius": 0.35,
+                      "extent": [
+                        0.35,
+                        0.35,
+                        0.35
+                      ],
+                      "surface_only": false
+                    },
+                    {
+                      "Type": "initial_velocity",
+                      "Enabled": true,
+                      "mode": "cone",
+                      "direction": [
+                        0,
+                        1,
+                        0
+                      ],
+                      "cone_angle": 18,
+                      "speed": 1.2,
+                      "speed_variation": 0.3
+                    },
+                    {
+                      "Type": "initial_lifetime",
+                      "Enabled": true,
+                      "lifetime": 4.0,
+                      "variation": 0.2
+                    },
+                    {
+                      "Type": "initial_size",
+                      "Enabled": true,
+                      "size": 0.5,
+                      "variation": 0.25
+                    },
+                    {
+                      "Type": "initial_color",
+                      "Enabled": true,
+                      "color": [
+                        0.92,
+                        0.94,
+                        0.97,
+                        0.55
+                      ]
+                    },
+                    {
+                      "Type": "initial_rotation",
+                      "Enabled": true,
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    }
+                  ],
+                  "particle_update": [
+                    {
+                      "Type": "acceleration",
+                      "Enabled": true,
+                      "acceleration": [
+                        0.05,
+                        0.25,
+                        0.0
+                      ]
+                    },
+                    {
+                      "Type": "drag",
+                      "Enabled": true,
+                      "drag": 0.3
+                    },
+                    {
+                      "Type": "size_over_life",
+                      "Enabled": true,
+                      "size": [
+                        [
+                          0,
+                          0.6
+                        ],
+                        [
+                          1,
+                          2.4
+                        ]
+                      ]
+                    },
+                    {
+                      "Type": "color_over_life",
+                      "Enabled": true,
+                      "color": [
+                        [
+                          0,
+                          1,
+                          1,
+                          1,
+                          0.6
+                        ],
+                        [
+                          1,
+                          0.85,
+                          0.88,
+                          0.92,
+                          0.0
+                        ]
+                      ]
+                    },
+                    {
+                      "Type": "alpha_fade",
+                      "Enabled": true,
+                      "fade_in": 0.15,
+                      "fade_out": 0.5
+                    },
+                    {
+                      "Type": "rotation_rate",
+                      "Enabled": true,
+                      "speed": 0.4
+                    }
+                  ]
+                }
+              },
+              "MaterialPath": "../../Shared/Particles/Particle_smoke_03.mktmtl"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Smoke / sparks ( GPU, additive )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.45,
+          -1.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "ParticleSimulatorComponent": {
+        "SimulationMode": 1,
+        "Effect": {
+          "Version": 2,
+          "Emitters": [
+            {
+              "Emitter": {
+                "Version": 2,
+                "Capacity": 512,
+                "Seed": 13,
+                "Duration": 5.0,
+                "Looping": true,
+                "Sprite": {
+                  "Facing": "camera",
+                  "Blend": "additive",
+                  "Softness": 0.8
+                },
+                "Stacks": {
+                  "emitter_spawn": [],
+                  "emitter_update": [
+                    {
+                      "Type": "spawn_rate",
+                      "Enabled": true,
+                      "rate": 30
+                    }
+                  ],
+                  "particle_spawn": [
+                    {
+                      "Type": "shape_location",
+                      "Enabled": true,
+                      "shape": "point",
+                      "radius": 0.0,
+                      "extent": [
+                        0.0,
+                        0.0,
+                        0.0
+                      ],
+                      "surface_only": false
+                    },
+                    {
+                      "Type": "initial_velocity",
+                      "Enabled": true,
+                      "mode": "cone",
+                      "direction": [
+                        0,
+                        1,
+                        0
+                      ],
+                      "cone_angle": 35,
+                      "speed": 4.0,
+                      "speed_variation": 0.3
+                    },
+                    {
+                      "Type": "initial_lifetime",
+                      "Enabled": true,
+                      "lifetime": 1.2,
+                      "variation": 0.2
+                    },
+                    {
+                      "Type": "initial_size",
+                      "Enabled": true,
+                      "size": 0.08,
+                      "variation": 0.25
+                    },
+                    {
+                      "Type": "initial_color",
+                      "Enabled": true,
+                      "color": [
+                        3.0,
+                        1.6,
+                        0.5,
+                        1.0
+                      ]
+                    },
+                    {
+                      "Type": "initial_rotation",
+                      "Enabled": true,
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    }
+                  ],
+                  "particle_update": [
+                    {
+                      "Type": "acceleration",
+                      "Enabled": true,
+                      "acceleration": [
+                        0,
+                        -6.0,
+                        0
+                      ]
+                    },
+                    {
+                      "Type": "drag",
+                      "Enabled": true,
+                      "drag": 0.1
+                    },
+                    {
+                      "Type": "color_over_life",
+                      "Enabled": true,
+                      "color": [
+                        [
+                          0,
+                          3.0,
+                          1.6,
+                          0.5,
+                          1.0
+                        ],
+                        [
+                          1,
+                          0.8999999999999999,
+                          0.16000000000000003,
+                          0.0,
+                          0.0
+                        ]
+                      ]
+                    },
+                    {
+                      "Type": "alpha_fade",
+                      "Enabled": true,
+                      "fade_in": 0.0,
+                      "fade_out": 0.3
+                    }
+                  ]
+                }
+              },
+              "MaterialPath": "../../Shared/Particles/Particle_spark_01.mktmtl"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "Distance / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.2,
+          1.9,
+          -8.5
+        ],
+        "Rotation": [
+          0,
+          90,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Distance / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.3000000000000003,
+          3.3,
+          -6.2
+        ],
+        "Rotation": [
+          0,
+          90,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  ·  NEAR AND FAR",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Distance / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.3000000000000003,
+          2.9,
+          -6.2
+        ],
+        "Rotation": [
+          0,
+          90,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Look down the row: eight panes from 2 to 56 m. Slices are\nspaced logarithmically, so near panes get thin slices and far\nones share wider ones; only occupied slices are integrated.\n\nTransparency > Maximum distance ends the grid; beyond it\nblended surfaces fall back to the far slice. Fewer slices\n( Slices ) merge neighbouring panes earlier.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Distance / pane 2 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Distance / pane 4 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "Distance / pane 7 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Distance / pane 11 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -13
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "Distance / pane 17 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -19
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "Distance / pane 25 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -27
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "Distance / pane 38 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -40
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Distance / pane 56 m",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6,
+          1.4,
+          -58
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.2,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Stained / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "Stained / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.700000000000001,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "5  ·  STAINED GLASS",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "Stained / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.700000000000001,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Twelve coloured panes in a frame, in front of a white board.\nLight through two panes multiplies their colours; the board\nbehind takes the product of every pane in front of it.\n\nDebug view > Transmittance shows the integrated grid: white is\nclear, colours are what survives through the stack.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "Stained / white board",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12,
+          1.6,
+          -3.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.6,
+          1.2,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "Stained / pane 00",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.95,
+          0.95,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "Stained / pane 01",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.649999999999999,
+          0.95,
+          -1.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 47,
+      "TagComponent": {
+        "Name": "Stained / pane 02",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.35,
+          0.95,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "Stained / pane 03",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.049999999999999,
+          0.95,
+          -1.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "Stained / pane 10",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.95,
+          1.65,
+          -1.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "Stained / pane 11",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.649999999999999,
+          1.65,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "Stained / pane 12",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.35,
+          1.65,
+          -1.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "Stained / pane 13",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.049999999999999,
+          1.65,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 53,
+      "TagComponent": {
+        "Name": "Stained / pane 20",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.95,
+          2.3499999999999996,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "Stained / pane 21",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.649999999999999,
+          2.3499999999999996,
+          -1.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "Stained / pane 22",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.35,
+          2.3499999999999996,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "Stained / pane 23",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.049999999999999,
+          2.3499999999999996,
+          -1.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.33,
+          0.33,
+          0.01
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "Hair / black wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18,
+          1.9,
+          -4.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.6,
+          1.7,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "Hair / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.700000000000001,
+          3.3,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "6  ·  HAIR, SMOKE AND GLASS",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.24,
+        "WorldSize": 0.24,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "Hair / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.700000000000001,
+          2.9,
+          -4.1000000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Strand hair is a client of the same grid: its coverage is its\nopacity. A smoked pane stands in front of the head and a smoke\nplume rises behind it, and each layer stays in its own place.\n\nBefore this grid, hair had its own weighted blend, which could\nnot order itself against glass or particles.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 60,
+      "TagComponent": {
+        "Name": "Hair / stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18,
+          0.71,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.03,
+          0.71,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "Hair / head",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18,
+          1.519,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.11,
+          0.11,
+          0.11
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 62,
+      "TagComponent": {
+        "Name": "Hair / long hair",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18,
+          1.519,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.11,
+        "Shape": {
+          "Strands": 16000,
+          "Points": 16,
+          "Clumps": 280,
+          "Length": 0.4,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.35,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.6,
+          "Frizz": 0.05,
+          "Seed": 1
+        },
+        "Appearance": {
+          "Eumelanin": 0.4,
+          "Pheomelanin": 0.9,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.3,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.03,
+          "LocalStiffness": 0.5,
+          "GlobalStiffness": 0.2,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 63,
+      "TagComponent": {
+        "Name": "Hair / smoked pane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18,
+          1.4,
+          -1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.6,
+          0.8,
+          0.015
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 64,
+      "TagComponent": {
+        "Name": "Hair / smoke behind",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18.6,
+          0.3,
+          -2.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "ParticleSimulatorComponent": {
+        "SimulationMode": 1,
+        "Effect": {
+          "Version": 2,
+          "Emitters": [
+            {
+              "Emitter": {
+                "Version": 2,
+                "Capacity": 256,
+                "Seed": 21,
+                "Duration": 5.0,
+                "Looping": true,
+                "Sprite": {
+                  "Facing": "camera",
+                  "Blend": "alpha",
+                  "Softness": 0.8
+                },
+                "Stacks": {
+                  "emitter_spawn": [],
+                  "emitter_update": [
+                    {
+                      "Type": "spawn_rate",
+                      "Enabled": true,
+                      "rate": 10
+                    }
+                  ],
+                  "particle_spawn": [
+                    {
+                      "Type": "shape_location",
+                      "Enabled": true,
+                      "shape": "sphere",
+                      "radius": 0.25,
+                      "extent": [
+                        0.25,
+                        0.25,
+                        0.25
+                      ],
+                      "surface_only": false
+                    },
+                    {
+                      "Type": "initial_velocity",
+                      "Enabled": true,
+                      "mode": "cone",
+                      "direction": [
+                        0,
+                        1,
+                        0
+                      ],
+                      "cone_angle": 18,
+                      "speed": 1.2,
+                      "speed_variation": 0.3
+                    },
+                    {
+                      "Type": "initial_lifetime",
+                      "Enabled": true,
+                      "lifetime": 4.0,
+                      "variation": 0.2
+                    },
+                    {
+                      "Type": "initial_size",
+                      "Enabled": true,
+                      "size": 0.5,
+                      "variation": 0.25
+                    },
+                    {
+                      "Type": "initial_color",
+                      "Enabled": true,
+                      "color": [
+                        0.92,
+                        0.94,
+                        0.97,
+                        0.55
+                      ]
+                    },
+                    {
+                      "Type": "initial_rotation",
+                      "Enabled": true,
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    }
+                  ],
+                  "particle_update": [
+                    {
+                      "Type": "acceleration",
+                      "Enabled": true,
+                      "acceleration": [
+                        0.05,
+                        0.25,
+                        0.0
+                      ]
+                    },
+                    {
+                      "Type": "drag",
+                      "Enabled": true,
+                      "drag": 0.3
+                    },
+                    {
+                      "Type": "size_over_life",
+                      "Enabled": true,
+                      "size": [
+                        [
+                          0,
+                          0.6
+                        ],
+                        [
+                          1,
+                          2.4
+                        ]
+                      ]
+                    },
+                    {
+                      "Type": "color_over_life",
+                      "Enabled": true,
+                      "color": [
+                        [
+                          0,
+                          1,
+                          1,
+                          1,
+                          0.6
+                        ],
+                        [
+                          1,
+                          0.85,
+                          0.88,
+                          0.92,
+                          0.0
+                        ]
+                      ]
+                    },
+                    {
+                      "Type": "alpha_fade",
+                      "Enabled": true,
+                      "fade_in": 0.15,
+                      "fade_out": 0.5
+                    },
+                    {
+                      "Type": "rotation_rate",
+                      "Enabled": true,
+                      "speed": 0.4
+                    }
+                  ]
+                }
+              },
+              "MaterialPath": "../../Shared/Particles/Particle_smoke_03.mktmtl"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 65,
+      "TagComponent": {
+        "Name": "Screen controls",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "ORDER-INDEPENDENT TRANSPARENCY   |   WASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset   |   Renderer panel > Transparency",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": false,
+        "Size": 18,
+        "WorldSize": 1,
+        "ScreenSize": 18,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Color": [
+          0.04,
+          0.04,
+          0.05,
+          1
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "BackgroundColor": [
+          0.72,
+          0.73,
+          0.75,
+          0.55
+        ],
+        "BackgroundPadding": 10
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 66,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18,
+          3.15,
+          8
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "ID": 67,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18,
+          0.15,
+          2
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "ID": 68,
+          "Type": 0,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "ID": 69,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 68
+              }
+            },
+            {
+              "ID": 70,
+              "Type": 5,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 68
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 68,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "ScriptComponent": {
+        "Language": "CSharp",
+        "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Black_Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plinth.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Red.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Green.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Blue.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Clear.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Amber.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Violet.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Cyan.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Glass_Smoke.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Board.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pole.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Mannequin.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

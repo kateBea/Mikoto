@@ -45,17 +45,18 @@ namespace mikoto::editor {
     struct PbrtExportView {
         core::float3 mPosition{};
         core::float3 mForward{ 0.0f, 0.0f, -1.0f };
-        core::f32 mVerticalFieldOfView{ 60.0f };// degrees
+        core::f32 mVerticalFieldOfView{ 60.0f }; /**< degrees */
         core::uint2 mResolution{ 1280, 720 };
         core::u32 mSamples{ 1024 };
         core::u32 mMaxDepth{ 5 };
     };
 
+    /** The written scene, and what pbrt can't show. */
     struct PbrtExportResult {
-        filesystem::Path mScene{};                 // the .pbrt file written
-        core::u32 mMeshes{};                       // PLY files written
-        core::u32 mLights{};                       // light sources written, area lights included
-        eastl::vector<eastl::string> mMessages{};  // what pbrt cannot express, once per kind
+        filesystem::Path mScene{};                 /**< the .pbrt file written */
+        core::u32 mMeshes{};                       /**< PLY files written */
+        core::u32 mLights{};                       /**< light sources written, area lights included */
+        eastl::vector<eastl::string> mMessages{};  /**< what pbrt cannot express, once per kind */
     };
 
     /**

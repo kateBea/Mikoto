@@ -30,16 +30,19 @@
 
 namespace mikoto::material {
 
+    /** Where a volume's density comes from. */
     enum class VolumeDensityModel : core::u32 {
         eHomogeneous,
         eExponentialHeight,
         eProceduralCloud,
         eDensityGrid,
-        eCloudscape// A weather-map sky layer evaluated per sample ( clouds only ).
+        eCloudscape /**< A weather-map sky layer evaluated per sample ( clouds only ). */
     };
 
-    // Coefficients are inverse world units, independent of the volume's transform.
-    // PBRT medium properties: https://pbr-book.org/4ed/Volume_Scattering/Media
+    /**
+     * Coefficients are inverse world units, independent of the volume's transform.
+     * PBRT medium properties: https://pbr-book.org/4ed/Volume_Scattering/Media
+     */
     struct VolumeSettings {
         VolumeDensityModel mDensityModel{ VolumeDensityModel::eHomogeneous };
 
@@ -59,11 +62,11 @@ namespace mikoto::material {
         core::f32 mCoverage{ 0.5f };
 
         // Generated cloud forms.
-        core::f32 mCloudDetailType{ 0.75f };// Zero is wispy; one is billowy.
+        core::f32 mCloudDetailType{ 0.75f }; /**< Zero is wispy; one is billowy. */
         core::u32 mCloudFormationCount{ 16 };
         core::f32 mCloudFormationScale{ 1.0f };
         core::f32 mCloudFormationVariation{ .7f };
-        core::u32 mCloudSeed{};// Zero retains the legacy entity-derived pattern.
+        core::u32 mCloudSeed{}; /**< Zero retains the legacy entity-derived pattern. */
 
         core::u32 mOctaves{ 5 };
 
@@ -76,13 +79,16 @@ namespace mikoto::material {
         core::f32 mCloudHeightVariation{ 0.35f };
 
         core::f32 mWindShear{ 120.0f };
-        core::f32 mCloudProfileDepth{ 0.08f };// Fraction of the shortest world extent for generated fields.
+        core::f32 mCloudProfileDepth{ 0.08f }; /**< Fraction of the shortest world extent for generated fields. */
 
-        // Water-droplet diameter in micrometres for the droplet phase function, 5 to 50. Cumulus
-        // droplets are around 10 to 20 ( Jendersie and d'Eon 2023 ).
+        /**
+         * Water-droplet diameter in micrometres for the droplet phase function, 5 to 50. Cumulus
+         * droplets are around 10 to 20 ( Jendersie and d'Eon 2023 ).
+         */
         core::f32 mDropletDiameter{ 15.0f };
     };
 
+    /** What clouds, fog and smoke are made of: density, color and how they scatter light. */
     class VolumeMaterial final : public IMaterial {
     public:
         explicit VolumeMaterial( eastl::string_view name = "Volume Material" );
@@ -99,10 +105,10 @@ namespace mikoto::material {
         auto SetSettings( const VolumeSettings &settings ) -> void;
         auto SetCloudAuthoring( const renderer::CloudAuthoringDescription &description ) -> void;
 
-        // x changes fastest. Trilinear interpolation preserves the [0,1] density bound.
+        /** x changes fastest. Trilinear interpolation preserves the [0,1] density bound. */
         auto SetDensityGrid( glm::uvec3 dimensions, const eastl::vector<core::f32> &values ) -> void;
 
-        // Explicit channels retain an authored envelope independently of density.
+        /** Explicit channels retain an authored envelope independently of density. */
         auto SetCloudGrid( glm::uvec3 dimensions, const eastl::vector<renderer::CloudVoxel> &values ) -> void;
         auto ImportDensityGrid( const filesystem::Path &filename ) -> void;
         auto ImportDensityGrid( const filesystem::Path &filename, const renderer::CloudVolumeImportSettings &settings ) -> void;

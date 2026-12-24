@@ -1,0 +1,31 @@
+/* Mikoto's colors on the doxygen-awesome theme. */
+html {
+    --primary-color: #d8331f;
+    --primary-dark-color: #b32816;
+    --primary-light-color: #ff6a5a;
+    --menu-display: block;
+    --top-height: 140px;
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not(.light-mode) {
+        --primary-color: #ff6a5a;
+        --primary-dark-color: #ff4935;
+        --primary-light-color: #ffa196;
+    }
+}
+
+html.dark-mode {
+    --primary-color: #ff6a5a;
+    --primary-dark-color: #ff4935;
+    --primary-light-color: #ffa196;
+}
+
+/* The logo's letters are ivory, for dark pages; light pages take the other file. */
+#projectlogo img {
+    width: 190px;
+}
+
+html:not(.dark-mode) #projectlogo img {
+    content: url("Mikoto Horizontal Light.svg");
+}

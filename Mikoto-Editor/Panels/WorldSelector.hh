@@ -27,7 +27,7 @@
 
 namespace mikoto::editor {
 
-    // Browses the bundled demo manifests and returns the chosen path to the project launcher.
+    /** Browses the bundled demo manifests and returns the chosen path to the project launcher. */
     class WorldSelector final {
     public:
         auto Open() -> void;

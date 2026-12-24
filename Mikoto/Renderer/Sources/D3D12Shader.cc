@@ -25,7 +25,6 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Shader.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Core/RenderSystem.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 
@@ -40,7 +39,8 @@
 #include <wrl.h>
 
 #include <Renderer/Rhi/D3D12/D3D12Shader.hh>
-#include <Renderer/Rhi/D3D12/D3D12Context.hh>
+#include <Renderer/Rhi/D3D12/D3D12Device.hh>
+#include <Renderer/Rhi/D3D12/D3D12Reflection.hh>
 #include <Renderer/Rhi/D3D12/Direct3D12Helpers.hh>
 #include <Renderer/Rhi/D3D12/Direct3D12Libraries.hh>
 
@@ -91,6 +91,14 @@ namespace mikoto::renderer::d3d12 {
         return mBytecode->GetBufferSize();
     }
 
+    auto Shader::GetInterface() const -> const rhi::ShaderInterface& {
+        MKT_BEGIN_PROFILER();
+        std::call_once( mReflected, [this] {
+            mInterface = ReflectDxil( { static_cast<const core::u8*>( GetContents() ), GetContentsByteSize() }, mSourceName );
+        } );
+        return mInterface;
+    }
+
     Shader::~Shader() {
         MKT_BEGIN_PROFILER();
 
@@ -134,8 +142,6 @@ namespace mikoto::renderer::d3d12 {
     auto Shader::PrepareForHlsl() -> void {
         MKT_BEGIN_PROFILER();
 
-        Context* ctx{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() ) };
-
         // The same rule as ShaderLibrary::UsesExecutionReordering, which generated this HLSL:
         // with reordering on, ray-tracing stages are written for Shader Model 6.9.
         const auto reordering{ rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines | rhi::GpuFeatureSupportFlagsBits::ShaderExecutionReordering };
@@ -149,11 +155,9 @@ namespace mikoto::renderer::d3d12 {
             .UseExecutionReordering( usesReordering )
 #if !defined( NDEBUG )
             .EnableDebug()
-#else
-            .StripReflection()
 #endif
             .WarningsAsErrors() };
-        mBytecode = ctx->GetShaderCompiler()->Compile( description );
+        mBytecode = core::checked_cast<Device*>( mDevice )->GetShaderCompiler().Compile( description );
 
 #if !defined( NDEBUG )
         mShaderCode = mSource;

@@ -519,7 +519,12 @@ namespace mikoto::platform {
         return { names, names + count };
     }
 
-    auto CreateWindowVulkanSurface( const IWindow& window, VkInstance instance, VkSurfaceKHR* surface ) -> VkResult {
+    auto SupportsVulkanPresentation( VkInstance instance, VkPhysicalDevice device, core::u32 queueFamily ) -> bool {
+        MKT_BEGIN_PROFILER();
+        return SDL_Vulkan_GetPresentationSupport( instance, device, queueFamily );
+    }
+
+    auto CreateWindowVulkanSurface( const IWindowSurface& window, VkInstance instance, VkSurfaceKHR* surface ) -> VkResult {
         MKT_BEGIN_PROFILER();
         if ( !SDL_Vulkan_CreateSurface( eastl::any_cast<SDL_Window*>( window.GetNativeWindow() ), instance, nullptr, surface ) ) {
             MKT_CORE_LOGGER_ERROR( "SDL Vulkan surface creation failed: {}", SDL_GetError() );
@@ -1107,6 +1112,33 @@ namespace mikoto::platform {
             default:
                 return 0;
         }
+    }
+
+    auto ShowMessageBox( const eastl::string& title, const eastl::string& text, eastl::span<const eastl::string> buttons ) -> core::usize {
+        MKT_BEGIN_PROFILER();
+        const auto last{ buttons.empty() ? core::usize{} : buttons.size() - 1 };
+        eastl::vector<SDL_MessageBoxButtonData> native{};
+
+        for ( core::usize index{}; index < buttons.size(); ++index ) {
+            const SDL_MessageBoxButtonFlags flags{ index == last ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0u };
+            native.push_back( { .flags = flags, .buttonID = static_cast<int>( index ), .text = buttons[index].c_str() } );
+        }
+
+        const SDL_MessageBoxData data{
+            .flags = SDL_MESSAGEBOX_ERROR | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT,
+            .title = title.c_str(),
+            .message = text.c_str(),
+            .numbuttons = static_cast<int>( native.size() ),
+            .buttons = native.data()
+        };
+
+        int chosen{ -1 };
+
+        if ( !SDL_ShowMessageBox( &data, &chosen ) || chosen < 0 ) {
+            return last;
+        }
+
+        return static_cast<core::usize>( chosen );
     }
 #endif
 

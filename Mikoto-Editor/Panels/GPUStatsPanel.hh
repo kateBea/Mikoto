@@ -24,6 +24,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the GPUStats panel is made with. */
     struct GPUStatsPanelCreateInfo {
         EditorState* mState{};
         renderer::rhi::IGpuDevice* mGpuDevice{};
@@ -32,6 +33,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** How long each pass takes on the graphics card. */
     class GPUStatsPanel final : public Panel {
     public:
         explicit GPUStatsPanel( const GPUStatsPanelCreateInfo& info );

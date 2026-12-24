@@ -22,6 +22,8 @@
 #include <Audio/AudioMixer.hh>
 #include <Audio/AudioBackend.hh>
 
+#include <Math/Math.hh>
+
 namespace mikoto::audio {
 
     AudioMixer::AudioMixer( AudioDevice* device )
@@ -54,7 +56,7 @@ namespace mikoto::audio {
 
     auto AudioMixer::SetVolume( core::f32 volume, bool muted ) -> void {
         if ( mIsInitialized ) {
-            ma_sound_group_set_volume( &mImpl->mMaster, muted ? 0.f : AudioValue( volume, 0, 20 ) );
+            ma_sound_group_set_volume( &mImpl->mMaster, muted ? 0.f : math::Clamp( volume, 0.0f, 20.0f ) );
         }
     }
 
@@ -82,7 +84,7 @@ namespace mikoto::audio {
         }
 
         it->second->mUsed = true;
-        ma_sound_group_set_volume( &it->second->mNode, muted ? 0.f : AudioValue( volume, 0, 20 ) );
+        ma_sound_group_set_volume( &it->second->mNode, muted ? 0.f : math::Clamp( volume, 0.0f, 20.0f ) );
         return true;
     }
 

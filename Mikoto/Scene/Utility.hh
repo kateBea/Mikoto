@@ -21,12 +21,13 @@
 #include <entt/entity/registry.hpp>
 
 #include <Scene/Component.hh>
+#include <Scene/Components/SeaState.hh>
 #include <Scene/Actor.hh>
 
 namespace mikoto::scene {
 
     /**
-     * @brief Tests whether a non-null entity has the requested component.
+     * Tests whether a non-null entity has the requested component.
      * @tparam ComponentType Component type to test for on the entity.
      * @param entity Entity to query; may be null.
      * @returns True when the entity exists and owns ComponentType.
@@ -42,7 +43,7 @@ namespace mikoto::scene {
     }
 
     /**
-     * @brief Reserves a group-iteration hook; currently performs no work.
+     * Reserves a group-iteration hook; currently performs no work.
      * @tparam Callback Callable type reserved for future group iteration.
      * @tparam ComponentTypes Component types reserved for a future group filter.
      * @param c Unused callback reserved for future group iteration.
@@ -51,13 +52,16 @@ namespace mikoto::scene {
     auto ForEachGroup( const Callback &c ) -> void {
     }
 
-    // New text components show something to select and size.
+    /** New text components show something to select and size. */
     inline constexpr core::f32 kNewTextSize{ 12.0f };
     inline constexpr core::f32 kNewTextSpacing{ 1.0f };
     inline constexpr eastl::string_view kNewTextContents{ "Example" };
 
+    /** Gives a river's actor what it still lacks: a spline to follow, and water shaped as a river. */
+    auto CompleteRiver( Actor &actor ) -> void;
+
     /**
-     * @brief Adds a component with the values new components start with, whoever adds it: the
+     * Adds a component with the values new components start with, whoever adds it: the
      * editor's Add Component menu, agents and scripts' AddComponent share it.
      * @tparam Component Component type to add; replaces one the actor already has.
      * @param actor Actor that receives the component.
@@ -71,6 +75,13 @@ namespace mikoto::scene {
             component.SetSize( kNewTextSize );
             component.SetContents( kNewTextContents );
             component.SetSpacing( kNewTextSpacing );
+        }
+        else if constexpr ( eastl::is_same_v<Component, WaterSimulationComponent> || eastl::is_same_v<Component, WaterRenderComponent> ) {
+            SetNewWaterDefaults( component );
+        }
+        else if constexpr ( eastl::is_same_v<Component, RiverComponent> ) {
+            CompleteRiver( actor );
+            return actor.GetComponent<Component>();
         }
 
         return component;
@@ -335,9 +346,9 @@ namespace mikoto::scene {
 
     template<typename Visitor>
     auto VisitPhysicsFields( RagdollComponent &component, Visitor &&visitor ) -> void {
-        MKT_PHYSICS_FIELD( "SkeletonPath", GetSkeleton, SetSkeleton );
-        MKT_PHYSICS_FIELD( "BoneMappings", GetBoneMappings, SetBoneMappings );
-        MKT_PHYSICS_FIELD( "SimulationBlend", GetSimulationBlend, SetSimulationBlend );
+        MKT_PHYSICS_FIELD( "Mode", GetMode, SetMode );
+        MKT_PHYSICS_FIELD( "Strength", GetStrength, SetStrength );
+        MKT_PHYSICS_FIELD( "GetUpClips", GetGetUpClips, SetGetUpClips );
         MKT_PHYSICS_FIELD( "Enabled", IsEnabled, SetEnabled );
     }
 
@@ -435,13 +446,6 @@ namespace mikoto::scene {
         ( void )visitor( "Position", component.mPosition );
         ( void )visitor( "Tangent", component.mTangent );
         ( void )visitor( "Normal", component.mNormal );
-    }
-
-    template<typename Visitor>
-    auto VisitPhysicsFields( RagdollBoneDescription &component, Visitor &&visitor ) -> void {
-        ( void )visitor( "BoneName", component.mBoneName );
-        ( void )visitor( "BodyEntityID", component.mBodyEntityID );
-        ( void )visitor( "JointEntityID", component.mJointEntityID );
     }
 
 #undef MKT_PHYSICS_FIELD

@@ -15,6 +15,7 @@
 #ifndef MIKOTO_AUDIO_AUDIO_BACKEND_HH
 #define MIKOTO_AUDIO_AUDIO_BACKEND_HH
 
+#include <atomic>
 #include <mutex>
 
 #include <EASTL/array.h>
@@ -42,8 +43,10 @@ namespace mikoto::audio {
 
     inline constexpr ma_uint32 kAudioBlockFrames{ 256 };
 
-    // Private graph adapter. Each voice owns its convolution
-    // history, only the immutable HRTF dataset is shared across voices.
+    /**
+     * Private graph adapter. Each voice owns its convolution
+     * history, only the immutable HRTF dataset is shared across voices.
+     */
     struct SteamAudioNode {
         ma_node_base mNode{};
         ma_sound* mSound{};
@@ -65,7 +68,7 @@ namespace mikoto::audio {
         float mSampleRate{ 48000 };
         eastl::array<float, 2> mLowPassHistory{};
 
-        // Four damped combs followed by two all-pass diffusers per channel.
+        /** Four damped combs followed by two all-pass diffusers per channel. */
         eastl::array<eastl::array<eastl::vector<float>, 6>, 2> mReverb{};
         eastl::array<eastl::array<core::usize, 6>, 2> mReverbCursor{};
         eastl::array<eastl::array<float, 4>, 2> mReverbDamping{};
@@ -78,14 +81,14 @@ namespace mikoto::audio {
         bool mWasSpatialized{};
         bool mInitialized{};
 
-        // Lifecycle.
+        /** Lifecycle. */
         MKT_NODISCARD auto Initialize(
             ma_engine& engine, ma_sound& sound,
             IPLContext context, IPLHRTF hrtf ) -> bool;
 
         auto Shutdown() -> void;
 
-        // Requests a history reset for the audio thread to apply.
+        /** Requests a history reset for the audio thread to apply. */
         auto RequestReset() -> void;
     };
 
@@ -96,12 +99,19 @@ namespace mikoto::audio {
         IPLContext mContext{};
         IPLHRTF mHrtf{};
 
-        // Loading and shutdown can recursively destroy registered resources.
-        // This lock is never acquired by the audio processing callback.
+        /**
+         * Loading and shutdown can recursively destroy registered resources.
+         * This lock is never acquired by the audio processing callback.
+         */
         std::recursive_mutex mResourceMutex{};
         eastl::vector<AudioSource*> mLiveSources{};
         eastl::vector<Audio*> mLiveClips{};
         eastl::vector<AudioMixer*> mLiveMixers{};
+
+        /** What was played while a capture runs. The audio thread holds the lock only to append. */
+        std::mutex mCaptureMutex{};
+        eastl::vector<float> mCaptured{};
+        std::atomic<bool> mIsCapturing{};
     };
 
     struct AudioSource::Impl {

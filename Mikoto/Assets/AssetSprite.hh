@@ -20,6 +20,7 @@
 
 namespace mikoto::asset {
 
+    /** Which sprite to load. */
     struct SpriteLoadDescription {
         filesystem::Path mPath{};
         LoadPriority mPriority{ LoadPriority::eNormal };

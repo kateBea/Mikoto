@@ -53,7 +53,7 @@ namespace mikoto::scripting {
         core::f64 mUnscaledElapsed{};
         core::u32 mFrames{};
 
-        // Inside FixedUpdate, DeltaTime is the fixed step ( as in Unity ).
+        /** Inside FixedUpdate, DeltaTime is the fixed step ( as in Unity ). */
         bool mInFixedUpdate{};
     };
 

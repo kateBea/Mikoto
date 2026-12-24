@@ -23,6 +23,7 @@
 
 namespace mikoto::memory {
 
+    /** Where an allocation came from. */
     enum class AllocationKind : core::u32 {
         eEastl,
         eArray,
@@ -36,6 +37,7 @@ namespace mikoto::memory {
         64, 256, 1024, 4096, 16384, 65536, 1048576, std::numeric_limits<core::usize>::max(),
     };
 
+    /** What the calling thread allocated and freed since it started. */
     struct ThreadAllocationStatistics {
         core::u64 mAllocatedBytes{};
         core::u64 mFreedBytes{};
@@ -43,6 +45,7 @@ namespace mikoto::memory {
         core::u64 mFrees{};
     };
 
+    /** What is allocated now, and what was in total. */
     struct AllocationCounters {
         // In use now.
         core::u64 mLiveBytes{};
@@ -58,11 +61,13 @@ namespace mikoto::memory {
         core::u64 mFailures{};
     };
 
+    /** The counters of one category, such as meshes or audio. */
     struct AllocationCategoryStatistics {
         std::array<char, kAllocationCategoryNameCapacity> mName{};
         std::array<AllocationCounters, kAllocationKindCount> mKinds{};
     };
 
+    /** Every counter of the engine's heap at one moment. */
     struct HeapStatistics {
         std::array<AllocationCounters, kAllocationKindCount> mKinds{};
         std::array<std::array<AllocationCounters, kAllocationSizeLimits.size()>, kAllocationKindCount> mSizes{};
@@ -72,15 +77,19 @@ namespace mikoto::memory {
         bool mEastlNamesEnabled{};
     };
 
-    // CPU requested/backing bytes for Mikoto's EASTL and C++ array hooks only.
-    // Scalar new, malloc, custom allocators and GPU/driver allocations are outside
-    // this accounting. Backing bytes include our header/alignment padding, not
-    // allocator heap slack or OS residency. No heap allocation is made here.
-    // Shards are sampled individually: a live snapshot is observational; after
-    // workers stop, totals and category/size breakdowns agree exactly.
+    /**
+     * CPU requested/backing bytes for Mikoto's EASTL and C++ array hooks only.
+     * Scalar new, malloc, custom allocators and GPU/driver allocations are outside
+     * this accounting. Backing bytes include our header/alignment padding, not
+     * allocator heap slack or OS residency. No heap allocation is made here.
+     * Shards are sampled individually: a live snapshot is observational; after
+     * workers stop, totals and category/size breakdowns agree exactly.
+     */
     auto GetHeapStatistics( HeapStatistics& statistics ) noexcept -> void;
-    // Cumulative traffic on this calling thread. Frees may belong to allocations
-    // created elsewhere; these are operation counts, not thread-owned live bytes.
+    /**
+     * Cumulative traffic on this calling thread. Frees may belong to allocations
+     * created elsewhere; these are operation counts, not thread-owned live bytes.
+     */
     MKT_NODISCARD auto GetThreadAllocationStatistics() noexcept -> ThreadAllocationStatistics;
     MKT_NODISCARD auto GetCurrentAllocationCategory() noexcept -> core::u32;
 
@@ -91,6 +100,7 @@ namespace mikoto::memory {
     // Example: const memory::AllocationScope allocations{ "Assets/glTF" };
     // Explicit scopes work in Release without changing EASTL's allocator ABI;
     // EASTL's built-in container names are additionally available in Debug.
+    /** Counts what the current thread allocates to a category until the end of the scope. */
     class AllocationScope final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit AllocationScope( core::cstr name ) noexcept;
@@ -102,8 +112,10 @@ namespace mikoto::memory {
     };
 }
 
-// Matching cleanup if a named array constructor throws. Ordinary aligned,
-// sized and nothrow overloads are declared by <new> and share this heap family.
+/**
+ * Matching cleanup if a named array constructor throws. Ordinary aligned,
+ * sized and nothrow overloads are declared by <new> and share this heap family.
+ */
 auto operator delete[]( 
     void* memory, 
     const char* name, 

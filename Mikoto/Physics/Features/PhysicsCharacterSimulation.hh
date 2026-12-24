@@ -26,19 +26,22 @@
 
 namespace mikoto::physics {
 
+    /** How a character starts. */
     struct PhysicsCharacterDescription {
         const scene::CharacterControllerComponent *mSettings{};
-        PhysicsPose mPose{};// the capsule's feet
+        PhysicsPose mPose{}; /**< the capsule's feet */
         core::u64 mUserData{};
         core::u32 mLayer{};
     };
 
+    /** How a character wants to move in the next step. */
     struct PhysicsCharacterMove {
-        core::float3 mVelocity{};// desired horizontal velocity
-        core::f32 mJump{};       // upward speed, applied when grounded
-        core::u32 mLayer{};      // the actor's layer now
+        core::float3 mVelocity{}; /**< desired horizontal velocity */
+        core::f32 mJump{};       /**< upward speed, applied when grounded */
+        core::u32 mLayer{};      /**< the actor's layer now */
     };
 
+    /** Where a character got to. */
     struct PhysicsCharacterState {
         PhysicsPose mPose{};
         bool mGrounded{};

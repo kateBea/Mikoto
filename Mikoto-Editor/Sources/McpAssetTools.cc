@@ -32,6 +32,7 @@
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
+#include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptBuilder.hh>
 #include <Scripting/ScriptingService.hh>
 
@@ -493,19 +494,24 @@ namespace mikoto::editor::mcp {
         catalog.Register( Tool{
             .mName = "build_scripts",
             .mTitle = "Build the scripts",
-            .mDescription = "Builds the project's C# and C++ scripts now and returns the compiler's errors and warnings. Lua needs no build. Scripts also rebuild by themselves when their files change.",
+            .mDescription = "Builds the project's C# and C++ scripts now and returns the compiler's errors and warnings. Lua needs no build: its syntax and types are checked. Scripts also rebuild by themselves when their files change.",
             .mGroup = "Scripting",
             .mAccess = ToolAccess::eExecute,
             .mInputSchema = SchemaBuilder{}
-                                .Enum( "language", "Which scripts ( default all ).", { "all", "csharp", "cpp" } )
+                                .Enum( "language", "Which scripts ( default all ).", { "all", "csharp", "cpp", "lua" } )
                                 .Build(),
             .mHandler = []( ToolCall& call ) {
                 using Language = scripting::ScriptBuilder::Language;
                 const auto choice{ call.Get<std::string>( "language", "all" ) };
                 eastl::vector<eastl::pair<Language, core::u64>> builds{};
 
-                for ( const auto language: { Language::eCSharp, Language::eNative } ) {
-                    if ( choice == "all" || ( choice == "csharp" ) == ( language == Language::eCSharp ) ) {
+                const eastl::pair<const char*, Language> languages[]{ { "csharp", Language::eCSharp }, { "cpp", Language::eNative }, { "lua", Language::eLua } };
+
+                for ( const auto& [name, language]: languages ) {
+                    // Without a Lua script there is nothing to check, and no result to wait for.
+                    const bool empty{ language == Language::eLua && !scripting::ProjectScripts::GetLuaScriptsDirectory().Exists() };
+
+                    if ( !empty && ( choice == "all" || choice == name ) ) {
                         auto& builder{ scripting::ScriptBuilder::Get( language ) };
                         builds.emplace_back( language, builder.GetBuildCount() );
                         builder.RequestBuild();

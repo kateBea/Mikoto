@@ -1,0 +1,587 @@
+# The Cornell box: diffuse interreflection, colour bleeding and soft shadows from one area light.
+# A reference scene: render it in Rendering > Reference Renders and keep it as a golden image.
+# Albedos and light radiance follow the common RGB Cornell box. Walls are diffuse, without specular.
+
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Reference Cornell Box",
+  "EnvironmentLightingSource": 1,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.0,
+          -0.02,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.20979861592969365,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0020979861592969364,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            0.20979861592969365,
+            0
+          ],
+          [
+            -1.0,
+            -0.02,
+            -1.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Ceiling",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.0,
+          1.9999999999999998,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.20979861592969365,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0020979861592969364,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            0.20979861592969365,
+            0
+          ],
+          [
+            -1.0,
+            1.9999999999999998,
+            -1.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Back wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.0,
+          0.0,
+          -1.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.20979861592969365,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.20979861592969365,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0020979861592969364,
+            0
+          ],
+          [
+            -1.0,
+            0.0,
+            -1.02,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Left wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.02,
+          0.0,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.0020979861592969364,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.20979861592969365,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            0.20979861592969365,
+            0
+          ],
+          [
+            -1.02,
+            0.0,
+            -1.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Right wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.0,
+          0.0,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.0020979861592969364,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.20979861592969365,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            0.20979861592969365,
+            0
+          ],
+          [
+            1.0,
+            0.0,
+            -1.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Tall block",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.5259033453731862,
+          0.0,
+          -0.6663268250757499
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06002654887669975,
+            0.0,
+            0.018926298161408537,
+            0
+          ],
+          [
+            0.0,
+            0.1258791695578162,
+            0.0,
+            0
+          ],
+          [
+            -0.018926298161408537,
+            0.0,
+            0.06002654887669975,
+            0
+          ],
+          [
+            -0.5259033453731862,
+            0.0,
+            -0.6663268250757499,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Short block",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.04460293820573162,
+          0.0,
+          0.18082008462791044
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.06018942426240849,
+            0.0,
+            -0.018401753696350574,
+            0
+          ],
+          [
+            0.0,
+            0.0629395847789081,
+            0.0,
+            0
+          ],
+          [
+            0.018401753696350574,
+            0.0,
+            0.06018942426240849,
+            0
+          ],
+          [
+            -0.04460293820573162,
+            0.0,
+            0.18082008462791044,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "engine:/Shapes/cube/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Ceiling light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.999,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            -1,
+            0,
+            0
+          ],
+          [
+            0,
+            1.999,
+            0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 3,
+        "Area": {
+          "Color": [
+            1.0,
+            0.7058823529411765,
+            0.23529411764705882
+          ],
+          "Luminance": 170000,
+          "CastShadows": true,
+          "Shape": 0,
+          "Size": [
+            0.47,
+            0.38
+          ],
+          "TwoSided": false,
+          "UseMaterialEmission": false,
+          "EmissionSource": 0
+        }
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.0,
+          3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0
+          ],
+          [
+            0,
+            1.0,
+            3.9,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 39.3,
+        "Near": 0.01,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "ClearFlags": 2,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1.0
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/White.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Red.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Green.mktmtl"
+    }
+  ]
+}

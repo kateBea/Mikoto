@@ -20,10 +20,9 @@
 
 #include <Logging/Assert.hh>
 
-#include <MediaPlayer/Video/H264Parser.hh>
-
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>
+#include <Renderer/Rhi/VideoEncoder.hh>
 
 namespace mikoto::renderer::rhi {
     using namespace mikoto::core;

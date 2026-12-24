@@ -1,1 +1,0 @@
-https://learnopengl.com/Advanced-OpenGL/Cubemaps

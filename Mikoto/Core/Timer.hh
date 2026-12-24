@@ -27,6 +27,7 @@
 
 namespace mikoto::core {
 
+    /** Measures how long a scope takes, and prints it at the end when asked to. */
     class Timer final {
     public:
         explicit Timer(bool printOnExit);

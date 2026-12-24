@@ -15,51 +15,21 @@
 #ifndef MIKOTO_RENDERER_RHI_VULKAN_VULKAN_DEVICE_FAULT_HH
 #define MIKOTO_RENDERER_RHI_VULKAN_VULKAN_DEVICE_FAULT_HH
 
-#include <atomic>
-#include <filesystem>
-#include <mutex>
-#include <source_location>
+#include <EASTL/string_view.h>
 
 #include <volk.h>
 
 #include <Core/Core.hh>
 
+#include <Renderer/Rhi/CrashLog.hh>
+
 namespace mikoto::renderer::vulkan {
-    // A device-owned, best-effort crash reporter. It never submits GPU work or
-    // waits for recovery; the caller retains the original VkResult/error policy.
-    class DeviceFaultReporter final {
-    public:
-        auto Initialize( VkDevice device, const VkPhysicalDeviceProperties &properties,
-            PFN_vkGetDeviceFaultInfoEXT query, bool vendorBinaryEnabled,
-            const std::filesystem::path &directory ) -> void;
 
-        auto Report( VkResult result, const char *operation,
-            const std::source_location &location = std::source_location::current() ) noexcept -> void;
+    /** Adds what VK_EXT_device_fault knows; the driver's own dump becomes "<stem>.bin". */
+    auto CollectDeviceFault( VkDevice device, bool vendorBinary, eastl::string_view stem, rhi::CrashLog::ReportInfo& info ) -> void;
 
-        // Device destruction joins an in-progress report from another queue's
-        // error path before invalidating the native handle used by the query.
-        auto WaitForReport() -> void;
-
-        MKT_NODISCARD auto IsDeviceLost() const noexcept -> bool;
-
-        MKT_NODISCARD static auto GetReportDirectory() -> std::filesystem::path;
-
-    private:
-        // [Internal usage]
-        auto WriteReport( const char *operation, const std::source_location &location ) -> void;
-
-    private:
-        VkDevice mDevice{};
-        VkPhysicalDeviceProperties mProperties{};
-
-        PFN_vkGetDeviceFaultInfoEXT mQuery{};
-
-        std::mutex mReportMutex{};
-        std::atomic_bool mDeviceLost{};
-        std::filesystem::path mDirectory{};
-
-        bool mVendorBinaryEnabled{};
-    };
-}
+    /** The furthest labels @p queue reached, from VK_NV_device_diagnostic_checkpoints. */
+    MKT_NODISCARD auto GetQueueProgress( VkQueue queue, rhi::QueueType type ) -> rhi::CrashLog::QueueProgress;
+}// namespace mikoto::renderer::vulkan
 
 #endif// MIKOTO_RENDERER_RHI_VULKAN_VULKAN_DEVICE_FAULT_HH

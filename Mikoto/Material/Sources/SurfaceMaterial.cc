@@ -1009,26 +1009,6 @@ namespace mikoto::material {
         SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
     }
 
-    // Texture paths in a file are relative to it; in memory they're absolute.
-    template<typename Convert>
-    static auto ForEachTexturePath( YAML::Node node, Convert &&convert ) -> void {
-        if ( node.IsMap() ) {
-            for ( const auto &entry: node ) {
-                if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
-                    node["TexturePath"] = convert( std::filesystem::path{ entry.second.as<std::string>() } );
-                }
-                else {
-                    ForEachTexturePath( entry.second, convert );
-                }
-            }
-        }
-        else if ( node.IsSequence() ) {
-            for ( const auto &entry: node ) {
-                ForEachTexturePath( entry, convert );
-            }
-        }
-    }
-
     auto SurfaceMaterial::Serialize( const filesystem::Path &filename ) const -> void {
         // File assets need persistent image paths; model-owned embedded images must be exported first.
         for ( usize index{}; index < kMapTypeCount; ++index ) {
@@ -1047,13 +1027,8 @@ namespace mikoto::material {
         root["Name"] = GetName().c_str();
         root["Material"] = SerializeProperties();
 
-        const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
-        ForEachTexturePath( root["Material"], [&]( const std::filesystem::path &path ) {
-            const auto absolute{ std::filesystem::absolute( path ) };
-            const auto relative{ absolute.lexically_relative( directory ) };
-            return ( relative.empty() ? absolute : relative ).generic_string();
-        } );
-        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
+        // Texture paths in a file are relative to it; in memory they're absolute.
+        graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
         YAML::Emitter emitter{};
         emitter << root;
@@ -1097,11 +1072,7 @@ namespace mikoto::material {
             MKT_THROW_RUNTIME_ERROR( "Old surface material file: migrate it to OpenPBR ( version 3 ) first." );
         }
 
-        const auto directory{ file->GetDirectory().GetPathTyped<std::filesystem::path>() };
-        ForEachTexturePath( root["Material"], [&]( const std::filesystem::path &path ) {
-            return ( path.is_relative() ? directory / path : path ).lexically_normal().string();
-        } );
-        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
+        graph::ResolveMaterialPaths( root["Material"], file->GetDirectory().GetPathTyped<std::filesystem::path>() );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         SurfaceMaterial candidate{ root["Name"].as<std::string>( "Material" ).c_str() };

@@ -30,13 +30,13 @@
 
 #include <Logging/Logger.hh>
 
+#include <Application/EditorPaths.hh>
 #include <Application/ThemeLibrary.hh>
 
 namespace mikoto::editor {
 
     static constexpr core::i32 kThemeVersion{ 1 };
     static constexpr std::string_view kThemeExtension{ ".mkttheme" };
-    static constexpr core::cstr kBuiltInDirectory{ "Resources/Themes" };
     static constexpr core::cstr kUnnamedTheme{ "Theme" };
 
     // =================================================
@@ -161,7 +161,7 @@ namespace mikoto::editor {
         : mUserDirectory{ userDirectory } {
         MKT_BEGIN_PROFILER();
 
-        LoadFolder( filesystem::Path{ kBuiltInDirectory }, true );
+        LoadFolder( filesystem::Path{ GetEditorPaths().mThemes }, true );
 
         // The default theme is in the code too, so the editor looks right without its files.
         const auto standard{ imgui::MakeDefaultTheme() };

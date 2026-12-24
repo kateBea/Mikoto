@@ -28,29 +28,29 @@ namespace mikoto::material {
 
     /**
      * OpenPBR's precomputed tables, in the order of Adobe's LUT ids ( openpbr_data_constants.h ).
-     * @details "Energy complement" is 1 − E: the energy a single-scattering GGX lobe loses at a
+     * "Energy complement" is 1 − E: the energy a single-scattering GGX lobe loses at a
      * view angle, which multiple-scattering compensation and albedo-scaling layering give back
      * ( Kulla and Conty 2017; Turquin 2019 ). The fuzz table holds Zeltner et al.'s LTC fit.
      */
     enum class OpenPbrTable : core::u32 {
-        eIdealDielectricEnergyComplement,       // 3D: IOR, roughness, cos θ
-        eIdealDielectricAverageEnergyComplement,// 2D: IOR, roughness
-        eIdealDielectricReflectionRatio,        // 2D: IOR, roughness
-        eOpaqueDielectricEnergyComplement,      // 3D: IOR, roughness, cos θ
-        eOpaqueDielectricAverageEnergyComplement,// 2D: IOR, roughness
-        eIdealMetalEnergyComplement,            // 2D: roughness, cos θ
-        eIdealMetalAverageEnergyComplement,     // 1D: roughness
-        eFuzzLtc,                               // 2D: roughness, cos θ; three coefficients
+        eIdealDielectricEnergyComplement,       /**< 3D: IOR, roughness, cos θ */
+        eIdealDielectricAverageEnergyComplement, /**< 2D: IOR, roughness */
+        eIdealDielectricReflectionRatio,        /**< 2D: IOR, roughness */
+        eOpaqueDielectricEnergyComplement,      /**< 3D: IOR, roughness, cos θ */
+        eOpaqueDielectricAverageEnergyComplement, /**< 2D: IOR, roughness */
+        eIdealMetalEnergyComplement,            /**< 2D: roughness, cos θ */
+        eIdealMetalAverageEnergyComplement,     /**< 1D: roughness */
+        eFuzzLtc,                               /**< 2D: roughness, cos θ; three coefficients */
 
         eCount,
     };
 
     inline constexpr core::u32 kOpenPbrTableCount{ static_cast<core::u32>( OpenPbrTable::eCount ) };
 
-    // Entries per axis of every table.
+    /** Entries per axis of every table. */
     inline constexpr core::u32 kOpenPbrTableSize{ 32 };
 
-    // Where the converted tables live, under the working directory's resources.
+    /** Where the converted tables live, under the working directory's resources. */
     inline constexpr core::cstr kOpenPbrTablesPath{ "Resources/OpenPBR/OpenPbrTables.bin" };
 
     /** One table's shape: entries along each axis, contiguous axis first, and floats per entry. */
@@ -59,7 +59,7 @@ namespace mikoto::material {
         core::u32 mHeight{};
         core::u32 mDepth{};
         core::u32 mChannels{};
-        core::usize mOffset{};// in floats, into OpenPbrTables::mValues
+        core::usize mOffset{}; /**< in floats, into OpenPbrTables::mValues */
 
         MKT_NODISCARD auto GetValueCount() const -> core::usize {
             return core::usize{ mWidth } * mHeight * mDepth * mChannels;

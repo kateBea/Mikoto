@@ -36,7 +36,7 @@ namespace mikoto::renderer::d3d12 {
     // Plane views retain this allocation through their last graphics submission.
     class VideoImageStorage final : public rhi::DeviceObject {
     public:
-        VideoImageStorage( core::u32 width, core::u32 height, bool referenceOnly );
+        VideoImageStorage( core::u32 width, core::u32 height, D3D12_RESOURCE_FLAGS flags, core::u32 layers = 1 );
 
         MKT_NODISCARD auto GetResource() const -> ID3D12Resource*;
 
@@ -49,9 +49,10 @@ namespace mikoto::renderer::d3d12 {
 
     private:
         ImageAllocation mAllocation{};
+        D3D12_RESOURCE_FLAGS mFlags{};
         core::u32 mWidth{};
         core::u32 mHeight{};
-        bool mReferenceOnly{};
+        core::u32 mLayers{};
     };
 
     class VideoSurface final : public rhi::IVideoSurface {
@@ -97,7 +98,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetHeap() const -> ID3D12VideoDecoderHeap*;
         MKT_NODISCARD auto GetColorSpace() const -> DXGI_COLOR_SPACE_TYPE;
         MKT_NODISCARD auto GetBitstreamLayout() const -> rhi::VideoBitstreamLayout override;
-        MKT_NODISCARD auto MatchesConfiguration( const mediaplayer::H264Picture& picture ) const -> bool;
+        MKT_NODISCARD auto MatchesConfiguration( const rhi::H264Picture& picture ) const -> bool;
         MKT_NODISCARD auto CreateBitstream( eastl::span<const core::ubyte> bytes ) -> rhi::BufferHandle override;
 
         ~VideoDecoder() override;
@@ -108,7 +109,7 @@ namespace mikoto::renderer::d3d12 {
         auto Initialize() -> void override;
 
     private:
-        core::Ref<mediaplayer::H264Picture> mConfiguration{};
+        rhi::H264PictureHandle mConfiguration{};
         Microsoft::WRL::ComPtr<ID3D12VideoDecoder> mDecoder{};
         Microsoft::WRL::ComPtr<ID3D12VideoDecoderHeap> mHeap{};
 

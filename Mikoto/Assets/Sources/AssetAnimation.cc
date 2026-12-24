@@ -23,6 +23,7 @@
 
 #include <Core/Exception.hh>
 #include <Filesystem/File.hh>
+#include <Filesystem/SavedPath.hh>
 
 #include <Animation/Utility.hh>
 #include <Assets/AssetAnimation.hh>
@@ -57,15 +58,11 @@ namespace mikoto::asset {
     }
 
     static auto ResolveAnimationPath( const filesystem::Path &asset, const std::string &value ) -> filesystem::Path {
-        const filesystem::Path path{ value.c_str() };
-        return path.IsAbsolutePath() || path.IsEmpty() ? path :
-            filesystem::Path{ asset.GetDirectory().GetPathTyped<std::filesystem::path>() / path.GetPathTyped<std::filesystem::path>() };
+        return filesystem::Path{ filesystem::ResolveSavedPath( value, asset.GetDirectory().GetPathTyped<std::filesystem::path>() ) };
     }
 
     static auto RelativeAnimationPath( const filesystem::Path &asset, const filesystem::Path &source ) -> std::string {
-        const auto absolute{ source.ToAbsolute().GetPathTyped<std::filesystem::path>() };
-        const auto relative{ absolute.lexically_relative( asset.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() ) };
-        return filesystem::Path{ relative.empty() ? absolute : relative }.GetPathTyped<std::string>();
+        return filesystem::MakeSavedPath( source.GetPathTyped<std::filesystem::path>(), asset.ToAbsolute().GetDirectory().GetPathTyped<std::filesystem::path>() );
     }
 
     Animation::Animation( const AnimationLoadDescription &description ) {

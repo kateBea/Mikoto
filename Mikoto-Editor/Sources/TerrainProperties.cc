@@ -31,13 +31,112 @@
 
 namespace mikoto::editor {
 
-    static auto TerrainPropertyRow( core::cstr label ) -> void {
+    // Cards of the material layers, in font sizes.
+    static constexpr core::f32 kLayerCardSize{ 4.5f };
+
+    auto BeginTerrainTable( core::cstr id ) -> bool {
+        if ( !ImGui::BeginTable( id, 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings ) ) {
+            return false;
+        }
+
+        ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, 0.42f );
+        ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, 0.58f );
+        return true;
+    }
+
+    auto DrawTerrainRow( core::cstr label ) -> void {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex( 0 );
         ImGui::AlignTextToFramePadding();
         ImGui::TextWrapped( "%s", label );
         ImGui::TableSetColumnIndex( 1 );
         ImGui::SetNextItemWidth( -1.0f );
+    }
+
+    auto DrawTerrainNumber( core::cstr key, core::f32 &value, core::float2 range, core::cstr format, core::cstr helpKey ) -> bool {
+        DrawTerrainRow( MKT_LOC( key ).c_str() );
+        ImGui::PushID( key );
+        const bool changed{ DrawFloatProperty( "##Value", &value, range, format, true ) };
+        ImGui::PopID();
+
+        if ( helpKey ) {
+            imgui::widget::TooltipText( MKT_LOC( helpKey ) );
+        }
+
+        return changed;
+    }
+
+    auto DrawTerrainChoice( core::cstr key, core::u32 &choice, eastl::span<const core::cstr> labelKeys ) -> bool {
+        DrawTerrainRow( MKT_LOC( key ).c_str() );
+        bool changed{};
+        ImGui::PushID( key );
+
+        if ( ImGui::BeginCombo( "##Choice", MKT_LOC( labelKeys[choice] ).c_str() ) ) {
+            for ( core::u32 index{}; index < labelKeys.size(); ++index ) {
+                if ( ImGui::Selectable( MKT_LOC( labelKeys[index] ).c_str(), index == choice ) ) {
+                    choice = index;
+                    changed = true;
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        ImGui::PopID();
+        return changed;
+    }
+
+    // Loads the texture a reference names, and gives a plain one until it's there.
+    static auto GetPreview( asset::AssetHandle<asset::Texture> &request, const asset::AssetRef<asset::Texture> &reference ) -> renderer::rhi::TextureHandle {
+        if ( request.GetRef().GetID() != reference.GetID() ) {
+            request = reference.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} : asset::AssetRegistryService::Get()->Load<asset::Texture>( reference );
+        }
+
+        const auto loaded{ request.GetIfReady() };
+        return loaded ? loaded->GetResource() : asset::AssetRegistryService::Get()->GetDummyTexture();
+    }
+
+    static auto DrawLayerCards( const renderer::TerrainSurfaceSettings &surface, core::u32 &selectedLayer, TerrainLayerPreviews &previews ) -> void {
+        const core::f32 size{ ImGui::GetFontSize() * kLayerCardSize };
+        const core::f32 spacing{ ImGui::GetStyle().ItemSpacing.x };
+        const auto columns{ glm::max( 1u, static_cast<core::u32>( ( ImGui::GetContentRegionAvail().x + spacing ) / ( size + spacing ) ) ) };
+
+        for ( core::u32 index{}; index < renderer::kTerrainSurfaceLayerCount; ++index ) {
+            const auto &layer{ surface.mLayers[index] };
+            const auto texture{ GetPreview( previews.mCards[index], layer.mAlbedo ) };
+            const bool isSelected{ index == selectedLayer };
+
+            if ( index % columns != 0 ) {
+                ImGui::SameLine();
+            }
+
+            ImGui::PushID( static_cast<int>( index ) );
+
+            if ( ImGui::InvisibleButton( "##Card", { size, size + ImGui::GetTextLineHeightWithSpacing() } ) ) {
+                selectedLayer = index;
+            }
+
+            const auto minimum{ ImGui::GetItemRectMin() };
+            const auto maximum{ ImGui::GetItemRectMax() };
+            const ImVec2 corner{ minimum.x + size, minimum.y + size };
+            const core::f32 rounding{ ImGui::GetStyle().FrameRounding };
+            const auto tint{ glm::pow( glm::clamp( layer.mTint, 0.0f, 1.0f ), core::float3{ 1.0f / 2.2f } ) };
+            auto *draw{ ImGui::GetWindowDrawList() };
+
+            draw->PushClipRect( minimum, maximum, true );
+            draw->AddImageRounded( imgui::ImGuiService::Get()->GetTextureID( texture ), minimum, corner, { 0.0f, 0.0f }, { 1.0f, 1.0f },
+                ImGui::GetColorU32( ImVec4{ tint.x, tint.y, tint.z, 1.0f } ), rounding );
+            const auto name{ ImGui::CalcTextSize( layer.mName.c_str() ) };
+            draw->AddText( { minimum.x + glm::max( ( size - name.x ) * 0.5f, 0.0f ), corner.y }, ImGui::GetColorU32( ImGuiCol_Text ), layer.mName.c_str() );
+            draw->PopClipRect();
+
+            if ( isSelected || ImGui::IsItemHovered() ) {
+                draw->AddRect( minimum, corner, imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, isSelected ? 1.0f : 0.5f ), rounding, 0, 2.0f );
+            }
+
+            imgui::SetCursorHandOnLastItemHovered();
+            ImGui::PopID();
+        }
     }
 
     auto DrawTerrainBasicConfiguration( scene::LandscapeComponent &landscape, eastl::string &error ) -> void {
@@ -58,7 +157,7 @@ namespace mikoto::editor {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .42f );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, .58f );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_section_quads" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_section_quads" ).c_str() );
             const auto sectionLabel{ string::Format( "{} x {}", world.mQuadsPerSection, world.mQuadsPerSection ) };
             if ( ImGui::BeginCombo( "##TerrainSectionQuads", sectionLabel.c_str() ) ) {
                 for ( const core::u32 quads: { 7u, 15u, 31u, 63u, 127u, 255u } ) {
@@ -72,7 +171,7 @@ namespace mikoto::editor {
                 ImGui::EndCombo();
             }
 
-            TerrainPropertyRow( MKT_LOC( "terrain_sections_per_component" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_sections_per_component" ).c_str() );
             int sections{ core::as<int>( world.mSectionsPerComponent ) - 1 };
             if ( ImGui::Combo( "##TerrainSectionsPerComponent", &sections, "1 x 1\0" "2 x 2\0" ) ) {
                 auto candidate{ world };
@@ -80,7 +179,7 @@ namespace mikoto::editor {
                 accept( candidate, [&] { landscape.SetSectionsPerComponent( candidate.mSectionsPerComponent ); } );
             }
 
-            TerrainPropertyRow( MKT_LOC( "terrain_component_count" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_component_count" ).c_str() );
             int counts[2]{ core::as<int>( world.mComponentsX ), core::as<int>( world.mComponentsY ) };
             if ( ImGui::DragInt2( "##TerrainComponentCount", counts, 1.0f, 1, 256, "%d", ImGuiSliderFlags_AlwaysClamp ) ) {
                 auto candidate{ world };
@@ -89,44 +188,44 @@ namespace mikoto::editor {
                 accept( candidate, [&] { landscape.SetComponentCount( candidate.mComponentsX, candidate.mComponentsY ); } );
             }
 
-            TerrainPropertyRow( MKT_LOC( "terrain_vertex_spacing" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_vertex_spacing" ).c_str() );
             auto spacing{ world.mVertexSpacing };
             if ( DrawFloatProperty( "##TerrainVertexSpacing", &spacing, { .001f, 10000.0f }, "%.3f m", true ) ) {
                 landscape.SetVertexSpacing( spacing );
                 world = landscape.GetWorldDescription();
             }
 
-            TerrainPropertyRow( MKT_LOC( "terrain_dimensions" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_dimensions" ).c_str() );
             const auto size{ world.GetWorldSize() };
             ImGui::Text( "%.2f x %.2f m", size.x, size.y );
             imgui::widget::TooltipText( MKT_LOC( "terrain_dimensions_help" ) );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_vertex_layout" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_vertex_layout" ).c_str() );
             ImGui::Text( "%u x %u", world.GetResolutionX(), world.GetResolutionY() );
-            TerrainPropertyRow( MKT_LOC( "terrain_vertex_total" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_vertex_total" ).c_str() );
             ImGui::Text( "%llu", core::as<unsigned long long>( core::u64{ world.GetResolutionX() } * world.GetResolutionY() ) );
-            TerrainPropertyRow( MKT_LOC( "terrain_triangle_total" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_triangle_total" ).c_str() );
             ImGui::Text( "%llu", core::as<unsigned long long>( core::u64{ world.GetResolutionX() - 1 } * ( world.GetResolutionY() - 1 ) * 2 ) );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_height_scale" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_height_scale" ).c_str() );
             auto height{ world.mHeightScale };
             if ( DrawFloatProperty( "##TerrainHeightScale", &height, { 0.0f, 100000.0f }, "%.2f m", true ) ) {
                 landscape.SetHeightScale( height );
             }
-            TerrainPropertyRow( MKT_LOC( "terrain_base_elevation" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_base_elevation" ).c_str() );
             auto elevation{ world.mBaseElevation };
             if ( DrawFloatProperty( "##TerrainBaseElevation", &elevation, { -100000.0f, 100000.0f }, "%.2f m", true ) ) {
                 landscape.SetBaseElevation( elevation );
             }
 
-            TerrainPropertyRow( MKT_LOC( "terrain_show_grid" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_show_grid" ).c_str() );
             bool grid{ landscape.IsGridVisible() };
-            if ( imgui::ToggleSwitch( "##TerrainShowGrid", grid ) ) {
+            if ( imgui::widget::ToggleSwitch( "##TerrainShowGrid", grid ) ) {
                 landscape.SetShowGrid( grid );
             }
-            TerrainPropertyRow( MKT_LOC( "terrain_show_vertices" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_show_vertices" ).c_str() );
             bool vertices{ landscape.AreVerticesVisible() };
-            if ( imgui::ToggleSwitch( "##TerrainShowVertices", vertices ) ) {
+            if ( imgui::widget::ToggleSwitch( "##TerrainShowVertices", vertices ) ) {
                 landscape.SetShowVertices( vertices );
             }
             ImGui::EndTable();
@@ -136,84 +235,77 @@ namespace mikoto::editor {
         }
     }
 
-    auto DrawTerrainSurfaceLayers( scene::LandscapeComponent &landscape, core::u32 &selectedLayer,
-        eastl::array<asset::AssetHandle<asset::Texture>, 3> &previews ) -> void {
+    auto DrawTerrainSurfaceLayers( scene::LandscapeComponent &landscape, core::u32 &selectedLayer, TerrainLayerPreviews &previews ) -> void {
         selectedLayer = glm::min( selectedLayer, renderer::kTerrainSurfaceLayerCount - 1 );
         auto surface{ landscape.GetSurfaceSettings() };
         bool changed{};
 
         ImGui::SeparatorText( MKT_LOC( "terrain_surface_layers" ).c_str() );
 
-        if ( ImGui::BeginCombo( "##TerrainLayer", surface.mLayers[selectedLayer].mName.c_str() ) ) {
-            for ( core::u32 index{}; index < renderer::kTerrainSurfaceLayerCount; ++index ) {
-                ImGui::PushID( core::as<int>( index ) );
-
-                if ( ImGui::Selectable( surface.mLayers[index].mName.c_str(), index == selectedLayer ) ) {
-                    selectedLayer = index;
-                }
-
-                ImGui::PopID();
-            }
-
-            ImGui::EndCombo();
-        }
+        DrawLayerCards( surface, selectedLayer, previews );
 
         auto &layer{ surface.mLayers[selectedLayer] };
 
-        if ( ImGui::BeginTable( "TerrainLayerSettings", 2, ImGuiTableFlags_SizingStretchProp ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .42f );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, .58f );
+        if ( BeginTerrainTable( "##TerrainLayerSettings" ) ) {
             char name[128]{};
             std::snprintf( name, sizeof( name ), "%s", layer.mName.c_str() );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_name" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_layer_name" ).c_str() );
 
             if ( ImGui::InputText( "##TerrainLayerName", name, sizeof( name ) ) ) {
                 layer.mName = name;
                 changed = true;
             }
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_tint" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_layer_tint" ).c_str() );
             changed |= ImGui::ColorEdit3( "##TerrainLayerTint", &layer.mTint.x );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_roughness" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_layer_roughness" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainLayerRoughness", &layer.mRoughness, { .04f, 1.0f }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_tiling_x" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_layer_tiling_x" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainLayerTilingX", &layer.mUVScale.x, { .001f, 10.0f }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_tiling_y" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_layer_tiling_y" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainLayerTilingY", &layer.mUVScale.y, { .001f, 10.0f }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_normal_strength" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_layer_normal_strength" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainLayerNormalStrength", &layer.mNormalStrength, { 0.0f, 4.0f }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_min_height" ).c_str() );
-            changed |= DrawFloatProperty( "##TerrainLayerMinHeight", &layer.mHeightRange.x, { -1.0f, layer.mHeightRange.y }, "%.3f", true );
+            DrawTerrainRow( MKT_LOC( "terrain_layer_automatic" ).c_str() );
+            changed |= imgui::widget::ToggleSwitch( "##TerrainLayerAutomatic", layer.mIsAutomatic );
+            imgui::widget::TooltipText( MKT_LOC( "terrain_layer_automatic_help" ) );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_max_height" ).c_str() );
-            changed |= DrawFloatProperty( "##TerrainLayerMaxHeight", &layer.mHeightRange.y, { layer.mHeightRange.x, 2.0f }, "%.3f", true );
+            if ( layer.mIsAutomatic ) {
+                DrawTerrainRow( MKT_LOC( "terrain_layer_min_height" ).c_str() );
+                changed |= DrawFloatProperty( "##TerrainLayerMinHeight", &layer.mHeightRange.x, { -1.0f, layer.mHeightRange.y }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_slope" ).c_str() );
-            changed |= DrawFloatProperty( "##TerrainLayerSlope", &layer.mSlopeInfluence, { 0.0f, 1.0f }, "%.3f", true );
+                DrawTerrainRow( MKT_LOC( "terrain_layer_max_height" ).c_str() );
+                changed |= DrawFloatProperty( "##TerrainLayerMaxHeight", &layer.mHeightRange.y, { layer.mHeightRange.x, 2.0f }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_layer_blend" ).c_str() );
+                DrawTerrainRow( MKT_LOC( "terrain_layer_slope" ).c_str() );
+                changed |= DrawFloatProperty( "##TerrainLayerSlope", &layer.mSlopeInfluence, { 0.0f, 1.0f }, "%.3f", true );
+            }
+
+            changed |= DrawTerrainNumber( "terrain_layer_relief", layer.mRelief, { 0.0f, renderer::kLargestTerrainRelief }, "%.3f m", "terrain_layer_relief_help" );
+
+            DrawTerrainRow( MKT_LOC( "terrain_layer_blend" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainBlendWidth", &surface.mBlendWidth, { .001f, .5f }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_height_blend" ).c_str() );
-            changed |= imgui::ToggleSwitch( "##TerrainHeightBlend", surface.mHeightBlendEnabled );
+            DrawTerrainRow( MKT_LOC( "terrain_height_blend" ).c_str() );
+            changed |= imgui::widget::ToggleSwitch( "##TerrainHeightBlend", surface.mHeightBlendEnabled );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_height_blend_width" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_height_blend_width" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainHeightBlendWidth", &surface.mHeightBlendWidth, { .001f, 1.0f }, "%.3f", true );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_elevation_debug" ).c_str() );
-            changed |= imgui::ToggleSwitch( "##TerrainElevationDebug", surface.mShowElevationColors );
+            DrawTerrainRow( MKT_LOC( "terrain_elevation_debug" ).c_str() );
+            changed |= imgui::widget::ToggleSwitch( "##TerrainElevationDebug", surface.mShowElevationColors );
 
-            TerrainPropertyRow( MKT_LOC( "terrain_virtual_texture" ).c_str() );
-            changed |= imgui::ToggleSwitch( "##TerrainVirtualTexture", surface.mVirtualTexture );
+            DrawTerrainRow( MKT_LOC( "terrain_virtual_texture" ).c_str() );
+            changed |= imgui::widget::ToggleSwitch( "##TerrainVirtualTexture", surface.mVirtualTexture );
 
             // The decals the terrain receives: its layers, and the channels it takes.
-            TerrainPropertyRow( MKT_LOC( "terrain_decal_layers" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_decal_layers" ).c_str() );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "terrain_decal_layers_help" ).c_str() );
             auto decalLayers{ surface.mDecalLayers & scene::kDecalLayersAll };
 
@@ -222,7 +314,7 @@ namespace mikoto::editor {
                 changed = true;
             }
 
-            TerrainPropertyRow( MKT_LOC( "terrain_decal_response" ).c_str() );
+            DrawTerrainRow( MKT_LOC( "terrain_decal_response" ).c_str() );
             auto decalChannels{ surface.mDecalChannels & scene::kDecalChannelAll };
 
             if ( DecalInspector::DrawDecalResponse( decalChannels, false ) ) {
@@ -232,16 +324,10 @@ namespace mikoto::editor {
 
             const auto textureSlot{ [&]( core::u32 slot, core::cstr label, asset::AssetRef<asset::Texture> &reference ) {
                 ImGui::PushID( core::as<int>( slot ) );
-                TerrainPropertyRow( label );
-                auto &request{ previews[slot] };
-
-                if ( request.GetRef().GetID() != reference.GetID() ) {
-                    request = reference.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} : asset::AssetRegistryService::Get()->Load<asset::Texture>( reference );
-                }
-
-                const auto loaded{ request.GetIfReady() };
-                const auto preview{ loaded ? loaded->GetResource() : asset::AssetRegistryService::Get()->GetDummyTexture() };
-                bool choose{ imgui::PushImageButton( "##LayerPreview", imgui::ImGuiService::Get()->GetTextureID( preview ), { 52, 52 } ) };
+                DrawTerrainRow( label );
+                auto &request{ previews.mTextures[slot] };
+                const auto preview{ GetPreview( request, reference ) };
+                bool choose{ imgui::widget::PushImageButton( "##LayerPreview", imgui::ImGuiService::Get()->GetTextureID( preview ), { 52, 52 } ) };
                 filesystem::Path path{};
 
                 if ( ImGui::BeginDragDropTarget() ) {

@@ -39,8 +39,8 @@
 
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanShader.hh>
-#include <Renderer/Rhi/Vulkan/VulkanContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
+#include <Renderer/Rhi/Vulkan/VulkanReflection.hh>
 
 namespace mikoto::renderer::vulkan {
 
@@ -169,6 +169,14 @@ namespace mikoto::renderer::vulkan {
         return mStageCreateInfo;
     }
 
+    auto Shader::GetInterface() const -> const rhi::ShaderInterface& {
+        MKT_BEGIN_PROFILER();
+        std::call_once( mReflected, [this] {
+            mInterface = ReflectSpirv( mSpirv, mEntryPoint, mSourceName );
+        } );
+        return mInterface;
+    }
+
     auto Shader::GetContents() const -> const void* {
         return mSpirv.empty() ? nullptr : mSpirv.data();
     }
@@ -209,8 +217,10 @@ namespace mikoto::renderer::vulkan {
         options.SetTargetEnvironment( shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_3 );
         options.SetTargetSpirv( shaderc_spirv_version_1_6 );
 
-#if MIKOTO_DEBUG
+        // Without it, optimizing drops the names reflection looks things up by.
         options.SetGenerateDebugInfo();
+
+#if MIKOTO_DEBUG
         options.SetOptimizationLevel( shaderc_optimization_level_zero );
 #else
         options.SetOptimizationLevel( shaderc_optimization_level_performance );

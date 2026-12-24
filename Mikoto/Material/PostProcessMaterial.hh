@@ -33,26 +33,31 @@
 
 namespace mikoto::material {
 
+    /** How a post-process material starts. */
     struct PostProcessMaterialDescription {
         eastl::string_view mName{};
     };
 
+    /** When the material runs: on light, or on finished colors. */
     enum class PostProcessStage : core::u8 {
         eBeforeToneMapping,
         eAfterToneMapping
     };
 
+    /** Whether the engine or a project made it. */
     enum class PostProcessMaterialCategory : core::u8 {
         eBuiltIn,
         eCustom
     };
 
-    // This will be used for effects applied on top of an image
-    // a good example is the chromatic aberration effect,
-    // takes as input the final HDR shading image
-    // the idea is that an effect like this is achieved only by tweaking
-    // parameters from this material and apply those properties on the target image
-    // See the PostProcessModule in the frame graph
+    /**
+     * This will be used for effects applied on top of an image
+     * a good example is the chromatic aberration effect,
+     * takes as input the final HDR shading image
+     * the idea is that an effect like this is achieved only by tweaking
+     * parameters from this material and apply those properties on the target image
+     * See the PostProcessModule in the frame graph
+     */
     class PostProcessMaterial final : public IMaterial {
     public:
         explicit PostProcessMaterial( eastl::string_view name = "PostProcessMaterial" );

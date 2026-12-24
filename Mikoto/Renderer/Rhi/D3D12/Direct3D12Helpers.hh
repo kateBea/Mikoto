@@ -15,6 +15,9 @@
 #ifndef MIKOTO_RENDERER_RHI_D3D12_DIRECT3_D12_HELPERS_HH
 #define MIKOTO_RENDERER_RHI_D3D12_DIRECT3_D12_HELPERS_HH
 
+#include <source_location>
+
+#include <EASTL/functional.h>
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Platform.hh>
@@ -52,8 +55,14 @@ namespace mikoto::renderer::d3d12 {
     /** Converts writable R/G/B/A channels to the native color write mask. */
     MKT_NODISCARD auto GetColorWriteMask( rhi::ColorWriteMask writeMask ) -> UINT8;
 
-    auto ThrowIfFailed(HRESULT hr) -> void;
-    auto ThrowIfFailed(HRESULT hr, rhi::IGpuDevice* gpuDevice) -> void;
+    auto ThrowIfFailed( HRESULT hr, const std::source_location& location = std::source_location::current() ) -> void;
+    auto ThrowIfFailed( HRESULT hr, rhi::IGpuDevice* gpuDevice, const std::source_location& location = std::source_location::current() ) -> void;
+
+    /** Called before ThrowIfFailed throws because the device is gone. The device sets it. */
+    using DeviceRemovedCallback = eastl::function<void( HRESULT result, const std::source_location& location )>;
+    auto SetDeviceRemovedCallback( DeviceRemovedCallback callback ) -> void;
+
+    MKT_NODISCARD auto IsDeviceRemoved( HRESULT result ) -> bool;
 
     MKT_NODISCARD auto GetResultLabel( HRESULT value ) -> eastl::string;
 

@@ -30,7 +30,6 @@
 
 #include <Platform/Window.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLBuffer.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLDevice.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLHelpers.hh>
@@ -215,7 +214,12 @@ namespace mikoto::renderer::opengl {
     }
 
     Device::Device( const renderer::rhi::GpuDeviceCreateInfo &info )
-        : mInfo{ info } {
+        : mInfo{ info },
+          mCrashReporter{ info.mApi, info.mCrashDiagnostics } {
+    }
+
+    auto Device::GetCrashDiagnostics() -> renderer::rhi::ICrashDiagnostics & {
+        return mCrashReporter;
     }
 
     auto Device::Initialize() -> void {
@@ -237,10 +241,8 @@ namespace mikoto::renderer::opengl {
             MKT_CORE_LOGGER_WARN( "Requested BC formats, ray tracing, mesh shaders or bindless descriptor tables whcih are not supported the current OGL version." );
         }
 
-        auto *context{ mInfo.mWindow ? mInfo.mWindow->GetOpenGLContext() : nullptr };
-        if ( !context || !context->MakeCurrent() ) {
-            MKT_THROW_RUNTIME_ERROR( "The OpenGL device requires a current window context." );
-        }
+        MakeCurrent();
+        auto *context{ mInfo.mWindow->GetOpenGLContext() };
 
         // Resolve functions through the context's window backend.
         // https://wiki.libsdl.org/SDL3/SDL_GL_GetProcAddress
@@ -275,6 +277,7 @@ namespace mikoto::renderer::opengl {
             mQueues.push_back( eastl::move( queue ) );
         }
 
+        SetupDebugCallback();
         CheckError( "device initialization" );
 
         mInitialized = true;
@@ -773,8 +776,48 @@ namespace mikoto::renderer::opengl {
         return ( mInfo.mFeatureSupportFlags & requestFlags ) == requestFlags;
     }
 
+    auto Device::MakeCurrent() -> void {
+        auto *context{ mInfo.mWindow ? mInfo.mWindow->GetOpenGLContext() : nullptr };
+
+        if ( !context || !context->MakeCurrent() ) {
+            MKT_THROW_RUNTIME_ERROR( "The OpenGL device requires a current window context." );
+        }
+    }
+
+    auto Device::SetupDebugCallback() -> void {
+        if ( mInfo.mValidation == rhi::ValidationLevel::eOff ) {
+            return;
+        }
+
+        glEnable( GL_DEBUG_OUTPUT );
+        glEnable( GL_DEBUG_OUTPUT_SYNCHRONOUS );
+
+        // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glDebugMessageCallback.xhtml
+        glDebugMessageCallback( []( GLenum, GLenum, GLuint, GLenum severity, GLsizei, const GLchar *message, const void * ) {
+            switch ( severity ) {
+                case GL_DEBUG_SEVERITY_HIGH:
+                    MKT_CORE_LOGGER_ERROR( "OpenGL Error: {}", message );
+                    break;
+                case GL_DEBUG_SEVERITY_MEDIUM:
+                    MKT_CORE_LOGGER_WARN( "OpenGL Warn: {}", message );
+                    break;
+                case GL_DEBUG_SEVERITY_LOW:
+                    MKT_CORE_LOGGER_INFO( "OpenGL Info: {}", message );
+                    break;
+                default:
+                    MKT_CORE_LOGGER_DEBUG( "OpenGL Debug: {}", message );
+                    break;
+            }
+        }, nullptr );
+
+        // https://registry.khronos.org/OpenGL-Refpages/gl4/html/glDebugMessageControl.xhtml
+        glDebugMessageControl( GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_TRUE );
+    }
+
     auto Device::RunGarbageCollection() -> void {
         if ( mState ) {
+            // Another window may have used its own context since the last frame.
+            MakeCurrent();
 
             for ( auto queue: mQueues ) {
                 core::checked_cast<Queue *>( queue.GetPtr() )->CollectGarbage();
@@ -785,6 +828,7 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Device::WaitIdle() -> void {
+        MakeCurrent();
         mState->RequireOwner();
         glFinish();
         RunGarbageCollection();
@@ -867,6 +911,10 @@ namespace mikoto::renderer::opengl {
         return {};
     }
 
+    auto Device::CreateVideoEncoder( const rhi::VideoEncoderDescription & ) -> rhi::VideoEncoderHandle {
+        return {};
+    }
+
     auto Device::SupportsPlacedResources() const -> bool {
         return false;
     }
@@ -906,10 +954,6 @@ namespace mikoto::renderer::opengl {
 
     InputLayout::InputLayout( const renderer::rhi::InputLayoutCreateDescription &desc )
         : mDesc{ desc } {
-
-        if ( desc.mUseReflection ) {
-            Unsupported( "automatic vertex input reflection; supply explicit attributes or use SSBO vertex pulling" );
-        }
     }
 
     auto InputLayout::Initialize() -> void {
@@ -1080,10 +1124,6 @@ namespace mikoto::renderer::opengl {
     }
 
     auto BindingTable::Update( const renderer::rhi::BindingTableDescription &desc ) -> void {
-        if ( desc.mUseReflection ) {
-            Unsupported( "automatic descriptor reflection; supply explicit bindings" );
-        }
-
         const auto *layout{ dynamic_cast<const BindingLayout *>( mLayout.operator->() ) };
 
         if ( !layout ) {
@@ -1499,6 +1539,18 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::DecodeVideo( const rhi::VideoDecodeDescription & ) -> void {
         MKT_THROW_RUNTIME_ERROR( "Video decoding is not supported by the OpenGL command-list backend." );
+    }
+
+    auto CommandList::WriteVideoPicture( rhi::IVideoSurface *, rhi::ITexture *, rhi::ITexture * ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Video encoding is not supported by the OpenGL command-list backend." );
+    }
+
+    auto CommandList::EncodeVideo( const rhi::VideoEncodeDescription & ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Video encoding is not supported by the OpenGL command-list backend." );
+    }
+
+    auto CommandList::ReadVideoPicture( rhi::IVideoEncoder *, core::u32 ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Video encoding is not supported by the OpenGL command-list backend." );
     }
 
     auto CommandList::Initialize() -> void {
@@ -2355,6 +2407,26 @@ namespace mikoto::renderer::opengl {
             mBoundPipeline->BindCombinedSamplers( mBoundTables );
             glDispatchCompute( x, y, z );
 
+        } );
+    }
+
+    auto CommandList::DispatchIndirect( renderer::rhi::IBuffer *arguments, core::u32 offset ) -> void {
+        if ( mInsidePass ) {
+            MKT_THROW_LOGIC_ERROR( "Dispatch cannot run inside a render pass." );
+        }
+
+        auto retained{ Retain<Buffer>( arguments ) };
+        RetainResource( arguments );
+        ++mStatistics.mDispatchCallCount;
+
+        Record( [this, retained, offset] {
+            if ( !mHasPipeline || mBoundType != renderer::rhi::PipelineType::eCompute ) {
+                MKT_THROW_LOGIC_ERROR( "Dispatch requires a compute pipeline." );
+            }
+
+            mBoundPipeline->BindCombinedSamplers( mBoundTables );
+            glBindBuffer( GL_DISPATCH_INDIRECT_BUFFER, retained->Name() );
+            glDispatchComputeIndirect( static_cast<GLintptr>( offset ) );
         } );
     }
 

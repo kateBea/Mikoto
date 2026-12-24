@@ -36,6 +36,7 @@
 
 namespace mikoto::filesystem {
 
+    /** What happened to a file. */
     enum class FileWatchEvent {
         eInvalid,
         eModified,
@@ -47,20 +48,22 @@ namespace mikoto::filesystem {
     using WatcherCallback = eastl::function<void( const Path& path, FileWatchEvent )>;
 
     /**
-     * @brief Watches one folder and tells each registered file of its own changes.
+     * Watches one folder and tells each registered file of its own changes.
      *
      * An OS watch costs two threads and a handle, so the files of a folder share one
      * ( on Windows it also covers the folders below ) instead of each spending its own.
      */
     class FileWatcher final {
     public:
-        // eventTimeOut is used for debouncing (in ms).
-        // Helps to prevent redundant, rapid-fire actions by waiting for an event to
-        // stop triggering (e.g., after 100-500ms) before executing a handler
+        /**
+         * eventTimeOut is used for debouncing (in ms).
+         * Helps to prevent redundant, rapid-fire actions by waiting for an event to
+         * stop triggering (e.g., after 100-500ms) before executing a handler
+         */
         explicit FileWatcher( const Path& directory, core::u32 timeOut = 500 );
 
         /**
-         * @brief Calls back on changes to target, a file or folder inside the watched folder.
+         * Calls back on changes to target, a file or folder inside the watched folder.
          * @param target Absolute path; the watched folder itself hears every change inside it.
          */
         auto RegisterWatchCallback( const Path& target, WatcherCallback&& callback ) -> void;

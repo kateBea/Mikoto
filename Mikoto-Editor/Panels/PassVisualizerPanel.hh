@@ -22,6 +22,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Pass Visualizer panel is made with. */
     struct PassVisualizerDescription {
         EditorState* mState{};
 
@@ -29,6 +30,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The frame graph's passes as a graph. */
     class PassVisualizerPanel final : public Panel {
     public:
         explicit PassVisualizerPanel( const PassVisualizerDescription& description );

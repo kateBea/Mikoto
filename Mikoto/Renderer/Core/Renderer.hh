@@ -17,6 +17,7 @@
 
 namespace mikoto::renderer {
 
+    /** Something that draws and has to be started and stopped. */
     class IRenderer {
     public:
         virtual auto Shutdown() -> void = 0;

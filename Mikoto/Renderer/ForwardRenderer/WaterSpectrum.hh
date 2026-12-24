@@ -26,6 +26,7 @@ namespace mikoto::renderer {
     inline constexpr core::f32 kWaterCascadeLengthRatio{ 16.0f };
     inline constexpr core::f32 kWaterCascadeMaximumCycles{ 64.0f };
 
+    /** A range of wave lengths that one patch simulates. */
     struct WaterSpectrumBand {
         core::f32 mPatchLength{};
         core::f32 mMinimumWaveNumber{};

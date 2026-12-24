@@ -166,6 +166,16 @@ namespace mikoto::renderer {
         return record;
     }
 
+    auto DecalModule::HasDecals() const -> bool {
+        return mScene && mScene->HasAny<scene::DecalComponent>();
+    }
+
+    // Meshes with a decal material draw through the DBuffer too; the geometry lists them before the graph runs.
+    static auto HasMeshDecals( const FrameGraph &graph ) -> bool {
+        const auto *draws{ graph.GetData<GeometrySceneInfo>().mDecalMeshDraws };
+        return draws && !draws->empty();
+    }
+
     auto DecalModule::Gather( TransferContext &ctx, FGSamplerHandle sampler ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -580,6 +590,7 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Compute( "Decal_CullingClear" )
             .Writes( decals.mMasks )
             .Writes( decals.mClusterStats )
+            .RunsWhen( [this] { return HasDecals(); } )
             .Executes( [parameters, active]( ComputeContext &ctx, core::Blackboard &b ) -> void {
                 if ( !active( b ) ) {
                     return;
@@ -597,6 +608,7 @@ namespace mikoto::renderer {
             .Reads( decals.mRecords )
             .Reads( prepass.mClusterBuffer )
             .Reads( camera.mCameraData )
+            .RunsWhen( [this] { return HasDecals(); } )
             .Executes( [parameters, active]( ComputeContext &ctx, core::Blackboard &b ) -> void {
                 if ( !active( b ) ) {
                     return;
@@ -613,6 +625,7 @@ namespace mikoto::renderer {
             .Writes( decals.mClusterStats )
             .Reads( decals.mMasks )
             .Reads( decals.mFrame )
+            .RunsWhen( [this] { return HasDecals(); } )
             .Executes( [parameters, active]( ComputeContext &ctx, core::Blackboard &b ) -> void {
                 if ( !active( b ) ) {
                     return;
@@ -629,6 +642,7 @@ namespace mikoto::renderer {
             .CopySource( decals.mClusterStats )
             .CopyDestination( decals.mClusterStatsReadback )
             .KeepAlive()
+            .RunsWhen( [this] { return HasDecals(); } )
             .Executes( [active]( TransferContext &ctx, core::Blackboard &b ) -> void {
                 if ( active( b ) ) {
                     const auto &data{ b.Get<DecalModuleInfo>() };
@@ -719,6 +733,7 @@ namespace mikoto::renderer {
         task.Reads( scene.mIndexBuffer );
 
         graph.AddTask( task
+            .RunsWhen( [this, &graph] { return HasDecals() || HasMeshDecals( graph ); } )
             .Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) -> void {
                 if ( mMaterialDecals + mMeshDecals == 0 || mBufferWidth == 0 || mBufferHeight == 0 ) {
                     return;
@@ -768,7 +783,8 @@ namespace mikoto::renderer {
 
         UseGeometryScene( task, scene, FGPipelineStage::eVertexShader );
 
-        graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) -> void {
+        graph.AddTask( task.RunsWhen( [&graph] { return HasMeshDecals( graph ); } )
+            .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) -> void {
             if ( mMeshDecals == 0 || mBufferWidth == 0 || mBufferHeight == 0 ) {
                 return;
             }

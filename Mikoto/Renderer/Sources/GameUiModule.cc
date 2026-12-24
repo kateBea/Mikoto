@@ -67,7 +67,7 @@ namespace mikoto::renderer {
         }
 
         // Layers lay the UI out after their world update; a view nobody did that for still draws.
-        RenderSystem::Get()->UpdateInterfaces();
+        service->UpdateInterfaces();
     }
 
     // Views without documents keep no layers; closing the last one doesn't take them away again,
@@ -392,7 +392,8 @@ namespace mikoto::renderer {
             }
         }
 
-        graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
+        graph.AddTask( task.RunsWhen( [this] { return mTarget != ui::kNoUiTarget || ( mWorld && mWorld->HasAny<scene::UiDocumentComponent>() ); } )
+            .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
             if ( mRecords.empty() ) {
                 return;
             }

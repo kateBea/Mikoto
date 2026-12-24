@@ -33,6 +33,8 @@ namespace mikoto::physics::jolt {
     enum class CollisionLayer : JPH::ObjectLayer {
         eStatic,// Bodies that never move; they only meet moving ones.
         eMoving,// Dynamic, kinematic and sensor bodies.
+        eCharacter,// Character controllers, which walk through bodies that lie about.
+        eRagdoll,// Parts of ragdolls.
         eCount
     };
 
@@ -59,14 +61,32 @@ namespace mikoto::physics::jolt {
     inline constexpr core::usize kBroadPhaseGroupCount{ static_cast<core::usize>( BroadPhaseGroup::eCount ) };
 
     inline constexpr std::array<CollisionLayerInfo, kCollisionLayerCount> kCollisionLayers{ {
-        { .mName = "Static", .mGroup = BroadPhaseGroup::eStatic, .mCollidesWith = LayerBit( CollisionLayer::eMoving ) },
-        { .mName = "Moving", .mGroup = BroadPhaseGroup::eMoving, .mCollidesWith = LayerBit( CollisionLayer::eStatic ) | LayerBit( CollisionLayer::eMoving ) },
+        {
+            .mName = "Static",
+            .mGroup = BroadPhaseGroup::eStatic,
+            .mCollidesWith = LayerBit( CollisionLayer::eMoving ) | LayerBit( CollisionLayer::eCharacter ) | LayerBit( CollisionLayer::eRagdoll ),
+        },
+        {
+            .mName = "Moving",
+            .mGroup = BroadPhaseGroup::eMoving,
+            .mCollidesWith = LayerBit( CollisionLayer::eStatic ) | LayerBit( CollisionLayer::eMoving ) | LayerBit( CollisionLayer::eCharacter ) | LayerBit( CollisionLayer::eRagdoll ),
+        },
+        {
+            .mName = "Character",
+            .mGroup = BroadPhaseGroup::eMoving,
+            .mCollidesWith = LayerBit( CollisionLayer::eStatic ) | LayerBit( CollisionLayer::eMoving ) | LayerBit( CollisionLayer::eCharacter ),
+        },
+        {
+            .mName = "Ragdoll",
+            .mGroup = BroadPhaseGroup::eMoving,
+            .mCollidesWith = LayerBit( CollisionLayer::eStatic ) | LayerBit( CollisionLayer::eMoving ) | LayerBit( CollisionLayer::eRagdoll ),
+        },
     } };
 
     inline constexpr std::array<const char *, kBroadPhaseGroupCount> kBroadPhaseGroupNames{ "Static", "Moving" };
 
     // CollisionLayer's bits in an object layer; 32 actor layers above it still fit 16 bits.
-    inline constexpr core::u32 kActorLayerShift{ 1 };
+    inline constexpr core::u32 kActorLayerShift{ 2 };
     inline constexpr core::usize kActorLayerCount{ 32 };
     static_assert( kCollisionLayerCount <= ( 1u << kActorLayerShift ) );
 

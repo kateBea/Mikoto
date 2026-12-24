@@ -22,6 +22,7 @@
 #include <Renderer/Rhi/CommandList.hh>
 
 namespace mikoto::renderer::rhi {
+    /** What a query measures. */
     enum class QueryType : core::u32 {
         eTimestamp,
         eOcclusion,
@@ -36,6 +37,7 @@ namespace mikoto::renderer::rhi {
         eCount
     };
 
+    /** What the pipeline counts. */
     enum class PipelineStatistic : core::u32 {
         eInputVertices,
         eInputPrimitives,
@@ -54,6 +56,7 @@ namespace mikoto::renderer::rhi {
         eCount
     };
 
+    /** What a queue can measure, and why not if it can't. */
     struct QueryCapabilities {
         bool mSupported{};
         core::cstr mReason{ "Not implemented by this backend." };
@@ -63,37 +66,42 @@ namespace mikoto::renderer::rhi {
         bool mPreciseOcclusion{};
     };
 
+    /** What to measure, and how often in a frame. */
     struct QueryPoolDescription {
         QueryType mType{ QueryType::eTimestamp };
         QueueType mQueue{ QueueType::eGraphics };
         core::u32 mCount{ 2 };
 
-        // Zero requests every supported statistic, otherwise select explicit bits.
+        /** Zero requests every supported statistic, otherwise select explicit bits. */
         core::u64 mStatisticsMask{};
 
-        // False returns binary visibility; true returns samples passing depth/stencil.
+        /** False returns binary visibility; true returns samples passing depth/stencil. */
         bool mPreciseOcclusion{};
         core::u32 mStream{};
 
     };
 
+    /** The values of one query. */
     struct QueryResult {
-        // Timestamps/occlusion/elapsed timers use element 0. Stream output uses written/needed
-        // in 0/1. Pipeline statistics use PipelineStatistic indices.
+        /**
+         * Timestamps/occlusion/elapsed timers use element 0. Stream output uses written/needed
+         * in 0/1. Pipeline statistics use PipelineStatistic indices.
+         */
         eastl::array<core::u64, static_cast<core::usize>( PipelineStatistic::eCount )> mValues{};
         core::u64 mValidMask{};
     };
 
+    /** Measures time, visible samples or pipeline statistics on the graphics card. Results arrive some frames later. */
     class IQueryPool : public DeviceObject {
     public:
         /**
-         * @brief Returns the immutable description used to create this pool.
+         * Returns the immutable description used to create this pool.
          * @returns Query type, queue family, slot count, and type-specific options.
          */
         MKT_NODISCARD virtual auto GetDescription() const -> const QueryPoolDescription& = 0;
 
         /**
-         * @brief Returns capabilities reported by the active graphics backend.
+         * Returns capabilities reported by the active graphics backend.
          * @returns Support status, timestamp conversion data, and statistic limits.
          * @note A pool can be created while unsupported; callers should inspect
          *       this value before recording commands.
@@ -101,7 +109,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto GetCapabilities() const -> const QueryCapabilities& = 0;
 
         /**
-         * @brief Attempts to read one resolved query result without waiting.
+         * Attempts to read one resolved query result without waiting.
          *
          * @param index Zero-based slot to read.
          * @param completion Fence from the submission containing Resolve().
@@ -114,7 +122,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto TryGetResult( core::u32 index, const IFence& completion, core::u64 value, QueryResult& result ) -> bool = 0;
 
         /**
-         * @brief Converts two timestamp values to milliseconds.
+         * Converts two timestamp values to milliseconds.
          *
          * @param begin Beginning timestamp. Pass zero when using an absolute end value.
          * @param end Ending timestamp.
@@ -129,15 +137,15 @@ namespace mikoto::renderer::rhi {
 
     protected:
         /**
-         * @brief Validates a contiguous slot range for a recording operation.
+         * Validates a contiguous slot range for a recording operation.
          * @param first First zero-based slot.
          * @param count Number of consecutive slots.
-         * @throws @ref core::RuntimeException If the range is empty or exceeds capacity.
+         * @throws core::RuntimeException If the range is empty or exceeds capacity.
          */
         virtual auto ValidateRange( core::u32 first, core::u32 count ) const -> void = 0;
 
         /**
-         * @brief Reads a result after the submission completion fence has passed.
+         * Reads a result after the submission completion fence has passed.
          * @param index Zero-based slot to read.
          * @param result Destination for backend data.
          * @returns True when the backend result is available without waiting.

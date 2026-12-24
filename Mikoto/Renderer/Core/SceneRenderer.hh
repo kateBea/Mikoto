@@ -67,11 +67,13 @@ namespace mikoto::renderer {
 
     class ISceneRenderer;
 
+    /** The renderers there are. The compatibility renderer also runs on Direct3D 11 and OpenGL. */
     enum class SceneRendererType : core::u32 {
         eCompatibility,
         eForwardPlus
     };
 
+    /** How a scene renderer starts. */
     struct SceneRendererCreateInfo {
         rhi::IGpuDevice *mDevice{};
         eastl::string_view mName{};
@@ -99,26 +101,28 @@ namespace mikoto::renderer {
      * saved with the project: each view sets its own after copying another view's settings.
      */
     struct SceneViewOptions {
-        // Image presented by GetFinalImage(). Meshlet views and DLSS guide images rebuild the graph.
+        /** Image presented by GetFinalImage(). Meshlet views and DLSS guide images rebuild the graph. */
         FinalImageType mFinalImage{ FinalImageType::eTonemap_Output };
 
-        // Armatures and the overlays below; off for game views and previews.
+        /** Armatures and the overlays below; off for game views and previews. */
         bool mEditorOverlays{};
-        bool mInfoOverlay{};// rebuilds the graph: its passes exist only while it is shown
+        bool mInfoOverlay{}; /**< rebuilds the graph: its passes exist only while it is shown */
         InfoOverlayCorner mInfoOverlayCorner{ InfoOverlayCorner::eBottomRight };
         bool mInfiniteGrid{};
 
-        // Mesh edges drawn over the shaded image.
+        /** Mesh edges drawn over the shaded image. */
         bool mWireframeOverlay{};
 
-        // Flips the output for sampling in an editor viewport ( compatibility renderer ).
+        /** Flips the output for sampling in an editor viewport ( compatibility renderer ). */
         bool mOutputForPreview{};
 
-        // Actors outlined as selected, with everything below them. Set by the editor for its
-        // Scene view only.
+        /**
+         * Actors outlined as selected, with everything below them. Set by the editor for its
+         * Scene view only.
+         */
         eastl::vector<core::u64> mSelection{};
 
-        // Entity highlighted while a texture or material is dragged over it; zero for none.
+        /** Entity highlighted while a texture or material is dragged over it; zero for none. */
         core::u32 mHoverHighlight{};
 
         ArmatureDebugMode mArmatureDebugMode{ ArmatureDebugMode::eDisabled };
@@ -126,10 +130,11 @@ namespace mikoto::renderer {
         SceneVolumeSettings mSceneVolumes{};
     };
 
+    /** How a scene is drawn. Saved with the project; the Renderer panel edits it. */
     struct SceneRenderSettings {
         // Features.
         RayTracingConfiguration mRayTracing{};
-        DisplayOutputSettings mDisplay{};// SDR, or HDR10 with its paper white and peak
+        DisplayOutputSettings mDisplay{}; /**< SDR, or HDR10 with its paper white and peak */
         DenoiserSettings mDenoiser{};
         ScreenSpaceReflectionSettings mScreenSpaceReflections{};
         TransparencySettings mTransparency{};
@@ -157,39 +162,55 @@ namespace mikoto::renderer {
         bool mFrustumCullingEnabled{ true };
         bool mOcclusionCullingEnabled{ true };
 
-        // Raster path: write depth and visibility IDs once and resolve the G-buffer guides
-        // from them, instead of the forward depth prepass and G-buffer raster. Rebuilds the graph.
+        /**
+         * Raster path: write depth and visibility IDs once and resolve the G-buffer guides
+         * from them, instead of the forward depth prepass and G-buffer raster. Rebuilds the graph.
+         */
         bool mVisibilityBufferEnabled{ true };
 
-        // Runs compute-tagged passes (GTAO/SSAO, shadow visibility, water FFT,
-        // particles) on a separate compute queue. Applied per frame; no rebuild.
+        /**
+         * Runs compute-tagged passes (GTAO/SSAO, shadow visibility, water FFT,
+         * particles) on a separate compute queue. Applied per frame; no rebuild.
+         */
         bool mAsyncComputeEnabled{ true };
 
-        // Issues one barrier in front of a run of reads of a resource instead of one per reader
-        // that adds a stage or an access ( FrameGraph::PlanReadGroups ). Applied per frame; no rebuild.
+        /**
+         * Issues one barrier in front of a run of reads of a resource instead of one per reader
+         * that adds a stage or an access ( FrameGraph::PlanReadGroups ). Applied per frame; no rebuild.
+         */
         bool mReadBarrierMergingEnabled{ true };
 
-        // Records the barriers of consecutive passes that leave each other's resources alone
-        // in one call ( FrameGraph::PlanBarrierGroups ). Applied per frame; no rebuild.
+        /**
+         * Records the barriers of consecutive passes that leave each other's resources alone
+         * in one call ( FrameGraph::PlanBarrierGroups ). Applied per frame; no rebuild.
+         */
         bool mBarrierGroupingEnabled{ true };
 
-        // Moves every pass to the earliest place its dependencies allow, so independent passes
-        // share barrier groups ( FrameGraph::OrderPassesByLevel ). Applied per frame; no rebuild.
+        /**
+         * Moves every pass to the earliest place its dependencies allow, so independent passes
+         * share barrier groups ( FrameGraph::OrderPassesByLevel ). Applied per frame; no rebuild.
+         */
         bool mPassReorderingEnabled{ true };
 
-        // With reordering, groups passes by workload and moves lone ones to a level of their
-        // kind ( FrameGraph::SetWorkloadBatchingEnabled ). Applied per frame; rebuilds the order.
+        /**
+         * With reordering, groups passes by workload and moves lone ones to a level of their
+         * kind ( FrameGraph::SetWorkloadBatchingEnabled ). Applied per frame; rebuilds the order.
+         */
         bool mWorkloadBatchingEnabled{ true };
 
-        // For testing: one barrier per declared use of every pass, nothing merged, grouped or
-        // skipped ( FrameGraph::SetFineGrainedBarriersEnabled ). Applied per frame; no rebuild.
+        /**
+         * For testing: one barrier per declared use of every pass, nothing merged, grouped or
+         * skipped ( FrameGraph::SetFineGrainedBarriersEnabled ). Applied per frame; no rebuild.
+         */
         bool mFineGrainedBarriersEnabled{};
 
         core::f32 mSelectionOutlineWidth{ 3.0f };
         core::float4 mSelectionOutlineColor{ 1.0f, 0.55f, 0.08f, 1.0f };
 
-        // Capture views ( reflection probes ): GetFinalImage returns the linear HDR scene radiance
-        // before tone mapping ( RGBA16F ) instead of the presented image. Rebuilds the graph.
+        /**
+         * Capture views ( reflection probes ): GetFinalImage returns the linear HDR scene radiance
+         * before tone mapping ( RGBA16F ) instead of the presented image. Rebuilds the graph.
+         */
         bool mSceneRadianceOutput{};
 
         SceneViewOptions mView{};
@@ -202,20 +223,24 @@ namespace mikoto::renderer {
         const scene::World *mWorld{};
         const scene::SceneCamera *mCamera{};
 
-        // Extra camera whose frustum is drawn when SceneRenderSettings::mVisualizeFrustum is on.
+        /** Extra camera whose frustum is drawn when SceneRenderSettings::mVisualizeFrustum is on. */
         const scene::Camera *mCullingDebugCamera{};
 
-        // Scene-radiance views ( SceneRenderSettings::mSceneRadianceOutput ) also copy this frame's
-        // image here: RGBA16F at the view's size, left sampled-ready. mRadianceTargetInitialized
-        // says it was left sampled-ready before.
+        /**
+         * Scene-radiance views ( SceneRenderSettings::mSceneRadianceOutput ) also copy this frame's
+         * image here: RGBA16F at the view's size, left sampled-ready. mRadianceTargetInitialized
+         * says it was left sampled-ready before.
+         */
         rhi::TextureHandle mRadianceTarget{};
         bool mRadianceTargetInitialized{};
 
-        // Draw only actors marked Static ( TagComponent::IsStatic ): baked reflection probe captures.
+        /** Draw only actors marked Static ( TagComponent::IsStatic ): baked reflection probe captures. */
         bool mStaticActorsOnly{};
 
-        // Camera motion blur for path-traced sequence renders: the camera where the shutter opens.
-        // Each camera sample is taken at a random time between it and mCamera; null for none.
+        /**
+         * Camera motion blur for path-traced sequence renders: the camera where the shutter opens.
+         * Each camera sample is taken at a random time between it and mCamera; null for none.
+         */
         const scene::Camera *mShutterOpen{};
 
         // Game UI documents drawn over the image ( ui::kScreenTarget for the game's own view );
@@ -291,10 +316,10 @@ namespace mikoto::renderer {
         /** Whether the path tracer specialized for the scene traces ( RayTracingConfiguration::mShaderSpecializationEnabled ). */
         MKT_NODISCARD virtual auto GetPathShaderState() const -> PathShaderState = 0;
 
-        /** @return The ray-tracing or denoiser diagnostic, empty when there is none. */
+        /** The ray-tracing or denoiser diagnostic, empty when there is none. */
         MKT_NODISCARD virtual auto GetRayTracingError() const -> const eastl::string & = 0;
 
-        /** @return Why the render graph for the current settings could not be built, empty when it was.
+        /** Why the render graph for the current settings could not be built, empty when it was.
          * The renderer keeps drawing with the previous graph meanwhile, so this is how a settings
          * change that did not take effect ( path tracing, denoiser, resolution ) is explained. */
         MKT_NODISCARD virtual auto GetRenderStateError() const -> const eastl::string & = 0;
@@ -315,7 +340,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD virtual auto GetPassStatistics() const
             -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & = 0;
 
-        /** @return The graph's GPU query profiler, or null when there is no graph. */
+        /** The graph's GPU query profiler, or null when there is no graph. */
         MKT_NODISCARD virtual auto GetGpuProfiler() const -> GpuQueryProfiler * = 0;
 
         virtual ~IGraphInspection() = default;
@@ -329,23 +354,25 @@ namespace mikoto::renderer {
      * ( scene::CameraLook ); everything else comes from SceneRenderSettings. Picking,
      * diagnostics and graph inspection are optional capabilities, null when unsupported.
      */
-    // Colour channels of a ReferenceImage pixel.
+    /** Colour channels of a ReferenceImage pixel. */
     inline constexpr core::u32 kReferenceChannels{ 3 };
 
     /**
      * The path tracer's accumulated radiance, read back for a reference render.
-     * @details Linear RGB in the renderer's working space, the running mean of every sample per
+     * Linear RGB in the renderer's working space, the running mean of every sample per
      * pixel before denoising, exposure and tone mapping. Rows run from the top.
      */
     struct ReferenceImage {
         core::u32 mWidth{};
         core::u32 mHeight{};
-        eastl::vector<core::f32> mRgb{};// kReferenceChannels floats per pixel
+        eastl::vector<core::f32> mRgb{}; /**< kReferenceChannels floats per pixel */
 
-        // A path-traced capture's first-hit AOVs ( PathAovs ), empty otherwise. Diffuse and specular
-        // albedo ( the denoisers' guides ) and the unit world normal have kReferenceChannels floats per
-        // pixel; the mean hit distance along the camera ray ( infinity where no sample hit ) and the
-        // share of samples that hit a surface have one.
+        /**
+         * A path-traced capture's first-hit AOVs ( PathAovs ), empty otherwise. Diffuse and specular
+         * albedo ( the denoisers' guides ) and the unit world normal have kReferenceChannels floats per
+         * pixel; the mean hit distance along the camera ray ( infinity where no sample hit ) and the
+         * share of samples that hit a surface have one.
+         */
         eastl::vector<core::f32> mAlbedo{};
         eastl::vector<core::f32> mSpecularAlbedo{};
         eastl::vector<core::f32> mNormal{};
@@ -353,6 +380,7 @@ namespace mikoto::renderer {
         eastl::vector<core::f32> mCoverage{};
     };
 
+    /** Takes pictures of what a scene renderer drew. */
     class ISceneCapture {
     public:
         /**
@@ -377,6 +405,7 @@ namespace mikoto::renderer {
         virtual ~ISceneCapture() = default;
     };
 
+    /** Draws one view of a world. Every viewport has its own. */
     class ISceneRenderer : public IRenderer {
     public:
         /** Creates the passes and resources for the current settings; call before Render(). */
@@ -406,10 +435,10 @@ namespace mikoto::renderer {
         /** Hides the current image until a frame of the next world is rendered. */
         virtual auto InvalidateSceneOutput() -> void = 0;
 
-        /** @return Which implementation this is; the compatibility renderer has fewer features. */
+        /** Which implementation this is; the compatibility renderer has fewer features. */
         MKT_NODISCARD virtual auto GetType() const -> SceneRendererType = 0;
 
-        /** @return The settings, including changes not yet built. */
+        /** The settings, including changes not yet built. */
         MKT_NODISCARD virtual auto GetSettings() const -> SceneRenderSettings = 0;
 
         /**
@@ -419,13 +448,13 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD virtual auto GetFinalImage() -> rhi::TextureHandle = 0;
 
-        /** @return The resolution of the active graph; a requested change shows once it is built. */
+        /** The resolution of the active graph; a requested change shows once it is built. */
         MKT_NODISCARD virtual auto GetRenderResolution() const -> rhi::RenderResolution = 0;
 
-        /** @return True while a graph change is pending; only a frame of the same world stays visible. */
+        /** True while a graph change is pending; only a frame of the same world stays visible. */
         MKT_NODISCARD virtual auto IsPreparing() const -> bool = 0;
 
-        /** @return True once initialized and able to produce an image. */
+        /** True once initialized and able to produce an image. */
         MKT_NODISCARD virtual auto IsRenderAvailable() const -> bool = 0;
 
         MKT_NODISCARD virtual auto GetPicking() -> IScenePicking * { return nullptr; }

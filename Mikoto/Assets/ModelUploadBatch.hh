@@ -24,7 +24,7 @@
 
 namespace mikoto::asset {
 
-    /** @brief Records model uploads on one owner thread with bounded in-flight staging.
+    /** Records model uploads on one owner thread with bounded in-flight staging.
      * Submitted command lists and destination handles outlive their completion fences,
      * including when import unwinds. Finish establishes visibility on the graphics queue
      * before the factory publishes its model. One oversized resource is allowed per batch.
@@ -33,11 +33,13 @@ namespace mikoto::asset {
     public:
         explicit ModelUploadBatch( renderer::rhi::IGpuDevice& device );
 
+        /** Copies the data now and uploads it with the batch. Afterward the buffer is ready for the given usage. */
         auto Write( 
             renderer::rhi::BufferHandle buffer, 
             const void* data, core::usize size,
             const renderer::rhi::ResourceUsage& usage ) -> void;
 
+        /** Submits what is left and waits until the graphics card has all of it. */
         auto Finish() -> void;
         auto Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void;
 

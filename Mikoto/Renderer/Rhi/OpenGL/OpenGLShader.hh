@@ -41,6 +41,7 @@ namespace mikoto::renderer::opengl {
 
         auto DumpShaderCode() -> void override;
 
+        auto GetInterface() const -> const rhi::ShaderInterface &override;
         auto GetContents() const -> const void * override;
         auto GetContentsByteSize() const -> core::usize override;
         auto GetCombinedSamplers() const -> const eastl::vector<CombinedSamplerBinding> &;

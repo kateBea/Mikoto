@@ -429,7 +429,7 @@ namespace mikoto::scripting {
         if ( !sApplied.mValid || sApplied.mVSync != values.mVSync ) {
             if ( auto *render{ renderer::RenderSystem::GetPtr() } ) {
                 if ( auto *context{ render->GetContext() } ) {
-                    context->SetRefreshRate( values.mVSync ? renderer::rhi::RefreshRate::eSync : renderer::rhi::RefreshRate::eUnlimited );
+                    context->SetPresentMode( values.mVSync ? renderer::rhi::PresentMode::eVSync : renderer::rhi::PresentMode::eLowLatency );
                 }
             }
         }

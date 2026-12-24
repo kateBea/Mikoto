@@ -1,0 +1,103 @@
+// What each namespace holds, for the API reference.
+
+/** @namespace mikoto
+ * Everything of the engine and its applications. */
+
+/** @namespace mikoto::animation
+ * Skeletons, clips, graphs and rigs. */
+
+/** @namespace mikoto::asset
+ * Loading and importing files. */
+
+/** @namespace mikoto::audio
+ * Sound. */
+
+/** @namespace mikoto::core
+ * Types, reference counting, settings and the base of services. */
+
+/** @namespace mikoto::editor
+ * The editor. */
+
+/** @namespace mikoto::editor::acp
+ * The Assistant panel's side of the Agent Client Protocol. */
+
+/** @namespace mikoto::editor::mcp
+ * The server coding assistants connect to. */
+
+/** @namespace mikoto::engine
+ * Service startup and the frame. */
+
+/** @namespace mikoto::filesystem
+ * Files, paths and caches. */
+
+/** @namespace mikoto::imgui
+ * Dear ImGui with the engine's renderer, and widgets built on it. */
+
+/** @namespace mikoto::logging
+ * Loggers behind the logging macros. */
+
+/** @namespace mikoto::material
+ * What surfaces are made of. */
+
+/** @namespace mikoto::material::graph
+ * Material graphs and their compiler. */
+
+/** @namespace mikoto::math
+ * Bounds, random numbers and other helpers around GLM. */
+
+/** @namespace mikoto::mediaplayer
+ * Video. */
+
+/** @namespace mikoto::memory
+ * Allocators and the memory profiler. */
+
+/** @namespace mikoto::network
+ * HTTP. */
+
+/** @namespace mikoto::particles
+ * Particle effects. */
+
+/** @namespace mikoto::physics
+ * Bodies, contacts and queries. */
+
+/** @namespace mikoto::platform
+ * Windows, events and input. */
+
+/** @namespace mikoto::project
+ * The open project and its settings. */
+
+/** @namespace mikoto::renderer
+ * The frame graph and the scene renderers. */
+
+/** @namespace mikoto::renderer::rhi
+ * One interface over graphics APIs. */
+
+/** @namespace mikoto::runtime
+ * The player of finished games. */
+
+/** @namespace mikoto::scene
+ * Worlds, actors and components. */
+
+/** @namespace mikoto::script
+ * What C++ scripts are written with. */
+
+/** @namespace mikoto::scripting
+ * Running game code in C#, Lua and C++. */
+
+/** @namespace mikoto::scripting::api
+ * What scripts call into. */
+
+/** @namespace mikoto::shaders
+ * Compiling Slang. */
+
+/** @namespace mikoto::string
+ * Text helpers: formatting, splitting and conversions. */
+
+/** @namespace mikoto::text
+ * Fonts, layout and translations. */
+
+/** @namespace mikoto::threading
+ * Worker threads. */
+
+/** @namespace mikoto::ui
+ * Interfaces from RML documents. */

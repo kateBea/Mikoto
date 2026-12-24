@@ -20,13 +20,16 @@
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/array.h>
+#include <EASTL/fixed_vector.h>
 #include <EASTL/optional.h>
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
+#include <Application/EditorIcons.hh>
 #include <Application/ModalTransform.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/SurfacePick.hh>
+#include <Application/TerrainPaths.hh>
 
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetMaterial.hh>
@@ -53,6 +56,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Viewport panel is made with. */
     struct ViewportPanelCreateInfo {
         EditorState *mState{};
 
@@ -63,6 +67,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The scene as the editor's camera sees it, with gizmos, picking and tools. */
     class ViewportPanel final : public Panel {
     public:
         explicit ViewportPanel( const ViewportPanelCreateInfo &createInfo );
@@ -98,16 +103,6 @@ namespace mikoto::editor {
             eIdle,
             ePendingClick,
             eNavigate
-        };
-
-        enum class OverlayIcon : core::usize {
-            eCamera,
-            eLight,
-            eSun,
-            eText,
-            eCanvas,
-            eAudio,
-            eCount
         };
 
         struct CachedMeshBounds {
@@ -170,8 +165,30 @@ namespace mikoto::editor {
             core::float3 mCapture{};// a probe's capture point in the world, which stays
         };
 
-        // A point of the selected cloud's path, or the middle of the stretch after it, where a new
-        // point goes.
+        // The path of the selected actor: a cloud's, or a spline.
+        // Where the wind and the swell of the selected water go.
+        struct WaterArrows {
+            /** A handle that turns the wind or the swell of a sea. */
+            struct Arrow {
+                core::float3 mTip{};
+                core::cstr mKey{};
+                bool mIsSwell{};
+            };
+
+            scene::Actor *mActor{};
+            core::float3 mOrigin{};
+            eastl::fixed_vector<Arrow, 2, false> mArrows{};
+        };
+
+        struct EditedPath {
+            scene::Actor *mActor{};
+            eastl::vector<scene::SplinePoint> mPoints{};
+            bool mIsSpline{};
+            bool mIsClosed{};
+            bool mCanGrow{ true };
+        };
+
+        // A point of the path, or the middle of the stretch after it, where a new point goes.
         struct PathHandle {
             core::i32 mPoint{ -1 };
             bool mInsert{};
@@ -185,9 +202,9 @@ namespace mikoto::editor {
 
         auto DrawFinalImage() -> void;
         auto DrawBoxHandles() -> void;
-        auto DrawCloudPath() -> void;
+        auto DrawPath() -> void;
+        auto DrawWaterArrows() -> void;
         auto DrawDecalBoxes() -> void;
-        auto InitOverlayIcons() -> void;
         auto DrawCameraFrustum() -> void;
         auto DrawReflectionProbeVolumes() -> void;
         auto DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void;
@@ -197,6 +214,9 @@ namespace mikoto::editor {
         auto UpdatePicking() -> void;
         auto UpdateCursorTool() -> void;
         auto UpdateTerrainTool() -> void;
+
+        /** Draws where the terrain brush works: its rings, its mask, or a ramp's edges. */
+        auto DrawTerrainBrush( scene::Actor &terrain, const core::float2 &position ) -> void;
         auto UpdateTextureDrop() -> void;
         auto ApplyPickingResult() -> void;
 
@@ -219,7 +239,11 @@ namespace mikoto::editor {
 
         auto DrawViewSettings() -> void;
         auto DrawUtilitiesOverlay() -> void;
+
+        /** The landscape tool's own toolbar: tool, brush, falloff and the numbers that change most. */
+        auto DrawTerrainToolbar() -> void;
         auto DrawSceneAnnotations() -> void;
+        auto DrawActorIcon( const scene::Actor &actor, ImVec2 center ) -> void;
         auto DrawSceneButtonsOverlay() -> void;
         auto DrawPerformanceOverlay( bool showOnlyFps ) -> void;
         auto DragToolbar( core::cstr id, const ImVec2 &minimum, const ImVec2 &size, const ImRect &content, ImVec2 &offset ) -> void;
@@ -266,13 +290,24 @@ namespace mikoto::editor {
          * influence, or its proxy while kProxyHandlesKey is held. */
         MKT_NODISCARD auto FindBoxHandles() const -> eastl::optional<BoxHandles>;
 
-        /** The points of the selected cloud's path: drag one to move it over the ground plane, drag
-         * the middle of a stretch to add one there, Ctrl+click one to remove it. True while hovering
-         * or dragging one, so the click does not also select. */
-        MKT_NODISCARD auto UpdateCloudPath() -> bool;
+        /** The points of the selected actor's path: drag one to move it over the ground, or with Shift up
+         * and down, drag the middle of a stretch to add one there, Ctrl+click one to remove it. True
+         * while hovering or dragging one, so the click does not also select. */
+        MKT_NODISCARD auto UpdatePath() -> bool;
 
-        /** The only selected actor, when it is a cloud with a path. */
-        MKT_NODISCARD auto FindCloudPath() const -> scene::Actor *;
+        /** Turns the wind or the swell of the selected water with the tip of its arrow; true while one is held. */
+        MKT_NODISCARD auto UpdateWaterArrows() -> bool;
+        MKT_NODISCARD auto FindWaterArrows() const -> eastl::optional<WaterArrows>;
+
+        /** The path of the only selected actor, when it has one. */
+        MKT_NODISCARD auto FindPath() const -> eastl::optional<EditedPath>;
+        static auto SetPath( const EditedPath &path ) -> void;
+
+        /** Where a new point after @p point goes. */
+        MKT_NODISCARD static auto GetPathMiddle( const EditedPath &path, core::usize point ) -> scene::SplinePoint;
+
+        /** Where the mouse drags a point to, in world space. */
+        MKT_NODISCARD auto GetPathTarget( const EditedPath &path, const core::float3 &position ) const -> eastl::optional<core::float3>;
 
         /** A world position on screen; none behind the camera. */
         MKT_NODISCARD auto GetScreenPosition( const core::float3 &world ) const -> eastl::optional<ImVec2>;
@@ -291,7 +326,7 @@ namespace mikoto::editor {
         core::u32 mInstanceId{ 1 };
 
         renderer::rhi::TextureHandle mColorImage{};
-        eastl::array<renderer::rhi::TextureHandle, static_cast<core::usize>( OverlayIcon::eCount )> mOverlayIcons{};
+        IconSet mIcons;
 
         core::f32 mViewportWidth{ 1920 };
         core::f32 mViewportHeight{ 1080 };
@@ -314,6 +349,8 @@ namespace mikoto::editor {
         bool mOrientationDragged{};
 
         ImGuiID mTerrainBrushInputID{};
+        ImVec2 mTerrainToolbarOffset{};
+        TerrainPathWatch mTerrainPathWatch{};
         CursorTool mCursorTool{ CursorTool::eSelect };
         SoftBodyDrag mSoftBodyDrag{};
 
@@ -353,6 +390,10 @@ namespace mikoto::editor {
         PathHandle mPathHandleHovered{};
         core::u64 mPathDragActor{};
         core::i32 mPathDragPoint{ -1 };
+
+        // The arrow of the selected water under the mouse, and the one that is dragged; -1 for none.
+        core::i32 mWaterArrowHovered{ -1 };
+        core::i32 mWaterArrowDragged{ -1 };
 
         ankerl::unordered_dense::map<core::u64, CachedMeshBounds> mGizmoMeshBounds{};
         const scene::World *mGizmoBoundsScene{};

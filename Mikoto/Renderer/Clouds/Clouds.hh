@@ -42,19 +42,20 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kCloudShapeNoiseSide{ 128 };
     inline constexpr core::u32 kCloudWeatherSide{ 512 };
 
-    // The model buffer starts with a 16-byte header; the records follow, then the authored grids.
+    /** The model buffer starts with a 16-byte header; the records follow, then the authored grids. */
     inline constexpr core::u32 kCloudRecordsOffset{ 16 };
 
     inline constexpr core::u32 kCloudShadowCascades{ 3 };
 
-    // The near layer traces one pixel of every block of this many a side ( kCloudNearBlock ).
+    /** The near layer traces one pixel of every block of this many a side ( kCloudNearBlock ). */
     inline constexpr core::u32 kCloudNearBlock{ 4 };
 
-    // Spatiotemporal blue noise: slices of side x side texels, a byte each ( Resources/Noise/README.md ).
+    /** Spatiotemporal blue noise: slices of side x side texels, a byte each ( Resources/Noise/README.md ). */
     inline constexpr core::cstr kCloudBlueNoisePath{ "Resources/Noise/SpatiotemporalBlueNoise.bin" };
     inline constexpr core::u32 kCloudBlueNoiseSide{ 128 };
     inline constexpr core::u32 kCloudBlueNoiseSlices{ 64 };
 
+    /** The kinds of clouds. */
     enum class CloudForm : core::u32 {
         eStratus,
         eStratocumulus,
@@ -72,6 +73,7 @@ namespace mikoto::renderer {
         core::f32 mDensityScale{};
     };
 
+    /** What the clouds show instead of their look. */
     enum class CloudsDebugView : core::u32 {
         eLighting,
         eDensity,
@@ -128,7 +130,7 @@ namespace mikoto::renderer {
         bool mCastSurfaceShadows{ true };
         bool mDistanceFieldEnabled{ true };
         CloudTraceResolution mTraceResolution{ CloudTraceResolution::eHalf };
-        core::f32 mLayerDistance{ 350.0f };// Metres where the near layer ends ( eNearQuarter ).
+        core::f32 mLayerDistance{ 350.0f }; /**< Metres where the near layer ends ( eNearQuarter ). */
 
         // Ray marching.
         core::u32 mFieldResolution{ 128 };
@@ -147,8 +149,10 @@ namespace mikoto::renderer {
         core::f32 mEdgeDarkening{ 0.4f };
         core::f32 mInnerGlow{ 0.5f };
 
-        // How fast density rises from the edges, how flat the bases of sky layers are and how much
-        // ambient light bases lose, each 0 to 1. At 0 they change nothing.
+        /**
+         * How fast density rises from the edges, how flat the bases of sky layers are and how much
+         * ambient light bases lose, each 0 to 1. At 0 they change nothing.
+         */
         core::f32 mEdgeSharpness{ 0.3f };
         core::f32 mBaseFlatness{ 0.5f };
         core::f32 mBaseDarkness{ 0.3f };
@@ -163,15 +167,19 @@ namespace mikoto::renderer {
         CloudAerialModel mAerialModel{ CloudAerialModel::ePerSegment };
         CloudJitterModel mJitterModel{ CloudJitterModel::eBlueNoise };
 
-        // 38f: metres per screen pixel below which near-camera detail fades in. At 1080p, 0.09
-        // matches the previous 50 to 150 m fade.
+        /**
+         * 38f: metres per screen pixel below which near-camera detail fades in. At 1080p, 0.09
+         * matches the previous 50 to 150 m fade.
+         */
         core::f32 mNearDetailFootprint{ 0.09f };
 
-        // 38e: segments past this distance are twice as long; 0 turns the split off.
+        /** 38e: segments past this distance are twice as long; 0 turns the split off. */
         core::f32 mSplitDistance{};
 
-        // 38a: texels per cascade side, and the half extent of the first cascade in metres; each
-        // following cascade is four times larger.
+        /**
+         * 38a: texels per cascade side, and the half extent of the first cascade in metres; each
+         * following cascade is four times larger.
+         */
         core::u32 mShadowMapResolution{ 512 };
         core::f32 mShadowMapRange{ 2000.0f };
 
@@ -190,10 +198,10 @@ namespace mikoto::renderer {
         core::u32 mBoltBranches{ 4 };
 
         // The flash.
-        core::float3 mPosition{};// Fractions of the cloud box, centred at zero.
+        core::float3 mPosition{}; /**< Fractions of the cloud box, centred at zero. */
         core::float3 mColor{ 0.65f, 0.78f, 1.0f };
         core::f32 mIntensity{ 120.0f };
-        core::f32 mRadius{ 1000.0f };// World metres.
+        core::f32 mRadius{ 1000.0f }; /**< World metres. */
 
         // Timing.
         core::f32 mInterval{ 6.0f };
@@ -201,12 +209,14 @@ namespace mikoto::renderer {
         core::u32 mSeed{ 17 };
     };
 
+    /** A flash of lightning in a cloud, for shaders. */
     struct CloudLightningState {
         core::u32 mBoltSeed{};
         core::float4 mPositionRadius{};
         core::float4 mColorIntensity{};
     };
 
+    /** What a local light in a cloud is. */
     enum class CloudLightType : core::u32 {
         eNone,
         ePoint,
@@ -218,8 +228,8 @@ namespace mikoto::renderer {
         core::float4 mPositionRange{};
         core::float4 mDirectionOuter{};
         core::float4 mColorIntensity{};
-        core::float4 mParameters{};// Inner cone cosine, source radius.
-        core::uint4 mControl{};    // CloudLightType, casts mesh shadows, mesh-shadow record.
+        core::float4 mParameters{}; /**< Inner cone cosine, source radius. */
+        core::uint4 mControl{};    /**< CloudLightType, casts mesh shadows, mesh-shadow record. */
     };
 
     /** A mesh shadow map for the clouds, laid out like ShadowRecord in ShadowMap_Helpers.slang. */
@@ -236,11 +246,12 @@ namespace mikoto::renderer {
         core::float4 mBias{};
     };
 
+    /** The shape of something that parts the clouds. */
     enum class CloudInteractionShape : core::u32 {
         eSphere,
         eBox,
         eCapsule,
-        eConvexHull// 38j: the hull of the entity's mesh.
+        eConvexHull /**< 38j: the hull of the entity's mesh. */
     };
 
     /** A shape that carves density in world space; the authored field stays intact. Mirrored by
@@ -248,11 +259,12 @@ namespace mikoto::renderer {
      */
     struct CloudInteractionRecord {
         core::float4x4 mWorldToLocal{ 1.0f };
-        core::float4 mParameters{};// Shape, strength, feather in local units, hull plane count.
-        core::u64 mHullPlanes{};   // Address of the hull's planes ( xyz normal, w offset ).
+        core::float4 mParameters{}; /**< Shape, strength, feather in local units, hull plane count. */
+        core::u64 mHullPlanes{};   /**< Address of the hull's planes ( xyz normal, w offset ). */
         core::uint2 mPadding{};
     };
 
+    /** A piece of a lightning bolt. */
     struct CloudBoltSegment {
         core::float4 mStartWidth{};
         core::float4 mEndIntensity{};
@@ -268,10 +280,10 @@ namespace mikoto::renderer {
     struct CloudRecord {
         core::float4x4 mWorldToLocal{ 1.0f };
         core::float4x4 mLocalToWorld{ 1.0f };
-        core::float4 mExtinction{};// rgb sigma_t per metre at density 1.
-        core::float4 mScattering{};// rgb sigma_s; w legacy Henyey-Greenstein g.
-        core::float4 mExtent{};    // xyz box size in metres; w field guard in metric units.
-        core::float4 mWind{};      // xyz world velocity in m/s; w droplet diameter in micrometres.
+        core::float4 mExtinction{}; /**< rgb sigma_t per metre at density 1. */
+        core::float4 mScattering{}; /**< rgb sigma_s; w legacy Henyey-Greenstein g. */
+        core::float4 mExtent{};    /**< xyz box size in metres; w field guard in metric units. */
+        core::float4 mWind{};      /**< xyz world velocity in m/s; w droplet diameter in micrometres. */
 
         core::f32 mDensity{};
         core::f32 mShapeFrequency{};
@@ -283,8 +295,8 @@ namespace mikoto::renderer {
         core::f32 mDistanceScale{};
         core::f32 mProfileDepth{};
 
-        core::float4 mWeather{};  // Weather frequency, coverage, type and height variation.
-        core::float4 mFormation{};// Formation count, scale, variation; w cloud form.
+        core::float4 mWeather{};  /**< Weather frequency, coverage, type and height variation. */
+        core::float4 mFormation{}; /**< Formation count, scale, variation; w cloud form. */
 
         core::float2 mShearAxis{ 1.0f, 0.0f };
         core::f32 mShear{};
@@ -303,9 +315,9 @@ namespace mikoto::renderer {
         core::u32 mLocalLightTexture{};
         core::u32 mDistanceEnabled{};
 
-        core::u32 mPathOffset{};// First point in the path buffer.
+        core::u32 mPathOffset{}; /**< First point in the path buffer. */
         core::u32 mPathCount{};
-        core::f32 mPathWidth{}; // Metres from the polyline where density reaches zero.
+        core::f32 mPathWidth{}; /**< Metres from the polyline where density reaches zero. */
         core::u32 mPathPadding{};
 
         core::float4 mLightningPositionRadius{};
@@ -317,7 +329,7 @@ namespace mikoto::renderer {
 
     /** The cloud shadow map record, first in the frame buffer so receivers load only it. */
     struct CloudShadowRecord {
-        core::float4 mCascades[kCloudShadowCascades]{};// xyz centre, w half extent in metres.
+        core::float4 mCascades[kCloudShadowCascades]{}; /**< xyz centre, w half extent in metres. */
 
         // Orientation of the light's view.
         core::float4 mRight{};
@@ -427,11 +439,10 @@ namespace mikoto::renderer {
         core::u64 mAtmosphere{};
         core::u64 mFogFrame{};
         core::u64 mDistanceFields{};
-        core::u64 mTerrainVertices{};
-        core::u64 mTerrainRecords{};
+        core::u64 mTerrainGrids{};
         core::u64 mTerrainBounds{};
         core::u64 mAmbient{};
-        core::u64 mPaths{};// Cloud path points ( xyz in cloud-local units ), 38j.
+        core::u64 mPaths{}; /**< Cloud path points ( xyz in cloud-local units ), 38j. */
         core::u64 mBlueNoise{};
     };
 

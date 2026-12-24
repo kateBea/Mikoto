@@ -33,13 +33,14 @@
 
 namespace mikoto::editor {
     /**
-     * @brief Serialized actors and where they sat, restorable with the same GUIDs.
+     * Serialized actors and where they sat, restorable with the same GUIDs.
      *
      * Holds the topmost of the captured actors with their transform children ( the scene
      * format, World::CaptureCell ). Parents and group folders outside the capture are kept
      * by GUID and reattached on restore, with the saved local transforms.
      */
     struct ActorSnapshot {
+        /** Where an actor was in the hierarchy. */
         struct Placement {
             core::u64 mID{};
             core::u64 mParentID{};
@@ -50,17 +51,19 @@ namespace mikoto::editor {
         scene::ActorArchive mArchive{};
         eastl::vector<Placement> mRoots{};
 
-        // Group folder of every captured actor that is in one ( actor, group ).
+        /** Group folder of every captured actor that is in one ( actor, group ). */
         eastl::vector<eastl::pair<core::u64, core::u64>> mGroups{};
 
-        // The archive as text: compares snapshots and sizes them.
+        /** The archive as text: compares snapshots and sizes them. */
         eastl::string mText{};
 
         MKT_NODISCARD auto IsEmpty() const -> bool { return mRoots.empty(); }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize;
 
-        // The text refers to materials by their index in the archive, which keeps them by handle:
-        // swapping one material for another changes only the handles, so both are compared.
+        /**
+         * The text refers to materials by their index in the archive, which keeps them by handle:
+         * swapping one material for another changes only the handles, so both are compared.
+         */
         MKT_NODISCARD friend auto operator==( const ActorSnapshot &left, const ActorSnapshot &right ) -> bool {
             const auto &leftMaterials{ left.mArchive.mMaterials };
             const auto &rightMaterials{ right.mArchive.mMaterials };
@@ -72,18 +75,18 @@ namespace mikoto::editor {
         }
     };
 
-    /** @brief Captures @p ids that exist; descendants of another captured actor come with it. */
+    /** Captures @p ids that exist; descendants of another captured actor come with it. */
     MKT_NODISCARD auto CaptureActors( const scene::World &world, eastl::span<const core::u64> ids ) -> ActorSnapshot;
 
     /**
-     * @brief Turns the actors of @p from into the actors of @p to, now.
+     * Turns the actors of @p from into the actors of @p to, now.
      *
      * Removes @p from's actors, then loads @p to's with their GUIDs, parents and groups.
      * Runs only between frames ( undo and redo ).
      */
     auto ReplaceActors( scene::World &world, const ActorSnapshot &from, const ActorSnapshot &to ) -> void;
 
-    /** @brief A GUID no actor of @p world uses, for creation whose undo must know the actor. */
+    /** A GUID no actor of @p world uses, for creation whose undo must know the actor. */
     MKT_NODISCARD auto NewActorGuid( const scene::World &world ) -> core::u64;
 
     /** Any change to whole actors: properties, components, parent, group, creation, deletion. */
@@ -124,6 +127,7 @@ namespace mikoto::editor {
     /** Local transforms of one gizmo drag: the moved actor and its direct children. */
     class TransformCommand final : public IUndoCommand {
     public:
+        /** An actor's place before and after. */
         struct Record {
             core::u64 mID{};
             core::float4x4 mBefore{ 1.0f };
@@ -142,7 +146,7 @@ namespace mikoto::editor {
         eastl::vector<Record> mRecords{};
     };
 
-    /** @brief Local transforms of @p id and its direct children, the parent first. */
+    /** Local transforms of @p id and its direct children, the parent first. */
     MKT_NODISCARD auto CaptureLocalTransforms( const scene::World &world, core::u64 id ) -> eastl::vector<eastl::pair<core::u64, core::float4x4>>;
 
     /** The scene settings the Lighting, Renderer and World Partition panels edit. */
@@ -157,6 +161,7 @@ namespace mikoto::editor {
         auto Apply( scene::World &world ) const -> void;
     };
 
+    /** Undoes a change to the scene's settings. */
     class SceneSettingsCommand final : public IUndoCommand {
     public:
         SceneSettingsCommand( SceneSettings before, SceneSettings after );
@@ -167,7 +172,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override { return sizeof( *this ); }
         MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
 
-        // A slider drag sets the settings every frame; the frames of one drag are one step.
+        /** A slider drag sets the settings every frame; the frames of one drag are one step. */
         MKT_NODISCARD auto MergeWith( IUndoCommand &next ) -> bool override;
 
     private:
@@ -177,29 +182,29 @@ namespace mikoto::editor {
 
     // Editor operations: each changes the active scene and records one undo step.
 
-    /** @brief Runs @p edit on the active scene's settings and records the change. */
+    /** Runs @p edit on the active scene's settings and records the change. */
     auto EditSceneSettings( EditorState &state, eastl::string_view label, const eastl::function<void( scene::World & )> &edit ) -> void;
 
     /**
-     * @brief Queues an actor ( World::PushActor ) with a GUID chosen here, and records it.
+     * Queues an actor ( World::PushActor ) with a GUID chosen here, and records it.
      * @return The GUID the actor will have once the world creates it.
      */
     auto PushActor( EditorState &state, scene::ActorCreateInfo info ) -> core::u64;
 
-    /** @brief Records an actor just created ( World::CreateActor, a prefab ) as "Create <name>". */
+    /** Records an actor just created ( World::CreateActor, a prefab ) as "Create <name>". */
     auto RecordCreatedActor( EditorState &state, const scene::Actor &actor ) -> void;
 
-    /** @brief Records actors just created with these GUIDs ( see NewActorGuid ). */
+    /** Records actors just created with these GUIDs ( see NewActorGuid ). */
     auto RecordCreatedActors( EditorState &state, eastl::string_view label, eastl::span<const core::u64> ids ) -> void;
 
-    /** @brief Deletes the actors and their children, clearing the selection. */
+    /** Deletes the actors and their children, clearing the selection. */
     auto DeleteActors( EditorState &state, eastl::span<const core::u64> ids ) -> void;
 
-    /** @brief Duplicates each actor beside the original. @return The duplicates' GUIDs. */
+    /** Duplicates each actor beside the original. @return The duplicates' GUIDs. */
     auto DuplicateActors( EditorState &state, eastl::span<const core::u64> ids ) -> eastl::vector<core::u64>;
 
     /**
-     * @brief Records whatever happens to some actors during its lifetime as one step.
+     * Records whatever happens to some actors during its lifetime as one step.
      *
      * For edits that keep the actors' GUIDs: reparenting, grouping, renaming, enabling,
      * adding or removing components, dropping a material or an animation onto an actor.

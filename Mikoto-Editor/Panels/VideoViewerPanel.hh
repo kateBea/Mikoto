@@ -36,6 +36,7 @@ namespace mikoto::scene {
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Video Viewer panel is made with. */
     struct VideoViewerPanelCreateInfo {
         EditorState *mState{};
         renderer::rhi::IGpuDevice *mDevice{};
@@ -46,7 +47,7 @@ namespace mikoto::editor {
     /**
      * Plays a clip from the Content Browser on its own: playback controls, the clip's details, and
      * the picture either as composed for a video material or on a lit screen in a small world.
-     * @details Opened by right-click > Open in Video Viewer or a double-click on a video. The
+     * Opened by right-click > Open in Video Viewer or a double-click on a video. The
      * viewer's world is its own; nothing in the open scene changes until Add to scene.
      */
     class VideoViewerPanel final : public Panel {

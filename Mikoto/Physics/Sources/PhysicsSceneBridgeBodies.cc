@@ -576,6 +576,18 @@ namespace mikoto::physics {
         const bool shapeChanged{ !state.mShapeValid || !( state.mDescription == desc ) };
 
         if ( shapeChanged ) {
+            // Dug or raised ground: only its samples changed, and the shape can take them.
+            if ( desc.mKind == ColliderShapeKind::eHeightField && state.mShapeValid && state.mActor.IsValid() && state.mDescription.mHeights == state.mHeightEdit.mBefore ) {
+                auto before{ state.mDescription };
+                before.mHeights = desc.mHeights;
+
+                if ( before == desc && mWorld->SetActorHeights( state.mActor, desc, state.mHeightEdit.mFirst, state.mHeightEdit.mEnd ) ) {
+                    state.mDescription = desc;
+                    SynchronizeBodyProperties( entity, position, rotation, trigger, true );
+                    return;
+                }
+            }
+
             RemoveJoints( entity );
             RemoveBridges( entity );
             RemoveVehicle( entity );
@@ -917,9 +929,11 @@ namespace mikoto::physics {
         }
 
         const auto map{ landscape ? landscape->GetHeightmap() : nullptr };
+        const auto holes{ landscape ? landscape->GetHoleMap() : nullptr };
         const auto revision{ landscape ? landscape->GetRevision() : 0 };
         const bool changed{ !state.mHeightSamples || state.mHeightRevision != collider.GetRevision() || state.mLandscapeRevision != revision ||
-                            state.mHeightAssetID != collider.GetHeightmap().GetID() || ( landscape && state.mHeightmap != map ) };
+                            state.mHeightAssetID != collider.GetHeightmap().GetID() || ( landscape && ( state.mHeightmap != map || state.mHoleMap != holes ) ) };
+        const bool sameGround{ landscape && state.mHeightmap == map && state.mHoleMap == holes };
         renderer::WorldDescription terrain{};
         core::u32 width{}, height{};
 
@@ -931,6 +945,7 @@ namespace mikoto::physics {
 
         if ( changed ) {
             state.mHeightmap = map;
+            state.mHoleMap = holes;
 
             if ( !landscape && !collider.GetHeightmap().GetPath().IsEmpty() ) {
                 state.mHeightmap = eastl::make_shared<asset::Heightmap>( asset::ProcessImage2D( collider.GetHeightmap().GetPath(), true ) );
@@ -942,8 +957,8 @@ namespace mikoto::physics {
                 MKT_THROW_RUNTIME_ERROR( "Heightfield needs a landscape or heightmap." );
             }
 
-            width = state.mHeightmap->mWidth;
-            height = state.mHeightmap->mHeight;
+            width = state.mHeightmap->GetWidth();
+            height = state.mHeightmap->GetHeight();
         }
 
         const auto count{ eastl::max( kMinimumHeightFieldSamples, eastl::max( width, height ) ) };
@@ -953,17 +968,15 @@ namespace mikoto::physics {
         }
 
         if ( changed ) {
-            // HeightFieldShapeTest: a square grid, with no-collision samples padding a rectangle.
-            auto samples{ eastl::make_shared<eastl::vector<core::f32>>( core::usize{ count } * count, kHeightFieldNoCollision ) };
+            // A landscape also changes in ways the ground doesn't: its grass, its materials.
+            const auto sampleCount{ static_cast<core::usize>( count ) * count };
 
-            for ( core::u32 z{}; z < height; ++z ) {
-                for ( core::u32 x{}; x < width; ++x ) {
-                    const auto uv{ core::float2{ static_cast<float>( x ) / ( width - 1 ), static_cast<float>( z ) / ( height - 1 ) } };
-                    ( *samples )[core::usize{ z } * count + x] = state.mHeightmap ? state.mHeightmap->Sample( uv ) : 0.0f;
-                }
+            if ( !sameGround || !state.mHeightSamples || state.mHeightSamples->size() != sampleCount ) {
+                auto samples{ ReadHeightSamples( state.mHeightmap.get(), holes.get(), { width, height }, count ) };
+                state.mHeightEdit = FindHeightEdit( state.mHeightSamples, samples, count );
+                state.mHeightSamples = eastl::make_shared<eastl::vector<core::f32>>( eastl::move( samples ) );
             }
 
-            state.mHeightSamples = eastl::move( samples );
             state.mHeightRevision = collider.GetRevision();
             state.mLandscapeRevision = revision;
             state.mHeightAssetID = collider.GetHeightmap().GetID();
@@ -1077,63 +1090,72 @@ namespace mikoto::physics {
             }
 
             const auto found{ mEntityBodies.find( entity ) };
-            auto *water{ mScene.FindByID( buoyancy.GetWaterVolumeEntityID() ) };
             PhysicsActorState current{};
 
-            if ( found == mEntityBodies.end() || !mWorld->ReadActor( found->second.mActor, current ) || current.mMotion != PhysicsMotionType::eDynamic ||
-                 !water || !water->HasComponent<scene::WaterVolumeComponent>() ) {
+            if ( found == mEntityBodies.end() || !mWorld->ReadActor( found->second.mActor, current ) || current.mMotion != PhysicsMotionType::eDynamic ) {
                 continue;
             }
 
-            const auto &volume{ water->GetComponent<scene::WaterVolumeComponent>() };
-
-            if ( !volume.IsEnabled() || volume.GetDensity() <= 0 ) {
-                continue;
-            }
-
-            const auto &transform{ water->GetComponent<scene::TransformComponent>().GetWorldTransform() };
-            const auto inverse{ glm::inverse( transform ) };
-
-            // The body's bounds are absolute; the water's matrix is relative to the world's origin.
+            // The body's bounds are absolute; the water is relative to the world's origin.
             const auto bounds{ mWorld->GetActorBounds( found->second.mActor ) };
-            const auto boundsCenter{ ToRelative( bounds.mCenter ) };
-            const auto center{ core::float3{ inverse * core::float4{ boundsCenter, 1 } } };
-            const auto extent{ glm::abs( core::float3{ inverse[0] } ) * bounds.mExtent.x +
-                               glm::abs( core::float3{ inverse[1] } ) * bounds.mExtent.y +
-                               glm::abs( core::float3{ inverse[2] } ) * bounds.mExtent.z };
+            const auto center{ ToRelative( bounds.mCenter ) };
+            auto *water{ mScene.FindByID( buoyancy.GetWaterVolumeEntityID() ) };
+            scene::WaterSurfaceSample surface{};
+            core::f32 density{ kWaterDensity };
 
-            if ( glm::any( glm::greaterThan( glm::abs( center ), volume.GetHalfExtents() + extent ) ) ) {
-                continue;
+            if ( !water ) {
+                // No volume: whatever water of the scene the body is in.
+                const auto sample{ scene::SampleWater( mScene, center, entity ) };
+
+                if ( !sample ) {
+                    continue;
+                }
+
+                surface = *sample;
             }
+            else {
+                if ( !water->HasComponent<scene::WaterVolumeComponent>() || scene::IsInDryArea( mScene, center, entity ) ) {
+                    continue;
+                }
 
-            core::float3 normal{ glm::normalize( core::float3{ glm::transpose( glm::inverse( transform ) )[1] } ) };
-            auto point{ core::float3{ transform * core::float4{ 0, volume.GetSurfaceOffset(), 0, 1 } } };
+                const auto &volume{ water->GetComponent<scene::WaterVolumeComponent>() };
 
-            if ( auto *surface{ mScene.FindByID( volume.GetWaterSurfaceEntityID() ) } ) {
-                // A referenced surface supplies its plane, or the simulated waves at the body.
-                const auto &world{ surface->GetComponent<scene::TransformComponent>().GetWorldTransform() };
-                point = core::float3{ world[3] };
-                normal = glm::normalize( core::float3{ world[1] } );
+                if ( !volume.IsEnabled() || volume.GetDensity() <= 0 ) {
+                    continue;
+                }
 
-                if ( surface->HasComponent<scene::WaterSimulationComponent>() ) {
-                    // FFT water uses the renderer's latest read-back displacement, when there is one.
-                    const auto fft{ mScene.GetWaterSurfaces().Find( surface->Get() ) };
-                    const auto sample{ scene::SampleWaterSurface( surface->GetComponent<scene::WaterSimulationComponent>(), world, boundsCenter, fft.get() ) };
+                const auto &transform{ water->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+                const auto inverse{ glm::inverse( transform ) };
+                const core::float3 local{ inverse * core::float4{ center, 1 } };
+                const auto extent{ glm::abs( core::float3{ inverse[0] } ) * bounds.mExtent.x +
+                                   glm::abs( core::float3{ inverse[1] } ) * bounds.mExtent.y +
+                                   glm::abs( core::float3{ inverse[2] } ) * bounds.mExtent.z };
 
-                    if ( sample ) {
-                        point = sample->mPoint;
-                        normal = sample->mNormal;
+                if ( glm::any( glm::greaterThan( glm::abs( local ), volume.GetHalfExtents() + extent ) ) ) {
+                    continue;
+                }
+
+                surface.mPoint = core::float3{ transform * core::float4{ 0, volume.GetSurfaceOffset(), 0, 1 } };
+                surface.mNormal = glm::normalize( core::float3{ glm::transpose( inverse )[1] } );
+                density = volume.GetDensity();
+
+                // A referenced surface supplies its level and its waves or current at the body.
+                if ( auto *referenced{ mScene.FindByID( volume.GetWaterSurfaceEntityID() ) } ) {
+                    if ( const auto sample{ scene::SampleWater( mScene, referenced->Get(), center ) } ) {
+                        surface = *sample;
                     }
                 }
+
+                surface.mFlow += core::float3{ transform * core::float4{ volume.GetFlowVelocity(), 0 } };
             }
 
             mBuoyancy->ApplyBuoyancy( found->second.mActor, PhysicsBuoyancyInput{
-                .mSurfacePoint = ToAbsolute( point ),
-                .mSurfaceNormal = normal,
-                .mBuoyancy = buoyancy.GetBuoyancyFactor() * volume.GetDensity() / kWaterDensity,
+                .mSurfacePoint = ToAbsolute( surface.mPoint ),
+                .mSurfaceNormal = surface.mNormal,
+                .mBuoyancy = buoyancy.GetBuoyancyFactor() * density / kWaterDensity,
                 .mLinearDrag = buoyancy.GetLinearDrag(),
                 .mAngularDrag = buoyancy.GetAngularDrag(),
-                .mFlowVelocity = core::float3{ transform * core::float4{ volume.GetFlowVelocity(), 0 } },
+                .mFlowVelocity = surface.mFlow,
                 .mStep = dt,
             } );
         }

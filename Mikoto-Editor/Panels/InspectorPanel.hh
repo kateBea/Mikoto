@@ -19,6 +19,7 @@
 #include <EASTL/vector.h>
 
 #include <Application/SceneUndo.hh>
+#include <Application/TerrainProperties.hh>
 #include <Application/UndoGestureTracker.hh>
 
 #include <Assets/AssetTexture.hh>
@@ -35,15 +36,19 @@
 #include <Scene/Actor.hh>
 
 namespace mikoto::editor {
+    class BackgroundTasks;
     struct EditorState;
 
+    /** What the Inspector panel is made with. */
     struct InspectorPanelCreateInfo {
         EditorState *mState{};
+        BackgroundTasks *mBackgroundTasks{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
     };
 
+    /** The components of the selected actors, or the selected asset. */
     class InspectorPanel final : public Panel {
     public:
         using ComponentUIFunc = void ( InspectorPanel::* )( scene::Actor & );
@@ -102,6 +107,8 @@ namespace mikoto::editor {
         auto DrawVehicleWheelComponentTab( scene::Actor &entity ) -> void;
         auto DrawWaterInteractorComponentTab( scene::Actor &entity ) -> void;
         auto DrawWaterSimulationComponentTab( scene::Actor &entity ) -> void;
+        auto DrawRiverComponentTab( scene::Actor &entity ) -> void;
+        auto DrawDryAreaComponentTab( scene::Actor &entity ) -> void;
         auto DrawCloudInteractionComponentTab( scene::Actor &entity ) -> void;
         auto AssignScriptPayload( scene::Actor &entity, const ImGuiPayload &payload ) -> void;
         template<typename Component>
@@ -131,6 +138,7 @@ namespace mikoto::editor {
         auto DrawSphereColliderComponentTab( scene::Actor &entity ) -> void;
         auto DrawOutlineComponentTab( scene::Actor &entity ) -> void;
         auto DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSplineComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void;
         auto DrawCapsuleColliderComponentTab( scene::Actor &entity ) -> void;
         auto DrawAreaLightOptions( scene::LightComponent &component ) -> void;
@@ -139,18 +147,22 @@ namespace mikoto::editor {
         auto DrawPostProcessVolumeComponentTab( scene::Actor &entity ) -> void;
         template<typename Component>
         auto DrawVolumeComponentTab( scene::Actor &entity ) -> void;
-        auto DrawVideoMaterial( scene::Actor &entity, scene::VideoComponent &component ) -> void;
+        /** The video material of a video or camera screen: its file, presets, settings and light.
+         * @param material What the screen uses; null while it has not run yet. */
+        auto DrawVideoMaterial( scene::Actor &entity, const scene::ScreenMaterial *material, const filesystem::Path &asset,
+            const eastl::function<void( const filesystem::Path & )> &setAsset ) -> void;
         auto DrawAudioRoutingField( const char *label, core::u64 &output, core::u64 mixer = 0, core::u64 self = 0, bool mixerOnly = false ) -> bool;
 
     private:
         EditorState *mState{};
+        BackgroundTasks *mBackgroundTasks{};
 
         // One undo step per finished edit, pinned to the actor it started on.
         UndoGestureTracker<ActorSnapshot> mUndoGesture{};
         core::u64 mUndoActor{};
 
         eastl::vector<MeshTexturePreview> mMeshTexturePreviews{};
-        eastl::array<asset::AssetHandle<asset::Texture>, 3> mTerrainLayerPreviews{};
+        TerrainLayerPreviews mTerrainLayerPreviews{};
         eastl::string mTerrainConfigurationError{};
         core::u64 mTerrainConfigurationActor{};
         bool mMeshInfoDrawn{};

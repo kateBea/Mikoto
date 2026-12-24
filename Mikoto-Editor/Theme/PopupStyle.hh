@@ -21,7 +21,7 @@
 
 namespace mikoto::editor {
 
-    // Construct before Begin/BeginPopupModal and destroy after End/EndPopup.
+    /** Construct before Begin/BeginPopupModal and destroy after End/EndPopup. */
     class PopupStyle final : public core::INonCopyable {
     public:
         PopupStyle();

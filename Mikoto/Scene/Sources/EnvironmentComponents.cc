@@ -30,7 +30,9 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Terrain/TerrainFiles.hh>
 
+#include <Scene/Components/SeaState.hh>
 #include <Scene/Components/EnvironmentComponents.hh>
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
@@ -523,6 +525,15 @@ namespace mikoto::scene {
         return mDebugPreviewColor;
     }
 
+    auto WaterRenderComponent::SetDebugView( const WaterDebugView view ) -> void {
+        mDebugView = view;
+        BumpRevision();
+    }
+
+    auto WaterRenderComponent::GetDebugView() const -> WaterDebugView {
+        return mDebugView;
+    }
+
     auto WaterRenderComponent::IsGridVisible() const -> bool {
         return mShowGrid;
     }
@@ -596,25 +607,108 @@ namespace mikoto::scene {
         mSteepness = glm::clamp( steepness, 0.0f, 0.95f );
     }
 
-    auto WaterSimulationComponent::SetFftSettings( const FftSettings &settings ) -> void {
+    auto WaterSimulationComponent::ClampSettings( const FftSettings &settings ) -> FftSettings {
         constexpr FftSettings defaults{};
-        mFftSettings = {
-            .mPatchLength = glm::clamp( settings.mPatchLength, FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength ),
-            .mWindSpeed = glm::clamp( settings.mWindSpeed, 0.0f, FftSettings::kMaxWindSpeed ),
-            .mWindDirection = std::remainder( settings.mWindDirection, 360.0f ),
-            .mAmplitude = glm::clamp( settings.mAmplitude, 0.0f, FftSettings::kMaxAmplitude ),
-            .mChoppiness = glm::clamp( settings.mChoppiness, 0.0f, FftSettings::kMaxChoppiness ),
-            .mSeed = settings.mSeed,
-            .mSpectrum = static_cast<core::u32>( settings.mSpectrum ) <= static_cast<core::u32>( WaterSpectrumType::eTma ) ? settings.mSpectrum : defaults.mSpectrum,
-            .mCascadeCount = glm::clamp( settings.mCascadeCount, 1u, 3u ),
-            .mWindFetch = glm::clamp( settings.mWindFetch, 100.0f, 1000000.0f ),
-            .mPeakEnhancement = glm::clamp( settings.mPeakEnhancement, 1.0f, 7.0f ),
-            .mDirectionalSpread = glm::clamp( settings.mDirectionalSpread, 1.0f, 64.0f ),
-            .mWaterDepth = glm::clamp( settings.mWaterDepth, .5f, 10000.0f ),
-            .mSwellHeight = glm::clamp( settings.mSwellHeight, 0.0f, 10.0f ),
-            .mSwellPeriod = glm::clamp( settings.mSwellPeriod, 1.0f, 30.0f ),
-            .mSwellDirection = std::remainder( settings.mSwellDirection, 360.0f )
-        };
+        auto result{ settings };
+        result.mPatchLength = glm::clamp( settings.mPatchLength, FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength );
+        result.mWindSpeed = glm::clamp( settings.mWindSpeed, 0.0f, FftSettings::kMaxWindSpeed );
+        result.mWindDirection = std::remainder( settings.mWindDirection, 360.0f );
+        result.mAmplitude = glm::clamp( settings.mAmplitude, 0.0f, FftSettings::kMaxAmplitude );
+        result.mChoppiness = glm::clamp( settings.mChoppiness, 0.0f, FftSettings::kMaxChoppiness );
+        result.mSpectrum = settings.mSpectrum <= WaterSpectrumType::eTma ? settings.mSpectrum : defaults.mSpectrum;
+        result.mCascadeCount = glm::clamp( settings.mCascadeCount, 1u, 3u );
+        result.mWindFetch = glm::clamp( settings.mWindFetch, 100.0f, 1000000.0f );
+        result.mPeakEnhancement = glm::clamp( settings.mPeakEnhancement, 1.0f, 7.0f );
+        result.mDirectionalSpread = glm::clamp( settings.mDirectionalSpread, 1.0f, 64.0f );
+        result.mWaterDepth = glm::clamp( settings.mWaterDepth, .5f, 10000.0f );
+        result.mSwellHeight = glm::clamp( settings.mSwellHeight, 0.0f, 10.0f );
+        result.mSwellPeriod = glm::clamp( settings.mSwellPeriod, 1.0f, 30.0f );
+        result.mSwellDirection = std::remainder( settings.mSwellDirection, 360.0f );
+        result.mSpreading = settings.mSpreading < WaterSpreading::eCount ? settings.mSpreading : defaults.mSpreading;
+        result.mSwellElongation = glm::clamp( settings.mSwellElongation, 0.0f, 1.0f );
+        result.mFoamThreshold = glm::clamp( settings.mFoamThreshold, 0.0f, 1.0f );
+        result.mFoamGrowth = glm::clamp( settings.mFoamGrowth, 0.0f, 20.0f );
+        result.mFoamDecay = glm::clamp( settings.mFoamDecay, .01f, 10.0f );
+        result.mSpray = glm::clamp( settings.mSpray, 0.0f, 10.0f );
+        return result;
+    }
+
+    auto WaterSimulationComponent::SetFftSettings( const FftSettings &settings ) -> void {
+        mFftSettings = ClampSettings( settings );
+        mBlend.reset();
+    }
+
+    auto WaterSimulationComponent::SetSeaState( const SeaState &state ) -> void {
+        SetFftSettings( state.Apply( GetCurrentSettings() ) );
+    }
+
+    auto WaterSimulationComponent::BlendTo( const SeaState &state, const f32 seconds ) -> void {
+        if ( seconds <= 0.0f ) {
+            SetSeaState( state );
+            return;
+        }
+
+        // A blend that starts during another one goes on from what is seen.
+        SetFftSettings( GetCurrentSettings() );
+        mBlend = Blend{ .mTarget = ClampSettings( state.Apply( mFftSettings ) ), .mSeconds = seconds };
+    }
+
+    auto WaterSimulationComponent::Blend::GetShare() const -> f32 {
+        return glm::clamp( mElapsed / mSeconds, 0.0f, 1.0f );
+    }
+
+    auto WaterSimulationComponent::GetBlend() const -> const eastl::optional<Blend> & {
+        return mBlend;
+    }
+
+    // Fetch-limited growth of the significant height, up to a fully developed sea:
+    //   Hs = min( .0016 sqrt( g F / U^2 ), .24 ) U^2 / g
+    // ( Hasselmann et al. 1973; Pierson and Moskowitz 1964 ). Single crests reach about as high over the
+    // rest level as the significant height is from crest to trough.
+    auto WaterSimulationComponent::GetWaveHeight() const -> f32 {
+        static constexpr f32 kGravity{ 9.81f };
+        static constexpr f32 kGrowth{ .0016f };
+        static constexpr f32 kFullyDeveloped{ .24f };
+
+        if ( mType != WaterSimulationType::eFastFourierTransform ) {
+            f32 height{};
+
+            for ( const auto &wave: mWaves ) {
+                height += wave.mAmplitude;
+            }
+
+            return height;
+        }
+
+        const auto settings{ GetCurrentSettings() };
+        const f32 squared{ settings.mWindSpeed * settings.mWindSpeed };
+        const f32 share{ glm::min( kGrowth * glm::sqrt( kGravity * settings.mWindFetch / glm::max( squared, .01f ) ), kFullyDeveloped ) };
+        const f32 swell{ settings.mSpectrum == WaterSpectrumType::ePhillips ? 0.0f : settings.mSwellHeight };
+        return settings.mAmplitude * glm::length( float2{ share * squared / kGravity, swell } );
+    }
+
+    auto WaterSimulationComponent::GetCurrentSettings() const -> FftSettings {
+        if ( !mBlend ) {
+            return mFftSettings;
+        }
+
+        const auto &target{ mBlend->mTarget };
+        const f32 share{ mBlend->GetShare() };
+        const auto mix{ [&]( f32 FftSettings::*value ) {
+            return glm::mix( mFftSettings.*value, target.*value, share );
+        } };
+
+        // What a sea state doesn't hold is the same on both sides.
+        auto settings{ target };
+
+        for ( const auto value: { &FftSettings::mWindSpeed, &FftSettings::mAmplitude, &FftSettings::mChoppiness, &FftSettings::mWindFetch,
+                  &FftSettings::mSwellHeight, &FftSettings::mSwellPeriod, &FftSettings::mSwellElongation, &FftSettings::mFoamThreshold,
+                  &FftSettings::mFoamGrowth, &FftSettings::mFoamDecay, &FftSettings::mSpray } ) {
+            settings.*value = mix( value );
+        }
+
+        settings.mSwellDirection = mFftSettings.mSwellDirection + std::remainder( target.mSwellDirection - mFftSettings.mSwellDirection, 360.0f ) * share;
+        return settings;
     }
 
     auto WaterSimulationComponent::GetFftSettings() const -> const FftSettings & {
@@ -636,6 +730,15 @@ namespace mikoto::scene {
     auto WaterSimulationComponent::Update( core::f32 timeStep ) -> void {
         if ( timeStep > 0.0f ) {
             mTime += static_cast<core::f64>( timeStep ) * mTimeScale;
+        }
+
+        if ( mBlend && timeStep > 0.0f ) {
+            mBlend->mElapsed += timeStep;
+
+            if ( mBlend->GetShare() >= 1.0f ) {
+                mFftSettings = mBlend->mTarget;
+                mBlend.reset();
+            }
         }
     }
 
@@ -669,30 +772,72 @@ namespace mikoto::scene {
         BumpRevision();
     }
 
-    auto LandscapeComponent::SetSculptedHeightmap( eastl::shared_ptr<const asset::Heightmap> heightmap ) -> void {
-        mSculptedHeightmap = eastl::move( heightmap );
+    auto LandscapeComponent::SetMaps( const renderer::TerrainMaps &maps ) -> void {
+        // Untouched heights stay what they were: an imported image or generated noise.
+        if ( maps.mHeights != GetHeightmap() ) {
+            mSculptedHeightmap = maps.mHeights;
+        }
+
+        mPaintMap = maps.mPaint;
+        mHoleMap = maps.mHoles;
         BumpRevision();
     }
 
-    auto LandscapeComponent::SetPaintMap( eastl::shared_ptr<const renderer::TerrainPaintMap> paintmap ) -> void {
-        if ( paintmap && ( paintmap->mWidth < 2 || paintmap->mHeight < 2 || paintmap->mWidth > 2049 || paintmap->mHeight > 2049 ||
-                             paintmap->mWeights.size() != core::usize{ paintmap->mWidth } * paintmap->mHeight ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid terrain paint map dimensions." );
+    auto LandscapeComponent::SetEditLayers( eastl::vector<renderer::TerrainEditLayer> layers ) -> void {
+        if ( mEditLayers.empty() && !layers.empty() ) {
+            mBelowLayers = GetMaps();
         }
-        mPaintMap = eastl::move( paintmap );
+
+        if ( layers.empty() ) {
+            mBelowLayers = {};
+        }
+
+        mEditLayers = eastl::move( layers );
         BumpRevision();
+    }
+
+    auto LandscapeComponent::ComposeLayers( const eastl::function<renderer::TerrainPath( core::u64 spline )> &getPath ) -> void {
+        if ( mEditLayers.empty() ) {
+            return;
+        }
+
+        // Holes aren't part of the layers.
+        auto below{ mBelowLayers };
+        below.mHoles = mHoleMap;
+        SetMaps( renderer::ComposeTerrainLayers( mWorldDescription, mSurface, below, mEditLayers, getPath ) );
+    }
+
+    auto LandscapeComponent::SetMapsBelowLayers( const renderer::TerrainMaps &maps ) -> void {
+        mBelowLayers = maps;
+        BumpRevision();
+    }
+
+    auto LandscapeComponent::GetMaps() const -> renderer::TerrainMaps {
+        return { .mHeights = GetHeightmap(), .mPaint = mPaintMap, .mHoles = mHoleMap };
+    }
+
+    auto LandscapeComponent::GetMapsBelowLayers() const -> const renderer::TerrainMaps & {
+        return mBelowLayers;
+    }
+
+    auto LandscapeComponent::GetEditLayers() const -> const eastl::vector<renderer::TerrainEditLayer> & {
+        return mEditLayers;
     }
 
     auto LandscapeComponent::GetSurfaceSettings() const -> const renderer::TerrainSurfaceSettings & {
         return mSurface;
     }
 
-    auto LandscapeComponent::GetSculptedHeightmap() const -> eastl::shared_ptr<const asset::Heightmap> {
+    auto LandscapeComponent::GetSculptedHeightmap() const -> asset::HeightmapHandle {
         return mSculptedHeightmap;
     }
 
-    auto LandscapeComponent::GetPaintMap() const -> eastl::shared_ptr<const renderer::TerrainPaintMap> {
+    auto LandscapeComponent::GetPaintMap() const -> renderer::TerrainPaintMapHandle {
         return mPaintMap;
+    }
+
+    auto LandscapeComponent::GetHoleMap() const -> renderer::TerrainHoleMapHandle {
+        return mHoleMap;
     }
 
     auto LandscapeComponent::GetBrushType() const -> LandscapeBrushType {
@@ -715,7 +860,7 @@ namespace mikoto::scene {
              current.mSectionsPerComponent == description.mSectionsPerComponent &&
              current.mComponentsX == description.mComponentsX && current.mComponentsY == description.mComponentsY &&
              current.mVertexSpacing == description.mVertexSpacing && current.mHeightScale == description.mHeightScale &&
-             current.mBaseElevation == description.mBaseElevation && current.mEnableEditLayers == description.mEnableEditLayers &&
+             current.mBaseElevation == description.mBaseElevation && current.mPrecision == description.mPrecision &&
              current.mLowColor == description.mLowColor && current.mMiddleColor == description.mMiddleColor && current.mHighColor == description.mHighColor ) {
             return;
         }
@@ -785,9 +930,9 @@ namespace mikoto::scene {
         ApplyDescription( description );
     }
 
-    auto LandscapeComponent::SetEnableEditLayers( bool enabled ) -> void {
+    auto LandscapeComponent::SetHeightPrecision( const asset::HeightPrecision precision ) -> void {
         auto description{ mWorldDescription };
-        description.mEnableEditLayers = enabled;
+        description.mPrecision = precision;
         ApplyDescription( description );
     }
 
@@ -804,12 +949,12 @@ namespace mikoto::scene {
         }
 
         try {
-            // Use the shared image pipeline, preserving HDR and 16-bit height data.
-            auto image{ asset::ProcessImage2D( reference.GetPath(), true ) };
-            mHeightMap = eastl::make_shared<asset::Heightmap>( eastl::move( image ) );
+            mHeightMap = renderer::LoadTerrainHeights( reference.GetPath() );
         } catch ( const std::exception &error ) {
             mHeightMapError = error.what();
         }
+
+        mBelowLayers.mHeights = mHeightMap;
     }
 
     auto LandscapeComponent::ClearHeightmap() -> void {

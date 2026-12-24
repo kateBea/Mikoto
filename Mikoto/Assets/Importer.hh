@@ -34,11 +34,13 @@ namespace mikoto::asset {
     struct ModelLoadDescription;
     struct ModelDataDescription;
 
-    // Aligned to make it easy to use in shaders
+    /** Aligned to make it easy to use in shaders */
     struct alignas( 16 ) VertexDescription_Std430Alignment {
         core::float3 mPosition{};
-        // meshoptimizer compares complete vertex bytes while reindexing, so
-        // the explicit std430 padding must always have a deterministic value.
+        /**
+         * meshoptimizer compares complete vertex bytes while reindexing, so
+         * the explicit std430 padding must always have a deterministic value.
+         */
         core::f32 mPad0{};
 
         core::float3 mNormals{};
@@ -49,8 +51,10 @@ namespace mikoto::asset {
         core::float2 mUv0{};
         core::float2 mUv1{};
 
-        // Keep palette indices integer from import through the raw GPU stream.
-        // An unused influence has zero weight; it needs no negative joint sentinel.
+        /**
+         * Keep palette indices integer from import through the raw GPU stream.
+         * An unused influence has zero weight; it needs no negative joint sentinel.
+         */
         core::uint4 mJoints0{};
         core::float4 mWeights0{};
 
@@ -58,6 +62,7 @@ namespace mikoto::asset {
         core::float4 mWeights1{};
     };
 
+    /** A vertex as importers write it, before it is packed for the graphics card. */
     struct VertexDescription {
         core::float3 mPosition{};
 
@@ -68,8 +73,10 @@ namespace mikoto::asset {
         core::float2 mUv0{};
         core::float2 mUv1{};
 
-        // Keep palette indices integer from import through the raw GPU stream.
-        // An unused influence has zero weight; it needs no negative joint sentinel.
+        /**
+         * Keep palette indices integer from import through the raw GPU stream.
+         * An unused influence has zero weight; it needs no negative joint sentinel.
+         */
         core::uint4 mJoints0{};
         core::float4 mWeights0{};
 
@@ -91,42 +98,46 @@ namespace mikoto::asset {
         bool mOrthographic{};
     };
 
+    /** A node of a model file as an importer found it. */
     struct MeshNodeDescription {
         eastl::string mName{};
         core::i32 mSourceNodeIndex{ -1 };
-        // Aliases keep their own transform/skin; only this canonical entry owns vertex/index data.
+        /** Aliases keep their own transform/skin; only this canonical entry owns vertex/index data. */
         core::i32 mGeometrySourceIndex{ -1 };
         animation::MeshSkinBinding mSkinBinding{};
 
-        core::float4x4 mTransform{ 1.0f };// Identity by default
+        core::float4x4 mTransform{ 1.0f }; /**< Identity by default */
 
         eastl::vector<core::u32> mIndices{};
         eastl::vector<VertexDescription_Std430Alignment> mVertices{};
 
-        // Unsigned because it needs at least one material
+        /** Unsigned because it needs at least one material */
         core::u32 MaterialIndex{};
 
-        // Geometry and light presence are independent. A light-only node has
-        // no vertex/index payload and must bypass mesh allocation.
+        /**
+         * Geometry and light presence are independent. A light-only node has
+         * no vertex/index payload and must bypass mesh allocation.
+         */
         bool mHasGeometry{ true };
 
         eastl::optional<ModelCameraDescription> mCamera{};
 
-        // KHR_lights_punctual
+        /** KHR_lights_punctual */
         bool mIsPunctualLight{ false };
 
         core::f32 mLightIntensity{ 1.0f };
         core::float3 mLightColor{ 1.0f, 1.0f, 1.0f };
         renderer::LightType mLightType{ renderer::LightType::eDirectional };
 
-        // Zero preserves an omitted (unbounded) glTF range; authored ranges are metres.
+        /** Zero preserves an omitted (unbounded) glTF range; authored ranges are metres. */
         core::f32 mLightRange{};
 
-        // glTF stores cone half-angles in radians. Convert only at scene creation.
+        /** glTF stores cone half-angles in radians. Convert only at scene creation. */
         core::f32 mInnerConeAngle{};
         core::f32 mOuterConeAngle{ glm::radians( 45.0f ) };
     };
 
+    /** Reads one kind of model file. */
     class ModelImporter {
     public:
         explicit ModelImporter( renderer::rhi::IGpuDevice* device );

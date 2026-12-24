@@ -175,10 +175,11 @@ namespace mikoto::renderer {
         context.BindIndexBuffer( mIndices );
     }
 
-    auto CompatibilityMeshArena::BindStreams( RasterContext &context, const MeshRenderData &mesh, const CompatibilityMeshRange &range ) const -> void {
+    auto CompatibilityMeshArena::BindStreams( RasterContext &context, const MeshRenderData &mesh, const CompatibilityMeshRange &range, bool skinned ) const -> void {
         const auto &offsets{ mesh.GetOffsets() };
+        const auto streamCount{ skinned ? kSkinnedStreamCount : kStreamCount };
 
-        for ( core::u32 stream{}; stream < kStreamCount; ++stream ) {
+        for ( core::u32 stream{}; stream < streamCount; ++stream ) {
             context.BindVertexBuffer( mAttributes, kStreamStrides[stream], stream, range.mAttributeOffset + offsets[stream] );
         }
     }

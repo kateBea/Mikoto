@@ -50,6 +50,10 @@ namespace mikoto::renderer::d3d12 {
 
     using Microsoft::WRL::ComPtr;
 
+    // 64-bit FNV-1a. http://www.isthe.com/chongo/tech/comp/fnv/index.html
+    static constexpr u64 kHashOffset{ 14695981039346656037ull };
+    static constexpr u64 kHashPrime{ 1099511628211ull };
+
     static auto CheckRT( HRESULT result ) -> void {
         if ( FAILED( result ) ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 ray-tracing operation failed." );
@@ -60,6 +64,70 @@ namespace mikoto::renderer::d3d12 {
         ComPtr<ID3D12Device5> result{};
         CheckRT( static_cast<Device*>( device )->GetDevice()->QueryInterface( IID_PPV_ARGS( &result ) ) );
         return result;
+    }
+
+    static auto HashBytes( u64 hash, const void* data, const usize size ) -> u64 {
+        for ( const auto byte: eastl::span{ static_cast<const u8*>( data ), size } ) {
+            hash = ( hash ^ byte ) * kHashPrime;
+        }
+
+        return hash;
+    }
+
+    template<typename Value>
+        requires( std::is_arithmetic_v<Value> || std::is_enum_v<Value> )
+    static auto HashValue( const u64 hash, const Value value ) -> u64 {
+        return HashBytes( hash, &value, sizeof( value ) );
+    }
+
+    static auto HashShader( const u64 hash, const rhi::ShaderModuleHandle& shader ) -> u64 {
+        return HashBytes( HashValue( hash, shader->GetType() ), shader->GetContents(), shader->GetContentsByteSize() );
+    }
+
+    static auto HashLayout( const u64 hash, const rhi::PipelineLayoutHandle& layout ) -> u64 {
+        if ( layout.IsEmpty() ) {
+            return hash;
+        }
+
+        const auto signature{ core::checked_cast<const PipelineLayout*>( layout.GetPtr() )->GetSignature() };
+        return HashBytes( hash, signature.data(), signature.size() );
+    }
+
+    static auto GetPipelineKey( const rhi::ComputePipelineDescription& description ) -> u64 {
+        return HashLayout( HashShader( kHashOffset, description.mStage ), description.mPipelineLayout );
+    }
+
+    // What the library's names stand for. Leaving something out is safe: the library compares the whole
+    // description before it hands a pipeline out, and one that differs is made as if it weren't there.
+    static auto GetPipelineKey( const rhi::GraphicsPipelineDescription& description, const eastl::span<const D3D12_INPUT_ELEMENT_DESC> inputs ) -> u64 {
+        auto key{ HashLayout( kHashOffset, description.mPipelineLayout ) };
+        const auto add{ [&key]( const auto... values ) {
+            ( ( key = HashValue( key, values ) ), ... );
+        } };
+
+        for ( usize type{}; type < static_cast<usize>( rhi::ShaderType::eCount ); ++type ) {
+            const auto shader{ description.mShaders.find( static_cast<rhi::ShaderType>( type ) ) };
+
+            if ( shader != description.mShaders.end() ) {
+                key = HashShader( key, shader->second );
+            }
+        }
+
+        for ( const auto& input: inputs ) {
+            key = HashBytes( key, input.SemanticName, std::strlen( input.SemanticName ) );
+            add( input.SemanticIndex, input.Format, input.InputSlot, input.AlignedByteOffset, input.InputSlotClass );
+        }
+
+        for ( const auto format: description.mColorFormats ) {
+            add( format );
+        }
+
+        const auto& blend{ description.mAlphaBlendState };
+        add( blend.mEnabled, blend.mSrcColorFactor, blend.mDstColorFactor, blend.mColorOperation );
+        add( blend.mSrcAlphaFactor, blend.mDstAlphaFactor, blend.mAlphaOperation, blend.mWriteMask );
+        add( description.mPrimitiveTopology, description.mPolygonMode, description.mCullMode, description.mWindingOrder, description.mMultisampling );
+        add( description.mDepthFormat, description.mDepthCompareOp, description.mEnableDepthTest, description.mEnableDepthWrite, description.mEnableStencilTest );
+        return key;
     }
 
     GraphicsPipeline::GraphicsPipeline( const rhi::GraphicsPipelineDescription& info )
@@ -149,7 +217,7 @@ namespace mikoto::renderer::d3d12 {
         // Apply the shared blend contract to each enabled render target.
         D3D12_BLEND_DESC blendDesc{};
         blendDesc.AlphaToCoverageEnable = FALSE;
-        blendDesc.IndependentBlendEnable = FALSE;
+        blendDesc.IndependentBlendEnable = TRUE;
 
         const auto& blend{ mDesc.mAlphaBlendState };
         D3D12_RENDER_TARGET_BLEND_DESC defaultRenderTargetBlendDesc{};
@@ -169,6 +237,11 @@ namespace mikoto::renderer::d3d12 {
 
         for ( UINT i{ 0 }; i < mDesc.mColorFormats.size(); ++i ) {
             blendDesc.RenderTarget[i] = defaultRenderTargetBlendDesc;
+
+            // Integer targets ( IDs, packed data ) cannot blend, and D3D12 refuses a pipeline that asks for it.
+            if ( rhi::GetFormatInfo( mDesc.mColorFormats[i] ).mKind == rhi::FormatKind::Integer ) {
+                blendDesc.RenderTarget[i].BlendEnable = FALSE;
+            }
         }
 
         mD3D12PipelineDesc.BlendState = blendDesc;
@@ -240,12 +313,14 @@ namespace mikoto::renderer::d3d12 {
     auto GraphicsPipeline::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         Device* device{ core::checked_cast<Device*>( mDevice ) };
-        ID3D12Device2* d3d12Device{ device->GetDevice() };
+        auto& library{ device->GetPipelineLibrary() };
 
         if ( HasEmptyRootSignature() ) {
             mD3D12PipelineDesc.pRootSignature = device->GetEmptyRootSignature();
         }
 
+        const auto& inputs{ mD3D12PipelineDesc.InputLayout };
+        const auto key{ GetPipelineKey( mDesc, { inputs.pInputElementDescs, inputs.NumElements } ) };
         HRESULT result{};
 
         if ( mDesc.mShaders.contains( rhi::ShaderType::eMesh ) ) {
@@ -277,10 +352,10 @@ namespace mikoto::renderer::d3d12 {
                 .SizeInBytes = sizeof( meshStream ),
                 .pPipelineStateSubobjectStream = &meshStream,
             };
-            result = d3d12Device->CreatePipelineState( &streamDescription, IID_PPV_ARGS( &mPipelineState ) );
+            result = library.CreatePipeline( key, streamDescription, mPipelineState );
         }
         else {
-            result = d3d12Device->CreateGraphicsPipelineState( &mD3D12PipelineDesc, IID_PPV_ARGS( &mPipelineState ) );
+            result = library.CreatePipeline( key, mD3D12PipelineDesc, mPipelineState );
         }
 
         if ( FAILED( result ) ) {
@@ -369,15 +444,12 @@ namespace mikoto::renderer::d3d12 {
     auto ComputePipeline::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         Device* device{ core::checked_cast<Device*>( mDevice ) };
-        ID3D12Device2* d3d12Device{ device->GetDevice() };
 
         if ( HasEmptyRootSignature() ) {
             mD3D12PipelineDesc.pRootSignature = device->GetEmptyRootSignature();
         }
 
-        ThrowIfFailed( d3d12Device->CreateComputePipelineState(
-            &mD3D12PipelineDesc,
-            IID_PPV_ARGS( &mPipelineState ) ) );
+        ThrowIfFailed( device->GetPipelineLibrary().CreatePipeline( GetPipelineKey( mDesc ), mD3D12PipelineDesc, mPipelineState ) );
 
         mIsAllocated = true;
     }

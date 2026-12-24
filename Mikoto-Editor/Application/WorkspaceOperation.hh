@@ -27,7 +27,7 @@
 
 namespace mikoto::editor {
     /**
-     * @brief Sequences editor workspace loading and saving operations.
+     * Sequences editor workspace loading and saving operations.
      *
      * Owns the ordered work steps and progress state. EditorLayer owns the UI:
      * while IsVisible() is true, it disables workspace interaction, skips normal
@@ -62,20 +62,20 @@ namespace mikoto::editor {
     class WorkspaceOperation final {
     public:
         /**
-         * @brief One labelled unit of work in an operation.
+         * One labelled unit of work in an operation.
          *
          * The callable must remain valid until its execution finishes. Exceptions
          * are collected by Update() and reported through GetError().
          */
         struct Step {
-            /** @brief Status text shown before this step begins. */
+            /** Status text shown before this step begins. */
             eastl::string mLabel{};
 
-            /** @brief Work to execute once, after the UI presents its label. */
+            /** Work to execute once, after the UI presents its label. */
             eastl::function<void()> mExecute{};
 
             /**
-             * @brief Executes the callable through std::async when true.
+             * Executes the callable through std::async when true.
              *
              * Defaults to main-thread execution. Background callables must own
              * their input snapshots and must not capture live editor state.
@@ -84,7 +84,7 @@ namespace mikoto::editor {
         };
 
         /**
-         * @brief Advances the current operation from the editor's frame loop.
+         * Advances the current operation from the editor's frame loop.
          *
          * Waits for MarkPresented() before executing a new step. Main-thread
          * work runs inline; background work is launched once and polled without
@@ -94,7 +94,7 @@ namespace mikoto::editor {
         auto Update() -> void;
 
         /**
-         * @brief Allows the current step to execute after its status is displayed.
+         * Allows the current step to execute after its status is displayed.
          *
          * Called by the progress UI once the popup is past its initial sizing
          * frame. This is a UI sequencing flag, not a GPU presentation fence.
@@ -103,7 +103,7 @@ namespace mikoto::editor {
         auto MarkPresented() -> void;
 
         /**
-         * @brief Hides a finished operation and invokes its success callback.
+         * Hides a finished operation and invokes its success callback.
          *
          * Does nothing while busy. Otherwise resets state before invoking the
          * callback, allowing follow-up work to start a new operation. Failed
@@ -113,7 +113,7 @@ namespace mikoto::editor {
         auto Dismiss() -> void;
 
         /**
-         * @brief Waits for an active worker and discards the operation.
+         * Waits for an active worker and discards the operation.
          *
          * Used during shutdown to finish an outstanding file write before
          * releasing its state. Does not interrupt the worker, execute remaining
@@ -123,7 +123,7 @@ namespace mikoto::editor {
         auto Reset() -> void;
 
         /**
-         * @brief Queues an operation without executing any of its steps yet.
+         * Queues an operation without executing any of its steps yet.
          *
          * @param title User-facing operation name, such as "Saving scene".
          * @param path File path or descriptive target shown below the title.
@@ -137,51 +137,51 @@ namespace mikoto::editor {
                                  eastl::function<void()> onSuccess = {} ) -> bool;
 
         /**
-         * @brief Reports whether the UI may automatically dismiss a success.
+         * Reports whether the UI may automatically dismiss a success.
          * @returns True when visible, finished without error and at least
          * 800 milliseconds have elapsed since the last step completed.
          */
         MKT_NODISCARD auto CanAutoDismiss() const -> bool;
 
         /**
-         * @brief Reports whether the progress popup should remain displayed.
+         * Reports whether the progress popup should remain displayed.
          * @returns True during work and while awaiting dismissal after completion
          * or failure. Visibility does not imply that work is still running.
          */
         MKT_NODISCARD auto IsVisible() const -> bool;
 
         /**
-         * @brief Reports whether the operation still has unfinished work.
+         * Reports whether the operation still has unfinished work.
          * @returns True while waiting for presentation, executing or awaiting a worker.
          */
         MKT_NODISCARD auto IsBusy() const -> bool;
 
         /**
-         * @brief Reports whether a nonempty error message is stored.
+         * Reports whether a nonempty error message is stored.
          * @returns True if GetError() is nonempty. Start() clears the previous error.
          */
         MKT_NODISCARD auto HasFailed() const -> bool;
 
         /**
-         * @brief Retrieves the title supplied to Start().
+         * Retrieves the title supplied to Start().
          * @returns A reference to the stored operation title.
          */
         MKT_NODISCARD auto GetTitle() const -> const eastl::string&;
 
         /**
-         * @brief Retrieves the target description supplied to Start().
+         * Retrieves the target description supplied to Start().
          * @returns A reference to the stored path text; this accessor performs no I/O.
          */
         MKT_NODISCARD auto GetPath() const -> const eastl::string&;
 
         /**
-         * @brief Retrieves the diagnostic captured from a failed step.
+         * Retrieves the diagnostic captured from a failed step.
          * @returns A reference to the stored error, empty when no error is recorded.
          */
         MKT_NODISCARD auto GetError() const -> const eastl::string&;
 
         /**
-         * @brief Retrieves the current step's label while busy.
+         * Retrieves the current step's label while busy.
          * @returns The step label while busy, otherwise the stored error text.
          * The UI supplies its own "Completed" label after successful execution.
          */
@@ -191,13 +191,13 @@ namespace mikoto::editor {
         // [Internal usage]
 
         /**
-         * @brief Advances to the next step and requires its label to be presented.
+         * Advances to the next step and requires its label to be presented.
          * Finishing the last step clears busy state and starts the dismissal timer.
          */
         auto CompleteStep() -> void;
 
         /**
-         * @brief Stops execution while leaving the error popup visible.
+         * Stops execution while leaving the error popup visible.
          * @param message Diagnostic to retain. Remaining steps and the success
          * callback are discarded; previously performed work is not undone.
          */

@@ -175,7 +175,7 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::ObjectType::Vk_Pipeline:
                 return renderer::rhi::Object( mPipeline );
             case renderer::rhi::ObjectType::Vk_PipelineLayout:
-                return mReflectedPipelineLayout == VK_NULL_HANDLE ? mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout ) : renderer::rhi::Object( mReflectedPipelineLayout );
+                return mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout );
 
             default:;
         }
@@ -190,7 +190,7 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::ObjectType::Vk_Pipeline:
                 return renderer::rhi::Object( mPipeline );
             case renderer::rhi::ObjectType::Vk_PipelineLayout:
-                return mReflectedPipelineLayout == VK_NULL_HANDLE ? mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout ) : renderer::rhi::Object( mReflectedPipelineLayout );
+                return mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout );
 
             default:;
         }
@@ -229,18 +229,6 @@ namespace mikoto::renderer::vulkan {
 
         Device* device{ core::checked_cast<Device*>( mDevice ) };
 
-        // TODO: This path will be done when we want reflection
-        // When reflection is enabled the whole pipeline state must be reflected
-        // as in all necessary properties are inferred from provided shaders
-        // This logic will be moved the GpuDevice will expose via the descriptions
-        // some parameters to specify if certain objects should be constructed via reflection
-        // like the binding layout, the pipeline layout simply consists of a group of binding layouts and push constant ranges
-        // so we only really need to reflect the descriptor set layouts (called Binding layouts in the RHI)
-        // if (mDesc.mUseReflection) {
-        //     CreateDescriptorSetLayouts( core::checked_cast<Device*>( mDevice ), mPipelineReflection, mBindingLayoutsMap );
-        //     CreatePipelineLayout( core::checked_cast<Device*>( mDevice ), mPipelineReflection, mBindingLayoutsMap, mReflectedPipelineLayout );
-        // }
-
         // Create pipeline rendering info for dynamic rendering
         VkPipelineRenderingCreateInfo renderingInfo{ initializers::PipelineRenderingCreateInfo() };
         renderingInfo.colorAttachmentCount = core::as<core::u32>( mColorAttachmentsFormats.size() );
@@ -265,12 +253,6 @@ namespace mikoto::renderer::vulkan {
             mVertexBindingDescriptions = inputLayout->GetVertexBindingDesc();
             mVertexInputDescriptions = inputLayout->GetVertexAttributesDesc();
         }
-
-        // [VALIDATION] If the vertex shader itself did not declare these attributes
-        // if (mPipelineReflection.mVertexBindings.empty() || mPipelineReflection.mVertexAttributes.empty()) {
-        //     mVertexInputDescriptions.clear();
-        //     mVertexBindingDescriptions.clear();
-        // }
 
         vertexInputInfo.vertexAttributeDescriptionCount = core::as<core::u32>( mVertexInputDescriptions.size() );
         vertexInputInfo.pVertexAttributeDescriptions = mVertexInputDescriptions.data();
@@ -318,16 +300,6 @@ namespace mikoto::renderer::vulkan {
         MKT_BEGIN_PROFILER();
         auto* device{ core::checked_cast<Device*>( mDevice ) };
 
-        for ( const auto& pipelineInfo: mBindingLayoutsMap ) {
-            if ( pipelineInfo.second != VK_NULL_HANDLE ) {
-                vkDestroyDescriptorSetLayout( device->GetDevice(), pipelineInfo.second, nullptr );
-            }
-        }
-
-        if ( mReflectedPipelineLayout != VK_NULL_HANDLE ) {
-            vkDestroyPipelineLayout( device->GetDevice(), mReflectedPipelineLayout, nullptr );
-        }
-
         vkDestroyPipeline( device->GetDevice(), mPipeline, nullptr );
 
         mIsAllocated = false;
@@ -344,7 +316,7 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::ObjectType::Vk_Pipeline:
                 return renderer::rhi::Object( mPipeline );
             case renderer::rhi::ObjectType::Vk_PipelineLayout:
-                return mReflectedPipelineLayout == VK_NULL_HANDLE ? mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout ) : renderer::rhi::Object( mReflectedPipelineLayout );
+                return mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout );
 
             default:;
         }
@@ -359,7 +331,7 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::ObjectType::Vk_Pipeline:
                 return renderer::rhi::Object( mPipeline );
             case renderer::rhi::ObjectType::Vk_PipelineLayout:
-                return mReflectedPipelineLayout == VK_NULL_HANDLE ? mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout ) : renderer::rhi::Object( mReflectedPipelineLayout );
+                return mDesc.mPipelineLayout->GetNativeHandle( renderer::rhi::ObjectType::Vk_PipelineLayout );
 
             default:;
         }
@@ -394,14 +366,6 @@ namespace mikoto::renderer::vulkan {
 
         Device* device{ core::checked_cast<Device*>( mDevice ) };
 
-        // TODO: This path will be done when we want reflection
-        // When reflection is enabled the whole pipeline state is reflected
-        // as in all necessary properties are inferred from provided shaders
-        // if (mDesc.mUseReflection) {
-        //     CreateDescriptorSetLayouts( core::checked_cast<Device*>( mDevice ), mPipelineReflection, mBindingLayoutsMap);
-        //     CreatePipelineLayout( core::checked_cast<Device*>( mDevice ), mPipelineReflection, mBindingLayoutsMap, mReflectedPipelineLayout );
-        // }
-
         VkComputePipelineCreateInfo pipelineInfo{ initializers::ComputePipelineCreateInfo() };
 
         // [Shaders]
@@ -431,16 +395,6 @@ namespace mikoto::renderer::vulkan {
     auto ComputePipeline::Destroy() -> void {
         MKT_BEGIN_PROFILER();
         auto* device{ core::checked_cast<Device*>( mDevice ) };
-
-        for ( const auto& pipelineInfo: mBindingLayoutsMap ) {
-            if ( pipelineInfo.second != VK_NULL_HANDLE ) {
-                vkDestroyDescriptorSetLayout( device->GetDevice(), pipelineInfo.second, nullptr );
-            }
-        }
-
-        if ( mReflectedPipelineLayout != VK_NULL_HANDLE ) {
-            vkDestroyPipelineLayout( device->GetDevice(), mReflectedPipelineLayout, nullptr );
-        }
 
         vkDestroyPipeline( device->GetDevice(), mPipeline, nullptr );
 

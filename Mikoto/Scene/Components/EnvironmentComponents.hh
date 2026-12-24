@@ -18,6 +18,7 @@
 #include <array>
 #include <string>
 
+#include <EASTL/optional.h>
 #include <EASTL/array.h>
 #include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
@@ -41,15 +42,18 @@
 #include <Material/VolumeMaterial.hh>
 
 #include <Renderer/Core/TerrainGeneration.hh>
+#include <Renderer/Terrain/TerrainLayers.hh>
 
 #include <Scene/Wind.hh>
 
 namespace mikoto::scene {
     class World;
 
+    /** Where the clouds are. */
     enum class CloudShape : core::u32 { eSkyLayer,
         eBox,
         eSphere };
+    /** Where the fog is. */
     enum class FogShape : core::u32 { eGlobal,
         eBox,
         eSphere };
@@ -57,10 +61,12 @@ namespace mikoto::scene {
     // Shapes delimit a medium without adding a visible/refractive surface.
     // Density and optical properties belong to the shared VolumeMaterial asset.
     /** Attach to any moving entity to displace raster-cloud density around it. */
-    // Up to 64 active sphere/box/capsule masks displace raster cloud density and light
-    // paths without editing the source grid. Moving/removing the mask restores density
-    // and refreshes light/history. This is reversible displacement, not a persistent
-    // convex-hull destruction trail.
+    /**
+     * Up to 64 active sphere/box/capsule masks displace raster cloud density and light
+     * paths without editing the source grid. Moving/removing the mask restores density
+     * and refreshes light/history. This is reversible displacement, not a persistent
+     * convex-hull destruction trail.
+     */
     class CloudInteractionComponent final {
     public:
         auto SetEnabled( bool enabled ) -> void;
@@ -82,6 +88,7 @@ namespace mikoto::scene {
         bool mEnabled{ true };
     };
 
+    /** Clouds: a layer over the whole sky, or a volume. */
     class CloudComponent {
     public:
         CloudComponent();
@@ -162,6 +169,7 @@ namespace mikoto::scene {
         core::f64 mLightningTriggerTime{ -1.0 };
     };
 
+    /** Fog in a volume. */
     class FogComponent {
     public:
         FogComponent();
@@ -205,9 +213,11 @@ namespace mikoto::scene {
         bool mReceiveShadows{ true };
     };
 
+    /** What the water covers. */
     enum class WaterShape {
         ePlane,
         eCustom,
+        eRiver, /**< along the actor's spline ( RiverComponent ) */
     };
 
     /** Optional spherical contact: radius is world metres, offset is actor-local. */
@@ -223,9 +233,9 @@ namespace mikoto::scene {
     struct WaterAppearanceSettings {
         bool mInfiniteOcean{};
         bool mAdaptiveGeometry{ true };
-        // Distance-based patches ( CDLOD ) instead of one grid; replaces the adaptive grid.
+        /** Distance-based patches ( CDLOD ) instead of one grid; replaces the adaptive grid. */
         bool mQuadtreeGeometry{};
-        core::f32 mGeometryFocusRadius{ 20.0f };// World metres around the camera projection; the finest quadtree range.
+        core::f32 mGeometryFocusRadius{ 20.0f }; /**< World metres around the camera projection; the finest quadtree range. */
 
         // Reflection and refraction.
         bool mDepthBasedRefractionEnabled{ true };
@@ -243,37 +253,54 @@ namespace mikoto::scene {
         core::f32 mShoreFoamAmount{ .65f };
         core::f32 mShoreWaveSpeed{ .45f };
         core::f32 mFoamLifetime{ 4.0f };
-        core::f32 mFoamTextureTiling{ .2f };// Cycles per world metre.
+        core::f32 mFoamTextureTiling{ .2f }; /**< Cycles per world metre. */
         core::f32 mFoamTextureStrength{ 1.0f };
         core::f32 mFoamTextureContrast{ 1.0f };
 
         core::f32 mDetailNormalTiling{ .5f };
         core::f32 mDetailNormalStrength{ .3f };
-        core::float2 mTextureScroll{ .05f, .025f };// World metres per second.
+        core::float2 mTextureScroll{ .05f, .025f }; /**< World metres per second. */
 
-        core::f32 mFoamSpread{ .2f };// Square metres per second.
+        core::f32 mFoamSpread{ .2f }; /**< Square metres per second. */
         core::f32 mFoamWaveAdvection{ .5f };
 
         // Ripples from objects.
         bool mInteractionsEnabled{ true };
-        core::f32 mRippleSpeed{ 4.0f };// Metres per second, bounded by the local solver's CFL step.
-        core::f32 mRippleDamping{ .8f };// Inverse seconds.
+        core::f32 mRippleSpeed{ 4.0f }; /**< Metres per second, bounded by the local solver's CFL step. */
+        core::f32 mRippleDamping{ .8f }; /**< Inverse seconds. */
 
         bool mDistantReflectionFiltering{ true };
 
         // Colour under the surface.
         core::f32 mWaveDepth{ 5.0f };
-        core::float3 mScattering{ .025f, .045f, .055f };// Inverse metres.
+        core::float3 mScattering{ .025f, .045f, .055f }; /**< Inverse metres. */
         core::f32 mAnisotropy{ .65f };
         core::f32 mMaximumDepth{ 100.0f };
 
         // Caustics.
         core::f32 mCausticsStrength{ .4f };
-        core::f32 mCausticsScale{ .45f };// Cycles per metre.
+        core::f32 mCausticsScale{ .45f }; /**< Cycles per metre. */
         core::f32 mCausticsDepth{ 12.0f };
+        /** Light gathered by the water's own waves instead of a pattern ( FFT water ). */
+        bool mWaveCausticsEnabled{};
+
+        core::f32 mCrestLight{}; /**< Sunlight shining through thin crests towards the viewer. */
+
+        /** Metres from the water's edge over which its underwater look mixes with another water's. */
+        core::f32 mUnderwaterBlend{ 4.0f };
     };
 
-    // How is water rendered
+    /** What the surface shows instead of its shading. */
+    enum class WaterDebugView : core::u32 {
+        eNone,
+        eHeight,
+        eSlope,
+        eFoam,
+        eCascades,
+        eCount
+    };
+
+    /** How is water rendered */
     class WaterRenderComponent : public core::RevisionTracked {
     public:
         explicit WaterRenderComponent();
@@ -304,11 +331,12 @@ namespace mikoto::scene {
 
         auto SetShowGrid( bool show ) -> void;
         auto SetShowVertices( bool show ) -> void;
+        auto SetDebugView( WaterDebugView view ) -> void;
 
-        // Shared tint for the grid and vertex debug overlays.
+        /** Shared tint for the grid and vertex debug overlays. */
         auto SetDebugPreviewColor( core::float3 color ) -> void;
 
-        // Reset appearance without changing the plane's dimensions or transform.
+        /** Reset appearance without changing the plane's dimensions or transform. */
         auto ApplyOceanPreset() -> void;
 
         MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::SurfaceMaterial>;
@@ -324,6 +352,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetDetailNormalTexture() const -> const asset::AssetHandle<asset::Texture> &;
         MKT_NODISCARD auto GetFoamAmount() const -> float;
         MKT_NODISCARD auto GetDebugPreviewColor() const -> core::float3;
+        MKT_NODISCARD auto GetDebugView() const -> WaterDebugView;
 
         MKT_NODISCARD auto IsGridVisible() const -> bool;
         MKT_NODISCARD auto AreVerticesVisible() const -> bool;
@@ -345,6 +374,7 @@ namespace mikoto::scene {
         core::float2 mResolution{ 256, 256 };
         bool mShowGrid{ false };
         bool mShowVertices{ false };
+        WaterDebugView mDebugView{ WaterDebugView::eNone };// Not saved.
         core::float3 mDebugPreviewColor{ 1.0f, 1.0f, 1.0f };
         float mFoamAmount{ 0.65f };
         WaterAppearanceSettings mAppearance{};
@@ -353,22 +383,36 @@ namespace mikoto::scene {
         material::MaterialHandle mWaterMaterial{};
     };
 
+    /** How waves are made. */
     enum class WaterSimulationType : core::u32 {
         eSumOfSines,
         eGerstner,
         eFastFourierTransform,
     };
 
+    /** Which measured sea the waves follow. TMA is for shallow water. */
     enum class WaterSpectrumType : core::u32 {
         ePhillips,
         eJonswap,
         eTma,
     };
 
+    /** How the wind's waves fan out around its direction. */
+    enum class WaterSpreading : core::u32 {
+        eCosinePower,
+        /** Long waves run in parallel, short ones in every direction ( Horvath 2015 ). */
+        eDonelanBanner,
+        eCount
+    };
+
+    struct SeaState;
+
+    /** How the surface of a water moves: waves set by hand, or a simulated sea. */
     class WaterSimulationComponent {
     public:
         static constexpr core::usize kMaxWaves{ 64 };
 
+        /** The sea: wind, wave height and the patches it is simulated on. */
         struct FftSettings {
             static constexpr core::f32 kMinPatchLength{ 8.0f };
             static constexpr core::f32 kMaxPatchLength{ 4096.0f };
@@ -379,7 +423,7 @@ namespace mikoto::scene {
             // The patch and the wind over it.
             core::f32 mPatchLength{ 128.0f };
             core::f32 mWindSpeed{ 12.0f };
-            core::f32 mWindDirection{ 0.0f };// Degrees from local +X toward +Z.
+            core::f32 mWindDirection{ 0.0f }; /**< Degrees from local +X toward +Z. */
 
             core::f32 mAmplitude{ 1.0f };
             core::f32 mChoppiness{ 1.0f };
@@ -388,23 +432,37 @@ namespace mikoto::scene {
             // Spectrum.
             WaterSpectrumType mSpectrum{ WaterSpectrumType::eJonswap };
             core::u32 mCascadeCount{ 3 };
-            core::f32 mWindFetch{ 100000.0f };// Metres travelled by the wind over water.
+            core::f32 mWindFetch{ 100000.0f }; /**< Metres travelled by the wind over water. */
             core::f32 mPeakEnhancement{ 3.3f };
-            core::f32 mDirectionalSpread{ 8.0f };// Cosine-power concentration; higher is narrower.
+            core::f32 mDirectionalSpread{ 8.0f }; /**< Cosine-power concentration; higher is narrower. */
 
-            core::f32 mWaterDepth{ 100.0f };// Representative depth for TMA, not a local bathymetry solver.
+            core::f32 mWaterDepth{ 100.0f }; /**< Representative depth for TMA, not a local bathymetry solver. */
 
             // Swell from far away.
-            core::f32 mSwellHeight{ .75f };// Significant wave height, before the amplitude multiplier.
-            core::f32 mSwellPeriod{ 10.0f };// Seconds.
+            core::f32 mSwellHeight{ .75f }; /**< Significant wave height, before the amplitude multiplier. */
+            core::f32 mSwellPeriod{ 10.0f }; /**< Seconds. */
             core::f32 mSwellDirection{ 30.0f };
 
-            // Wind speed and direction follow the world's prevailing wind at the water instead.
+            WaterSpreading mSpreading{ WaterSpreading::eCosinePower };
+            core::f32 mSwellElongation{}; /**< 0 to 1: longer crests, as swell has ( Donelan-Banner only ). */
+
+            /**
+             * Foam that lasts: it grows where crests fold and fades over time. No growth: only the
+             * crests folding right now are white.
+             */
+            core::f32 mFoamThreshold{ .8f }; /**< Folding starts where the surface is squeezed to this share. */
+            core::f32 mFoamGrowth{};        /**< Per second. */
+            core::f32 mFoamDecay{ .3f };    /**< Per second. */
+
+            core::f32 mSpray{ 1.0f }; /**< Multiplies what particle effects throw off this water's crests. */
+
+            /** Wind speed and direction follow the world's prevailing wind at the water instead. */
             bool mUseWorldWind{};
 
             auto operator==( const FftSettings & ) const -> bool = default;
         };
 
+        /** One wave set by hand. Lengths are in meters. */
         struct WaterWave {
             core::float2 mDirection{ 1.0f, 0.0f };
 
@@ -412,6 +470,15 @@ namespace mikoto::scene {
             float mWavelength{ 10.0f };
             float mSpeed{ 1.0f };
             float mPhaseOffset{ 0.0f };
+        };
+
+        /** A change to other settings under way: what is seen is mShare of the way there. */
+        struct Blend {
+            FftSettings mTarget{};
+            core::f32 mSeconds{};
+            core::f32 mElapsed{};
+
+            MKT_NODISCARD auto GetShare() const -> core::f32;
         };
 
     public:
@@ -433,7 +500,12 @@ namespace mikoto::scene {
         auto SetWaves( eastl::vector<WaterWave> waves ) -> void;
         auto SetFftSettings( const FftSettings &settings ) -> void;
 
-        // Scene update advances time once, independently of camera/render count.
+        /** Changes to a sea state at once. Its directions are kept relative to the wind here. */
+        auto SetSeaState( const SeaState &state ) -> void;
+        /** Changes to a sea state over some seconds, without a break in the waves. */
+        auto BlendTo( const SeaState &state, core::f32 seconds ) -> void;
+
+        /** Scene update advances time once, independently of camera/render count. */
         auto Update( core::f32 timeStep ) -> void;
         auto ResetTime() -> void;
 
@@ -443,11 +515,20 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetWaveCount() const -> core::usize;
         MKT_NODISCARD auto GetType() const -> WaterSimulationType;
         MKT_NODISCARD auto GetFftSettings() const -> const FftSettings &;
+        /** The settings as they are seen now, a blend included. */
+        MKT_NODISCARD auto GetCurrentSettings() const -> FftSettings;
+        MKT_NODISCARD auto GetBlend() const -> const eastl::optional<Blend> &;
+        /** About how far the highest waves reach over still water, in metres. */
+        MKT_NODISCARD auto GetWaveHeight() const -> core::f32;
         MKT_NODISCARD auto GetWaves() const -> const eastl::vector<WaterWave> &;
 
     private:
         // [Internal constants]
         static constexpr WaterSimulationType kDefaultType{ WaterSimulationType::eFastFourierTransform };
+
+    private:
+        // [Internal usage]
+        MKT_NODISCARD static auto ClampSettings( const FftSettings &settings ) -> FftSettings;
 
     private:
         core::f32 mTimeScale{ 1.0f };
@@ -456,13 +537,16 @@ namespace mikoto::scene {
 
         eastl::vector<WaterWave> mWaves{};
         FftSettings mFftSettings{};
+        eastl::optional<Blend> mBlend{};
         WaterSimulationType mType{ kDefaultType };
     };
 
+    /** The brushes there are. */
     enum class LandscapeBrushType {
         eDefault,
     };
 
+    /** A terrain's size, resolution and place. */
     class LandscapeComponent : public core::RevisionTracked {
     public:
         explicit LandscapeComponent() = default;
@@ -480,7 +564,6 @@ namespace mikoto::scene {
         auto SetHighColor( core::float3 color ) -> void;
         auto SetMiddleColor( core::float3 color ) -> void;
 
-        auto SetEnableEditLayers( bool enabled ) -> void;
         auto SetTerrainSection( core::u32 quads ) -> void;
 
         auto SetVertexSpacing( core::f32 spacing ) -> void;
@@ -500,14 +583,31 @@ namespace mikoto::scene {
         auto SetMaterial( core::Ref<material::TerrainMaterial> material ) -> void;
 
         auto SetSurfaceSettings( const renderer::TerrainSurfaceSettings &settings ) -> void;
-        auto SetPaintMap( eastl::shared_ptr<const renderer::TerrainPaintMap> paintmap ) -> void;
-        auto SetSculptedHeightmap( eastl::shared_ptr<const asset::Heightmap> heightmap ) -> void;
+        auto SetHeightPrecision( asset::HeightPrecision precision ) -> void;
+
+        /** The terrain as sculpted and painted: what is drawn and stood on. */
+        auto SetMaps( const renderer::TerrainMaps &maps ) -> void;
+
+        /** Puts @p layers over the terrain as it is without layers; none folds them into it.
+         * ComposeLayers then shows them. */
+        auto SetEditLayers( eastl::vector<renderer::TerrainEditLayer> layers ) -> void;
+
+        /** Applies the layers over the terrain below them. */
+        auto ComposeLayers( const eastl::function<renderer::TerrainPath( core::u64 spline )> &getPath ) -> void;
+
+        /** From a scene file: what is below the layers. */
+        auto SetMapsBelowLayers( const renderer::TerrainMaps &maps ) -> void;
 
         MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::TerrainMaterial>;
 
         MKT_NODISCARD auto GetSurfaceSettings() const -> const renderer::TerrainSurfaceSettings &;
-        MKT_NODISCARD auto GetSculptedHeightmap() const -> eastl::shared_ptr<const asset::Heightmap>;
-        MKT_NODISCARD auto GetPaintMap() const -> eastl::shared_ptr<const renderer::TerrainPaintMap>;
+        MKT_NODISCARD auto GetSculptedHeightmap() const -> asset::HeightmapHandle;
+        MKT_NODISCARD auto GetPaintMap() const -> renderer::TerrainPaintMapHandle;
+        MKT_NODISCARD auto GetHoleMap() const -> renderer::TerrainHoleMapHandle;
+
+        MKT_NODISCARD auto GetMaps() const -> renderer::TerrainMaps;
+        MKT_NODISCARD auto GetMapsBelowLayers() const -> const renderer::TerrainMaps &;
+        MKT_NODISCARD auto GetEditLayers() const -> const eastl::vector<renderer::TerrainEditLayer> &;
 
         MKT_NODISCARD auto GetBrushType() const -> LandscapeBrushType;
         MKT_NODISCARD auto GetWorldDescription() const -> renderer::WorldDescription;
@@ -530,8 +630,13 @@ namespace mikoto::scene {
 
         core::Ref<material::TerrainMaterial> mMaterial{};
         renderer::TerrainSurfaceSettings mSurface{};
-        eastl::shared_ptr<const asset::Heightmap> mSculptedHeightmap{};
-        eastl::shared_ptr<const renderer::TerrainPaintMap> mPaintMap{};
+        asset::HeightmapHandle mSculptedHeightmap{};
+        renderer::TerrainPaintMapHandle mPaintMap{};
+        renderer::TerrainHoleMapHandle mHoleMap{};
+
+        // The layers, and the heights and paint they go over.
+        eastl::vector<renderer::TerrainEditLayer> mEditLayers{};
+        renderer::TerrainMaps mBelowLayers{};
 
         // Heightmap
         eastl::string mHeightMapError{};

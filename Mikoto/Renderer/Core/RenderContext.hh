@@ -15,72 +15,190 @@
 #ifndef MIKOTO_RENDERER_CORE_RENDER_CONTEXT_HH
 #define MIKOTO_RENDERER_CORE_RENDER_CONTEXT_HH
 
+#include <mutex>
+
+#include <EASTL/array.h>
+#include <EASTL/utility.h>
+#include <EASTL/vector.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Platform/Window.hh>
-
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/QueryPool.hh>
+#include <Renderer/Rhi/SwapChain.hh>
+#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/CommandQueue.hh>
+
+namespace mikoto::platform {
+    class IWindow;
+    class IWindowSurface;
+}
 
 namespace mikoto::renderer {
 
-    struct RenderContextCreateInfo {
-        platform::IWindow* mWindow{ nullptr };
-
-        rhi::RefreshRate mRefreshRate{ rhi::RefreshRate::eSync };
-        rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eInvalid };
-
-        auto SetWindow(platform::IWindow* window) noexcept -> RenderContextCreateInfo&;
-        auto SetRefreshRate(rhi::RefreshRate refreshRate) noexcept -> RenderContextCreateInfo&;
-        auto SetGraphicsAPI(rhi::GraphicsAPI api) noexcept -> RenderContextCreateInfo&;
+    /** How the finished picture gets into the window's image. */
+    enum struct PresentMethod : core::u8 {
+        /** Samples the picture: scales, and converts the format. */
+        eFullQuad,
+        /** Copies it: no pipeline, but no scaling, and the formats must match. */
+        eCopy
     };
 
-    class RenderContext {
+    /** The device to make and how frames reach the window. */
+    struct RenderContextCreateInfo {
+        /** Null renders without a window. */
+        platform::IWindow* mWindow{};
+
+        rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eInvalid };
+        rhi::GpuDeviceType mDeviceType{ rhi::GpuDeviceType::eInvalid };
+        rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
+        rhi::CrashDiagnosticsLevel mCrashDiagnostics{ rhi::CrashDiagnosticsLevel::eBasic };
+        bool mGeneralTextureLayout{};
+        rhi::GpuFeatureSupportFlags mFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
+
+        rhi::PresentMode mPresentMode{ rhi::PresentMode::eVSync };
+        PresentMethod mPresentMethod{ PresentMethod::eFullQuad };
+    };
+
+    /**
+     * The device, the window's swap chain and the frames in flight, for every API.
+     *
+     * Each frame: PrepareFrame, any number of BatchSubmission calls, SubmitFrame, Present.
+     * An application that draws with the RHI alone does without it.
+     */
+    class RenderContext final {
     public:
-        virtual auto Init() -> bool = 0;
-        virtual auto Shutdown() -> void = 0;
-
-        virtual auto SubmitFrame() -> void = 0;
-        virtual auto PrepareFrame() -> void = 0;
-
-        virtual auto Update() -> void = 0;
-        virtual auto Present() -> void = 0;
-
-        virtual auto SetRefreshRate( rhi::RefreshRate rate ) -> void = 0;
-
-        virtual auto SetPresentTarget( rhi::TextureHandle texture ) -> void = 0;
-
-        virtual auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void = 0;
-
-        MKT_NODISCARD auto GetGpuDevice() -> rhi::IGpuDevice*;
-        MKT_NODISCARD auto GetRefreshRate() const -> rhi::RefreshRate;
-        MKT_NODISCARD auto GetGpuDevice() const -> const rhi::IGpuDevice*;
-        MKT_NODISCARD auto IsRefreshType( rhi::RefreshRate type ) const -> bool;
-
-        static auto Create( const RenderContextCreateInfo& config ) -> eastl::unique_ptr<RenderContext>;
-
-        virtual ~RenderContext() = default;
-
-    protected:
         explicit RenderContext( const RenderContextCreateInfo& createInfo );
 
-        /** @brief Reads configured device feature requests and includes presentation for windowed contexts.
-         *
-         * @return Requested feature flags; missing or disabled configuration keys contribute no flags.
-         */
-        MKT_NODISCARD auto GetRequestedDeviceFeatures() const -> rhi::GpuFeatureSupportFlags;
+        DISABLE_COPY_AND_MOVE_FOR( RenderContext );
 
-    protected:
-        platform::IWindow* mWindow{ nullptr };
-        eastl::unique_ptr<rhi::IGpuDevice> mDevice{ nullptr };
+        /** Waits for a free frame, then for an image of the window. */
+        auto PrepareFrame() -> void;
 
-        rhi::RefreshRate mRefreshRate{ rhi::RefreshRate::eSync };
+        /** Submits what was batched, in order, then the present target into the window's image. */
+        auto SubmitFrame() -> void;
+        auto Present() -> void;
+
+        /** Queues work for SubmitFrame. Safe from any thread. */
+        auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void;
+
+        auto SetPresentMode( rhi::PresentMode mode ) -> void;
+        auto SetPresentMethod( PresentMethod method ) -> void;
+
+        /** The picture shown from the next SubmitFrame on, in the ShaderResource layout. */
+        auto SetPresentTarget( rhi::TextureHandle texture ) -> void;
+
+        /** Presents to another window too, from the next SubmitFrame on; the main window alone paces the frames. */
+        auto AddWindow( platform::IWindowSurface& window ) -> void;
+
+        /** Before the window closes. Waits for the device. */
+        auto RemoveWindow( const platform::IWindowSurface& window ) -> void;
+
+        /** The picture of a window given to AddWindow. */
+        auto SetPresentTarget( const platform::IWindowSurface& window, rhi::TextureHandle texture ) -> void;
+
+        MKT_NODISCARD auto GetPresentMode() const -> rhi::PresentMode;
+        MKT_NODISCARD auto GetPresentMethod() const -> PresentMethod;
+
+        /** GPU time of putting the picture in the window; zero until measured or when unsupported. */
+        MKT_NODISCARD auto GetPresentMilliseconds() const -> core::f64;
+
+        MKT_NODISCARD auto GetGpuDevice() -> rhi::IGpuDevice*;
+        MKT_NODISCARD auto GetGpuDevice() const -> const rhi::IGpuDevice*;
+
+        /** Null without a window. */
+        MKT_NODISCARD auto GetSwapChain() const -> const rhi::ISwapChain*;
+
+        ~RenderContext();
+
+    private:
+        // [Internal constants]
+        static constexpr core::u32 kFramesInFlight{ 2 };
+
+        // A resize can race the retry; the frame after tries again.
+        static constexpr core::u32 kAcquireAttempts{ 2 };
+
+        static constexpr core::u32 kTimestampBegin{ 0 };
+        static constexpr core::u32 kTimestampEnd{ 1 };
+        static constexpr core::u32 kTimestampCount{ 2 };
+
+    private:
+        // [Internal types]
+        // One recorded presentation, reused once its frame is done.
+        struct Recording {
+            rhi::CommandListHandle mCommands{};
+
+            // The quad's textures and sampler, kept while the picture stays the same.
+            rhi::TextureHandle mBoundTarget{};
+            rhi::BindingTableHandle mBindings{};
+        };
+
+        struct Frame {
+            core::u64 mFenceValue{};
+            rhi::QueryPoolHandle mTimestamps{};
+            bool mIsTimed{ false };
+        };
+
+        // A window, and the picture put in it at the end of the frame.
+        struct WindowTarget {
+            platform::IWindowSurface* mWindow{};
+            rhi::SwapChainHandle mSwapChain{};
+            eastl::array<Recording, kFramesInFlight> mRecordings{};
+            rhi::TextureHandle mPicture{};
+            bool mImageReady{ false };
+        };
+
+    private:
+        // [Internal usage]
+        auto CreateFrames() -> void;
+        auto CreateQuadPipeline() -> void;
+        auto OpenWindow( WindowTarget& target, platform::IWindowSurface& window, rhi::PresentMode mode ) -> void;
+
+        auto ReadPresentTime( Frame& frame ) -> void;
+
+        // Records the window's presentation and adds it to the submission.
+        auto SubmitWindow( WindowTarget& target, rhi::SubmitInfo& submission, Frame* timed ) -> void;
+        auto RecordPresent( WindowTarget& target, Recording& recording, Frame* timed ) -> void;
+        auto RecordQuad( const WindowTarget& target, Recording& recording, rhi::TextureHandle image ) -> void;
+        auto RecordCopy( rhi::ICommandList& commands, rhi::TextureHandle picture, rhi::TextureHandle image ) -> void;
+
+        MKT_NODISCARD auto GetFrame() -> Frame&;
+        MKT_NODISCARD auto AcquireImage( WindowTarget& target ) -> bool;
+        MKT_NODISCARD static auto CanCopy( const rhi::ITexture& picture, const rhi::ITexture& image ) -> bool;
+        MKT_NODISCARD auto CreateShader( rhi::ShaderType stage ) -> rhi::ShaderModuleHandle;
+        MKT_NODISCARD auto TakeSubmissions() -> eastl::vector<eastl::pair<rhi::QueueType, rhi::SubmitInfo>>;
+
+    private:
+        // Every member below belongs to the device.
+        eastl::unique_ptr<rhi::IGpuDevice> mDevice{};
+
+        WindowTarget mMainWindow{};// without a swap chain when nothing is shown
+        eastl::vector<eastl::unique_ptr<WindowTarget>> mWindows{};
+
+        rhi::FenceHandle mFrameFence{};
+        eastl::array<Frame, kFramesInFlight> mFrames{};
+        core::u64 mSubmitted{};
+
+        // Work collected from the frame graph, ImGui and the editor's layers.
+        std::mutex mSubmissionsMutex{};
+        eastl::vector<eastl::pair<rhi::QueueType, rhi::SubmitInfo>> mSubmissions{};
+
+        PresentMethod mPresentMethod{ PresentMethod::eFullQuad };
+        core::f64 mPresentMilliseconds{};
+
+        // Full quad.
+        rhi::SamplerHandle mSampler{};
+        rhi::BindingLayoutHandle mBindingLayout{};
+        rhi::PipelineLayoutHandle mPipelineLayout{};
+        rhi::ShaderModuleHandle mVertexShader{};
+        rhi::ShaderModuleHandle mPixelShader{};
+        rhi::PipelineHandle mPipeline{};
     };
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_CORE_RENDER_CONTEXT_HH
-

@@ -52,17 +52,14 @@ namespace mikoto::imgui {
         bool mRequested{};
     };
 
-    // Separate camera, selection and layout for every dockable graph.
+    /** Separate camera, selection and layout for every dockable graph. */
     class NodeEditorContext final : public core::INonCopyable {
     public:
         NodeEditorContext() = default;
 
-        /** @brief Resets editor-only state when replacing
-         * a graph document. Call outside its scope.
-         */
         auto Reset() -> void;
 
-        auto Get() -> ax::NodeEditor::EditorContext*;
+        MKT_NODISCARD auto Get() -> ax::NodeEditor::EditorContext *;
 
         ~NodeEditorContext();
 
@@ -70,6 +67,7 @@ namespace mikoto::imgui {
         ax::NodeEditor::EditorContext* mContext{};
     };
 
+    /** Makes a node editor the current one until the end of the scope. */
     class NodeEditorScope final : public core::INonCopyable {
     public:
         explicit NodeEditorScope( NodeEditorContext& context );
@@ -80,6 +78,7 @@ namespace mikoto::imgui {
         ax::NodeEditor::EditorContext* mPrevious{};
     };
 
+    /** A texture or buffer as a pass uses it, for the frame graph's view. */
     struct GraphResourceUsage {
         eastl::string mName{};
         eastl::string mDetails{};
@@ -93,6 +92,7 @@ namespace mikoto::imgui {
         bool mImported{};
     };
 
+    /** A pass as the frame graph's view shows it, with its times. */
     struct GraphNode {
         core::u32 mID{};
 
@@ -116,6 +116,7 @@ namespace mikoto::imgui {
         double mMaxMs{};
     };
 
+    /** Collects the nodes of a graph and draws them. */
     class GraphEditorBuilder {
     public:
         auto PushNode( eastl::string_view name ) -> GraphNode&;
@@ -127,7 +128,7 @@ namespace mikoto::imgui {
         eastl::vector<GraphNode> mNodes{};
     };
 
-    // Read-only snapshots; no pointers into renderer-owned data survive Build().
+    /** Read-only snapshots; no pointers into renderer-owned data survive Build(). */
     class GraphEditor final {
     public:
         explicit GraphEditor( eastl::string_view name );

@@ -32,6 +32,8 @@
 #include <Core/SystemStats.hh>
 #include <Core/TimeService.hh>
 
+#include <Filesystem/CacheDirectories.hh>
+
 #include <Assets/Utility.hh>
 #include <Assets/FontFactory.hh>
 
@@ -57,11 +59,6 @@
 #include <Scene/Component.hh>
 
 namespace mikoto::renderer {
-
-    // Canvas_Frag quad kinds drawn by the info overlay.
-    static constexpr core::u32 kCanvasGlyphQuad{ 2 };
-    static constexpr core::u32 kCanvasColorGlyphQuad{ 3 };
-    static constexpr core::u32 kCanvasBlurredQuad{ 4 };
 
     using namespace mikoto::core;
     using namespace mikoto::asset;
@@ -610,6 +607,7 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "Armature_Upload" )
             .CopyDestination( vertices )
             .CopyDestination( bones )
+            .RunsWhen( [this] { return mArmatureMode != ArmatureDebugMode::eDisabled; } )
             .Executes( [this, vertices, bones]( TransferContext& ctx, core::Blackboard& ) {
                 GatherArmatures();
 
@@ -626,6 +624,7 @@ namespace mikoto::renderer {
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
             .DepthAttachment( depth )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .RunsWhen( [this] { return mArmatureMode != ArmatureDebugMode::eDisabled; } )
             .Executes( [this, vertices, bones, depth, pipeline]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( mArmatureBones.empty() ) {
                     return;
@@ -762,7 +761,7 @@ namespace mikoto::renderer {
             .PushShader( "HelloTexture_Frag.slang", FGStageType::ePixel ) };
 
         info.mPipeline = graph.Create( pipelineBuilder );
-        info.mImportedTexture = graph.ImportTexture( "Resources/Textures/diffuse.jpg" );
+        info.mImportedTexture = graph.ImportTexture( "Resources/Textures/texture.png" );
 
         const auto &formatInfo{ rhi::GetFormatInfo( renderer::rhi::Format::eRGBA8_UNORM ) };
         auto bufferDesc{ FGBufferDescription{}
@@ -838,9 +837,10 @@ namespace mikoto::renderer {
                     std::memcpy( blob.data(), mappedAddress, totalBytes );
                 }
 
-                // TODO: auto image{ asset::Image::FromPixels( blob.data(), 1920, 1080, asset::ImageFormat::eRGBA8_UINT ) };
-                // image->WriteToFile( "Resources/image.png" );
-                asset::WriteImage( "Resources/image.png", blob.data(), 1920, 1080, asset::ImageFormat::eRGBA8_UINT );
+                const auto folder{ filesystem::CacheDirectories::GetUserDirectory( filesystem::CacheDirectories::kImagesFolder ).GetPathTyped<std::filesystem::path>() };
+                std::error_code error{};
+                std::filesystem::create_directories( folder, error );
+                asset::WriteImage( filesystem::Path{ folder / "SimpleTexture.png" }, blob.data(), 1920, 1080, asset::ImageFormat::eRGBA8_UINT );
             }, false );
     }
 
@@ -977,7 +977,8 @@ namespace mikoto::renderer {
             }
         }
         else {
-            add( InfoOverlayRowStyle::eNote, label( "renderer_info_no_gpu_timing" ) );
+            // Passes are timed only while the overlay shows.
+            add( InfoOverlayRowStyle::eNote, label( gpuFrame.mHasTiming ? "renderer_info_pass_timing_off" : "renderer_info_no_gpu_timing" ) );
         }
 
         add( InfoOverlayRowStyle::eRule, {} );
@@ -990,11 +991,15 @@ namespace mikoto::renderer {
 
         add( InfoOverlayRowStyle::eHeading, label( "renderer_info_graph" ) );
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_passes" ), string::Format( "{} / {}", statistics.mExecutedPassCount, statistics.mPassCount ) );
+        add( InfoOverlayRowStyle::eRow, label( "renderer_info_idle_passes" ), string::Format( "{}", statistics.mIdlePassCount ) );
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_culled_passes" ), string::Format( "{}", statistics.mCulledPassCount ) );
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_batches" ), string::Format( "{}", statistics.mGraphicsBatchCount ) );
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_async_compute" ),
             string::Format( "{} / {}", statistics.mAsyncComputePassCount, statistics.mAsyncComputeWindowCount ) );
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_switches" ), string::Format( "{}", statistics.mWorkloadSwitchCount ) );
+        add( InfoOverlayRowStyle::eRow, label( "renderer_info_cpu_plan" ), string::Format( "{:.2f} ms", statistics.mPlanMilliseconds ) );
+        add( InfoOverlayRowStyle::eRow, label( "renderer_info_cpu_record" ), string::Format( "{:.2f} ms", statistics.mRecordMilliseconds ) );
+        add( InfoOverlayRowStyle::eRow, label( "renderer_info_cpu_submit" ), string::Format( "{:.2f} ms", statistics.mSubmitMilliseconds ) );
         add( InfoOverlayRowStyle::eRule, {} );
 
         add( InfoOverlayRowStyle::eHeading, label( "renderer_info_commands" ) );
@@ -1131,17 +1136,15 @@ namespace mikoto::renderer {
 
     /**
      * Draws the laid-out text as a panel in the chosen corner: the tone-mapped scene behind it,
-     * blurred in the canvas shader itself ( kCanvasBlurredQuad, radius kInfoBlurRadius ), then one
-     * rounded quad of black at kInfoPanelOpacity, rules as one-pixel quads of white at kInfoRuleOpacity, and the glyphs, through
-     * Slug where the font has curve pages and as MSDF quads otherwise. The text is laid out again
-     * every kInfoRefreshInterval; the quads are rebuilt every frame, since the atlases' descriptors
-     * belong to the frame.
+     * blurred in the canvas shader itself ( CanvasQuadKind::eBlurred, radius kInfoBlurRadius ), then one
+     * rounded quad of black at kInfoPanelOpacity, rules as one-pixel quads of white at kInfoRuleOpacity,
+     * and the text. The text is laid out again every kInfoRefreshInterval; the quads are rebuilt every
+     * frame, since the glyph textures' descriptors belong to the frame.
      */
     auto DebugModule::GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
 
-        mInfoQuads.clear();
-        mInfoGlyphs.clear();
+        mInfoStream.Begin();
 
         if ( !mInfoOverlayEnabled ) {
             return;
@@ -1187,106 +1190,39 @@ namespace mikoto::renderer {
         const auto contentOrigin{ panelOrigin + padding };
         const auto projection{ text::ScreenTextProjection( width, height ) };
 
-        const auto appendQuad{ [&]( core::float2 position, core::float2 size, core::float4 color ) -> CanvasQuad& {
-            auto& quad{ mInfoQuads.emplace_back() };
-            quad.mPositions[0] = projection * core::float4{ position, 0, 1 };
-            quad.mPositions[1] = projection * core::float4{ position + core::float2{ size.x, 0 }, 0, 1 };
-            quad.mPositions[2] = projection * core::float4{ position + size, 0, 1 };
-            quad.mPositions[3] = projection * core::float4{ position + core::float2{ 0, size.y }, 0, 1 };
-            quad.mSize = size;
-            quad.mColor = color;
-            return quad;
-        } };
-
         // Frosted glass: the scene under the panel, read from the tone-mapped image the presented one
         // is made from ( the target being drawn cannot be read ), so other output views show the scene.
         if ( mInfoBackdrop.mHandle ) {
             const core::float2 screen{ width, core::as<core::f32>( height ) };
-            auto& backdrop{ appendQuad( panelOrigin, panelSize, core::float4{ 1.0f } ) };
-            backdrop.mRounding = kInfoPanelRounding * scale;
-            backdrop.mKind = kCanvasBlurredQuad;
-            backdrop.mTexture = ctx.GetSRV( mInfoBackdrop );
-            backdrop.mUV = core::float4{ panelOrigin / screen, ( panelOrigin + panelSize ) / screen };
-            backdrop.mDistanceRange = kInfoBlurRadius * scale;
+
+            if ( auto* backdrop{ mInfoStream.AddRectangle( projection, { panelOrigin, panelSize }, core::float4{ 1.0f } ) } ) {
+                backdrop->mRounding = kInfoPanelRounding * scale;
+                backdrop->mKind = CanvasQuadKind::eBlurred;
+                backdrop->mTexture = ctx.GetSRV( mInfoBackdrop );
+                backdrop->mUV = core::float4{ panelOrigin / screen, ( panelOrigin + panelSize ) / screen };
+                backdrop->mBlur = kInfoBlurRadius * scale;
+            }
         }
 
-        appendQuad( panelOrigin, panelSize, { 0.0f, 0.0f, 0.0f, kInfoPanelOpacity } ).mRounding = kInfoPanelRounding * scale;
+        if ( auto* panel{ mInfoStream.AddRectangle( projection, { panelOrigin, panelSize }, { 0.0f, 0.0f, 0.0f, kInfoPanelOpacity } ) } ) {
+            panel->mRounding = kInfoPanelRounding * scale;
+        }
 
         for ( const auto top: mInfoLayout.mRules ) {
-            appendQuad( contentOrigin + core::float2{ 0.0f, top }, { mInfoLayout.mContentSize.x, eastl::max( 1.0f, scale ) }, { 1.0f, 1.0f, 1.0f, kInfoRuleOpacity } );
+            mInfoStream.AddRectangle( projection, { contentOrigin + core::float2{ 0.0f, top }, { mInfoLayout.mContentSize.x, eastl::max( 1.0f, scale ) } }, { 1.0f, 1.0f, 1.0f, kInfoRuleOpacity } );
         }
-
-        ankerl::unordered_dense::map<const rhi::ITexture*, core::u32> atlasDescriptors{};
 
         const auto appendRun{ [&]( const InfoOverlayRun& run, core::float2 origin ) {
             const auto& font{ *mInfoFonts[core::as<core::usize>( run.mFont )] };
+            origin.y = text::SnapToPixelRow( font, origin.y, run.mSize );
 
-            for ( const auto& glyphQuad: run.mLayout.mGlyphs ) {
-                if ( mInfoQuads.size() >= kMaxInfoOverlayQuads ) {
-                    return;
-                }
-
-                const auto& glyph{ font.GetGlyph( glyphQuad.mCodepoint ) };
-                const auto atlas{ font.GetAtlas( glyph.mAtlasPage ) };
-
-                if ( atlas.IsEmpty() ) {
-                    continue;
-                }
-
-                const auto descriptor{ [&]( const rhi::TextureHandle& texture ) {
-                    const auto [entry, inserted]{ atlasDescriptors.try_emplace( texture.GetPtr(), 0 ) };
-
-                    if ( inserted ) {
-                        entry->second = ctx.GetExternalSRV( texture );
-                    }
-
-                    return entry->second;
-                } };
-
-                const auto bounds{ glyph.mAtlasBounds };
-                const auto left{ bounds.x / atlas->GetWidth() };
-                const auto right{ bounds.z / atlas->GetWidth() };
-                const auto bottom{ bounds.y / atlas->GetHeight() };
-                const auto top{ bounds.w / atlas->GetHeight() };
-
-                // Outline glyphs go through Slug ( exact curve coverage, as TextRenderModule's screen
-                // text ); colour glyphs and fonts without Slug pages keep the MSDF canvas quad.
-                const auto slugPage{ font.GetSlugPage( glyph.mAtlasPage ) };
-                const bool slug{ glyph.mImageType == GlyphImageType::eOutline && glyph.mSlugStrokeCount &&
-                    !slugPage.curves.IsEmpty() && !slugPage.bands.IsEmpty() && !slugPage.strokeCurves.IsEmpty() };
-
-                if ( slug ) {
-                    if ( mInfoGlyphs.size() >= kMaxInfoOverlayQuads ) {
-                        return;
-                    }
-
-                    mInfoGlyphs.push_back( TextDrawParameters{
-                        .mProjection = projection,
-                        .mView = core::float4x4{ 1.0f },
-                        .mModel = glm::translate( core::float4x4{ 1.0f }, core::float3{ origin, 0.0f } ),
-                        .mPosition = { glyphQuad.mPosition, 0.0f, 1.0f },
-                        .mSize = { glyphQuad.mSize, -1.0f, run.mSize },
-                        .mColor = run.mColor,
-                        .mTexCoords = { { left, top }, { right, top }, { right, bottom }, { left, bottom } },
-                        .mDistanceRange = font.GetDistanceRange(),
-                        .mImageType = glyph.mImageType,
-                        .mGlyphPlaneBounds = glyph.mPlaneBounds,
-                        .mBandTransform = glyph.mSlugBandTransform,
-                        .mGlyphBands = { glyph.mSlugGlyph[0], glyph.mSlugGlyph[1], glyph.mSlugGlyph[2], glyph.mSlugGlyph[3] },
-                        .mViewport = { core::as<core::f32>( targetWidth ), core::as<core::f32>( height ) },
-                        .mCurveTextureID = descriptor( slugPage.curves ),
-                        .mBandTextureID = descriptor( slugPage.bands ),
-                        .mSlugStroke = { 0, glyph.mSlugStrokeStart, glyph.mSlugStrokeCount, 0 },
-                    } );
-                    continue;
-                }
-
-                auto& quad{ appendQuad( origin + glyphQuad.mPosition, glyphQuad.mSize, run.mColor ) };
-                quad.mUV = { left, top, right, bottom };
-                quad.mTexture = descriptor( atlas );
-                quad.mDistanceRange = font.GetDistanceRange();
-                quad.mKind = glyph.mImageType == GlyphImageType::eColor ? kCanvasColorGlyphQuad : kCanvasGlyphQuad;
-            }
+            mInfoStream.AddText( ctx, CanvasText{
+                .mFont = &font,
+                .mLayout = &run.mLayout,
+                .mTransform = projection * glm::translate( core::float4x4{ 1.0f }, core::float3{ origin, 0.0f } ),
+                .mSize = run.mSize,
+                .mStyle = { .mColor = run.mColor },
+            } );
         } };
 
         for ( const auto& run: mInfoLayout.mLabels ) {
@@ -1297,59 +1233,23 @@ namespace mikoto::renderer {
             appendRun( run, contentOrigin + run.mOrigin + core::float2{ mInfoLayout.mContentSize.x, 0.0f } );
         }
 
-        ctx.Upload( mInfoBuffer, 0, mInfoQuads.data(), mInfoQuads.size() * sizeof( CanvasQuad ) );
-
-        if ( !mInfoGlyphs.empty() ) {
-            ctx.UploadArray( mInfoGlyphBuffer, 0, mInfoGlyphs );
-        }
+        mInfoStream.Upload( ctx );
     }
 
     /** Registered only while the overlay is shown ( RenderGraphKey::mInfoOverlay ): its upload follows every other pass. */
     auto DebugModule::RegisterInfoOverlayPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
 
-        mInfoBuffer = graph.Create( FGBufferDescription{}
-            .SetName( "DebugInfoOverlay_Quads" )
-            .SetElementsSize( kMaxInfoOverlayQuads, sizeof( CanvasQuad ) )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-
-        mInfoGlyphBuffer = graph.Create( FGBufferDescription{}
-            .SetName( "DebugInfoOverlay_Glyphs" )
-            .SetSizeBytes( kMaxInfoOverlayQuads * sizeof( TextDrawParameters ) )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+        mInfoStream.CreateBuffers( graph, "DebugInfoOverlay" );
 
         const auto sampler{ graph.Create( FGSamplerDescription{}
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) ) };
 
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "DebugInfoOverlay" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetBlendEnable( true )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "Canvas_Vert.slang", FGStageType::eVertex )
-            .PushShader( "Canvas_Frag.slang", FGStageType::ePixel ) ) };
+        const auto pipeline{ graph.Create( CanvasStream::DescribePipeline( "DebugInfoOverlay", rhi::Format::eBGRA8_UNORM ) ) };
 
         // The frosted backdrop's source, where the graph has one.
         mInfoBackdrop = graph.Exists<PostProcessModuleInfo>() ? graph.GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage : FGTextureHandle{};
-
-        const auto glyphPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "DebugInfoOverlay_Slug" )
-            .SetPipelineType( rhi::PipelineType::eGraphics )
-            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( rhi::CullMode::eNone )
-            .SetBlendEnable( true )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
-            .PushShader( "SlugHornText_Vert.slang", FGStageType::eVertex )
-            .PushShader( "SlugHornText_Frag.slang", FGStageType::ePixel ) ) };
 
         // The upload must follow independent compute/debug branches as well as final-image writers.
         eastl::vector<eastl::string> precedingPasses{};
@@ -1358,10 +1258,9 @@ namespace mikoto::renderer {
             precedingPasses.push_back( name );
         }
 
-        graph.AddTask( FGTask::Transfer( "DebugInfoOverlay_Upload" )
-            .CopyDestination( mInfoBuffer )
-            .CopyDestination( mInfoGlyphBuffer )
-            .Executes( [this, &graph]( TransferContext& ctx, core::Blackboard& ) {
+        auto gather{ FGTask::Transfer( "DebugInfoOverlay_Upload" ) };
+        mInfoStream.DeclareUpload( gather );
+        graph.AddTask( gather.Executes( [this, &graph]( TransferContext& ctx, core::Blackboard& ) {
                 GatherInfoOverlay( ctx, graph );
             } ) );
 
@@ -1372,18 +1271,15 @@ namespace mikoto::renderer {
         }
 
         auto overlay{ FGTask::Raster( "DebugOverlayPass" ) };
-        overlay.Reads( FGPipelineStage::eVertexShader, mInfoBuffer )
-            .Reads( mInfoBuffer )
-            .Reads( FGPipelineStage::eVertexShader, mInfoGlyphBuffer )
-            .Reads( mInfoGlyphBuffer )
-            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage );
+        mInfoStream.DeclareReads( overlay );
+        overlay.ColorAttachment( graph.GetData<PresentationPassData>().mColorImage );
 
         if ( mInfoBackdrop.mHandle ) {
             overlay.Reads( FGPipelineStage::ePixelShader, mInfoBackdrop );
         }
 
-        graph.AddTask( overlay.Executes( [this, sampler, pipeline, glyphPipeline]( RasterContext& ctx, core::Blackboard& b ) {
-                if ( !mInfoOverlayEnabled || mInfoQuads.empty() ) {
+        graph.AddTask( overlay.Executes( [this, sampler, pipeline]( RasterContext& ctx, core::Blackboard& b ) {
+                if ( !mInfoOverlayEnabled || mInfoStream.GetCount() == 0 ) {
                     return;
                 }
 
@@ -1395,34 +1291,12 @@ namespace mikoto::renderer {
                 ctx.SetViewport( rhi::ViewportState{}
                     .AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
 
-                struct DrawParameters {
-                    SPointer mQuads{};
-                    core::u32 mSampler{};
-                    core::u32 mOffset{};
-                } parameters{
-                    .mQuads = ctx.GetAddress( mInfoBuffer ),
-                    .mSampler = ctx.GetSampler( sampler )
-                };
-
-                ctx.Bind( pipeline );
-                ctx.SetParameters( parameters );
-                ctx.Draw( 6, core::as<core::u32>( mInfoQuads.size() ) );
-
-                if ( !mInfoGlyphs.empty() ) {
-                    // SlugHornText_Vert's TextDrawParams.
-                    struct GlyphParameters {
-                        core::u32 mSampler{};
-                        core::u32 mBuffer{};
-                        core::u32 mGlyphOffset{};
-                    } glyphs{
-                        .mSampler = ctx.GetSampler( sampler ),
-                        .mBuffer = ctx.GetSRV( mInfoGlyphBuffer ),
-                    };
-
-                    ctx.Bind( glyphPipeline );
-                    ctx.SetParameters( glyphs );
-                    ctx.Draw( 6, core::as<core::u32>( mInfoGlyphs.size() ) );
-                }
+                mInfoStream.Draw( ctx, CanvasDraw{
+                    .mPipeline = pipeline,
+                    .mSampler = sampler,
+                    .mCount = mInfoStream.GetCount(),
+                    .mTargetSize = { width, height },
+                } );
 
                 ctx.EndRender();
             } ) );

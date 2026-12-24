@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 #include <EASTL/array.h>
+#include <EASTL/optional.h>
 #include <EASTL/sort.h>
 
 #include <glm/common.hpp>
@@ -19,6 +20,8 @@
 
 #include <Core/Profiler.hh>
 
+#include <Animation/AnimationWorld.hh>
+#include <Animation/Utility.hh>
 #include <Assets/AssetModel.hh>
 #include <Renderer/Core/MeshRenderData.hh>
 
@@ -42,8 +45,9 @@ namespace mikoto::renderer {
     // Match CompatibilitySurface.slang and CompatibilityPBR_Frag.slang.
     static constexpr core::u32 kDrawSlot{ 1 };
     static constexpr core::u32 kMaterialSamplerSlot{ 2 };
-    static constexpr core::u32 kFirstMaterialTextureSlot{ 4 };
+    static constexpr core::u32 kJointSlot{ 4 };// CompatibilityPBR_Vert.slang
     static constexpr core::u32 kShadowMapSlot{ 16 };
+    static constexpr core::u32 kFirstMaterialTextureSlot{ 19 };
 
     static constexpr core::u32 kDoubleSided{ 1u };
     static constexpr core::u32 kMirrored{ 2u };
@@ -70,13 +74,21 @@ namespace mikoto::renderer {
         rhi::Format mFormat{};
     };
 
-    // CompatibilityPBR_Vert.slang inputs, fed from the MeshRenderData streams.
-    static constexpr eastl::array<eastl::pair<MeshStream, VertexAttribute>, CompatibilityMeshArena::kStreamCount> kVertexAttributes{ {
+    // Selects the skinned variant of CompatibilityPBR_Vert.slang.
+    static constexpr eastl::string_view kSkinnedMacro{ "MKT_COMPATIBILITY_SKINNED" };
+
+    // CompatibilityPBR_Vert.slang inputs, fed from the MeshRenderData streams; the skinned variant reads
+    // those from Joints0 on.
+    static constexpr eastl::array<eastl::pair<MeshStream, VertexAttribute>, CompatibilityMeshArena::kSkinnedStreamCount> kVertexAttributes{ {
         { MeshStream::Position, { "POSITION", 0, rhi::Format::eRGB32_FLOAT } },
         { MeshStream::Normal, { "NORMAL", 1, rhi::Format::eRGB32_FLOAT } },
         { MeshStream::Color, { "COLOR", 3, rhi::Format::eRGBA32_FLOAT } },
         { MeshStream::UV0, { "TEXCOORD", 2, rhi::Format::eRG32_FLOAT } },
         { MeshStream::UV1, { "TEXCOORD", 4, rhi::Format::eRG32_FLOAT } },
+        { MeshStream::Joints0, { "JOINTS", 5, rhi::Format::eRGBA32_UINT } },
+        { MeshStream::Weights0, { "WEIGHTS", 6, rhi::Format::eRGBA32_FLOAT } },
+        { MeshStream::Joints1, { "JOINTS", 7, rhi::Format::eRGBA32_UINT } },
+        { MeshStream::Weights1, { "WEIGHTS", 8, rhi::Format::eRGBA32_FLOAT } },
     } };
 
     /** The draw constant buffer ( CompatibilitySurface.slang, slot kDrawSlot ). */
@@ -156,6 +168,55 @@ namespace mikoto::renderer {
         return constants;
     }
 
+    // Whether an orthographic view sees the mesh's bounds; depth is left to the pass.
+    MKT_NODISCARD static auto IsInOrthographicView( const MeshRenderData &mesh, const core::float4x4 &world, const core::float4x4 &viewProjection ) -> bool {
+        const auto transform{ viewProjection * world };
+        const auto center{ transform * core::float4{ mesh.GetSortCenter(), 1.0f } };
+        const auto extent{ mesh.GetBoundsExtent() };
+        const core::float2 reach{
+            glm::abs( core::float2{ transform[0] } ) * extent.x +
+            glm::abs( core::float2{ transform[1] } ) * extent.y +
+            glm::abs( core::float2{ transform[2] } ) * extent.z
+        };
+
+        return glm::abs( center.x ) - reach.x <= 1.0f && glm::abs( center.y ) - reach.y <= 1.0f;
+    }
+
+    MKT_NODISCARD static auto MakeVertexStream( core::u32 slot ) -> rhi::VertexBindingDescription {
+        return rhi::VertexBindingDescription{}
+            .SetBinding( slot )
+            .SetStride( CompatibilityMeshArena::kStreamStrides[slot] )
+            .SetInputRate( rhi::InputRate::ePerVertex );
+    }
+
+    // One vertex stream per MeshRenderData stream, in the arena ( see CompatibilityMeshArena ).
+    static auto AddVertexStreams( FGPipelineDescription &description, core::u32 first, core::u32 last ) -> void {
+        for ( auto i{ first }; i < last; ++i ) {
+            const auto &[stream, attribute]{ kVertexAttributes[i] };
+            const auto slot{ static_cast<core::u32>( stream ) };
+
+            description.AddVertexStream( MakeVertexStream( slot ) )
+                .AddVertexAttribute( rhi::VertexAttributeDescription{}
+                    .SetName( attribute.mSemantic )
+                    .SetLocation( attribute.mLocation )
+                    .SetBinding( slot )
+                    .SetFormat( attribute.mFormat ) );
+        }
+    }
+
+    auto CompatibilityGeometryModule::CreatePipelines( FrameGraph &graph, const FGPipelineDescription &description ) -> Pipelines {
+        auto skinned{ description };
+        AddVertexStreams( skinned, CompatibilityMeshArena::kStreamCount, CompatibilityMeshArena::kSkinnedStreamCount );
+        skinned.SetName( description.mName + "Skinned" )
+            .AddMacro( kSkinnedMacro )
+            .AddBinding( rhi::BindingLayoutItem::ConstantBuffer( kJointSlot ) );
+
+        return Pipelines{
+            .mRigid = graph.Create( description ),
+            .mSkinned = graph.Create( skinned ),
+        };
+    }
+
     auto CompatibilityGeometryModule::Register( FrameGraph &graph, const CompatibilityMeshArena &meshes ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -179,20 +240,7 @@ namespace mikoto::renderer {
             .AddBinding( rhi::BindingLayoutItem::Sampler( kMaterialSamplerSlot ) )
             .AddBinding( rhi::BindingLayoutItem::TextureSRV( kShadowMapSlot ) ) };
 
-        // One vertex stream per MeshRenderData stream, in the arena ( see CompatibilityMeshArena ).
-        for ( const auto &[stream, attribute]: kVertexAttributes ) {
-            const auto slot{ static_cast<core::u32>( stream ) };
-
-            description.AddVertexStream( rhi::VertexBindingDescription{}
-                    .SetBinding( slot )
-                    .SetStride( CompatibilityMeshArena::kStreamStrides[slot] )
-                    .SetInputRate( rhi::InputRate::ePerVertex ) )
-                .AddVertexAttribute( rhi::VertexAttributeDescription{}
-                    .SetName( attribute.mSemantic )
-                    .SetLocation( attribute.mLocation )
-                    .SetBinding( slot )
-                    .SetFormat( attribute.mFormat ) );
-        }
+        AddVertexStreams( description, 0, CompatibilityMeshArena::kStreamCount );
 
         for ( core::u32 i{}; i < kMaterialMaps.size(); ++i ) {
             description.AddBinding( rhi::BindingLayoutItem::TextureSRV( kFirstMaterialTextureSlot + i ) );
@@ -200,12 +248,12 @@ namespace mikoto::renderer {
 
         CompatibilityEnvironmentModule::AddSourceBindings( description );
         CompatibilityEnvironmentModule::AddLightingBindings( description );
-        mOpaquePipeline = graph.Create( description );
+        mOpaquePipelines = CreatePipelines( graph, description );
 
         // glTF BLEND: source-over composition with opaque depth still tested.
         // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#alpha-coverage
         auto blend{ description };
-        mBlendPipeline = graph.Create( blend
+        mBlendPipelines = CreatePipelines( graph, blend
             .SetName( "Compatibility.BlendPipeline" )
             .SetBlendEnable( true )
             .SetDepthWrite( false ) );
@@ -213,7 +261,7 @@ namespace mikoto::renderer {
         auto selection{ description };
         selection.mColorFormats.clear();
         selection.mShaders.erase( FGStageType::ePixel );
-        mSelectionPipeline = graph.Create( selection
+        mSelectionPipelines = CreatePipelines( graph, selection
             .SetName( "Compatibility.SelectionPipeline" )
             .AddColorFormat( kCompatibilitySelectionFormat )
             .PushShader( "../compatibility/slang/CompatibilitySelection_Frag.slang", FGStageType::ePixel ) );
@@ -221,7 +269,7 @@ namespace mikoto::renderer {
         auto shadow{ description };
         shadow.mColorFormats.clear();
         shadow.mShaders.erase( FGStageType::ePixel );
-        mShadowPipeline = graph.Create( shadow
+        mShadowPipelines = CreatePipelines( graph, shadow
             .SetName( "Compatibility.ShadowPipeline" )
             .AddColorFormat( kCompatibilityShadowFormat )
             .PushShader( "../compatibility/slang/CompatibilityShadow_Frag.slang", FGStageType::ePixel ) );
@@ -229,6 +277,34 @@ namespace mikoto::renderer {
 
     auto CompatibilityGeometryModule::DeclareMeshReads( FGTask &task ) const -> void {
         task.VertexBuffer( mMeshes->GetAttributes() ).IndexBuffer( mMeshes->GetIndices() );
+    }
+
+    auto CompatibilityGeometryModule::AddPalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node ) -> core::u32 {
+        const auto *source{ animations.Find( animator ) };
+        const auto &binding{ node.GetSkinBinding() };
+
+        if ( !source || binding.mJoints.empty() || binding.mJoints.size() > kCompatibilityMaxJoints ) {
+            return kNoPalette;
+        }
+
+        const auto &pose{ source->GetJointModelMatrices( binding.mRigIndex ) };
+        eastl::array<core::float4x4, kCompatibilityMaxJoints> joints{};
+
+        if ( pose.empty() || !animation::BuildSkinningPalette( binding, { pose.data(), pose.size() }, { joints.data(), joints.size() } ) ) {
+            return kNoPalette;
+        }
+
+        auto &palette{ mPalettes.emplace_back() };
+
+        for ( core::usize joint{}; joint < binding.mJoints.size(); ++joint ) {
+            const auto rows{ glm::transpose( joints[joint] ) };
+
+            for ( core::usize row{}; row < CompatibilityJointPalette::kRows; ++row ) {
+                palette.mRows[joint * CompatibilityJointPalette::kRows + row] = rows[core::as<glm::length_t>( row )];
+            }
+        }
+
+        return core::as<core::u32>( mPalettes.size() - 1 );
     }
 
     auto CompatibilityGeometryModule::Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID,
@@ -242,7 +318,7 @@ namespace mikoto::renderer {
 
         for ( const auto &[entity, tag, transform, mesh]:
             registry.view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent>().each() ) {
-            const auto *node{ tag.IsActive() ? mesh.GetMesh() : nullptr };
+            const auto *node{ tag.IsActive() && !mesh.IsShadowOnly() ? mesh.GetMesh() : nullptr };
 
             if ( !node ) {
                 continue;
@@ -258,7 +334,11 @@ namespace mikoto::renderer {
 
             const auto *component{ registry.try_get<scene::MaterialComponent>( entity ) };
             const auto *surface{ component ? dynamic_cast<const material::SurfaceMaterial *>( component->GetMaterialReference().GetPtr() ) : nullptr };
-            const auto world{ transform.GetWorldTransform() * node->GetSkinBinding().mBindPoseTransform };
+            // A posed skin's joints already hold its bind pose.
+            const auto *skin{ renderData->IsSkinned() ? registry.try_get<scene::SkinnedMeshRenderer>( entity ) : nullptr };
+            const auto palette{ skin ? AddPalette( scene.GetAnimation(), skin->GetAnimatorID(), *node ) : kNoPalette };
+            const auto world{ palette == kNoPalette ? transform.GetWorldTransform() * node->GetSkinBinding().mBindPoseTransform
+                                                    : transform.GetWorldTransform() };
             const auto id{ core::as<core::u32>( tag.GetGuid() ) };
             const auto outline{ PackCompatibilityOutline( selection.Find( entity ) || ( hoverID && id == hoverID ), outlines.Find( entity ) ) };
 
@@ -271,7 +351,9 @@ namespace mikoto::renderer {
                 .mNormalMatrix = glm::transpose( glm::inverse( world ) ),
                 .mID = tag.IsPickable() ? id : 0u,
                 .mOutline = outline,
+                .mPalette = palette,
             };
+
             if ( surface && surface->GetAlphaMode() == material::AlphaMode::eBlend ) {
                 const auto center{ renderData->GetSortCenter() };
                 draw.mDepth = ( view * world * core::float4{ center, 1.0f } ).z;
@@ -290,31 +372,39 @@ namespace mikoto::renderer {
     auto CompatibilityGeometryModule::Clear() -> void {
         mOpaque.clear();
         mTransparent.clear();
+        mPalettes.clear();
         mHasOutlines = false;
     }
 
-    auto CompatibilityGeometryModule::BeginPipeline( RasterContext &context, FGPipelineHandle pipeline, const CompatibilityTargets &targets,
-        const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame, FGTextureHandle shadowMap ) const -> void {
+    auto CompatibilityGeometryModule::BeginPipeline( RasterContext &context, FGPipelineHandle pipeline, const PassInputs &pass ) const -> void {
         context.Bind( pipeline );
         mMeshes->BindIndices( context );
-        context.BindConstants( kCompatibilityFrameSlot, frame );
-        context.BindSampler( kMaterialSamplerSlot, targets.mMaterialSampler );
-        context.BindTexture( kShadowMapSlot, shadowMap );
-        environment.BindSources( context, targets );
-        environment.BindLighting( context, targets );
+        context.BindConstants( kCompatibilityFrameSlot, *pass.mFrame );
+        context.BindSampler( kMaterialSamplerSlot, pass.mTargets->mMaterialSampler );
+        context.BindTexture( kShadowMapSlot, pass.mShadowMap );
+        pass.mEnvironment->BindSources( context, *pass.mTargets );
+        pass.mEnvironment->BindLighting( context, *pass.mTargets );
     }
 
-    auto CompatibilityGeometryModule::DrawList( RasterContext &context, eastl::span<const Draw> draws,
-        const CompatibilityTargets &targets, bool blendPass ) const -> void {
-        // Material textures change with the surface; the draw constants change every draw.
+    auto CompatibilityGeometryModule::DrawList( RasterContext &context, eastl::span<const Draw> draws, const PassInputs &pass ) const -> void {
+        // The pipeline changes between rigid meshes and skins, material textures with the surface and
+        // the draw constants every draw.
+        eastl::optional<bool> boundSkinned{};
         const material::SurfaceMaterial *boundSurface{};
         bool texturesBound{};
 
         for ( const auto &draw: draws ) {
             const auto *range{ mMeshes->Find( draw.mMesh.GetPtr() ) };
 
-            if ( !range ) {
+            // A pose may leave its mesh's bounds, so skins are always drawn.
+            if ( !range || ( pass.mIsShadowView && !draw.IsSkinned() && !IsInOrthographicView( *draw.mMesh, draw.mWorld, pass.mFrame->mViewProjection ) ) ) {
                 continue;
+            }
+
+            if ( boundSkinned != draw.IsSkinned() ) {
+                BeginPipeline( context, draw.IsSkinned() ? pass.mPipelines->mSkinned : pass.mPipelines->mRigid, pass );
+                boundSkinned = draw.IsSkinned();
+                texturesBound = false;
             }
 
             if ( !texturesBound || draw.mSurface != boundSurface ) {
@@ -325,7 +415,7 @@ namespace mikoto::renderer {
                         context.BindExternalTexture( kFirstMaterialTextureSlot + i, texture );
                     }
                     else {
-                        context.BindTexture( kFirstMaterialTextureSlot + i, targets.mFallback );
+                        context.BindTexture( kFirstMaterialTextureSlot + i, pass.mTargets->mFallback );
                     }
                 }
 
@@ -333,45 +423,61 @@ namespace mikoto::renderer {
                 texturesBound = true;
             }
 
+            if ( draw.IsSkinned() ) {
+                context.BindConstants( kJointSlot, mPalettes[draw.mPalette] );
+            }
+
             context.BindConstants( kDrawSlot, MakeDrawConstants( draw.mSurface, draw.mWorld, draw.mNormalMatrix,
-                draw.mID, draw.mOutline, blendPass ) );
-            mMeshes->BindStreams( context, *draw.mMesh, *range );
+                draw.mID, draw.mOutline, pass.mIsBlendPass ) );
+            mMeshes->BindStreams( context, *draw.mMesh, *range, draw.IsSkinned() );
             context.DrawIndexed( range->mIndexCount, 1, range->mFirstIndex );
         }
     }
 
-    auto CompatibilityGeometryModule::DrawEverything( RasterContext &context, FGPipelineHandle pipeline, const CompatibilityTargets &targets,
-        const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame ) const -> void {
-        BeginPipeline( context, pipeline, targets, environment, frame, targets.mFallback );
-        DrawList( context, mOpaque, targets, false );
-        DrawList( context, mTransparent, targets, false );
+    auto CompatibilityGeometryModule::DrawEverything( RasterContext &context, const PassInputs &pass ) const -> void {
+        DrawList( context, mOpaque, pass );
+        DrawList( context, mTransparent, pass );
     }
 
     auto CompatibilityGeometryModule::DrawScene( RasterContext &context, const CompatibilityTargets &targets,
         const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame, bool shadowed ) const -> void {
-        const auto shadowMap{ shadowed ? targets.mShadowMap : targets.mFallback };
+        PassInputs pass{
+            .mPipelines = &mOpaquePipelines,
+            .mTargets = &targets,
+            .mEnvironment = &environment,
+            .mFrame = &frame,
+            .mShadowMap = shadowed ? targets.mShadowMap : targets.mFallback,
+        };
 
         // Like the forward PBR pass, blended meshes first write depth where their texels
         // are opaque, then composite their remaining coverage back to front.
-        BeginPipeline( context, mOpaquePipeline, targets, environment, frame, shadowMap );
-        DrawList( context, mOpaque, targets, false );
-        DrawList( context, mTransparent, targets, false );
+        DrawEverything( context, pass );
 
-        if ( mTransparent.empty() ) {
-            return;
-        }
-
-        BeginPipeline( context, mBlendPipeline, targets, environment, frame, shadowMap );
-        DrawList( context, mTransparent, targets, true );
+        pass.mPipelines = &mBlendPipelines;
+        pass.mIsBlendPass = true;
+        DrawList( context, mTransparent, pass );
     }
 
     auto CompatibilityGeometryModule::DrawSelection( RasterContext &context, const CompatibilityTargets &targets,
         const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame ) const -> void {
-        DrawEverything( context, mSelectionPipeline, targets, environment, frame );
+        DrawEverything( context, PassInputs{
+            .mPipelines = &mSelectionPipelines,
+            .mTargets = &targets,
+            .mEnvironment = &environment,
+            .mFrame = &frame,
+            .mShadowMap = targets.mFallback,
+        } );
     }
 
     auto CompatibilityGeometryModule::DrawShadows( RasterContext &context, const CompatibilityTargets &targets,
         const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame ) const -> void {
-        DrawEverything( context, mShadowPipeline, targets, environment, frame );
+        DrawEverything( context, PassInputs{
+            .mPipelines = &mShadowPipelines,
+            .mTargets = &targets,
+            .mEnvironment = &environment,
+            .mFrame = &frame,
+            .mShadowMap = targets.mFallback,
+            .mIsShadowView = true,
+        } );
     }
 }// namespace mikoto::renderer

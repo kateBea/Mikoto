@@ -23,21 +23,21 @@ namespace mikoto::core::process {
     using AsyncCallback = eastl::function<void( const eastl::string& )>;
 
     /**
-     * @brief Starts a command using the platform command processor.
+     * Starts a command using the platform command processor.
      * @param command Command passed to the platform command processor.
      * @returns Status returned by the platform launch command.
      */
     auto RunDetached( const eastl::string& command ) -> int;
 
     /**
-     * @brief Runs a command and collects standard output synchronously.
+     * Runs a command and collects standard output synchronously.
      * @param command Command passed to the platform command processor.
      * @returns Captured command output.
      */
     auto Run( const eastl::string& command ) -> eastl::string;
 
     /**
-     * @brief Schedules command execution and forwards output to a callback.
+     * Schedules command execution and forwards output to a callback.
      * @param command Command passed to the platform command processor.
      * @param onOutput Callback receiving captured command output.
      */

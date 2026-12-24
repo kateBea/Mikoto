@@ -50,7 +50,7 @@ namespace mikoto::asset {
     // Using STB_Image for the time being
 
     /**
-     * @brief Reads a 2D BC6H/BC7 or uncompressed RGBA KTX2 mip chain without transcoding.
+     * Reads a 2D BC6H/BC7 or uncompressed RGBA KTX2 mip chain without transcoding.
      * @param file Retained file supplying encoded or serialized data.
      * @returns Image metadata and retained compressed or RGBA pixels.
      */
@@ -58,8 +58,8 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Area-filters one tightly packed, four-channel image into a smaller mip level.
-     * @details Weights source texels by their exact overlap with each destination texel,
+     * Area-filters one tightly packed, four-channel image into a smaller mip level.
+     * Weights source texels by their exact overlap with each destination texel,
      * retaining odd-sized edges. Channels, including alpha, are averaged independently
      * in their stored numeric space, without gamma conversion or alpha premultiplication.
      * Byte results are rounded and clamped to [0, 255]; float results remain unclamped.
@@ -88,7 +88,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Reads a 2D KTX2 image and its mip chain without transcoding stored pixels.
+     * Reads a 2D KTX2 image and its mip chain without transcoding stored pixels.
      * @param data Encoded KTX2 bytes borrowed for this call.
      * @param sizeBytes Readable byte count.
      * @returns Image metadata and retained compressed or RGBA pixels.
@@ -97,7 +97,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Reads an image WriteImageCompressed cached, if it is still current.
+     * Reads an image WriteImageCompressed cached, if it is still current.
      * @param path Path of the cached file.
      * @param stamp The stamp it must have been written with.
      * @returns The image, or an empty handle when the file is missing, damaged or has another stamp.
@@ -106,7 +106,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Configures the shared CPU encoding pool before its first use.
+     * Configures the shared CPU encoding pool before its first use.
      * @param count Zero selects hardware concurrency minus three, with a minimum of one.
      * Positive counts are capped at this budget, shared with mesh and texture import jobs.
      * @throws core::RuntimeException If an existing pool would need resizing.
@@ -115,15 +115,15 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Returns the resolved worker count without starting the pool.
+     * Returns the resolved worker count without starting the pool.
      * @returns Resolved worker count without starting the pool.
      */
     MKT_NODISCARD auto GetTextureCompressionWorkerCount() -> core::u32;
 
 
     /**
-     * @brief Encodes RGBA8 as BC7, or opaque nonnegative float HDR as BC6H.
-     * @details Retains dimensions and pads only the partial edge blocks.
+     * Encodes RGBA8 as BC7, or opaque nonnegative float HDR as BC6H.
+     * Retains dimensions and pads only the partial edge blocks.
      * HDR outside the UF16 range and HDR alpha remain float RGBA. Mip chains are retained;
      * mip generation runs separately before compression.
      * Large images encode independent groups of blocks on a shared bounded worker
@@ -136,7 +136,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Decodes compressed pixels for CPU operations such as thumbnail filtering.
+     * Decodes compressed pixels for CPU operations such as thumbnail filtering.
      * @param image Source image and its CPU-owned pixels.
      * @returns CPU-readable RGBA image.
      */
@@ -144,7 +144,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Loads a versioned KTX2 cache, rebuilding it when source metadata changes.
+     * Loads a versioned KTX2 cache, rebuilding it when source metadata changes.
      * @param compress Defaults to false so development imports avoid encoding unless explicitly enabled.
      * When false, decodes the original source and bypasses the texture cache.
      * Native KTX2 sources keep their stored format regardless of this import policy.
@@ -155,7 +155,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Maps CPU image storage to its RHI upload format.
+     * Maps CPU image storage to its RHI upload format.
      * @param format CPU image storage format.
      * @returns Corresponding texture format.
      */
@@ -163,7 +163,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief  HDR retains floating-point samples. preserve16Bit promotes 16-bit LDR data
+     * HDR retains floating-point samples. preserve16Bit promotes 16-bit LDR data
      * to linear RGBA32F without gamma conversion, for numerical textures such as heightmaps.
      * @param file Retained file supplying encoded or serialized data.
      * @param preserve16Bit Whether 16-bit LDR inputs should retain their precision in float RGBA.
@@ -173,7 +173,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Decodes an encoded 2D image into CPU-owned pixels.
+     * Decodes an encoded 2D image into CPU-owned pixels.
      * @param filepath Source image path.
      * @param preserve16Bit Whether 16-bit LDR inputs should retain their precision in float RGBA.
      * @returns Decoded image with the requested output precision.
@@ -183,7 +183,7 @@ namespace mikoto::asset {
 
     // Compressed image in memory
     /**
-     * @brief Decodes an encoded 2D image into CPU-owned pixels.
+     * Decodes an encoded 2D image into CPU-owned pixels.
      * @param data Encoded image bytes borrowed for this call.
      * @param sizeBytes Readable byte count.
      * @param format RGBA8 or RGBA32F decoder output; KTX2 retains its stored format.
@@ -194,7 +194,7 @@ namespace mikoto::asset {
 
     // Attempts to construct the cube image from the equirectangular file
     /**
-     * @brief Declares cube import from an equirectangular image or six face files.
+     * Declares cube import from an equirectangular image or six face files.
      * @param file Retained file supplying encoded or serialized data.
      * @returns Cube resource; this entry point is not implemented yet.
      */
@@ -202,7 +202,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Declares cube import from an equirectangular image or six face files.
+     * Declares cube import from an equirectangular image or six face files.
      * @param files Retained source files indexed by cube face.
      * @returns Cube resource; this entry point is not implemented yet.
      */
@@ -210,7 +210,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief  Writes RGBA8 as PNG or RGBA32F as HDR. Throws if encoding or writing fails.
+     * Writes RGBA8 as PNG or RGBA32F as HDR. Throws if encoding or writing fails.
      * @param path Source file path.
      * @param data Tightly packed four-channel pixels in the selected format.
      * @param width Width in pixels.
@@ -221,7 +221,7 @@ namespace mikoto::asset {
 
 
     /**
-     * @brief Writes image metadata and pixels into a KTX2 file.
+     * Writes image metadata and pixels into a KTX2 file.
      * @param path Source file path.
      * @param image Source image and its CPU-owned pixels.
      * @param stamp What the image was made from, kept in the file for LoadCachedImage; may be empty.

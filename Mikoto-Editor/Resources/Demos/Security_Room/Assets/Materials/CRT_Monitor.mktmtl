@@ -1,0 +1,14 @@
+{
+  "Version": 2,
+  "Type": "VideoMaterial",
+  "Name": "CRT_Monitor",
+  "Material": {
+    "Mode": 0,
+    "Luminance": 16000,
+    "Saturation": 0.35,
+    "Look": 3,
+    "LookStrength": 0.6,
+    "Curvature": 0.12,
+    "Vignette": 0.35
+  }
+}

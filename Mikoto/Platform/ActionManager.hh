@@ -32,6 +32,7 @@
 
 namespace mikoto::platform {
 
+    /** A key together with its modifiers. */
     struct ShortcutKey {
         platform::KeyCode key;
         core::i32 modifiers{};
@@ -40,6 +41,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto operator==( const ShortcutKey &other ) const -> bool;
     };
 
+    /** Hash of a shortcut, for maps. */
     struct ShortcutKeyHash {
         auto operator()(const ShortcutKey& sk) const -> core::usize;
     };
@@ -47,10 +49,12 @@ namespace mikoto::platform {
     struct ActionManagerCreateInfo {
     };
 
+    /** Keyboard shortcuts and what they do. */
     class ActionManager final : public core::ServiceBase {
     public:
         using ShortcutAction = eastl::function<void()>;
 
+        /** What a shortcut does, and the text the shortcut list shows. */
         struct ShortcutBinding {
             ShortcutAction mAction{};
             eastl::string mDescription{};
@@ -64,10 +68,15 @@ namespace mikoto::platform {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
+        /** Sets what a shortcut does. The description shows in the list of shortcuts. */
         auto Bind( platform::KeyCode key, platform::ModKey mods, ShortcutAction action, eastl::string_view description = {} ) -> void;
+
+        /** Makes a shortcut switch a boolean setting on and off. */
         auto BindCVarToggle( platform::KeyCode key, platform::ModKey mods, eastl::string_view cvarName, eastl::string_view description = {} ) -> void;
 
         MKT_NODISCARD auto GetBindings() const -> const ShortcutMap&;
+
+        /** Runs the shortcut's action. False when it has none. */
         MKT_NODISCARD auto Dispatch(platform::KeyCode key, platform::ModKey mods) const -> bool;
 
         ~ActionManager() override = default;

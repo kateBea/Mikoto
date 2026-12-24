@@ -118,7 +118,7 @@ namespace mikoto::editor {
         ImGui::PopStyleVar();
 
         auto& curve{ settings.mCurves[selected] };
-        changed |= imgui::ToggleSwitch( MKT_LOC( "audio_enable_curve" ).c_str(), curve.mEnabled );
+        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "audio_enable_curve" ).c_str(), curve.mEnabled );
 
         ImGui::SameLine();
 
@@ -502,9 +502,9 @@ namespace mikoto::editor {
 
         ImGui::TextDisabled( MKT_LOC( "inspector_seconds" ).c_str(), cursor, duration );
         ImGui::EndDisabled();
-        changed |= imgui::ToggleSwitch( MKT_LOC( "inspector_loop" ).c_str(), mSettings.mLooping );
+        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "inspector_loop" ).c_str(), mSettings.mLooping );
         ImGui::SameLine();
-        changed |= imgui::ToggleSwitch( MKT_LOC( "inspector_mute" ).c_str(), mSettings.mMuted );
+        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "inspector_mute" ).c_str(), mSettings.mMuted );
 
         if ( BeginAudioProperties( "PlaybackSettings" ) ) {
             AudioPropertyRow( MKT_LOC( "inspector_gain" ) );
@@ -530,7 +530,7 @@ namespace mikoto::editor {
 
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2{ 0.0f, ImGui::GetStyle().CellPadding.y } );
 
-        bool changed{ imgui::ToggleSwitch( MKT_LOC( "inspector_3d_headphone_spatialization" ).c_str(), mSettings.mSpatialized ) };
+        bool changed{ imgui::widget::ToggleSwitch( MKT_LOC( "inspector_3d_headphone_spatialization" ).c_str(), mSettings.mSpatialized ) };
         ImGui::BeginDisabled( !mSettings.mSpatialized );
 
         if ( BeginAudioProperties( "SpatialSettings" ) ) {

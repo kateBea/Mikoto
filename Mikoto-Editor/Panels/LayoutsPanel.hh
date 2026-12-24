@@ -27,7 +27,7 @@
 namespace mikoto::editor {
     using LayoutPanelVisibility = eastl::vector<eastl::pair<eastl::string, bool>>;
 
-    /** @brief Connects saved docking layouts to the editor's panel visibility and reset actions. */
+    /** Connects saved docking layouts to the editor's panel visibility and reset actions. */
     struct LayoutsPanelCreateInfo {
         eastl::function<LayoutPanelVisibility()> mCaptureVisibility{};
         eastl::function<void( LayoutPanelVisibility )> mRestoreVisibility{};
@@ -36,10 +36,10 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
-    /** @brief Saves and restores named editor workspaces through ImGui settings and YAML metadata. */
+    /** Saves and restores named editor workspaces through ImGui settings and YAML metadata. */
     class LayoutsPanel final : public Panel {
     public:
-        /** @brief Creates the layouts browser.
+        /** Creates the layouts browser.
          * @param info Callbacks for capturing visibility, restoring it and resetting the workspace.
          */
         explicit LayoutsPanel( const LayoutsPanelCreateInfo& info );
@@ -49,11 +49,11 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
 
-        /** @brief Refreshes the saved layout files from the editor's ImGui directory. */
+        /** Refreshes the saved layout files from the editor's ImGui directory. */
         auto RefreshLayouts() -> void;
-        /** @brief Saves docking settings and panel visibility under the entered layout name. */
+        /** Saves docking settings and panel visibility under the entered layout name. */
         auto SaveLayout() -> void;
-        /** @brief Validates a saved layout and queues its restoration between frames.
+        /** Validates a saved layout and queues its restoration between frames.
          * @param path Layout document to read.
          */
         auto LoadLayout( const filesystem::Path& path ) -> void;

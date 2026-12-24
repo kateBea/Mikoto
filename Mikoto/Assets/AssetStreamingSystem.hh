@@ -53,22 +53,30 @@
 
 namespace mikoto::asset {
 
+    /** How much streaming may load at once and keep in memory. */
     struct AssetStreamingSettings {
-        // Importers already use bounded parallel jobs internally. Avoid running
-        // many complete model imports concurrently on top of that worker budget.
+        /**
+         * Importers already use bounded parallel jobs internally. Avoid running
+         * many complete model imports concurrently on top of that worker budget.
+         */
         core::u32 mConcurrentLoads{ 8 };
         core::u32 mRetentionSeconds{ 10 };
 
-        // Admission estimates limit overlapping imports. Unknown source work
-        // reserves a conservative slot; a single oversized asset may run alone.
+        /**
+         * Admission estimates limit overlapping imports. Unknown source work
+         * reserves a conservative slot; a single oversized asset may run alone.
+         */
         AssetMemoryUsage mInFlightBudget{ core::usize{ 512 } * 1024 * 1024, core::usize{ 256 } * 1024 * 1024 };
 
-        // Soft payload budgets: requested or externally referenced assets cannot
-        // be forcibly freed. These exclude renderer targets and GPU driver heaps.
+        /**
+         * Soft payload budgets: requested or externally referenced assets cannot
+         * be forcibly freed. These exclude renderer targets and GPU driver heaps.
+         */
         core::usize mCpuBudgetBytes{ core::usize{ 512 } * 1024 * 1024 };
         core::usize mGpuBudgetBytes{ core::usize{ 2048 } * 1024 * 1024 };
     };
 
+    /** What streaming is doing now. */
     struct AssetStreamingStatistics {
         core::usize mQueued{};
         core::usize mLoading{};
@@ -100,10 +108,17 @@ namespace mikoto::asset {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
+        /** Drops what is waiting and refuses new work. Loads that already run finish. */
         auto StopRequests() -> void;
         auto Update( bool loadOnOwnerThread = false ) -> void;
 
+        /** Raises the priority of a load that is waiting. It is never lowered. */
         auto Promote( AssetID id, LoadPriority priority ) -> void;
+
+        /**
+         * Adds a load. The reservation counts against the memory budget until it is done; without one, 64 MiB are
+         * assumed for each kind of memory.
+         */
         auto Enqueue( eastl::function<void()> job, LoadPriority priority, AssetID id = 0, AssetMemoryUsage reservation = {} ) -> void;
 
         MKT_NODISCARD auto GetStatistics() const -> AssetStreamingStatistics;

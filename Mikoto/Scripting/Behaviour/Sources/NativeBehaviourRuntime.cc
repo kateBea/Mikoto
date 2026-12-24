@@ -82,13 +82,14 @@ namespace mikoto::scripting {
         void *mHandle{};
     };
 
-    /** A module as loaded: a copy of the built file, so a rebuild can write the original while
-     * instances still run the old code. The copy goes with the module.
+    /** A module as loaded: a copy of the built file and its debug symbols, so a rebuild can write
+     * the originals while instances still run the old code and a debugger reads its symbols. The
+     * copy has a folder of its own, which goes with the module.
      */
     struct NativeModule {
         eastl::unique_ptr<NativeLibrary> mLibrary{};
         const abi::BehaviourModule *mModule{};
-        std::filesystem::path mCopy{};
+        std::filesystem::path mFolder{};
 
         NativeModule() = default;
         NativeModule( const NativeModule & ) = delete;
@@ -97,7 +98,7 @@ namespace mikoto::scripting {
         ~NativeModule() {
             mLibrary.reset();
             std::error_code error{};
-            std::filesystem::remove( mCopy, error );
+            std::filesystem::remove_all( mFolder, error );
         }
 
         MKT_NODISCARD auto FindClass( eastl::string_view name ) const -> const abi::BehaviourClassEntry * {
@@ -120,11 +121,58 @@ namespace mikoto::scripting {
     struct NativeModules {
         ankerl::unordered_dense::map<std::string, NativeModuleFile> mByPath{};
         core::u64 mGeneration{};
-        core::u64 mCopies{};
     };
 
-    // Where loaded copies go; each name is used once per run.
+    // Where loaded copies go, in the temp folder.
     static constexpr const char *kCopyFolder{ "MikotoNativeModules" };
+
+    // A module's debug symbols lie beside it, named after it ( ScriptBuilder's PDB_NAME ).
+    static constexpr const char *kSymbolsExtension{ ".pdb" };
+
+    static auto GetCopyFolder() -> std::filesystem::path {
+        std::error_code error{};
+        return std::filesystem::temp_directory_path( error ) / kCopyFolder;
+    }
+
+    // Copies stay behind when an editor crashes, or when a debugger still holds their symbols as
+    // the module unloads. Windows cannot delete a library that is loaded, so a folder whose module
+    // cannot be deleted belongs to a running editor and stays whole.
+    static auto RemoveUnusedCopies() -> void {
+        std::error_code error{};
+
+        for ( const auto &copy: std::filesystem::directory_iterator{ GetCopyFolder(), error } ) {
+            bool used{};
+
+            for ( const auto &file: std::filesystem::directory_iterator{ copy.path(), error } ) {
+                if ( file.path().extension() != kSymbolsExtension ) {
+                    std::filesystem::remove( file.path(), error );
+                    used |= static_cast<bool>( error );
+                }
+            }
+
+            if ( !used ) {
+                std::filesystem::remove_all( copy.path(), error );
+            }
+        }
+    }
+
+    // A new folder for one load. Creating it fails when it exists, so two editors never share one.
+    static auto CreateCopyFolder() -> std::filesystem::path {
+        std::error_code error{};
+        const auto parent{ GetCopyFolder() };
+        std::filesystem::create_directories( parent, error );
+
+        for ( core::u64 index{ 1 }; !error; ++index ) {
+            const auto folder{ parent / std::to_string( index ) };
+
+            if ( std::filesystem::create_directory( folder, error ) ) {
+                return folder;
+            }
+        }
+
+        MKT_CORE_LOGGER_ERROR( "C++: could not create a folder in {}: {}", parent.string(), error.message() );
+        return {};
+    }
 
     class NativeBehaviourInstance final : public IBehaviourInstance {
     public:
@@ -162,7 +210,7 @@ namespace mikoto::scripting {
         void *mInstance{};
     };
 
-    static auto LoadModule( const std::filesystem::path &path, core::u64 copy ) -> eastl::shared_ptr<NativeModule> {
+    static auto LoadModule( const std::filesystem::path &path ) -> eastl::shared_ptr<NativeModule> {
         std::error_code error{};
 
         // No module yet: the project has no C++ scripts, or their first build has not finished.
@@ -172,16 +220,26 @@ namespace mikoto::scripting {
         }
 
         auto module{ eastl::make_shared<NativeModule>() };
-        const auto folder{ std::filesystem::temp_directory_path( error ) / kCopyFolder };
-        std::filesystem::create_directories( folder, error );
-        module->mCopy = folder / ( path.stem().string() + "-" + std::to_string( copy ) + path.extension().string() );
+        module->mFolder = CreateCopyFolder();
 
-        if ( !std::filesystem::copy_file( path, module->mCopy, std::filesystem::copy_options::overwrite_existing, error ) ) {
+        if ( module->mFolder.empty() ) {
+            return nullptr;
+        }
+
+        // The symbols come first, as a debugger looks for them while the module loads. Without them
+        // the module runs all the same.
+        auto symbols{ path };
+        symbols += kSymbolsExtension;
+        std::filesystem::copy_file( symbols, module->mFolder / symbols.filename(), error );
+
+        const auto library{ module->mFolder / path.filename() };
+
+        if ( !std::filesystem::copy_file( path, library, error ) ) {
             MKT_CORE_LOGGER_ERROR( "C++: could not copy the script module {}: {}", path.string(), error.message() );
             return nullptr;
         }
 
-        module->mLibrary = eastl::make_unique<NativeLibrary>( module->mCopy.string() );
+        module->mLibrary = eastl::make_unique<NativeLibrary>( library.string() );
 
         if ( !module->mLibrary->IsLoaded() ) {
             MKT_CORE_LOGGER_ERROR( "C++: could not load the script module {}", path.string() );
@@ -212,6 +270,7 @@ namespace mikoto::scripting {
     }
 
     NativeBehaviourRuntime::NativeBehaviourRuntime() : mModules{ eastl::make_unique<NativeModules>() } {
+        RemoveUnusedCopies();
     }
 
     NativeBehaviourRuntime::~NativeBehaviourRuntime() = default;
@@ -241,7 +300,7 @@ namespace mikoto::scripting {
         // Reload after the build load it.
         if ( inserted && !ScriptBuilder::Get( ScriptBuilder::Language::eNative ).IsBuilding() ) {
             found->second.mWritten = GetWriteTime( path ).value_or( std::filesystem::file_time_type{} );
-            found->second.mModule = LoadModule( path, ++mModules->mCopies );
+            found->second.mModule = LoadModule( path );
         }
 
         return found->second.mModule;
@@ -264,7 +323,7 @@ namespace mikoto::scripting {
             // A failed build keeps the old module running; the next change tries again.
             file.mWritten = *written;
 
-            if ( auto module{ LoadModule( path, ++mModules->mCopies ) } ) {
+            if ( auto module{ LoadModule( path ) } ) {
                 file.mModule = eastl::move( module );
                 ++mModules->mGeneration;
                 MKT_CORE_LOGGER_INFO( "C++: reloaded the script module {}", path.c_str() );

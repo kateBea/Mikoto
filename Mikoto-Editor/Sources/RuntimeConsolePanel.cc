@@ -625,7 +625,7 @@ namespace mikoto::editor {
         if ( !narrow ) {
             ImGui::SameLine();
         }
-        imgui::ToggleSwitch( MKT_LOC( "runtime_console_auto_scroll" ).c_str(), mAutoScroll );
+        imgui::widget::ToggleSwitch( MKT_LOC( "runtime_console_auto_scroll" ).c_str(), mAutoScroll );
         ImGui::SameLine();
         if ( ConsoleIconButton( "ConsoleLatest", ICON_MD_KEYBOARD_ARROW_DOWN, "runtime_console_latest" ) ) {
             mScrollToBottom = true;

@@ -24,6 +24,7 @@
 
 namespace mikoto::mediaplayer {
 
+    /** A time in ticks of a track's own clock. */
     struct Timestamp {
         core::i64 mTicks{};
         core::u32 mTimeScale{ 1 };
@@ -31,14 +32,18 @@ namespace mikoto::mediaplayer {
         auto ToSeconds() const -> core::f64;
     };
 
+    /** Picture or sound. */
     enum class TrackKind : core::u32 { eVideo, eAudio };
+    /** How the sound is compressed. */
     enum class AudioCodec : core::u32 { eNone, eAac, eUnsupported };
+    /** What a player is doing. */
     enum class PlaybackState : core::u32 { eLoading, eStopped, ePlaying, ePaused, eEnded, eFailed };
 
+    /** A file's video track. */
     struct VideoTrackInfo {
         core::u32 mTrackIndex{};
 
-        // Displayed size, and the coded one it is cropped from.
+        /** Displayed size, and the coded one it is cropped from. */
         core::u32 mWidth{};
         core::u32 mHeight{};
         core::u32 mCodedWidth{};
@@ -61,6 +66,7 @@ namespace mikoto::mediaplayer {
         eastl::vector<eastl::vector<core::ubyte>> mPictureParameterSets{};
     };
 
+    /** A file's audio track. */
     struct AudioTrackInfo {
         AudioCodec mCodec{ AudioCodec::eNone };
         core::u32 mTrackIndex{};
@@ -68,18 +74,20 @@ namespace mikoto::mediaplayer {
         core::u32 mChannels{};
         core::u32 mTimeScale{};
 
-        // ISO 639-2 code from the track header ( "eng", "jpn" ); "und" when the file does not say.
+        /** ISO 639-2 code from the track header ( "eng", "jpn" ); "und" when the file does not say. */
         eastl::string mLanguage{};
         eastl::vector<core::ubyte> mCodecConfiguration{};
     };
 
+    /** What a media file holds. */
     struct ClipInfo {
         VideoTrackInfo mVideo{};
-        // Every sound track, in file order; playback picks one ( PlaybackSettings::mAudioTrack ).
+        /** Every sound track, in file order; playback picks one ( PlaybackSettings::mAudioTrack ). */
         eastl::vector<AudioTrackInfo> mAudioTracks{};
         core::f64 mDurationSeconds{};
     };
 
+    /** Where a compressed picture or sound lies in the file, and when it plays. */
     struct SampleInfo {
         core::u64 mOffset{};
         core::u32 mSize{};
@@ -89,6 +97,7 @@ namespace mikoto::mediaplayer {
         bool mRandomAccess{};
     };
 
+    /** A compressed picture or a piece of sound. */
     struct EncodedPacket {
         TrackKind mTrack{ TrackKind::eVideo };
         core::u64 mSampleIndex{};
@@ -101,27 +110,30 @@ namespace mikoto::mediaplayer {
         bool mRandomAccess{};
     };
 
+    /** How a video plays. */
     struct PlaybackSettings {
         bool mPlayOnStart{ true };
         bool mLooping{};
         bool mAudioEnabled{ true };
-        // Which of the clip's sound tracks plays; past the last one, the first.
+        /** Which of the clip's sound tracks plays; past the last one, the first. */
         core::u32 mAudioTrack{};
 
-        // How fast the media clock runs; the sound is resampled to match ( its pitch follows ).
+        /** How fast the media clock runs; the sound is resampled to match ( its pitch follows ). */
         core::f32 mSpeed{ 1.0f };
         
-        // The sound comes from the screen's nearest point to the listener rather than its centre,
-        // so a cinema screen or LED wall sounds as wide as it is.
+        /**
+         * The sound comes from the screen's nearest point to the listener rather than its centre,
+         * so a cinema screen or LED wall sounds as wide as it is.
+         */
         bool mScreenSizedSound{};
         audio::SourceSettings mAudio{};
     };
 
     /** How the picture fills a screen whose aspect differs from the video's. */
     enum class VideoFit : core::u32 {
-        eStretch,// fills the screen, distorting the picture
-        eFit,    // the whole picture, with borders ( letterbox, pillarbox )
-        eFill,   // fills the screen, cropping the picture
+        eStretch, /**< fills the screen, distorting the picture */
+        eFit,    /**< the whole picture, with borders ( letterbox, pillarbox ) */
+        eFill,   /**< fills the screen, cropping the picture */
         eCount,
     };
 

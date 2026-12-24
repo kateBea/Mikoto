@@ -37,6 +37,7 @@ namespace mikoto::renderer {
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Stats panel is made with. */
     struct StatsPanelCreateInfo {
         EditorState *mState{};
 
@@ -44,6 +45,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** Frame times, memory and what the scene holds. */
     class StatsPanel final : public Panel {
     public:
         explicit StatsPanel( const StatsPanelCreateInfo &info );
@@ -98,6 +100,7 @@ namespace mikoto::editor {
         // [Internal usage]
         auto Capture() -> void;
         auto DrawSceneInfo() -> void;
+        auto DrawCrashTests() -> void;
         auto DrawSystemInfo() -> void;
         auto DrawPerformance() -> void;
         auto DrawAllocations() -> void;
@@ -127,6 +130,7 @@ namespace mikoto::editor {
         core::f32 mIntervalUpdate{ 0.5f };
 
         bool mPaused{};
+        bool mCrashTestsUnlocked{};
         bool mCaptured{};
 
         core::i32 mTargetIndex{ 1 };

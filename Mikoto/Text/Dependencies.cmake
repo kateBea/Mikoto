@@ -16,11 +16,7 @@ if(MIKOTO_USE_VCPKG)
     find_package(Freetype REQUIRED)
     find_package(harfbuzz CONFIG REQUIRED)
 
-    # msdf-atlas-gen loads msdfgen through find_dependency. Its msdfgen version
-    # recreates an alias on every lookup, so do not load that package twice.
-    find_package(msdf-atlas-gen CONFIG REQUIRED)
-
-    target_link_libraries(Mikoto PUBLIC harfbuzz::harfbuzz Freetype::Freetype msdfgen::msdfgen msdf-atlas-gen::msdf-atlas-gen)
+    target_link_libraries(Mikoto PUBLIC harfbuzz::harfbuzz Freetype::Freetype)
 else()
     # FreeType
     # Shaping uses HarfBuzz OpenType tables directly. Keep FreeType independent
@@ -42,7 +38,6 @@ else()
     )
     FetchContent_MakeAvailable(freetype)
 
-    # Font loading needs msdfgen's FreeType bridge even when FreeType is bundled.
     if(NOT TARGET Freetype::Freetype)
         add_library(Freetype::Freetype ALIAS freetype)
     endif()
@@ -51,33 +46,6 @@ else()
     set(FREETYPE_INCLUDE_DIR_freetype2 "${freetype_SOURCE_DIR}/include")
     set(FREETYPE_INCLUDE_DIR_ft2build "${freetype_SOURCE_DIR}/include")
     set(FREETYPE_LIBRARY freetype)
-    set(MSDFGEN_CORE_ONLY OFF)
-
-    # msdfgen
-    set(MSDFGEN_USE_VCPKG OFF)
-    set(MSDFGEN_BUILD_STANDALONE OFF)
-    set(MSDFGEN_DISABLE_SVG ON)
-    set(MSDFGEN_USE_SKIA OFF)
-    set(MSDFGEN_DISABLE_PNG ON)
-    set(MSDFGEN_DYNAMIC_RUNTIME OFF)
-    FetchContent_Declare(msdfgen
-        GIT_REPOSITORY https://github.com/Chlumsky/msdfgen.git
-        GIT_TAG v1.13
-    )
-    FetchContent_MakeAvailable(msdfgen)
-
-    # msdf-atlas-gen
-    set(MSDF_ATLAS_BUILD_STANDALONE OFF)
-    set(MSDF_ATLAS_USE_VCPKG OFF)
-    set(MSDF_ATLAS_USE_SKIA OFF)
-    set(MSDF_ATLAS_DYNAMIC_RUNTIME OFF)
-    set(MSDF_ATLAS_MSDFGEN_EXTERNAL ON)
-    set(MSDF_ATLAS_INSTALL OFF)
-    FetchContent_Declare(msdf_atlas_gen
-        GIT_REPOSITORY https://github.com/Chlumsky/msdf-atlas-gen.git
-        GIT_TAG v1.4
-    )
-    FetchContent_MakeAvailable(msdf_atlas_gen)
 
     # HarfBuzz combines emoji modifiers, flags and supported ZWJ sequences before
     # FreeType rasterizes their colour glyph. No global parser/font state is shared.
@@ -90,7 +58,7 @@ else()
     )
     FetchContent_MakeAvailable(harfbuzz)
 
-    target_link_libraries(Mikoto PUBLIC harfbuzz freetype msdfgen::msdfgen msdf-atlas-gen::msdf-atlas-gen)
+    target_link_libraries(Mikoto PUBLIC harfbuzz freetype)
 endif()
 
 # Pin the atlas/shader contract together. No rendering example or Python
@@ -110,3 +78,26 @@ FetchContent_MakeAvailable(slughorn)
 include("${CMAKE_CURRENT_LIST_DIR}/../../CMake/FixSlughornLiteralOperators.cmake")
 mikoto_fix_slughorn_literal_operators("${slughorn_SOURCE_DIR}")
 target_link_libraries(Mikoto PRIVATE slughorn)
+
+# Letters as meshes: Clipper2 joins and insets outlines, earcut fills them with triangles. Only their
+# sources are used; Clipper2's own project turns warnings into errors.
+FetchContent_Declare(clipper2
+    GIT_REPOSITORY https://github.com/AngusJohnson/Clipper2.git
+    GIT_TAG Clipper2_1.5.4
+    SOURCE_SUBDIR mikoto-sources-only
+)
+FetchContent_Declare(earcut
+    GIT_REPOSITORY https://github.com/mapbox/earcut.hpp.git
+    GIT_TAG v3.2.5
+    SOURCE_SUBDIR mikoto-sources-only
+)
+FetchContent_MakeAvailable(clipper2 earcut)
+
+add_library(mikoto-clipper2 STATIC
+    "${clipper2_SOURCE_DIR}/CPP/Clipper2Lib/src/clipper.engine.cpp"
+    "${clipper2_SOURCE_DIR}/CPP/Clipper2Lib/src/clipper.offset.cpp"
+    "${clipper2_SOURCE_DIR}/CPP/Clipper2Lib/src/clipper.rectclip.cpp"
+)
+target_include_directories(mikoto-clipper2 SYSTEM PUBLIC "${clipper2_SOURCE_DIR}/CPP/Clipper2Lib/include")
+target_link_libraries(Mikoto PRIVATE mikoto-clipper2)
+target_include_directories(Mikoto SYSTEM PRIVATE "${earcut_SOURCE_DIR}/include")

@@ -1,0 +1,11 @@
+{
+  "Version": 2,
+  "Type": "VideoMaterial",
+  "Name": "Main_Monitor",
+  "Material": {
+    "Mode": 0,
+    "Luminance": 16000,
+    "Look": 1,
+    "LookStrength": 0.4
+  }
+}

@@ -36,8 +36,8 @@
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Pipeline.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/CrashReporter.hh>
 #include <Renderer/Rhi/CommandList.hh>
-#include <Renderer/Core/RenderSystem.hh>
 
 #if defined(MIKOTO_PLATFORM_WINDOWS)
 
@@ -227,6 +227,9 @@ namespace mikoto::renderer::d3d11 {
         explicit CommandList( rhi::QueueType type );
 
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
+        auto WriteVideoPicture( rhi::IVideoSurface* picture, rhi::ITexture* luma, rhi::ITexture* chroma ) -> void override;
+        auto EncodeVideo( const rhi::VideoEncodeDescription& description ) -> void override;
+        auto ReadVideoPicture( rhi::IVideoEncoder* encoder, core::u32 slot ) -> void override;
 
         auto Close() -> void override;
         auto ReleaseCompletedResources() -> void;
@@ -290,6 +293,7 @@ namespace mikoto::renderer::d3d11 {
         auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+        auto DispatchIndirect( renderer::rhi::IBuffer *arguments, core::u32 offset ) -> void override;
 
         auto DispatchRays( const rhi::RayTracingDispatchDescription& desc ) -> void override;
 
@@ -363,6 +367,7 @@ namespace mikoto::renderer::d3d11 {
 
         // Each command list must be recorded by a deferred context
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> mDeviceContextDeferred{};
+        bool mAreCommandListsEmulated{}; /**< The driver has none of its own, so the runtime replays them. */
 
         rhi::CommandListStatistics mStatistics{};
 
@@ -430,8 +435,6 @@ namespace mikoto::renderer::d3d11 {
 
         auto DumpErrorMessages() -> void;
 
-        auto CreateSwapChain(platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory2> dxgiFactory) -> D3D11SwapChainHandle;
-
         MKT_NODISCARD auto CreateTexture( const renderer::rhi::TextureCreateDescription& description ) -> renderer::rhi::TextureHandle override;
         MKT_NODISCARD auto CreateTextureNative( renderer::rhi::ObjectType type, renderer::rhi::Object object, const renderer::rhi::TextureCreateDescription& description ) -> renderer::rhi::TextureHandle override;
 
@@ -446,6 +449,7 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription &description, rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
 
         MKT_NODISCARD auto CreateVideoDecoder( const rhi::VideoDecoderDescription &description ) -> rhi::VideoDecoderHandle override;
+        MKT_NODISCARD auto CreateVideoEncoder( const rhi::VideoEncoderDescription &description ) -> rhi::VideoEncoderHandle override;
 
         MKT_NODISCARD auto CreateSampler( const renderer::rhi::SamplerCreateDescription& description ) -> renderer::rhi::SamplerHandle override;
 
@@ -507,6 +511,10 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto GetDeviceContext() -> ID3D11DeviceContext*;
         MKT_NODISCARD auto GetDeviceContext3() -> ID3D11DeviceContext3*;
 
+        // Every command list, so that WaitIdle can drop what finished recordings still refer to.
+        auto RegisterCommandList( CommandList* commandList ) -> void;
+        auto UnregisterCommandList( CommandList* commandList ) -> void;
+
         MKT_NODISCARD auto IsInitialized() const -> bool override;
 
         MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
@@ -515,6 +523,7 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetCrashDiagnostics() -> renderer::rhi::ICrashDiagnostics& override;
 
         ~Device() override = default;
 
@@ -524,12 +533,16 @@ namespace mikoto::renderer::d3d11 {
         eastl::string mDriverVersion{};
 
         renderer::rhi::GraphicsAPI mApi{};
+        rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
         bool mIsInitialized{ false };
 
         // OpenGL convention
         renderer::rhi::ViewportConvention mViewportConvention{ renderer::rhi::ViewportConvention::eRightHanded_OriginBottomLeft };
 
         renderer::rhi::GpuDeviceType mDeviceType{ renderer::rhi::GpuDeviceType::eInvalid };
+        // This API says nothing about a crash; the report has what the engine adds.
+        renderer::rhi::CrashReporter mCrashReporter;
+
         renderer::rhi::GpuFeatureSupportFlags mFeatureSupportFlags{ renderer::rhi::GpuFeatureSupportFlagsBits::None };
 
         eastl::fixed_vector<D3D_FEATURE_LEVEL, 5> mDeviceFeatureLevel{
@@ -549,12 +562,15 @@ namespace mikoto::renderer::d3d11 {
         Microsoft::WRL::ComPtr<ID3D11DeviceContext3> mDeviceContext3{};
 
         rhi::QueueHandle mQueue{};
+
+        std::mutex mCommandListsMutex{};
+        ankerl::unordered_dense::set<CommandList*> mCommandLists{};
     };
 
 #define MKT_D3D11_DEVICE_CHECK( expr, message )                                                     \
-    do {                                                                                            \
+    do { /* In a device object. */                                                                   \
         HRESULT hr__{ ( expr ) };                                                                   \
-        core::checked_cast<Device*>( RenderSystem::Get()->GetGpuDevice() )  ->DumpErrorMessages();  \
+        core::checked_cast<Device*>( mDevice )->DumpErrorMessages();                                \
                                                                                                     \
         if ( FAILED( hr__ ) ) {                                                                     \
             MKT_ASSERT( false, string::Format( "{} (HRESULT=0x{:08X})", message, hr__ ) );          \

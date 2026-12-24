@@ -49,6 +49,7 @@
 
 namespace mikoto::renderer {
 
+    /** What ray tracing made in the graph. */
     struct RayTracingInfo {
         // Denoiser inputs.
         DenoiserInputs mDenoiser{};
@@ -81,32 +82,36 @@ namespace mikoto::renderer {
     struct WorldRayTracingData {
         WorldRayTracingData();
 
-        // One TLAS instance. Mirrors InstanceRecord in PathTracing_Common.slang.
-        // Shading transforms the shape's object-space vertices with these rows,
-        // so moving an object rewrites this record and the TLAS, not its vertices.
-        // The streams live in the raster arena (kRayInstanceArenaBit) or in the
-        // shape buffers packed here; either way indices are shape-local.
+        /**
+         * One TLAS instance. Mirrors InstanceRecord in PathTracing_Common.slang.
+         * Shading transforms the shape's object-space vertices with these rows,
+         * so moving an object rewrites this record and the TLAS, not its vertices.
+         * The streams live in the raster arena (kRayInstanceArenaBit) or in the
+         * shape buffers packed here; either way indices are shape-local.
+         */
         struct Instance {
-            eastl::array<core::float4, 3> mObjectToWorld{};// row-major 3x4
-            eastl::array<core::float4, 3> mWorldToObject{};// row-major 3x4
+            eastl::array<core::float4, 3> mObjectToWorld{}; /**< row-major 3x4 */
+            eastl::array<core::float4, 3> mWorldToObject{}; /**< row-major 3x4 */
 
             core::u32 mMaterial{};
 
             // Its geometry.
-            core::u32 mTriangleOffset{};// global id of primitive 0 (the TLAS InstanceID)
-            core::u32 mFirstIndex{};    // shape's first index in its index buffer
+            core::u32 mTriangleOffset{}; /**< global id of primitive 0 (the TLAS InstanceID) */
+            core::u32 mFirstIndex{};    /**< shape's first index in its index buffer */
             core::u32 mFlags{};
-            eastl::array<core::u32, kRayStreamCount> mStreams{};// byte offset of each stream
+            eastl::array<core::u32, kRayStreamCount> mStreams{}; /**< byte offset of each stream */
 
-            core::u32 mHistoryVertex{};// first previous-position slot of a packed shape
+            core::u32 mHistoryVertex{}; /**< first previous-position slot of a packed shape */
 
-            core::u32 mSurface{};      // surface kind and record ( kRaySurfaceKindShift ), for surface instances
-            core::u32 mDecalLayers{};  // the decal layers it receives ( scene::kDecalLayer* )
+            core::u32 mSurface{};      /**< surface kind and record ( kRaySurfaceKindShift ), for surface instances */
+            core::u32 mDecalLayers{};  /**< the decal layers it receives ( scene::kDecalLayer* ) */
         };
 
-        // A shape the CPU has to deform (skinning, wind, displacement) or build (emitter
-        // quads), packed once and shared by every instance with the same shape revision.
-        // mStreams are byte offsets into mAttributes; indices are 0-based.
+        /**
+         * A shape the CPU has to deform (skinning, wind, displacement) or build (emitter
+         * quads), packed once and shared by every instance with the same shape revision.
+         * mStreams are byte offsets into mAttributes; indices are 0-based.
+         */
         struct CachedMeshGeometry {
             core::u64 mHash{};
 
@@ -121,57 +126,63 @@ namespace mikoto::renderer {
             core::float3 mMaximum{};
         };
 
-        // A packed shape's position stream, in packing order. Previous-pose history
-        // keeps one float4 per packed vertex in the same order.
+        /**
+         * A packed shape's position stream, in packing order. Previous-pose history
+         * keeps one float4 per packed vertex in the same order.
+         */
         struct PackedShape {
             core::u32 mPositionOffset{};
             core::u32 mVertexCount{};
         };
 
-        // An instance deformed on the GPU from the raster scene ( skinning, displacement, wind ).
-        // Its region of the deformed buffer holds, per vertex, float4 rows of
-        //
-        //   [ current object-space positions ][ normals ][ previous positions ]
-        //
-        // RayTracing_Deform rewrites it when the slot's inputs change; the previous rows keep
-        // the pose before, so motion history needs no CPU copy.
+        /**
+         * An instance deformed on the GPU from the raster scene ( skinning, displacement, wind ).
+         * Its region of the deformed buffer holds, per vertex, float4 rows of
+         *
+         *   [ current object-space positions ][ normals ][ previous positions ]
+         *
+         * RayTracing_Deform rewrites it when the slot's inputs change; the previous rows keep
+         * the pose before, so motion history needs no CPU copy.
+         */
         struct DeformedShape {
-            core::u32 mSlot{};       // raster instance slot
+            core::u32 mSlot{};       /**< raster instance slot */
 
             // Its vertices.
-            core::u32 mRegion{};     // first float4 of the region
+            core::u32 mRegion{};     /**< first float4 of the region */
             core::u32 mVertexCount{};
-            core::u32 mMesh{};       // index into GeometryData::mMeshes ( its BLAS )
+            core::u32 mMesh{};       /**< index into GeometryData::mMeshes ( its BLAS ) */
 
-            core::u64 mRevision{};   // BLAS identity of the current contents
-            core::u64 mInputs{};     // deformation revision and transform last written
+            core::u64 mRevision{};   /**< BLAS identity of the current contents */
+            core::u64 mInputs{};     /**< deformation revision and transform last written */
 
-            bool mFoliage{};         // wind moves it every frame
-            bool mSettle{};          // rewritten last frame: one more pass brings the previous rows level
+            bool mFoliage{};         /**< wind moves it every frame */
+            bool mSettle{};          /**< rewritten last frame: one more pass brings the previous rows level */
 
             MKT_NODISCARD auto SameRegion( const DeformedShape &other ) const -> bool {
                 return mSlot == other.mSlot && mRegion == other.mRegion && mVertexCount == other.mVertexCount;
             }
         };
 
-        // A traced surface's region of the deformed buffer: kRaySurfaceBlocks float4 blocks of
-        // mColumns x mRows vertices, written by RayTracing_Surfaces from the surface's source.
+        /**
+         * A traced surface's region of the deformed buffer: kRaySurfaceBlocks float4 blocks of
+         * mColumns x mRows vertices, written by RayTracing_Surfaces from the surface's source.
+         */
         struct SurfaceShape {
             core::u32 mEntity{};
-            core::u32 mRecord{};// its record in the kind's buffer ( SurfaceInstance::mRecord )
+            core::u32 mRecord{}; /**< its record in the kind's buffer ( SurfaceInstance::mRecord ) */
 
             // Its vertices, a grid of rows and columns.
-            core::u32 mRegion{};// first float4 of the region
+            core::u32 mRegion{}; /**< first float4 of the region */
             core::u32 mColumns{};
             core::u32 mRows{};
-            core::u32 mMesh{};  // index into GeometryData::mMeshes ( its BLAS )
+            core::u32 mMesh{};  /**< index into GeometryData::mMeshes ( its BLAS ) */
 
             RaySurfaceKind mKind{};
 
-            core::u64 mRevision{};// BLAS identity of the current contents
-            core::u64 mInputs{};  // source revision last written
+            core::u64 mRevision{}; /**< BLAS identity of the current contents */
+            core::u64 mInputs{};  /**< source revision last written */
 
-            bool mSettle{};       // rewritten last frame: one more pass brings the previous rows level
+            bool mSettle{};       /**< rewritten last frame: one more pass brings the previous rows level */
 
             MKT_NODISCARD auto SameRegion( const SurfaceShape &other ) const -> bool {
                 return mEntity == other.mEntity && mRecord == other.mRecord && mKind == other.mKind && mRegion == other.mRegion &&
@@ -183,6 +194,7 @@ namespace mikoto::renderer {
             }
         };
 
+        /** A world's meshes as rays see them. */
         struct GeometryData {
             // Shapes whose vertices never change.
             eastl::vector<core::ubyte> mAttributes{};
@@ -206,15 +218,17 @@ namespace mikoto::renderer {
             core::float3 mWorldMinimum{ std::numeric_limits<core::f32>::max() };
             core::float3 mWorldMaximum{ std::numeric_limits<core::f32>::lowest() };
 
-            core::u32 mTriangleCount{};// global triangle ids handed out so far
-            core::u32 mLightTree{};// byte offset of the LightTreeHeader in mSceneData; zero without bounded lights
-            core::u32 mPathFeatures{};// kPathFeature* its materials and surfaces use
+            core::u32 mTriangleCount{}; /**< global triangle ids handed out so far */
+            core::u32 mLightTree{}; /**< byte offset of the LightTreeHeader in mSceneData; zero without bounded lights */
+            core::u32 mPathFeatures{}; /**< kPathFeature* its materials and surfaces use */
         };
 
         GeometryData mPackedScene{};
         eastl::hash_map<core::u64, CachedMeshGeometry> mPackedMeshCache{};
-        // Alpha-tested instances' micromaps by GetOpacityMicromapKey; an empty handle where baking
-        // found nothing to drop, so it is not baked again.
+        /**
+         * Alpha-tested instances' micromaps by GetOpacityMicromapKey; an empty handle where baking
+         * found nothing to drop, so it is not baked again.
+         */
         eastl::hash_map<core::u64, rhi::OpacityMicromapHandle> mOpacityMicromaps{};
 
         // What each step was last done for.
@@ -224,10 +238,10 @@ namespace mikoto::renderer {
         core::u64 mBuiltRevision{};
 
         // Deformed shapes.
-        core::u64 mDeformedRevisions{};// hands out BLAS identities for rewritten deformed shapes
-        core::u32 mDeformSettle{};     // runs after the last change, so previous rows catch up
-        bool mDeformedValid{};         // the deformed buffer holds the current packed layout
-        bool mSurfacesValid{};         // its surface regions do too
+        core::u64 mDeformedRevisions{}; /**< hands out BLAS identities for rewritten deformed shapes */
+        core::u32 mDeformSettle{};     /**< runs after the last change, so previous rows catch up */
+        bool mDeformedValid{};         /**< the deformed buffer holds the current packed layout */
+        bool mSurfacesValid{};         /**< its surface regions do too */
 
         // Storage, shared by the world's views.
         eastl::shared_ptr<FGSharedBufferStorage> mAttributes{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -242,38 +256,39 @@ namespace mikoto::renderer {
     struct TracePassOptions {
         bool mPathTracing{};
         bool mAtmosphere{ true };
-        bool mRayQueryCompute{};// compute with inline ray queries ( PathTracing_RayGen.slang, MKT_PATH_COMPUTE )
-        bool mOpenPbrOracle{};  // Adobe's BSDF in place of Mikoto's ( pbrt/OpenPbrOracle.slang )
-        bool mAovs{};           // path tracing writes first-hit AOVs for reference renders ( RenderPathAovs )
-        bool mAdaptiveSampling{};// path tracing keeps per-pixel statistics and stops converged pixels
+        bool mRayQueryCompute{}; /**< compute with inline ray queries ( PathTracing_RayGen.slang, MKT_PATH_COMPUTE ) */
+        bool mOpenPbrOracle{};  /**< Adobe's BSDF in place of Mikoto's ( pbrt/OpenPbrOracle.slang ) */
+        bool mAovs{};           /**< path tracing writes first-hit AOVs for reference renders ( RenderPathAovs ) */
+        bool mAdaptiveSampling{}; /**< path tracing keeps per-pixel statistics and stops converged pixels */
     };
 
+    /** Keeps the ray-tracing scene up to date, and traces shadows, reflections, light and occlusion. */
     class RayTracingModule final {
     public:
         explicit RayTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
         explicit RayTracingModule( core::uint2 dimensions );
 
-        // Register in this order so trace consumers see uploaded scene data and a built TLAS.
+        /** Register in this order so trace consumers see uploaded scene data and a built TLAS. */
         auto RegisterUploadPass( FrameGraph &graph ) -> void;
         auto RegisterBuildPass( FrameGraph &graph ) -> void;
         auto RegisterFramePass( FrameGraph &graph ) -> void;
         auto RegisterTracePass( FrameGraph &graph, const TracePassOptions &options = {} ) -> void;
         auto RegisterHistoryPass( FrameGraph &graph ) -> void;
 
-        // Refresh view constants and invalidate the packed scene only when its inputs change.
+        /** Refresh view constants and invalidate the packed scene only when its inputs change. */
         auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingConfiguration &settings,
             rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void;
 
         auto SetMeshesVisible( bool visible ) -> void;
-        // Static meshes are traced from this module's arenas instead of a CPU copy.
+        /** Static meshes are traced from this module's arenas instead of a CPU copy. */
         auto SetGeometryManager( GeometryModule &geometry ) -> void;
-        // Terrains are traced from the grid this module generates on the GPU.
+        /** Terrains are traced from the grid this module generates on the GPU. */
         auto SetTerrain( const TerrainModule *terrain ) -> void;
-        // Finite water planes are traced from the surfaces this module simulates.
+        /** Finite water planes are traced from the surfaces this module simulates. */
         auto SetWater( const WaterSimulationModule *water ) -> void;
-        // Near grass blades are traced from the blades this module generates each frame.
+        /** Near grass blades are traced from the blades this module generates each frame. */
         auto SetGrass( const GrassModule *grass ) -> void;
-        // Strand hair is traced from the world's simulated strands ( HairWorld ).
+        /** Strand hair is traced from the world's simulated strands ( HairWorld ). */
         auto SetHair( const HairModule *hair ) -> void;
         auto SetAmbientOcclusionDebug( bool enabled ) -> void;
         auto SetBackground( SceneBackgroundType type, core::f32 blur ) -> void;
@@ -301,7 +316,7 @@ namespace mikoto::renderer {
         auto SetMeasuredFrameTime( core::f64 milliseconds, core::u64 submission ) -> void;
 
         auto ResetAccumulation() -> void;
-        // Use on scene replacement or camera cuts, independently of SPP restarts.
+        /** Use on scene replacement or camera cuts, independently of SPP restarts. */
         auto ResetReconstructionHistory() -> void;
         auto SetDenoiserSettings( const DenoiserSettings &settings ) -> void;
 
@@ -325,11 +340,11 @@ namespace mikoto::renderer {
             return mStillPathSamples;
         }
 
-        // True after frame preparation, until a ray tracing pass reports a failure.
+        /** True after frame preparation, until a ray tracing pass reports a failure. */
         MKT_NODISCARD auto IsReady() const -> bool;
         MKT_NODISCARD auto GetSampleCount() const -> core::u32;
 
-        // The running mean of every path sample per pixel: RGBA32F at the trace size, scene-linear.
+        /** The running mean of every path sample per pixel: RGBA32F at the trace size, scene-linear. */
         MKT_NODISCARD auto GetAccumulation() const -> FGTextureHandle {
             return mAccumulatedLightingOutput;
         }
@@ -338,10 +353,10 @@ namespace mikoto::renderer {
             return mAovs;
         }
 
-        // Latest ray tracing exception message, cleared by successful frame preparation.
+        /** Latest ray tracing exception message, cleared by successful frame preparation. */
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
-        // Whether the path tracer specialized for the scene traces ( PathShaderSpecialization ).
+        /** Whether the path tracer specialized for the scene traces ( PathShaderSpecialization ). */
         MKT_NODISCARD auto GetShaderState() const -> PathShaderState {
             return mShaderSpecialization.GetState();
         }
@@ -419,6 +434,7 @@ namespace mikoto::renderer {
 
             // Frames of the optional features.
             core::u64 mClouds{};                 // the clouds' frame record ( CloudsModule ), or zero
+            core::u64 mWaterSurfaces{};// WaterSurface records, or zero without water
             core::u64 mRestir{};                 // the ReSTIR frame ( RestirFrame ), or zero
             core::u64 mRadianceCache{};          // the radiance cache's frame ( RadianceCacheFrame ), or zero
             core::u64 mPathGuiding{};            // path guiding's frame ( PathGuidingFrame ), or zero
@@ -501,7 +517,7 @@ namespace mikoto::renderer {
 
         // Device addresses of the surfaces' sources; zero where this graph has none.
         struct SurfaceSources {
-            core::u64 mTerrainVertices{};
+            core::u64 mTerrainGrids{};
 
             // Water.
             core::u64 mWaterSurfaces{};
@@ -774,8 +790,9 @@ namespace mikoto::renderer {
         FGPipelineHandle mSurfacePipeline{};
 
         // Terrain.
-        FGBufferHandle mTerrainVertices{};
-        bool mHasTerrainVertices{};
+        FGBufferHandle mTerrainGrids{};
+        FGBufferHandle mTerrainHeights{};
+        bool mHasTerrain{};
 
         // Water.
         FGPipelineHandle mWaterSurfacePipeline{};
@@ -955,7 +972,7 @@ namespace mikoto::renderer {
         eastl::string mLastTraceError{};
     };
 
-    // Shared by the frame and scene translation units.
+    /** Shared by the frame and scene translation units. */
     template<typename T>
     auto RayTracingModule::Hash( core::u64 &hash, const T &value ) -> void {
         HashBytes( hash, &value, sizeof( value ) );

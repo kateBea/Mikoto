@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -32,9 +33,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include <sol/sol.hpp>
-
 #include <yaml-cpp/yaml.h>
+
+#include <Core/CVar.hh>
 
 #include <Engine/RuntimeConsole.hh>
 
@@ -43,6 +44,7 @@
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Behaviour/LuaBehaviourRuntime.hh>
+#include <Scripting/Behaviour/LuaMachine.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptableAssetFile.hh>
 #include <Scripting/ScriptGraph.hh>
@@ -50,6 +52,12 @@
 #include "LuaScriptApi.g.hh"
 
 namespace mikoto::scripting {
+
+    using api::Check;
+    using api::LuaReference;
+    using api::LuaStackScope;
+    using api::Push;
+    using api::To;
 
     // What a class table may declare besides its message functions.
     static constexpr const char *kPropertiesKey{ "Properties" };
@@ -59,25 +67,14 @@ namespace mikoto::scripting {
     // The raw field of an instance table that holds its engine Behaviour.
     static constexpr const char *kHandleKey{ "__behaviour" };
 
-    // The raw field holding the behaviour's name ( its file name without the extension ).
-    static constexpr const char *kNameKey{ "__name" };
-
-    // A registry table: actor id → array of that actor's instance tables, for GetBehaviour.
-    static constexpr const char *kActorBehavioursKey{ "MikotoActorBehaviours" };
-
-    static auto GetActorBehaviours( sol::state_view lua ) -> sol::table {
-        auto registry{ lua.registry() };
-        auto table{ registry.get<sol::optional<sol::table>>( kActorBehavioursKey ) };
-
-        if ( !table ) {
-            table = lua.create_table();
-            registry[kActorBehavioursKey] = *table;
-        }
-
-        return *table;
-    }
+    // Functions of the coroutine scheduler below.
+    static constexpr const char *kTickCoroutines{ "MikotoTickCoroutines" };
+    static constexpr const char *kStopAllCoroutines{ "MikotoStopAllCoroutines" };
 
     static constexpr eastl::string_view kConsoleCategory{ "Script" };
+
+    // Seconds one call may take before it is stopped; unset ( built games ) means no limit.
+    static constexpr const char *kTimeLimitSetting{ "scripting.lua_time_limit" };
 
     // An instance reads its class first, then the methods every behaviour has ( StartCoroutine ),
     // then the engine's Behaviour ( Enabled, Actor, Transform ). Writes go to the Behaviour when
@@ -215,215 +212,6 @@ namespace mikoto::scripting {
         }
     )lua" };
 
-    using LuaMessages = eastl::array<sol::protected_function, abi::kBehaviourMessageCount>;
-
-    struct LuaClass {
-        sol::table mTable{};
-        sol::table mMetatable{};
-        LuaMessages mMessages{};
-        BehaviourClassInfo mInfo{};
-        BehaviourSchema mSchema{};
-
-        // The file's write time when it loaded, for hot reload.
-        std::filesystem::file_time_type mWritten{};
-    };
-
-    // Members go in reverse: classes, assets and their references before the state.
-    struct LuaSession {
-        sol::state mState{};
-        core::u64 mWorld{};
-
-        // The editor's metadata state reads every Lua file of the project, including ones that
-        // are not classes: it stays quiet about them.
-        bool mReportErrors{ true };
-
-        sol::protected_function mMetatableFactory{};
-        sol::protected_function mFindComponent{};
-
-        // By absolute path; an empty entry is a file that failed to load ( until the session ends ).
-        // Boxed, so instances can keep their class while other classes load.
-        ankerl::unordered_dense::map<std::string, eastl::unique_ptr<LuaClass>> mClasses{};
-
-        // Scriptable assets by absolute path, loaded once per session; nil for a file that failed.
-        ankerl::unordered_dense::map<std::string, sol::object> mAssets{};
-
-        // Classes replaced by hot reload, kept while instances of them may still run.
-        eastl::vector<eastl::unique_ptr<LuaClass>> mRetired{};
-    };
-
-    /** A class file as the editor last read it ( ListClasses ), kept until the file changes. */
-    struct LuaClassList {
-        std::filesystem::file_time_type mWritten{};
-        eastl::vector<BehaviourSchema> mClasses{};
-    };
-
-    struct LuaSessions {
-        ankerl::unordered_dense::map<const scene::World *, eastl::unique_ptr<LuaSession>> mByWorld{};
-
-        // Classes are described for the editor in a state of their own, outside any world.
-        eastl::unique_ptr<LuaSession> mMetadata{};
-        ankerl::unordered_dense::map<std::string, LuaClassList> mClassLists{};
-
-        core::u64 mGeneration{};
-    };
-
-    static auto Report( engine::ConsoleLogLevel level, const std::string &message ) -> void {
-        if ( auto *console{ engine::RuntimeConsole::GetPtr() } ) {
-            console->AddLog( level, message.c_str(), kConsoleCategory );
-        }
-    }
-
-    // Values as Lua's tostring writes them, separated by tabs, as print joins its arguments.
-    template<typename Values>
-    static auto JoinValues( sol::state_view lua, const Values &values ) -> std::string {
-        const sol::protected_function toString{ lua["tostring"] };
-        std::string line{};
-
-        for ( const auto &value: values ) {
-            const sol::protected_function_result text{ toString( value ) };
-            line += ( line.empty() ? "" : "\t" ) + ( text.valid() ? text.get<std::string>() : std::string{ "?" } );
-        }
-
-        return line;
-    }
-
-    // print writes to the Console, as Debug.Log does.
-    static auto Print( sol::variadic_args arguments, sol::this_state state ) -> void {
-        Report( engine::ConsoleLogLevel::eInfo, JoinValues( sol::state_view{ state }, arguments ) );
-    }
-
-    /** A component reference waiting for its behaviour to exist: target[key] = the actor's
-     * component named mComponent, set before the instance's first message ( as in C# ).
-     */
-    struct LuaReference {
-        sol::table mTarget{};
-        sol::object mKey{};
-        api::LuaActor mActor{};
-        std::string mComponent{};
-    };
-
-    using LuaReferences = eastl::vector<LuaReference>;
-
-    static auto ResolveReferences( LuaSession &session, LuaReferences &references ) -> void {
-        for ( auto &reference: references ) {
-            const sol::protected_function_result found{ session.mFindComponent( reference.mActor, reference.mComponent ) };
-
-            if ( found.valid() ) {
-                reference.mTarget[reference.mKey] = found.get<sol::object>();
-            }
-        }
-
-        references.clear();
-    }
-
-    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, sol::table &self, eastl::string_view fields, const std::string &owner, LuaReferences &references ) -> void;
-    static auto DefaultJson( const BehaviourField &field, const sol::object &value ) -> nlohmann::json;
-
-    class LuaBehaviourInstance final : public IBehaviourInstance {
-    public:
-        LuaBehaviourInstance( LuaSession &session, sol::table self, const LuaClass &luaClass, std::string name, core::u64 actor, LuaReferences references )
-            : mSession{ session }, mClass{ &luaClass }, mSelf{ std::move( self ) }, mMessages{ luaClass.mMessages }, mName{ std::move( name ) }, mActor{ actor }, mReferences{ eastl::move( references ) } {
-            auto behaviours{ GetActorBehaviours( mSelf.lua_state() ) };
-            auto list{ behaviours.get<sol::optional<sol::table>>( mActor ) };
-
-            if ( !list ) {
-                list = sol::state_view{ mSelf.lua_state() }.create_table();
-                behaviours[mActor] = *list;
-            }
-
-            list->add( mSelf );
-        }
-
-        LuaBehaviourInstance( const LuaBehaviourInstance & ) = delete;
-
-        auto operator=( const LuaBehaviourInstance & ) -> LuaBehaviourInstance & = delete;
-
-        auto CaptureFields() -> eastl::optional<eastl::string> override {
-            auto fields{ nlohmann::json::object() };
-
-            for ( const auto &field: mClass->mSchema.mFields ) {
-                fields[field.mName.c_str()] = DefaultJson( field, mSelf.raw_get<sol::object>( field.mName.c_str() ) );
-            }
-
-            return eastl::string{ fields.dump().c_str() };
-        }
-
-        // Values the Inspector changed in Play; their references exist by now.
-        auto SetFields( eastl::string_view fields ) -> void override {
-            LuaReferences references{};
-            ApplyFields( mSession, *mClass, mSelf, fields, mName, references );
-            ResolveReferences( mSession, references );
-        }
-
-        auto Send( BehaviourMessage message, const void *argument ) -> void override {
-            // Every behaviour of the frame exists before the first message ( Awake ).
-            if ( !mReferences.empty() ) {
-                ResolveReferences( mSession, mReferences );
-            }
-
-            const auto &function{ mMessages[GetMessageIndex( message )] };
-
-            if ( !function.valid() ) {
-                return;
-            }
-
-            if ( argument ) {
-                Check( function( mSelf, api::MakeBehaviourMessageArgument( mSelf.lua_state(), message, argument ) ) );
-            }
-            else {
-                Check( function( mSelf ) );
-            }
-        }
-
-        // Stops its coroutines and leaves the actor's list, so GetBehaviour never returns a
-        // destroyed behaviour.
-        ~LuaBehaviourInstance() override {
-            const sol::state_view lua{ mSelf.lua_state() };
-
-            if ( const auto stop{ lua.get<sol::optional<sol::protected_function>>( "MikotoStopAllCoroutines" ) } ) {
-                ( void )( *stop )( mSelf );
-            }
-
-            auto behaviours{ GetActorBehaviours( mSelf.lua_state() ) };
-            auto list{ behaviours.get<sol::optional<sol::table>>( mActor ) };
-
-            if ( !list ) {
-                return;
-            }
-
-            const auto count{ list->size() };
-
-            for ( std::size_t index{ 1 }; index <= count; ++index ) {
-                if ( list->get<sol::table>( index ) == mSelf ) {
-                    sol::state_view{ mSelf.lua_state() }["table"]["remove"]( *list, index );
-                    break;
-                }
-            }
-
-            if ( list->size() == 0 ) {
-                behaviours[mActor] = sol::lua_nil;
-            }
-        }
-
-    private:
-        // [Internal usage]
-        auto Check( const sol::protected_function_result &result ) const -> void {
-            if ( !result.valid() ) {
-                const auto error{ result.get<sol::error>() };
-                Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: {}", mName, error.what() ) );
-            }
-        }
-
-    private:
-        LuaSession &mSession;
-        const LuaClass *mClass{};
-        sol::table mSelf{};
-        LuaMessages mMessages{};
-        std::string mName{};
-        core::u64 mActor{};
-        LuaReferences mReferences{};
-    };
-
     // What a class table may declare besides its messages and properties ( see the header ).
     static constexpr const char *kKindKey{ "Kind" };
     static constexpr const char *kMenuKey{ "Menu" };
@@ -449,200 +237,516 @@ namespace mikoto::scripting {
     // Properties without an Order come after those with one, by name.
     static constexpr core::i32 kUnorderedProperty{ eastl::numeric_limits<core::i32>::max() };
 
-    static auto IsDescriptor( const sol::object &value ) -> bool {
-        if ( !value.is<sol::table>() ) {
+    struct LuaClass {
+        LuaReference mTable{};
+        LuaReference mMetatable{};
+        eastl::array<LuaReference, abi::kBehaviourMessageCount> mMessages{};
+        BehaviourClassInfo mInfo{};
+        BehaviourSchema mSchema{};
+
+        // The file's write time when it loaded, for hot reload.
+        std::filesystem::file_time_type mWritten{};
+    };
+
+    class LuaBehaviourInstance;
+
+    // Members go in reverse: classes, assets and their references before the machine.
+    struct LuaSession {
+        explicit LuaSession( core::f32 timeLimit ) : mMachine{ timeLimit } {
+        }
+
+        LuaMachine mMachine;
+        core::u64 mWorld{};
+
+        // The editor's metadata state reads every Lua file of the project, including ones that
+        // are not classes: it stays quiet about them.
+        bool mReportErrors{ true };
+
+        LuaReference mMetatableFactory{};
+        LuaReference mFindComponent{};
+
+        // By absolute path; an empty entry is a file that failed to load ( until the session ends ).
+        // Boxed, so instances can keep their class while other classes load.
+        ankerl::unordered_dense::map<std::string, eastl::unique_ptr<LuaClass>> mClasses{};
+
+        // Scriptable assets by absolute path, loaded once per session; empty for a file that failed.
+        ankerl::unordered_dense::map<std::string, LuaReference> mAssets{};
+
+        // Classes replaced by hot reload, kept while instances of them may still run.
+        eastl::vector<eastl::unique_ptr<LuaClass>> mRetired{};
+
+        // The behaviours of each actor, for GetBehaviour. In C++: actor ids do not fit Lua's numbers.
+        ankerl::unordered_dense::map<core::u64, eastl::vector<LuaBehaviourInstance *>> mBehaviours{};
+
+        // Where print also writes while console code runs.
+        std::string *mPrinted{};
+    };
+
+    /** A class file as the editor last read it ( ListClasses ), kept until the file changes. */
+    struct LuaClassList {
+        std::filesystem::file_time_type mWritten{};
+        eastl::vector<BehaviourSchema> mClasses{};
+    };
+
+    struct LuaSessions {
+        ankerl::unordered_dense::map<const scene::World *, eastl::unique_ptr<LuaSession>> mByWorld{};
+
+        // Classes are described for the editor in a state of their own, outside any world.
+        eastl::unique_ptr<LuaSession> mMetadata{};
+        ankerl::unordered_dense::map<std::string, LuaClassList> mClassLists{};
+
+        core::u64 mGeneration{};
+    };
+
+    static auto Report( engine::ConsoleLogLevel level, const std::string &message ) -> void {
+        if ( auto *console{ engine::RuntimeConsole::GetPtr() } ) {
+            console->AddLog( level, message.c_str(), kConsoleCategory );
+        }
+    }
+
+    static auto ReportError( const std::string &source, const std::string &error ) -> void {
+        Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: {}", source, error ) );
+    }
+
+    // The top @p count values as tostring writes them, separated by tabs, as print joins them.
+    static auto JoinValues( lua_State *lua, int count ) -> std::string {
+        const auto first{ lua_gettop( lua ) - count + 1 };
+        std::string line{};
+
+        for ( int index{ first }; index < first + count; ++index ) {
+            size_t length{};
+            const auto *text{ luaL_tolstring( lua, index, &length ) };
+            line += index > first ? "\t" : "";
+            line.append( text, length );
+            lua_pop( lua, 1 );
+        }
+
+        return line;
+    }
+
+    // print writes to the Console, as Debug.Log does.
+    static auto Print( lua_State *lua ) -> int {
+        const auto line{ JoinValues( lua, lua_gettop( lua ) ) };
+        Report( engine::ConsoleLogLevel::eInfo, line );
+
+        if ( auto *printed{ LuaMachine::GetOwner<LuaSession>( lua )->mPrinted } ) {
+            *printed += line + '\n';
+        }
+
+        return 0;
+    }
+
+    // ---- Fields of a table on the stack.
+
+    static auto ReadString( lua_State *lua, int table, const char *key ) -> std::string {
+        const LuaStackScope scope{ lua };
+        size_t length{};
+        const auto *text{ lua_getfield( lua, table, key ) == LUA_TSTRING ? lua_tolstring( lua, -1, &length ) : nullptr };
+        return text ? std::string{ text, length } : std::string{};
+    }
+
+    static auto ReadBool( lua_State *lua, int table, const char *key ) -> bool {
+        const LuaStackScope scope{ lua };
+        return lua_getfield( lua, table, key ) == LUA_TBOOLEAN && lua_toboolean( lua, -1 );
+    }
+
+    static auto ReadNumber( lua_State *lua, int table, const char *key ) -> std::optional<core::f64> {
+        const LuaStackScope scope{ lua };
+        return lua_getfield( lua, table, key ) == LUA_TNUMBER ? std::optional{ lua_tonumber( lua, -1 ) } : std::nullopt;
+    }
+
+    /** Runs @p visit for each element of the array at @p table, with the element on top. */
+    template<typename Visit>
+    static auto ForEachElement( lua_State *lua, int table, Visit &&visit ) -> void {
+        table = lua_absindex( lua, table );
+
+        for ( int index{ 1 };; ++index ) {
+            const LuaStackScope scope{ lua };
+
+            if ( lua_rawgeti( lua, table, index ) == LUA_TNIL ) {
+                return;
+            }
+
+            visit( index );
+        }
+    }
+
+    static auto ReadStrings( lua_State *lua, int table, const char *key, eastl::vector<eastl::string> &strings ) -> void {
+        const LuaStackScope scope{ lua };
+
+        if ( lua_getfield( lua, table, key ) != LUA_TTABLE ) {
+            return;
+        }
+
+        ForEachElement( lua, -1, [&]( int ) {
+            strings.emplace_back( lua_isstring( lua, -1 ) ? lua_tostring( lua, -1 ) : "" );
+        } );
+    }
+
+    /** A component reference waiting for its behaviour to exist: the actor's component named
+     * mComponent goes into the target table's field, or its list element, before the instance's
+     * first message ( as in C# ).
+     */
+    struct PendingReference {
+        LuaReference mTarget{};
+        std::string mField{};
+        int mElement{};
+        api::LuaActor mActor{};
+        std::string mComponent{};
+    };
+
+    using PendingReferences = eastl::vector<PendingReference>;
+
+    static auto ResolveReferences( LuaSession &session, PendingReferences &references ) -> void {
+        auto *lua{ session.mMachine.GetState() };
+
+        for ( const auto &reference: references ) {
+            const LuaStackScope scope{ lua };
+            std::string error{};
+            reference.mTarget.Push( lua );
+            session.mFindComponent.Push( lua );
+            Push( lua, reference.mActor );
+            Push( lua, reference.mComponent );
+
+            if ( !session.mMachine.Call( 2, 1, error ) ) {
+                continue;
+            }
+
+            if ( reference.mElement > 0 ) {
+                lua_rawseti( lua, -2, reference.mElement );
+            }
+            else {
+                lua_rawsetfield( lua, -2, reference.mField.c_str() );
+            }
+        }
+
+        references.clear();
+    }
+
+    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, int self, eastl::string_view fields, const std::string &owner, PendingReferences &references ) -> void;
+    static auto DefaultJson( lua_State *lua, const BehaviourField &field, int index ) -> nlohmann::json;
+
+    class LuaBehaviourInstance final : public IBehaviourInstance {
+    public:
+        /** Takes the instance's table from the top of the stack. */
+        LuaBehaviourInstance( LuaSession &session, const LuaClass &luaClass, std::string name, core::u64 actor, PendingReferences references )
+            : mSession{ session },
+              mClass{ &luaClass },
+              mSelf{ session.mMachine.GetState() },
+              mName{ std::move( name ) },
+              mActor{ actor },
+              mReferences{ eastl::move( references ) } {
+            mSession.mBehaviours[mActor].push_back( this );
+        }
+
+        DISABLE_COPY_AND_MOVE_FOR( LuaBehaviourInstance );
+
+        auto CaptureFields() -> eastl::optional<eastl::string> override {
+            auto *lua{ mSession.mMachine.GetState() };
+            const LuaStackScope scope{ lua };
+            auto fields = nlohmann::json::object();
+            mSelf.Push( lua );
+
+            for ( const auto &field: mClass->mSchema.mFields ) {
+                lua_rawgetfield( lua, -1, field.mName.c_str() );
+                fields[field.mName.c_str()] = DefaultJson( lua, field, -1 );
+                lua_pop( lua, 1 );
+            }
+
+            return eastl::string{ fields.dump().c_str() };
+        }
+
+        // Values the Inspector changed in Play; their references exist by now.
+        auto SetFields( eastl::string_view fields ) -> void override {
+            auto *lua{ mSession.mMachine.GetState() };
+            const LuaStackScope scope{ lua };
+            PendingReferences references{};
+            mSelf.Push( lua );
+            ApplyFields( mSession, *mClass, lua_gettop( lua ), fields, mName, references );
+            ResolveReferences( mSession, references );
+        }
+
+        auto Send( BehaviourMessage message, const void *argument ) -> void override {
+            // Every behaviour of the frame exists before the first message ( Awake ).
+            if ( !mReferences.empty() ) {
+                ResolveReferences( mSession, mReferences );
+            }
+
+            const auto &function{ mClass->mMessages[GetMessageIndex( message )] };
+
+            if ( !function ) {
+                return;
+            }
+
+            auto *lua{ mSession.mMachine.GetState() };
+            int arguments{ 1 };
+            std::string error{};
+            function.Push( lua );
+            mSelf.Push( lua );
+
+            if ( argument ) {
+                api::PushBehaviourMessageArgument( lua, message, argument );
+                ++arguments;
+            }
+
+            if ( !mSession.mMachine.Call( arguments, 0, error ) ) {
+                ReportError( mName, error );
+            }
+        }
+
+        // The script's name: its file name without the extension.
+        MKT_NODISCARD auto GetClassName() const -> const eastl::string & {
+            return mClass->mSchema.mClassName;
+        }
+
+        MKT_NODISCARD auto GetSelf() const -> const LuaReference & {
+            return mSelf;
+        }
+
+        // Stops its coroutines and leaves the actor's list, so GetBehaviour never returns a
+        // destroyed behaviour.
+        ~LuaBehaviourInstance() override {
+            auto *lua{ mSession.mMachine.GetState() };
+            std::string error{};
+            lua_getglobal( lua, kStopAllCoroutines );
+            mSelf.Push( lua );
+
+            if ( !mSession.mMachine.Call( 1, 0, error ) ) {
+                ReportError( mName, error );
+            }
+
+            const auto found{ mSession.mBehaviours.find( mActor ) };
+
+            if ( found == mSession.mBehaviours.end() ) {
+                return;
+            }
+
+            eastl::erase( found->second, this );
+
+            if ( found->second.empty() ) {
+                mSession.mBehaviours.erase( found );
+            }
+        }
+
+    private:
+        LuaSession &mSession;
+        const LuaClass *mClass{};
+        LuaReference mSelf{};
+        std::string mName{};
+        core::u64 mActor{};
+        PendingReferences mReferences{};
+    };
+
+    // A table with a Default or a Type.
+    static auto IsDescriptor( lua_State *lua, int index ) -> bool {
+        if ( !lua_istable( lua, index ) ) {
             return false;
         }
 
-        const auto table{ value.as<sol::table>() };
-        return table[kDefaultKey].valid() || table[kTypeKey].valid();
+        const LuaStackScope scope{ lua };
+        const auto table{ lua_absindex( lua, index ) };
+        return lua_rawgetfield( lua, table, kDefaultKey ) != LUA_TNIL || lua_rawgetfield( lua, table, kTypeKey ) != LUA_TNIL;
     }
 
-    // The field type a default value implies; Float for anything else.
-    static auto InferFieldType( const sol::object &value ) -> BehaviourFieldType {
-        switch ( value.get_type() ) {
-            case sol::type::boolean: return BehaviourFieldType::eBool;
-            case sol::type::string: return BehaviourFieldType::eString;
-            case sol::type::number: {
-                const sol::state_view lua{ value.lua_state() };
-                // get<> rather than brace-initialization: MSVC finds the function result ambiguous.
-                const auto subtype{ lua["math"]["type"]( value ).get<std::string>() };
-                return subtype == "integer" ? BehaviourFieldType::eInt : BehaviourFieldType::eFloat;
-            }
+    // The field type a default value implies; Float for anything else, whole numbers too: Luau
+    // has one number type, so a whole field says Type = "Int".
+    static auto InferFieldType( lua_State *lua, int index ) -> BehaviourFieldType {
+        switch ( lua_type( lua, index ) ) {
+            case LUA_TBOOLEAN: return BehaviourFieldType::eBool;
+            case LUA_TSTRING: return BehaviourFieldType::eString;
+            case LUA_TVECTOR: return BehaviourFieldType::eVector3;
             default: break;
         }
 
-        if ( value.is<abi::Vector2>() ) {
+        if ( To<abi::Vector2>( lua, index ) ) {
             return BehaviourFieldType::eVector2;
         }
 
-        if ( value.is<abi::Vector3>() ) {
-            return BehaviourFieldType::eVector3;
-        }
-
-        if ( value.is<abi::Vector4>() ) {
+        if ( To<abi::Vector4>( lua, index ) ) {
             return BehaviourFieldType::eVector4;
         }
 
-        if ( value.is<abi::Quaternion>() ) {
+        if ( To<abi::Quaternion>( lua, index ) ) {
             return BehaviourFieldType::eQuaternion;
         }
 
-        if ( value.is<abi::Color>() ) {
-            return BehaviourFieldType::eColor;
-        }
-
-        return BehaviourFieldType::eFloat;
+        return To<abi::Color>( lua, index ) ? BehaviourFieldType::eColor : BehaviourFieldType::eFloat;
     }
 
     template<typename Value, typename... Members>
-    static auto VectorJson( const sol::object &value, Members... members ) -> nlohmann::json {
-        const auto vector{ value.is<Value>() ? value.as<Value>() : Value{} };
+    static auto VectorJson( const Value *value, Members... members ) -> nlohmann::json {
+        const auto vector{ value ? *value : Value{} };
         return nlohmann::json::array( { ( vector.*members )... } );
     }
 
     // The actor an actor, component or behaviour value belongs to; 0 for anything else.
-    static auto GetReferenceId( const sol::object &value ) -> core::u64 {
-        if ( value.is<api::LuaActor>() ) {
-            return value.as<api::LuaActor>().mReference.mActor;
+    static auto GetReferenceId( lua_State *lua, int index ) -> core::u64 {
+        if ( const auto *actor{ To<api::LuaActor>( lua, index ) } ) {
+            return actor->mReference.mActor;
         }
 
-        sol::object actor{};
-
-        // Components are usertypes, behaviours tables; both answer .Actor.
-        if ( value.get_type() == sol::type::userdata ) {
-            actor = value.as<sol::userdata>()["Actor"].get<sol::object>();
-        }
-        else if ( value.get_type() == sol::type::table ) {
-            actor = value.as<sol::table>()["Actor"].get<sol::object>();
+        // Components are userdata over a reference, behaviours tables with one.
+        if ( lua_isuserdata( lua, index ) && lua_objlen( lua, index ) == sizeof( abi::ActorRef ) ) {
+            return static_cast<const abi::ActorRef *>( lua_touserdata( lua, index ) )->mActor;
         }
 
-        return actor.valid() && actor.is<api::LuaActor>() ? actor.as<api::LuaActor>().mReference.mActor : 0;
+        if ( !lua_istable( lua, index ) ) {
+            return 0;
+        }
+
+        const LuaStackScope scope{ lua };
+        lua_rawgetfield( lua, index, kHandleKey );
+        const auto *behaviour{ To<api::LuaBehaviour>( lua, -1 ) };
+        return behaviour ? behaviour->mReference.mActor : 0;
+    }
+
+    static auto ToText( lua_State *lua, int index ) -> std::string {
+        size_t length{};
+        const auto *text{ lua_type( lua, index ) == LUA_TSTRING ? lua_tolstring( lua, index, &length ) : nullptr };
+        return text ? std::string{ text, length } : std::string{};
     }
 
     // One element of a field value, in the saved form ( BehaviourSchema.hh ).
-    static auto ElementJson( const BehaviourField &field, const sol::object &value ) -> nlohmann::json {
+    static auto ElementJson( lua_State *lua, const BehaviourField &field, int index ) -> nlohmann::json {
         switch ( field.mType ) {
-            case BehaviourFieldType::eBool: return value.is<bool>() && value.as<bool>();
-            case BehaviourFieldType::eInt: return value.is<core::i64>() ? value.as<core::i64>() : 0;
-            case BehaviourFieldType::eFloat: return value.is<core::f64>() ? value.as<core::f64>() : 0.0;
-            case BehaviourFieldType::eVector2: return VectorJson<abi::Vector2>( value, &abi::Vector2::mX, &abi::Vector2::mY );
-            case BehaviourFieldType::eVector3: return VectorJson<abi::Vector3>( value, &abi::Vector3::mX, &abi::Vector3::mY, &abi::Vector3::mZ );
-            case BehaviourFieldType::eVector4: return VectorJson<abi::Vector4>( value, &abi::Vector4::mX, &abi::Vector4::mY, &abi::Vector4::mZ, &abi::Vector4::mW );
-            case BehaviourFieldType::eQuaternion: return VectorJson<abi::Quaternion>( value, &abi::Quaternion::mX, &abi::Quaternion::mY, &abi::Quaternion::mZ, &abi::Quaternion::mW );
-            case BehaviourFieldType::eColor: return VectorJson<abi::Color>( value, &abi::Color::mR, &abi::Color::mG, &abi::Color::mB, &abi::Color::mA );
+            case BehaviourFieldType::eBool: return lua_isboolean( lua, index ) && lua_toboolean( lua, index );
+            case BehaviourFieldType::eInt: return static_cast<core::i64>( lua_tonumber( lua, index ) );
+            case BehaviourFieldType::eFloat: return lua_tonumber( lua, index );
+            case BehaviourFieldType::eVector2: return VectorJson( To<abi::Vector2>( lua, index ), &abi::Vector2::mX, &abi::Vector2::mY );
+            case BehaviourFieldType::eVector3: {
+                const auto *vector{ lua_tovector( lua, index ) };
+                return vector ? nlohmann::json::array( { vector[0], vector[1], vector[2] } ) : nlohmann::json::array( { 0.0f, 0.0f, 0.0f } );
+            }
+            case BehaviourFieldType::eVector4: return VectorJson( To<abi::Vector4>( lua, index ), &abi::Vector4::mX, &abi::Vector4::mY, &abi::Vector4::mZ, &abi::Vector4::mW );
+            case BehaviourFieldType::eQuaternion: return VectorJson( To<abi::Quaternion>( lua, index ), &abi::Quaternion::mX, &abi::Quaternion::mY, &abi::Quaternion::mZ, &abi::Quaternion::mW );
+            case BehaviourFieldType::eColor: return VectorJson( To<abi::Color>( lua, index ), &abi::Color::mR, &abi::Color::mG, &abi::Color::mB, &abi::Color::mA );
             case BehaviourFieldType::eActor:
-            case BehaviourFieldType::eComponent: return GetReferenceId( value );
-            case BehaviourFieldType::eScriptableAsset:
-                return value.is<sol::table>() ? value.as<sol::table>().raw_get_or( "Path", std::string{} ) : value.is<std::string>() ? value.as<std::string>() : std::string{};
-            default: return value.is<std::string>() ? value.as<std::string>() : std::string{};
+            case BehaviourFieldType::eComponent: return GetReferenceId( lua, index );
+            case BehaviourFieldType::eScriptableAsset: return lua_istable( lua, index ) ? ReadString( lua, index, "Path" ) : ToText( lua, index );
+            default: return ToText( lua, index );
         }
     }
 
-    static auto DefaultJson( const BehaviourField &field, const sol::object &value ) -> nlohmann::json {
+    static auto DefaultJson( lua_State *lua, const BehaviourField &field, int index ) -> nlohmann::json {
+        const auto position{ lua_absindex( lua, index ) };
+
         if ( !field.mList ) {
-            return ElementJson( field, value );
+            return ElementJson( lua, field, position );
         }
 
-        auto list{ nlohmann::json::array() };
+        // Not braces: they would put the array into another one.
+        auto list = nlohmann::json::array();
 
-        if ( value.is<sol::table>() ) {
-            for ( const auto &[index, element]: value.as<sol::table>() ) {
-                list.push_back( ElementJson( field, element ) );
-            }
+        if ( lua_istable( lua, position ) ) {
+            ForEachElement( lua, position, [&]( int ) {
+                list.push_back( ElementJson( lua, field, lua_gettop( lua ) ) );
+            } );
         }
 
         return list;
     }
 
-    // A property: its default ( sol::lua_nil when the descriptor has none ) and its metadata.
-    static auto DescribeProperty( const std::string &name, const sol::object &specification ) -> eastl::pair<BehaviourField, core::i32> {
+    // What a descriptor says about its property, without the type.
+    static auto ReadDescriptor( lua_State *lua, int descriptor, BehaviourField &field ) -> core::i32 {
+        field.mList = ReadBool( lua, descriptor, kListKey );
+        field.mReference = ReadString( lua, descriptor, kOfKey ).c_str();
+        field.mHeader = ReadString( lua, descriptor, kHeaderKey ).c_str();
+        field.mTooltip = ReadString( lua, descriptor, kTooltipKey ).c_str();
+        field.mLines = static_cast<core::u32>( ReadNumber( lua, descriptor, kLinesKey ).value_or( 0.0 ) );
+        field.mHidden = ReadBool( lua, descriptor, kHiddenKey );
+        ReadStrings( lua, descriptor, kValuesKey, field.mEnumNames );
+
+        const LuaStackScope scope{ lua };
+
+        if ( lua_getfield( lua, descriptor, kRangeKey ) == LUA_TTABLE ) {
+            lua_rawgeti( lua, -1, 1 );
+            lua_rawgeti( lua, -2, 2 );
+            field.mMinimum = lua_tonumber( lua, -2 );
+            field.mMaximum = lua_tonumber( lua, -1 );
+        }
+        else if ( const auto minimum{ ReadNumber( lua, descriptor, kMinKey ) } ) {
+            field.mMinimum = *minimum;
+        }
+
+        return static_cast<core::i32>( ReadNumber( lua, descriptor, kOrderKey ).value_or( kUnorderedProperty ) );
+    }
+
+    // A property at the top of the stack: its default ( none when the descriptor has none ) and
+    // its metadata.
+    static auto DescribeProperty( lua_State *lua, const std::string &name ) -> eastl::pair<BehaviourField, core::i32> {
+        const LuaStackScope scope{ lua };
+        const auto specification{ lua_gettop( lua ) };
         BehaviourField field{ .mName = name.c_str() };
-        sol::object fallback{ specification };
         core::i32 order{ kUnorderedProperty };
+        auto fallback{ specification };
 
-        if ( IsDescriptor( specification ) ) {
-            const auto descriptor{ specification.as<sol::table>() };
-            fallback = descriptor[kDefaultKey].get<sol::object>();
-            field.mList = descriptor.get_or( kListKey, false );
-            field.mReference = descriptor.get_or( kOfKey, std::string{} ).c_str();
-            field.mHeader = descriptor.get_or( kHeaderKey, std::string{} ).c_str();
-            field.mTooltip = descriptor.get_or( kTooltipKey, std::string{} ).c_str();
-            field.mLines = descriptor.get_or( kLinesKey, core::u32{} );
-            field.mHidden = descriptor.get_or( kHiddenKey, false );
-            order = descriptor.get_or( kOrderKey, kUnorderedProperty );
+        if ( IsDescriptor( lua, specification ) ) {
+            order = ReadDescriptor( lua, specification, field );
+            lua_getfield( lua, specification, kDefaultKey );
+            fallback = lua_gettop( lua );
 
-            if ( const auto range{ descriptor.get<sol::optional<sol::table>>( kRangeKey ) } ) {
-                field.mMinimum = range->get<sol::optional<core::f64>>( 1 ).value_or( 0.0 );
-                field.mMaximum = range->get<sol::optional<core::f64>>( 2 ).value_or( 0.0 );
-            }
-            else if ( const auto minimum{ descriptor.get<sol::optional<core::f64>>( kMinKey ) } ) {
-                field.mMinimum = *minimum;
-            }
+            const auto declared{ ReadString( lua, specification, kTypeKey ) };
+            const auto parsed{ declared.empty() ? eastl::nullopt : ParseFieldType( declared.c_str() ) };
 
-            if ( const auto values{ descriptor.get<sol::optional<sol::table>>( kValuesKey ) } ) {
-                for ( const auto &[index, value]: *values ) {
-                    field.mEnumNames.emplace_back( value.as<std::string>().c_str() );
-                }
-            }
-
-            const auto declared{ descriptor.get<sol::optional<std::string>>( kTypeKey ) };
-            const auto parsed{ declared ? ParseFieldType( declared->c_str() ) : eastl::nullopt };
-
-            if ( declared && !parsed ) {
-                Report( engine::ConsoleLogLevel::eWarning, fmt::format( "{}: unknown property Type '{}'", name, *declared ) );
+            if ( !declared.empty() && !parsed ) {
+                Report( engine::ConsoleLogLevel::eWarning, fmt::format( "{}: unknown property Type '{}'", name, declared ) );
             }
 
             if ( parsed ) {
                 field.mType = *parsed;
-                field.mDefault = DefaultJson( field, fallback ).dump().c_str();
+                field.mDefault = DefaultJson( lua, field, fallback ).dump().c_str();
                 return { eastl::move( field ), order };
             }
         }
 
         // An array default is a list of its first element's type.
-        if ( fallback.is<sol::table>() && !field.mList ) {
-            field.mList = true;
+        field.mList = field.mList || lua_istable( lua, fallback );
+
+        if ( lua_istable( lua, fallback ) ) {
+            lua_rawgeti( lua, fallback, 1 );
+        }
+        else {
+            lua_pushvalue( lua, fallback );
         }
 
-        const auto sample{ field.mList && fallback.is<sol::table>() ? fallback.as<sol::table>()[1].get<sol::object>() : fallback };
-        field.mType = InferFieldType( sample );
-        field.mDefault = DefaultJson( field, fallback ).dump().c_str();
+        field.mType = InferFieldType( lua, -1 );
+        field.mDefault = DefaultJson( lua, field, fallback ).dump().c_str();
         return { eastl::move( field ), order };
     }
 
-    // The class as the editor sees it: kind, attributes and fields from its Properties.
-    static auto DescribeClass( const sol::table &table, const std::string &name ) -> BehaviourSchema {
+    // The class table at @p table as the editor sees it: kind, attributes and fields from its Properties.
+    static auto DescribeClass( lua_State *lua, int table, const std::string &name ) -> BehaviourSchema {
         BehaviourSchema schema{
-            .mKind = ParseBehaviourClassKind( table.get_or( kKindKey, std::string{} ).c_str() ).value_or( BehaviourClassKind::eBehaviour ),
+            .mKind = ParseBehaviourClassKind( ReadString( lua, table, kKindKey ).c_str() ).value_or( BehaviourClassKind::eBehaviour ),
             .mClassName = name.c_str(),
-            .mMenu = table.get_or( kMenuKey, std::string{} ).c_str(),
-            .mFileName = table.get_or( kFileNameKey, std::string{} ).c_str(),
-            .mDisallowMultiple = table.get_or( kDisallowMultipleKey, false ),
+            .mMenu = ReadString( lua, table, kMenuKey ).c_str(),
+            .mFileName = ReadString( lua, table, kFileNameKey ).c_str(),
+            .mDisallowMultiple = ReadBool( lua, table, kDisallowMultipleKey ),
         };
 
-        if ( const auto required{ table.get<sol::optional<sol::table>>( kRequireComponentKey ) } ) {
-            for ( const auto &[index, component]: *required ) {
-                schema.mRequiredComponents.emplace_back( component.as<std::string>().c_str() );
-            }
-        }
+        ReadStrings( lua, table, kRequireComponentKey, schema.mRequiredComponents );
 
         if ( schema.mKind == BehaviourClassKind::eScriptableAsset && schema.mFileName.empty() ) {
             schema.mFileName = ( "New " + name ).c_str();
         }
 
-        const auto properties{ table.get<sol::optional<sol::table>>( kPropertiesKey ) };
+        const LuaStackScope scope{ lua };
 
-        if ( !properties ) {
+        if ( lua_getfield( lua, table, kPropertiesKey ) != LUA_TTABLE ) {
             return schema;
         }
 
         eastl::vector<eastl::pair<BehaviourField, core::i32>> fields{};
+        const auto properties{ lua_gettop( lua ) };
+        lua_pushnil( lua );
 
-        for ( const auto &[key, specification]: *properties ) {
-            if ( key.is<std::string>() ) {
-                fields.push_back( DescribeProperty( key.as<std::string>(), specification ) );
+        while ( lua_next( lua, properties ) ) {
+            // Only real strings: converting a number key would confuse lua_next.
+            if ( lua_type( lua, -2 ) == LUA_TSTRING ) {
+                fields.push_back( DescribeProperty( lua, lua_tostring( lua, -2 ) ) );
             }
+
+            lua_pop( lua, 1 );
         }
 
         // Lua tables have no order: Order first, then the name.
@@ -658,7 +762,7 @@ namespace mikoto::scripting {
     }
 
     template<typename Value, typename... Members>
-    static auto ReadVector( sol::state_view lua, const nlohmann::json &value, Members... members ) -> sol::object {
+    static auto PushVector( lua_State *lua, const nlohmann::json &value, Members... members ) -> void {
         Value result{};
         core::usize index{};
 
@@ -669,74 +773,132 @@ namespace mikoto::scripting {
         } };
 
         ( ( result.*members = component() ), ... );
-        return sol::make_object( lua, result );
+        Push( lua, result );
     }
 
-    static auto LoadAsset( LuaSession &session, const std::string &path ) -> sol::object;
+    static auto PushAsset( LuaSession &session, const std::string &path ) -> void;
 
-    /** One saved value as a Lua value; nil when it does not fit ( the default is kept ). A
-     * component reference is recorded and resolved before the first message.
+    /**
+     * Pushes one saved value; nil when it does not fit ( the default is kept ). A component
+     * reference pushes nil too, and is recorded to resolve before the first message.
+     * @param target The table the value goes into, for that reference.
      */
-    static auto ReadElement( LuaSession &session, const BehaviourField &field, const nlohmann::json &value, sol::table target, sol::object key, LuaReferences &references ) -> sol::object {
-        sol::state_view lua{ session.mState };
-        const auto nil{ sol::make_object( lua, sol::lua_nil ) };
+    static auto PushElement( LuaSession &session, const BehaviourField &field, const nlohmann::json &value, int target, int element, PendingReferences &references ) -> void {
+        auto *lua{ session.mMachine.GetState() };
 
         switch ( field.mType ) {
-            case BehaviourFieldType::eBool: return value.is_boolean() ? sol::make_object( lua, value.get<bool>() ) : nil;
-            case BehaviourFieldType::eInt: return value.is_number() ? sol::make_object( lua, value.get<core::i64>() ) : nil;
-            case BehaviourFieldType::eFloat: return value.is_number() ? sol::make_object( lua, value.get<core::f64>() ) : nil;
-            case BehaviourFieldType::eString:
-            case BehaviourFieldType::eEnum:
-            case BehaviourFieldType::eAsset: return value.is_string() ? sol::make_object( lua, value.get<std::string>() ) : nil;
-            case BehaviourFieldType::eVector2: return ReadVector<abi::Vector2>( lua, value, &abi::Vector2::mX, &abi::Vector2::mY );
-            case BehaviourFieldType::eVector3: return ReadVector<abi::Vector3>( lua, value, &abi::Vector3::mX, &abi::Vector3::mY, &abi::Vector3::mZ );
-            case BehaviourFieldType::eVector4: return ReadVector<abi::Vector4>( lua, value, &abi::Vector4::mX, &abi::Vector4::mY, &abi::Vector4::mZ, &abi::Vector4::mW );
-            case BehaviourFieldType::eQuaternion: return ReadVector<abi::Quaternion>( lua, value, &abi::Quaternion::mX, &abi::Quaternion::mY, &abi::Quaternion::mZ, &abi::Quaternion::mW );
-            case BehaviourFieldType::eColor: return ReadVector<abi::Color>( lua, value, &abi::Color::mR, &abi::Color::mG, &abi::Color::mB, &abi::Color::mA );
-            case BehaviourFieldType::eScriptableAsset: return value.is_string() ? LoadAsset( session, value.get<std::string>() ) : nil;
+            case BehaviourFieldType::eVector2: PushVector<abi::Vector2>( lua, value, &abi::Vector2::mX, &abi::Vector2::mY ); return;
+            case BehaviourFieldType::eVector3: PushVector<abi::Vector3>( lua, value, &abi::Vector3::mX, &abi::Vector3::mY, &abi::Vector3::mZ ); return;
+            case BehaviourFieldType::eVector4: PushVector<abi::Vector4>( lua, value, &abi::Vector4::mX, &abi::Vector4::mY, &abi::Vector4::mZ, &abi::Vector4::mW ); return;
+            case BehaviourFieldType::eQuaternion: PushVector<abi::Quaternion>( lua, value, &abi::Quaternion::mX, &abi::Quaternion::mY, &abi::Quaternion::mZ, &abi::Quaternion::mW ); return;
+            case BehaviourFieldType::eColor: PushVector<abi::Color>( lua, value, &abi::Color::mR, &abi::Color::mG, &abi::Color::mB, &abi::Color::mA ); return;
             default: break;
         }
 
-        if ( !value.is_number_unsigned() || value.get<core::u64>() == 0 ) {
-            return nil;
+        if ( field.mType == BehaviourFieldType::eBool && value.is_boolean() ) {
+            Push( lua, value.get<bool>() );
+            return;
+        }
+
+        if ( ( field.mType == BehaviourFieldType::eInt || field.mType == BehaviourFieldType::eFloat ) && value.is_number() ) {
+            Push( lua, field.mType == BehaviourFieldType::eInt ? static_cast<core::f64>( value.get<core::i64>() ) : value.get<core::f64>() );
+            return;
+        }
+
+        if ( field.mType == BehaviourFieldType::eScriptableAsset && value.is_string() ) {
+            PushAsset( session, value.get<std::string>() );
+            return;
+        }
+
+        const bool isText{ field.mType == BehaviourFieldType::eString || field.mType == BehaviourFieldType::eEnum || field.mType == BehaviourFieldType::eAsset };
+
+        if ( isText && value.is_string() ) {
+            Push( lua, value.get<std::string>() );
+            return;
+        }
+
+        const bool isReference{ field.mType == BehaviourFieldType::eActor || field.mType == BehaviourFieldType::eComponent };
+
+        if ( !isReference || !value.is_number_unsigned() || value.get<core::u64>() == 0 ) {
+            lua_pushnil( lua );
+            return;
         }
 
         const api::LuaActor actor{ abi::ActorRef{ .mWorld = session.mWorld, .mActor = value.get<core::u64>() } };
 
         if ( field.mType == BehaviourFieldType::eActor ) {
-            return sol::make_object( lua, actor );
+            Push( lua, actor );
+            return;
         }
 
-        references.push_back( { .mTarget = target, .mKey = key, .mActor = actor, .mComponent = field.mReference.c_str() } );
-        return nil;
+        lua_pushvalue( lua, target );
+        references.push_back( PendingReference{
+            .mTarget = LuaReference{ lua },
+            .mField = field.mName.c_str(),
+            .mElement = element,
+            .mActor = actor,
+            .mComponent = field.mReference.c_str(),
+        } );
+        lua_pushnil( lua );
     }
 
-    static auto CopyDefault( sol::state_view lua, const sol::object &value ) -> sol::object {
-        if ( !value.is<sol::table>() ) {
-            return value;
+    // Pushes a copy of the value on top, so that instances never share one they can change.
+    static auto PushCopy( lua_State *lua, int index ) -> void {
+        if ( const auto *vector2{ To<abi::Vector2>( lua, index ) } ) {
+            Push( lua, *vector2 );
+        }
+        else if ( const auto *vector4{ To<abi::Vector4>( lua, index ) } ) {
+            Push( lua, *vector4 );
+        }
+        else if ( const auto *quaternion{ To<abi::Quaternion>( lua, index ) } ) {
+            Push( lua, *quaternion );
+        }
+        else if ( const auto *color{ To<abi::Color>( lua, index ) } ) {
+            Push( lua, *color );
+        }
+        else {
+            lua_pushvalue( lua, index );
+        }
+    }
+
+    // Pushes the field's default as declared in the class ( a descriptor's Default, or the value ).
+    static auto PushDefault( lua_State *lua, const LuaClass &luaClass, const BehaviourField &field ) -> void {
+        const auto base{ lua_gettop( lua ) };
+        luaClass.mTable.Push( lua );
+
+        if ( lua_getfield( lua, -1, kPropertiesKey ) == LUA_TTABLE ) {
+            lua_rawgetfield( lua, -1, field.mName.c_str() );
+        }
+        else {
+            lua_pushnil( lua );
         }
 
-        auto copy{ lua.create_table() };
-
-        for ( const auto &[index, element]: value.as<sol::table>() ) {
-            copy[index] = element;
+        if ( IsDescriptor( lua, -1 ) ) {
+            lua_getfield( lua, -1, kDefaultKey );
         }
 
-        return copy;
+        const auto value{ lua_gettop( lua ) };
+
+        if ( lua_istable( lua, value ) ) {
+            lua_newtable( lua );
+
+            ForEachElement( lua, value, [&]( int position ) {
+                PushCopy( lua, -1 );
+                lua_rawseti( lua, value + 1, position );
+            } );
+        }
+        else {
+            PushCopy( lua, value );
+        }
+
+        lua_replace( lua, base + 1 );
+        lua_settop( lua, base + 1 );
     }
 
-    // The property's default as declared in the class ( a descriptor's Default, or the value ).
-    static auto GetDefault( const sol::table &classTable, const BehaviourField &field ) -> sol::object {
-        const auto properties{ classTable.get<sol::optional<sol::table>>( kPropertiesKey ) };
-        const sol::object specification{ properties ? ( *properties )[field.mName.c_str()].get<sol::object>() : sol::object{} };
-        return IsDescriptor( specification ) ? specification.as<sol::table>()[kDefaultKey].get<sol::object>() : specification;
-    }
-
-    // Each field starts at its default, or its saved value. Value types and lists are copied, so
-    // instances never share them.
-    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, sol::table &self, eastl::string_view fields, const std::string &owner, LuaReferences &references ) -> void {
-        sol::state_view lua{ session.mState };
-        auto saved{ nlohmann::json::parse( fields.begin(), fields.end(), nullptr, false ) };
+    // Sets the fields of the table at @p self: each its default, or its saved value.
+    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, int self, eastl::string_view fields, const std::string &owner, PendingReferences &references ) -> void {
+        auto *lua{ session.mMachine.GetState() };
+        auto saved = nlohmann::json::parse( fields.begin(), fields.end(), nullptr, false );
 
         if ( saved.is_discarded() || !saved.is_object() ) {
             Report( engine::ConsoleLogLevel::eWarning, fmt::format( "{}: the saved fields are not valid JSON; using the defaults", owner ) );
@@ -744,28 +906,32 @@ namespace mikoto::scripting {
         }
 
         for ( const auto &field: luaClass.mSchema.mFields ) {
-            const std::string name{ field.mName.c_str() };
-            const auto key{ sol::make_object( lua, name ) };
-            auto value{ CopyDefault( lua, GetDefault( luaClass.mTable, field ) ) };
-            const auto found{ saved.find( name ) };
+            const LuaStackScope scope{ lua };
+            const auto found{ saved.find( field.mName.c_str() ) };
 
             if ( found != saved.end() && field.mList && found->is_array() ) {
-                auto list{ lua.create_table() };
-                core::i64 position{ 1 };
+                lua_newtable( lua );
+                const auto list{ lua_gettop( lua ) };
+                int position{};
 
                 for ( const auto &element: *found ) {
-                    const auto index{ sol::make_object( lua, position++ ) };
-                    list[index] = ReadElement( session, field, element, list, index, references );
+                    ++position;
+                    PushElement( session, field, element, list, position, references );
+                    lua_rawseti( lua, list, position );
                 }
-
-                value = list;
             }
             else if ( found != saved.end() && !field.mList ) {
-                const auto read{ ReadElement( session, field, *found, self, key, references ) };
-                value = read.valid() && read.get_type() != sol::type::lua_nil ? read : value;
+                PushElement( session, field, *found, self, 0, references );
+            }
+            else {
+                lua_pushnil( lua );
             }
 
-            self.raw_set( name, value );
+            if ( lua_isnil( lua, -1 ) ) {
+                PushDefault( lua, luaClass, field );
+            }
+
+            lua_rawsetfield( lua, self, field.mName.c_str() );
         }
     }
 
@@ -807,61 +973,82 @@ namespace mikoto::scripting {
         return std::string{ compiled.mSource.c_str() };
     }
 
+    static auto ReadScript( const std::string &path ) -> std::optional<std::string> {
+        std::ifstream stream{ std::filesystem::u8path( path ), std::ios::binary };
+        std::string text{ std::istreambuf_iterator<char>{ stream }, std::istreambuf_iterator<char>{} };
+        return stream ? std::optional{ std::move( text ) } : std::nullopt;
+    }
+
     static auto LoadClass( LuaSession &session, const std::string &path ) -> eastl::optional<LuaClass> {
         static constexpr std::string_view kGraphExtension{ ".mkscriptgraph" };
-        auto &lua{ session.mState };
-        const bool graph{ std::filesystem::u8path( path ).extension().string() == kGraphExtension };
-        const auto graphSource{ graph ? ReadGraph( session, path ) : std::nullopt };
 
-        if ( graph && !graphSource ) {
-            return eastl::nullopt;
-        }
-
-        // "@path" names the chunk by its file in error messages, as a script file's does.
-        const auto result{ graph ? lua.safe_script( *graphSource, sol::script_pass_on_error, "@" + path ) : lua.safe_script_file( path, sol::script_pass_on_error ) };
-
-        if ( !result.valid() ) {
+        const auto fail{ [&]( const std::string &error ) -> eastl::optional<LuaClass> {
             if ( session.mReportErrors ) {
-                const auto error{ result.get<sol::error>() };
-                Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: {}", path, error.what() ) );
+                ReportError( path, error );
             }
 
             return eastl::nullopt;
+        } };
+
+        auto &machine{ session.mMachine };
+        auto *lua{ machine.GetState() };
+        const LuaStackScope scope{ lua };
+        const auto file{ std::filesystem::u8path( path ) };
+        const bool graph{ file.extension().string() == kGraphExtension };
+        const auto source{ graph ? ReadGraph( session, path ) : ReadScript( path ) };
+
+        if ( !source ) {
+            return graph ? eastl::nullopt : fail( "the file could not be read" );
         }
 
-        if ( result.get_type() != sol::type::table ) {
-            if ( session.mReportErrors ) {
-                Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: a behaviour or scriptable asset script must return its class table", path ) );
-            }
+        int results{};
+        std::string error{};
+        LuaExecutionInfo execution{};
 
-            return eastl::nullopt;
+        // "@name" names the chunk by its file in error messages.
+        if ( !machine.Run( *source, "@" + file.filename().string(), results, execution, error ) ) {
+            return fail( error );
         }
 
-        std::error_code error{};
-        LuaClass luaClass{ .mTable = result.get<sol::table>(), .mWritten = std::filesystem::last_write_time( std::filesystem::u8path( path ), error ) };
-        luaClass.mSchema = DescribeClass( luaClass.mTable, std::filesystem::u8path( path ).stem().string() );
+        if ( results == 0 || !lua_istable( lua, -results ) ) {
+            return fail( "a behaviour or scriptable asset script must return its class table" );
+        }
+
+        if ( execution.mWantsNative && !execution.mReason.empty() && session.mReportErrors ) {
+            Report( engine::ConsoleLogLevel::eWarning, fmt::format( "{}: not everything runs as native code: {}", path, execution.mReason ) );
+        }
+
+        lua_pop( lua, results - 1 );
+        const auto table{ lua_gettop( lua ) };
+
+        std::error_code fileError{};
+        LuaClass luaClass{ .mWritten = std::filesystem::last_write_time( file, fileError ) };
+        luaClass.mSchema = DescribeClass( lua, table, file.stem().string() );
 
         for ( core::usize index{}; index < abi::kBehaviourMessageCount; ++index ) {
-            const sol::object function{ luaClass.mTable[abi::kBehaviourMessageNames[index]] };
-
-            if ( function.get_type() == sol::type::function ) {
-                luaClass.mMessages[index] = function.as<sol::protected_function>();
+            if ( lua_getfield( lua, table, abi::kBehaviourMessageNames[index] ) == LUA_TFUNCTION ) {
+                luaClass.mMessages[index] = LuaReference{ lua };
                 luaClass.mInfo.mMessages.set( index );
+            }
+            else {
+                lua_pop( lua, 1 );
             }
         }
 
-        luaClass.mInfo.mExecutionOrder = luaClass.mTable.get_or( kExecutionOrderKey, core::i32{} );
-        luaClass.mInfo.mExecuteInEditMode = luaClass.mTable.get_or( kExecuteInEditModeKey, false );
+        luaClass.mInfo.mExecutionOrder = static_cast<core::i32>( ReadNumber( lua, table, kExecutionOrderKey ).value_or( 0.0 ) );
+        luaClass.mInfo.mExecuteInEditMode = ReadBool( lua, table, kExecuteInEditModeKey );
 
-        const sol::protected_function_result metatable{ session.mMetatableFactory( luaClass.mTable, kHandleKey ) };
+        session.mMetatableFactory.Push( lua );
+        lua_pushvalue( lua, table );
+        Push( lua, kHandleKey );
 
-        if ( !metatable.valid() ) {
-            const auto error{ metatable.get<sol::error>() };
-            Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: {}", path, error.what() ) );
-            return eastl::nullopt;
+        if ( !machine.Call( 2, 1, error ) ) {
+            return fail( error );
         }
 
-        luaClass.mMetatable = metatable.get<sol::table>();
+        luaClass.mMetatable = LuaReference{ lua };
+        lua_pushvalue( lua, table );
+        luaClass.mTable = LuaReference{ lua };
         return luaClass;
     }
 
@@ -877,13 +1064,19 @@ namespace mikoto::scripting {
         return found->second.get();
     }
 
-    // A .mktasset of a Lua class: a table with the saved fields, reading the class for the rest,
-    // loaded once per session ( ScriptableAsset.cs is the C# side ).
-    static auto LoadAsset( LuaSession &session, const std::string &path ) -> sol::object {
-        sol::state_view lua{ session.mState };
+    // Pushes a .mktasset of a Lua class: a table with the saved fields, reading the class for the
+    // rest, loaded once per session ( ScriptableAsset.cs is the C# side ). nil when it fails.
+    static auto PushAsset( LuaSession &session, const std::string &path ) -> void {
+        auto *lua{ session.mMachine.GetState() };
+
+        const auto fail{ [&]( std::string_view error ) {
+            Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: {}", path, error ) );
+            lua_pushnil( lua );
+        } };
 
         if ( path.empty() ) {
-            return sol::make_object( lua, sol::lua_nil );
+            lua_pushnil( lua );
+            return;
         }
 
         // Saved paths are relative to the project ( ProjectScripts ).
@@ -891,42 +1084,56 @@ namespace mikoto::scripting {
         const std::string key{ file.GetAbsolute().c_str() };
 
         if ( const auto found{ session.mAssets.find( key ) }; found != session.mAssets.end() ) {
-            return found->second;
+            found->second.Push( lua );
+            return;
         }
 
-        // Cached before its fields load, so two assets that reference each other load once.
-        session.mAssets[key] = sol::make_object( lua, sol::lua_nil );
+        // Known before its fields load, so two assets that reference each other load once.
+        session.mAssets.try_emplace( key );
         const auto loaded{ ScriptableAssetFile::Load( file ) };
 
         if ( !loaded || loaded->mLanguage != ScriptLanguage::eLua ) {
-            Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: not a Lua scriptable asset", path ) );
-            return sol::make_object( lua, sol::lua_nil );
+            fail( "not a Lua scriptable asset" );
+            return;
         }
 
         const auto *assetClass{ FindClass( session, loaded->mSource ) };
 
         if ( !assetClass || assetClass->mSchema.mKind != BehaviourClassKind::eScriptableAsset ) {
-            Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: its class is not a scriptable asset ( Kind = \"ScriptableAsset\" )", path ) );
-            return sol::make_object( lua, sol::lua_nil );
+            fail( "its class is not a scriptable asset ( Kind = \"ScriptableAsset\" )" );
+            return;
         }
 
-        auto asset{ lua.create_table() };
-        asset[sol::metatable_key] = lua.create_table_with( sol::meta_function::index, assetClass->mTable );
-        asset.raw_set( "Path", path );
-        session.mAssets[key] = asset;
+        lua_newtable( lua );
+        const auto asset{ lua_gettop( lua ) };
+        lua_newtable( lua );
+        assetClass->mTable.Push( lua );
+        lua_setfield( lua, -2, "__index" );
+        lua_setmetatable( lua, asset );
+        Push( lua, path );
+        lua_rawsetfield( lua, asset, "Path" );
+
+        lua_pushvalue( lua, asset );
+        session.mAssets[key] = LuaReference{ lua };
 
         // Assets live outside the scene: their component references resolve now.
-        LuaReferences references{};
+        PendingReferences references{};
         ApplyFields( session, *assetClass, asset, loaded->mFields, path, references );
         ResolveReferences( session, references );
 
-        if ( const auto enable{ assetClass->mTable.get<sol::optional<sol::protected_function>>( kOnEnableKey ) } ) {
-            if ( const auto result{ ( *enable )( asset ) }; !result.valid() ) {
-                Report( engine::ConsoleLogLevel::eError, fmt::format( "{}: {}", path, result.get<sol::error>().what() ) );
+        std::string error{};
+        assetClass->mTable.Push( lua );
+        lua_getfield( lua, -1, kOnEnableKey );
+
+        if ( lua_isfunction( lua, -1 ) ) {
+            lua_pushvalue( lua, asset );
+
+            if ( !session.mMachine.Call( 1, 0, error ) ) {
+                ReportError( path, error );
             }
         }
 
-        return asset;
+        lua_settop( lua, asset );
     }
 
     LuaBehaviourRuntime::LuaBehaviourRuntime() : mSessions{ eastl::make_unique<LuaSessions>() } {
@@ -951,49 +1158,74 @@ namespace mikoto::scripting {
             return false;
         }
 
-        const auto tickFunction{ found->second->mState.get<sol::optional<sol::protected_function>>( "MikotoTickCoroutines" ) };
+        auto &machine{ found->second->mMachine };
+        auto *lua{ machine.GetState() };
+        const LuaStackScope scope{ lua };
+        std::string error{};
+        lua_getglobal( lua, kTickCoroutines );
+        Push( lua, static_cast<core::u32>( tick ) );
 
-        if ( !tickFunction ) {
+        if ( !machine.Call( 1, 1, error ) ) {
+            ReportError( "Lua coroutines", error );
             return false;
         }
 
-        const auto result{ ( *tickFunction )( static_cast<core::u32>( tick ) ) };
-
-        if ( !result.valid() ) {
-            Report( engine::ConsoleLogLevel::eError, fmt::format( "Lua coroutines: {}", result.get<sol::error>().what() ) );
-            return false;
-        }
-
-        return result.get<bool>();
+        return lua_toboolean( lua, -1 );
     }
 
     auto LuaBehaviourRuntime::EndSession( scene::World &world ) -> void {
         mSessions->mByWorld.erase( &world );
     }
 
+    // Loads one of the engine's own chunks; they always compile.
+    static auto LoadEngineChunk( LuaSession &session, const char *source, const char *name ) -> void {
+        std::string error{};
+
+        if ( !session.mMachine.Load( source, name, error ) ) {
+            ReportError( name, error );
+            lua_pushnil( session.mMachine.GetState() );
+        }
+    }
+
     // A state with the scripting API, print, coroutines and ScriptableAsset.Load; @p world is the
     // id of the world its actors belong to ( none for the editor's metadata state ).
     static auto CreateSession( core::u64 world ) -> eastl::unique_ptr<LuaSession> {
-        auto session{ eastl::make_unique<LuaSession>() };
-        auto &lua{ session->mState };
+        auto session{ eastl::make_unique<LuaSession>( core::CVarRegistry::Get()->GetValue<core::f32>( kTimeLimitSetting, 0.0f ) ) };
+        auto &machine{ session->mMachine };
+        auto *lua{ machine.GetState() };
         session->mWorld = world;
-
-        // No io: scripts reach files through the engine's API.
-        lua.open_libraries( sol::lib::base, sol::lib::package, sol::lib::coroutine, sol::lib::string, sol::lib::table,
-            sol::lib::math, sol::lib::utf8, sol::lib::os );
+        machine.SetOwner( session.get() );
 
         api::RegisterLuaScriptApi( lua );
-        lua.set_function( "print", &Print );
+        lua_pushcfunction( lua, &Print, "print" );
+        lua_setglobal( lua, "print" );
+        lua_newtable( lua );
+        lua_setglobal( lua, "Shared" );
 
-        if ( const auto loaded{ lua.safe_script( kCoroutineScheduler, sol::script_pass_on_error ) }; !loaded.valid() ) {
-            Report( engine::ConsoleLogLevel::eError, fmt::format( "Lua coroutines: {}", loaded.get<sol::error>().what() ) );
+        lua_newtable( lua );
+        lua_pushcfunction( lua, []( lua_State *state ) {
+            PushAsset( *LuaMachine::GetOwner<LuaSession>( state ), luaL_checkstring( state, 1 ) );
+            return 1;
+        }, "Load" );
+        lua_setfield( lua, -2, "Load" );
+        lua_setglobal( lua, "ScriptableAsset" );
+
+        std::string error{};
+        LoadEngineChunk( *session, kCoroutineScheduler, "=coroutines" );
+
+        if ( !machine.Call( 0, 0, error ) ) {
+            ReportError( "Lua coroutines", error );
         }
 
-        session->mMetatableFactory = lua.load( kMetatableFactory ).get<sol::protected_function>();
-        session->mFindComponent = lua.load( kFindComponent ).get<sol::protected_function>()().get<sol::protected_function>();
+        LoadEngineChunk( *session, kMetatableFactory, "=behaviour" );
+        session->mMetatableFactory = LuaReference{ lua };
+        LoadEngineChunk( *session, kFindComponent, "=components" );
 
-        auto *owner{ session.get() };
-        lua["ScriptableAsset"] = lua.create_table_with( "Load", [owner]( const std::string &path ) { return LoadAsset( *owner, path ); } );
+        if ( machine.Call( 0, 1, error ) ) {
+            session->mFindComponent = LuaReference{ lua };
+        }
+
+        machine.Seal();
         return session;
     }
 
@@ -1008,47 +1240,24 @@ namespace mikoto::scripting {
     }
 
     auto LuaBehaviourRuntime::Execute( const scene::World &world, const eastl::string_view code, eastl::string &output ) -> bool {
-        auto &lua{ GetSession( world ).mState };
-        const std::string_view source{ code.data(), code.size() };
+        auto &session{ GetSession( world ) };
+        auto &machine{ session.mMachine };
+        auto *lua{ machine.GetState() };
+        const LuaStackScope scope{ lua };
+        const std::string source{ code.data(), code.size() };
         std::string printed{};
+        std::string error{};
+        int results{};
 
-        // While the code runs, print also writes into the output.
-        lua.set_function( "print", [&printed]( sol::variadic_args arguments, sol::this_state state ) {
-            const auto line{ JoinValues( sol::state_view{ state }, arguments ) };
-            Report( engine::ConsoleLogLevel::eInfo, line );
-            printed += line + '\n';
-        } );
+        // An expression gives its value back; anything else runs as a chunk. Compiling says which.
+        const auto expression{ fmt::format( "return {}", source ) };
+        const bool isExpression{ machine.Load( expression, "=console", error ) };
 
-        // An expression gives its value back; anything else runs as a chunk.
-        auto chunk{ lua.load( fmt::format( "return {}", source ), "=agent" ) };
+        session.mPrinted = &printed;
+        const bool succeeded{ machine.RunConsole( isExpression ? expression : source, results, error ) };
+        session.mPrinted = nullptr;
 
-        if ( !chunk.valid() ) {
-            chunk = lua.load( source, "=agent" );
-        }
-
-        std::string result{};
-        bool succeeded{ chunk.valid() };
-
-        if ( succeeded ) {
-            const auto function{ chunk.get<sol::protected_function>() };
-            const sol::protected_function_result returned{ function() };
-            succeeded = returned.valid();
-
-            if ( succeeded ) {
-                result = JoinValues( lua, returned );
-            }
-            else {
-                const sol::error error = returned;
-                result = error.what();
-            }
-        }
-        else {
-            const sol::error error = chunk;
-            result = error.what();
-        }
-
-        lua.set_function( "print", &Print );
-        output = ( printed + result ).c_str();
+        output = ( printed + ( succeeded ? JoinValues( lua, results ) : error ) ).c_str();
         return succeeded;
     }
 
@@ -1075,18 +1284,19 @@ namespace mikoto::scripting {
             return nullptr;
         }
 
-        auto &lua{ session.mState };
-        auto self{ lua.create_table() };
-        self.raw_set( kHandleKey, api::LuaBehaviour{ info.mReference } );
-
+        auto *lua{ session.mMachine.GetState() };
         const std::string name{ info.mSlot.mSource.GetC_Str() };
-        self.raw_set( kNameKey, std::string{ luaClass->mSchema.mClassName.c_str() } );
+        PendingReferences references{};
 
-        LuaReferences references{};
+        lua_newtable( lua );
+        const auto self{ lua_gettop( lua ) };
+        Push( lua, api::LuaBehaviour{ info.mReference } );
+        lua_rawsetfield( lua, self, kHandleKey );
         ApplyFields( session, *luaClass, self, info.mSlot.mFields, name, references );
-        self[sol::metatable_key] = luaClass->mMetatable;
+        luaClass->mMetatable.Push( lua );
+        lua_setmetatable( lua, self );
 
-        return eastl::make_unique<LuaBehaviourInstance>( session, self, *luaClass, name, info.mReference.mActor, eastl::move( references ) );
+        return eastl::make_unique<LuaBehaviourInstance>( session, *luaClass, name, info.mReference.mActor, eastl::move( references ) );
     }
 
     // A changed file's class is retired, not freed: instances of it run until the behaviour
@@ -1156,23 +1366,22 @@ namespace mikoto::scripting {
 
 namespace mikoto::scripting::api {
 
-    auto ExtendLuaActor( sol::state &lua, sol::usertype<LuaActor> &type ) -> void {
-        ( void )lua;
+    auto GetLuaBehaviour( lua_State *lua ) -> int {
+        const auto self{ Check<LuaActor>( lua, 1 ) };
+        const auto name{ Check<eastl::string_view>( lua, 2 ) };
+        const auto &behaviours{ LuaMachine::GetOwner<LuaSession>( lua )->mBehaviours };
 
-        type["GetBehaviour"] = []( const LuaActor &self, std::string_view name, sol::this_state state ) -> sol::object {
-            const sol::state_view lua{ state };
-            const auto list{ GetActorBehaviours( lua ).get<sol::optional<sol::table>>( self.mReference.mActor ) };
-
-            for ( std::size_t index{ 1 }; list && index <= list->size(); ++index ) {
-                const auto behaviour{ list->get<sol::table>( index ) };
-
-                if ( behaviour.raw_get_or( kNameKey, std::string{} ) == name ) {
-                    return behaviour;
+        if ( const auto found{ behaviours.find( self.mReference.mActor ) }; found != behaviours.end() ) {
+            for ( const auto *behaviour: found->second ) {
+                if ( behaviour->GetClassName() == name ) {
+                    behaviour->GetSelf().Push( lua );
+                    return 1;
                 }
             }
+        }
 
-            return sol::make_object( lua, sol::lua_nil );
-        };
+        lua_pushnil( lua );
+        return 1;
     }
 
 }// namespace mikoto::scripting::api

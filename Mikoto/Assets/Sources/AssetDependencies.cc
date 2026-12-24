@@ -270,7 +270,7 @@ namespace mikoto::asset {
         }
     }
 
-    auto MakeAssetProjectLocal( const filesystem::Path &path, const filesystem::Path &assetsDirectory, AssetType type ) -> filesystem::Path {
+    auto MakeAssetProjectLocal( const filesystem::Path &path, const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name ) -> filesystem::Path {
         if ( assetsDirectory.IsEmpty() ) {
             MKT_THROW_INVALID_ARGUMENT( "Project-local imports require an Assets directory." );
         }
@@ -297,9 +297,11 @@ namespace mikoto::asset {
         }
         const auto category{ assets / GetAssetTypeDirectory( type ) };
         std::filesystem::create_directories( category );
-        auto bundle{ category / source.stem() };
+        const auto folder{ name.empty() ? source.stem() : filesystem::Path{ name }.GetPathTyped<std::filesystem::path>() };
+        auto bundle{ category / folder };
         for ( core::u32 suffix{ 1 }; !std::filesystem::create_directory( bundle ); ++suffix ) {
-            bundle = category / ( source.stem().string() + "_" + std::to_string( suffix ) );
+            bundle = category / folder;
+            bundle += "_" + std::to_string( suffix );
         }
         try {
             std::map<std::filesystem::path, std::filesystem::path> copies{};

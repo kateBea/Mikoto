@@ -23,19 +23,21 @@
 
 namespace mikoto::material {
 
+    /** Corrections before tone mapping: exposure, white balance and the balance of the channels. */
     struct ColorCorrectionSettings {
         bool mEnabled{};
 
-        core::f32 mExposure{};// Stops.
-        core::f32 mTemperature{};// Normalized blue/yellow, [-1,1].
-        core::f32 mTint{};// Normalized green/magenta, [-1,1].
+        core::f32 mExposure{}; /**< Stops. */
+        core::f32 mTemperature{}; /**< Normalized blue/yellow, [-1,1]. */
+        core::f32 mTint{}; /**< Normalized green/magenta, [-1,1]. */
 
-        // Channel mixer: each output channel from red, green and blue.
+        /** Channel mixer: each output channel from red, green and blue. */
         core::float3 mRed{ 1.0f, 0.0f, 0.0f };
         core::float3 mGreen{ 0.0f, 1.0f, 0.0f };
         core::float3 mBlue{ 0.0f, 0.0f, 1.0f };
     };
 
+    /** The look: slope, offset and power, and shadows, midtones and highlights apart. */
     struct ColorGradingSettings {
         bool mEnabled{};
 
@@ -55,40 +57,42 @@ namespace mikoto::material {
         core::f32 mSaturation{ 1.0f };
     };
 
+    /** Grain made of simulated film crystals. */
     struct FilmGrainSettings {
         core::f32 mAmount{ 0.01f };
 
         // Grain size.
-        core::f32 mRadius{ 0.35f };// Mean grain radius in output pixels.
-        core::f32 mRadiusVariation{ 0.1f };// Standard deviation / mean.
+        core::f32 mRadius{ 0.35f }; /**< Mean grain radius in output pixels. */
+        core::f32 mRadiusVariation{ 0.1f }; /**< Standard deviation / mean. */
 
         // Reconstruction.
-        core::f32 mFilterSigma{ 0.6f };// Gaussian reconstruction width, pixels.
-        core::f32 mChromaticity{};// 0: common RGB emulsion, 1: independent layers.
+        core::f32 mFilterSigma{ 0.6f }; /**< Gaussian reconstruction width, pixels. */
+        core::f32 mChromaticity{}; /**< 0: common RGB emulsion, 1: independent layers. */
 
-        core::f32 mFrameRate{ 24.0f };// 0 freezes the pattern.
+        core::f32 mFrameRate{ 24.0f }; /**< 0 freezes the pattern. */
 
-        core::u32 mSamples{ 8 };// Monte Carlo reconstruction samples.
+        core::u32 mSamples{ 8 }; /**< Monte Carlo reconstruction samples. */
         core::u32 mSeed{ 1 };
     };
 
+    /** How a lens bends the picture, by an intensity or by the values of a calibration. */
     struct LensDistortionSettings {
         bool mEnabled{};
-        bool mUseCalibration{};// Selects the Brown-Conrady model; preserves both setups.
-        bool mAutoCrop{ true };// Artistic model: remove uncovered borders.
+        bool mUseCalibration{}; /**< Selects the Brown-Conrady model; preserves both setups. */
+        bool mAutoCrop{ true }; /**< Artistic model: remove uncovered borders. */
 
         // Artistic model.
         core::f32 mIntensity{};// [-1,1]: barrel / pincushion.
-        core::float2 mAxisMultiplier{ 1.0f };// Independent horizontal/vertical strength.
+        core::float2 mAxisMultiplier{ 1.0f }; /**< Independent horizontal/vertical strength. */
 
         // Calibrated model.
-        core::float3 mRadial{};// Brown-Conrady k1, k2, k3.
-        core::float2 mTangential{};// p1, p2.
+        core::float3 mRadial{}; /**< Brown-Conrady k1, k2, k3. */
+        core::float2 mTangential{}; /**< p1, p2. */
 
         // Shared by both.
         core::float2 mCenter{ 0.5f };
-        core::float2 mFocalScale{ 1.0f };// Normalized camera intrinsics.
-        core::f32 mScale{ 1.0f };// Crop/overscan scale.
+        core::float2 mFocalScale{ 1.0f }; /**< Normalized camera intrinsics. */
+        core::f32 mScale{ 1.0f }; /**< Crop/overscan scale. */
     };
 
     auto SanitizeColorCorrection( ColorCorrectionSettings &settings ) -> void;

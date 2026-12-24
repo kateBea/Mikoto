@@ -1,0 +1,3 @@
+# Japanese comes from the fallback, in the weight that suits the font.
+Font: "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
+Fallback: [ "NotoSansJP-VariableFont_wght.ttf" ]

@@ -23,6 +23,7 @@
 
 #include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
+#include <Filesystem/SavedPath.hh>
 
 #include <Scene/World.hh>
 
@@ -31,6 +32,8 @@
 namespace mikoto::runtime {
     namespace fs = std::filesystem;
     using namespace core;
+
+    static constexpr const char* kEditorResources{ "Editor" };
 
     struct PackagePaths {
         fs::path mSource{};
@@ -74,13 +77,14 @@ namespace mikoto::runtime {
         file->Write( eastl::string_view{ contents.data(), contents.size() }, compression );
     }
 
-    MKT_NODISCARD static auto RelocateAsset( const fs::path& asset, const PackagePaths& paths ) -> fs::path {
+    // What a packaged file at destination calls an asset: its place in the game, or in the engine.
+    MKT_NODISCARD static auto RelocateAsset( const fs::path& asset, const PackagePaths& paths, const fs::path& destination ) -> std::string {
         if ( IsInside( asset, paths.mSource ) ) {
-            return paths.mOutput / "Game" / fs::relative( asset, paths.mSource );
+            return filesystem::MakeSavedPath( paths.mOutput / "Game" / fs::relative( asset, paths.mSource ), destination.parent_path() );
         }
 
-        if ( IsInside( asset, paths.mResources ) ) {
-            return paths.mOutput / "Resources" / fs::relative( asset, paths.mResources );
+        if ( auto engine{ filesystem::MakeEnginePath( asset ) }; !engine.empty() ) {
+            return engine;
         }
 
         MKT_THROW_RUNTIME_ERROR( string::Format( "Import this external asset into the project before shipping: {}", Utf8( asset ) ) );
@@ -104,10 +108,8 @@ namespace mikoto::runtime {
         else if ( node.IsMap() ) {
             for ( auto entry: node ) {
                 const auto& key{ entry.first.Scalar() };
-                const bool assetPath{ key == "MaterialPath" || key == "ModelPath" || key == "TexturePath" || key == "FontPath" ||
-                                      key == "ClipPath" || key == "ScriptPath" || key == "PrefabPath" || key == "HeightmapPath" || key == "SkeletonPath" || key == "GroomPath" };
 
-                if ( !assetPath ) {
+                if ( !scene::World::IsAssetPathKey( key.c_str() ) ) {
                     RewriteSceneAssets( entry.second, paths, destination, visited, depth + 1 );
                     continue;
                 }
@@ -116,9 +118,8 @@ namespace mikoto::runtime {
                     continue;
                 }
 
-                const auto asset{ fs::canonical( fs::u8path( entry.second.Scalar() ) ) };
-                const auto target{ RelocateAsset( asset, paths ) };
-                node[key] = Utf8( target.lexically_relative( destination.parent_path() ) ).c_str();
+                const auto asset{ fs::weakly_canonical( fs::u8path( entry.second.Scalar() ) ) };
+                node[key] = RelocateAsset( asset, paths, destination );
             }
         }
     }
@@ -155,19 +156,11 @@ namespace mikoto::runtime {
 
             filesystem::FileCompression compression{};
             auto document{ ReadYaml( it->path(), &compression ) };
-            const bool materialFile{ it->path().extension() == ".mktmtl" };
-
-            if ( !materialFile || document["Version"].as<core::i32>( 1 ) >= 2 ) {
-                scene::World::ConvertSceneAssetPaths( document, filesystem::Path{ it->path() }, false );
-            }
+            scene::World::ConvertSceneAssetPaths( document, filesystem::Path{ it->path() }, false );
 
             const auto destination{ paths.mOutput / "Game" / fs::relative( it->path(), paths.mSource ) };
             core::usize visited{};
             RewriteSceneAssets( document, paths, destination, visited );
-
-            if ( materialFile ) {
-                document["Version"] = 2;
-            }
 
             scenes.push_back( PackagedScene{
                 .mDestination = destination,
@@ -213,7 +206,12 @@ namespace mikoto::runtime {
             fs::copy( licenses, paths.mOutput / "Licenses", fs::copy_options::recursive );
         }
 
-        fs::copy( paths.mResources, paths.mOutput / "Resources", fs::copy_options::recursive );
+        for ( const auto& entry: fs::directory_iterator{ paths.mResources } ) {
+            // A game needs the engine's resources, never the editor's.
+            if ( entry.path().filename() != kEditorResources ) {
+                fs::copy( entry.path(), paths.mOutput / "Resources" / entry.path().filename(), fs::copy_options::recursive );
+            }
+        }
     }
 
     auto PackageGame( const project::Project& project, const fs::path& executable,
@@ -249,6 +247,7 @@ namespace mikoto::runtime {
         document["Assets"] = Utf8( fs::relative( assets, paths.mSource ) ).c_str();
 
         fs::create_directories( paths.mOutput / "Game" );
+        fs::create_directories( paths.mOutput / "Resources" );
         StageRuntime( executable, paths );
 
         for ( const auto& file: files ) {

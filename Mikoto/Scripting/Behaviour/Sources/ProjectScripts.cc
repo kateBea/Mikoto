@@ -16,6 +16,8 @@
 #include <filesystem>
 #include <system_error>
 
+#include <Filesystem/SavedPath.hh>
+
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
 namespace mikoto::scripting {
@@ -28,6 +30,7 @@ namespace mikoto::scripting {
     // Inside the project's cache ( filesystem::CacheKind::eScripts ).
     static constexpr const char *kCSharpBuildFolder{ "Scripts/CSharp" };
     static constexpr const char *kNativeBuildFolder{ "Scripts/Native" };
+    static constexpr const char *kLuaTypesFile{ "Scripts/Lua/mikoto.d.luau" };
     static constexpr const char *kNativeModuleName{ "MikotoScripts.mktnative" };
     static constexpr const char *kAssemblyExtension{ ".dll" };
 
@@ -76,13 +79,7 @@ namespace mikoto::scripting {
     }
 
     auto ProjectScripts::Resolve( eastl::string_view path ) -> filesystem::Path {
-        const auto native{ std::filesystem::u8path( std::string{ path.data(), path.size() } ) };
-
-        if ( native.empty() || native.is_absolute() || GetDirectory().IsEmpty() ) {
-            return filesystem::Path{ native };
-        }
-
-        return filesystem::Path{ ( Native( GetDirectory() ) / native ).lexically_normal() };
+        return filesystem::Path{ filesystem::ResolveSavedPath( { path.data(), path.size() }, Native( GetDirectory() ) ) };
     }
 
     auto ProjectScripts::Resolve( const filesystem::Path &path ) -> filesystem::Path {
@@ -102,6 +99,13 @@ namespace mikoto::scripting {
         const auto absolute{ std::filesystem::absolute( Native( Resolve( path ) ) ).lexically_normal() };
         const auto relative{ GetDirectory().IsEmpty() ? std::filesystem::path{} : absolute.lexically_relative( Native( GetDirectory() ) ) };
         const bool inside{ !relative.empty() && *relative.begin() != ".." };
+
+        if ( !inside ) {
+            if ( const auto engine{ filesystem::MakeEnginePath( absolute ) }; !engine.empty() ) {
+                return engine.c_str();
+            }
+        }
+
         const auto text{ ( inside ? relative : absolute ).generic_u8string() };
         return { reinterpret_cast<const char *>( text.data() ), text.size() };
     }
@@ -126,6 +130,14 @@ namespace mikoto::scripting {
 
     auto ProjectScripts::GetNativeScriptsDirectory() -> filesystem::Path {
         return filesystem::Path{ Native( GetAssetsDirectory() ) / kNativeFolder };
+    }
+
+    auto ProjectScripts::IsLuaExtension( eastl::string_view extension ) -> bool {
+        return extension == "lua" || extension == "luau";
+    }
+
+    auto ProjectScripts::GetLuaTypes() -> filesystem::Path {
+        return filesystem::Path{ Native( GetCacheDirectory() ) / kLuaTypesFile };
     }
 
     auto ProjectScripts::GetNativeModule() -> filesystem::Path {

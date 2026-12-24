@@ -28,6 +28,7 @@
 
 namespace mikoto::scene {
 
+    /** What an actor was made as. */
     enum class ActorType {
         eEmpty,
         eSound,
@@ -44,6 +45,7 @@ namespace mikoto::scene {
         eCount,
     };
 
+    /** A handle to something in a world. It is as cheap to copy as a pointer, and becomes invalid when the actor is destroyed. */
     class Actor {
     public:
         /**
@@ -90,7 +92,7 @@ namespace mikoto::scene {
 
         /**
          * Adds the specified components to this entity
-         * @retuns newly added component
+         * @returns The newly added component
          * @param args pack containing the arguments to initialize the new component
          * @tparam ComponentType type of the new component
          * @tparam Args pack of types for the arguments required to initialize the new component
@@ -105,7 +107,7 @@ namespace mikoto::scene {
 
         /**
          * Adds the specified components to this entity, or returns the instance if any.
-         * @retuns newly added component or existing one
+         * @returns The newly added component or existing one
          * @param args pack containing the arguments to initialize the new component
          * @tparam ComponentType type of the new component
          * @tparam Args pack of types for the arguments required to initialize the new component

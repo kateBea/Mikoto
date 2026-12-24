@@ -60,6 +60,7 @@ namespace mikoto::renderer {
         eastl::string mSourceName{};
     };
 
+    /** Settings of the shader library. */
     struct ShaderLibraryDescription {
         rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eVulkan };
 
@@ -75,6 +76,7 @@ namespace mikoto::renderer {
         filesystem::Path mCachePath{};
     };
 
+    /** The engine's shaders: compiled from Slang when first asked for, then kept on disk. Safe to use from several threads. */
     class ShaderLibrary final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit ShaderLibrary( const ShaderLibraryDescription &description );

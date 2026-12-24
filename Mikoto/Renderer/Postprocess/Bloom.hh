@@ -19,6 +19,7 @@
 
 namespace mikoto::renderer {
 
+    /** How bright things glow. */
     struct BloomSettings {
         core::f32 mThreshold{ 1.0f };
         core::f32 mIntensity{ 0.25f };

@@ -33,6 +33,8 @@
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/CommandQueue.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>
+#include <Renderer/Rhi/VideoEncoder.hh>
+#include <Renderer/Rhi/CrashDiagnostics.hh>
 #include <Renderer/Rhi/AccelerationStructure.hh>
 
 namespace mikoto::platform {
@@ -41,7 +43,7 @@ namespace mikoto::platform {
 
 namespace mikoto::renderer::rhi {
 
-    /** @brief Process memory usage on the selected adapter, in bytes.
+    /** Process memory usage on the selected adapter, in bytes.
      * Local memory is VRAM on a discrete GPU; non-local memory is shared RAM.
      * Uses OS accounting where available; allocator backends may provide an estimate.
      * This is not the whole adapter's usage. OS readings include driver allocations.
@@ -52,15 +54,39 @@ namespace mikoto::renderer::rhi {
         bool mAvailable{};
     };
 
+    /** How much the API's own layers check. Every level needs the layers installed. */
+    enum struct ValidationLevel : core::u8 {
+        eOff,
+        /** API usage. */
+        eCore,
+        /** Adds GPU-assisted, synchronization and best-practice checks. Slow. */
+        eGpuAssisted
+    };
+
     /**
      * Selects the API, device class and required capabilities for an RHI device.
      */
     struct GpuDeviceCreateInfo {
         GraphicsAPI mApi{ GraphicsAPI::eInvalid };
-        GpuDeviceType mDeviceType{ GpuDeviceType::eInvalid };
-        GpuFeatureSupportFlags mFeatureSupportFlags{ GpuFeatureSupportFlagsBits::None };
 
-        // Borrowed window for devices that load functions through a window context.
+        /** eInvalid has no preference: a discrete GPU if there is one, else any other. */
+        GpuDeviceType mDeviceType{ GpuDeviceType::eInvalid };
+
+        // Creating a swap chain needs WindowPresentation.
+        GpuFeatureSupportFlags mFeatureSupportFlags{ GpuFeatureSupportFlagsBits::None };
+        ValidationLevel mValidation{ ValidationLevel::eOff };
+        CrashDiagnosticsLevel mCrashDiagnostics{ CrashDiagnosticsLevel::eBasic };
+
+        /** Vulkan: every texture stays in one layout, whatever uses it. For measuring. */
+        bool mGeneralTextureLayout{};
+
+        /**
+         * How many frames the application keeps in flight. It calls RunGarbageCollection once
+         * per frame, after waiting for the frame that many frames back.
+         */
+        core::u32 mFramesInFlight{ 2 };
+
+        /** Only OpenGL reads it: the device loads its functions through the window's context. */
         platform::IWindow* mWindow{};
     };
 
@@ -178,6 +204,14 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto CreateVideoDecoder( const VideoDecoderDescription& description ) -> VideoDecoderHandle = 0;
 
         /**
+         * Creates a hardware video encoder.
+         *
+         * @returns The encoder, or an empty handle without an encode queue.
+         * @note Sizes, frame rates and rate controls the GPU cannot do throw exceptions.
+         */
+        MKT_NODISCARD virtual auto CreateVideoEncoder( const VideoEncoderDescription& description ) -> VideoEncoderHandle = 0;
+
+        /**
          * Creates a texture from an RHI description.
          *
          * @param description Texture creation parameters.
@@ -249,6 +283,8 @@ namespace mikoto::renderer::rhi {
         /**
          * Creates an immutable compute pipeline.
          *
+         * On Vulkan and D3D12, shaders and pipelines may be created on several threads at once.
+         *
          * @param description Compute-pipeline creation parameters.
          * @returns The created pipeline.
          */
@@ -272,7 +308,7 @@ namespace mikoto::renderer::rhi {
         */
         MKT_NODISCARD virtual auto IsFeatureSupported( GpuFeatureSupportFlags supportFlags ) const -> bool = 0;
 
-        /** @brief Checks which features were requested when this device was created.
+        /** Checks which features were requested when this device was created.
          *
          * This reports the creation request independently of hardware support or enablement.
          * @param requestFlags Feature flags to check against the device creation request.
@@ -338,7 +374,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto CreateShader( const ShaderModuleCreateDescription& desc ) -> ShaderModuleHandle = 0;
 
         /**
-         * @brief Creates a new Shader Binding Table (SBT) instance for ray-tracing pipelines.
+         * Creates a new Shader Binding Table (SBT) instance for ray-tracing pipelines.
          *
          * @param desc Configuration and layout criteria used to initialize the shader table.
          * @return A handle representing the newly created shader table object.
@@ -486,7 +522,7 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto SupportsSceneMultisampling( Multisampling samples ) const -> bool = 0;
 
-        /** @brief Returns the highest RHI sample count supported by the scene attachments.
+        /** Returns the highest RHI sample count supported by the scene attachments.
          * Tests both HDR color and depth through SupportsSceneMultisampling.
          * Returns eMsaaX1 when the backend cannot render a multisampled scene.
          */
@@ -523,7 +559,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto GetMemoryAvailable() const -> core::usize = 0;
 
         /**
-         * Reports whether @ref Init has completed successfully.
+         * Reports whether Initialize has completed successfully.
          *
          * @returns True when the device has been initialized.
          */
@@ -564,6 +600,9 @@ namespace mikoto::renderer::rhi {
          * @returns The driver version.
          */
         MKT_NODISCARD virtual auto GetDriverVersion() const -> eastl::string_view = 0;
+
+        /** The reports written when the device is lost. */
+        MKT_NODISCARD virtual auto GetCrashDiagnostics() -> ICrashDiagnostics& = 0;
 
         /**
          * Creates the platform-supported backend selected by @p createInfo.

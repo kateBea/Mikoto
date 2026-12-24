@@ -26,24 +26,27 @@
 
 namespace mikoto::core {
 
+    /** Processor and memory use of the machine and of this process, sampled every so often. */
     class SystemStats final : public core::SubsystemBase, public core::Singleton<SystemStats> {
     public:
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        // Can be called by background thread every x time
-        // to avoid overhead spinning cpu
+        /**
+         * Can be called by background thread every x time
+         * to avoid overhead spinning cpu
+         */
         auto Update( core::f32 ts ) -> void override;
 
-        // Tells how often we fetch system stats (in seconds)
+        /** Tells how often we fetch system stats (in seconds) */
         auto SetUpdateFrequency( core::f32 seconds ) -> void;
 
-        // CPU
+        /** CPU */
         MKT_NODISCARD auto GetCpuUsage() const -> core::f64;
         MKT_NODISCARD auto GetCpuName() const -> eastl::string_view;
         MKT_NODISCARD auto GetProcessRamUsage() const -> core::f64;
 
-        // In bytes
+        /** In bytes */
         MKT_NODISCARD auto GetSharedRam() const -> core::f64;
         MKT_NODISCARD auto GetFreeRam() const -> core::f64;
         MKT_NODISCARD auto GetTotalRam() const -> core::f64;

@@ -49,13 +49,13 @@ namespace mikoto::editor {
     /** Selects the image GetFinalImage() returns from the next frame on. */
     auto SelectFinalImage( renderer::ISceneRenderer &renderer, renderer::FinalImageType type ) -> void;
 
-    /** @return The renderer's picking, or one that never picks when it has none. */
+    /** The renderer's picking, or one that never picks when it has none. */
     MKT_NODISCARD auto GetPicking( renderer::ISceneRenderer &renderer ) -> renderer::IScenePicking &;
 
-    /** @return The renderer's diagnostics, or empty ones when it has none. */
+    /** The renderer's diagnostics, or empty ones when it has none. */
     MKT_NODISCARD auto GetDiagnostics( const renderer::ISceneRenderer &renderer ) -> const renderer::ISceneDiagnostics &;
 
-    /** @return The renderer's graph inspection, or an empty one when it has none. */
+    /** The renderer's graph inspection, or an empty one when it has none. */
     MKT_NODISCARD auto GetGraphInspection( const renderer::ISceneRenderer &renderer ) -> const renderer::IGraphInspection &;
 
     /** Adds a path-traced capture's AOVs to an EXR, in EXR's usual layer names: albedo,

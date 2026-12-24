@@ -22,12 +22,11 @@
 #include <thread>
 #include <utility>
 
+#include <Core/CVar.hh>
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
-
-#include <ImGui/ImGuiService.hh>
 
 #include <Logging/Logger.hh>
 
@@ -35,8 +34,9 @@
 
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Passes/CrashTest.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
-#include <Ui/RmlUiService.hh>
 
 
 #include <Shaders/ShaderCompiler.hh>
@@ -48,7 +48,7 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
 
     RenderSystem::RenderSystem( const RenderSystemCreateInfo &options )
-        : mWindow{ options.mWindow }, mApi{ options.mApi }, mRefreshRate{ options.mRefreshRate }, mEnableImGui{ options.mEnableImGui } {
+        : mWindow{ options.mWindow }, mApi{ options.mApi }, mPresentMode{ options.mPresentMode } {
     }
 
     RenderSystem::~RenderSystem() = default;
@@ -68,6 +68,11 @@ namespace mikoto::renderer {
         InitContext();
         mShaderLibrary->SetDevice( GetGpuDevice() );
 
+        RegisterCrashTests();
+        GetGpuDevice()->GetCrashDiagnostics().SetReportSection( "Engine", [this]( eastl::string &text ) {
+            text += string::Format( "Frame: {}\nScene: {}\n", mFrameIndex, mReportedScene.empty() ? "(none)" : mReportedScene.c_str() );
+        } );
+
         // Physics draws its debug view through this ( physics::IPhysicsDebugRenderer ); the
         // renderer owns the GPU side.
         mPhysicsDebugRenderer = PhysicsDebugRendererSimple::Create( PhysicsDebugRendererSimpleCreateInfo{}
@@ -78,9 +83,6 @@ namespace mikoto::renderer {
         if ( mPhysicsDebugRenderer ) {
             mPhysicsDebugRenderer->Initialize();
         }
-
-        mUiService = eastl::make_unique<ui::RmlUiService>( GetGpuDevice() );
-        mUiService->Initialize();
 
         mIsInitialized = true;
     }
@@ -104,21 +106,10 @@ namespace mikoto::renderer {
             mPhysicsDebugRenderer.reset();
         }
 
-        if ( mUiService ) {
-            mUiService->Shutdown();
-            mUiService.reset();
-        }
-
         // Modules release their device objects before the context destroys the device.
         mShaderLibrary.reset();
 
-        if ( mImguiService && mEnableImGui ) {
-            mImguiService->Shutdown();
-            mImguiService.reset();
-        }
-
-        mContext->Shutdown();
-        mContext = nullptr;
+        mContext.reset();
 
         mIsInitialized = false;
     }
@@ -126,7 +117,6 @@ namespace mikoto::renderer {
     auto RenderSystem::Update( float ts ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        mContext->Update();
         UpdateCompiledMaterials();
     }
 
@@ -172,6 +162,12 @@ namespace mikoto::renderer {
         return mVideoBitstreams;
     }
 
+    auto RenderSystem::SetReportedScene( eastl::string_view name ) -> void {
+        if ( mReportedScene != name ) {
+            mReportedScene = name;
+        }
+    }
+
     auto RenderSystem::PrepareFrame() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -196,20 +192,10 @@ namespace mikoto::renderer {
 
         mCpuFrameStart = std::chrono::steady_clock::now();
         mCpuFrameActive = true;
-
-        // Using the GUI library is optional, we
-        // need to check for availability
-        if ( mEnableImGui && mImguiService ) {
-            mImguiService->PrepareFrame();
-        }
     }
 
     auto RenderSystem::SubmitFrame() -> void {
         MKT_BEGIN_PROFILER();
-
-        if ( mEnableImGui && mImguiService ) {
-            mImguiService->EndFrame();
-        }
 
         mContext->SubmitFrame();
     }
@@ -227,18 +213,6 @@ namespace mikoto::renderer {
 
     auto RenderSystem::GetCpuFrameMilliseconds() const -> core::f64 {
         return mCpuFrameMilliseconds;
-    }
-
-    auto RenderSystem::UpdateInterfaces() -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( mUiService ) {
-            mUiService->UpdateInterfaces( mFrameIndex );
-        }
-    }
-
-    auto RenderSystem::GetUiService() -> ui::RmlUiService * {
-        return mUiService.get();
     }
 
     auto RenderSystem::SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void {
@@ -288,42 +262,138 @@ namespace mikoto::renderer {
     auto RenderSystem::InitContext() -> void {
         MKT_BEGIN_PROFILER();
 
-        const RenderContextCreateInfo createInfo{
+        // The device's textures and the graph's barriers have to agree on it.
+        const bool generalLayout{ mApi == rhi::GraphicsAPI::eVulkan && core::CVarRegistry::Get()->GetValue<bool>( "renderer.general_layout", false ) };
+        SetGeneralTextureLayout( generalLayout );
+
+        mContext = eastl::make_unique<RenderContext>( RenderContextCreateInfo{
             .mWindow = mWindow,
-            .mRefreshRate = mRefreshRate,
-            .mApi = mApi
+            .mApi = mApi,
+            .mDeviceType = ReadDeviceType(),
+            .mValidation = ReadValidationLevel(),
+            .mCrashDiagnostics = ReadCrashDiagnostics(),
+            .mGeneralTextureLayout = generalLayout,
+            .mFeatures = ReadRequestedFeatures(),
+            .mPresentMode = mPresentMode,
+            .mPresentMethod = ReadPresentMethod()
+        } );
+    }
+
+    auto RenderSystem::ReadDeviceType() const -> rhi::GpuDeviceType {
+        // Built games have no such setting: without one the device picks the best GPU there is.
+        return rhi::InferGpuDeviceType( core::CVarRegistry::Get()->GetValue<eastl::string>( "device_type", eastl::string{} ) );
+    }
+
+    // The editor asks for "full"; a built game has no setting and gets the small report.
+    auto RenderSystem::ReadCrashDiagnostics() const -> rhi::CrashDiagnosticsLevel {
+        const auto setting{ core::CVarRegistry::Get()->GetValue<eastl::string>( "renderer.crash_diagnostics", eastl::string{ "basic" } ) };
+
+        if ( setting == "off" ) {
+            return rhi::CrashDiagnosticsLevel::eOff;
+        }
+
+        return setting == "full" ? rhi::CrashDiagnosticsLevel::eFull : rhi::CrashDiagnosticsLevel::eBasic;
+    }
+
+    // "renderer.vulkan_validation" and "renderer.d3d12_validation" are "off", "core" or "gpu".
+    // Unset, and for the other APIs: core in Debug builds, off in the rest.
+    auto RenderSystem::ReadValidationLevel() const -> rhi::ValidationLevel {
+#if !defined( NDEBUG )
+        constexpr auto kBuildDefault{ rhi::ValidationLevel::eCore };
+#else
+        constexpr auto kBuildDefault{ rhi::ValidationLevel::eOff };
+#endif
+        core::cstr name{};
+
+        switch ( mApi ) {
+            case rhi::GraphicsAPI::eVulkan:
+                name = "renderer.vulkan_validation";
+                break;
+            case rhi::GraphicsAPI::eD3D12:
+                name = "renderer.d3d12_validation";
+                break;
+            default:
+                return kBuildDefault;
+        }
+
+        const auto setting{ core::CVarRegistry::Get()->GetValue<eastl::string>( name, eastl::string{} ) };
+
+        if ( setting == "gpu" ) {
+            return rhi::ValidationLevel::eGpuAssisted;
+        }
+
+        if ( setting == "core" ) {
+            return rhi::ValidationLevel::eCore;
+        }
+
+        if ( setting == "off" ) {
+            return rhi::ValidationLevel::eOff;
+        }
+
+        if ( !setting.empty() ) {
+            MKT_CORE_LOGGER_WARN( "Unknown {} '{}'; expected off, core or gpu.", name, setting.c_str() );
+        }
+
+        return kBuildDefault;
+    }
+
+    auto RenderSystem::ReadRequestedFeatures() const -> rhi::GpuFeatureSupportFlags {
+        using Bits = rhi::GpuFeatureSupportFlagsBits;
+
+        // The same keys for every API, so that changing it keeps the requests.
+        constexpr eastl::pair<eastl::string_view, rhi::GpuFeatureSupportFlags> kFeatures[]{
+            { "device_feature_raytracing_pipelines", Bits::RayTracingPipelines },
+            { "device_feature_ray_queries", Bits::RayQueries },
+            { "device_feature_shader_execution_reordering", Bits::ShaderExecutionReordering },
+            { "device_feature_opacity_micromaps", Bits::OpacityMicromaps },
+            { "device_feature_mesh_shaders", Bits::MeshShaders },
+            { "device_feature_task_shaders", Bits::TaskShaders },
+            { "device_feature_mesh_shader_queries", Bits::MeshShaderQueries },
+            { "device_feature_draw_indirect_count", Bits::DrawIndirectCount },
+            { "device_feature_texture_compression", Bits::BCTextureCompression },
+            { "device_feature_hardware_wireframe", Bits::HardwareWireframe },
+            { "device_feature_presentation_support", Bits::WindowPresentation },
+            { "device_feature_video_encoding", Bits::VideoEncoding },
+            { "device_feature_video_decoding", Bits::VideoDecoding }
         };
 
-        mContext = RenderContext::Create( createInfo );
+        const auto &settings{ core::CVarRegistry::Get() };
+        rhi::GpuFeatureSupportFlags requested{ Bits::None };
 
-        if ( !mContext ) {
-            MKT_THROW_RUNTIME_ERROR( "No valid context could be selected" );
-        }
-
-        if ( !mContext->Init() ) {
-            MKT_CORE_LOGGER_CRITICAL( "RenderSystem::Init - Could not initialize Render context." );
-        }
-        else {
-            // If we managed to create a valid API
-            // context we can initialize the GUI library
-            if ( mEnableImGui && mWindow ) {
-                InitGuiService();
+        for ( const auto &[key, feature]: kFeatures ) {
+            if ( settings.GetValue<bool>( key, false ) ) {
+                requested |= feature;
             }
         }
+
+        if ( requested.Has( Bits::TaskShaders ) ) {
+            requested |= Bits::MeshShaders;
+        }
+
+        // A window always presents, whatever the setting says.
+        if ( mWindow ) {
+            requested |= Bits::WindowPresentation;
+        }
+
+        return requested;
     }
 
-    auto RenderSystem::InitGuiService() -> void {
-        MKT_BEGIN_PROFILER();
+    // "renderer.present_method" is "quad" or "copy"; without it, the method each API has run with.
+    auto RenderSystem::ReadPresentMethod() const -> PresentMethod {
+        const auto setting{ core::CVarRegistry::Get()->GetValue<eastl::string>( "renderer.present_method", eastl::string{} ) };
 
-        // Imgui service
-        imgui::ImGuiServiceDescription imguiServiceCreateInfo{
-            .mWindow = mWindow,
-            .mDevice = GetGpuDevice(),
-            .mApi = mApi
-        };
+        if ( setting == "quad" ) {
+            return PresentMethod::eFullQuad;
+        }
 
-        mImguiService = eastl::make_unique<imgui::ImGuiService>( imguiServiceCreateInfo );
-        mImguiService->Initialize();
+        if ( setting == "copy" ) {
+            return PresentMethod::eCopy;
+        }
+
+        if ( !setting.empty() ) {
+            MKT_CORE_LOGGER_WARN( "Unknown renderer.present_method '{}'; expected quad or copy.", setting.c_str() );
+        }
+
+        return mApi == rhi::GraphicsAPI::eVulkan ? PresentMethod::eFullQuad : PresentMethod::eCopy;
     }
-
 }// namespace mikoto::renderer

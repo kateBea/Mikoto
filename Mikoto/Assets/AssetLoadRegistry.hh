@@ -32,6 +32,7 @@
 
 namespace mikoto::asset {
 
+    /** Loads assets of one type once per key and shares the result. Requests may come from any thread. */
     template<typename T>
     class AssetLoadRegistry {
     private:
@@ -157,6 +158,7 @@ namespace mikoto::asset {
             return result;
         }
 
+        /** Forgets assets nobody has held for the given time. Returns how many. */
         MKT_NODISCARD auto CollectUnused( std::chrono::seconds retention ) -> core::usize {
             eastl::vector<core::Ref<T>> retired{};
             const auto now{ std::chrono::steady_clock::now() };

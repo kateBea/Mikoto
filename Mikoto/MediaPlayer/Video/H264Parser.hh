@@ -26,6 +26,8 @@
 
 #include <MediaPlayer/Types.hh>
 
+#include <Renderer/Rhi/VideoTypes.hh>
+
 namespace mikoto::mediaplayer {
 
     /** Where one coded slice's NAL unit sits inside an MP4 sample, without its length prefix. */
@@ -35,21 +37,21 @@ namespace mikoto::mediaplayer {
     };
 
     /** Lists a sample's coded-slice NAL units from their length prefixes and one-byte headers only.
-     * @details No slice header is read, so packing a whole clip for the GPU costs a byte scan.
+     * No slice header is read, so packing a whole clip for the GPU costs a byte scan.
      * @throws core::RuntimeException If a length prefix runs past the sample.
      */
     auto FindH264SliceNals( eastl::span<const core::ubyte> sample, core::u32 nalLengthBytes, eastl::vector<H264SliceNal>& slices ) -> void;
 
-    // Own every parameter referenced by a recorded decode, including multi-slice pictures.
+    /** A picture read from a clip: its coded parameters, and when it shows. */
     class H264Picture final : public core::ReferenceCounted<H264Picture> {
     public:
+        /** The parameters alone, for the decoder. */
+        MKT_NODISCARD auto GetCoded() const -> renderer::rhi::H264PictureHandle;
+
         MKT_NODISCARD auto GetSps() const -> const h264::SPS&;
         MKT_NODISCARD auto GetPps() const -> const h264::PPS&;
 
         MKT_NODISCARD auto GetSlices() const -> eastl::span<const h264::SliceHeader>;
-
-        /** Each slice's start in the picture's packed bytes, with 4-byte start codes before every slice. */
-        MKT_NODISCARD auto GetSliceOffsets() const -> eastl::span<const core::u32>;
 
         MKT_NODISCARD auto GetDuration() const -> Timestamp;
         MKT_NODISCARD auto GetSampleIndex() const -> core::u64;
@@ -62,21 +64,15 @@ namespace mikoto::mediaplayer {
         friend class H264Parser;
 
     private:
-        h264::SPS mSps{};
-        h264::PPS mPps{};
-
-        eastl::vector<h264::SliceHeader> mSlices{};
-        eastl::vector<core::u32> mSliceOffsets{};
+        renderer::rhi::H264PictureHandle mCoded{ renderer::rhi::H264PictureHandle::New() };
 
         core::u64 mSampleIndex{};
 
         Timestamp mPresentationTime{};
         Timestamp mDuration{};
-
-        bool mIdr{};
-        bool mReference{};
     };
 
+    /** Reads what a decoder has to know from H.264 pictures. */
     class H264Parser final : public core::INonCopyable {
     public:
         explicit H264Parser( const VideoTrackInfo& track );

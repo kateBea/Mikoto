@@ -33,6 +33,7 @@ namespace mikoto::renderer {
 
     using WaterRefractionPlanes = eastl::fixed_vector<core::float4, 4, true>;
 
+    /** What is behind a water's surface. */
     struct WaterRefractionLayer {
         FGTextureHandle mColor{};
         FGTextureHandle mDepth{};
@@ -40,14 +41,15 @@ namespace mikoto::renderer {
         FGBufferHandle mPlane{};
         FGBufferHandle mFrame{};
 
-        core::u32 mView{};// view of WaterRefractionInfo::mViews
+        core::u32 mView{}; /**< view of WaterRefractionInfo::mViews */
         core::u32 mWidth{};
         core::u32 mHeight{};
     };
 
+    /** The pictures behind every water of a view. */
     struct WaterRefractionInfo {
         eastl::vector<WaterRefractionLayer> mLayers{};
-        const GeometryViewBatch *mViews{};// one camera-table view per layer, clipped to its water
+        const GeometryViewBatch *mViews{}; /**< one camera-table view per layer, clipped to its water */
         core::u32 mWidth{};
         core::u32 mHeight{};
     };

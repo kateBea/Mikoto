@@ -45,12 +45,12 @@ namespace mikoto::material::graph {
      */
     enum class IROp : core::u16 {
         // Leaves
-        eConstant,// mConstant
-        eInput,// mImmediate: MaterialInput
-        eParameter,// mImmediate: parameter index
-        eTexture,// mImmediate: texture slot
+        eConstant, /**< mConstant */
+        eInput, /**< mImmediate: MaterialInput */
+        eParameter, /**< mImmediate: parameter index */
+        eTexture, /**< mImmediate: texture slot */
 
-        // Component-wise math ( the result has the widest argument's width )
+        /** Component-wise math ( the result has the widest argument's width ) */
         eAdd,
         eSubtract,
         eMultiply,
@@ -65,48 +65,48 @@ namespace mikoto::material::graph {
         eOneMinus,
         eSine,
         eCosine,
-        eClamp,// value, minimum, maximum
-        eLerp,// a, b, t
-        eStep,// edge, value
-        eSmoothStep,// edge0, edge1, value
-        eSelect,// condition ( > 0.5 ), a, b
+        eClamp, /**< value, minimum, maximum */
+        eLerp, /**< a, b, t */
+        eStep, /**< edge, value */
+        eSmoothStep, /**< edge0, edge1, value */
+        eSelect, /**< condition ( > 0.5 ), a, b */
 
         // Vector
         eDot,
         eCross,
         eNormalize,
         eLength,
-        eComponent,// mImmediate: component index
-        eAppend,// concatenates the arguments' components
-        eSwizzle,// mImmediate: four 2-bit component indices, mType gives the count
-        eConvert,// to mType ( implicit link conversion )
-        eTransform,// mImmediate: MaterialSpace pair ( from << 8 | to )
+        eComponent, /**< mImmediate: component index */
+        eAppend, /**< concatenates the arguments' components */
+        eSwizzle, /**< mImmediate: four 2-bit component indices, mType gives the count */
+        eConvert, /**< to mType ( implicit link conversion ) */
+        eTransform, /**< mImmediate: MaterialSpace pair ( from << 8 | to ) */
 
-        // Colour ( MaterialX's hsvtorgb and rgbtohsv, the OSL formulas )
+        /** Colour ( MaterialX's hsvtorgb and rgbtohsv, the OSL formulas ) */
         eHsvToRgb,
         eRgbToHsv,
 
         // Textures
-        eSample2D,// texture, uv
-        eSampleCube,// texture, direction
-        eNormalMap,// encoded tangent-space normal ( 0..1 ), strength
+        eSample2D, /**< texture, uv */
+        eSampleCube, /**< texture, direction */
+        eNormalMap, /**< encoded tangent-space normal ( 0..1 ), strength */
 
         // Procedural
-        eNoise,// position, scale
-        eVoronoi,// position, scale
+        eNoise, /**< position, scale */
+        eVoronoi, /**< position, scale */
 
-        // MaterialX's noise library ( mImmediate: PackMaterialXNoise ), exact in every backend
-        eMaterialXNoise,// position: Perlin
-        eMaterialXFractal,// position, lacunarity, diminish: Perlin octaves
-        eMaterialXCellNoise,// position
-        eMaterialXWorley,// position, jitter
+        /** MaterialX's noise library ( mImmediate: PackMaterialXNoise ), exact in every backend */
+        eMaterialXNoise, /**< position: Perlin */
+        eMaterialXFractal, /**< position, lacunarity, diminish: Perlin octaves */
+        eMaterialXCellNoise, /**< position */
+        eMaterialXWorley, /**< position, jitter */
 
         // Closures
-        eOpenPbr,// base color, metalness, specular roughness, normal; mExtra: the other kOpenPbrSurfacePins in order
-        eEmission,// color, strength
-        eVolume,// color, density
-        eMixClosure,// a, b, factor
-        eAddClosure,// a, b
+        eOpenPbr, /**< base color, metalness, specular roughness, normal; mExtra: the other kOpenPbrSurfacePins in order */
+        eEmission, /**< color, strength */
+        eVolume, /**< color, density */
+        eMixClosure, /**< a, b, factor */
+        eAddClosure, /**< a, b */
 
         eCount,
     };
@@ -130,32 +130,39 @@ namespace mikoto::material::graph {
         eDensity,
         eHeight,
 
-        // MaterialX's default space for position and normal: the instance's own frame. Shaders
-        // without a placement ( particles, volumes ) read the world values.
+        /**
+         * MaterialX's default space for position and normal: the instance's own frame. Shaders
+         * without a placement ( particles, volumes ) read the world values.
+         */
         eObjectPosition,
         eObjectNormal,
 
         eCount,
     };
 
+    /** The space a direction is given in. */
     enum class MaterialSpace : core::u32 {
         eTangent,
         eWorld,
         eView,
     };
 
-    // eSample2D / eSampleCube immediate: the texture holds data ( roughness, masks, linear colour ),
-    // so it is read without the sRGB decode colour textures get.
+    /**
+     * eSample2D / eSampleCube immediate: the texture holds data ( roughness, masks, linear colour ),
+     * so it is read without the sRGB decode colour textures get.
+     */
     inline constexpr core::u32 kSampleLinearData{ 1u };
 
-    // eSample2D immediate, after kSampleLinearData: MaterialX's address mode per axis
-    // ( uaddressmode, vaddressmode ) and its nearest filter ( filtertype "closest" ). The node's
-    // settings use the same bits; MaterialGraph_Helpers.slang mirrors them.
+    /**
+     * eSample2D immediate, after kSampleLinearData: MaterialX's address mode per axis
+     * ( uaddressmode, vaddressmode ) and its nearest filter ( filtertype "closest" ). The node's
+     * settings use the same bits; MaterialGraph_Helpers.slang mirrors them.
+     */
     enum class SampleAddress : core::u32 {
-        ePeriodic,// the material sampler's repeat
+        ePeriodic, /**< the material sampler's repeat */
         eClamp,
         eMirror,
-        eConstant,// zero outside [0, 1]
+        eConstant, /**< zero outside [0, 1] */
     };
 
     inline constexpr core::u32 kSampleAddressUShift{ 2 };
@@ -172,7 +179,7 @@ namespace mikoto::material::graph {
         return static_cast<SampleAddress>( ( immediate >> shift ) & kSampleAddressMask );
     }
 
-    // Immediates of the MaterialX noise operations; MaterialGraph_Helpers.slang mirrors them.
+    /** Immediates of the MaterialX noise operations; MaterialGraph_Helpers.slang mirrors them. */
     inline constexpr core::u32 kMaterialXNoiseDimensionMask{ 0xF };// 2 reads Position.xy ( the texcoord nodes ), 3 Position
     inline constexpr core::u32 kMaterialXNoiseWidthShift{ 4 };      // result components, 1 to 3
     inline constexpr core::u32 kMaterialXNoiseWidthMask{ 0xF };
@@ -186,36 +193,40 @@ namespace mikoto::material::graph {
                ( solid ? kMaterialXNoiseSolidBit : 0u ) | ( ( octaves & kMaterialXNoiseOctavesMask ) << kMaterialXNoiseOctavesShift );
     }
 
+    /** One operation on earlier results. */
     struct IRInstruction {
         IROp mOp{ IROp::eConstant };
         ValueType mType{ ValueType::eNone };
 
         // Operands.
         eastl::fixed_vector<IRValue, kMaxIRArguments, false> mArguments{};
-        eastl::fixed_vector<IRValue, kMaxIRExtra, false> mExtra{};// OpenPBR: the pins after the fixed arguments
+        eastl::fixed_vector<IRValue, kMaxIRExtra, false> mExtra{}; /**< OpenPBR: the pins after the fixed arguments */
 
         core::u32 mImmediate{};
         Value mConstant{};
-        NodeID mSource{ kInvalidNodeID };// For diagnostics.
+        NodeID mSource{ kInvalidNodeID }; /**< For diagnostics. */
 
         MKT_NODISCARD auto operator==( const IRInstruction &other ) const -> bool;
     };
 
     inline constexpr core::u32 kNoTextureSlot{ ~0u };
 
+    /** A value that can change without compiling again. */
     struct IRParameter {
         eastl::string mName{};
         eastl::string mGroup{};
         Value mDefault{};
-        core::u32 mTextureSlot{ kNoTextureSlot };// A texture parameter's own entry in MaterialIR::mTextures.
-        eastl::string mCollection{};// Set when the value comes from this parameter collection, not the material.
+        core::u32 mTextureSlot{ kNoTextureSlot }; /**< A texture parameter's own entry in MaterialIR::mTextures. */
+        eastl::string mCollection{}; /**< Set when the value comes from this parameter collection, not the material. */
     };
 
+    /** Which result goes into which of the material's inputs. */
     struct IROutput {
-        eastl::string mName{};// The domain output pin.
+        eastl::string mName{}; /**< The domain output pin. */
         IRValue mValue{ kInvalidIRValue };
     };
 
+    /** A message about a node. */
     struct IRDiagnostic {
         NodeID mNode{ kInvalidNodeID };
         eastl::string mMessage{};

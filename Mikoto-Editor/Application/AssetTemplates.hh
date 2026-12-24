@@ -30,7 +30,7 @@
 
 namespace mikoto::editor {
 
-    /** @brief The files the Content Browser's Create menu and agents make from the editor's templates. */
+    /** The files the Content Browser's Create menu and agents make from the editor's templates. */
     enum class NewAssetType : core::u8 {
         eText,
         eLua,
@@ -47,21 +47,24 @@ namespace mikoto::editor {
         eDecal,
         eUiDocument,
         eVideoMaterial,
+        eFont,
+        eSeaState,
+        eAnimationGraph,
         eCount
     };
 
-    /** @brief The extension a new file of the type gets, with its dot. */
+    /** The extension a new file of the type gets, with its dot. */
     MKT_NODISCARD auto GetNewAssetExtension( NewAssetType type ) -> core::cstr;
 
-    /** @brief The name agents use for the type ( "surface_material" ). */
+    /** The name agents use for the type ( "surface_material" ). */
     MKT_NODISCARD auto GetNewAssetName( NewAssetType type ) -> eastl::string_view;
     MKT_NODISCARD auto FindNewAssetType( eastl::string_view name ) -> eastl::optional<NewAssetType>;
 
-    /** @brief The script language of script types; eUnknown for the others. */
+    /** The script language of script types; eUnknown for the others. */
     MKT_NODISCARD auto GetNewAssetLanguage( NewAssetType type ) -> scripting::ScriptLanguage;
 
     /**
-     * @brief Writes a new file of the type with the editor's template.
+     * Writes a new file of the type with the editor's template.
      * @param path The file, its extension included; its folder must exist.
      * @throws std::runtime_error When the file cannot be written ( scripts explain why in the console ).
      */

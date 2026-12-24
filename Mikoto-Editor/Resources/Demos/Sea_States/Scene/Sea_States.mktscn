@@ -1,0 +1,7739 @@
+# Sea states demo: calm, breeze and storm side by side, and a tank whose weather changes.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Sea_States",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Illuminance": 30000,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.5,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Shared/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Calm tank",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -246.0,
+          0,
+          -300.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          120.0,
+          300.0
+        ],
+        "Resolution": [
+          256,
+          256
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.65,
+        "MaterialPath": "../Assets/Materials/Clear_Water.mktmtl",
+        "Appearance": {
+          "InfiniteOcean": false,
+          "AdaptiveGeometry": false,
+          "QuadtreeGeometry": true,
+          "GeometryFocusRadius": 25,
+          "Scattering": [
+            0.004,
+            0.009,
+            0.011
+          ],
+          "WaveCaustics": true,
+          "CrestLight": 1.0,
+          "UnderwaterBlend": 4.0,
+          "MaximumDepth": 40,
+          "WaveDepth": 5.0,
+          "ShoreFoamDepth": 0.8
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 2,
+        "TimeScale": 1,
+        "Steepness": 0.85,
+        "FFT": {
+          "PatchLength": 128.0,
+          "WindDirection": -70,
+          "Amplitude": 1,
+          "Seed": 1,
+          "Spectrum": 1,
+          "CascadeCount": 3,
+          "PeakEnhancement": 3.3,
+          "DirectionalSpread": 8,
+          "WaterDepth": 100,
+          "SwellDirection": -40,
+          "Spreading": 1,
+          "UseWorldWind": false,
+          "WindSpeed": 3,
+          "WindFetch": 20000,
+          "Choppiness": 0.8,
+          "SwellHeight": 0.25,
+          "SwellPeriod": 7,
+          "SwellElongation": 0.6,
+          "FoamThreshold": 0.75,
+          "FoamGrowth": 4,
+          "FoamDecay": 0.6,
+          "Spray": 0
+        },
+        "Waves": []
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Calm tank / floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -186.0,
+          -18.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          0.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Calm tank / end",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -186.0,
+          -1.5,
+          -301.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          16.5,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Calm tank / deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -186.0,
+          -7.0,
+          7.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          11.0,
+          7.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Calm",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -191.0,
+          4.0,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 10,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 11,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 12,
+          "TagComponent": {
+            "Name": "Board",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              1.7,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              2.1,
+              0.95,
+              0.08
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 1
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 13,
+          "TagComponent": {
+            "Name": "Heading",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              2.3,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Calm",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.2,
+            "WorldSize": 0.2,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 14,
+          "TagComponent": {
+            "Name": "Text",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              1.95,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "3 m/s of wind and hardly any swell: ripples that catch\nthe light, no foam. The stairs lead below the surface:\na dry area keeps the water out, without any wall.",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "IsWorldText": true,
+            "Size": 0.1,
+            "WorldSize": 0.1,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Calm tank / gauge",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -183.8,
+          5.95,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "+0.0 m\nhighest 0.0 m",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.3,
+        "WorldSize": 0.3,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "WaveGauge",
+          "Enabled": true,
+          "Fields": "{\"Place\":[-182.0,0,-30],\"Level\":0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Calm tank / gauge post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -184.0,
+          5.1,
+          1.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.04,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Calm tank / buoy 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -216.0,
+          0,
+          -28
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":6.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Calm tank / buoy 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -182.0,
+          0,
+          -30
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":6.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Calm tank / buoy 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -152.0,
+          0,
+          -44
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":6.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Calm tank / buoy 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -194.0,
+          0,
+          -85
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":6.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Calm tank / boat",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -172.0,
+          0.3,
+          -28.0
+        ],
+        "Rotation": [
+          0,
+          40,
+          0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Hull.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.72,
+          0.24,
+          1.95
+        ],
+        "Offset": [
+          0,
+          -0.08,
+          -0.1
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 260,
+        "UseGravity": true,
+        "Friction": 0.6,
+        "Restitution": 0.05
+      },
+      "BuoyancyComponent": {
+        "WaterVolumeEntityID": 0,
+        "BuoyancyFactor": 1.9,
+        "LinearDrag": 0.6,
+        "AngularDrag": 0.8,
+        "Enabled": true
+      },
+      "DryAreaComponent": {
+        "Shape": 1,
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Margin": 0.05,
+        "Enabled": true
+      },
+      "WaterInteractorComponent": {
+        "Enabled": true,
+        "Radius": 0.9,
+        "Strength": 0.8,
+        "FoamAmount": 0.5,
+        "Offset": [
+          0,
+          0,
+          0.4
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Moored",
+          "Enabled": true,
+          "Fields": "{\"Slack\":0.6,\"Heading\":0.6}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Calm tank / sound",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -186.0,
+          1,
+          -20
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "AudioSourceComponent": {
+        "ClipPath": "../Assets/Audio/Calm_Sea.wav",
+        "Volume": 0.85,
+        "Pitch": 1.0,
+        "Looping": true,
+        "Spatialized": true,
+        "Muted": false,
+        "MinDistance": 15,
+        "MaxDistance": 110,
+        "Rolloff": 1,
+        "Attenuation": 1,
+        "PlayOnStart": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Breeze tank",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -122.0,
+          0,
+          -300.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          120.0,
+          300.0
+        ],
+        "Resolution": [
+          256,
+          256
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.65,
+        "MaterialPath": "../Assets/Materials/Sea_Water.mktmtl",
+        "Appearance": {
+          "InfiniteOcean": false,
+          "AdaptiveGeometry": false,
+          "QuadtreeGeometry": true,
+          "GeometryFocusRadius": 25,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "WaveCaustics": true,
+          "CrestLight": 1.0,
+          "UnderwaterBlend": 4.0,
+          "MaximumDepth": 40,
+          "WaveDepth": 5.0,
+          "ShoreFoamDepth": 0.8
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 2,
+        "TimeScale": 1,
+        "Steepness": 0.85,
+        "FFT": {
+          "PatchLength": 128.0,
+          "WindDirection": -110,
+          "Amplitude": 1,
+          "Seed": 2,
+          "Spectrum": 1,
+          "CascadeCount": 3,
+          "PeakEnhancement": 3.3,
+          "DirectionalSpread": 8,
+          "WaterDepth": 100,
+          "SwellDirection": -80,
+          "Spreading": 1,
+          "UseWorldWind": false,
+          "WindSpeed": 9,
+          "WindFetch": 100000,
+          "Choppiness": 1,
+          "SwellHeight": 0.8,
+          "SwellPeriod": 9,
+          "SwellElongation": 0.4,
+          "FoamThreshold": 0.81,
+          "FoamGrowth": 8,
+          "FoamDecay": 0.35,
+          "Spray": 0.3
+        },
+        "Waves": []
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Breeze tank / floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.0,
+          -18.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          0.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Breeze tank / end",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.0,
+          -1.5,
+          -301.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          16.5,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "Breeze tank / deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.0,
+          -7.0,
+          7.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          11.0,
+          7.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Breeze",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -67.0,
+          4.0,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 30,
+          "TagComponent": {
+            "Name": "Board",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              1.7,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              2.1,
+              0.95,
+              0.08
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 1
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 31,
+          "TagComponent": {
+            "Name": "Heading",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              2.3,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Breeze",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.2,
+            "WorldSize": 0.2,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 32,
+          "TagComponent": {
+            "Name": "Text",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              1.95,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "9 m/s. The first white crests, and foam that trails\nbehind them until it fades. New water starts like this.",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "IsWorldText": true,
+            "Size": 0.1,
+            "WorldSize": 0.1,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Breeze tank / gauge",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -59.8,
+          5.95,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "+0.0 m\nhighest 0.0 m",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.3,
+        "WorldSize": 0.3,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "WaveGauge",
+          "Enabled": true,
+          "Fields": "{\"Place\":[-58.0,0,-30],\"Level\":0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Breeze tank / gauge post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -60.0,
+          5.1,
+          1.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.04,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "Breeze tank / buoy 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -92.0,
+          0,
+          -28
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          1.5,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":4.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Breeze tank / buoy 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -58.0,
+          0,
+          -30
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          1.5,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":4.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "Breeze tank / buoy 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -28.0,
+          0,
+          -44
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          1.5,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":4.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "Breeze tank / buoy 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -70.0,
+          0,
+          -85
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          1.5,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":4.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "Breeze tank / boat",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -48.0,
+          0.3,
+          -31.0
+        ],
+        "Rotation": [
+          0,
+          70,
+          0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Hull.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.72,
+          0.24,
+          1.95
+        ],
+        "Offset": [
+          0,
+          -0.08,
+          -0.1
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 260,
+        "UseGravity": true,
+        "Friction": 0.6,
+        "Restitution": 0.05
+      },
+      "BuoyancyComponent": {
+        "WaterVolumeEntityID": 0,
+        "BuoyancyFactor": 1.9,
+        "LinearDrag": 0.6,
+        "AngularDrag": 0.8,
+        "Enabled": true
+      },
+      "DryAreaComponent": {
+        "Shape": 1,
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Margin": 0.05,
+        "Enabled": true
+      },
+      "WaterInteractorComponent": {
+        "Enabled": true,
+        "Radius": 0.9,
+        "Strength": 0.8,
+        "FoamAmount": 0.5,
+        "Offset": [
+          0,
+          0,
+          0.4
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Moored",
+          "Enabled": true,
+          "Fields": "{\"Slack\":0.8999999999999999,\"Heading\":0.6}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Breeze tank / sound",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.0,
+          1,
+          -20
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "AudioSourceComponent": {
+        "ClipPath": "../Assets/Audio/Sea.wav",
+        "Volume": 0.85,
+        "Pitch": 1.0,
+        "Looping": true,
+        "Spatialized": true,
+        "Muted": false,
+        "MinDistance": 15,
+        "MaxDistance": 110,
+        "Rolloff": 1,
+        "Attenuation": 1,
+        "PlayOnStart": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Storm tank",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.0,
+          0,
+          -300.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          120.0,
+          300.0
+        ],
+        "Resolution": [
+          256,
+          256
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.65,
+        "MaterialPath": "../Assets/Materials/Sea_Water.mktmtl",
+        "Appearance": {
+          "InfiniteOcean": false,
+          "AdaptiveGeometry": false,
+          "QuadtreeGeometry": true,
+          "GeometryFocusRadius": 25,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "WaveCaustics": true,
+          "CrestLight": 1.0,
+          "UnderwaterBlend": 4.0,
+          "MaximumDepth": 40,
+          "WaveDepth": 5.0,
+          "ShoreFoamDepth": 0.8
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 2,
+        "TimeScale": 1,
+        "Steepness": 0.85,
+        "FFT": {
+          "PatchLength": 128.0,
+          "WindDirection": -60,
+          "Amplitude": 1,
+          "Seed": 3,
+          "Spectrum": 1,
+          "CascadeCount": 3,
+          "PeakEnhancement": 3.3,
+          "DirectionalSpread": 8,
+          "WaterDepth": 100,
+          "SwellDirection": -30,
+          "Spreading": 1,
+          "UseWorldWind": false,
+          "WindSpeed": 22,
+          "WindFetch": 300000,
+          "Choppiness": 1.3,
+          "SwellHeight": 4.5,
+          "SwellPeriod": 14,
+          "SwellElongation": 0.3,
+          "FoamThreshold": 0.77,
+          "FoamGrowth": 8,
+          "FoamDecay": 0.2,
+          "Spray": 1.5
+        },
+        "Waves": []
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "Storm tank / floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          62.0,
+          -18.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          0.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "Storm tank / end",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          62.0,
+          -1.5,
+          -301.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          16.5,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "Storm tank / deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          62.0,
+          -2.0,
+          7.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          16.0,
+          7.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "Storm",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          57.0,
+          14.0,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 46,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 47,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 48,
+          "TagComponent": {
+            "Name": "Board",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              1.7,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              2.1,
+              0.95,
+              0.08
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 1
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 49,
+          "TagComponent": {
+            "Name": "Heading",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              2.3,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Storm",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.2,
+            "WorldSize": 0.2,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 50,
+          "TagComponent": {
+            "Name": "Text",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              1.95,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "22 m/s over 300 km of sea, and an old swell under it.\nLong waves run in parallel, short ones every way. The\nfoam lies in streaks and drops fly off the crests.",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "IsWorldText": true,
+            "Size": 0.1,
+            "WorldSize": 0.1,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "Storm tank / gauge",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          64.2,
+          15.95,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "+0.0 m\nhighest 0.0 m",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.3,
+        "WorldSize": 0.3,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "WaveGauge",
+          "Enabled": true,
+          "Fields": "{\"Place\":[66.0,0,-30],\"Level\":0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "Storm tank / gauge post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          64.0,
+          15.1,
+          1.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.04,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 53,
+      "TagComponent": {
+        "Name": "Storm tank / buoy 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.0,
+          0,
+          -28
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          3.0,
+          3.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":2.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "Storm tank / buoy 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          66.0,
+          0,
+          -30
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          3.0,
+          3.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":2.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "Storm tank / buoy 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          96.0,
+          0,
+          -44
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          3.0,
+          3.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":2.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "Storm tank / buoy 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          54.0,
+          0,
+          -85
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          3.0,
+          3.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":2.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "Storm tank / boat",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          76.0,
+          0.3,
+          -40.0
+        ],
+        "Rotation": [
+          0,
+          100,
+          0
+        ],
+        "Scale": [
+          3.5999999999999996,
+          3.5999999999999996,
+          3.5999999999999996
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Hull.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.72,
+          0.24,
+          1.95
+        ],
+        "Offset": [
+          0,
+          -0.08,
+          -0.1
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 12131,
+        "UseGravity": true,
+        "Friction": 0.6,
+        "Restitution": 0.05
+      },
+      "BuoyancyComponent": {
+        "WaterVolumeEntityID": 0,
+        "BuoyancyFactor": 1.9,
+        "LinearDrag": 0.6,
+        "AngularDrag": 0.8,
+        "Enabled": true
+      },
+      "DryAreaComponent": {
+        "Shape": 1,
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Margin": 0.18,
+        "Enabled": true
+      },
+      "WaterInteractorComponent": {
+        "Enabled": true,
+        "Radius": 3.2399999999999998,
+        "Strength": 0.8,
+        "FoamAmount": 0.5,
+        "Offset": [
+          0,
+          0,
+          0.4
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Moored",
+          "Enabled": true,
+          "Fields": "{\"Slack\":1.7999999999999998,\"Heading\":0.6}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "Storm tank / sound",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          62.0,
+          1,
+          -20
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "AudioSourceComponent": {
+        "ClipPath": "../Assets/Audio/Storm_Sea.wav",
+        "Volume": 0.85,
+        "Pitch": 1.0,
+        "Looping": true,
+        "Spatialized": true,
+        "Muted": false,
+        "MinDistance": 15,
+        "MaxDistance": 110,
+        "Rolloff": 1,
+        "Attenuation": 1,
+        "PlayOnStart": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "Weather tank",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          126.0,
+          0,
+          -300.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          120.0,
+          300.0
+        ],
+        "Resolution": [
+          256,
+          256
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.65,
+        "MaterialPath": "../Assets/Materials/Sea_Water.mktmtl",
+        "Appearance": {
+          "InfiniteOcean": false,
+          "AdaptiveGeometry": false,
+          "QuadtreeGeometry": true,
+          "GeometryFocusRadius": 25,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "WaveCaustics": true,
+          "CrestLight": 1.0,
+          "UnderwaterBlend": 4.0,
+          "MaximumDepth": 40,
+          "WaveDepth": 5.0,
+          "ShoreFoamDepth": 0.8
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 2,
+        "TimeScale": 1,
+        "Steepness": 0.85,
+        "FFT": {
+          "PatchLength": 128.0,
+          "WindDirection": -90,
+          "Amplitude": 1,
+          "Seed": 4,
+          "Spectrum": 1,
+          "CascadeCount": 3,
+          "PeakEnhancement": 3.3,
+          "DirectionalSpread": 8,
+          "WaterDepth": 100,
+          "SwellDirection": -60,
+          "Spreading": 1,
+          "UseWorldWind": false,
+          "WindSpeed": 9,
+          "WindFetch": 100000,
+          "Choppiness": 1,
+          "SwellHeight": 0.8,
+          "SwellPeriod": 9,
+          "SwellElongation": 0.4,
+          "FoamThreshold": 0.81,
+          "FoamGrowth": 8,
+          "FoamDecay": 0.35,
+          "Spray": 0.3
+        },
+        "Waves": []
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 60,
+      "TagComponent": {
+        "Name": "Weather tank / floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          186.0,
+          -18.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          0.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "Weather tank / end",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          186.0,
+          -1.5,
+          -301.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          16.5,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 62,
+      "TagComponent": {
+        "Name": "Weather tank / deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          186.0,
+          -2.0,
+          7.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          62.0,
+          16.0,
+          7.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 63,
+      "TagComponent": {
+        "Name": "Change the weather",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          181.0,
+          14.0,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 64,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 65,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 66,
+          "TagComponent": {
+            "Name": "Board",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              1.7,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              2.1,
+              0.95,
+              0.08
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 1
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 67,
+          "TagComponent": {
+            "Name": "Heading",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              2.3,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Change the weather",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.2,
+            "WorldSize": 0.2,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 68,
+          "TagComponent": {
+            "Name": "Text",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              1.95,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "1 calm   2 breeze   3 rough   4 storm\n5 a sea state kept as an asset ( Old swell.mktsea )\nQ and E turn the wind. A change takes ten seconds and\nthe waves go on without a break ( Water.BlendTo ).",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "IsWorldText": true,
+            "Size": 0.1,
+            "WorldSize": 0.1,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 69,
+      "TagComponent": {
+        "Name": "Weather tank / gauge",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          188.2,
+          15.95,
+          1.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "+0.0 m\nhighest 0.0 m",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.3,
+        "WorldSize": 0.3,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "WaveGauge",
+          "Enabled": true,
+          "Fields": "{\"Place\":[190.0,0,-30],\"Level\":0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 70,
+      "TagComponent": {
+        "Name": "Weather tank / gauge post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          188.0,
+          15.1,
+          1.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.04,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 71,
+      "TagComponent": {
+        "Name": "Weather tank / buoy 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          156.0,
+          0,
+          -28
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":3.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 72,
+      "TagComponent": {
+        "Name": "Weather tank / buoy 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          190.0,
+          0,
+          -30
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":3.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 73,
+      "TagComponent": {
+        "Name": "Weather tank / buoy 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          220.0,
+          0,
+          -44
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":3.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 74,
+      "TagComponent": {
+        "Name": "Weather tank / buoy 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          178.0,
+          0,
+          -85
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          2.0,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Buoy.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Buoy",
+          "Enabled": true,
+          "Fields": "{\"Quickness\":3.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 75,
+      "TagComponent": {
+        "Name": "Weather tank / boat",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          200.0,
+          0.3,
+          -34.0
+        ],
+        "Rotation": [
+          0,
+          130,
+          0
+        ],
+        "Scale": [
+          2.4,
+          2.4,
+          2.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Hull.glb"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.72,
+          0.24,
+          1.95
+        ],
+        "Offset": [
+          0,
+          -0.08,
+          -0.1
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 3594,
+        "UseGravity": true,
+        "Friction": 0.6,
+        "Restitution": 0.05
+      },
+      "BuoyancyComponent": {
+        "WaterVolumeEntityID": 0,
+        "BuoyancyFactor": 1.9,
+        "LinearDrag": 0.6,
+        "AngularDrag": 0.8,
+        "Enabled": true
+      },
+      "DryAreaComponent": {
+        "Shape": 1,
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Margin": 0.12,
+        "Enabled": true
+      },
+      "WaterInteractorComponent": {
+        "Enabled": true,
+        "Radius": 2.16,
+        "Strength": 0.8,
+        "FoamAmount": 0.5,
+        "Offset": [
+          0,
+          0,
+          0.4
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Moored",
+          "Enabled": true,
+          "Fields": "{\"Slack\":1.2,\"Heading\":0.6}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 76,
+      "TagComponent": {
+        "Name": "Weather tank / sound",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          186.0,
+          1,
+          -20
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "AudioSourceComponent": {
+        "ClipPath": "../Assets/Audio/Sea.wav",
+        "Volume": 0.85,
+        "Pitch": 1.0,
+        "Looping": true,
+        "Spatialized": true,
+        "Muted": false,
+        "MinDistance": 15,
+        "MaxDistance": 110,
+        "Rolloff": 1,
+        "Attenuation": 1,
+        "PlayOnStart": true
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 77,
+      "TagComponent": {
+        "Name": "Wall 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -248.0,
+          -1.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          16.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 78,
+      "TagComponent": {
+        "Name": "Wall 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -124.0,
+          -1.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          16.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 79,
+      "TagComponent": {
+        "Name": "Wall 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          -1.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          16.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 80,
+      "TagComponent": {
+        "Name": "Wall 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          124.0,
+          -1.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          16.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 81,
+      "TagComponent": {
+        "Name": "Wall 5",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          248.0,
+          -1.5,
+          -150.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          16.5,
+          150.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 82,
+      "TagComponent": {
+        "Name": "Ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.85,
+          8.7,
+          11.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          22.619864948040426
+        ],
+        "Scale": [
+          13.0,
+          0.25,
+          2.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 83,
+      "TagComponent": {
+        "Name": "Stairs / step 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          3.4,
+          -0.17
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 84,
+      "TagComponent": {
+        "Name": "Stairs / step 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          3.2,
+          -0.51
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 85,
+      "TagComponent": {
+        "Name": "Stairs / step 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          3.0,
+          -0.8500000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 86,
+      "TagComponent": {
+        "Name": "Stairs / step 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          2.8000000000000003,
+          -1.1900000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 87,
+      "TagComponent": {
+        "Name": "Stairs / step 5",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          2.6,
+          -1.53
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 88,
+      "TagComponent": {
+        "Name": "Stairs / step 6",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          2.4,
+          -1.87
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 89,
+      "TagComponent": {
+        "Name": "Stairs / step 7",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          2.1999999999999997,
+          -2.21
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 90,
+      "TagComponent": {
+        "Name": "Stairs / step 8",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          2.0,
+          -2.5500000000000003
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 91,
+      "TagComponent": {
+        "Name": "Stairs / step 9",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          1.8000000000000003,
+          -2.89
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 92,
+      "TagComponent": {
+        "Name": "Stairs / step 10",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          1.6,
+          -3.2300000000000004
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 93,
+      "TagComponent": {
+        "Name": "Stairs / step 11",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          1.4,
+          -3.5700000000000003
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 94,
+      "TagComponent": {
+        "Name": "Stairs / step 12",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          1.1999999999999997,
+          -3.91
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 95,
+      "TagComponent": {
+        "Name": "Stairs / step 13",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          0.9999999999999999,
+          -4.25
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 96,
+      "TagComponent": {
+        "Name": "Stairs / step 14",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          0.7999999999999997,
+          -4.590000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 97,
+      "TagComponent": {
+        "Name": "Stairs / step 15",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          0.6,
+          -4.930000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 98,
+      "TagComponent": {
+        "Name": "Stairs / step 16",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          0.3999999999999998,
+          -5.2700000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 99,
+      "TagComponent": {
+        "Name": "Stairs / step 17",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          0.19999999999999962,
+          -5.61
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 100,
+      "TagComponent": {
+        "Name": "Stairs / step 18",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -1.1102230246251565e-16,
+          -5.95
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 101,
+      "TagComponent": {
+        "Name": "Stairs / step 19",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -0.2000000000000003,
+          -6.29
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 102,
+      "TagComponent": {
+        "Name": "Stairs / step 20",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -0.4,
+          -6.630000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 103,
+      "TagComponent": {
+        "Name": "Stairs / step 21",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -0.6000000000000002,
+          -6.970000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 104,
+      "TagComponent": {
+        "Name": "Stairs / step 22",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -0.8000000000000004,
+          -7.3100000000000005
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 105,
+      "TagComponent": {
+        "Name": "Stairs / step 23",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -1.0000000000000004,
+          -7.65
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 106,
+      "TagComponent": {
+        "Name": "Stairs / step 24",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -1.2000000000000006,
+          -7.99
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 107,
+      "TagComponent": {
+        "Name": "Stairs / step 25",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -1.4,
+          -8.33
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 108,
+      "TagComponent": {
+        "Name": "Stairs / step 26",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -1.6,
+          -8.67
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 109,
+      "TagComponent": {
+        "Name": "Stairs / step 27",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -1.8000000000000003,
+          -9.01
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 110,
+      "TagComponent": {
+        "Name": "Stairs / step 28",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -2.0000000000000004,
+          -9.350000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 111,
+      "TagComponent": {
+        "Name": "Stairs / step 29",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -2.2000000000000006,
+          -9.690000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 112,
+      "TagComponent": {
+        "Name": "Stairs / step 30",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -2.4,
+          -10.030000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 113,
+      "TagComponent": {
+        "Name": "Stairs / step 31",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -2.6,
+          -10.370000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 114,
+      "TagComponent": {
+        "Name": "Stairs / step 32",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -2.8000000000000003,
+          -10.71
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 115,
+      "TagComponent": {
+        "Name": "Stairs / step 33",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -3.0000000000000004,
+          -11.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 116,
+      "TagComponent": {
+        "Name": "Stairs / step 34",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -3.2000000000000006,
+          -11.39
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 117,
+      "TagComponent": {
+        "Name": "Stairs / step 35",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -3.4,
+          -11.73
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 118,
+      "TagComponent": {
+        "Name": "Stairs / step 36",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -3.6,
+          -12.07
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 119,
+      "TagComponent": {
+        "Name": "Stairs / step 37",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -3.8000000000000003,
+          -12.41
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 120,
+      "TagComponent": {
+        "Name": "Stairs / step 38",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -4.000000000000001,
+          -12.750000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 121,
+      "TagComponent": {
+        "Name": "Stairs / step 39",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -4.200000000000001,
+          -13.090000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 122,
+      "TagComponent": {
+        "Name": "Stairs / step 40",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -4.4,
+          -13.430000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 123,
+      "TagComponent": {
+        "Name": "Stairs / step 41",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -4.600000000000001,
+          -13.770000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 124,
+      "TagComponent": {
+        "Name": "Stairs / step 42",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -4.800000000000001,
+          -14.110000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 125,
+      "TagComponent": {
+        "Name": "Stairs / step 43",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -5.0,
+          -14.450000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 126,
+      "TagComponent": {
+        "Name": "Stairs / step 44",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -5.200000000000001,
+          -14.790000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 127,
+      "TagComponent": {
+        "Name": "Stairs / step 45",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -5.4,
+          -15.13
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 128,
+      "TagComponent": {
+        "Name": "Stairs / step 46",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -5.600000000000001,
+          -15.47
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 129,
+      "TagComponent": {
+        "Name": "Stairs / step 47",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -5.800000000000001,
+          -15.81
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 130,
+      "TagComponent": {
+        "Name": "Stairs / step 48",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -6.000000000000002,
+          -16.150000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 131,
+      "TagComponent": {
+        "Name": "Stairs / step 49",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -6.200000000000001,
+          -16.490000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 132,
+      "TagComponent": {
+        "Name": "Stairs / step 50",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -6.4,
+          -16.830000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.4,
+          0.17
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 133,
+      "TagComponent": {
+        "Name": "Stairs / platform",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -6.4,
+          -22.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.5,
+          0.4,
+          5.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 134,
+      "TagComponent": {
+        "Name": "Dry area / stairs",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -2.0,
+          -8.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "DryAreaComponent": {
+        "Shape": 0,
+        "HalfExtents": [
+          1.6,
+          5.0,
+          8.7
+        ],
+        "Margin": 0.05,
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 135,
+      "TagComponent": {
+        "Name": "Dry area / room",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -204.0,
+          -4.4,
+          -22.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "DryAreaComponent": {
+        "Shape": 0,
+        "HalfExtents": [
+          3.5,
+          2.4,
+          5.2
+        ],
+        "Margin": 0.05,
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 136,
+      "TagComponent": {
+        "Name": "Below the sea",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -203.1,
+          -6.0,
+          -26.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 137,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 138,
+          "TagComponent": {
+            "Name": "Post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.9500000000000002,
+              0.6,
+              -0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.05,
+              0.95,
+              0.05
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 139,
+          "TagComponent": {
+            "Name": "Board",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              1.7,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              2.1,
+              0.95,
+              0.08
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 1
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 140,
+          "TagComponent": {
+            "Name": "Heading",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              2.3,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Below the sea",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.2,
+            "WorldSize": 0.2,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 141,
+          "TagComponent": {
+            "Name": "Text",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.85,
+              1.95,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "You stand under water, and it's dry: a DryArea cuts the\nsurface, the underwater look and buoyancy together. Step\nout of it and you're in the sea.",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "IsWorldText": true,
+            "Size": 0.1,
+            "WorldSize": 0.1,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 142,
+      "TagComponent": {
+        "Name": "Sea spray",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1,
+          -20
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "ParticleSimulatorComponent": {
+        "SimulationMode": 1,
+        "Effect": {
+          "Version": 2,
+          "Emitters": [
+            {
+              "Emitter": {
+                "Version": 2,
+                "Capacity": 6000,
+                "Seed": 142,
+                "Duration": 1.5,
+                "Looping": true,
+                "Sprite": {
+                  "Facing": "camera",
+                  "Blend": "alpha",
+                  "Softness": 0.5
+                },
+                "Stacks": {
+                  "emitter_spawn": [],
+                  "emitter_update": [
+                    {
+                      "Type": "spawn_rate",
+                      "Enabled": true,
+                      "rate": 1500
+                    }
+                  ],
+                  "particle_spawn": [
+                    {
+                      "Type": "water_crests",
+                      "Enabled": true,
+                      "radius": 60,
+                      "foam": 0.35,
+                      "follow_view": true
+                    },
+                    {
+                      "Type": "initial_velocity",
+                      "Enabled": true,
+                      "mode": "normal",
+                      "direction": [
+                        0,
+                        1,
+                        0
+                      ],
+                      "cone_angle": 45,
+                      "speed": 3.2,
+                      "speed_variation": 0.5
+                    },
+                    {
+                      "Type": "initial_lifetime",
+                      "Enabled": true,
+                      "lifetime": 1.3,
+                      "variation": 0.4
+                    },
+                    {
+                      "Type": "initial_size",
+                      "Enabled": true,
+                      "size": 0.35,
+                      "variation": 0.5
+                    },
+                    {
+                      "Type": "initial_color",
+                      "Enabled": true,
+                      "color": [
+                        0.92,
+                        0.96,
+                        1.0,
+                        0.4
+                      ]
+                    },
+                    {
+                      "Type": "initial_rotation",
+                      "Enabled": true,
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    }
+                  ],
+                  "particle_update": [
+                    {
+                      "Type": "acceleration",
+                      "Enabled": true,
+                      "acceleration": [
+                        0,
+                        -6,
+                        0
+                      ]
+                    },
+                    {
+                      "Type": "drag",
+                      "Enabled": true,
+                      "drag": 0.8
+                    },
+                    {
+                      "Type": "alpha_fade",
+                      "Enabled": true,
+                      "fade_in": 0.05,
+                      "fade_out": 0.5
+                    }
+                  ]
+                }
+              },
+              "MaterialPath": "../../Shared/Particles/Particle_circle_05.mktmtl"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 143,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.0,
+          4.1,
+          8.0
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 144,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 145,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 144
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 146,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 144
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 144,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "WeatherStation",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 147,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.0,
+          7.0,
+          14.0
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 148,
+      "TagComponent": {
+        "Name": "Sea HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "State",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              985
+            ],
+            "Size": [
+              420,
+              32
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "Weather tank: Breeze",
+            "FontSize": 24,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Help",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              1030
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1
+            ],
+            "Text": "1 calm   2 breeze   3 rough   4 storm   5 old swell    Q, E: turn the wind    WASD: walk    Shift: run    Right mouse: orbit",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Concrete.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Deck.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Metal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Buoy_Yellow.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Hull.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Step.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

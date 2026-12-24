@@ -31,8 +31,8 @@ namespace mikoto::scene {
         static constexpr core::f32 kMaxWidth{ 64.0f };
 
         core::float4 mColor{ 1.0f, 0.85f, 0.2f, 1.0f };
-        core::f32 mWidth{ 4.0f };// pixels of the rendered image
-        core::f32 mBehindObjects{ 1.0f };// opacity where something is in front: 0 hides the line there
+        core::f32 mWidth{ 4.0f }; /**< pixels of the rendered image */
+        core::f32 mBehindObjects{ 1.0f }; /**< opacity where something is in front: 0 hides the line there */
         core::u32 mGroup{};
         bool mEnabled{ true };
 

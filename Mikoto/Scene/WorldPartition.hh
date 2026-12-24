@@ -57,13 +57,15 @@ namespace mikoto::scene {
     struct WorldPartitionSettings {
         static constexpr core::f64 kMinimumCellSize{ 1.0 };
 
-        // Horizon's tile size. The load radius covers the 3 × 3 block around a source; the
-        // unload radius is larger, so a source moving along a cell edge does not reload it.
+        /**
+         * Horizon's tile size. The load radius covers the 3 × 3 block around a source; the
+         * unload radius is larger, so a source moving along a cell edge does not reload it.
+         */
         core::f64 mCellSize{ 256.0 };
         core::f64 mLoadRadius{ 384.0 };
         core::f64 mUnloadRadius{ 512.0 };
 
-        // Cells instantiated per frame; the rest wait for the next frames.
+        /** Cells instantiated per frame; the rest wait for the next frames. */
         core::u32 mCellsPerFrame{ 2 };
 
         bool mEnabled{};
@@ -81,6 +83,7 @@ namespace mikoto::scene {
         core::i32 mX{};
         core::i32 mZ{};
 
+        /** The cell a position lies in. */
         MKT_NODISCARD static auto Of( const core::double3 &position, core::f64 cellSize ) -> CellCoordinates;
 
         /** Horizontal distance from @p position to the nearest point of the cell, zero inside. */
@@ -93,23 +96,25 @@ namespace mikoto::scene {
 
     /** The cell files of one scene, as WorldPartition::Cook wrote them. */
     struct CookedCells {
+        /** A cell of the grid and the file that holds its actors. */
         struct Cell {
             CellCoordinates mCoordinates{};
             filesystem::Path mFile{};
             eastl::vector<core::u64> mRoots{};
         };
 
-        core::u64 mSignature{};// of the scene document the cells were cut from
+        core::u64 mSignature{}; /**< of the scene document the cells were cut from */
         eastl::vector<Cell> mCells{};
     };
 
+    /** What streaming of the world is doing. */
     struct WorldPartitionStatistics {
         core::usize mCells{};
         core::usize mLoadedCells{};
         core::usize mPendingLoads{};
-        core::usize mReadingCells{};// cell files being read on worker threads
-        core::usize mStreamedActors{};// Root hierarchies kept in cells.
-        core::usize mMovedActors{};   // of those, the ones that left their first cell or were spawned
+        core::usize mReadingCells{}; /**< cell files being read on worker threads */
+        core::usize mStreamedActors{}; /**< Root hierarchies kept in cells. */
+        core::usize mMovedActors{};   /**< of those, the ones that left their first cell or were spawned */
         core::f64 mLastUpdateMilliseconds{};
     };
 

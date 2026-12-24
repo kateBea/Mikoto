@@ -127,6 +127,10 @@ namespace mikoto::renderer::vulkan {
             mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_VIDEO_DECODE_SRC_BIT_KHR;
         }
 
+        if ( mUsage.Has( BufferUsageFlagsBits::VideoEncodeDestination ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_VIDEO_ENCODE_DST_BIT_KHR;
+        }
+
         if ( mUsage.Has( renderer::rhi::BufferUsageFlagsBits::Vertex ) ) {
             mAllocation.mBufferCreateInfo.usage |=
                 VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;

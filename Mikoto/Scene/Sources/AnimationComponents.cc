@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
+
 #include <glm/glm.hpp>
 
 #include <Core/Core.hh>
@@ -247,6 +249,37 @@ namespace mikoto::scene {
     auto AnimatorComponent::GetAnimatorID() const -> core::u64 {
         MKT_BEGIN_PROFILER();
         return mAnimatorID;
+    }
+
+    auto AnimatorComponent::SetGoal( const AnimatorGoal &goal ) -> void {
+        const auto found{ eastl::find_if( mGoals.begin(), mGoals.end(), [&goal]( const AnimatorGoal &other ) {
+            return other.mName == goal.mName;
+        } ) };
+
+        if ( found == mGoals.end() ) {
+            mGoals.push_back( goal );
+        }
+        else {
+            *found = goal;
+        }
+    }
+
+    auto AnimatorComponent::RemoveGoal( eastl::string_view name ) -> void {
+        eastl::erase_if( mGoals, [name]( const AnimatorGoal &goal ) {
+            return name == eastl::string_view{ goal.mName };
+        } );
+    }
+
+    auto AnimatorComponent::SetRootMotion( bool moves ) -> void {
+        mRootMotion = moves;
+    }
+
+    auto AnimatorComponent::HasRootMotion() const -> bool {
+        return mRootMotion;
+    }
+
+    auto AnimatorComponent::GetGoals() const -> const eastl::vector<AnimatorGoal> & {
+        return mGoals;
     }
 
     SkinnedMeshRenderer::SkinnedMeshRenderer( core::u64 ID )

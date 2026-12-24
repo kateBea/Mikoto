@@ -136,11 +136,8 @@ namespace mikoto::renderer {
             .Writes( clouds.mDetailNoise )
             .Writes( clouds.mShapeNoise )
             .Writes( clouds.mWeatherMap )
+            .RunsWhen( [this] { return mNoiseDirty; } )
             .Executes( [this, detail, shape, weather]( ComputeContext &ctx, Blackboard &b ) {
-                if ( !mNoiseDirty ) {
-                    return;
-                }
-
                 const auto &clouds{ b.Get<CloudsModuleInfo>() };
                 auto parameters{ FrameParameters( ctx, b ) };
 
@@ -174,11 +171,8 @@ namespace mikoto::renderer {
             graph.AddTask( FGTask::Compute( string::Format( "Pass_Clouds_NoiseMip_{}", mip ) )
                 .Reads( clouds.mDetailNoise )
                 .Writes( clouds.mNoiseMipScratch )
+                .RunsWhen( [this] { return mNoiseDirty; } )
                 .Executes( [this, mips, mip, side]( ComputeContext &ctx, Blackboard &b ) {
-                    if ( !mNoiseDirty ) {
-                        return;
-                    }
-
                     const auto &clouds{ b.Get<CloudsModuleInfo>() };
                     const NoiseMipParameters parameters{ .mInput = ctx.GetSRV( clouds.mDetailNoise ), .mOutput = ctx.GetUAV( clouds.mNoiseMipScratch ), .mMip = mip };
 
@@ -190,11 +184,8 @@ namespace mikoto::renderer {
             graph.AddTask( FGTask::Transfer( string::Format( "Pass_Clouds_NoiseMipCopy_{}", mip ) )
                 .CopySource( clouds.mNoiseMipScratch )
                 .CopyDestination( clouds.mDetailNoise )
+                .RunsWhen( [this] { return mNoiseDirty; } )
                 .Executes( [this, mip, side]( TransferContext &ctx, Blackboard &b ) {
-                    if ( !mNoiseDirty ) {
-                        return;
-                    }
-
                     const auto &clouds{ b.Get<CloudsModuleInfo>() };
                     const TextureSlice source{ .mWidth = side, .mHeight = side, .mDepth = side };
                     auto destination{ source };
@@ -224,11 +215,8 @@ namespace mikoto::renderer {
                 .Reads( clouds.mShapeNoise )
                 .Reads( clouds.mWeatherMap )
                 .Writes( clouds.mVolumes[index].mField )
+                .RunsWhen( [this, index] { return HasField( index ) && mFieldDirty[index]; } )
                 .Executes( [this, pipeline, index]( ComputeContext &ctx, Blackboard &b ) {
-                    if ( !HasField( index ) || !mFieldDirty[index] ) {
-                        return;
-                    }
-
                     auto parameters{ FrameParameters( ctx, b ) };
                     parameters.mVolume = index;
                     parameters.mOutput = ctx.GetUAV( b.Get<CloudsModuleInfo>().mVolumes[index].mField );
@@ -283,11 +271,8 @@ namespace mikoto::renderer {
 
                 task.Writes( output );
 
-                graph.AddTask( task.Executes( [this, pipeline, input, output, field, index, axis]( ComputeContext &ctx, Blackboard &b ) {
-                    if ( !HasField( index ) || !mDistanceDirty[index] ) {
-                        return;
-                    }
-
+                graph.AddTask( task.RunsWhen( [this, index] { return HasField( index ) && mDistanceDirty[index]; } )
+                    .Executes( [this, pipeline, input, output, field, index, axis]( ComputeContext &ctx, Blackboard &b ) {
                     const auto size{ mFrame.mFieldSize };
                     const u32 count{ size.x * size.y * size.z };
                     const DistanceParameters parameters{
@@ -347,11 +332,8 @@ namespace mikoto::renderer {
             .Reads( atmosphere->mEnvironmentCube )
             .Reads( atmosphere->mTransmittance )
             .Writes( clouds.mAmbient )
+            .RunsWhen( [this] { return !mClouds.empty() && mFrame.mAmbientModel == as<u32>( CloudAmbientModel::eAtmosphere ); } )
             .Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
-                if ( mClouds.empty() || mFrame.mAmbientModel != as<u32>( CloudAmbientModel::eAtmosphere ) ) {
-                    return;
-                }
-
                 const auto &atmosphere{ b.Get<AtmosphereModuleInfo>() };
                 const AmbientParameters parameters{
                     .mAtmosphere = ctx.GetAddress( atmosphere.mParameters ),
@@ -378,16 +360,13 @@ namespace mikoto::renderer {
 
             ReadsDensity( task, clouds );
 
-            for ( const auto handle: { terrain.mVertices, terrain.mSamplingRecords, terrain.mHeightBounds } ) {
+            for ( const auto handle: { terrain.mGrids, terrain.mHeights, terrain.mHoles, terrain.mHeightBounds } ) {
                 task.Reads( handle );
             }
 
             graph.AddTask( task.Writes( clouds.mVolumes[index].mLighting )
+                .RunsWhen( [this, index] { return HasField( index ); } )
                 .Executes( [this, pipeline, index]( ComputeContext &ctx, Blackboard &b ) {
-                    if ( !HasField( index ) ) {
-                        return;
-                    }
-
                     const auto size{ mFrame.mFieldSize / 2u };
                     auto parameters{ FrameParameters( ctx, b ) };
                     parameters.mVolume = index;

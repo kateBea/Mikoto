@@ -23,6 +23,7 @@
 
 #include <Logging/Logger.hh>
 
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
@@ -30,6 +31,9 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 
 namespace mikoto::renderer {
+
+    // https://gamedev.net/tutorials/programming/graphics/contact-hardening-soft-shadows-made-fast-r4906#section-1
+
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::renderer::rhi;
@@ -110,6 +114,17 @@ namespace mikoto::renderer {
         return submitted;
     }
 
+    auto HasShadowLight( const scene::World *world, const LightType type, const core::u32 slot ) -> bool {
+        const auto index{ core::as<core::usize>( type ) };
+
+        if ( !world ) {
+            return false;
+        }
+
+        const auto &counts{ world->GetRenderState()->GetLights().mShadowLights };
+        return index < counts.size() && slot < counts[index];
+    }
+
     auto ShadowMappingModule::SetScene( const scene::World* scene ) -> void {
         MKT_BEGIN_PROFILER();
         mScene = scene;
@@ -183,6 +198,10 @@ namespace mikoto::renderer {
         return mShadowLodMaxError;
     }
 
+    auto ShadowMappingModule::HasShadows() const -> bool {
+        return HasShadowLight( mScene, LightType::eDirectional ) || HasShadowLight( mScene, LightType::ePoint ) || HasShadowLight( mScene, LightType::eSpot );
+    }
+
     auto ShadowMappingModule::RegisterUploadPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
         auto& info = graph.GetOrCreate<ShadowMapInfo>();
@@ -241,6 +260,7 @@ namespace mikoto::renderer {
         info.mPipelines = CreateShadowCasterPipelines( graph, "ShadowMapping" );
 
         // One GPU cull for every map: each map is a view of the light draw table.
+        mCasters.SetCondition( [this] { return HasShadows(); } );
         mCasters.Register( graph, "ShadowCasters", core::as<core::u32>( kMaxShadowViews ), GeometryDrawSet::eLight, info.mRecordsBuffer );
         mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
             BuildCasterViews( views );
@@ -261,7 +281,8 @@ namespace mikoto::renderer {
             .IndexBuffer( scene.mIndexBuffer )
             .Reads( FGPipelineStage::ePixelShader, scene.mMaterialBuffer );
 
-        graph.AddTask( render.Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( render.RunsWhen( [this] { return HasShadows(); } )
+            .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
             RenderShadowMaps( ctx, b );
         } ) );
     }
@@ -320,6 +341,7 @@ namespace mikoto::renderer {
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .Writes( graph.GetData<ShadowMapInfo>().mVisibilityDepth )
             .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
+            .RunsWhen( [this] { return HasShadowLight( mScene, LightType::eDirectional ); } )
             .Executes( [receiverPipeline, imageWidth, imageHeight]( ComputeContext &ctx, core::Blackboard &b ) {
                 const auto& data{ b.Get<ShadowMapInfo>() };
 
@@ -399,10 +421,11 @@ namespace mikoto::renderer {
                         }
                     }
 
-                    graph.AddTask( task.Executes( [this, stage, light, input, raw, output, pipeline, width, height]( ComputeContext& ctx, core::Blackboard& b ) {
+                    graph.AddTask( task.RunsWhen( [this, light] { return mSoftShadowsEnabled && HasShadowLight( mScene, LightType::eDirectional, light ); } )
+                        .Executes( [this, stage, light, input, raw, output, pipeline, width, height]( ComputeContext& ctx, core::Blackboard& b ) {
                         const auto& data{ b.Get<ShadowMapInfo>() };
 
-                        if ( !mSoftShadowsEnabled || data.mDirectionalRecords[light] == ~core::u32{} ) {
+                        if ( data.mDirectionalRecords[light] == ~core::u32{} ) {
                             return;
                         }
 

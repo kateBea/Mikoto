@@ -33,6 +33,7 @@ namespace mikoto::renderer {
 
     // Each view owns its feature and output. Transport uses input resolution;
     // editor depth, picking, overlays and display passes use viewport resolution.
+    /** Runs DLSS Ray Reconstruction: denoises and scales up the path tracer's picture. */
     class DlssModule final {
     public:
         DlssModule( rhi::RenderResolution inputResolution, rhi::RenderResolution viewportResolution );

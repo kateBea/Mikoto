@@ -35,6 +35,7 @@ namespace mikoto::filesystem {
 
     struct FileWatcherServiceCreateInfo {};
 
+    /** Tells when files change on disk. */
     class FileWatcherService final : public core::ServiceBase, public core::Singleton<FileWatcherService> {
     public:
         explicit FileWatcherService( const FileWatcherServiceCreateInfo& info );
@@ -42,13 +43,13 @@ namespace mikoto::filesystem {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        /** @brief Calls back on changes to a file or folder; the files of one folder share its watch. */
+        /** Calls back on changes to a file or folder; the files of one folder share its watch. */
         auto Watch( const Path& path, WatcherCallback&& callback ) -> void;
 
     private:
         // [Internal usage]
 
-        /** @brief The watch that already sees a folder: its own, or a parent's where watches cover subfolders. */
+        /** The watch that already sees a folder: its own, or a parent's where watches cover subfolders. */
         MKT_NODISCARD auto FindWatcher( const std::filesystem::path& folder ) -> FileWatcher*;
 
     private:

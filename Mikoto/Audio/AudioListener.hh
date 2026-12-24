@@ -22,18 +22,18 @@
 namespace mikoto::audio {
 
     /**
-     * @brief Sentinel used when a listener is not assigned a device slot.
+     * Sentinel used when a listener is not assigned a device slot.
      */
     inline constexpr core::i32 kInvalidListenerIndex{ -1 };
     class AudioDevice;
 
     /**
-     * @brief Describes a listener pose and velocity consumed by 3D audio spatialization.
+     * Describes a listener pose and velocity consumed by 3D audio spatialization.
      */
     class AudioListener final {
     public:
         /**
-         * @brief Stores a listener slot and initial pose without applying it.
+         * Stores a listener slot and initial pose without applying it.
          *
          * @param index Device listener slot.
          * @param x Initial world-space X coordinate.
@@ -44,14 +44,14 @@ namespace mikoto::audio {
         explicit AudioListener( core::i32 index, float x, float y, float z, AudioDevice* device = nullptr );
 
         /**
-         * @brief Sets participation in listener selection and immediately applies all cached state.
+         * Sets participation in listener selection and immediately applies all cached state.
          *
          * @param enabled True to enable this listener.
          */
         auto SetEnabled( bool enabled ) -> void;
 
         /**
-         * @brief Caches position and derives Doppler velocity; call Apply() to publish.
+         * Caches position and derives Doppler velocity; call Apply() to publish.
          *
          * @param position World-space position.
          * @param timeStep Elapsed seconds; first samples and invalid intervals produce zero
@@ -60,14 +60,14 @@ namespace mikoto::audio {
         auto UpdatePosition( const core::float3& position, float timeStep ) -> void;
 
         /**
-         * @brief Clears the borrowed device pointer, making Apply() a no-op.
+         * Clears the borrowed device pointer, making Apply() a no-op.
          *
          * @note The stored slot index and pose remain unchanged.
          */
         auto Detach() -> void;
 
         /**
-         * @brief Caches world-space position without changing velocity; call Apply() to publish.
+         * Caches world-space position without changing velocity; call Apply() to publish.
          *
          * @param x World-space X coordinate.
          * @param y World-space Y coordinate.
@@ -76,14 +76,14 @@ namespace mikoto::audio {
         auto SetPosition( float x, float y, float z ) -> void;
 
         /**
-         * @brief Caches world-space position without changing velocity; call Apply() to publish.
+         * Caches world-space position without changing velocity; call Apply() to publish.
          *
          * @param pos World-space position.
          */
         auto SetPosition( const core::float3& pos ) -> void;
 
         /**
-         * @brief Caches a normalized up direction; call Apply() to publish.
+         * Caches a normalized up direction; call Apply() to publish.
          *
          * @param x Up-vector X component.
          * @param y Up-vector Y component.
@@ -92,7 +92,7 @@ namespace mikoto::audio {
         auto SetUp( float x, float y, float z ) -> void;
 
         /**
-         * @brief Caches a normalized up direction; call Apply() to publish.
+         * Caches a normalized up direction; call Apply() to publish.
          *
          * @param up Requested direction; invalid or near-zero vectors retain the previous
          * direction.
@@ -100,7 +100,7 @@ namespace mikoto::audio {
         auto SetUp( const core::float3& up ) -> void;
 
         /**
-         * @brief Caches a normalized forward direction; call Apply() to publish.
+         * Caches a normalized forward direction; call Apply() to publish.
          *
          * @param x Forward-vector X component.
          * @param y Forward-vector Y component.
@@ -109,7 +109,7 @@ namespace mikoto::audio {
         auto SetForward( float x, float y, float z ) -> void;
 
         /**
-         * @brief Caches a normalized forward direction; call Apply() to publish.
+         * Caches a normalized forward direction; call Apply() to publish.
          *
          * @param forward Requested direction; invalid or near-zero vectors retain the previous
          * direction.
@@ -117,7 +117,7 @@ namespace mikoto::audio {
         auto SetForward( const core::float3& forward ) -> void;
 
         /**
-         * @brief Caches a normalized, orthogonal forward/up basis; call Apply() to publish.
+         * Caches a normalized, orthogonal forward/up basis; call Apply() to publish.
          *
          * @param forwardX Forward X component.
          * @param forwardY Forward Y component.
@@ -130,7 +130,7 @@ namespace mikoto::audio {
                              float upX, float upY, float upZ ) -> void;
 
         /**
-         * @brief Caches Doppler velocity; call Apply() to publish.
+         * Caches Doppler velocity; call Apply() to publish.
          *
          * @param x X velocity in world-space units per second.
          * @param y Y velocity in world-space units per second.
@@ -139,14 +139,14 @@ namespace mikoto::audio {
         auto SetVelocity( float x, float y, float z ) -> void;
 
         /**
-         * @brief Caches Doppler velocity; call Apply() to publish.
+         * Caches Doppler velocity; call Apply() to publish.
          *
          * @param vel Velocity vector in world units per second.
          */
         auto SetVelocity( const core::float3& vel ) -> void;
 
         /**
-         * @brief Publishes cached enabled state, position, orientation, and velocity to the device.
+         * Publishes cached enabled state, position, orientation, and velocity to the device.
          *
          * @note Does nothing when detached, the device is uninitialized, or the slot is out of
          * range.
@@ -154,35 +154,35 @@ namespace mikoto::audio {
         auto Apply() const -> void;
 
         /**
-         * @brief Gets the cached position.
+         * Gets the cached position.
          *
          * @return Borrowed world-space position reference.
          */
         MKT_NODISCARD auto GetPosition() const -> const core::float3&;
 
         /**
-         * @brief Gets the cached up direction.
+         * Gets the cached up direction.
          *
          * @return Borrowed up-vector reference.
          */
         MKT_NODISCARD auto GetUp() const -> const core::float3&;
 
         /**
-         * @brief Gets the cached forward direction.
+         * Gets the cached forward direction.
          *
          * @return Borrowed forward-vector reference.
          */
         MKT_NODISCARD auto GetForward() const -> const core::float3&;
 
         /**
-         * @brief Gets the cached velocity.
+         * Gets the cached velocity.
          *
          * @return Borrowed velocity reference in world-space units per second.
          */
         MKT_NODISCARD auto GetVelocity() const -> const core::float3&;
 
         /**
-         * @brief Gets the stored listener slot.
+         * Gets the stored listener slot.
          *
          * @return Constructor-supplied index; Detach() does not change it.
          */

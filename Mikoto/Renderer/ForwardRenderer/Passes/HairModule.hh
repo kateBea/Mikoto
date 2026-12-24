@@ -36,13 +36,16 @@ namespace mikoto::renderer {
     class HairModule;
     struct HairRasterParameters;
 
+    /** The hair's resources in the graph. */
     struct HairModuleInfo {
-        // The world's hair storages ( HairWorld ), imported into this view's graph.
+        /** The world's hair storages ( HairWorld ), imported into this view's graph. */
         eastl::array<FGBufferHandle, kHairStorageCount> mBuffers{};
         const HairModule *mModule{};
 
-        // Strands accumulate into the view's transparency targets ( TransparencyModule ), then
-        // write depth; with the order-independent grid they also take its occupancy and splat.
+        /**
+         * Strands accumulate into the view's transparency targets ( TransparencyModule ), then
+         * write depth; with the order-independent grid they also take its occupancy and splat.
+         */
         FGPipelineHandle mRenderPipeline{};
         FGPipelineHandle mDepthPipeline{};
         FGPipelineHandle mGridPipeline{};
@@ -77,14 +80,14 @@ namespace mikoto::renderer {
      * per cascade, the nearest strand depth and the summed optical depth, plus the record
      * receivers find them through ( CameraInfo::mHairShadow ). */
     struct HairOpacityInfo {
-        static constexpr core::u32 kMaxCascades{ 4 };// kHairOpacityMaxCascades.
-        static constexpr core::u32 kResolution{ 1024 };// Texels per cascade side.
+        static constexpr core::u32 kMaxCascades{ 4 }; /**< kHairOpacityMaxCascades. */
+        static constexpr core::u32 kResolution{ 1024 }; /**< Texels per cascade side. */
 
         eastl::array<FGTextureHandle, kMaxCascades> mOpticalDepth{};
         eastl::array<FGTextureHandle, kMaxCascades> mDepth{};
         FGBufferHandle mRecord{};
 
-        // Every opacity map, for receivers to declare their reads.
+        /** Every opacity map, for receivers to declare their reads. */
         template<typename Task>
         auto DeclareReads( Task &task ) const -> void {
             for ( core::u32 cascade{}; cascade < kMaxCascades; ++cascade ) {
@@ -95,6 +98,7 @@ namespace mikoto::renderer {
         }
     };
 
+    /** Draws a world's hair in a view, with its shadows. */
     class HairModule final : public IActorDrawer {
     public:
         explicit HairModule( rhi::RenderResolution resolution );
@@ -143,6 +147,9 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+
+        /** Whether the world has hair, or last frame's draws have to be dropped. */
+        MKT_NODISCARD auto HasHair() const -> bool;
 
         /** Picks this frame's draws: @p shadows keeps grooms outside the camera's view too. */
         auto SelectDraws( eastl::vector<HairDraw> &draws, bool shadows ) const -> core::u32;

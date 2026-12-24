@@ -31,8 +31,10 @@
 
 namespace mikoto::scene {
 
-    // A scene stores file references while retaining material sharing within that scene.
-    // New and legacy companion materials are saved in the shared project Materials folder.
+    /**
+     * A scene stores file references while retaining material sharing within that scene.
+     * New and legacy companion materials are saved in the shared project Materials folder.
+     */
     class ActorMaterialFiles {
     public:
         explicit ActorMaterialFiles( const filesystem::Path &sceneFile, bool copyMaterials = false );

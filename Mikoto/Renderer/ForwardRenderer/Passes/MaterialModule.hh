@@ -24,6 +24,7 @@
 
 namespace mikoto::renderer {
 
+    /** Holds the resolution of the material passes. */
     class MaterialModule final {
     public:
         explicit MaterialModule(renderer::rhi::RenderResolution resolution);

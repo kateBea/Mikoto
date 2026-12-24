@@ -91,6 +91,7 @@ namespace mikoto::physics {
         auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void override;
         auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void override;
         auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void override;
+        auto SetActorHeights( PhysicsActorID actor, const ColliderShapeDescription &field, core::uint2 first, core::uint2 end ) -> bool override;
 
         auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool override;
 

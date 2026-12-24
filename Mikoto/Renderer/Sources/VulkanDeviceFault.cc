@@ -13,238 +13,139 @@
 // limitations under the License.
 
 #include <algorithm>
-#include <chrono>
-#include <cstdio>
-#include <cstdlib>
-#include <ctime>
+#include <cstdint>
 #include <fstream>
-#include <iomanip>
-#include <stdexcept>
 #include <string>
-#include <string_view>
-#include <thread>
 #include <vector>
 
+#include <Core/Types.hh>
+#include <Core/Profiler.hh>
+
 #include <Logging/Logger.hh>
+
 #include <Renderer/Rhi/Vulkan/VulkanDeviceFault.hh>
 
 namespace mikoto::renderer::vulkan {
-    // Crash reporting must remain bounded even if the driver supplies an unusually
-    // large dump while the process is already under memory pressure. VK_INCOMPLETE
-    // and the requested/written sizes remain in the report when a limit is reached.
-    static constexpr uint32_t kMaximumFaultRecords{ 4096 };
-    static constexpr VkDeviceSize kMaximumVendorBinaryBytes{ 64 * 1024 * 1024 };
 
-    MKT_NODISCARD static auto GetBoundedText( const char *text, size_t capacity ) -> std::string_view {
+    // The driver sets the sizes, and the process may already be short on memory.
+    static constexpr core::u32 kMaxFaultRecords{ 4096 };
+    static constexpr VkDeviceSize kMaxVendorBinaryBytes{ 64 * 1024 * 1024 };
+
+    MKT_NODISCARD static auto GetBoundedText( const char *text, core::usize capacity ) -> eastl::string_view {
         const auto *end{ std::find( text, text + capacity, '\0' ) };
-        return { text, static_cast<size_t>( end - text ) };
+        return { text, static_cast<core::usize>( end - text ) };
     }
 
-    MKT_NODISCARD static auto GetFaultAddressTypeName( VkDeviceFaultAddressTypeEXT type ) -> const char * {
+    MKT_NODISCARD static auto GetFaultAddressTypeName( VkDeviceFaultAddressTypeEXT type ) -> eastl::string_view {
         switch ( type ) {
             case VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT:
-                return "Invalid read";
+                return "invalid read";
             case VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT:
-                return "Invalid write";
+                return "invalid write";
             case VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT:
-                return "Invalid instruction fetch";
+                return "invalid instruction fetch";
             case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_UNKNOWN_EXT:
-                return "Instruction pointer (unknown)";
             case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_INVALID_EXT:
-                return "Instruction pointer (invalid)";
             case VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT:
-                return "Instruction pointer (fault)";
+                return "instruction pointer";
             default:
-                return "Unspecified";
+                return "unspecified";
         }
     }
 
-    MKT_NODISCARD static auto GetPathText( const std::filesystem::path &path ) -> std::string {
-        // Keep Unicode Windows paths intact. path.string() uses the active narrow
-        // code page and can throw after the report was successfully written.
-        const auto utf8{ path.u8string() };
-        return { reinterpret_cast<const char *>( utf8.data() ), utf8.size() };
-    }
+    auto CollectDeviceFault( VkDevice device, bool vendorBinary, eastl::string_view stem, rhi::CrashLog::ReportInfo &info ) -> void {
+        MKT_BEGIN_PROFILER();
 
-    auto DeviceFaultReporter::Initialize( VkDevice device, const VkPhysicalDeviceProperties &properties,
-        PFN_vkGetDeviceFaultInfoEXT query, bool vendorBinaryEnabled,
-        const std::filesystem::path &directory ) -> void {
-        mDevice = device;
-        mProperties = properties;
-        mQuery = query;
-        mVendorBinaryEnabled = vendorBinaryEnabled;
-        mDirectory = directory;
-        mDeviceLost.store( false, std::memory_order_release );
-    }
-
-    auto DeviceFaultReporter::GetReportDirectory() -> std::filesystem::path {
-#if defined( _WIN32 )
-        // No project may be open when device loss occurs. Use a per-user directory
-        // independent of the executable's working directory and project lifetime.
-        if ( const auto *localAppData{ _wgetenv( L"LOCALAPPDATA" ) }; localAppData && *localAppData ) {
-            return std::filesystem::path{ localAppData } / L"Mikoto" / L"CrashReports";
-        }
-#else
-        if ( const auto *stateHome{ std::getenv( "XDG_STATE_HOME" ) }; stateHome && *stateHome ) {
-            return std::filesystem::path{ stateHome } / "Mikoto" / "CrashReports";
-        }
-#endif
-        return std::filesystem::temp_directory_path() / "Mikoto" / "CrashReports";
-    }
-
-    auto DeviceFaultReporter::IsDeviceLost() const noexcept -> bool {
-        return mDeviceLost.load( std::memory_order_acquire );
-    }
-
-    auto DeviceFaultReporter::WaitForReport() -> void {
-        const std::lock_guard lock{ mReportMutex };
-    }
-
-    auto DeviceFaultReporter::Report( VkResult result, const char *operation,
-        const std::source_location &location ) noexcept -> void {
-        if ( result != VK_ERROR_DEVICE_LOST ) {
+        if ( !vkGetDeviceFaultInfoEXT ) {
+            info.mDetails += "The driver has no fault data (VK_EXT_device_fault).\n";
             return;
         }
 
-        try {
-            const std::lock_guard lock{ mReportMutex };
-            // Several queues/fences can observe the same asynchronous failure.
-            // Serialize collection with teardown and query only this lost device.
-            if ( mDeviceLost.exchange( true, std::memory_order_acq_rel ) ) {
-                return;
-            }
-            WriteReport( operation, location );
-        } catch ( ... ) {
-            // Diagnostics must never replace the original Vulkan exception, even
-            // when allocation, filesystem access or the normal logger also fails.
-            std::fputs( "Mikoto: could not finish the Vulkan device-fault report.\n", stderr );
+        VkDeviceFaultCountsEXT counts{ .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT };
+
+        if ( const auto result{ vkGetDeviceFaultInfoEXT( device, &counts, nullptr ) }; result != VK_SUCCESS ) {
+            info.mDetails += string::Format( "The driver's fault data could not be read ({}).\n", static_cast<core::i32>( result ) );
+            return;
+        }
+
+        counts.addressInfoCount = std::min( counts.addressInfoCount, kMaxFaultRecords );
+        counts.vendorInfoCount = std::min( counts.vendorInfoCount, kMaxFaultRecords );
+        counts.vendorBinarySize = vendorBinary ? std::min( counts.vendorBinarySize, kMaxVendorBinaryBytes ) : 0;
+
+        std::vector<VkDeviceFaultAddressInfoEXT> addresses( counts.addressInfoCount );
+        std::vector<VkDeviceFaultVendorInfoEXT> vendors( counts.vendorInfoCount );
+        std::vector<char> binary( static_cast<core::usize>( counts.vendorBinarySize ) );
+
+        VkDeviceFaultInfoEXT fault{
+            .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT,
+            .pAddressInfos = addresses.empty() ? nullptr : addresses.data(),
+            .pVendorInfos = vendors.empty() ? nullptr : vendors.data(),
+            .pVendorBinaryData = binary.empty() ? nullptr : binary.data(),
+        };
+
+        // VK_INCOMPLETE: one of the limits above cut the data short.
+        if ( const auto result{ vkGetDeviceFaultInfoEXT( device, &counts, &fault ) }; result != VK_SUCCESS && result != VK_INCOMPLETE ) {
+            info.mDetails += string::Format( "The driver's fault data could not be read ({}).\n", static_cast<core::i32>( result ) );
+            return;
+        }
+
+        addresses.resize( std::min<core::usize>( counts.addressInfoCount, addresses.size() ) );
+        vendors.resize( std::min<core::usize>( counts.vendorInfoCount, vendors.size() ) );
+        binary.resize( std::min<core::usize>( static_cast<core::usize>( counts.vendorBinarySize ), binary.size() ) );
+
+        const auto description{ GetBoundedText( fault.description, sizeof( fault.description ) ) };
+
+        if ( !addresses.empty() ) {
+            info.mFault = string::Format( "{} at 0x{:016x}", GetFaultAddressTypeName( addresses.front().addressType ), addresses.front().reportedAddress );
+        }
+        else if ( !description.empty() ) {
+            info.mFault = eastl::string{ description };
+        }
+
+        info.mDetails += string::Format( "Driver's description: {}\n", description );
+
+        for ( const auto &address: addresses ) {
+            info.mDetails += string::Format( "  {} at 0x{:016x}, give or take 0x{:x}\n", GetFaultAddressTypeName( address.addressType ),
+                address.reportedAddress, address.addressPrecision );
+        }
+
+        for ( const auto &vendor: vendors ) {
+            info.mDetails += string::Format( "  {}: code 0x{:x}, data 0x{:x}\n", GetBoundedText( vendor.description, sizeof( vendor.description ) ),
+                vendor.vendorFaultCode, vendor.vendorFaultData );
+        }
+
+        if ( !binary.empty() ) {
+            const auto path{ rhi::CrashLog::GetDirectory() / ( std::string{ stem.data(), stem.size() } + ".bin" ) };
+            std::ofstream file{ path, std::ios::out | std::ios::binary | std::ios::trunc };
+            file.write( binary.data(), static_cast<std::streamsize>( binary.size() ) );
+            info.mDetails += string::Format( "Driver's own dump: {}\n", path.filename().string().c_str() );
         }
     }
 
-    auto DeviceFaultReporter::WriteReport( const char *operation, const std::source_location &location ) -> void {
-        const auto now{ std::chrono::system_clock::now() };
-        const auto timestamp{ std::chrono::duration_cast<std::chrono::microseconds>( now.time_since_epoch() ).count() };
-        const auto date{ std::chrono::system_clock::to_time_t( now ) };
-        std::tm utc{};
-#if defined( _WIN32 )
-        gmtime_s( &utc, &date );
-#else
-        gmtime_r( &date, &utc );
-#endif
+    auto GetQueueProgress( VkQueue queue, rhi::QueueType type ) -> rhi::CrashLog::QueueProgress {
+        MKT_BEGIN_PROFILER();
+        rhi::CrashLog::QueueProgress progress{ .mQueue = type };
 
-        auto directory{ mDirectory.empty() ? GetReportDirectory() : mDirectory };
-        std::error_code error{};
-        std::filesystem::create_directories( directory, error );
-        if ( error ) {
-            // A read-only profile should not prevent a report in the OS temp area.
-            directory = std::filesystem::temp_directory_path() / "Mikoto" / "CrashReports";
-            std::filesystem::create_directories( directory );
+        if ( !vkGetQueueCheckpointData2NV ) {
+            return progress;
         }
 
-        // Include device identity so simultaneous failures from separate logical
-        // devices cannot overwrite each other's report within the same microsecond.
-        const auto stem{ "VulkanDeviceFault-" + std::to_string( timestamp ) + "-" +
-            std::to_string( reinterpret_cast<uintptr_t>( mDevice ) ) };
-        const auto path{ directory / ( stem + ".txt" ) };
-        std::ofstream report{ path, std::ios::out | std::ios::trunc };
-        if ( !report ) {
-            throw std::runtime_error{ "Cannot open Vulkan device-fault report" };
-        }
+        core::u32 count{};
+        vkGetQueueCheckpointData2NV( queue, &count, nullptr );
+        std::vector<VkCheckpointData2NV> checkpoints( count, VkCheckpointData2NV{ .sType = VK_STRUCTURE_TYPE_CHECKPOINT_DATA_2_NV } );
+        vkGetQueueCheckpointData2NV( queue, &count, checkpoints.data() );
 
-        report << "Mikoto Vulkan GPU crash report\n"
-               << "UTC: " << std::put_time( &utc, "%Y-%m-%d %H:%M:%S" ) << '\n'
-               << "Result: VK_ERROR_DEVICE_LOST\n"
-               << "Observed at: " << operation << '\n'
-               << "Source: " << location.file_name() << ':' << location.line() << '\n'
-               << "Function: " << location.function_name() << '\n'
-               << "Host thread: " << std::this_thread::get_id() << '\n'
-               << "Device: " << GetBoundedText( mProperties.deviceName, sizeof( mProperties.deviceName ) ) << '\n'
-               << "Vendor ID: 0x" << std::hex << mProperties.vendorID << '\n'
-               << "Device ID: 0x" << mProperties.deviceID << '\n'
-               << "Driver version (raw): 0x" << mProperties.driverVersion << std::dec << '\n'
-               << "Vulkan API: " << VK_API_VERSION_MAJOR( mProperties.apiVersion ) << '.'
-               << VK_API_VERSION_MINOR( mProperties.apiVersion ) << '.' << VK_API_VERSION_PATCH( mProperties.apiVersion ) << '\n'
-               << "VK_EXT_device_fault enabled: " << ( mQuery ? "yes" : "no" ) << '\n'
-               << "Vendor binary enabled: " << ( mVendorBinaryEnabled ? "yes" : "no" ) << "\n\n"
-               << "GPU failures are asynchronous: the observing operation is not necessarily the faulty draw/pass.\n"
-               << "Fault addresses and their precision do not identify a Slang source line on their own.\n\n";
+        for ( const auto &checkpoint: checkpoints ) {
+            const auto marker{ static_cast<rhi::CrashLog::Marker>( reinterpret_cast<std::uintptr_t>( checkpoint.pCheckpointMarker ) ) };
 
-        // Keep basic metadata if allocating/querying vendor data fails afterwards.
-        report.flush();
-
-        if ( !mQuery ) {
-            report << "Detailed fault data unavailable: extension/feature unsupported or not enabled.\n";
-        } else {
-            // Based on Khronos' sample; unlike the sample, persist diagnostics for
-            // failures during startup too, and query the description even with no arrays.
-            // https://docs.vulkan.org/samples/latest/samples/extensions/device_fault/README.html
-            // Count queries are stable after loss. Clamp allocations, pass capacities
-            // into the second call and consume only the returned written counts.
-            // https://docs.vulkan.org/refpages/latest/refpages/source/vkGetDeviceFaultInfoEXT.html
-            VkDeviceFaultCountsEXT counts{ .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT };
-            const auto countResult{ mQuery( mDevice, &counts, nullptr ) };
-            report << "Fault count query VkResult: " << countResult << '\n';
-
-            if ( countResult == VK_SUCCESS ) {
-                report << "Requested address records: " << counts.addressInfoCount << '\n'
-                       << "Requested vendor records: " << counts.vendorInfoCount << '\n'
-                       << "Requested vendor binary bytes: " << counts.vendorBinarySize << '\n';
-
-                counts.addressInfoCount = std::min( counts.addressInfoCount, kMaximumFaultRecords );
-                counts.vendorInfoCount = std::min( counts.vendorInfoCount, kMaximumFaultRecords );
-                counts.vendorBinarySize = mVendorBinaryEnabled ? std::min( counts.vendorBinarySize, kMaximumVendorBinaryBytes ) : 0;
-                std::vector<VkDeviceFaultAddressInfoEXT> addresses( counts.addressInfoCount );
-                std::vector<VkDeviceFaultVendorInfoEXT> vendors( counts.vendorInfoCount );
-                std::vector<char> binary( static_cast<size_t>( counts.vendorBinarySize ) );
-                VkDeviceFaultInfoEXT info{
-                    .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT,
-                    .pAddressInfos = addresses.empty() ? nullptr : addresses.data(),
-                    .pVendorInfos = vendors.empty() ? nullptr : vendors.data(),
-                    .pVendorBinaryData = binary.empty() ? nullptr : binary.data(),
-                };
-
-                const auto queryResult{ mQuery( mDevice, &counts, &info ) };
-                report << "Fault detail query VkResult: " << queryResult << '\n';
-                if ( queryResult == VK_SUCCESS || queryResult == VK_INCOMPLETE ) {
-                    report << "Description: " << GetBoundedText( info.description, sizeof( info.description ) ) << '\n';
-                    if ( queryResult == VK_INCOMPLETE ) {
-                        report << "Partial diagnostics: one or more bounded output capacities were insufficient.\n";
-                    }
-
-                    const auto addressCount{ std::min<size_t>( counts.addressInfoCount, addresses.size() ) };
-                    for ( size_t index{}; index < addressCount; ++index ) {
-                        const auto &address{ addresses[index] };
-                        report << "Address[" << index << "]: " << GetFaultAddressTypeName( address.addressType )
-                               << " (" << address.addressType << "), address=0x" << std::hex << address.reportedAddress
-                               << ", precision=0x" << address.addressPrecision << std::dec << '\n';
-                    }
-
-                    const auto vendorCount{ std::min<size_t>( counts.vendorInfoCount, vendors.size() ) };
-                    for ( size_t index{}; index < vendorCount; ++index ) {
-                        const auto &vendor{ vendors[index] };
-                        report << "Vendor[" << index << "]: " << GetBoundedText( vendor.description, sizeof( vendor.description ) )
-                               << ", code=0x" << std::hex << vendor.vendorFaultCode
-                               << ", data=0x" << vendor.vendorFaultData << std::dec << '\n';
-                    }
-
-                    const auto binaryBytes{ std::min<size_t>( static_cast<size_t>( counts.vendorBinarySize ), binary.size() ) };
-                    if ( binaryBytes != 0 ) {
-                        const auto binaryPath{ directory / ( stem + ".bin" ) };
-                        std::ofstream dump{ binaryPath, std::ios::out | std::ios::binary | std::ios::trunc };
-                        dump.write( binary.data(), static_cast<std::streamsize>( binaryBytes ) );
-                        dump.close();
-                        report << "Vendor binary: " << GetPathText( binaryPath.filename() ) << '\n'
-                               << "Vendor binary bytes: " << binaryBytes << '\n'
-                               << "Vendor binary saved: " << ( dump ? "yes" : "no" ) << '\n';
-                    }
-                }
+            if ( checkpoint.stage & VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT ) {
+                progress.mFinished = marker;
+            }
+            else if ( checkpoint.stage & VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT ) {
+                progress.mStarted = marker;
             }
         }
 
-        report.close();
-        if ( !report ) {
-            throw std::runtime_error{ "Cannot finish Vulkan device-fault report" };
-        }
-        MKT_CORE_LOGGER_ERROR( "Vulkan device lost at {}. GPU crash report: {}", operation, GetPathText( path ) );
+        return progress;
     }
-}
+}// namespace mikoto::renderer::vulkan

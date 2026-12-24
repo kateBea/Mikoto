@@ -30,6 +30,7 @@ namespace mikoto::platform {
 
     struct WindowsServiceCreateInfo {};
 
+    /** Makes windows and owns them. */
     class WindowsService final : public core::ServiceBase, public core::Singleton<WindowsService> {
     public:
         explicit WindowsService( WindowsServiceCreateInfo const& serviceCreateInfo );

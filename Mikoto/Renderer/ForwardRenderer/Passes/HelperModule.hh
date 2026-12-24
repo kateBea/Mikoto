@@ -19,6 +19,7 @@
 
 namespace mikoto::renderer {
 
+    /** Resources of the pass that copies a picture. */
     struct ImageBlitModuleInfo {
         FGTextureHandle mInputImageHandle{};
         FGTextureHandle mOutputImageHandle{};
@@ -26,6 +27,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipelineHandle{};
     };
 
+    /** Small passes that others share. */
     class HelperModule final {
     public:
         auto RegisterImageBlitPass( FrameGraph& graph ) -> void;

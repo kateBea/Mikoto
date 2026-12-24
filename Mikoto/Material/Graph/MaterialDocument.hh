@@ -44,16 +44,17 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto operator==( const MaterialInterface &other ) const -> bool = default;
     };
 
+    /** A node as the file stores it. Its type names a NodeDescriptor. */
     struct GraphNode {
         NodeID mID{ kInvalidNodeID };
-        eastl::string mType{};// NodeLibrary key.
-        eastl::string mLabel{};// Title shown instead of the type's label, when set.
+        eastl::string mType{}; /**< NodeLibrary key. */
+        eastl::string mLabel{}; /**< Title shown instead of the type's label, when set. */
 
         core::float2 mPosition{};
 
         NodeSettings mSettings{};
-        eastl::vector<eastl::pair<eastl::string, Value>> mDefaults{};// Input values that differ from the pin's default.
-        MaterialInterface mInterface{};// Function calls: the callee's interface, refreshed when it changes.
+        eastl::vector<eastl::pair<eastl::string, Value>> mDefaults{}; /**< Input values that differ from the pin's default. */
+        MaterialInterface mInterface{}; /**< Function calls: the callee's interface, refreshed when it changes. */
     };
 
     /** A link from an output pin to an input pin, both addressed by node and pin name. */
@@ -104,7 +105,7 @@ namespace mikoto::material::graph {
 
         auto SetInterface( MaterialInterface pins ) -> void;
 
-        /** @return The new node, or kInvalidNodeID for an unknown type, a node the domain
+        /** The new node, or kInvalidNodeID for an unknown type, a node the domain
          * does not allow, or a second output node.
          */
         auto AddNode( eastl::string_view type, core::float2 position ) -> NodeID;
@@ -196,7 +197,7 @@ namespace mikoto::material::graph {
         MaterialDocument mDocument{};
         eastl::vector<YAML::Node> mProperties{};
         eastl::vector<eastl::string> mWarnings{};
-        bool mNativeMaterial{};// A built-in material fed the output: the graph only mirrored native settings.
+        bool mNativeMaterial{}; /**< A built-in material fed the output: the graph only mirrored native settings. */
     };
 
     MKT_NODISCARD auto IsLegacyGraph( const YAML::Node &data ) -> bool;

@@ -31,38 +31,40 @@
 #include <Scene/PostProcessVolume.hh>
 
 namespace mikoto::scene {
-    /// Fly rotates at the eye; orbit rotates the eye around a retained look-at point.
+    /** / Fly rotates at the eye; orbit rotates the eye around a retained look-at point. */
     enum class CameraNavigationMode : core::u8 {
         eFly,
         eOrbit
     };
 
+    /** Whether distant things look smaller. */
     enum class ProjectionType {
         eOrthographic,
         ePerspective,
     };
 
-    // The gathers sample wider blurs too sparsely.
+    /** The gathers sample wider blurs too sparsely. */
     inline constexpr core::f32 kMaxDepthOfFieldBlurPercent{ 4.0f };
 
+    /** What a camera's lens blurs. */
     struct DepthOfFieldSettings {
         bool mEnabled{ false };
 
         // The lens.
         core::f32 mAperture{ 2.8f };
-        core::f32 mFocalLength{ 50.0f };  // Millimeters.
-        core::f32 mFocusDistance{ 10.0f };// World units (meters).
+        core::f32 mFocalLength{ 50.0f };  /**< Millimeters. */
+        core::f32 mFocusDistance{ 10.0f }; /**< World units (meters). */
 
-        core::f32 mMaxBlurPercent{ 2.5f };// Maximum blur radius, of the image's width.
+        core::f32 mMaxBlurPercent{ 2.5f }; /**< Maximum blur radius, of the image's width. */
 
-        core::f32 mMaxAperture{ 1.4f };   // Minimum f-stop (widest opening).
-        core::f32 mSensorWidth{ 36.0f };  // Millimeters; height follows viewport aspect.
-        bool mUsePhysicalLens{};        // Opt-in preserves existing scene framing.
+        core::f32 mMaxAperture{ 1.4f };   /**< Minimum f-stop (widest opening). */
+        core::f32 mSensorWidth{ 36.0f };  /**< Millimeters; height follows viewport aspect. */
+        bool mUsePhysicalLens{};        /**< Opt-in preserves existing scene framing. */
 
         // Diaphragm.
         core::u32 mBladeCount{ 7 };
-        core::f32 mBladeCurvature{ 0.8f };// 0: polygon, 1: circular aperture.
-        core::f32 mBladeRotation{};      // Degrees.
+        core::f32 mBladeCurvature{ 0.8f }; /**< 0: polygon, 1: circular aperture. */
+        core::f32 mBladeRotation{};      /**< Degrees. */
     };
 
     /** What a camera shows behind the scene. */
@@ -73,13 +75,17 @@ namespace mikoto::scene {
         eCount,
     };
 
-    // The tonemap encodes pow( colour * exposure, 1 / gamma ). A sunlit scene under the default
-    // sun and sky sits near mid grey at this exposure instead of washing out to white.
+    /**
+     * The tonemap encodes pow( colour * exposure, 1 / gamma ). A sunlit scene under the default
+     * sun and sky sits near mid grey at this exposure instead of washing out to white.
+     */
     inline constexpr core::f32 kDefaultCameraGamma{ 2.0f };
     inline constexpr core::f32 kDefaultCameraExposure{ 0.4f };
 
-    // The exposure slider in stops ( EV ): compensation c is the multiplier kDefaultCameraExposure × 2^c,
-    // so zero is the default look both as manual exposure and on top of auto exposure's metering.
+    /**
+     * The exposure slider in stops ( EV ): compensation c is the multiplier kDefaultCameraExposure × 2^c,
+     * so zero is the default look both as manual exposure and on top of auto exposure's metering.
+     */
     inline constexpr core::f32 kMinCameraExposure{ 1.0e-6f };
 
     MKT_NODISCARD inline auto ExposureToCompensation( const core::f32 exposure ) -> core::f32 {
@@ -95,7 +101,7 @@ namespace mikoto::scene {
         core::f32 mGamma{ kDefaultCameraGamma };
         core::f32 mExposure{ kDefaultCameraExposure };
 
-        // Environment blur for CameraClearFlags::eBlurredSkybox, from 0 ( sharp ) to 1.
+        /** Environment blur for CameraClearFlags::eBlurredSkybox, from 0 ( sharp ) to 1. */
         core::f32 mSkyboxBlur{ 0.3f };
 
         CameraClearFlags mClearFlags{ CameraClearFlags::eClearColor };
@@ -104,6 +110,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto operator==( const CameraLook & ) const -> bool = default;
     };
 
+    /** Where a view is seen from and how: lens, exposure and depth of field. */
     class Camera {
     public:
         Camera( const Camera& other ) = default;
@@ -170,10 +177,10 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetOrthographicHeight() const -> core::f32;
         MKT_NODISCARD auto GetDepthOfFieldSettings() const -> const DepthOfFieldSettings&;
 
-        // The focal length ( mm ) whose view this camera's field of view matches on its sensor.
+        /** The focal length ( mm ) whose view this camera's field of view matches on its sensor. */
         MKT_NODISCARD auto GetMatchingFocalLength() const -> core::f32;
 
-        /** @brief Extracts a rigid camera pose from an entity world matrix, excluding scale and shear.
+        /** Extracts a rigid camera pose from an entity world matrix, excluding scale and shear.
          * @param world Entity world transform. @return Orthonormal pose retaining translation and forward.
          */
         static auto ExtractRenderPose( const core::float4x4& world ) -> core::float4x4;

@@ -31,7 +31,7 @@
 #include <Core/Singleton.hh>
 namespace mikoto::core {
 
-    /** @brief Controls persistence and mutation behaviour of a configuration variable. */
+    /** Controls persistence and mutation behaviour of a configuration variable. */
     enum class CVarFlags : u32 {
         eNone = 0,
         eArchive = 1u << 0,
@@ -41,7 +41,7 @@ namespace mikoto::core {
     };
 
     /**
-     * @brief Combines two CVar flag sets.
+     * Combines two CVar flag sets.
      * @param left First flag set.
      * @param right Second flag set.
      * @returns The combined flag set.
@@ -49,17 +49,17 @@ namespace mikoto::core {
     auto operator|( const CVarFlags left, const CVarFlags right ) -> CVarFlags;
 
     /**
-     * @brief Returns flags that occur in both flag sets.
+     * Returns flags that occur in both flag sets.
      * @param left First flag set.
      * @param right Second flag set.
      * @returns The intersecting flag set.
      */
     auto operator&( const CVarFlags left, const CVarFlags right ) -> CVarFlags;
 
-    /** @brief Identifies the concrete value stored by a CVar. */
+    /** Identifies the concrete value stored by a CVar. */
     enum class CVarType : u8 { eBool, eInt, eFloat, eString };
 
-    /** @brief Describes a CVar independently of its current value. */
+    /** Describes a CVar independently of its current value. */
     struct CVarMetadata {
         eastl::string mName{};
         eastl::string mDescription{};
@@ -75,7 +75,7 @@ namespace mikoto::core {
     template<> struct CVarTypeTraits<f32> { static constexpr CVarType kType{ CVarType::eFloat }; };
     template<> struct CVarTypeTraits<eastl::string> { static constexpr CVarType kType{ CVarType::eString }; };
 
-    /** @brief Restricts CVar APIs to value types with a built-in text codec. */
+    /** Restricts CVar APIs to value types with a built-in text codec. */
     template<typename Type>
     concept CVarValue = std::same_as<Type, bool> || std::same_as<Type, i32> || std::same_as<Type, f32> || std::same_as<Type, eastl::string>;
 
@@ -99,22 +99,22 @@ namespace mikoto::core {
         MKT_NODISCARD static auto Format( const eastl::string& value ) -> eastl::string;
     };
 
-    /** @brief Type-erased common interface used by the central CVar registry. */
+    /** Type-erased common interface used by the central CVar registry. */
     class ICVar {
     public:
         /**
-         * @brief Parses and applies a console/command-line value.
+         * Parses and applies a console/command-line value.
          * @param value Text to parse as this CVar's concrete type.
          * @returns True when parsing and setting succeeded.
          */
         virtual auto SetFromString( eastl::string_view value ) -> bool = 0;
 
         /**
-         * @brief Returns immutable metadata for this variable.
+         * Returns immutable metadata for this variable.
          * @returns The variable metadata. */
         MKT_NODISCARD auto GetMetadata() const -> const CVarMetadata&;
 
-        /** @brief Converts the current value to console/command-line text.
+        /** Converts the current value to console/command-line text.
          * @returns The current value as text. */
         MKT_NODISCARD virtual auto ToString() const -> eastl::string = 0;
 
@@ -122,7 +122,7 @@ namespace mikoto::core {
 
     protected:
         /**
-         * @brief Constructs immutable CVar metadata.
+         * Constructs immutable CVar metadata.
          * @param metadata Name, help text, flags, and concrete type. */
         explicit ICVar( CVarMetadata metadata );
 
@@ -130,13 +130,17 @@ namespace mikoto::core {
         CVarMetadata mMetadata{};
     };
 
+    /**
+     * A setting with a type. It may be read and changed from any thread; the callback runs on the thread that made
+     * the change.
+     */
     template<CVarValue Type>
     class CVar final : public ICVar {
     public:
         using ChangedCallback = eastl::function<void( const Type& value )>;
 
         /**
-         * @brief Creates a typed CVar owned by the registry.
+         * Creates a typed CVar owned by the registry.
          * @param metadata Immutable descriptive metadata.
          * @param defaultValue Value used when no command-line override exists.
          * @param value Initial value after applying a valid startup override.
@@ -147,7 +151,7 @@ namespace mikoto::core {
             mValue{ eastl::move( value ) }, mCallback{ eastl::move( callback ) } { }
 
         /**
-         * @brief Updates the value and invokes its callback after releasing the value lock.
+         * Updates the value and invokes its callback after releasing the value lock.
          * @param value New typed value.
          * @returns False when the CVar cannot be changed at runtime.
          */
@@ -177,7 +181,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Parses text as this CVar's type and applies it.
+         * Parses text as this CVar's type and applies it.
          * @param value Text supplied by a console or command line.
          * @returns True when parsing and setting succeeded.
          */
@@ -188,7 +192,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Returns a copy of the current typed value.
+         * Returns a copy of the current typed value.
          * @returns The current value. */
         MKT_NODISCARD auto GetValue() const -> Type {
             MKT_BEGIN_PROFILER();
@@ -197,7 +201,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Returns the value registered before overrides were applied.
+         * Returns the value registered before overrides were applied.
          * @returns The typed default value. */
         MKT_NODISCARD auto GetDefaultValue() const -> Type {
             MKT_BEGIN_PROFILER();
@@ -205,7 +209,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Converts the current value to text.
+         * Converts the current value to text.
          * @returns The current formatted value. */
         MKT_NODISCARD auto ToString() const -> eastl::string override {
             MKT_BEGIN_PROFILER();
@@ -219,15 +223,16 @@ namespace mikoto::core {
         ChangedCallback mCallback{};
     };
 
+    /** A registered setting, or nothing when the name or the type didn't match. Cheap to copy. */
     template<CVarValue Type>
     class CVarRef final {
     public:
         /**
-         * @brief Creates an invalid typed CVar handle. */
+         * Creates an invalid typed CVar handle. */
         CVarRef() = default;
 
         /**
-         * @brief Returns whether this handle refers to a registered typed CVar.
+         * Returns whether this handle refers to a registered typed CVar.
          * @returns True when valid. */
         MKT_NODISCARD explicit operator bool() const {
             MKT_BEGIN_PROFILER();
@@ -235,7 +240,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Attempts to update the referenced CVar.
+         * Attempts to update the referenced CVar.
          * @param value New typed value.
          * @returns True when the handle is valid and the change is allowed.
          */
@@ -245,7 +250,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Retrieves the current typed value.
+         * Retrieves the current typed value.
          * @returns The value, or a value-initialized Type when invalid. */
         MKT_NODISCARD auto Get() const -> Type {
             MKT_BEGIN_PROFILER();
@@ -253,7 +258,7 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Returns the CVar metadata.
+         * Returns the CVar metadata.
          * @returns Metadata, or nullptr when invalid. */
         MKT_NODISCARD auto GetMetadata() const -> const CVarMetadata* {
             MKT_BEGIN_PROFILER();
@@ -272,7 +277,7 @@ namespace mikoto::core {
     };
 
     /**
-     * @brief Central registry that owns every configuration variable for process lifetime.
+     * Central registry that owns every configuration variable for process lifetime.
      *
      * Registry locking only protects lookup and registration. Typed entries own their own
      * locks, so CVarRef handles remain safe and inexpensive after registration. Text exists
@@ -281,7 +286,7 @@ namespace mikoto::core {
     class CVarRegistry final : public Singleton<CVarRegistry> {
     public:
         /**
-         * @brief Registers a strongly typed variable or returns its existing typed handle.
+         * Registers a strongly typed variable or returns its existing typed handle.
          * @tparam Type Supported CVar value type.
          * @param name Stable dotted variable name.
          * @param description User-facing help text.
@@ -295,7 +300,7 @@ namespace mikoto::core {
             CVarFlags flags = CVarFlags::eNone, typename CVar<Type>::ChangedCallback callback = {} ) -> CVarRef<Type>;
 
         /**
-         * @brief Sets a variable through a type-safe lookup.
+         * Sets a variable through a type-safe lookup.
          * @tparam Type Expected CVar value type.
          * @param name Stable dotted variable name.
          * @param value New typed value.
@@ -305,14 +310,14 @@ namespace mikoto::core {
         auto SetValue( eastl::string_view name, Type value ) -> bool;
 
         /**
-         * @brief Parses and applies a @c name=value console or command-line assignment.
+         * Parses and applies a @c name=value console or command-line assignment.
          * @param assignment Assignment text.
          * @returns False for malformed assignments or a value invalid for a registered type.
          */
         auto SetFromAssignment( eastl::string_view assignment ) -> bool;
 
         /**
-         * @brief Sets a CVar from text; unknown names become pending startup overrides.
+         * Sets a CVar from text; unknown names become pending startup overrides.
          * @param name Stable dotted variable name.
          * @param value Text to parse as the variable's registered type.
          * @returns False when the value is invalid or the CVar is immutable.
@@ -320,13 +325,13 @@ namespace mikoto::core {
         auto Set( eastl::string_view name, eastl::string_view value ) -> bool;
 
         /**
-         * @brief Toggles a boolean CVar.
+         * Toggles a boolean CVar.
          * @param name Stable dotted variable name.
          * @returns True on success. */
         auto Toggle( eastl::string_view name ) -> bool;
 
         /**
-         * @brief Looks up a variable's current typed value.
+         * Looks up a variable's current typed value.
          * @tparam Type Expected CVar value type.
          * @param name Stable dotted variable name.
          * @param fallback Value returned for missing or differently typed variables.
@@ -336,7 +341,7 @@ namespace mikoto::core {
         MKT_NODISCARD auto GetValue( eastl::string_view name, Type fallback = {} ) const -> Type;
 
         /**
-         * @brief Converts a registered CVar to text for runtime-console inspection.
+         * Converts a registered CVar to text for runtime-console inspection.
          * @param name Stable dotted variable name.
          * @param fallback Value returned for unknown CVars.
          * @returns The formatted current value or @p fallback.
@@ -344,13 +349,13 @@ namespace mikoto::core {
         MKT_NODISCARD auto GetString( eastl::string_view name, eastl::string_view fallback = {} ) const -> eastl::string;
 
         /**
-         * @brief Returns CVar metadata.
+         * Returns CVar metadata.
          * @param name Stable dotted variable name.
          * @returns Metadata, or nullptr when unknown. */
         MKT_NODISCARD auto GetMetadata( eastl::string_view name ) const -> const CVarMetadata*;
 
         /**
-         * @brief Checks whether a CVar is registered.
+         * Checks whether a CVar is registered.
          * @param name Stable dotted variable name.
          * @returns True when it exists. */
         MKT_NODISCARD auto Contains( eastl::string_view name ) const -> bool;
@@ -366,7 +371,7 @@ namespace mikoto::core {
     };
 
     /**
-     * @brief Convenience object that registers a typed CVar and caches its stable handle.
+     * Convenience object that registers a typed CVar and caches its stable handle.
      *
      * Prefer an AutoCVar for a subsystem-owned setting: it removes repeated name lookups
      * while the registry remains the single owner of its lifetime and metadata.
@@ -376,7 +381,7 @@ namespace mikoto::core {
     class AutoCVar final {
     public:
         /**
-         * @brief Registers and caches a typed configuration variable.
+         * Registers and caches a typed configuration variable.
          * @param name Stable dotted variable name.
          * @param description User-facing help text.
          * @param defaultValue Value used when no startup override exists.
@@ -388,21 +393,21 @@ namespace mikoto::core {
             mReference{ CVarRegistry::Get().Register<Type>( name, description, eastl::move( defaultValue ), flags, eastl::move( callback ) ) } { }
 
         /**
-         * @brief Attempts to update the cached variable. @param value New typed value. @returns True when allowed. */
+         * Attempts to update the cached variable. @param value New typed value. @returns True when allowed. */
         auto Set( Type value ) const -> bool {
             MKT_BEGIN_PROFILER();
             return mReference.Set( eastl::move( value ) );
         }
 
         /**
-         * @brief Retrieves the current value without another registry lookup. @returns The current typed value. */
+         * Retrieves the current value without another registry lookup. @returns The current typed value. */
         MKT_NODISCARD auto Get() const -> Type {
             MKT_BEGIN_PROFILER();
             return mReference.Get();
         }
 
         /**
-         * @brief Returns the underlying stable typed handle. @returns The cached CVar handle. */
+         * Returns the underlying stable typed handle. @returns The cached CVar handle. */
         MKT_NODISCARD auto GetReference() const -> CVarRef<Type> {
             MKT_BEGIN_PROFILER();
             return mReference;

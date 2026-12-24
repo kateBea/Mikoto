@@ -38,8 +38,8 @@ namespace mikoto::renderer::rhi {
     /**
      * Creation parameters for an RHI buffer.
      *
-     * @details A typed buffer uses both @ref mElementCount and @ref mElementSize;
-     * a raw buffer stores its complete byte size in @ref mElementSize.
+     * A typed buffer uses both mElementCount and mElementSize;
+     * a raw buffer stores its complete byte size in mElementSize.
      */
     struct BufferCreateDescription {
         eastl::string mName{};
@@ -47,17 +47,21 @@ namespace mikoto::renderer::rhi {
 
         memory::BufferSpanHandle mSpanHandle{};
 
-        // Hint to specify the count of elements
-        // Used by the backend to compute alignment
-        // If specified both must be different to 0
-        // this says the buffer is typed and needs to hold mElementCount
-        // elements of size mElementSize. If it is going to be treated as raw bytes
-        // then mElementSize holds the total size in bytes
+        /**
+         * Hint to specify the count of elements
+         * Used by the backend to compute alignment
+         * If specified both must be different to 0
+         * this says the buffer is typed and needs to hold mElementCount
+         * elements of size mElementSize. If it is going to be treated as raw bytes
+         * then mElementSize holds the total size in bytes
+         */
         core::usize mElementCount{};
         core::usize mElementSize{};
 
-        // For Vulkan and D3D12 when we need to manage
-        // frequently updating uniform/constant buffers
+        /**
+         * For Vulkan and D3D12 when we need to manage
+         * frequently updating uniform/constant buffers
+         */
         core::usize mMaxVersions{ 0 };
         bool mIsVolatile{};
 
@@ -71,107 +75,46 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Sets a backend debug name.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetName.
          */
         auto SetName( eastl::string_view name ) -> BufferCreateDescription&;
 
         /**
          * Configures @p count elements of @p byteSize bytes each.
-         *
-         * @param byteSize Input value used by this operation.
-         * @param count Input value used by this operation.
-         * @returns The result of ForElement.
          */
         auto ForElement( core::usize byteSize, core::usize count ) -> BufferCreateDescription&;
 
         /**
          * Configures this description as a raw buffer of @p byteSize bytes.
-         *
-         * @param byteSize Input value used by this operation.
-         * @returns The result of SetByteSize.
          */
         auto SetByteSize( core::usize byteSize ) -> BufferCreateDescription&;
 
-        /**
-         * Sets the value handled by SetFormat.
-         *
-         * @param format Input value used by this operation.
-         * @returns The result of SetFormat.
-         */
         auto SetFormat( Format format ) -> BufferCreateDescription&;
 
         /**
          * Sets initial CPU data and enables copy-destination usage.
-         *
-         * @param data Input value used by this operation.
-         * @returns The result of SetInitialData.
          */
         auto SetInitialData( memory::BufferSpanHandle data ) -> BufferCreateDescription&;
 
-        /**
-         * Sets the value handled by SetBufferUsage.
-         *
-         * @param usage Input value used by this operation.
-         * @returns The result of SetBufferUsage.
-         */
         auto SetBufferUsage( BufferUsageFlags usage ) -> BufferCreateDescription&;
 
-        /**
-         * Sets the value handled by SetBufferDataType.
-         *
-         * @param type Input value used by this operation.
-         * @returns The result of SetBufferDataType.
-         */
         auto SetBufferDataType( BufferDataType type ) -> BufferCreateDescription&;
 
-        /**
-         * Sets the value handled by SetHeapType.
-         *
-         * @param type Input value used by this operation.
-         * @returns The result of SetHeapType.
-         */
         auto SetHeapType( HeapType type ) -> BufferCreateDescription&;
 
         /**
          * Sets CPU access, choosing an upload heap for CPU-writeable resources.
-         *
-         * @param type Input value used by this operation.
-         * @returns The result of SetCpuAccessType.
          */
         auto SetCpuAccessType( AccessType type ) -> BufferCreateDescription&;
 
-        /**
-         * Sets the value handled by SetResourceType.
-         *
-         * @param type Input value used by this operation.
-         * @returns The result of SetResourceType.
-         */
         auto SetResourceType( ResourceType type ) -> BufferCreateDescription&;
 
         /**
          * Controls whether upload data is retained after resource creation.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetKeepInitializerResources.
          */
         auto SetKeepInitializerResources( bool value ) -> BufferCreateDescription&;
 
-        /**
-         * Sets the value handled by SetIsVolatile.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetIsVolatile.
-         */
         auto SetIsVolatile( bool value ) -> BufferCreateDescription&;
 
-        /**
-         * Sets the value handled by SetMaxVersions.
-         *
-         * @param count Input value used by this operation.
-         * @returns The result of SetMaxVersions.
-         */
         auto SetMaxVersions( core::u32 count ) -> BufferCreateDescription&;
 
     };
@@ -189,50 +132,43 @@ namespace mikoto::renderer::rhi {
         using DeviceObject::Initialize;
 
         /**
-         * Returns the GPU virtual address, or @ref kNullDeviceAddress when unavailable.
-         * @returns The result of GetGpuDeviceAddress.
+         * Returns the GPU virtual address, or kNullDeviceAddress when unavailable.
          */
         MKT_NODISCARD virtual auto GetGpuDeviceAddress() -> DeviceAddress = 0;
 
         /**
-         * Returns the Shader virtual address, or @ref kNullDeviceAddress when unavailable.
+         * Returns the Shader virtual address, or kNullDeviceAddress when unavailable.
          * @returns The result of GetShaderDeviceAddress, can be used to directly access resources within shaders.
          */
         MKT_NODISCARD virtual auto GetShaderDeviceAddress() -> DeviceAddress = 0;
 
         /**
          * Returns the intended uses declared for this buffer.
-         * @returns The result of GetUsage.
          */
         MKT_NODISCARD virtual auto GetUsage() const -> BufferUsageFlags = 0;
 
         /**
          * Returns the logical data classification of this buffer.
-         * @returns The result of GetDataType.
          */
         MKT_NODISCARD virtual auto GetDataType() const -> BufferDataType = 0;
 
         /**
          * Returns retained CPU upload contents, if initialization data was preserved.
-         * @returns The result of GetData.
          */
         MKT_NODISCARD virtual auto GetData() const -> memory::BufferSpanHandle = 0;
 
         /**
          * Returns the total logical size of the buffer in bytes.
-         * @returns The result of GetSizeBytes.
          */
         MKT_NODISCARD virtual auto GetSizeBytes() const -> core::usize = 0;
 
         /**
-         * Returns the element format, or @ref Format::eUnknown for unformatted buffers.
-         * @returns The result of GetFormat.
+         * Returns the element format, or Format::eUnknown for unformatted buffers.
          */
         MKT_NODISCARD virtual auto GetFormat() const -> Format = 0;
 
         /**
          * Returns the element count, inferring it for raw formatted buffers.
-         * @returns The result of GetCount.
          */
         MKT_NODISCARD virtual auto GetCount() const -> core::usize = 0;
     };

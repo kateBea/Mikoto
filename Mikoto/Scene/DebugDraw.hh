@@ -28,8 +28,8 @@ namespace mikoto::scene {
         core::float4 mColor{};
         core::float3 mFrom{};
         core::float3 mTo{};
-        core::f64 mExpiry{};// gameplay time after which a timed line goes
-        core::u64 mFrame{}; // world frame an untimed line was drawn in
+        core::f64 mExpiry{}; /**< gameplay time after which a timed line goes */
+        core::u64 mFrame{}; /**< world frame an untimed line was drawn in */
         bool mTimed{};
     };
 
@@ -40,7 +40,7 @@ namespace mikoto::scene {
      */
     class DebugDrawList {
     public:
-        // The overlay draws at most this many; later lines are dropped until older ones expire.
+        /** The overlay draws at most this many; later lines are dropped until older ones expire. */
         static constexpr core::usize kMaxLines{ 64'000 };
 
         auto AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, core::f32 duration, core::f64 now, core::u64 frame ) -> void;

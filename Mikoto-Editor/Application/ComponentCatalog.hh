@@ -30,6 +30,7 @@ namespace mikoto::scene {
 
 namespace mikoto::editor {
 
+    /** The sections of the Add Component menu. */
     enum class ComponentCategory : core::u8 {
         eCore,
         eRendering,
@@ -38,7 +39,7 @@ namespace mikoto::editor {
         eUi,
     };
 
-    /** @brief A component the editor can add to an actor: the Add component menu and agents use these. */
+    /** A component the editor can add to an actor: the Add component menu and agents use these. */
     struct ComponentEntry {
         // The component's key in scene files.
         eastl::string_view mTypeName{};
@@ -48,17 +49,17 @@ namespace mikoto::editor {
 
         auto ( *mHas )( const scene::Actor &actor ) -> bool {};
 
-        // Absent from the actor, not excluded by another component, and simulated by the world's physics.
+        /** Absent from the actor, not excluded by another component, and simulated by the world's physics. */
         auto ( *mIsAvailable )( const scene::World *world, const scene::Actor &actor ) -> bool {};
 
-        // Adds the component with the defaults the editor gives new components.
+        /** Adds the component with the defaults the editor gives new components. */
         auto ( *mAdd )( scene::Actor &actor ) -> void {};
     };
 
-    /** @brief Every addable component, by category in menu order. */
+    /** Every addable component, by category in menu order. */
     MKT_NODISCARD auto GetComponentCatalog() -> eastl::span<const ComponentEntry>;
 
-    /** @brief The entry for a scene-file key ( "RigidBodyComponent" ), or null. */
+    /** The entry for a scene-file key ( "RigidBodyComponent" ), or null. */
     MKT_NODISCARD auto FindComponentEntry( eastl::string_view typeName ) -> const ComponentEntry *;
 
     MKT_NODISCARD auto GetCategoryName( ComponentCategory category ) -> core::cstr;

@@ -34,8 +34,8 @@
 namespace mikoto::editor {
     using ScriptBuilder = scripting::ScriptBuilder;
 
-    // C# first, then C++: the order the panel lists them.
-    static constexpr ScriptBuilder::Language kLanguages[]{ ScriptBuilder::Language::eCSharp, ScriptBuilder::Language::eNative };
+    // The order the panel lists them.
+    static constexpr ScriptBuilder::Language kLanguages[]{ ScriptBuilder::Language::eCSharp, ScriptBuilder::Language::eNative, ScriptBuilder::Language::eLua };
 
     // How long a failed build's toast stays up.
     static constexpr double kFailedToastSeconds{ 8.0 };
@@ -49,7 +49,14 @@ namespace mikoto::editor {
     static constexpr float kProgressSegment{ 0.28f };
 
     static auto GetLanguageName( ScriptBuilder::Language language ) -> eastl::string {
-        return MKT_LOC( language == ScriptBuilder::Language::eCSharp ? "compiler_status_csharp_scripts" : "compiler_status_cpp_scripts" );
+        switch ( language ) {
+            case ScriptBuilder::Language::eCSharp:
+                return MKT_LOC( "compiler_status_csharp_scripts" );
+            case ScriptBuilder::Language::eNative:
+                return MKT_LOC( "compiler_status_cpp_scripts" );
+            default:
+                return MKT_LOC( "compiler_status_lua_scripts" );
+        }
     }
 
     CompilerStatusPanel::CompilerStatusPanel( const CompilerStatusPanelCreateInfo& info )

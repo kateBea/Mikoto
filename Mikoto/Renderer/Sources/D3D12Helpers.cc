@@ -121,22 +121,39 @@ namespace mikoto::renderer::d3d12 {
         return mask;
     }
 
-    auto ThrowIfFailed( HRESULT hr ) -> void {
-        MKT_BEGIN_PROFILER();
+    static DeviceRemovedCallback gDeviceRemovedCallback{};
 
-        if ( FAILED( hr ) ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "D3D12 Error: {}", GetResultLabel( hr ) ) );
-        }
+    auto SetDeviceRemovedCallback( DeviceRemovedCallback callback ) -> void {
+        gDeviceRemovedCallback = eastl::move( callback );
     }
 
-    auto ThrowIfFailed( HRESULT hr, renderer::rhi::IGpuDevice *gpuDevice ) -> void {
+    auto IsDeviceRemoved( HRESULT result ) -> bool {
+        return result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_HUNG || result == DXGI_ERROR_DEVICE_RESET ||
+               result == DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+    }
+
+    auto ThrowIfFailed( HRESULT hr, const std::source_location& location ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( SUCCEEDED( hr ) ) {
+            return;
+        }
+
+        if ( IsDeviceRemoved( hr ) && gDeviceRemovedCallback ) {
+            gDeviceRemovedCallback( hr, location );
+        }
+
+        MKT_THROW_RUNTIME_ERROR( string::Format( "D3D12 Error: {}", GetResultLabel( hr ) ) );
+    }
+
+    auto ThrowIfFailed( HRESULT hr, renderer::rhi::IGpuDevice *gpuDevice, const std::source_location& location ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( FAILED( hr ) ) {
-            Device *d3d12Device{ core::checked_cast<Device *>( gpuDevice ) };
-            d3d12Device->DumpMessages();
-            MKT_THROW_RUNTIME_ERROR( string::Format( "D3D12 Error: {}", GetResultLabel( hr ) ) );
+            core::checked_cast<Device *>( gpuDevice )->DumpMessages();
         }
+
+        ThrowIfFailed( hr, location );
     }
 
     // https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/dxgi-error
@@ -211,6 +228,8 @@ namespace mikoto::renderer::d3d12 {
                 return D3D12_COMMAND_LIST_TYPE_COPY;
             case rhi::QueueType::eVideoDecode:
                 return D3D12_COMMAND_LIST_TYPE_VIDEO_DECODE;
+            case rhi::QueueType::eVideoEncode:
+                return D3D12_COMMAND_LIST_TYPE_VIDEO_ENCODE;
             default:
                 return D3D12_COMMAND_LIST_TYPE_NONE;
         }
@@ -844,6 +863,10 @@ namespace mikoto::renderer::d3d12 {
             result |= D3D12_BARRIER_SYNC_VIDEO_DECODE;
         }
 
+        if ( flags & S::VideoEncode ) {
+            result |= D3D12_BARRIER_SYNC_VIDEO_ENCODE;
+        }
+
         if ( flags & S::Bottom ) {
             result |= D3D12_BARRIER_SYNC_ALL;
         }
@@ -953,6 +976,10 @@ namespace mikoto::renderer::d3d12 {
             result |= D3D12_BARRIER_ACCESS_VIDEO_DECODE_WRITE;
         }
 
+        if ( accesses & A::VideoEncodeRead ) {
+            result |= D3D12_BARRIER_ACCESS_VIDEO_ENCODE_READ;
+        }
+
         return result;
     }
 
@@ -1013,6 +1040,10 @@ namespace mikoto::renderer::d3d12 {
 
         if ( layout == rhi::TextureLayoutBits::VideoDecodeReference ) {
             return D3D12_BARRIER_LAYOUT_VIDEO_DECODE_READ;
+        }
+
+        if ( layout == rhi::TextureLayoutBits::VideoEncodeSource ) {
+            return D3D12_BARRIER_LAYOUT_VIDEO_ENCODE_READ;
         }
 
         return D3D12_BARRIER_LAYOUT_UNDEFINED;

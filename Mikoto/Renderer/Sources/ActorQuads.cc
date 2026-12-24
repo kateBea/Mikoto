@@ -184,20 +184,18 @@ namespace mikoto::renderer {
             GetSpriteCorners( sprite, viewProjection, quad.mPositions );
         }
 
-        // World text, by the block its glyphs fill.
+        // World text, by the block its glyphs fill. Thick letters are meshes.
         text::TextLayout layout{};
 
         for ( const auto [entity, text, transform, tag]: registry.view<scene::TextComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-            const auto value{ tag.IsActive() && text.HasFont() && text.IsWorldText() ? getValue( entity ) : 0u };
+            const auto value{ tag.IsActive() && text.HasFont() && text.IsWorldText() && !text.IsExtruded() ? getValue( entity ) : 0u };
 
             if ( value == 0 ) {
                 continue;
             }
 
             const auto codepoints{ text.GetUnicodeContents().GetCodePoints() };
-            text::LayoutTextInto( *text.GetFont(), std::span<const text::CodePoint>{ codepoints.data(), codepoints.size() },
-                { text.GetSize(), text.GetSpacing(), text.GetLineSpacing(), static_cast<text::Alignment>( text.GetAlignment() ), false },
-                layout, kMaxTextGlyphs );
+            text::LayoutTextInto( *text.GetFont(), std::span<const text::CodePoint>{ codepoints.data(), codepoints.size() }, text.GetLayoutOptions(), layout, kMaxTextGlyphs );
             const auto *view{ text.GetCamera() ? text.GetCamera() : &camera };
             PushRectangle( view->GetViewProjection() * transform.GetWorldTransform(), layout.mMinimum, layout.mMaximum, value, quads );
         }

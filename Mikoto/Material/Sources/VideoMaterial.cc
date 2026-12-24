@@ -365,8 +365,7 @@ namespace mikoto::material {
         root["Material"] = SerializeProperties();
 
         // Graph texture paths are stored relative to this file.
-        const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
-        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
+        graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
         YAML::Emitter emitter{};
         emitter << root;
@@ -410,7 +409,7 @@ namespace mikoto::material {
             MKT_THROW_RUNTIME_ERROR( "Material asset has a different type." );
         }
 
-        graph::ResolveGraphPaths( root["Material"]["Graph"], file->GetDirectory().GetPathTyped<std::filesystem::path>() );
+        graph::ResolveMaterialPaths( root["Material"], file->GetDirectory().GetPathTyped<std::filesystem::path>() );
 
         // Restore into a candidate so a malformed file leaves this material unchanged.
         VideoMaterial value{ root["Name"].as<std::string>( "Video material" ).c_str() };

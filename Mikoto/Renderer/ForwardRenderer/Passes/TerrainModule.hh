@@ -33,11 +33,16 @@
 
 namespace mikoto::renderer {
 
+    /** The terrain's resources in the graph. */
     struct TerrainModuleInfo {
-        FGBufferHandle mVertices{};// Heightfield grids: one float4 per grid point.
+        /** The ground ( base/TerrainGrid_Helpers.slang ): every terrain's grid, its heights and its holes. */
+        FGBufferHandle mGrids{};
+        FGBufferHandle mHeights{};
+        FGBufferHandle mHoles{};
+
         FGPipelineHandle mPipeline{};
 
-        // Level of detail: node records, the nodes each pass keeps, and the patches to draw.
+        /** Level of detail: node records, the nodes each pass keeps, and the patches to draw. */
         FGBufferHandle mLodRecords{};
         FGBufferHandle mNodeBounds{};
         FGBufferHandle mLodNodes[2]{};
@@ -49,13 +54,8 @@ namespace mikoto::renderer {
         FGPipelineHandle mLodSelectPipeline{};
         FGPipelineHandle mLodArgumentsPipeline{};
 
-        // Building the height field.
-        FGBufferHandle mBuildParameters{};
-        FGBufferHandle mSamplingRecords{};
         FGBufferHandle mHeightBounds{};
         FGBufferHandle mBoundsScratch{};
-        FGBufferHandle mHeightmapPixels{};
-        FGPipelineHandle mGeometryPipeline{};
 
         // Noise.
         FGTextureHandle mNoiseTarget{};
@@ -72,20 +72,30 @@ namespace mikoto::renderer {
         FGPipelineHandle mTerrainDepthPipeline{};
     };
 
+    /** Draws terrains with as much detail as a view needs. */
     class TerrainModule final : public IActorDrawer {
     public:
         struct Terrain;
 
+        /** A terrain on the graphics card. */
         struct Terrain {
             entt::entity mEntity{ entt::null };
             core::RevisionTracked::Revision mRevision{};
-            core::u32 mFirstVertex{};
-            eastl::shared_ptr<TerrainNoiseGeneration> mNoise{};
             WorldDescription mWorld{};
-            eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
 
-            // Quadtree layout: leaf patches per axis, levels, first node of each level in
-            // the shared bounds buffer, and this landscape's slots in the patch list.
+            /** The landscape's heights and what they are on its grid: the same map when it fits. */
+            asset::HeightmapHandle mSource{};
+            asset::HeightmapHandle mHeights{};
+            TerrainHoleMapHandle mHoles{};
+
+            /** Where they start in the shared buffers, in bytes. */
+            core::usize mHeightOffset{};
+            core::usize mHoleOffset{};
+
+            /**
+             * Quadtree layout: leaf patches per axis, levels, first node of each level in
+             * the shared bounds buffer, and this landscape's slots in the patch list.
+             */
             core::uint2 mLeaves{};
             core::u32 mLevels{};
             eastl::array<core::u32, 12> mBoundsOffsets{};
@@ -116,7 +126,7 @@ namespace mikoto::renderer {
 
         /** Landscapes this view draws, filtered once per frame by the terrain upload task. */
         MKT_NODISCARD auto GetTerrains() const -> const eastl::vector<Terrain> &;
-        /** @brief Counts grid generations: it changes whenever TerrainModuleInfo::mVertices is rewritten. */
+        /** Counts grid generations: it changes whenever some terrain's heights do. */
         MKT_NODISCARD auto GetGeometryRevision() const -> core::u64;
 
         /** Bytes per landscape in Terrain_Surfaces (TerrainSurfaceData). */
@@ -124,6 +134,12 @@ namespace mikoto::renderer {
 
     private:
         // [Internal types]
+        // Rows of one terrain's heights to upload, when only they changed.
+        struct HeightEdit {
+            core::u32 mTerrain{};
+            asset::HeightmapRegion mRegion{};
+        };
+
         struct LayerRequest {
             asset::AssetID mID{};
             asset::AssetHandle<asset::Texture> mHandle{};
@@ -131,6 +147,8 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+        MKT_NODISCARD auto HasTerrain() const -> bool;
+
         auto FilterTerrains() -> void;
         auto RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
             const WaterRefractionLayer &layer = {}, core::u32 index = 0 ) -> void;
@@ -143,9 +161,10 @@ namespace mikoto::renderer {
         auto RegisterNoiseGeneration( FrameGraph &graph ) -> void;
         auto PrepareLod( TransferContext &context, core::Blackboard &blackboard ) -> void;
 
-        auto PrepareGeometryInputs( TransferContext &context, core::Blackboard &blackboard ) -> void;
+        auto PrepareGrids( TransferContext &context, core::Blackboard &blackboard ) -> void;
 
-        auto GenerateGeometry( ComputeContext &context, core::Blackboard &blackboard ) -> void;
+        /** Queues the heights and holes that changed. */
+        auto UploadGround( const TerrainModuleInfo &info ) -> void;
         auto UploadSurfaces( TransferContext &context, core::Blackboard &blackboard, bool hdr ) -> void;
 
     private:
@@ -161,12 +180,11 @@ namespace mikoto::renderer {
         eastl::unique_ptr<TerrainVirtualTexture> mVirtualTexture{};
 
         eastl::vector<LayerRequest> mLayerRequests{};
-        eastl::vector<eastl::shared_ptr<const TerrainPaintMap>> mPaintSources{};
+        eastl::vector<TerrainPaintMapHandle> mPaintSources{};
 
         // The landscape owns the request and a
         // queued callback keeps it alive through readback.
         eastl::weak_ptr<TerrainNoiseGeneration> mPendingNoise{};
-        eastl::weak_ptr<TerrainNoiseGeneration> mLastGpuNoise{};
 
         bool mBudgetWarning{};
 
@@ -176,7 +194,8 @@ namespace mikoto::renderer {
 
         // What has to be rebuilt.
         bool mColorsDirty{ true };
-        bool mGeometryDirty{ true };
+        bool mGeometryDirty{ true };// every terrain's heights go up again
+        eastl::vector<HeightEdit> mHeightEdits{};
         core::u64 mGeometryRevision{};
         bool mBoundsDirty{ true };
         bool mNodeBoundsDirty{ true };

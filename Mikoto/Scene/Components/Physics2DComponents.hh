@@ -47,6 +47,7 @@ namespace mikoto::scene {
         bool mTrigger{};
     };
 
+    /** A circle for 2D physics. */
     class CircleCollider2DComponent final : public core::RevisionTracked {
     public:
         auto SetTrigger( bool value ) -> void;

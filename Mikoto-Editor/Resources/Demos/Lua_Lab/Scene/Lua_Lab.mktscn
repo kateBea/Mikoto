@@ -1,0 +1,7361 @@
+# Lua Lab demo: types, the time limit, native code and a benchmark.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Lua_Lab",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          22.0,
+          0.1,
+          16.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Illuminance": 30000,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.5,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Shared/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.05,
+          8.0
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 6,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 7,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 8,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 6
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 6,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          2.5,
+          12.5
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Turret readout",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.8,
+          0.75,
+          -2.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.15,
+        "WorldSize": 0.15,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Target",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -9.0,
+          1.6,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.2,
+          0.2,
+          0.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/Circler.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"Center\":[-10.4,1.6,-2.4]}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Turret / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.6,
+          0.6,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.175,
+          0.6,
+          0.175
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Turret / barrel",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.6,
+          1.4,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 14,
+          "TagComponent": {
+            "Name": "Turret / tube",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0.3
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.08,
+              0.08,
+              0.45
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 7
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 15,
+          "TagComponent": {
+            "Name": "Turret / head",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.225,
+              0.2,
+              0.225
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 7
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Turret",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.6,
+          0,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/Turret.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"Target\":11,\"Barrel\":13,\"Readout\":10,\"Range\":3.2}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "1  Types / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.0,
+          2.1,
+          -6.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          0.85,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "1  Types / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.45,
+          2.6,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  Types",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "1  Types / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.45,
+          2.25,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Turret.lua starts with --!strict and says what its\nfields are. Misspell one and save: Compiler Status\nnames the file and the line, before Play.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Loop readout",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.300000000000001,
+          1.75,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Click the console",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.15,
+        "WorldSize": 0.15,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Endless loop console",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.4,
+          0.5,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.5,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 1,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/EndlessLoop.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"Readout\":20}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Shows that the game runs",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.8000000000000003,
+          0.5,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.2,
+          0.2,
+          0.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/Circler.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"Center\":[-2.8000000000000003,0.6,-3.0],\"Radius\":[0.3,0.3],\"Seconds\":2}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "2  An endless loop / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.4,
+          2.1,
+          -6.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          0.85,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "2  An endless loop / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.8500000000000005,
+          2.6,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  An endless loop",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "2  An endless loop / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.8500000000000005,
+          2.25,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Click the console. Its script never leaves a loop:\nafter two seconds the engine ends it with an error\nthat names the line, and the game goes on.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "Flock, interpreter / readout",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.2999999999999998,
+          0.75,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.15,
+        "WorldSize": 0.15,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Flock, interpreter",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.4,
+          1.9,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "Bird 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.38472316334763645,
+              0.5983256015499787,
+              -0.44771197499840176
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "Bird 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.32889934255139286,
+              -0.6748770471907442,
+              -0.3654851766871219
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 30,
+          "TagComponent": {
+            "Name": "Bird 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.5094588119440817,
+              0.7727726578914138,
+              0.5505085876082707
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 31,
+          "TagComponent": {
+            "Name": "Bird 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.6003827193695792,
+              0.7155148325589094,
+              1.1863503078085602
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 32,
+          "TagComponent": {
+            "Name": "Bird 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.061076863200137055,
+              -0.371081971497244,
+              -0.330685795466393
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 33,
+          "TagComponent": {
+            "Name": "Bird 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.8843447651617367,
+              -0.7369857494215813,
+              0.870138863543146
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 34,
+          "TagComponent": {
+            "Name": "Bird 7",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.22251372609891762,
+              0.675035489209006,
+              -0.5953473522788125
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 35,
+          "TagComponent": {
+            "Name": "Bird 8",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.049240955694092,
+              0.7262430271311231,
+              0.27106290111487663
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 36,
+          "TagComponent": {
+            "Name": "Bird 9",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.2138455854593597,
+              -0.32551710075754237,
+              0.6981207275041095
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 37,
+          "TagComponent": {
+            "Name": "Bird 10",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.3030320046821162,
+              -0.3337738215328869,
+              -0.37208636025337116
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 38,
+          "TagComponent": {
+            "Name": "Bird 11",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.2478134533706473,
+              -0.43660704894181585,
+              -0.7186526121813438
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 39,
+          "TagComponent": {
+            "Name": "Bird 12",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6643549089115051,
+              0.12453402210211506,
+              0.15270430088000841
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 40,
+          "TagComponent": {
+            "Name": "Bird 13",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.2147414136353605,
+              0.02239753729929439,
+              0.3584953873208754
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 41,
+          "TagComponent": {
+            "Name": "Bird 14",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.0634598725750743,
+              0.40300386201938787,
+              -0.7090244239379944
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 42,
+          "TagComponent": {
+            "Name": "Bird 15",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.2101763600181235,
+              0.764371115516939,
+              0.10875056067875288
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 43,
+          "TagComponent": {
+            "Name": "Bird 16",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.5772299264663538,
+              0.3650102627450349,
+              -1.0191732891996539
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 44,
+          "TagComponent": {
+            "Name": "Bird 17",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.10304303139166304,
+              0.5483230134427133,
+              -0.12393320695954002
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 45,
+          "TagComponent": {
+            "Name": "Bird 18",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.3909375906987789,
+              0.5378440840527563,
+              0.3878095709406921
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 46,
+          "TagComponent": {
+            "Name": "Bird 19",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.2989500550427664,
+              0.6466408115569378,
+              0.655165918022369
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 47,
+          "TagComponent": {
+            "Name": "Bird 20",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.4868798876048208,
+              0.3868677285302762,
+              0.6243741899520656
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 48,
+          "TagComponent": {
+            "Name": "Bird 21",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.4404194720247583,
+              -0.13661943924370323,
+              0.13909694284798002
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 49,
+          "TagComponent": {
+            "Name": "Bird 22",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.1950522205599188,
+              -0.4120956988987352,
+              -0.48757021532833955
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 50,
+          "TagComponent": {
+            "Name": "Bird 23",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.2402712906791242,
+              0.7727531236942349,
+              -0.9206957201348611
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 51,
+          "TagComponent": {
+            "Name": "Bird 24",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.09836294973463433,
+              -0.21089658851572501,
+              0.5988898136755298
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 52,
+          "TagComponent": {
+            "Name": "Bird 25",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1673618856106778,
+              0.38145980187420014,
+              0.08330785542331975
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 53,
+          "TagComponent": {
+            "Name": "Bird 26",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.1841276554254172,
+              -0.7620073382442231,
+              0.40855691643448755
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 54,
+          "TagComponent": {
+            "Name": "Bird 27",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.978058124890731,
+              -0.4258607103150196,
+              -0.47078930535280183
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 55,
+          "TagComponent": {
+            "Name": "Bird 28",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4641133003546982,
+              -0.27472316007825304,
+              -0.8310446136932033
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 56,
+          "TagComponent": {
+            "Name": "Bird 29",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.2061578562765622,
+              0.15630054977221552,
+              1.1387575998486248
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 57,
+          "TagComponent": {
+            "Name": "Bird 30",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.7208752322710374,
+              0.3228517279399623,
+              -0.5074996007215061
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 58,
+          "TagComponent": {
+            "Name": "Bird 31",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.3012966589849433,
+              0.381637262497303,
+              0.9774199481803738
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 59,
+          "TagComponent": {
+            "Name": "Bird 32",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.329461102273627,
+              -0.6182237668133734,
+              -0.24793574558997222
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 60,
+          "TagComponent": {
+            "Name": "Bird 33",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.0835145024794965,
+              -0.1684547479814258,
+              0.290756652357838
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 61,
+          "TagComponent": {
+            "Name": "Bird 34",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.4808287341449162,
+              -0.4825464864056283,
+              0.4555247731025336
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 62,
+          "TagComponent": {
+            "Name": "Bird 35",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.6637871118139098,
+              0.25473891592168907,
+              0.08710320401016847
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 63,
+          "TagComponent": {
+            "Name": "Bird 36",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.35314382732526095,
+              0.19316068717651547,
+              -0.17641386211813548
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 64,
+          "TagComponent": {
+            "Name": "Bird 37",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.375943722222994,
+              0.5776467359168307,
+              0.5177527224408998
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 65,
+          "TagComponent": {
+            "Name": "Bird 38",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.9501460971382921,
+              -0.26363577471055744,
+              -0.0680606332376934
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 66,
+          "TagComponent": {
+            "Name": "Bird 39",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.005823823411889917,
+              -0.17736497573798038,
+              0.21793785223905315
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 67,
+          "TagComponent": {
+            "Name": "Bird 40",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.46694427651552917,
+              -0.6398169116048742,
+              -0.7564367568995329
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 68,
+          "TagComponent": {
+            "Name": "Bird 41",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.16499508069459567,
+              -0.4097915117683405,
+              -0.0322381645237233
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 69,
+          "TagComponent": {
+            "Name": "Bird 42",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.2924852701748628,
+              -0.6459346594810431,
+              -0.6074433299022451
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 70,
+          "TagComponent": {
+            "Name": "Bird 43",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.4616458764674074,
+              0.1359992170468225,
+              0.9938592414025742
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 71,
+          "TagComponent": {
+            "Name": "Bird 44",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.7430495150378776,
+              -0.5172383479532858,
+              -0.004155978412169636
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 72,
+          "TagComponent": {
+            "Name": "Bird 45",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.40168261517639237,
+              0.692330664023493,
+              0.09142132919715751
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 73,
+          "TagComponent": {
+            "Name": "Bird 46",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.16730336309533955,
+              -0.0812705104728082,
+              0.6901773818217529
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 74,
+          "TagComponent": {
+            "Name": "Bird 47",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.12686683526850118,
+              -0.08776156396740709,
+              0.7178255818744612
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 75,
+          "TagComponent": {
+            "Name": "Bird 48",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.8171400753707299,
+              -0.22477548917233603,
+              0.3380550643517535
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 76,
+          "TagComponent": {
+            "Name": "Bird 49",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.3773042935563655,
+              0.4036922359072934,
+              -0.107807268665014
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 77,
+          "TagComponent": {
+            "Name": "Bird 50",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.130775178943843,
+              0.21843709695925195,
+              -0.07750536938114161
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 78,
+          "TagComponent": {
+            "Name": "Bird 51",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.7549531707757753,
+              -0.7279174707336941,
+              0.9536762405509254
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 79,
+          "TagComponent": {
+            "Name": "Bird 52",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.8746350988898745,
+              -0.027115977887693044,
+              -0.2487118967318257
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 80,
+          "TagComponent": {
+            "Name": "Bird 53",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1192570561779829,
+              -0.32160571467007737,
+              -0.884580130642963
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 81,
+          "TagComponent": {
+            "Name": "Bird 54",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.9729803338480512,
+              -0.4317544899263089,
+              1.1746492617246223
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 82,
+          "TagComponent": {
+            "Name": "Bird 55",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.15003021953631,
+              0.07087085660242587,
+              1.1830539541801286
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 83,
+          "TagComponent": {
+            "Name": "Bird 56",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.09626529250029803,
+              0.7572389213435418,
+              0.027471292372842182
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 84,
+          "TagComponent": {
+            "Name": "Bird 57",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.1741142484430922,
+              0.6809237458061201,
+              -1.0047924820281466
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 85,
+          "TagComponent": {
+            "Name": "Bird 58",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.3286583853593548,
+              0.3061948026873391,
+              0.047415752854424564
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 86,
+          "TagComponent": {
+            "Name": "Bird 59",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6252288398663934,
+              -0.026699086600909694,
+              0.5114313175602676
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 87,
+          "TagComponent": {
+            "Name": "Bird 60",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.7482231324038655,
+              -0.5457898209833669,
+              -0.962135150984746
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 88,
+          "TagComponent": {
+            "Name": "Bird 61",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.9909057915663801,
+              -0.44942482198251155,
+              -0.6353914690676278
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 89,
+          "TagComponent": {
+            "Name": "Bird 62",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.1529036472181533,
+              -0.46013862277154627,
+              -0.4083124777793643
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 90,
+          "TagComponent": {
+            "Name": "Bird 63",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.5385110058153594,
+              -0.18301688228343216,
+              -0.7019282018731574
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 91,
+          "TagComponent": {
+            "Name": "Bird 64",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.5922581732209169,
+              -0.039701773603925794,
+              -1.1778263353697496
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 92,
+          "TagComponent": {
+            "Name": "Bird 65",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.01909147186124427,
+              -0.6860976088335824,
+              -0.7467535127643223
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 93,
+          "TagComponent": {
+            "Name": "Bird 66",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.0543402708479763,
+              -0.11393762024331389,
+              -0.9230785553096053
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 94,
+          "TagComponent": {
+            "Name": "Bird 67",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.08349070352143828,
+              0.7157348390668472,
+              0.18689552539601406
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 95,
+          "TagComponent": {
+            "Name": "Bird 68",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.16817619223705682,
+              0.6790423586604806,
+              -0.8516639582445331
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 96,
+          "TagComponent": {
+            "Name": "Bird 69",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.8596010784822181,
+              -0.2954301360039301,
+              0.3060357366746991
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 97,
+          "TagComponent": {
+            "Name": "Bird 70",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.7061765264422277,
+              0.6602324121182521,
+              -0.6203928241979956
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 98,
+          "TagComponent": {
+            "Name": "Bird 71",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.7332580576374175,
+              -0.44467073146980474,
+              -0.6056372247358497
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 99,
+          "TagComponent": {
+            "Name": "Bird 72",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.9783368056416236,
+              0.22509954211798266,
+              0.5469143435947068
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 100,
+          "TagComponent": {
+            "Name": "Bird 73",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.9078371382970065,
+              0.09068373904801974,
+              0.2281633421321989
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 101,
+          "TagComponent": {
+            "Name": "Bird 74",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.4867822056459112,
+              -0.7981373771229014,
+              0.4670853093860694
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 102,
+          "TagComponent": {
+            "Name": "Bird 75",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.4021317654748502,
+              -0.7355815815761209,
+              -0.7454459433588727
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 103,
+          "TagComponent": {
+            "Name": "Bird 76",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.2065558257409457,
+              0.2607022613899428,
+              -0.34398324937766434
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 104,
+          "TagComponent": {
+            "Name": "Bird 77",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4397846638700895,
+              0.560619374077659,
+              -0.523651068884962
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 105,
+          "TagComponent": {
+            "Name": "Bird 78",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6204686994673695,
+              0.7129291917460863,
+              -1.1310482361644478
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 106,
+          "TagComponent": {
+            "Name": "Bird 79",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4495528291699866,
+              -0.6725050178462642,
+              -1.0456246732597025
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 107,
+          "TagComponent": {
+            "Name": "Bird 80",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4778589269601192,
+              -0.5969739246809467,
+              0.8543911690633259
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          }
+        }
+      ],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/FlockInterpreted.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"Readout\":26,\"Count\":200,\"Bounds\":[1.5,0.8,1.2]}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 108,
+      "TagComponent": {
+        "Name": "Flock, native code / readout",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.300000000000001,
+          0.75,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.15,
+        "WorldSize": 0.15,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 109,
+      "TagComponent": {
+        "Name": "Flock, native code",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.4,
+          1.9,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 110,
+          "TagComponent": {
+            "Name": "Bird 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4908456102159091,
+              0.47589168239619184,
+              -0.005131855209351555
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 111,
+          "TagComponent": {
+            "Name": "Bird 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.23014549681538576,
+              -0.7863906881593983,
+              1.0322319525162837
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 112,
+          "TagComponent": {
+            "Name": "Bird 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.4188368391012651,
+              -0.3781903268064751,
+              0.1207607627961702
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 113,
+          "TagComponent": {
+            "Name": "Bird 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.0653051006984948,
+              0.6511037558473152,
+              -0.9682620244344732
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 114,
+          "TagComponent": {
+            "Name": "Bird 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.5740618226897053,
+              0.5950060828114496,
+              -0.5538324107393283
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 115,
+          "TagComponent": {
+            "Name": "Bird 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.4132638184425885,
+              -0.6726347892773691,
+              0.3279031353319297
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 116,
+          "TagComponent": {
+            "Name": "Bird 7",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.8424694958271504,
+              -0.13320936294831542,
+              0.343533493586905
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 117,
+          "TagComponent": {
+            "Name": "Bird 8",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1619359445857778,
+              0.018467328203122024,
+              -0.09990614746230131
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 118,
+          "TagComponent": {
+            "Name": "Bird 9",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.3787360820425907,
+              0.6799247130655468,
+              -0.06764398922149883
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 119,
+          "TagComponent": {
+            "Name": "Bird 10",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.25649757826610253,
+              0.13416002144153527,
+              0.45879409899116896
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 120,
+          "TagComponent": {
+            "Name": "Bird 11",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.3516824322089525,
+              -0.033674748529036846,
+              0.3483745302684207
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 121,
+          "TagComponent": {
+            "Name": "Bird 12",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.2799350163099996,
+              0.06472483185546951,
+              -0.757733124783184
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 122,
+          "TagComponent": {
+            "Name": "Bird 13",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.13945186181542457,
+              0.12336877318766337,
+              0.5707149872145312
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 123,
+          "TagComponent": {
+            "Name": "Bird 14",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.39814621421283203,
+              -0.41023983732646346,
+              -1.0948048063803066
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 124,
+          "TagComponent": {
+            "Name": "Bird 15",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.348061759808451,
+              0.03772077101749893,
+              0.5627360710731781
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 125,
+          "TagComponent": {
+            "Name": "Bird 16",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.606810674119176,
+              -0.5344321492376829,
+              -0.4244255850205074
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 126,
+          "TagComponent": {
+            "Name": "Bird 17",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.3293724135336613,
+              0.13946137637501244,
+              0.43526503651002035
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 127,
+          "TagComponent": {
+            "Name": "Bird 18",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6675340029560746,
+              -0.21070108238026697,
+              -0.6657313730108181
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 128,
+          "TagComponent": {
+            "Name": "Bird 19",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.3130025427343548,
+              -0.01511816394048593,
+              -0.08180155083130947
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 129,
+          "TagComponent": {
+            "Name": "Bird 20",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.084849257922483,
+              0.11483284134225313,
+              -0.4077334329818587
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 130,
+          "TagComponent": {
+            "Name": "Bird 21",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6956914859091826,
+              0.1442909408750881,
+              -1.0462265039059946
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 131,
+          "TagComponent": {
+            "Name": "Bird 22",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1442484242469324,
+              0.46268942182975126,
+              -0.8390279606329719
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 132,
+          "TagComponent": {
+            "Name": "Bird 23",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.4585548235579644,
+              0.6176020481078888,
+              -0.4569975273182977
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 133,
+          "TagComponent": {
+            "Name": "Bird 24",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.4279878009531579,
+              -0.33512882419226603,
+              0.6570691434499571
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 134,
+          "TagComponent": {
+            "Name": "Bird 25",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.24832793247970986,
+              0.4654898623915107,
+              -0.5783014745600672
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 135,
+          "TagComponent": {
+            "Name": "Bird 26",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.5765332631227049,
+              0.6461751099842303,
+              -0.3695046197436961
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 136,
+          "TagComponent": {
+            "Name": "Bird 27",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.9438551807659699,
+              0.12978628149104754,
+              -0.18916191956763284
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 137,
+          "TagComponent": {
+            "Name": "Bird 28",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4231663090571973,
+              -0.26384815745465817,
+              0.8862773129732837
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 138,
+          "TagComponent": {
+            "Name": "Bird 29",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1971290782568,
+              -0.5837853210831594,
+              -0.5292105527919603
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 139,
+          "TagComponent": {
+            "Name": "Bird 30",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.2920078209335948,
+              -0.07711441062095636,
+              -0.32025961534484026
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 140,
+          "TagComponent": {
+            "Name": "Bird 31",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.23180983672873468,
+              0.7244825910953405,
+              1.053866564930937
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 141,
+          "TagComponent": {
+            "Name": "Bird 32",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1871980065539232,
+              -0.48231673770176064,
+              -0.6730128786348217
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 142,
+          "TagComponent": {
+            "Name": "Bird 33",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.28847194932498144,
+              0.7831084282652732,
+              0.1632795891994272
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 143,
+          "TagComponent": {
+            "Name": "Bird 34",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.4036463413690463,
+              -0.7874774086335494,
+              -0.8653356860599444
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 144,
+          "TagComponent": {
+            "Name": "Bird 35",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6725353171959872,
+              -0.44234052036029736,
+              0.803684067045854
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 145,
+          "TagComponent": {
+            "Name": "Bird 36",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.08610435443834774,
+              -0.48481620182116797,
+              0.15701345920517706
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 146,
+          "TagComponent": {
+            "Name": "Bird 37",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.0482313170230566,
+              0.7778821694678328,
+              0.5192404941145428
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 147,
+          "TagComponent": {
+            "Name": "Bird 38",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.587008458047452,
+              0.4473836771171653,
+              -0.2537833651313782
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 148,
+          "TagComponent": {
+            "Name": "Bird 39",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.20366211000478973,
+              0.40778689534774704,
+              1.1518475224908704
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 149,
+          "TagComponent": {
+            "Name": "Bird 40",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.2304793609664997,
+              -0.40913623339908534,
+              -0.3644882970889216
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 150,
+          "TagComponent": {
+            "Name": "Bird 41",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.942499335521982,
+              0.6162837070313958,
+              -0.5442069214578528
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 151,
+          "TagComponent": {
+            "Name": "Bird 42",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1950181660775554,
+              0.512854848475153,
+              0.5943661624111143
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 152,
+          "TagComponent": {
+            "Name": "Bird 43",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.407722924149851,
+              -0.7150339689361767,
+              -0.7194291283892871
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 153,
+          "TagComponent": {
+            "Name": "Bird 44",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.1614103444575359,
+              -0.12143698505465594,
+              0.09044843686272586
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 154,
+          "TagComponent": {
+            "Name": "Bird 45",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.7956634269572517,
+              -0.08852562489052784,
+              -0.24024003417418016
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 155,
+          "TagComponent": {
+            "Name": "Bird 46",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.06386940400435304,
+              -0.45296759938998915,
+              0.9758566563564759
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 156,
+          "TagComponent": {
+            "Name": "Bird 47",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.7108961060959621,
+              -0.7427882037673066,
+              -0.24849495381275244
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 157,
+          "TagComponent": {
+            "Name": "Bird 48",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.948560670755429,
+              -0.4459073531175749,
+              0.5271035016609336
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 158,
+          "TagComponent": {
+            "Name": "Bird 49",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.2767819720812446,
+              0.2786363594189565,
+              0.28335262836552966
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 159,
+          "TagComponent": {
+            "Name": "Bird 50",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4332234493169693,
+              -0.5211970272860744,
+              0.736122519446117
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 160,
+          "TagComponent": {
+            "Name": "Bird 51",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.4540710784695605,
+              0.0659321431797929,
+              -0.7311469583555672
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 161,
+          "TagComponent": {
+            "Name": "Bird 52",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.1406863630809014,
+              -0.6060403134646818,
+              -1.0329865084322696
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 162,
+          "TagComponent": {
+            "Name": "Bird 53",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.5868433050758626,
+              0.7438200079782276,
+              0.6829989179041356
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 163,
+          "TagComponent": {
+            "Name": "Bird 54",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.0853131877793007,
+              -0.40255122661559145,
+              -0.18681203074487618
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 164,
+          "TagComponent": {
+            "Name": "Bird 55",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.8406576010966055,
+              -0.37232063632991275,
+              -0.9819042252397739
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 165,
+          "TagComponent": {
+            "Name": "Bird 56",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.3399472405923234,
+              -0.34713661518635,
+              -0.3772800721761197
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 166,
+          "TagComponent": {
+            "Name": "Bird 57",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.4765980310260514,
+              0.53700416956985,
+              -0.9659399809610536
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 167,
+          "TagComponent": {
+            "Name": "Bird 58",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.9026342047661791,
+              -0.5181436413396432,
+              0.9051415970175618
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 168,
+          "TagComponent": {
+            "Name": "Bird 59",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.2940343910243959,
+              -0.14585791023248906,
+              1.1587593022110705
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 169,
+          "TagComponent": {
+            "Name": "Bird 60",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.018930610065759,
+              -0.5456402243892859,
+              0.6749161998950644
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 170,
+          "TagComponent": {
+            "Name": "Bird 61",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.0218398843973575,
+              -0.1613782864598543,
+              -0.5080689203635275
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 171,
+          "TagComponent": {
+            "Name": "Bird 62",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.1803694460082315,
+              0.35683253318774466,
+              -0.5297165014330366
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 172,
+          "TagComponent": {
+            "Name": "Bird 63",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.0389010232643558,
+              0.2333791888192558,
+              -1.147988059130124
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 173,
+          "TagComponent": {
+            "Name": "Bird 64",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6397349302875373,
+              -0.41363973403679516,
+              -0.20882017163740085
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 174,
+          "TagComponent": {
+            "Name": "Bird 65",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.6087891410115449,
+              0.09465738370050403,
+              -0.5047654055664026
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 175,
+          "TagComponent": {
+            "Name": "Bird 66",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.2302444851234562,
+              -0.36158740964802566,
+              0.44473327224780435
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 176,
+          "TagComponent": {
+            "Name": "Bird 67",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.6384388686348026,
+              0.1190104303872126,
+              -0.01588625160525914
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 177,
+          "TagComponent": {
+            "Name": "Bird 68",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.5693659531376349,
+              0.13681606461400853,
+              0.05976221724639008
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 178,
+          "TagComponent": {
+            "Name": "Bird 69",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.4465267959271433,
+              0.6180871654811482,
+              -0.29494759660762127
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 179,
+          "TagComponent": {
+            "Name": "Bird 70",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.9953416171888874,
+              0.2780902929400113,
+              -0.12629115139169178
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 180,
+          "TagComponent": {
+            "Name": "Bird 71",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.28411607749430856,
+              -0.3505821030325681,
+              0.6458867755262434
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 181,
+          "TagComponent": {
+            "Name": "Bird 72",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.16806860202870144,
+              -0.2520285407685948,
+              -0.9680545238129908
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 182,
+          "TagComponent": {
+            "Name": "Bird 73",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.0695737184305365,
+              0.004088079149622503,
+              0.19415300070351726
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 183,
+          "TagComponent": {
+            "Name": "Bird 74",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.8438156580482259,
+              -0.5072886952455797,
+              -0.7326108263174043
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 184,
+          "TagComponent": {
+            "Name": "Bird 75",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.2492868503320569,
+              0.1928856232234123,
+              -1.0642133203505493
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 185,
+          "TagComponent": {
+            "Name": "Bird 76",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.21596315463125548,
+              -0.7339759655830257,
+              0.7162858502624536
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 186,
+          "TagComponent": {
+            "Name": "Bird 77",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.5505289446015955,
+              -0.5771774106660269,
+              -0.49455097500031175
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 187,
+          "TagComponent": {
+            "Name": "Bird 78",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.0341704160217609,
+              -0.6363914679617766,
+              -0.6746916523807147
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 188,
+          "TagComponent": {
+            "Name": "Bird 79",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.9819195033019399,
+              0.014581602458864196,
+              0.7059940222460923
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 189,
+          "TagComponent": {
+            "Name": "Bird 80",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.23256923287750775,
+              -0.20357688627267834,
+              -0.6606472290028853
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.02,
+              0.07
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          }
+        }
+      ],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/FlockNative.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"Readout\":108,\"Count\":200,\"Bounds\":[1.5,0.8,1.2]}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 190,
+      "TagComponent": {
+        "Name": "3  Interpreter and native code / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.4,
+          2.1,
+          -6.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          0.85,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 191,
+      "TagComponent": {
+        "Name": "3  Interpreter and native code / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.9499999999999997,
+          2.6,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  Interpreter and native code",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 192,
+      "TagComponent": {
+        "Name": "3  Interpreter and native code / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.9499999999999997,
+          2.25,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "The same script twice. The green flock's starts with\n--!native, so it is compiled to machine code. The\nlabels show what a step of 200 birds costs.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 193,
+      "TagComponent": {
+        "Name": "Benchmark readout",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.9,
+          1.85,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Click the console",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.15,
+        "WorldSize": 0.15,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 194,
+      "TagComponent": {
+        "Name": "Benchmark console",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.8,
+          0.5,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.5,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 1,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/Benchmark.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"Readout\":193}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 195,
+      "TagComponent": {
+        "Name": "4  Benchmark / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.8,
+          2.1,
+          -6.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          0.85,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 196,
+      "TagComponent": {
+        "Name": "4  Benchmark / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.350000000000001,
+          2.6,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  Benchmark",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 197,
+      "TagComponent": {
+        "Name": "4  Benchmark / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.350000000000001,
+          2.25,
+          -6.300000000000001
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Click the console for the time of three loops:\nmaths on numbers, calls into the engine,\nand maths on Vector3.",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 198,
+      "TagComponent": {
+        "Name": "Help",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Help",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              1030
+            ],
+            "Size": [
+              1500,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1
+            ],
+            "Text": "WASD: walk    Shift: run    Right mouse: orbit    Left mouse: click the consoles",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Shell.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Metal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Bird_Interpreter.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Bird_Native.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

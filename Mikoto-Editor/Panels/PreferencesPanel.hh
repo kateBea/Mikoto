@@ -45,6 +45,7 @@ namespace mikoto::editor {
     class SettingsPanel;
     class EditorMcp;
 
+    /** What the Preferences panel is made with. */
     struct PreferencesPanelCreateInfo {
         EditorState* mState{};
         EditorMcp* mMcp{};
@@ -56,6 +57,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The editor's preferences and the project's settings. */
     class PreferencesPanel final : public Panel {
     public:
         explicit PreferencesPanel( const PreferencesPanelCreateInfo& info );

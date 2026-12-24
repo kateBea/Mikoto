@@ -43,6 +43,7 @@ namespace mikoto::renderer {
         ePaths,
     };
 
+    /** How many samples a frame takes: a fixed number, or what a frame time leaves room for. */
     enum class PathSampleBudget : core::u8 {
         eFixed,
         eInteractive,
@@ -63,22 +64,23 @@ namespace mikoto::renderer {
         }
     }
 
-    // Transport options shared by the hybrid renderer and full path tracer.
+    /** Transport options shared by the hybrid renderer and full path tracer. */
     enum class PathFireflyClamp : core::u32 {
         eOff,
-        eUser,// at RayTracingConfiguration::mFireflyClampNits
-        eAuto,// at kAutoFireflyClampRatio times the pixel's running mean
+        eUser, /**< at RayTracingConfiguration::mFireflyClampNits */
+        eAuto, /**< at kAutoFireflyClampRatio times the pixel's running mean */
     };
 
-    // Auto clamp: a sample may be this many times brighter than its pixel's mean.
+    /** Auto clamp: a sample may be this many times brighter than its pixel's mean. */
     inline constexpr core::f32 kAutoFireflyClampRatio{ 32.0f };
-    // Caustics off: the roughness floor after a rough bounce.
+    /** Caustics off: the roughness floor after a rough bounce. */
     inline constexpr core::f32 kCausticsOffRoughness{ 0.3f };
     inline constexpr core::f32 kMinFireflyClampNits{ 1.0f };
-    // Adaptive sampling's relative standard error: from near-reference to visibly noisy.
+    /** Adaptive sampling's relative standard error: from near-reference to visibly noisy. */
     inline constexpr core::f32 kMinAdaptiveSamplingThreshold{ 0.001f };
     inline constexpr core::f32 kMaxAdaptiveSamplingThreshold{ 0.5f };
 
+    /** Which effects are ray traced, and how many samples they take. */
     struct RayTracingConfiguration {
         static constexpr core::u32 kMaxPathSamplesPerFrame{ 1024 };
         static constexpr core::u32 kMaxShadowSamplesPerFrame{ 16 };
@@ -92,74 +94,96 @@ namespace mikoto::renderer {
 
         bool mUseCosineWeightedAoSampling{ true };
         core::u32 mAoSamplesPerFrame{ 2 };
-        core::f32 mAoMaxDistance{};// Zero selects PBRT's unlimited-distance default.
+        core::f32 mAoMaxDistance{}; /**< Zero selects PBRT's unlimited-distance default. */
 
         core::u32 mShadowSamplesPerFrame{ 1 };
         core::u32 mReflectionMaxBounces{ 4 };
 
-        // Shared indirect sampling budget for hybrid reflections and diffuse GI.
+        /** Shared indirect sampling budget for hybrid reflections and diffuse GI. */
         core::u32 mRayGiSamplesPerFrame{ 1 };
         core::u32 mRayGiMaxBounces{ 2 };
 
-        // Interactive defaults, as vk_gltf_renderer's ( numSamples 1, maxDepth 5 ): more samples
-        // accumulate over frames, and Russian roulette ends most paths well before the cap.
-        // https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/shaders/shaderio.h
+        /**
+         * Interactive defaults, as vk_gltf_renderer's ( numSamples 1, maxDepth 5 ): more samples
+         * accumulate over frames, and Russian roulette ends most paths well before the cap.
+         * https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/shaders/shaderio.h
+         */
         core::u32 mPathSamplesPerFrame{ 1 };
-        PathSampleBudget mPathSampleBudget{ PathSampleBudget::eFixed };// automatic budgets ignore mPathSamplesPerFrame
+        PathSampleBudget mPathSampleBudget{ PathSampleBudget::eFixed }; /**< automatic budgets ignore mPathSamplesPerFrame */
         core::u32 mPathMaxBounces{ 5 };
         core::u32 mPathMaxSamples{ 4096 };
 
-        // Path tracing carries four sampled wavelengths instead of RGB ( PBRT chapter 4 ). Hybrid
-        // lighting stays RGB; the film converts back to linear RGB before tone mapping and denoising.
+        /**
+         * Path tracing carries four sampled wavelengths instead of RGB ( PBRT chapter 4 ). Hybrid
+         * lighting stays RGB; the film converts back to linear RGB before tone mapping and denoising.
+         */
         bool mSpectralRenderingEnabled{};
 
-        // Traces with a path tracer compiled for the features the scene uses ( kPathFeature* ), built
-        // in the background while the universal one traces: vk_gltf_renderer's "Optimize Shader".
+        /**
+         * Traces with a path tracer compiled for the features the scene uses ( kPathFeature* ), built
+         * in the background while the universal one traces: vk_gltf_renderer's "Optimize Shader".
+         */
         bool mShaderSpecializationEnabled{ true };
 
-        // Traces the path loop in a compute shader with inline ray queries ( RayQuery ) instead of a
-        // ray-tracing pipeline, where the device has ray queries. Same image; which is faster depends
-        // on the GPU and the scene: hit shaders and reordering against no shader table or recursion.
+        /**
+         * Traces the path loop in a compute shader with inline ray queries ( RayQuery ) instead of a
+         * ray-tracing pipeline, where the device has ray queries. Same image; which is faster depends
+         * on the GPU and the scene: hit shaders and reordering against no shader table or recursion.
+         */
         bool mRayQueryComputeEnabled{};
 
-        // Shades with Adobe's openpbr-bsdf instead of Mikoto's OpenPBR BSDF: an editor check that the
-        // two agree ( pbrt/OpenPbrOracle.slang ). RGB surface lobes only; not saved with the project.
+        /**
+         * Shades with Adobe's openpbr-bsdf instead of Mikoto's OpenPBR BSDF: an editor check that the
+         * two agree ( pbrt/OpenPbrOracle.slang ). RGB surface lobes only; not saved with the project.
+         */
         bool mOpenPbrOracleEnabled{};
 
-        // Path tracing also accumulates first-hit AOVs ( albedos, normal, depth ) for reference renders
-        // to save beside the beauty. Set by the reference render; not saved with the project.
+        /**
+         * Path tracing also accumulates first-hit AOVs ( albedos, normal, depth ) for reference renders
+         * to save beside the beauty. Set by the reference render; not saved with the project.
+         */
         bool mPathAovsEnabled{};
 
-        // Offline polish ( PathTracing_Pixel.slang ). The firefly clamp caps a camera sample's luminance:
-        // at mFireflyClampNits, or at a multiple of its pixel's running mean. Caustics off regularizes
-        // paths: after a rough bounce every surface is at least kCausticsOffRoughness rough. Adaptive
-        // sampling stops a pixel once its relative standard error is under the threshold.
+        /**
+         * Offline polish ( PathTracing_Pixel.slang ). The firefly clamp caps a camera sample's luminance:
+         * at mFireflyClampNits, or at a multiple of its pixel's running mean. Caustics off regularizes
+         * paths: after a rough bounce every surface is at least kCausticsOffRoughness rough. Adaptive
+         * sampling stops a pixel once its relative standard error is under the threshold.
+         */
         PathFireflyClamp mFireflyClamp{ PathFireflyClamp::eOff };
         core::f32 mFireflyClampNits{ 100000.0f };
         bool mCausticsEnabled{ true };
         bool mAdaptiveSamplingEnabled{};
         core::f32 mAdaptiveSamplingThreshold{ 0.02f };
 
-        // An infinite ground plane at mShadowCatcherHeight ( world y ) that only catches shadows: camera
-        // rays see the background through it, darkened where the scene shadows it ( product shots ).
+        /**
+         * An infinite ground plane at mShadowCatcherHeight ( world y ) that only catches shadows: camera
+         * rays see the background through it, darkened where the scene shadows it ( product shots ).
+         */
         bool mShadowCatcherEnabled{};
         core::f32 mShadowCatcherHeight{};
 
-        // ReSTIR for the real-time mode ( Restir_Comp, RestirPT_Comp ): the camera path's first surface
-        // draws its direct light ( DI ) and its indirect light, either the first bounce ( GI ) or whole
-        // paths ( PT ), from reservoirs reused over neighbours and frames. It feeds DLSS RR only, and
-        // needs ray queries; reference accumulation stays unbiased without it.
+        /**
+         * ReSTIR for the real-time mode ( Restir_Comp, RestirPT_Comp ): the camera path's first surface
+         * draws its direct light ( DI ) and its indirect light, either the first bounce ( GI ) or whole
+         * paths ( PT ), from reservoirs reused over neighbours and frames. It feeds DLSS RR only, and
+         * needs ray queries; reference accumulation stays unbiased without it.
+         */
         bool mRestirDirectEnabled{};
         RestirIndirectMode mRestirIndirectMode{};
 
-        // A world-space radiance cache for the real-time mode ( RadianceCache_Comp ): the DLSS RR
-        // input's paths end in it after a bounce wide enough, so indirect light needs fewer bounces
-        // and less noise. Same requirements as ReSTIR.
+        /**
+         * A world-space radiance cache for the real-time mode ( RadianceCache_Comp ): the DLSS RR
+         * input's paths end in it after a bounce wide enough, so indirect light needs fewer bounces
+         * and less noise. Same requirements as ReSTIR.
+         */
         bool mRadianceCacheEnabled{};
 
-        // Path guiding for reference accumulation ( PathGuiding_Comp ): rough bounces also draw from
-        // a directional histogram per voxel, learned from the render's own paths. Unbiased; it helps
-        // where light arrives through small openings, and costs time per bounce.
+        /**
+         * Path guiding for reference accumulation ( PathGuiding_Comp ): rough bounces also draw from
+         * a directional histogram per voxel, learned from the render's own paths. Unbiased; it helps
+         * where light arrives through small openings, and costs time per bounce.
+         */
         bool mPathGuidingEnabled{};
 
         auto Sanitize() -> void;
@@ -177,8 +201,10 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kOcclusionHistoryLimit{ 4096 };
     inline constexpr core::u32 kHybridHistoryLimit{ 256 };
 
-    // Shape streams in MeshStream order (position, normal, colour, UV0, UV1), stored as
-    // float3, float3, float4, float2 and float2 per vertex like the raster arena.
+    /**
+     * Shape streams in MeshStream order (position, normal, colour, UV0, UV1), stored as
+     * float3, float3, float4, float2 and float2 per vertex like the raster arena.
+     */
     inline constexpr core::u32 kRayStreamCount{ 5 };
     inline constexpr eastl::array<core::u32, kRayStreamCount> kRayStreamStrides{ 12, 12, 16, 8, 8 };
 
@@ -191,6 +217,12 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kRayInstanceDeformedBit{ 1u << 1 };
     inline constexpr core::u32 kRayInstanceSurfaceBit{ 1u << 2 };
 
+    /**
+     * The TLAS mask of what only casts shadows: shadow rays meet every instance, the others those with the lowest
+     * bit ( RAY_VISIBLE_INSTANCES ).
+     */
+    inline constexpr core::u8 kRayShadowOnlyMask{ 0xFE };
+
     // Bottom-level build sources, selected by FGAccelerationGeometry::mSource.
     inline constexpr core::u32 kRayPackedSource{ 0 };
     inline constexpr core::u32 kRayArenaSource{ 1 };
@@ -199,32 +231,42 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kRaySourceCount{ 4 };
     inline constexpr core::u32 kRayDeformedStride{ 16 };// float4 per deformed position or normal
 
-    // A deformed arena shape keeps three float4 blocks per vertex: position, normal and previous
-    // position. A surface adds a fourth, its colour, since no arena stream holds it.
+    /**
+     * A deformed arena shape keeps three float4 blocks per vertex: position, normal and previous
+     * position. A surface adds a fourth, its colour, since no arena stream holds it.
+     */
     inline constexpr core::u32 kRayDeformedBlocks{ 3 };
     inline constexpr core::u32 kRaySurfaceBlocks{ 4 };
 
-    // The sky's importance table ( pbrt/InfiniteLights.slang ): cells per side of the equal-area
-    // square, and its floats: cells, per-row CDFs, row integrals, the marginal CDF and the integral.
+    /**
+     * The sky's importance table ( pbrt/InfiniteLights.slang ): cells per side of the equal-area
+     * square, and its floats: cells, per-row CDFs, row integrals, the marginal CDF and the integral.
+     */
     inline constexpr core::u32 kEnvironmentDistributionSize{ 128 };
     inline constexpr core::u32 kEnvironmentDistributionFloats{ kEnvironmentDistributionSize * kEnvironmentDistributionSize +
         kEnvironmentDistributionSize * ( kEnvironmentDistributionSize + 1 ) + kEnvironmentDistributionSize + ( kEnvironmentDistributionSize + 1 ) + 1 };
 
-    // After the table, the same buffer holds the media around the camera: a count and a stack of
-    // material indices ( kPathMediumStackCapacity in PathTracing_Constants.slang ).
+    /**
+     * After the table, the same buffer holds the media around the camera: a count and a stack of
+     * material indices ( kPathMediumStackCapacity in PathTracing_Constants.slang ).
+     */
     inline constexpr core::u32 kRayMediumStackCapacity{ 8 };
     inline constexpr core::u32 kCameraMediaWords{ 1 + kRayMediumStackCapacity };
 
-    // FrameConstants::mOptions.z; mirror PathTracing_Common.slang without
-    // changing the frame-buffer layout shared by every ray-generation variant.
+    /**
+     * FrameConstants::mOptions.z; mirror PathTracing_Common.slang without
+     * changing the frame-buffer layout shared by every ray-generation variant.
+     */
     inline constexpr core::u32 kHybridReflectionsOption{ 1u << 0 };
     inline constexpr core::u32 kHybridGiOption{ 1u << 1 };
     inline constexpr core::u32 kHybridShadowHistoryOption{ 1u << 2 };
 
-    // Path tracer features, mirrored by kPathFeature* in PathTracing_Constants.slang: the path tracer
-    // specialized for a scene compiles only those its materials, surfaces and view use. The low bits
-    // are OpenPBR's lobes ( material::kOpenPbrFeature* ), so a material's features pass straight
-    // through; the high bits are surfaces, the view and Mikoto's extensions.
+    /**
+     * Path tracer features, mirrored by kPathFeature* in PathTracing_Constants.slang: the path tracer
+     * specialized for a scene compiles only those its materials, surfaces and view use. The low bits
+     * are OpenPBR's lobes ( material::kOpenPbrFeature* ), so a material's features pass straight
+     * through; the high bits are surfaces, the view and Mikoto's extensions.
+     */
     inline constexpr core::u32 kPathFeatureMetal{ material::kOpenPbrFeatureMetal };
     inline constexpr core::u32 kPathFeatureTransmission{ material::kOpenPbrFeatureTransmission };
     inline constexpr core::u32 kPathFeatureSubsurface{ material::kOpenPbrFeatureSubsurface };
@@ -243,23 +285,30 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kPathFeatureAtmosphere{ 1u << 20 };
     inline constexpr core::u32 kPathFeatureDiffuseRoughness{ 1u << 21 };// EON diffuse ( base_diffuse_roughness )
     inline constexpr core::u32 kPathFeatureMeasuredConductor{ 1u << 22 };// material::MeasuredConductor
+    inline constexpr core::u32 kPathFeatureWater{ 1u << 23 };
     inline constexpr core::u32 kPathFeaturesAll{ ~0u };// the universal path tracer
 
-    // Path tracing reads the material record every renderer shares. Its texture
-    // indices address this scene's texture list until the frame resolves them.
+    /**
+     * Path tracing reads the material record every renderer shares. Its texture
+     * indices address this scene's texture list until the frame resolves them.
+     */
     using Material = MeshMaterialInfo;
 
+    /** A light as ray-tracing shaders read it. */
     struct Light {
         core::float4 mPositionType{};
         core::float4 mDirectionRadius{};
         core::float4 mColorIntensity{};
-        core::float4 mSpot{};// Cone cosines (xy), emitting sphere radius / solar half-angle in radians (z).
+        core::float4 mSpot{}; /**< Cone cosines (xy), emitting sphere radius / solar half-angle in radians (z). */
         core::float4 mProfileNadir{};  // an IES profile's photometric axis ( xyz )
-        // Its zero horizontal angle ( xyz ). w holds bits: while the scene is collected, one plus the
-        // profile's index in SceneInputs::mLightProfiles; once packed, its byte offset in the scene data.
+        /**
+         * Its zero horizontal angle ( xyz ). w holds bits: while the scene is collected, one plus the
+         * profile's index in SceneInputs::mLightProfiles; once packed, its byte offset in the scene data.
+         */
         core::float4 mProfileTangent{};
     };
 
+    /** A rectangle that gives off light. */
     struct RectangleEmitter {
         eastl::array<core::float3, 4> mCorners{};
         core::float3 mNormal{};
@@ -267,7 +316,7 @@ namespace mikoto::renderer {
         bool mTwoSided{};
     };
 
-    // CPU snapshot used to detect scene changes and pack the GPU scene records.
+    /** CPU snapshot used to detect scene changes and pack the GPU scene records. */
     struct MeshInstance {
         Material mMaterial{};
         core::u64 mShapeRevision{};
@@ -283,54 +332,62 @@ namespace mikoto::renderer {
 
         const material::SurfaceMaterial *mMaterialSource{};
 
-        core::u32 mSlot{ ~0u };// raster instance slot, for GPU deformation
-        core::u32 mDecalLayers{};// the decal layers it receives ( scene::kDecalLayer* )
+        core::u32 mSlot{ ~0u }; /**< raster instance slot, for GPU deformation */
+        core::u32 mDecalLayers{}; /**< the decal layers it receives ( scene::kDecalLayer* ) */
 
         bool mMeshEmitter{};
-        bool mDeformed{};   // skinned, wind-blown or displaced
-        bool mGpuDeformed{};// deformed on the GPU from the raster scene; otherwise the CPU packs its posed shape
-        bool mFoliage{};    // wind moves it every frame
+        bool mDeformed{};   /**< skinned, wind-blown or displaced */
+        bool mGpuDeformed{}; /**< deformed on the GPU from the raster scene; otherwise the CPU packs its posed shape */
+        bool mFoliage{};    /**< wind moves it every frame */
+        bool mShadowOnly{}; /**< only shadow rays meet it ( MeshComponent::IsShadowOnly ) */
     };
 
-    // Surfaces whose shape the GPU writes into the deformed buffer: a terrain's grid
-    // ( TerrainModule ) and, later, a water surface's displaced grid.
+    /**
+     * Surfaces whose shape the GPU writes into the deformed buffer: a terrain's grid
+     * ( TerrainModule ) and, later, a water surface's displaced grid.
+     */
     enum class RaySurfaceKind : core::u32 {
         eTerrain,
         eWater,
-        eGrass,// mColumns vertices per blade strip, mRows blade slots
-        eHair, // DOTS ( RTXCR ): two crossed strips per traced strand, mColumns = 2 ( P - 1 ) + 1 vertices each, mRows strips
+        eGrass, /**< mColumns vertices per blade strip, mRows blade slots */
+        eHair, /**< DOTS ( RTXCR ): two crossed strips per traced strand, mColumns = 2 ( P - 1 ) + 1 vertices each, mRows strips */
     };
 
-    // InstanceRecord::mSurface of a surface instance: its kind in the high byte, and the index of
-    // its record in that kind's own buffer ( terrain: TerrainModuleInfo::mSurfaces ) below.
+    /**
+     * InstanceRecord::mSurface of a surface instance: its kind in the high byte, and the index of
+     * its record in that kind's own buffer ( terrain: TerrainModuleInfo::mSurfaces ) below.
+     */
     inline constexpr core::u32 kRaySurfaceKindShift{ 24 };
     inline constexpr core::u32 kRaySurfaceRecordMask{ ( 1u << kRaySurfaceKindShift ) - 1u };
 
-    // CPU snapshot of one traced surface: a regular grid of columns x rows vertices, placed
-    // by mTransform. Its UVs and indices are static; positions, normals and colours are
-    // written on the GPU from the surface's own source.
+    /**
+     * CPU snapshot of one traced surface: a regular grid of columns x rows vertices, placed
+     * by mTransform. Its UVs and indices are static; positions, normals and colours are
+     * written on the GPU from the surface's own source.
+     */
     struct SurfaceInstance {
         Material mMaterial{};
         core::float4x4 mTransform{ 1.0f };
 
-        core::float3 mMinimum{};// local bounds
+        core::float3 mMinimum{}; /**< local bounds */
         core::float3 mMaximum{};
 
-        core::u32 mEntity{};    // entt id of the owning entity
-        core::u32 mRecord{};    // index of its record in the kind's buffer
+        core::u32 mEntity{};    /**< entt id of the owning entity */
+        core::u32 mRecord{};    /**< index of its record in the kind's buffer */
 
         core::u32 mColumns{};
         core::u32 mRows{};
         RaySurfaceKind mKind{};
     };
 
+    /** The addresses of everything ray-tracing shaders read about a scene. */
     struct SceneInputs {
         // Material graphs.
         eastl::vector<const material::MaterialGraphProgram*> mGraphPrograms{};
         ankerl::unordered_dense::map<const material::SurfaceMaterial*, core::u32> mGraphIndices{};
 
         eastl::vector<Light> mLights{};
-        eastl::vector<const IesProfile *> mLightProfiles{};// referenced by Light::mProfileTangent.w
+        eastl::vector<const IesProfile *> mLightProfiles{}; /**< referenced by Light::mProfileTangent.w */
 
         eastl::vector<MeshInstance> mMeshes{};
         eastl::vector<SurfaceInstance> mSurfaces{};
@@ -348,7 +405,7 @@ namespace mikoto::renderer {
 
         bool mCubeEnvironment{};
 
-        // Material references use these local indices until the frame resolves descriptors.
+        /** Material references use these local indices until the frame resolves descriptors. */
         MKT_NODISCARD auto AddTexture( const rhi::TextureHandle &texture ) -> core::i32 {
             if ( !texture || texture->GetDimension() != rhi::TextureDimension::eTexture2D ) {
                 return kInvalidTextureIndex;

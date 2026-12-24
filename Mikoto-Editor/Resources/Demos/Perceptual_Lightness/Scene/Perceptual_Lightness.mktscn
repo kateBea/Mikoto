@@ -1,0 +1,2489 @@
+# Perceptual lightness: auto exposure on luminance or on how bright colours look.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Perceptual_Lightness",
+  "EnvironmentLightingSource": 1,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Panels / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          1.6,
+          -0.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          8.0,
+          5.0,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Panels / Grey",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.0250000000000004,
+          2.475,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Panels / Grey label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.4750000000000005,
+          1.855,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Grey  x 1.0",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Panels / Yellow",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.675,
+          2.475,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Panels / Yellow label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.125,
+          1.855,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Yellow  x 1.3",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Panels / Orange",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.675,
+          2.475,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Panels / Orange label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.22500000000000003,
+          1.855,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Orange  x 1.5",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Panels / Red",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.0250000000000004,
+          2.475,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Panels / Red label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.5750000000000004,
+          1.855,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Red  x 1.9",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Panels / Green",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.0250000000000004,
+          1.025,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Panels / Green label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.4750000000000005,
+          0.4049999999999999,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Green  x 1.6",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Panels / Cyan",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.675,
+          1.025,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Panels / Cyan label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.125,
+          0.4049999999999999,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Cyan  x 1.3",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Panels / Magenta",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.675,
+          1.025,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Panels / Magenta label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.22500000000000003,
+          0.4049999999999999,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Magenta  x 2.3",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Panels / Blue",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.0250000000000004,
+          1.025,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.45,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Panels / Blue label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.5750000000000004,
+          0.4049999999999999,
+          0.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Blue  x 3.3",
+        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.11,
+        "WorldSize": 0.11,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Color": [
+          0.01,
+          0.01,
+          0.01,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "View 1 / camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          1.6,
+          4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": []
+    },
+    {
+      "Type": 5,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Neon room / floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          0.1,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Neon room / ceiling",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          4.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          0.1,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Neon room / back",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          2.0,
+          -4.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          2.0,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Neon room / front",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          2.0,
+          4.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          2.0,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Neon room / left",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          25.4,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.1,
+          2.0,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Neon room / right",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          34.6,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.1,
+          2.0,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Neon room / Blue tube",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          25.58,
+          2.4,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.035,
+          0.035,
+          2.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 15
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "Neon room / Blue light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          26.4,
+          2.4,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": true,
+          "Color": [
+            0.05,
+            0.12,
+            1.0
+          ],
+          "LuminousPower": 6000.0,
+          "Radius": 14.0,
+          "SourceRadius": 0.1
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Neon room / Magenta tube",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          3.1,
+          -4.42
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          0.035,
+          0.035
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 16
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "Neon room / Magenta light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          2.9,
+          -3.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": true,
+          "Color": [
+            1.0,
+            0.05,
+            0.6
+          ],
+          "LuminousPower": 6000.0,
+          "Radius": 14.0,
+          "SourceRadius": 0.1
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Neon room / Violet tube",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          34.42,
+          1.6,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.035,
+          0.035,
+          2.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 17
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "Neon room / Violet light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          33.6,
+          1.6,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": true,
+          "Color": [
+            0.4,
+            0.05,
+            1.0
+          ],
+          "LuminousPower": 6000.0,
+          "Radius": 14.0,
+          "SourceRadius": 0.1
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Neon room / plinth 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          27.8,
+          0.4,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Neon room / ball 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          27.8,
+          1.15,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.35,
+          0.35,
+          0.35
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 18
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Neon room / plinth 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          0.6,
+          -2.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.6,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Neon room / bunny",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          1.2,
+          -2.8
+        ],
+        "Rotation": [
+          0,
+          20,
+          0
+        ],
+        "Scale": [
+          0.75,
+          0.75,
+          0.75
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/bunny/bunny.obj"
+      },
+      "MaterialComponent": {
+        "Reference": 18
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "Neon room / plinth 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.2,
+          0.4,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Neon room / ball 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.2,
+          1.15,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.35,
+          0.35,
+          0.35
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 19
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "View 2 / camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          30.0,
+          1.6,
+          3.8
+        ],
+        "Rotation": [
+          -3,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": []
+    },
+    {
+      "Type": 5,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "White room / floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          0.1,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "White room / ceiling",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          4.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          0.1,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "White room / back",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          2.0,
+          -4.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          2.0,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "White room / front",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          2.0,
+          4.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          4.5,
+          2.0,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "White room / left",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          55.4,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.1,
+          2.0,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "White room / right",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          64.6,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.1,
+          2.0,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "White room / Blue tube",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          55.58,
+          2.4,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.035,
+          0.035,
+          2.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 20
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "White room / Blue light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          56.4,
+          2.4,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": true,
+          "Color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "LuminousPower": 6000.0,
+          "Radius": 14.0,
+          "SourceRadius": 0.1
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "White room / Magenta tube",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          3.1,
+          -4.42
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          0.035,
+          0.035
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 21
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 47,
+      "TagComponent": {
+        "Name": "White room / Magenta light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          2.9,
+          -3.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": true,
+          "Color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "LuminousPower": 6000.0,
+          "Radius": 14.0,
+          "SourceRadius": 0.1
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "White room / Violet tube",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          64.42,
+          1.6,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.035,
+          0.035,
+          2.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 22
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "White room / Violet light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          63.6,
+          1.6,
+          -1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": true,
+          "Color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "LuminousPower": 6000.0,
+          "Radius": 14.0,
+          "SourceRadius": 0.1
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "White room / plinth 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          57.8,
+          0.4,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "White room / ball 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          57.8,
+          1.15,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.35,
+          0.35,
+          0.35
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 18
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "White room / plinth 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          0.6,
+          -2.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.6,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 53,
+      "TagComponent": {
+        "Name": "White room / bunny",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          1.2,
+          -2.8
+        ],
+        "Rotation": [
+          0,
+          20,
+          0
+        ],
+        "Scale": [
+          0.75,
+          0.75,
+          0.75
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/bunny/bunny.obj"
+      },
+      "MaterialComponent": {
+        "Reference": 18
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "White room / plinth 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          62.2,
+          0.4,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.4,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "White room / ball 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          62.2,
+          1.15,
+          -2.2
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.35,
+          0.35,
+          0.35
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 19
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "View 3 / camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          60.0,
+          1.6,
+          3.8
+        ],
+        "Rotation": [
+          -3,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": []
+    },
+    {
+      "Type": 0,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "Perceived lightness metering",
+        "Visibility": false
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "PostProcessVolumeComponent": {
+        "Enabled": true,
+        "Unbound": true,
+        "Priority": 0,
+        "OverrideExposure": true,
+        "HalfExtent": [
+          5,
+          5,
+          5
+        ],
+        "Exposure": {
+          "Enabled": true,
+          "Scope": 1,
+          "Metering": 0,
+          "SpeedUp": 4.0,
+          "SpeedDown": 4.0,
+          "PerceivedLightness": 1.0
+        }
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "Camera / LightnessMeter",
+        "Visibility": true,
+        "Tag": "MainCamera"
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.6,
+          4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 50.0,
+        "Near": 0.05,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 0,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.8,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1,
+        "AutoExposure": {
+          "Enabled": true,
+          "Scope": 1,
+          "Metering": 0,
+          "SpeedUp": 4.0,
+          "SpeedDown": 4.0,
+          "PerceivedLightness": 0.0
+        }
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "LightnessMeter",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "Perceptual lightness HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "View",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              950
+            ],
+            "Size": [
+              1400,
+              34
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 26,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Metering",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              985
+            ],
+            "Size": [
+              1400,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 3,
+            "Parent": 0,
+            "Name": "Help",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              1030
+            ],
+            "Size": [
+              1400,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1
+            ],
+            "Text": "1 - 3: view    L: meter luminance / perceived lightness",
+            "FontSize": 22,
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Grey.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Yellow.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Orange.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Red.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Green.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Cyan.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Magenta.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel_Blue.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plaster.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/2_Tube_Blue.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/2_Tube_Magenta.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/2_Tube_Violet.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Ivory.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Gloss.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/3_Tube_Blue.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/3_Tube_Magenta.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/3_Tube_Violet.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

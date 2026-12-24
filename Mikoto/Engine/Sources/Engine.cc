@@ -41,6 +41,10 @@
 #include <Text/LocalizationService.hh>
 #endif
 
+#if MIKOTO_MODULE_IMGUI
+#include <ImGui/ImGuiService.hh>
+#endif
+
 #include <Logging/Logger.hh>
 
 #include <Filesystem/FileService.hh>
@@ -79,6 +83,11 @@
 
 #include <Threading/TaskService.hh>
 #include <Threading/ProfilerObserver.hh>
+
+#if MIKOTO_MODULE_UI
+#include <Ui/RmlUiService.hh>
+#endif
+
 #if MIKOTO_MODULE_MEDIAPLAYER
 #endif
 
@@ -125,6 +134,8 @@ namespace mikoto::engine {
           mEnableAllServices{ config.mEnableAllServices },
           mEnableAllSubsystems{ config.mEnableAllSubsystems },
           mEnableImGui{ config.mEnableImGui },
+          mInterfaceFonts{ config.mInterfaceFonts },
+          mInterfaceLayout{ config.mInterfaceLayout },
           mCompressTextures{ config.mCompressTextures },
           mTextureCompressionWorkerCount{ config.mTextureCompressionWorkerCount },
           mWindow{ config.mWindow },
@@ -241,10 +252,24 @@ namespace mikoto::engine {
 #if MIKOTO_MODULE_RENDERER
                 PushService<renderer::RenderSystem>( true, renderer::RenderSystemCreateInfo{
                     .mWindow = mWindow,
-                    .mRefreshRate = renderer::rhi::RefreshRate::eSync,
+                    .mPresentMode = renderer::rhi::PresentMode::eVSync,
                     .mApi = mWindow->GetApi(),
-                    .mEnableImGui = mEnableImGui,
-                                                           } );
+                } );
+#endif
+
+#if MIKOTO_MODULE_IMGUI
+                // The main thread owns the window ImGui reads its input from.
+                if ( mEnableImGui ) {
+                    PushService<imgui::ImGuiService>( true, imgui::ImGuiServiceDescription{
+                        .mWindow = mWindow,
+                        .mFontDirectory = mInterfaceFonts,
+                        .mLayoutFile = mInterfaceLayout,
+                    } );
+                }
+#endif
+
+#if MIKOTO_MODULE_UI
+                PushService<ui::RmlUiService>( true );
 #endif
 
 #if MIKOTO_MODULE_SCRIPTING

@@ -31,6 +31,7 @@ namespace mikoto::editor {
 
     /** A part of an emitter the editor can point at: the particle graph selects one, the properties open it. */
     struct ParticleItem {
+        /** What kind of thing is selected. */
         enum class Kind : core::u8 {
             eEmitter,
             eStage,
@@ -70,7 +71,7 @@ namespace mikoto::editor {
      */
     auto DrawParticleEmitterDescription( particles::ParticleEmitterDescription &description, eastl::span<const particles::ParticleUserParameter> parameters,
         const ParticleItem *focus = nullptr ) -> bool;
-    auto DrawParticleEmitterMaterial( particles::ParticleMaterialHandle& material, bool sandbox ) -> bool;
+    auto DrawParticleEmitterMaterial( particles::ParticleMaterialHandle& material, bool readOnly ) -> bool;
 
     auto DrawParticleMaterial( particles::ParticleMaterial& material ) -> bool;
 

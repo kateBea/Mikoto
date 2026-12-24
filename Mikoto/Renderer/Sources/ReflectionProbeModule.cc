@@ -228,6 +228,7 @@ namespace mikoto::renderer {
             .Reads( probes.mRecords )
             .Reads( graph.GetData<PrepassModuleInfo>().mClusterBuffer )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .RunsWhen( [this] { return mScene && mScene->HasAny<scene::ReflectionProbeComponent>(); } )
             .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &b ) -> void {
                 const auto &prepass{ b.Get<PrepassModuleInfo>() };
 
@@ -273,6 +274,7 @@ namespace mikoto::renderer {
         ReadReflectionProbes( task, graph );
 
         graph.AddTask( task.ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .RunsWhen( [this] { return mDebugView != ReflectionProbeDebugView::eNone || mBallProbe != 0; } )
             .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) -> void {
                 if ( mDebugView == ReflectionProbeDebugView::eNone && !mBall ) {
                     return;

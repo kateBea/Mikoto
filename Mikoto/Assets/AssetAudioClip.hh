@@ -22,6 +22,7 @@
 
 namespace mikoto::asset {
 
+    /** Which sound to load. */
     struct AudioLoadDescription {
         float mVolume{ 1.4f };
         filesystem::Path mPath{};
@@ -34,6 +35,7 @@ namespace mikoto::asset {
 
     };
 
+    /** A sound file. Each source that plays it is made from here. */
     class AudioClip final : public core::ReferenceCounted<AudioClip> {
     public:
         using Description = AudioLoadDescription;

@@ -19,7 +19,7 @@
 
 namespace mikoto::network {
 
-    /** @brief Owned status, headers and decoded body of an HTTP response. */
+    /** Owned status, headers and decoded body of an HTTP response. */
     struct HttpResponse {
         eastl::string mBody{};
         eastl::string mStatus{ "0" };
@@ -27,13 +27,13 @@ namespace mikoto::network {
         HttpHeaders mHeaders{};
 
         /**
-         * @brief Checks whether a response has an HTTP 2xx status.
+         * Checks whether a response has an HTTP 2xx status.
          * @returns True for a three-character status beginning with 2.
          */
         MKT_NODISCARD auto IsStatusOK() const -> bool;
 
         /**
-         * @brief Compares the response status text with a supplied code.
+         * Compares the response status text with a supplied code.
          * @param status HTTP status code text.
          * @returns True when status text matches.
          */
@@ -41,21 +41,21 @@ namespace mikoto::network {
     };
 
     /**
-     * @brief Parses an HTTP response and decodes supported body framing.
+     * Parses an HTTP response and decodes supported body framing.
      * @param raw Complete raw HTTP message, including headers and body.
      * @returns Parsed response, or a default response on failure.
      */
     MKT_NODISCARD auto GetHttpResponse( eastl::string_view raw ) -> HttpResponse;
 
     /**
-     * @brief Extracts the decoded body of a raw HTTP response.
+     * Extracts the decoded body of a raw HTTP response.
      * @param raw Complete raw HTTP message, including headers and body.
      * @returns Body bytes, or empty text on failure.
      */
     MKT_NODISCARD auto GetHttpBody( eastl::string_view raw ) -> eastl::string;
 
     /**
-     * @brief Serializes a response, filling absent length and connection headers.
+     * Serializes a response, filling absent length and connection headers.
      * @param response Status, headers and body to serialize.
      * @returns Complete HTTP/1.1 response bytes.
      */

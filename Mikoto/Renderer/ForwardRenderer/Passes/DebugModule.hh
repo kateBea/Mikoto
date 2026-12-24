@@ -31,8 +31,7 @@
 #include <Math/Math.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Gui/Canvas.hh>
-#include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
+#include <Renderer/Gui/CanvasStream.hh>
 
 #include <Text/TextLayout.hh>
 
@@ -42,12 +41,14 @@ namespace mikoto::scene {
 
 namespace mikoto::renderer {
 
+    /** Whether bones are drawn, and the mesh with them. */
     enum class ArmatureDebugMode : core::u8 {
         eDisabled,
         eArmatureAndMesh,
         eArmatureOnly
     };
 
+    /** A bone of the armature view. */
     struct ArmatureBone {
         core::float4 mAxisX{};
         core::float4 mAxisY{};
@@ -56,6 +57,7 @@ namespace mikoto::renderer {
         core::float4 mColor{};
     };
 
+    /** Resources of the pass that shows a texture. */
     struct TexturePassData {
         FGSamplerHandle mSampler{};
 
@@ -67,6 +69,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
+    /** Resources of the pass that shows a model. */
     struct RenderModelPass {
         struct {
             core::float4x4 mModel{ math::constants::Identity<core::float4x4>() };
@@ -84,6 +87,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
+    /** Resources of the test triangle. */
     struct TrianglePassData {
         FGTextureHandle mColorTarget{};
         FGTextureHandle mDepthTarget{};
@@ -91,6 +95,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
+    /** Resources of the view that counts how often pixels were drawn. */
     struct OverdrawDebugViewData {
         FGTextureHandle mCountImage{};
         FGTextureHandle mColorImage{};
@@ -98,6 +103,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mResolvePipeline{};
     };
 
+    /** Resources of the view that colors meshlets. */
     struct MeshletDebugViewData {
         FGTextureHandle mColorImage{};
         FGTextureHandle mDepthImage{};
@@ -118,22 +124,23 @@ namespace mikoto::renderer {
         eTitle,
         eSubtitle,
         eHeading,
-        eRow,    // Label left, value right.
+        eRow,    /**< Label left, value right. */
         eNote,
-        eRule,   // A separator line.
+        eRule,   /**< A separator line. */
     };
 
     /** An optional highlight for a row's value: drawn bold, in its own colour. */
     enum class InfoOverlayAccent : core::u8 {
         eNone,
-        eCpuBound,   // Blue.
-        eGpuBound,   // Green.
+        eCpuBound,   /**< Blue. */
+        eGpuBound,   /**< Green. */
     };
 
-    // The accents' colours, light enough for the overlay's dark panel and the editor's.
+    /** The accents' colours, light enough for the overlay's dark panel and the editor's. */
     inline constexpr core::float4 kInfoCpuBoundColor{ .45f, .68f, 1.0f, 1.0f };// Light blue.
     inline constexpr core::float4 kInfoGpuBoundColor{ .42f, .9f, .55f, 1.0f };// Light green.
 
+    /** A line of the overlay in the viewport's corner. */
     struct InfoOverlayRow {
         InfoOverlayRowStyle mStyle{};
         eastl::string mLabel{};
@@ -141,6 +148,7 @@ namespace mikoto::renderer {
         InfoOverlayAccent mAccent{ InfoOverlayAccent::eNone };
     };
 
+    /** The viewport's debugging views and its information overlay. */
     class DebugModule {
     public:
         explicit DebugModule( renderer::rhi::RenderResolution resolution );
@@ -151,7 +159,7 @@ namespace mikoto::renderer {
         auto RegisterMeshletDebugView( FrameGraph &graph ) -> void;
         auto SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void;
 
-        // Camera-space mesh coverage: hidden surfaces contribute because depth testing is off.
+        /** Camera-space mesh coverage: hidden surfaces contribute because depth testing is off. */
         auto RegisterOverdrawDebugView( FrameGraph& graph ) -> void;
 
         auto SetScene( const scene::World* scene ) -> void;
@@ -191,8 +199,8 @@ namespace mikoto::renderer {
 
         // Indexed by InfoOverlayFont.
         static constexpr core::cstr kInfoOverlayFonts[]{
-            "Resources/Fonts/Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro/JetBrains_Mono/static/JetBrainsMono-Light.ttf",
-            "Resources/Fonts/Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro/JetBrains_Mono/static/JetBrainsMono-SemiBold.ttf",
+            "Resources/Fonts/JetBrains_Mono/static/JetBrainsMono-Light.ttf",
+            "Resources/Fonts/JetBrains_Mono/static/JetBrainsMono-SemiBold.ttf",
         };
 
         // One run of the overlay's text, at a row-relative origin ( x 0, y the row's top ).
@@ -242,13 +250,10 @@ namespace mikoto::renderer {
 
         // What the overlay draws.
         eastl::array<FontHandle, eastl::size( kInfoOverlayFonts )> mInfoFonts{};
-        FGBufferHandle mInfoBuffer{};
-        eastl::vector<CanvasQuad> mInfoQuads{};// Panel, rules and glyphs Slug cannot draw.
-        FGBufferHandle mInfoGlyphBuffer{};
+        CanvasStream mInfoStream{ kMaxInfoOverlayQuads };
 
         InfoOverlayLayout mInfoLayout{};
         FGTextureHandle mInfoBackdrop{};// The tone-mapped scene the frosted panel blurs.
-        eastl::vector<TextDrawParameters> mInfoGlyphs{};// Slug outline glyphs ( SlugHornText shaders ).
 
         const scene::World* mScene{};
 

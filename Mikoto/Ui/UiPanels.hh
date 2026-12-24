@@ -35,8 +35,8 @@ namespace mikoto::ui {
 
     /** Where a view's pointer fell among world panels. */
     struct UiPanelPointer {
-        bool mOverPanel{};  // a panel is under it: it took the keyboard, not the screen documents
-        bool mOverElement{};// something on that panel is: the game skips the click
+        bool mOverPanel{};  /**< a panel is under it: it took the keyboard, not the screen documents */
+        bool mOverElement{}; /**< something on that panel is: the game skips the click */
     };
 
     /** Gives a world's interactive panels the pointer of a view: the nearest panel under the ray
@@ -46,8 +46,8 @@ namespace mikoto::ui {
 
     /** What the UI took of a view's input this frame. */
     struct UiViewInput {
-        bool mPointer{}; // an element is under the pointer ( or dragged ): the game skips clicks
-        bool mKeyboard{};// a text field is typing: the game skips keys
+        bool mPointer{}; /**< an element is under the pointer ( or dragged ): the game skips clicks */
+        bool mKeyboard{}; /**< a text field is typing: the game skips keys */
     };
 
     /** A game view's input, once per frame before its world updates: the screen documents first

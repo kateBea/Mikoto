@@ -12,442 +12,269 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <glm/glm.hpp>
 
-#include <span>
-#include <ranges>
-
-#include <Core/Core.hh>
-#include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
 #include <Logging/Logger.hh>
 
-#include <Assets/FontFactory.hh>
-
-#include <Text/Utility.hh>
-#include <Text/FontAtlas.hh>
-#include <Text/TextLayout.hh>
-
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 
+#include <Scene/Component.hh>
 #include <Scene/World.hh>
-
 
 namespace mikoto::renderer {
 
     using namespace mikoto::core;
-    using namespace mikoto::scene;
-    using namespace mikoto::renderer::rhi;
 
-    auto TextRenderModule::CreatePipeline( const char* name, bool slug, bool world ) -> FGPipelineDescription {
-        MKT_BEGIN_PROFILER();
-        auto result{ FGPipelineDescription{}
-            .SetName( name )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( renderer::rhi::CullMode::eNone )
-            .SetBlendEnable( true )
-            .SetDepthTest( world )
-            .SetDepthWrite( false )
-            .AddColorFormat( world ? renderer::rhi::Format::eRGBA16_FLOAT : renderer::rhi::Format::eBGRA8_UNORM )
-            .PushShader( slug ? "SlugHornText_Vert.slang" : "MSDFText_Vert.slang", FGStageType::eVertex )
-            .PushShader( slug ? "SlugHornText_Frag.slang" : "MSDFText_Frag.slang", FGStageType::ePixel ) };
+    static constexpr const char *kGraphMacro{ "MKT_CANVAS_MATERIAL_GRAPH" };
 
-        if ( world ) {
-            result.SetDepthFormat( renderer::rhi::Format::eD32 );
-        }
-
-        return result;
-    }
-
-    TextRenderModule::TextRenderModule( renderer::rhi::RenderResolution resolution )
+    TextRenderModule::TextRenderModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
     }
 
-    auto TextRenderModule::SetScene( const scene::World* scene ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto TextRenderModule::SetScene( const scene::World *scene ) -> void {
         mScene = scene;
     }
 
-    auto TextRenderModule::SetCamera( const scene::Camera* camera ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto TextRenderModule::SetCamera( const scene::Camera *camera ) -> void {
         mCamera = camera;
     }
 
-    auto TextRenderModule::RegisterTextRender( FrameGraph& graph ) -> void {
+    auto TextRenderModule::RegisterUpload( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
-        auto& info = graph.GetOrCreate<TextRenderingPassParameters>();
-        info.mMsdfPipeline = graph.Create( CreatePipeline( "MSDFText_World", false, true ) );
-        info.mSlugWorldPipeline = graph.Create( CreatePipeline( "SlugText_World", true, true ) );
 
-        info.mMsdfTextRenderData = graph.Create( FGBufferDescription{}
-            .SetName( "MSDFText_RenderData" )
-            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetSizeBytes( kMaxGlyphs * sizeof( TextDrawParameters ) )
-            .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
+        mStream.CreateBuffers( graph, "Text" );
+        mRecordBuffer = graph.Create( FGBufferDescription{}
+            .SetName( "Text_Records" )
+            .SetElementsSize( kMaxGraphTexts, sizeof( CanvasTextRecord ) )
+            .SetHeapType( rhi::HeapType::eDeviceLocal )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
 
-        info.mBackgrounds = graph.Create( FGBufferDescription{}
-            .SetName( "ScreenText_Backgrounds" )
-            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetSizeBytes( kMaxTextBackgrounds * sizeof( CanvasQuad ) )
-            .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
+        mWorldPipeline = graph.Create( CanvasStream::DescribePipeline( "Text_World", rhi::Format::eRGBA16_FLOAT )
+            .AddMacro( kGraphMacro )
+            .SetDepthTest( true )
+            .SetDepthFormat( rhi::Format::eD32 ) );
 
-        {
-            auto &p{ graph.GetOrCreate<TextRenderingPassParameters>() };
-
-            graph.AddTask( FGTask::Transfer( "MSDFText_Upload" )
-                .CopyDestination( p.mMsdfTextRenderData )
-                .CopyDestination( p.mBackgrounds )
-                .Executes( [this]( TransferContext& ctx, core::Blackboard& b ) {
-                    SetupTextRenderData( ctx, b );
-
-                    const auto buffer{ b.Get<TextRenderingPassParameters>().mMsdfTextRenderData };
-                    const auto bytes{ sizeof( TextDrawParameters ) * mGlyphCount };
-                    const auto address{ mGraphPayload.Prepare( ctx, buffer, bytes ) };
-                    for ( auto& glyph: mTextInfo ) {
-                        if ( glyph.mGraph.mProgram != 0 ) {
-                            glyph.mGraph.mProgram += address - 1;
-                        }
-                    }
-                    mGraphPayload.Upload( ctx, buffer, bytes );
-
-                    if ( mGlyphCount ) {
-                        ctx.Upload( b.Get<TextRenderingPassParameters>().mMsdfTextRenderData, 0, mTextInfo.data(), sizeof( TextDrawParameters ) * mGlyphCount );
-                    }
-
-                    if ( !mBackgrounds.empty() ) {
-                        ctx.UploadArray( b.Get<TextRenderingPassParameters>().mBackgrounds, 0, mBackgrounds );
-                    }
-                } ) );
-        }
-
-        graph.AddTask( FGTask::Raster( "MSDFTextPass_Render" )
-            .Reads( FGPipelineStage::eVertexShader, graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
-            .Reads( graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
-            .ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage )
-            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
-            .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
-                if ( !mWorldGlyphCount ) {
-                    return;
-                }
-
-                const auto& p = b.Get<TextRenderingPassParameters>();
-                const auto& color = b.Get<GeomShadingModuleInfo>();
-                struct DrawParams {
-                    core::u32 mSampler{};
-                    core::u32 mBuffer{};
-                    core::u32 mGlyphOffset{};
-                } params{
-                    .mSampler = ctx.GetSampler( color.mDefaultSampler ),
-                    .mBuffer = ctx.GetSRV( p.mMsdfTextRenderData ),
-                    .mGlyphOffset = 0,
-                };
-
-                const auto dimensions = InferDimensions( mResolution );
-
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
-                    .AddRenderTarget( color.mColorImage, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad ) );
-
-                ctx.SetViewport( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::u32>( dimensions.first ), core::as<core::u32>( dimensions.second ) ) ) );
-
-                for ( const auto& batch: mBatches ) {
-                    if ( !batch.mIsWorld ) {
-                        continue;
-                    }
-
-                    ctx.Bind( batch.mIsSlug ? p.mSlugWorldPipeline : p.mMsdfPipeline );
-
-                    params.mGlyphOffset = batch.mOffset;
-
-                    ctx.SetParameters( params );
-                    ctx.Draw( 6, batch.mCount );
-                }
-
-                ctx.EndRender();
+        auto upload{ FGTask::Transfer( "Text_Upload" ) };
+        mStream.DeclareUpload( upload );
+        graph.AddTask( upload
+            .CopyDestination( mRecordBuffer )
+            .Executes( [this]( TransferContext &context, Blackboard & ) {
+                Upload( context );
             } ) );
     }
 
-    auto TextRenderModule::RegisterScreenPass( FrameGraph& graph ) -> void {
+    // How many quads it makes, and where, is only known once it is laid out ( Upload ).
+    auto TextRenderModule::HasText() const -> bool {
+        return mScene && mScene->HasAny<scene::TextComponent>();
+    }
+
+    auto TextRenderModule::RegisterWorldText( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
 
-        auto& info{ graph.GetOrCreate<TextRenderingPassParameters>() };
-        info.mScreenPipeline = graph.Create( CreatePipeline( "MSDFText_Screen", false, false ) );
-        info.mSlugScreenPipeline = graph.Create( CreatePipeline( "SlugText_Screen", true, false ) );
-        info.mBackgroundPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "ScreenText_Backgrounds" )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( renderer::rhi::CullMode::eNone )
-            .SetBlendEnable( true )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
-            .PushShader( "Canvas_Vert.slang", FGStageType::eVertex )
-            .PushShader( "Canvas_Frag.slang", FGStageType::ePixel ) );
+        const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
+        const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        graph.AddTask( FGTask::Raster( "MSDFText_ScreenOverlay" )
-            .Reads( FGPipelineStage::eVertexShader, graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
-            .Reads( graph.GetData<TextRenderingPassParameters>().mMsdfTextRenderData )
-            .Reads( FGPipelineStage::eVertexShader, graph.GetData<TextRenderingPassParameters>().mBackgrounds )
-            .Reads( graph.GetData<TextRenderingPassParameters>().mBackgrounds )
-            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
-            .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
-                if ( mGlyphCount <= mWorldGlyphCount ) {
-                    return;
-                }
-
-                const auto& p = b.Get<TextRenderingPassParameters>();
-                const auto [width, height] = InferDimensions( mResolution );
-
-                ctx.BeginRender( RenderBeginDescription{}.SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } ).AddRenderTarget( b.Get<PresentationPassData>().mColorImage, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad ) );
-                ctx
-                    .SetViewport( renderer::rhi::ViewportState{}
-                        .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::u32>( width ), core::as<core::u32>( height ) ) ) );
-
-                // Cards first, so every text block sits on its own.
-                if ( !mBackgrounds.empty() ) {
-                    struct CanvasParameters {
-                        SPointer mQuads{};
-                        core::u32 mSampler{};
-                        core::u32 mOffset{};
-                    } canvas{
-                        .mQuads = ctx.GetAddress( p.mBackgrounds ),
-                        .mSampler = ctx.GetSampler( b.Get<GeomShadingModuleInfo>().mDefaultSampler ),
-                    };
-
-                    ctx.Bind( p.mBackgroundPipeline );
-                    ctx.SetParameters( canvas );
-                    ctx.Draw( 6, core::as<core::u32>( mBackgrounds.size() ) );
-                }
-
-                struct DrawParams {
-                    core::u32 mSampler{};
-                    core::u32 mBuffer{};
-                    core::u32 mGlyphOffset{};
-                } params{
-                    .mSampler = ctx.GetSampler( b.Get<GeomShadingModuleInfo>().mDefaultSampler ),
-                    .mBuffer = ctx.GetSRV( p.mMsdfTextRenderData ),
-                    .mGlyphOffset = core::as<core::u32>( mWorldGlyphCount ),
-                };
-
-                for ( const auto& batch: mBatches ) {
-                    if ( batch.mIsWorld ) {
-                        continue;
-                    }
-
-                    ctx.Bind( batch.mIsSlug ? p.mSlugScreenPipeline : p.mScreenPipeline );
-
-                    params.mGlyphOffset = batch.mOffset;
-                    ctx.SetParameters( params );
-                    ctx.Draw( 6, batch.mCount );
-                }
-
-                ctx.EndRender();
+        auto render{ FGTask::Raster( "Text_World" ) };
+        mStream.DeclareReads( render );
+        graph.AddTask( render
+            .Reads( FGPipelineStage::eVertexShader, mRecordBuffer )
+            .Reads( FGPipelineStage::ePixelShader, mRecordBuffer )
+            .ColorAttachment( color )
+            .DepthAttachment( depth, FGResourceAccess::eRead )
+            .RunsWhen( [this] { return HasText(); } )
+            .Executes( [this, color, depth]( RasterContext &context, Blackboard &blackboard ) {
+                DrawWorldText( context, blackboard, color, depth );
             } ) );
     }
 
-    auto TextRenderModule::SetupTextRenderData( TransferContext& ctx, core::Blackboard& ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-        mGlyphCount = mWorldGlyphCount = 0;
+    auto TextRenderModule::RegisterTextBehindWater( FrameGraph &graph, const WaterSimulationModule &water ) -> void {
+        MKT_BEGIN_PROFILER();
 
-        mGraphPayload.Begin();
-        mTextInfo.clear();
-        mBatches.clear();
-        mBackgrounds.clear();
+        const auto color{ graph.GetData<WaterSimulationModuleInfo>().mSceneColor };
+        const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
-        // Keep scratch capacity across frames. Text components decode UTF-8
-        // when edited; gathering here reads those existing code points.
-        mItems.clear();
-        mAtlasBindings.Clear();
+        auto render{ FGTask::Raster( "Text_BehindWater" ) };
+        mStream.DeclareReads( render );
+        graph.AddTask( render
+            .Reads( FGPipelineStage::eVertexShader, mRecordBuffer )
+            .Reads( FGPipelineStage::ePixelShader, mRecordBuffer )
+            .ColorAttachment( color )
+            .DepthAttachment( depth, FGResourceAccess::eRead )
+            .RunsWhen( [this, &water] { return HasText() && water.HasWater(); } )
+            .Executes( [this, &water, color, depth]( RasterContext &context, Blackboard &blackboard ) {
+                // Without water in the view nothing copied the scene, and nothing reads the copy.
+                if ( !water.GetPlanes().empty() ) {
+                    DrawWorldText( context, blackboard, color, depth );
+                }
+            } ) );
+    }
 
-        for ( auto& request: mGlyphRequests | std::views::values ) {
-            request.mCharacters.clear();
-            request.mUsed = false;
-        }
-
-        if ( !mScene ) {
+    auto TextRenderModule::DrawWorldText( RasterContext &context, Blackboard &blackboard, FGTextureHandle color, FGTextureHandle depth ) const -> void {
+        if ( mWorldQuads == 0 ) {
             return;
         }
 
-        const auto& registry = mScene->GetRegistry();
-        const auto renderables{ registry.view<scene::TransformComponent, scene::TextComponent, scene::TagComponent>() };
+        const auto [width, height]{ InferDimensions( mResolution ) };
 
-        for ( const auto entity: renderables ) {
-            const auto& text = renderables.get<scene::TextComponent>( entity );
+        context.BeginRender( RenderBeginDescription{}
+            .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
+            .AddRenderTarget( color, rhi::kColorBlack, rhi::LoadOp::eLoad )
+            .AddDepthTarget( depth, rhi::LoadOp::eLoad ) );
+        Draw( context, mWorldPipeline, blackboard.Get<GeomShadingModuleInfo>().mDefaultSampler, 0, mWorldQuads, false );
+        context.EndRender();
+    }
 
-            if ( !renderables.get<scene::TagComponent>( entity ).IsActive() || !text.HasFont() || text.GetRenderColor().a <= 0.0f ) {
-                continue;
-            }
+    auto TextRenderModule::RegisterScreenText( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER();
 
-            mItems.push_back( { &renderables.get<scene::TransformComponent>( entity ), &text } );
-            auto& request{ mGlyphRequests[text.GetFontHandle().GetPtr()] };
-            request.mUsed = true;
+        const auto pipeline{ graph.Create( CanvasStream::DescribePipeline( "Text_Screen", rhi::Format::eBGRA8_UNORM ).AddMacro( kGraphMacro ) ) };
+        const auto color{ graph.GetData<PresentationPassData>().mColorImage };
 
-            for ( const auto point: text.GetUnicodeContents() ) {
-                request.mCharacters.push_back( point.GetValue() );
-            }
+        auto render{ FGTask::Raster( "Text_Screen" ) };
+        mStream.DeclareReads( render );
+        graph.AddTask( render
+            .Reads( FGPipelineStage::eVertexShader, mRecordBuffer )
+            .Reads( FGPipelineStage::ePixelShader, mRecordBuffer )
+            .ColorAttachment( color )
+            .RunsWhen( [this] { return HasText(); } )
+            .Executes( [this, pipeline, color]( RasterContext &context, Blackboard &blackboard ) {
+                const auto count{ mStream.GetCount() - mWorldQuads };
 
-            // Do not let emoji shaping join the end of one entity to the next.
-            request.mCharacters.push_back( '\n' );
-        }
+                if ( count == 0 ) {
+                    return;
+                }
 
-        // Remove stale font identities before dereferencing keys. Live fonts
-        // retain character-buffer capacity between frames.
-        std::erase_if( mGlyphRequests, []( const auto& entry ) {
-            return !entry.second.mUsed;
+                const auto [width, height]{ InferDimensions( mResolution ) };
+
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
+                    .AddRenderTarget( color, rhi::kColorBlack, rhi::LoadOp::eLoad ) );
+                Draw( context, pipeline, blackboard.Get<GeomShadingModuleInfo>().mDefaultSampler, mWorldQuads, count, true );
+                context.EndRender();
+            } ) );
+    }
+
+    auto TextRenderModule::Draw( RasterContext &context, FGPipelineHandle pipeline, FGSamplerHandle sampler, u32 first, u32 count, bool isEncoded ) const -> void {
+        const auto [width, height]{ InferDimensions( mResolution ) };
+
+        context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( static_cast<f32>( width ), static_cast<f32>( height ) ) ) );
+        mStream.Draw( context, CanvasDraw{
+            .mPipeline = pipeline,
+            .mSampler = sampler,
+            .mFirst = first,
+            .mCount = count,
+            .mTargetSize = { width, height },
+            .mIsEncoded = isEncoded,
+            .mTexts = context.GetAddress( mRecordBuffer ),
         } );
+    }
 
-        for ( auto& [font, request]: mGlyphRequests ) {
-            asset::FontFactory::Get()->EnsureGlyphs( *font, { request.mCharacters.data(), request.mCharacters.size() } );
-        }
+    auto TextRenderModule::Upload( TransferContext &context ) -> void {
+        MKT_BEGIN_PROFILER_NAMED();
 
-        const auto dimensions = InferDimensions( mResolution );
+        mStream.Begin();
+        mGraphPayload.Begin();
+        mRecords.clear();
+        mTexts.Gather( mScene );
 
-        // Screen text lays out in a space of the displayed viewport's shape, as tall as the target,
-        // so a target stretched into a differently shaped viewport keeps glyphs square.
-        auto screenWidth{ core::as<core::f32>( dimensions.first ) };
-        if ( mCamera ) {
-            const auto [viewportWidth, viewportHeight]{ mCamera->GetViewPort() };
-            if ( viewportHeight > 0.0f ) {
-                screenWidth = core::as<core::f32>( dimensions.second ) * viewportWidth / viewportHeight;
+        for ( const auto &item: mTexts.GetTexts() ) {
+            if ( item.mText->IsWorldText() ) {
+                AddWorldText( context, item );
             }
         }
 
-        const auto screenProjection = text::ScreenTextProjection( screenWidth, core::as<core::f32>( dimensions.second ) );
+        mWorldQuads = mStream.GetCount();
+        const auto [width, height]{ InferDimensions( mResolution ) };
+        const auto projection{ SceneTexts::GetScreenProjection( mCamera, { width, height } ) };
 
-        const auto textureID = [&]( const renderer::rhi::TextureHandle& texture ) {
-            return mAtlasBindings.Resolve( texture, [&]( const renderer::rhi::TextureHandle& page ) {
-                return ctx.GetExternalSRV( page );
-            } );
-        };
-
-        bool truncated{};
-        // Screen text is composited after world text and ignores scene depth.
-        for ( const bool world: { true, false } ) {
-            for ( const auto& item: mItems ) {
-                const auto& text{ *item.mText };
-
-                if ( text.IsWorldText() != world ) {
-                    continue;
+        // Cards first, so one never covers another text.
+        for ( const bool isCard: { true, false } ) {
+            for ( const auto &item: mTexts.GetTexts() ) {
+                if ( !item.mText->IsWorldText() ) {
+                    AddScreenText( context, item, projection, isCard );
                 }
-
-                const auto* camera{ text.GetCamera() ? text.GetCamera() : mCamera };
-
-                if ( world && !camera ) {
-                    continue;
-                }
-
-                const auto& font = *text.GetFont();
-                const auto codepoints{ text.GetUnicodeContents().GetCodePoints() };
-                text::LayoutTextInto( font, std::span<const text::CodePoint>{ codepoints.data(), codepoints.size() },
-                    { text.GetSize(), text.GetSpacing(), text.GetLineSpacing(),
-                        static_cast<text::Alignment>( text.GetAlignment() ), !world },
-                    mLayout, kMaxGlyphs - mTextInfo.size() );
-
-                const auto& layout{ mLayout };
-                const auto model{ world ? item.mTransform->GetWorldTransform() : text::ScreenTextModel( text.GetScreenPlacement() ) };
-                const auto projection{ world ? camera->GetProjection() : screenProjection };
-                const auto view{ world ? camera->GetViewMatrix() : core::float4x4{ 1.0f } };
-
-                truncated |= layout.mTruncated;
-
-                // A rounded card around the laid-out block, padded in screen pixels. Corners go
-                // through the same placement as the glyphs.
-                if ( !world && text.GetBackground().a > 0.0f && !layout.mGlyphs.empty() && mBackgrounds.size() < kMaxTextBackgrounds ) {
-                    static constexpr core::f32 kBackgroundRounding{ 8.0f };
-
-                    const core::float2 padding{ text.GetBackgroundPadding() };
-                    const auto lower{ core::float2{ model * core::float4{ layout.mMinimum - padding, 0.0f, 1.0f } } };
-                    const auto upper{ core::float2{ model * core::float4{ layout.mMaximum + padding, 0.0f, 1.0f } } };
-                    const auto origin{ glm::min( lower, upper ) };
-                    const auto size{ glm::abs( upper - lower ) };
-
-                    auto &card{ mBackgrounds.emplace_back() };
-                    card.mPositions[0] = screenProjection * core::float4{ origin, 0, 1 };
-                    card.mPositions[1] = screenProjection * core::float4{ origin + core::float2{ size.x, 0 }, 0, 1 };
-                    card.mPositions[2] = screenProjection * core::float4{ origin + size, 0, 1 };
-                    card.mPositions[3] = screenProjection * core::float4{ origin + core::float2{ 0, size.y }, 0, 1 };
-                    card.mSize = size;
-                    card.mColor = text.GetBackground();
-                    card.mRounding = kBackgroundRounding;
-                }
-
-                const auto material{ text.GetMaterial() };
-                const auto graph{ material.IsEmpty() ? material::MaterialGraphBinding{} :
-                    mGraphPayload.Append( ctx, material->GetGraph()->GetProgram() ) };
-
-                for ( const auto& quad: layout.mGlyphs ) {
-                    const auto& glyph = font.GetGlyph( quad.mCodepoint );
-                    const auto atlas = font.GetAtlas( glyph.mAtlasPage );
-
-                    if ( atlas.IsEmpty() ) {
-                        continue;
-                    }
-
-                    const auto slugPage = font.GetSlugPage( glyph.mAtlasPage );
-                    const bool slug = glyph.mImageType == GlyphImageType::eOutline && text.GetBackend() == scene::TextBackend::eSlug &&
-                                      glyph.mSlugStrokeCount && !slugPage.curves.IsEmpty() && !slugPage.bands.IsEmpty() && !slugPage.strokeCurves.IsEmpty();
-                    const auto& uv = glyph.mAtlasBounds;
-                    const float left = uv.x / atlas->GetWidth();
-                    const float right = uv.z / atlas->GetWidth();
-                    const float bottom = uv.y / atlas->GetHeight();
-                    const float top = uv.w / atlas->GetHeight();
-                    TextDrawParameters p{
-                        .mProjection = projection,
-                        .mView = view,
-                        .mModel = model,
-                        .mPosition = { quad.mPosition, 0.0f, 1.0f },
-                        .mSize = { quad.mSize, world ? 1.0f : -1.0f, text.GetSize() },
-                        .mColor = text.GetRenderColor(),
-                        .mTexCoords = { { left, world ? bottom : top },
-                            { right, world ? bottom : top },
-                            { right, world ? top : bottom },
-                            { left, world ? top : bottom } },
-                        .mTextureAtlasID = slug ? 0 : textureID( atlas ),
-                        .mDistanceRange = font.GetDistanceRange(),
-                        .mImageType = glyph.mImageType,
-                        // Slug consumes an em-space radius; MSDF consumes normalized distance.
-                        .mOutlineWidth = glyph.mImageType == GlyphImageType::eOutline ? ( slug ? text.GetOutlineWidth() : text.GetOutlineWidth() * core::as<core::f32>( font.GetSize() ) / font.GetDistanceRange() ) : 0.0f,
-                        .mGlyphPlaneBounds = glyph.mPlaneBounds,
-                        .mBandTransform = glyph.mSlugBandTransform,
-                        .mGlyphBands = { glyph.mSlugGlyph[0], glyph.mSlugGlyph[1], glyph.mSlugGlyph[2], glyph.mSlugGlyph[3] },
-                        .mViewport = { dimensions.first, dimensions.second },
-                        .mCurveTextureID = slug ? textureID( slugPage.curves ) : 0,
-                        .mBandTextureID = slug ? textureID( slugPage.bands ) : 0,
-                        .mOutlineColor = { core::float3{ text.GetOutlineColor() }, text.GetOutlineColor().a * text.GetRenderColor().a },
-                        .mSlugStroke = { slug && text.GetOutlineWidth() > 0 ? textureID( slugPage.strokeCurves ) : 0,
-                            glyph.mSlugStrokeStart, glyph.mSlugStrokeCount, 0 }
-                    };
-
-                    p.mGraph = graph;
-
-                    if ( mBatches.empty() || mBatches.back().mIsWorld != world || mBatches.back().mIsSlug != slug ) {
-                        mBatches.push_back( { core::as<core::u32>( mTextInfo.size() ), 0, world, slug } );
-                    }
-
-                    ++mBatches.back().mCount;
-                    mTextInfo.push_back( p );
-                }
-            }
-
-            if ( world ) {
-                mWorldGlyphCount = mTextInfo.size();
             }
         }
 
-        mGlyphCount = mTextInfo.size();
+        // The graphs' programs follow the records in one buffer; their address is known only once it has its size.
+        const auto recordBytes{ mRecords.size() * sizeof( CanvasTextRecord ) };
+        const auto programs{ mGraphPayload.Prepare( context, mRecordBuffer, recordBytes ) };
 
-        if ( truncated && !mReportedCapacity ) {
-            MKT_CORE_LOGGER_WARN( "Text exceeds the {} glyph render limit; excess glyphs were skipped.", kMaxGlyphs );
+        for ( auto &record: mRecords ) {
+            if ( record.mGraph.mProgram != 0 ) {
+                record.mGraph.mProgram += programs - 1;
+            }
         }
 
-        mReportedCapacity = truncated;
+        mGraphPayload.Upload( context, mRecordBuffer, recordBytes );
+
+        if ( !mRecords.empty() ) {
+            context.UploadArray( mRecordBuffer, 0, mRecords );
+        }
+
+        mStream.Upload( context );
+
+        if ( mStream.IsTruncated() && !mHasReportedCapacity ) {
+            MKT_CORE_LOGGER_WARN( "The scene's text needs more than {} quads; the rest is left out.", kMaxQuads );
+        }
+
+        mHasReportedCapacity = mStream.IsTruncated();
+    }
+
+    auto TextRenderModule::AddRecord( TransferContext &context, const scene::TextComponent &text, const float4x4 &clipToWorld ) -> u32 {
+        const auto material{ text.GetMaterial() };
+
+        if ( !material || mRecords.size() >= kMaxGraphTexts ) {
+            return 0;
+        }
+
+        const auto graph{ mGraphPayload.Append( context, material->GetGraph()->GetProgram() ) };
+
+        // Without a program every output is a constant, which GetRenderColor has already.
+        if ( graph.mProgram == 0 && graph.mConstantMask == 0 && graph.mConnectedMask == 0 ) {
+            return 0;
+        }
+
+        mRecords.push_back( { .mClipToWorld = clipToWorld, .mGraph = graph } );
+        return static_cast<u32>( mRecords.size() );
+    }
+
+    auto TextRenderModule::AddWorldText( TransferContext &context, const SceneText &item ) -> void {
+        const auto viewProjection{ SceneTexts::GetViewProjection( item, mCamera ) };
+
+        if ( !viewProjection ) {
+            return;
+        }
+
+        auto text{ mTexts.PlaceInWorld( item, *viewProjection, mStream.GetFreeCount() ) };
+        text.mRecord = AddRecord( context, *item.mText, glm::inverse( *viewProjection ) );
+        mStream.AddText( context, text );
+    }
+
+    auto TextRenderModule::AddScreenText( TransferContext &context, const SceneText &item, const float4x4 &projection, bool isCard ) -> void {
+        if ( isCard && !SceneTexts::HasCard( item ) ) {
+            return;
+        }
+
+        auto text{ mTexts.PlaceOnScreen( item, projection, mStream.GetFreeCount() ) };
+
+        if ( text.mLayout->mGlyphs.empty() ) {
+            return;
+        }
+
+        if ( isCard ) {
+            ( void )mStream.Add( SceneTexts::MakeCard( item, text ) );
+            return;
+        }
+
+        text.mRecord = AddRecord( context, *item.mText, glm::inverse( projection ) );
+        mStream.AddText( context, text );
     }
 }// namespace mikoto::renderer

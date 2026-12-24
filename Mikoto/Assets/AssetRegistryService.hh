@@ -70,17 +70,20 @@
 
 namespace mikoto::asset {
 
+    /** Settings of the asset registry. */
     struct AssetRegistryServiceDescription {
         filesystem::Path mShadersPath{};
         bool mCompressTextures{ false };
 
-        // Zero uses the hardware-derived shared model/texture import budget.
+        /** Zero uses the hardware-derived shared model/texture import budget. */
         core::u32 mTextureCompressionWorkerCount{};
     };
 
-    // This service will ultimately be scoped, we cannot tie this to the application
-    // Every project will load its own, when we load a new project we load its asset service
-    // and free everything from before
+    /**
+     * This service will ultimately be scoped, we cannot tie this to the application
+     * Every project will load its own, when we load a new project we load its asset service
+     * and free everything from before
+     */
     class AssetRegistryService final : public core::ServiceBase, public core::Singleton<AssetRegistryService> {
     public:
         explicit AssetRegistryService( const AssetRegistryServiceDescription& options );
@@ -88,10 +91,12 @@ namespace mikoto::asset {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        // The one way to load: Load streams in the background, LoadNow imports on the calling
-        // thread for the few callers that need the result at once, and Create registers an
-        // asset that was generated rather than imported. The first load of a path defines its
-        // cached import settings. Backend resources come from the handle (GetResource).
+        /**
+         * The one way to load: Load streams in the background, LoadNow imports on the calling
+         * thread for the few callers that need the result at once, and Create registers an
+         * asset that was generated rather than imported. The first load of a path defines its
+         * cached import settings. Backend resources come from the handle (GetResource).
+         */
         template<AssetClass T, typename... Args>
         auto Load( AssetRef<T> reference, Args&&... args ) -> AssetHandle<T> {
             auto description{ [&] {
@@ -132,10 +137,14 @@ namespace mikoto::asset {
             return handle;
         }
 
+        /** Starts waiting loads and evicts what hasn't been used. Called once per frame. */
         auto UpdateStreaming() -> void;
         auto SetCompressTextures( bool enabled ) -> void;
 
+        /** Reads the file again the next time someone asks for the model. */
         auto ReloadModel( const AssetRef<Model>& reference ) -> void;
+
+        /** Reads the file again the next time someone asks for the script. */
         auto ReloadScriptSource( const filesystem::Path& path ) -> void;
 
         /** Writes an asset to its file and drops cached copies, so later loads read the new file.
@@ -186,6 +195,7 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto GetDummyTexture() -> renderer::rhi::TextureHandle;
 
+        /** Loads on the calling thread and returns the result. */
         template<AssetClass T, typename... Args>
         MKT_NODISCARD auto LoadNow( Args&&... args ) -> AssetHandle<T> {
             auto description{ MakeDescription<T>( eastl::forward<Args>( args )... ) };

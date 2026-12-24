@@ -30,16 +30,18 @@ namespace mikoto::scene {
     // wind). One field is sampled the same way on the CPU (cloth, particles, debug) and on the
     // GPU (base/Wind_Helpers.slang: grass, foliage, clouds), so both agree.
 
+    /** Where a wind blows. */
     enum class WindAreaShape : core::u32 {
-        eDirectional,// Everywhere: the prevailing wind.
+        eDirectional, /**< Everywhere: the prevailing wind. */
         eBox,
         eSphere
     };
 
+    /** How air leaves a source. */
     enum class WindEmitterKind : core::u32 {
-        eRadial,     // Pushes outward from its centre: blasts, footsteps.
-        eVortex,     // Swirls around its direction axis: dust devils, helicopters.
-        eDirectional // Blows along its direction inside its radius: guiding wind.
+        eRadial,     /**< Pushes outward from its centre: blasts, footsteps. */
+        eVortex,     /**< Swirls around its direction axis: dust devils, helicopters. */
+        eDirectional /**< Blows along its direction inside its radius: guiding wind. */
     };
 
     inline constexpr core::u32 kMaxWindAreas{ 64 };
@@ -47,18 +49,18 @@ namespace mikoto::scene {
 
     /** GPU record of one area. Velocity is metres per second in world space. */
     struct WindAreaData {
-        core::float4x4 mWorldToLocal{ 1.0f };// Area volume to the unit cube or sphere.
-        core::float4 mVelocityFalloff{};     // xyz velocity, w edge falloff in [0, 1].
-        core::float4 mGusts{};               // Strength in [0, 1], evolution rate (Hz), size (m), turbulence (m/s).
-        core::uint4 mControl{};              // Shape, seed.
+        core::float4x4 mWorldToLocal{ 1.0f }; /**< Area volume to the unit cube or sphere. */
+        core::float4 mVelocityFalloff{};     /**< xyz velocity, w edge falloff in [0, 1]. */
+        core::float4 mGusts{};               /**< Strength in [0, 1], evolution rate (Hz), size (m), turbulence (m/s). */
+        core::uint4 mControl{};              /**< Shape, seed. */
     };
 
     /** GPU record of one emitter. */
     struct WindEmitterData {
-        core::float4 mPositionRadius{};   // Centre (m), radius (m).
-        core::float4 mDirectionStrength{};// Unit direction or axis, peak speed (m/s).
-        core::float4 mTiming{};           // Age (s), duration (s).
-        core::uint4 mControl{};           // Kind.
+        core::float4 mPositionRadius{};   /**< Centre (m), radius (m). */
+        core::float4 mDirectionStrength{}; /**< Unit direction or axis, peak speed (m/s). */
+        core::float4 mTiming{};           /**< Age (s), duration (s). */
+        core::uint4 mControl{};           /**< Kind. */
     };
 
     /** The header the GPU buffer starts with; area records follow, then emitter records. */

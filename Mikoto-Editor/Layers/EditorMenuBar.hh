@@ -18,6 +18,7 @@
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
+    /** The main menu. */
     class EditorMenuBar {
     public:
         explicit EditorMenuBar( EditorContext &context )
@@ -30,7 +31,7 @@ namespace mikoto::editor {
 
         // Docking, menus and editor chrome.
         /**
-         * @brief Discovers bundled project manifests and draws the Default Projects submenu.
+         * Discovers bundled project manifests and draws the Default Projects submenu.
          */
         auto DrawDefaultProjectsMenu() -> void;
 
@@ -43,22 +44,22 @@ namespace mikoto::editor {
         auto DrawToolsMenu() -> void;
 
         /**
-         * @brief Draws physics debug options and simulation settings.
+         * Draws physics debug options and simulation settings.
          */
         auto DrawPhysicsMenu() -> void;
 
         /**
-         * @brief Draws audio mixer and profiler commands.
+         * Draws audio mixer and profiler commands.
          */
         auto DrawAudioMenu() -> void;
 
         /**
-         * @brief Draws renderer diagnostics, overlays and output selection.
+         * Draws renderer diagnostics, overlays and output selection.
          */
         auto DrawGraphicsMenu() -> void;
 
         /**
-         * @brief Selects the renderer image displayed in the Scene viewport.
+         * Selects the renderer image displayed in the Scene viewport.
          */
         auto DrawRenderOutputMenu() -> void;
 

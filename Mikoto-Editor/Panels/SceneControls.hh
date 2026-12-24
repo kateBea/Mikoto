@@ -19,16 +19,16 @@ namespace mikoto::editor {
 
     struct EditorState;
 
-    // Each caller supplies visibility independently of the shared scene actions.
+    /** Each caller supplies visibility independently of the shared scene actions. */
     struct SceneControlVisibility {
         bool mPlay{ true };
         bool mSimulate{ true };
         bool mStop{ true };
     };
 
-    /** @brief Width of visible playback buttons using the current style; zero when all are hidden. */
+    /** Width of visible playback buttons using the current style; zero when all are hidden. */
     auto GetSceneControlsWidth( const SceneControlVisibility& visibility ) -> float;
-    /** @brief Draws visible play, simulate and stop actions at the current cursor. */
+    /** Draws visible play, simulate and stop actions at the current cursor. */
     auto DrawSceneControls( EditorState& state, const SceneControlVisibility& visibility ) -> void;
 }
 

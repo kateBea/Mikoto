@@ -27,6 +27,7 @@
 
 namespace mikoto::scene {
 
+    /** The world's master volume. */
     class AudioMixerComponent {
     public:
         auto SetMute( bool mute ) -> void;
@@ -40,6 +41,7 @@ namespace mikoto::scene {
         bool mIsMuted{};
     };
 
+    /** A group of sounds with a volume of its own. */
     struct AudioMixerGroupComponent {
         core::u64 mMixerID{};
         core::u64 mOutputID{};

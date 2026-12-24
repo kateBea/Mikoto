@@ -14,6 +14,10 @@
 
 #include <EASTL/algorithm.h>
 
+#include <Jolt/Jolt.h>
+#include <Jolt/Physics/Collision/Shape/DecoratedShape.h>
+#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
+
 #include <Core/Profiler.hh>
 
 #include <Logging/Logger.hh>
@@ -223,6 +227,75 @@ namespace mikoto::physics::jolt {
         if ( const auto *native{ GetNativeShape( shape ) }; native && GetBody( actor ) ) {
             GetBodyInterface().SetShape( ToBodyID( actor ), native, updateMass, ToJolt( activation ) );
         }
+    }
+
+    // The height field under the shapes that move it.
+    static auto FindHeightField( const JPH::Shape *shape ) -> const JPH::HeightFieldShape * {
+        while ( shape && shape->GetType() == JPH::EShapeType::Decorated ) {
+            shape = static_cast<const JPH::DecoratedShape *>( shape )->GetInnerShape();
+        }
+
+        return shape && shape->GetSubType() == JPH::EShapeSubType::HeightField ? static_cast<const JPH::HeightFieldShape *>( shape ) : nullptr;
+    }
+
+    auto JoltPhysicsWorld::SetActorHeights( const PhysicsActorID actor, const ColliderShapeDescription &field, const core::uint2 first, const core::uint2 end ) -> bool {
+        const auto *body{ GetBody( actor ) };
+        const auto *shape{ body ? FindHeightField( body->GetShape() ) : nullptr };
+
+        if ( !shape || !field.mHeights ) {
+            return false;
+        }
+
+        // Jolt stores blocks, and rounds the whole field up to them.
+        const auto block{ static_cast<core::u32>( shape->GetBlockSize() ) };
+        const auto count{ static_cast<core::u32>( shape->GetSampleCount() ) };
+        const auto start{ first / block * block };
+        const auto stop{ glm::min( ( end + block - 1u ) / block * block, core::uint2{ count } ) };
+
+        if ( stop.x <= start.x || stop.y <= start.y ) {
+            return true;
+        }
+
+        const auto size{ stop - start };
+        const auto scale{ field.mDimensions * glm::abs( field.mScale ) };
+        const auto lowest{ shape->GetMinHeightValue() };
+        const auto highest{ shape->GetMaxHeightValue() };
+        eastl::vector<core::f32> heights( static_cast<core::usize>( size.x ) * size.y, JPH::HeightFieldShapeConstants::cNoCollisionValue );
+
+        for ( core::u32 y{}; y < size.y && start.y + y < field.mSampleCount; ++y ) {
+            for ( core::u32 x{}; x < size.x && start.x + x < field.mSampleCount; ++x ) {
+                const auto height{ ( *field.mHeights )[static_cast<core::usize>( start.y + y ) * field.mSampleCount + start.x + x] };
+
+                if ( height == kHeightFieldNoCollision ) {
+                    continue;
+                }
+
+                const auto metres{ height * scale.y };
+
+                if ( metres < lowest || metres > highest ) {
+                    return false;
+                }
+
+                heights[static_cast<core::usize>( y ) * size.x + x] = metres;
+            }
+        }
+
+        // The world owns the body and nothing steps now, so the shape can change in place.
+        JPH::TempAllocatorMalloc allocator{};
+        const auto center{ body->GetShape()->GetCenterOfMass() };
+        const_cast<JPH::HeightFieldShape *>( shape )->SetHeights( start.x, start.y, size.x, size.y, heights.data(), static_cast<intptr_t>( size.x ), allocator );
+
+        auto &bodyInterface{ GetBodyInterface() };
+        bodyInterface.NotifyShapeChanged( body->GetID(), center, false, JPH::EActivation::DontActivate );
+
+        // What rests on the edited ground has to move with it.
+        JPH::AABox box{
+            JPH::Vec3{ static_cast<core::f32>( start.x ) * scale.x, lowest, static_cast<core::f32>( start.y ) * scale.z },
+            JPH::Vec3{ static_cast<core::f32>( stop.x ) * scale.x, highest, static_cast<core::f32>( stop.y ) * scale.z }
+        };
+        box.Translate( ToJolt( field.mOffset * field.mScale ) );
+        bodyInterface.ActivateBodiesInAABox( box.Transformed( body->GetWorldTransform().ToMat44() ), {}, {} );
+        return true;
     }
 
     auto JoltPhysicsWorld::SetActorPose( const PhysicsActorID actor, const PhysicsPose &pose, const PhysicsActivation activation ) -> void {

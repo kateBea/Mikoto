@@ -24,8 +24,10 @@
 
 namespace mikoto::renderer::rhi {
 
-    // Current ray pipelines expose one ray-generation export, one miss export
-    // and one triangle hit group. Each region repeats its pipeline export.
+    /**
+     * Current ray pipelines expose one ray-generation export, one miss export
+     * and one triangle hit group. Each region repeats its pipeline export.
+     */
     struct ShaderTableDescription {
         IPipeline* mPipeline{ nullptr };
         core::u32 mMissRecordCount{ 1 };
@@ -36,8 +38,10 @@ namespace mikoto::renderer::rhi {
         constexpr auto SetHitGroupRecordCount( core::u32 count ) -> ShaderTableDescription& { mHitGroupRecordCount = count; return *this; }
     };
 
-    // Creation initializes the complete, immutable table. To change record
-    // counts or the pipeline, create another table; recorded work retains its table.
+    /**
+     * Creation initializes the complete, immutable table. To change record
+     * counts or the pipeline, create another table; recorded work retains its table.
+     */
     class IShaderTable : public DeviceObject {
     public:
         MKT_NODISCARD virtual auto GetPipeline() const -> IPipeline* = 0;

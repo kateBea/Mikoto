@@ -670,6 +670,10 @@ namespace mikoto::renderer {
             mLastRenderedScene = scene;
         }
 
+        if ( scene ) {
+            RenderSystem::Get()->SetReportedScene( scene->GetName() );
+        }
+
         state.mMousePickingModule.SetScene( scene );
         state.mMousePickingModule.SetCamera( camera );
 
@@ -706,7 +710,7 @@ namespace mikoto::renderer {
 
         // Shadow maps serve raster-lit terrain and clipped water backgrounds; a traced
         // world with neither skips them.
-        const bool landscapes{ scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() };
+        const bool landscapes{ scene && scene->HasAny<scene::LandscapeComponent>() };
         state.mShadowMapping.SetScene( state.mKey.mPathTracing && !landscapes && state.mKey.mWaterRefractionPlanes == 0 ? nullptr : scene );
 
         // World rendering, picking and canvas projection share the camera snapshot.
@@ -898,7 +902,7 @@ namespace mikoto::renderer {
                                     finalImage == FinalImageType::eGBuffer_Normals || finalImage == FinalImageType::eGBuffer_Position ||
                                     GetReflectionProbeDebugView( finalImage ) != ReflectionProbeDebugView::eNone };
         const auto *scene{ mInputs.mWorld };
-        const bool landscapeReceiver{ scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() };
+        const bool landscapeReceiver{ scene && scene->HasAny<scene::LandscapeComponent>() };
         const bool postProcessNormals{ state.mPostEffectsPasses.GetSceneNormalsRequired( scene ) };
         state.mRenderPrepass.SetGBufferGeometryEnabled( !state.mKey.mPathTracing || materialPreview || landscapeReceiver || postProcessNormals );
     }

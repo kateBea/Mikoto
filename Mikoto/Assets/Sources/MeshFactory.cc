@@ -331,7 +331,7 @@ namespace mikoto::asset {
 
         if ( auto cooked{ ReadCookedModel( cookPath, cookKey ) } ) {
             MKT_CORE_LOGGER_DEBUG( "Using the cooked model for {}", source.GetC_Str() );
-            return ConstructModel( *cooked, loadInfo );
+            return ConstructModel( *cooked, source, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
         }
 
         CookedModel cooked{};
@@ -356,23 +356,34 @@ namespace mikoto::asset {
             WriteCookedModel( cookPath, cookKey, source, cooked );
         }
 
-        return ConstructModel( cooked, loadInfo );
+        return ConstructModel( cooked, source, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
     }
 
-    auto MeshFactory::ConstructModel( CookedModel& model, const ModelLoadDescription& loadInfo ) -> ModelHandle {
+    auto MeshFactory::CreateModel( eastl::string_view name, eastl::vector<MeshNodeDescription> nodes ) -> ModelHandle {
+        MKT_BEGIN_PROFILER();
+
+        CookedModel model{};
+        model.mData.mName = name;
+        model.mData.mMeshNodes = eastl::move( nodes );
+        model.mData.mMaterials.emplace_back();
+        CookGeometry( model );
+        return ConstructModel( model, {}, false );
+    }
+
+    auto MeshFactory::ConstructModel( CookedModel& model, const Path& source, bool loadTextures ) -> ModelHandle {
         MKT_BEGIN_PROFILER();
 
         auto& data{ model.mData };
 
         if ( IsEmptyImport( data ) ) {
             MKT_CORE_LOGGER_ERROR( "Model import produced no meshes: {}. See the preceding importer error.",
-                loadInfo.mFile->GetPath().GetC_Str() );
+                source.GetC_Str() );
             return ModelHandle::CreateEmpty();
         }
 
         ModelCreateDescription modelDescription{};
         modelDescription
-            .SetPath( loadInfo.mFile->GetPath() )
+            .SetPath( source )
             .SetName( data.mName )
             .SetAnimations( eastl::move( data.mAnimations ) )
             .SetSkeleton( eastl::move( data.mSkeleton ) );
@@ -406,6 +417,8 @@ namespace mikoto::asset {
             }
         }
 
+        const auto directory{ source.GetDirectory().GetPathTyped<std::filesystem::path>() };
+
         // The upload owner records all commands.
         // CPU jobs only fill private image slots.
         ModelUploadBatch uploads{ *mDevice };
@@ -414,14 +427,11 @@ namespace mikoto::asset {
         // and later reload from a different scene or preview consumer.
         for ( auto& material: data.mMaterials ) {
             for ( auto& [path, map]: material.mTextureBindings ) {
-                path = filesystem::Path{ ( loadInfo.mFile->GetPath().GetDirectory().GetPathTyped<std::filesystem::path>() /
-                                             path.GetPathTyped<std::filesystem::path>() )
-                    .lexically_normal() }
-                    .GetAbsolute();
+                path = filesystem::Path{ ( directory / path.GetPathTyped<std::filesystem::path>() ).lexically_normal() }.GetAbsolute();
             }
         }
 
-        if ( loadInfo.mExtractTextures && !loadInfo.mDeferTextures ) {
+        if ( loadTextures ) {
             struct TextureWork {
                 filesystem::Path mPath{};
                 ImageHandle mImage{};
@@ -434,9 +444,7 @@ namespace mikoto::asset {
 
             for ( auto& material: data.mMaterials ) {
                 for ( auto& [relativePath, map]: material.mTextureBindings ) {
-                    const filesystem::Path path{ ( loadInfo.mFile->GetPath().GetDirectory().GetPathTyped<std::filesystem::path>() /
-                                                   relativePath.GetPathTyped<std::filesystem::path>() )
-                        .lexically_normal() };
+                    const filesystem::Path path{ ( directory / relativePath.GetPathTyped<std::filesystem::path>() ).lexically_normal() };
 
                     eastl::string key{ path.GetAbsolute() };
                     const auto [entry, added]{ unique.try_emplace( key, textures.size() ) };
@@ -524,16 +532,16 @@ namespace mikoto::asset {
                 continue;
             }
 
-            const auto source{ GetGeometrySource( meshNode, meshIndex ) };
+            const auto geometrySource{ GetGeometrySource( meshNode, meshIndex ) };
 
-            if ( source >= data.mMeshNodes.size() ) {
+            if ( geometrySource >= data.mMeshNodes.size() ) {
                 MKT_THROW_RUNTIME_ERROR( "Model node draws geometry that does not exist." );
             }
 
-            const auto& sourceMesh{ data.mMeshNodes[source] };
-            auto& resources{ geometry[source] };
+            const auto& sourceMesh{ data.mMeshNodes[geometrySource] };
+            auto& resources{ geometry[geometrySource] };
 
-            if ( sourceMesh.mVertices.empty() || sourceMesh.mIndices.empty() || !model.mRenderData[source] ) {
+            if ( sourceMesh.mVertices.empty() || sourceMesh.mIndices.empty() || !model.mRenderData[geometrySource] ) {
                 MKT_THROW_RUNTIME_ERROR( "Model contains an empty primitive." );
             }
 
@@ -572,7 +580,7 @@ namespace mikoto::asset {
                     .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
                 } );
 
-                resources.mRenderData = model.mRenderData[source];
+                resources.mRenderData = model.mRenderData[geometrySource];
             }
 
             meshCreateInfo

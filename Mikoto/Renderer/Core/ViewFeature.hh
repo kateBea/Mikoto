@@ -34,13 +34,13 @@ namespace mikoto::scene {
 namespace mikoto::renderer {
     class FrameGraph;
 
-    // Where in a view's frame graph a feature adds passes, in the forward pipeline's order.
+    /** Where in a view's frame graph a feature adds passes, in the forward pipeline's order. */
     enum class ViewFeatureStage : core::u8 {
-        eSimulation,              // after the shadow maps, before the scene is shaded
-        eTransparencyGrid,        // the order-independent transparency grid's occupancy and splat stages
-        eRender,                  // after the scene's own transparency, before tone mapping
-        eAfterTransparencyResolve,// order-independent transparency: after its resolve
-        eAfterDepthOfField,       // raster views: over the depth of field's result ( DepthOfFieldModuleInfo )
+        eSimulation,              /**< after the shadow maps, before the scene is shaded */
+        eTransparencyGrid,        /**< the order-independent transparency grid's occupancy and splat stages */
+        eRender,                  /**< after the scene's own transparency, before tone mapping */
+        eAfterTransparencyResolve, /**< order-independent transparency: after its resolve */
+        eAfterDepthOfField,       /**< raster views: over the depth of field's result ( DepthOfFieldModuleInfo ) */
     };
 
     /**
@@ -50,10 +50,10 @@ namespace mikoto::renderer {
      */
     class IViewFeature {
     public:
-        // Before the view prepares: the feature's work in the world's own graph.
+        /** Before the view prepares: the feature's work in the world's own graph. */
         virtual auto PrepareWorldGraph() -> void {}
 
-        // After the world graph prepared, before the view's resources are.
+        /** After the world graph prepared, before the view's resources are. */
         virtual auto PrepareFrame( FrameGraph & /*graph*/ ) -> void {}
 
         virtual auto SetScene( const scene::World * /*scene*/ ) -> void {}
@@ -63,7 +63,7 @@ namespace mikoto::renderer {
          * kTransparencyStage* for ViewFeatureStage::eTransparencyGrid. */
         virtual auto RegisterPasses( FrameGraph &graph, ViewFeatureStage stage, core::u32 transparencyStage ) -> void = 0;
 
-        // The passes that draw surfaces, which the armature-only view hides.
+        /** The passes that draw surfaces, which the armature-only view hides. */
         MKT_NODISCARD virtual auto GetSurfacePasses() const -> eastl::span<const core::cstr> { return {}; }
 
         virtual ~IViewFeature() = default;
@@ -71,13 +71,15 @@ namespace mikoto::renderer {
 
     using ViewFeatureFactory = eastl::function<eastl::unique_ptr<IViewFeature>( rhi::RenderResolution resolution )>;
 
-    // The view features modules register at startup, by name, in registration order.
+    /** The view features modules register at startup, by name, in registration order. */
     class ViewFeatureRegistry final {
     public:
         static auto Unregister( eastl::string_view name ) -> void;
+
+        /** Adds a feature to every view made from now on. */
         static auto Register( eastl::string_view name, ViewFeatureFactory factory ) -> void;
 
-        // One of every registered feature, for a new view.
+        /** One of every registered feature, for a new view. */
         MKT_NODISCARD static auto Create( rhi::RenderResolution resolution ) -> eastl::vector<eastl::unique_ptr<IViewFeature>>;
     };
 }// namespace mikoto::renderer

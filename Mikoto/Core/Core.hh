@@ -312,6 +312,7 @@ namespace mikoto::core {
     // classes and "empty base optimization" is required when deriving from
     // either. Deriving from noncopyable or nonmovable therefore incurs no
     // space or runtime overhead.
+    /** Base of types that may be moved but not copied. It adds no size. */
     class INonCopyable {
     public:
         INonCopyable() = default;
@@ -330,6 +331,7 @@ namespace mikoto::core {
         ~INonCopyable() = default;
     };
 
+    /** Base of types that stay where they were made. */
     class INonMoveable {
     public:
         INonMoveable() = default;
@@ -350,6 +352,7 @@ namespace mikoto::core {
 
     // If you implement a custom assigment operators remember to call base
     // one to bump revision or manually call it yourself
+    /** Counts changes, so whoever derived data from an object can tell that it is out of date by comparing a number. */
     class RevisionTracked {
     public:
         using Revision = core::u64;

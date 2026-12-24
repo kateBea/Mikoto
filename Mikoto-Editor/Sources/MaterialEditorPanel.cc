@@ -137,16 +137,7 @@ namespace mikoto::editor {
     }
 
     auto MaterialEditorPanel::RequestPreviewModel() -> void {
-        filesystem::Path path{ "Resources/Prefabs/material_sphere/scene.gltf" };
-
-        if ( !path.Exists() ) {
-            path = filesystem::Path{ "Mikoto/Resources/Resources/Prefabs/material_sphere/scene.gltf" };
-        }
-
-        if ( !path.Exists() ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot find Resources/Prefabs/material_sphere/scene.gltf." );
-        }
-
+        const auto path{ MaterialPreviewSpherePath() };
         auto state{ eastl::make_shared<ModelLoad>() };
 
         // The task owns this mailbox, not the panel. Closing the window while
@@ -599,7 +590,7 @@ namespace mikoto::editor {
             create( MKT_LOC( "material_editor_particle_material" ).c_str(), [] {
                 return core::Ref<particles::ParticleMaterial>::New().As<material::IMaterial>();
             } );
-            create( "Terrain material", [] {
+            create( MKT_LOC( "material_editor_terrain_material" ).c_str(), [] {
                 return core::Ref<material::TerrainMaterial>::New().As<material::IMaterial>();
             } );
             create( MKT_LOC( "volume_material" ).c_str(), [] {
@@ -618,7 +609,7 @@ namespace mikoto::editor {
                 return core::Ref<material::SkyboxMaterial>::New().As<material::IMaterial>();
             } );
 
-            create( MKT_LOC( "material_editor_color_grading_material" ).c_str(), [] {
+            create( MKT_LOC( "material_editor_post_process_material" ).c_str(), [] {
                 return core::Ref<material::PostProcessMaterial>::New().As<material::IMaterial>();
             } );
 
@@ -632,7 +623,7 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine();
-        ImGui::BeginDisabled( mEditorState->mSandboxMode );
+        ImGui::BeginDisabled( mEditorState->mViewerMode );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_save", "Save" ).c_str() ) ) {
             SaveMaterial( false );
@@ -727,7 +718,7 @@ namespace mikoto::editor {
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::SameLine();
-        ImGui::BeginDisabled( !mMaterialResource || !mMaterialResource->GetGraph() || mEditorState->mSandboxMode );
+        ImGui::BeginDisabled( !mMaterialResource || !mMaterialResource->GetGraph() || mEditorState->mViewerMode );
 
         if ( ImGui::Button( "Create instance..." ) ) {
             CreateInstance();
@@ -768,7 +759,7 @@ namespace mikoto::editor {
             }
 
             ImGui::SameLine();
-            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_orbit", "Orbit" ).c_str(), mAutoRotate );
+            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_orbit", "Orbit" ).c_str(), mAutoRotate );
             ImGui::TextDisabled( MKT_LOC( "material_editor_drag_to_orbit_scroll_to_zoom" ).c_str() );
 
             if ( mAutoRotate ) {
@@ -797,7 +788,7 @@ namespace mikoto::editor {
                 }
                 const auto texture{ mWorldPreview->Render( mMaterialResource, mPreview, timeStep, width, height ) };
                 if ( texture ) {
-                    ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( texture ), available );
+                    imgui::widget::Image( texture, available );
                 }
                 else {
                     ImGui::TextDisabled( "Loading preview font..." );
@@ -886,7 +877,7 @@ namespace mikoto::editor {
                 const auto origin{ ImGui::GetCursorScreenPos() };
                 ImGui::SetCursorScreenPos( { origin.x + ( available.x - size.x ) * 0.5f,
                     origin.y + ( available.y - size.y ) * 0.5f } );
-                ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( texture ), size );
+                imgui::widget::Image( texture, size );
                 return;
             }
 
@@ -935,7 +926,7 @@ namespace mikoto::editor {
 
         bool use{ mMaterial->IsTextureUsed( type ) };
 
-        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
+        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
             mMaterial->UseTexture( type, use );
             mPreviewDirty = mUnsaved = true;
         }
@@ -1133,10 +1124,10 @@ namespace mikoto::editor {
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_intensity", "Light intensity" ).c_str(), &mPreview.mLightIntensity, 0.0f, 10.0f, "%.2f" );
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_yaw", "Light yaw" ).c_str(), &mPreview.mLightYaw, -180.0f, 180.0f, "%.2f" );
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_elevation", "Light elevation" ).c_str(), &mPreview.mLightElevation, 5.0f, 85.0f, "%.2f" );
-        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_ground", "Ground" ).c_str(), mPreview.mGround );
-        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_infinite_grid", "Infinite grid" ).c_str(), mPreview.mInfiniteGrid );
-        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_shadows", "Shadows" ).c_str(), mPreview.mShadows );
-        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_bloom", "Bloom" ).c_str(), mPreview.mBloom.mEnabled );
+        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_ground", "Ground" ).c_str(), mPreview.mGround );
+        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_infinite_grid", "Infinite grid" ).c_str(), mPreview.mInfiniteGrid );
+        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_shadows", "Shadows" ).c_str(), mPreview.mShadows );
+        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_bloom", "Bloom" ).c_str(), mPreview.mBloom.mEnabled );
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_bloom_intensity", "Bloom intensity" ).c_str(), &mPreview.mBloom.mIntensity, 0.0f, 2.0f, "%.2f" );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_choose_hdr_environment", "Choose HDR environment..." ).c_str() ) ) {
@@ -1257,7 +1248,7 @@ namespace mikoto::editor {
     auto MaterialEditorPanel::SaveMaterial( bool choosePath ) -> void {
         const auto asset{ mEditorState->mEditMaterial };
 
-        if ( !asset || mEditorState->mSandboxMode ) {
+        if ( !asset || mEditorState->mViewerMode ) {
             return;
         }
 
@@ -1310,7 +1301,7 @@ namespace mikoto::editor {
                 changed = true;
             }
 
-            ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_used_by_msdf_and_slug_text_the_component_tint_multiplies" ).c_str() );
+            ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_text_material_help" ).c_str() );
         }
         else if ( auto *particle{ dynamic_cast<particles::ParticleMaterial *>( mMaterialResource.GetPtr() ) } ) {
             try {

@@ -19,6 +19,7 @@
 #include <SDL3/SDL_stdinc.h>
 
 #include <Application/EditorFolders.hh>
+#include <Application/EditorPaths.hh>
 
 namespace mikoto::editor {
 
@@ -49,6 +50,6 @@ namespace mikoto::editor {
     }
 
     auto IsDemoProject( const filesystem::Path &projectFile ) -> bool {
-        return !projectFile.IsEmpty() && IsInsideFolder( projectFile.GetPathTyped<std::filesystem::path>(), std::filesystem::path{ kDemoProjectsFolder } );
+        return !projectFile.IsEmpty() && IsInsideFolder( projectFile.GetPathTyped<std::filesystem::path>(), GetEditorPaths().mDemos );
     }
 }// namespace mikoto::editor

@@ -26,6 +26,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Lighting panel is made with. */
     struct LightingPanelCreateInfo {
         EditorState* mState{};
 
@@ -33,6 +34,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The scene's sky and the light from it. */
     class LightingPanel final : public Panel {
     public:
         explicit LightingPanel( const LightingPanelCreateInfo& info );

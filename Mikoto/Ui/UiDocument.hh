@@ -41,15 +41,15 @@ namespace mikoto::ui {
 
     /** What to open and where it shows. */
     struct UiDocumentDescription {
-        eastl::string mPath{};  // .rml, relative to the project ( or Resources/... )
-        eastl::string mSource{};// RML text to open instead of the file ( built by scripts )
+        eastl::string mPath{};  /**< .rml, relative to the project ( or engine:/... ) */
+        eastl::string mSource{}; /**< RML text to open instead of the file ( built by scripts ) */
 
         // Where it shows.
         UiTargetId mTarget{ kScreenTarget };
-        const scene::World *mWorld{};// shows only while its target shows this world; null: always
-        core::u64 mOwner{};          // the actor whose UiDocumentComponent opened it; 0: scripts
+        const scene::World *mWorld{}; /**< shows only while its target shows this world; null: always */
+        core::u64 mOwner{};          /**< the actor whose UiDocumentComponent opened it; 0: scripts */
 
-        core::i32 mOrder{};          // higher draws over lower
+        core::i32 mOrder{};          /**< higher draws over lower */
         bool mVisible{ true };
     };
 
@@ -70,8 +70,11 @@ namespace mikoto::ui {
         auto Remove( eastl::string_view id ) -> void;
         auto SetRml( eastl::string_view id, eastl::string_view rml ) -> void;
         auto SetText( eastl::string_view id, eastl::string_view text ) -> void;
+
+        /** Adds markup at the end of an element. Nothing happens when the element doesn't exist. */
         auto AppendRml( eastl::string_view id, eastl::string_view rml ) -> void;
 
+        /** Takes back a style set by a script, so the style sheet decides again. */
         auto ClearStyle( eastl::string_view id, eastl::string_view property ) -> void;
         auto SetClass( eastl::string_view id, eastl::string_view name, bool enabled ) -> void;
         auto SetStyle( eastl::string_view id, eastl::string_view property, eastl::string_view value ) -> void;
@@ -100,6 +103,7 @@ namespace mikoto::ui {
         /** Inputs, selects and text areas: what the player entered. */
         MKT_NODISCARD auto GetFormValue( eastl::string_view id ) const -> eastl::string;
 
+        /** Whether it happened since the last frame. */
         MKT_NODISCARD auto WasClicked( eastl::string_view id ) const -> bool;
         MKT_NODISCARD auto WasChanged( eastl::string_view id ) const -> bool;
         MKT_NODISCARD auto WasSubmitted( eastl::string_view id ) const -> bool;

@@ -24,6 +24,7 @@
 
 namespace mikoto::editor {
 
+    /** A test layer that sends requests with the networking module. */
     class NetworkDebugLayer final : public engine::ILayer {
     public:
         NetworkDebugLayer();

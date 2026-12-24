@@ -26,6 +26,7 @@
 
 namespace mikoto::memory {
 
+    /** A shared block of bytes, such as the pixels a texture starts with. It copies what it is given. */
     class BufferSpan : public core::ReferenceCounted<BufferSpan> {
     public:
         explicit BufferSpan( core::usize byteSize );

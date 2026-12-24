@@ -14,6 +14,7 @@
 #ifndef MIKOTO_RENDERER_COMPATIBILITY_RENDERER_GEOMETRY_MODULE_HH
 #define MIKOTO_RENDERER_COMPATIBILITY_RENDERER_GEOMETRY_MODULE_HH
 
+#include <EASTL/array.h>
 #include <EASTL/span.h>
 #include <EASTL/vector.h>
 
@@ -21,6 +22,14 @@
 
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Core/MeshRenderData.hh>
+
+namespace mikoto::animation {
+    class AnimationWorld;
+}
+
+namespace mikoto::asset {
+    class MeshNode;
+}
 
 namespace mikoto::material {
     class SurfaceMaterial;
@@ -40,6 +49,16 @@ namespace mikoto::renderer {
     class OutlineSet;
     struct CompatibilityFrameConstants;
     struct CompatibilityTargets;
+
+    /** The most joints a skin may have here; one with more keeps its bind pose. Matches CompatibilityPBR_Vert.slang. */
+    inline constexpr core::usize kCompatibilityMaxJoints{ 512 };
+
+    /** The joints' constant buffer: the three rows of each joint's matrix. */
+    struct alignas( 16 ) CompatibilityJointPalette {
+        static constexpr core::usize kRows{ 3 };
+
+        eastl::array<core::float4, kCompatibilityMaxJoints * kRows> mRows{};
+    };
 
     /** Visible meshes with conventional vertex input and fixed material slots. The scene,
      * selection and shadow passes draw the same lists with their own pipelines.
@@ -64,6 +83,7 @@ namespace mikoto::renderer {
             const CompatibilityFrameConstants &frame, bool shadowed ) const -> void;
         auto DrawSelection( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityEnvironmentModule &environment,
             const CompatibilityFrameConstants &frame ) const -> void;
+        /** Draws what one shadow cascade sees: @p frame holds the light's view. */
         auto DrawShadows( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityEnvironmentModule &environment,
             const CompatibilityFrameConstants &frame ) const -> void;
 
@@ -72,6 +92,8 @@ namespace mikoto::renderer {
 
     private:
         // [Internal types]
+        static constexpr core::u32 kNoPalette{ ~0u };
+
         struct Draw {
             MeshRenderDataHandle mMesh{};
             const material::SurfaceMaterial *mSurface{};
@@ -82,27 +104,52 @@ namespace mikoto::renderer {
             core::u32 mID{};
             core::f32 mDepth{};// View-space depth of the mesh's sort center.
             core::u32 mOutline{};// PackCompatibilityOutline
+            core::u32 mPalette{ kNoPalette };// Index in mPalettes for a posed skin.
+
+            MKT_NODISCARD auto IsSkinned() const -> bool { return mPalette != kNoPalette; }
+        };
+
+        /** One pass's pipeline for rigid meshes and the same one for posed skins. */
+        struct Pipelines {
+            FGPipelineHandle mRigid{};
+            FGPipelineHandle mSkinned{};
+        };
+
+        /** What every draw of a pass shares. */
+        struct PassInputs {
+            const Pipelines *mPipelines{};
+            const CompatibilityTargets *mTargets{};
+            const CompatibilityEnvironmentModule *mEnvironment{};
+            const CompatibilityFrameConstants *mFrame{};
+            FGTextureHandle mShadowMap{};
+
+            bool mIsBlendPass{};
+            bool mIsShadowView{};// Skips meshes outside the orthographic view of mFrame.
         };
 
     private:
         // [Internal usage]
 
+        MKT_NODISCARD static auto CreatePipelines( FrameGraph &graph, const FGPipelineDescription &description ) -> Pipelines;
+
+        // Takes this frame's pose of the mesh's skin; kNoPalette leaves it in its bind pose.
+        MKT_NODISCARD auto AddPalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node ) -> core::u32;
+
         // Binds a pipeline with the slots every draw of the pass shares.
-        auto BeginPipeline( RasterContext &context, FGPipelineHandle pipeline, const CompatibilityTargets &targets,
-            const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame, FGTextureHandle shadowMap ) const -> void;
-        auto DrawList( RasterContext &context, eastl::span<const Draw> draws, const CompatibilityTargets &targets, bool blendPass ) const -> void;
-        auto DrawEverything( RasterContext &context, FGPipelineHandle pipeline, const CompatibilityTargets &targets,
-            const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame ) const -> void;
+        auto BeginPipeline( RasterContext &context, FGPipelineHandle pipeline, const PassInputs &pass ) const -> void;
+        auto DrawList( RasterContext &context, eastl::span<const Draw> draws, const PassInputs &pass ) const -> void;
+        auto DrawEverything( RasterContext &context, const PassInputs &pass ) const -> void;
 
     private:
         const CompatibilityMeshArena *mMeshes{};
-        FGPipelineHandle mOpaquePipeline{};
-        FGPipelineHandle mBlendPipeline{};
-        FGPipelineHandle mSelectionPipeline{};
-        FGPipelineHandle mShadowPipeline{};
+        Pipelines mOpaquePipelines{};
+        Pipelines mBlendPipelines{};
+        Pipelines mSelectionPipelines{};
+        Pipelines mShadowPipelines{};
 
         eastl::vector<Draw> mOpaque{};
         eastl::vector<Draw> mTransparent{};// Sorted back to front.
+        eastl::vector<CompatibilityJointPalette> mPalettes{};
         bool mHasOutlines{};
     };
 }// namespace mikoto::renderer

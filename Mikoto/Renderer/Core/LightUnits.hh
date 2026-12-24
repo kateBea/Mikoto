@@ -54,53 +54,57 @@
  */
 namespace mikoto::renderer {
 
-    // Photometric amount to shader units: the fixed pre-exposure.
+    /** Photometric amount to shader units: the fixed pre-exposure. */
     inline constexpr core::f32 kPhotometricScale{ 1.0e-4f };
 
-    // Steradians of a whole sphere: a point light's luminous intensity is I = Φ / 4π.
+    /** Steradians of a whole sphere: a point light's luminous intensity is I = Φ / 4π. */
     inline constexpr core::f32 kSphereSolidAngle{ 4.0f * std::numbers::pi_v<core::f32> };
 
-    // Defaults for new lights: a clear sun, a 60 W bulb and a bright light panel.
+    /** Defaults for new lights: a clear sun, a 60 W bulb and a bright light panel. */
     inline constexpr core::f32 kDefaultSunIlluminance{ 100000.0f };
     inline constexpr core::f32 kDefaultLuminousPower{ 800.0f };
     inline constexpr core::f32 kDefaultAreaLuminance{ 10000.0f };
 
-    // Editor and API limits: beyond the brightest natural sun, a stadium floodlight, a bare filament.
+    /** Editor and API limits: beyond the brightest natural sun, a stadium floodlight, a bare filament. */
     inline constexpr core::f32 kMaxIlluminance{ 200000.0f };
     inline constexpr core::f32 kMaxLuminousPower{ 10000000.0f };
     inline constexpr core::f32 kMaxLuminance{ 10000000.0f };
 
+    /** From lux to the units shaders calculate in. */
     MKT_NODISCARD constexpr auto IlluminanceToShader( const core::f32 lux ) -> core::f32 {
         return lux * kPhotometricScale;
     }
 
+    /** From the lumens of a point light to the units shaders calculate in. */
     MKT_NODISCARD constexpr auto LuminousPowerToShaderIntensity( const core::f32 lumens ) -> core::f32 {
         return lumens / kSphereSolidAngle * kPhotometricScale;
     }
 
-    // A cone narrower than 1° counts as 1°, so a closed spot stays finite.
+    /** A cone narrower than 1° counts as 1°, so a closed spot stays finite. */
     inline constexpr core::f32 kMaximumSpotCosine{ 0.9998477f };
 
-    // Steradians of a cone with half-angle θ: Ω = 2π( 1 − cos θ ).
+    /** Steradians of a cone with half-angle θ: Ω = 2π( 1 − cos θ ). */
     MKT_NODISCARD constexpr auto GetConeSolidAngle( const core::f32 cosineHalfAngle ) -> core::f32 {
         const core::f32 cosine{ cosineHalfAngle < kMaximumSpotCosine ? cosineHalfAngle : kMaximumSpotCosine };
         return 2.0f * std::numbers::pi_v<core::f32> * ( 1.0f - cosine );
     }
 
+    /** From the lumens of a spot light. They spread over its cone, so a narrow one is brighter. */
     MKT_NODISCARD constexpr auto SpotLuminousPowerToShaderIntensity( const core::f32 lumens, const core::f32 cosineOuterAngle ) -> core::f32 {
         return lumens / GetConeSolidAngle( cosineOuterAngle ) * kPhotometricScale;
     }
 
+    /** From nits to the units shaders calculate in. */
     MKT_NODISCARD constexpr auto LuminanceToShader( const core::f32 nits ) -> core::f32 {
         return nits * kPhotometricScale;
     }
 
-    // The luminance that shows as the given shader value: an emissive surface of radiance 1 is 1 / kPhotometricScale nits.
+    /** The luminance that shows as the given shader value: an emissive surface of radiance 1 is 1 / kPhotometricScale nits. */
     MKT_NODISCARD constexpr auto ShaderToLuminance( const core::f32 value ) -> core::f32 {
         return value / kPhotometricScale;
     }
 
-    // glTF ( KHR_lights_punctual ): point and spot intensities are candela.
+    /** glTF ( KHR_lights_punctual ): point and spot intensities are candela. */
     MKT_NODISCARD constexpr auto CandelaToLuminousPower( const core::f32 candela ) -> core::f32 {
         return candela * kSphereSolidAngle;
     }

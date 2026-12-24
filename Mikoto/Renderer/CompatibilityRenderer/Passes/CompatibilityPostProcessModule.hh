@@ -26,8 +26,9 @@ namespace mikoto::renderer {
     /** Tone mapping into the display format, then optional chromatic aberration. */
     class CompatibilityPostProcessModule {
     public:
+        /** What the compatibility renderer does to the finished picture. */
         struct Settings {
-            rhi::Color mClearColor{};// Shown where the scene left alpha zero.
+            rhi::Color mClearColor{}; /**< Shown where the scene left alpha zero. */
 
             // Tone mapping.
             core::f32 mExposure{ 1.0f };

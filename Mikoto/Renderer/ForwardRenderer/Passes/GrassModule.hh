@@ -29,6 +29,7 @@
 
 namespace mikoto::renderer {
 
+    /** The grass's resources in the graph. */
     struct GrassModuleInfo {
         // Contact shadows, in screen space.
         FGTextureHandle mGrassContactDepth{};
@@ -39,9 +40,14 @@ namespace mikoto::renderer {
         FGPipelineHandle mGrassShadowPipeline{};
         FGPipelineHandle mGrassContactPipeline{};
 
-        // Blades: patches, what each generates and its draws.
+        /**
+         * Blades: the tiles on the terrain's patches, how many there are, the size of the dispatches
+         * that fill them, and their draws.
+         */
         FGBufferHandle mGrassDescriptions{};
         FGBufferHandle mGrassTiles{};
+        FGBufferHandle mGrassCounters{};
+        FGBufferHandle mGrassDispatches{};
         FGBufferHandle mGrassBlades{};
         FGBufferHandle mGrassArguments{};
         FGBufferHandle mGrassMeshes{};
@@ -49,12 +55,16 @@ namespace mikoto::renderer {
         FGBufferHandle mGrassHiZ{};
 
         FGPipelineHandle mGrassDepthPipeline{};
+        FGPipelineHandle mGrassTilesPipeline{};
+        FGPipelineHandle mGrassArgumentsPipeline{};
         FGPipelineHandle mGrassGeneratePipeline{};
         FGPipelineHandle mGrassRenderPipeline{};
         FGPipelineHandle mGrassMeshPipeline{};
 
-        // Terrain inputs, named by the grass preparation from TerrainModuleInfo.
-        FGBufferHandle mTerrainVertices{};
+        /** Terrain inputs, named by the grass preparation from TerrainModuleInfo. */
+        FGBufferHandle mTerrainGrids{};
+        FGBufferHandle mTerrainHeights{};
+        FGBufferHandle mTerrainHoles{};
         FGBufferHandle mTerrainSurfaces{};
         FGBufferHandle mTerrainPaintWeights{};
     };
@@ -65,12 +75,14 @@ namespace mikoto::renderer {
      */
     class GrassModule {
     public:
-        // One terrain's grass; its index is its GrassDescription and its run of draw arguments.
+        /** One terrain's grass; its index is its GrassDescription and its run of draw arguments. */
         struct GrassDraw {
             entt::entity mTerrain{ entt::null };
 
+            /** The most patches its terrain draws. */
+            core::u32 mPatchCapacity{};
+
             // Its range of blades.
-            core::u32 mCandidateCount{};
             core::u32 mFirstBlade{};
             core::u32 mCapacity{};
 
@@ -118,7 +130,13 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+        /** Whether some landscape grows grass; what this view draws of it is only known after the upload. */
+        MKT_NODISCARD auto HasGrass() const -> bool;
+
         auto UploadGrass( TransferContext &context, core::Blackboard &blackboard ) -> void;
+
+        /** The tiles on the patches the terrain draws, then the sizes of the dispatches that fill them. */
+        auto RegisterTiles( FrameGraph &graph ) -> void;
 
     private:
         const scene::World *mScene{};

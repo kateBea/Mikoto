@@ -38,6 +38,8 @@ namespace mikoto::animation {
 
     using namespace mikoto::core;
 
+    // The importer adds this and a number to every node, so names stay apart.
+    static constexpr eastl::string_view kImportSuffix{ "__node_" };
 
     Skeleton::Skeleton( ozz::unique_ptr<ozz::animation::Skeleton>&& data )
         : mSkeleton{ eastl::move( data ) } {
@@ -60,6 +62,43 @@ namespace mikoto::animation {
             mSignature = HashAnimationData( mSignature, names[index], std::strlen( names[index] ) + 1 );
             mSignature = HashAnimationData( mSignature, &parents[index], sizeof( parents[index] ) );
         }
+    }
+
+    auto Skeleton::ResolveJoint( const eastl::string_view name ) const -> core::i32 {
+        if ( const auto *joint{ FindJoint( name ) } ) {
+            return joint->GetID();
+        }
+
+        core::i32 result{ kInvalidJointID };
+
+        for ( const auto &joint: mJoints ) {
+            if ( GetJointLabel( joint.GetID() ) == name ) {
+                if ( result != kInvalidJointID ) {
+                    return kInvalidJointID;
+                }
+
+                result = joint.GetID();
+            }
+        }
+
+        return result;
+    }
+
+    auto Skeleton::GetJointLabel( const core::i32 joint ) const -> eastl::string_view {
+        const eastl::string_view name{ mJoints[joint].GetBoneName() };
+        return name.substr( 0, name.find( kImportSuffix ) );
+    }
+
+    auto Skeleton::GetJointCount() const -> core::i32 {
+        return static_cast<core::i32>( mJoints.size() );
+    }
+
+    auto Skeleton::IsBelow( core::i32 joint, const core::i32 ancestor ) const -> bool {
+        while ( joint != kInvalidJointID && joint != ancestor ) {
+            joint = mJoints[joint].GetParentID();
+        }
+
+        return joint == ancestor;
     }
 
     auto Skeleton::GetSignature() const -> core::u64 {

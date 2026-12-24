@@ -20,6 +20,7 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
+#include <EASTL/sort.h>
 
 #include <ankerl/unordered_dense.h>
 
@@ -542,11 +543,8 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "Cortao_UploadTables" )
             .CopyDestination( info.mCortaoOccluderTable )
             .CopyDestination( info.mCortaoBentNormalTable )
+            .RunsWhen( [this] { return !mCortaoTablesUploaded; } )
             .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                if ( mCortaoTablesUploaded ) {
-                    return;
-                }
-
                 const auto &info{ b.Get<PostProcessModuleInfo>() };
                 ctx.UploadTexture( info.mCortaoOccluderTable, mCortaoOccluderData.data(), mCortaoOccluderData.size() );
                 ctx.Upload( info.mCortaoBentNormalTable, 0, mCortaoBentNormalData.data(), mCortaoBentNormalData.size() );
@@ -972,6 +970,11 @@ namespace mikoto::renderer {
         info.mScreenSpaceAoHasBentNormals = false;
     }
 
+    static auto HasBloom( const FrameGraph &graph ) -> bool {
+        const auto &settings{ graph.GetData<PostProcessModuleInfo>().mBloomSettings };
+        return settings.mEnabled && settings.mIntensity != 0.0f;
+    }
+
     auto PostEffectsPass::RegisterBloom( FrameGraph& graph, FGTextureHandle source,
         FGTextureHandle materialSource ) -> void {
         // https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/
@@ -1062,24 +1065,10 @@ namespace mikoto::renderer {
             }
 
             graph.AddTask( downSample
-                .Executes( [this, mip, source, materialSource]( RasterContext& ctx, core::Blackboard& blackboard ) {
-                    auto& post{ blackboard.Get<PostProcessModuleInfo>() };
-                    auto input{ mip == 0 ? source : post.mBloomChainImages[mip - 1].mImage };
-
-                    // Snapshot the settings and source together before running the filter chain.
-                    if ( mip == 0 ) {
-                        const auto materialBloom{ GetViewBloom( mScene, mCamera, mBloomSettings, mVolumeContributions ) };
-                        post.mBloomSettings = materialBloom ? *materialBloom : mBloomSettings;
-
-                        if ( materialBloom && materialSource.mHandle ) {
-                            input = materialSource;
-                        }
-                    }
-
-                    if ( !post.mBloomSettings.mEnabled || post.mBloomSettings.mIntensity == 0.0f ) {
-                        return;
-                    }
-
+                .RunsWhen( [&graph] { return HasBloom( graph ); } )
+                .Executes( [mip]( RasterContext& ctx, core::Blackboard& blackboard ) {
+                    const auto& post{ blackboard.Get<PostProcessModuleInfo>() };
+                    const auto input{ mip == 0 ? post.mBloomSource : post.mBloomChainImages[mip - 1].mImage };
                     const auto& target{ post.mBloomChainImages[mip] };
                     struct DrawParams {
                         core::u32 mSamplerID;
@@ -1108,17 +1097,22 @@ namespace mikoto::renderer {
                 } ) );
         }
         
+        // This frame's settings and source, before the graph asks whether the chain runs.
+        graph.SetFrameResourceSetup( string::Format( "BloomDownSample Mip {}", 0 ), [this, source, materialSource]( FGNodeBuilder&, core::Blackboard& blackboard ) {
+            auto& post{ blackboard.Get<PostProcessModuleInfo>() };
+            const auto materialBloom{ GetViewBloom( mScene, mCamera, mBloomSettings, mVolumeContributions ) };
+            post.mBloomSettings = materialBloom ? *materialBloom : mBloomSettings;
+            post.mBloomSource = materialBloom && materialSource.mHandle ? materialSource : source;
+        } );
+
         for ( core::i32 mip{ core::as<core::i32>( kMaxBloomChainImages ) - 2 }; mip >= 0; --mip ) {
             graph.AddTask( FGTask::Raster( string::Format( "BloomUpSample Mip {} to {}", mip + 1, mip ) )
                 .Reads( info.mBloomChainImages[mip + 1].mReconstructed )
                 .Reads( info.mBloomChainImages[mip].mImage )
                 .ColorAttachment( info.mBloomChainImages[mip].mReconstructed )
+                .RunsWhen( [&graph] { return HasBloom( graph ); } )
                 .Executes( [mip]( RasterContext& ctx, core::Blackboard& blackboard ) {
                     const auto& post{ blackboard.Get<PostProcessModuleInfo>() };
-
-                    if ( !post.mBloomSettings.mEnabled || post.mBloomSettings.mIntensity == 0.0f ) {
-                        return;
-                    }
 
                     const auto& target{ post.mBloomChainImages[mip] };
                     struct DrawParams {
@@ -1422,32 +1416,17 @@ namespace mikoto::renderer {
                     task.Writes( data.mExposureHistory );
                 }
 
+                // Disabled metering uses manual exposure in tone mapping.
+                // Physical metering only needs the adaptation/history write.
+                task.RunsWhen( [&graph, stage] {
+                    const auto &settings{ graph.GetData<PostProcessModuleInfo>().mExposureSettings };
+                    return settings.mEnabled && ( stage == 2 || settings.mMetering != scene::ExposureMetering::ePhysicalCamera );
+                } );
+
                 graph.AddTask( task.Executes( [this, stage, pipeline, hdrSource]( ComputeContext &context, core::Blackboard &blackboard ) {
-                    auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+                    const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
                     const auto dimensions{ InferDimensions( mResolution ) };
-                    if ( stage == 0 ) {
-                        const auto previousMetering{ data.mExposureSettings.mMetering };
-                        data.mExposureSettings = scene::GetViewAutoExposure( mScene, mCamera );
-                        const auto time{ core::TimeService::Get()->GetTime() };
-                        data.mExposureDeltaTime = core::as<core::f32>( glm::clamp( time - mLastExposureTime, 0.0, 0.25 ) );
-                        const auto revision{ mCamera ? mCamera->GetAutoExposureRevision() : 0 };
-                        const auto projection{ mCamera ? mCamera->GetProjection() : core::float4x4{ 1.0f } };
-                        data.mResetExposure = mResetExposure || !mExposureWasActive || revision != mExposureRevision ||
-                            previousMetering != data.mExposureSettings.mMetering ||
-                            projection != mExposureProjection || time - mLastExposureTime > 1.0;
-                        mExposureProjection = projection;
-                        mExposureRevision = revision;
-                        mLastExposureTime = time;
-                        mExposureWasActive = data.mExposureSettings.mEnabled;
-                        mResetExposure = false;
-                    }
                     const auto &settings{ data.mExposureSettings };
-                    // Disabled metering uses manual exposure in tone mapping.
-                    // Physical metering only needs the adaptation/history write.
-                    if ( !settings.mEnabled ||
-                         ( stage < 2 && settings.mMetering == scene::ExposureMetering::ePhysicalCamera ) ) {
-                        return;
-                    }
                     struct Parameters {
                         core::u64 mHistogram{};
                         core::u64 mHistory{};
@@ -1511,6 +1490,25 @@ namespace mikoto::renderer {
                 } ) );
             }
         }
+
+        // This frame's settings, before the graph asks whether the passes run.
+        graph.SetFrameResourceSetup( names[0], [this]( FGNodeBuilder &, core::Blackboard &blackboard ) {
+            auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+            const auto previousMetering{ data.mExposureSettings.mMetering };
+            data.mExposureSettings = scene::GetViewAutoExposure( mScene, mCamera );
+            const auto time{ core::TimeService::Get()->GetTime() };
+            data.mExposureDeltaTime = core::as<core::f32>( glm::clamp( time - mLastExposureTime, 0.0, 0.25 ) );
+            const auto revision{ mCamera ? mCamera->GetAutoExposureRevision() : 0 };
+            const auto projection{ mCamera ? mCamera->GetProjection() : core::float4x4{ 1.0f } };
+            data.mResetExposure = mResetExposure || !mExposureWasActive || revision != mExposureRevision ||
+                previousMetering != data.mExposureSettings.mMetering ||
+                projection != mExposureProjection || time - mLastExposureTime > 1.0;
+            mExposureProjection = projection;
+            mExposureRevision = revision;
+            mLastExposureTime = time;
+            mExposureWasActive = data.mExposureSettings.mEnabled;
+            mResetExposure = false;
+        } );
     }
 
     auto PostEffectsPass::GetBloomSettings() -> BloomSettings& {

@@ -13,6 +13,9 @@
 // limitations under the License.
 
 #include <exception>
+#include <filesystem>
+#include <string_view>
+#include <system_error>
 
 #include <imgui.h>
 
@@ -26,6 +29,8 @@
 #include <Platform/CoreEvents.hh>
 
 #include <Application/EditorApp.hh>
+#include <Application/EditorFolders.hh>
+#include <Application/EditorPaths.hh>
 
 #if MIKOTO_MODULE_NETWORKING
 #include <Networking/NetworkService.hh>
@@ -33,6 +38,8 @@
 
 #include <Core/Types.hh>
 #include <Core/TimeService.hh>
+
+#include <ImGui/ImGuiService.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
@@ -50,6 +57,24 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::platform;
     using namespace mikoto::renderer;
+
+    // In the preference folder, and the layout a new installation starts with.
+    static constexpr std::string_view kLayoutFile{ "imgui.ini" };
+    static constexpr const char *kDefaultLayout{ "Layouts/Default.ini" };
+
+    // The windows' places from the last run.
+    static auto PrepareLayoutFile() -> filesystem::Path {
+        const auto standard{ GetEditorPaths().mTemplates / kDefaultLayout };
+        const auto file{ GetEditorPreferencePath( kLayoutFile ) };
+
+        if ( file.empty() ) {
+            return filesystem::Path{ standard };
+        }
+
+        std::error_code error{};
+        std::filesystem::copy_file( standard, file, std::filesystem::copy_options::skip_existing, error );
+        return filesystem::Path{ file };
+    }
 
     EditorApp::EditorApp( platform::IWindow *window, core::u32 textureCompressionWorkerCount )
         : mWindow{ window },
@@ -76,6 +101,8 @@ namespace mikoto::editor {
             .mEnableAllServices = true,
             .mEnableAllSubsystems = true,
             .mWindow = mWindow,
+            .mInterfaceFonts = filesystem::Path{ GetEditorPaths().mFonts },
+            .mInterfaceLayout = PrepareLayoutFile(),
             .mTextureCompressionWorkerCount = mTextureCompressionWorkerCount,
             .mIsoLanguage = iso,
             .mProgress = [this]( const engine::EngineProgress &progress ) {
@@ -181,6 +208,8 @@ namespace mikoto::editor {
 
             platform::EventSystem::Get()->PollEvents();
             renderer::RenderSystem::Get()->PrepareFrame();
+
+            imgui::ImGuiService::Get()->PrepareFrame();
             
             UpdateWindowTitleBar();
 
@@ -188,6 +217,8 @@ namespace mikoto::editor {
 
             mLayers.OnUpdate( timeStepSeconds );
             mEngine->Update( timeStepSeconds );
+
+            imgui::ImGuiService::Get()->EndFrame();
 
             // Submit frame to be processed and present
             renderer::RenderSystem::Get()->SubmitFrame();

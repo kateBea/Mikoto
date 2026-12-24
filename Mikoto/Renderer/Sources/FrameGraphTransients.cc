@@ -340,6 +340,12 @@ namespace mikoto::renderer {
         return mEntryIndices.contains( handle );
     }
 
+    auto FGTransientAllocator::GetSize( FGResourceHandle handle ) const -> core::usize {
+        const auto found{ mEntryIndices.find( handle ) };
+
+        return found == mEntryIndices.end() ? 0 : mEntries[found->second].mRequirements.mSize;
+    }
+
     auto FGTransientAllocator::GetStatistics() const -> const FGTransientStatistics& {
         return mStatistics;
     }

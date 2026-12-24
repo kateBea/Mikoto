@@ -32,28 +32,28 @@ namespace mikoto::network {
     class TcpSocket;
     class HttpServer;
 
-    /** @brief Cancellation interface for requests using the shared networking context. */
+    /** Cancellation interface for requests using the shared networking context. */
     class INetworkRequest {
     public:
         /**
-         * @brief Queues cancellation on the request executor without blocking.
-         * @details NetworkService calls this during shutdown before draining pending handlers.
+         * Queues cancellation on the request executor without blocking.
+         * NetworkService calls this during shutdown before draining pending handlers.
          */
         virtual auto CancelRequest() -> void = 0;
 
-        /** @brief Allows request destruction through the cancellation interface. */
+        /** Allows request destruction through the cancellation interface. */
         virtual ~INetworkRequest();
     };
 
     /**
-     * @brief Shared backend lifetime retained by sockets and asynchronous requests.
+     * Shared backend lifetime retained by sockets and asynchronous requests.
      *
      * Surviving socket handles retain this context after NetworkService shuts down.
      * The active flag prevents new connections on a stopped context. Registry access
      * is protected by mutex; socket entries are borrowed and request entries are weak.
      */
     struct SocketContext {
-        /** @brief Creates the shared I/O context and optional client TLS configuration. */
+        /** Creates the shared I/O context and optional client TLS configuration. */
         SocketContext();
 
         asio::io_context context{ 1 };
@@ -66,10 +66,12 @@ namespace mikoto::network {
 
         eastl::vector<TcpSocket *> sockets{};
 
-        // Listening servers are borrowed too: shutdown stops them, or draining would wait on their accepts.
+        /** Listening servers are borrowed too: shutdown stops them, or draining would wait on their accepts. */
         eastl::vector<HttpServer *> servers{};
-        // Weak registration lets shutdown cancel pending work without extending
-        // client lifetime. Access is protected by mutex.
+        /**
+         * Weak registration lets shutdown cancel pending work without extending
+         * client lifetime. Access is protected by mutex.
+         */
         eastl::vector<std::weak_ptr<INetworkRequest>> requests{};
     };
 

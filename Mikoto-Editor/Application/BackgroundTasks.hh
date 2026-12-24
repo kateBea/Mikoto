@@ -30,25 +30,25 @@
 
 namespace mikoto::editor {
     /**
-     * @brief What a running background task reports while it works.
+     * What a running background task reports while it works.
      *
      * Written by the task's worker, read by the status bar on the main thread.
      */
     class BackgroundTaskProgress final {
     public:
-        /** @brief The number of items the task will process; 0 shows an indeterminate bar. */
+        /** The number of items the task will process; 0 shows an indeterminate bar. */
         auto SetTotal( core::usize total ) -> void;
 
-        /** @brief Names the item the worker starts on, such as a file name. */
+        /** Names the item the worker starts on, such as a file name. */
         auto Begin( eastl::string_view item ) -> void;
 
-        /** @brief Marks one more item as done. */
+        /** Marks one more item as done. */
         auto Advance() -> void;
 
-        /** @brief Asks the worker to stop; it does so at its next IsCancelled() check. */
+        /** Asks the worker to stop; it does so at its next IsCancelled() check. */
         auto RequestCancel() -> void;
 
-        /** @brief Whether the user cancelled the task: workers check it between items and stop early. */
+        /** Whether the user cancelled the task: workers check it between items and stop early. */
         MKT_NODISCARD auto IsCancelled() const -> bool;
 
         MKT_NODISCARD auto GetTotal() const -> core::usize;
@@ -64,7 +64,7 @@ namespace mikoto::editor {
         eastl::string mItem{};
     };
 
-    /** @brief A copy of one task's state for the UI. */
+    /** A copy of one task's state for the UI. */
     struct BackgroundTaskStatus {
         eastl::string mKey{};
         eastl::string mTitle{};
@@ -75,7 +75,7 @@ namespace mikoto::editor {
     };
 
     /**
-     * @brief Editor work that runs on worker threads while the editor stays responsive.
+     * Editor work that runs on worker threads while the editor stays responsive.
      *
      * Each task runs once on its own worker, reports through a BackgroundTaskProgress,
      * and returns a finisher that Update() runs back on the main thread ( to refresh
@@ -101,17 +101,17 @@ namespace mikoto::editor {
 
         auto operator=( const BackgroundTasks & ) -> BackgroundTasks & = delete;
 
-        /** @brief Runs the finishers of tasks whose workers are done; logs their errors. */
+        /** Runs the finishers of tasks whose workers are done; logs their errors. */
         auto Update() -> void;
 
-        /** @brief Waits for every worker and drops their finishers ( editor shutdown ). */
+        /** Waits for every worker and drops their finishers ( editor shutdown ). */
         auto Wait() -> void;
 
-        /** @brief Asks the task with @p key to stop early; nothing happens when none runs. */
+        /** Asks the task with @p key to stop early; nothing happens when none runs. */
         auto Cancel( eastl::string_view key ) -> void;
 
         /**
-         * @brief Starts @p work on a worker.
+         * Starts @p work on a worker.
          * @param key Tasks with the same key never run together.
          * @param title Shown in the status bar while the task runs.
          * @returns False, and starts nothing, while a task with @p key is still running.
@@ -122,7 +122,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto IsRunning( eastl::string_view key ) const -> bool;
         MKT_NODISCARD auto GetStatus() const -> eastl::vector<BackgroundTaskStatus>;
 
-        /** @brief Waits for running workers; their finishers are dropped. */
+        /** Waits for running workers; their finishers are dropped. */
         ~BackgroundTasks();
 
     private:

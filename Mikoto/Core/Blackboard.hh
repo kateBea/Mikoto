@@ -36,6 +36,7 @@
 
 namespace mikoto::core {
 
+    /** Holds at most one value of each type, for code that shares data without knowing each other. Not synchronized. */
     class Blackboard final {
     public:
         explicit Blackboard() = default;
@@ -58,8 +59,10 @@ namespace mikoto::core {
             return mStorage.contains(typeid(T));
         }
 
-        // A missing entry names its type: a bare map lookup failure does not say
-        // which module's data was read before the module registered it.
+        /**
+         * A missing entry names its type: a bare map lookup failure does not say
+         * which module's data was read before the module registered it.
+         */
         template <typename T>
         MKT_NODISCARD auto Get() -> T& {
             auto *value{ TryGet<T>() };
@@ -71,6 +74,7 @@ namespace mikoto::core {
             return *value;
         }
 
+        /** Null when there is no value of the type. */
         template <typename T>
         MKT_NODISCARD auto TryGet() -> T* {
             const auto it{ mStorage.find( typeid(T) ) };

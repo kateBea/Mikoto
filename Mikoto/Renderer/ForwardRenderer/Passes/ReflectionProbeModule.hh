@@ -36,38 +36,41 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kReflectionProbeSphereBit{ 1u << 0 };
     inline constexpr core::u32 kReflectionProbeBoxProjectionBit{ 1u << 1 };
 
-    // The most probes a view shades with: those beyond are left out, lowest priority first. A
-    // cluster keeps a bit for each ( base/ReflectionProbe_Helpers.slang ).
+    /**
+     * The most probes a view shades with: those beyond are left out, lowest priority first. A
+     * cluster keeps a bit for each ( base/ReflectionProbe_Helpers.slang ).
+     */
     inline constexpr core::u32 kMaxReflectionProbes{ 64 };
 
-    // What the probes' debug overlay replaces the image with ( ReflectionProbeDebug_Frag ).
+    /** What the probes' debug overlay replaces the image with ( ReflectionProbeDebug_Frag ). */
     enum class ReflectionProbeDebugView : core::u32 {
         eNone,
         eReflections,
         eCoverage,
     };
 
-    // The float4s lead: glm's float4 aligns to 4 bytes, std430 to 16, so they sit where both agree.
+    /** The float4s lead: glm's float4 aligns to 4 bytes, std430 to 16, so they sit where both agree. */
     struct alignas( 16 ) ReflectionProbeRecord {
         // Box or sphere the probe acts in.
-        core::float4 mInfluenceRows[3]{};// world to the influence frame: rotation rows, w the translation
-        core::float4 mInfluenceExtents{};// half extents in metres; w the sphere radius
+        core::float4 mInfluenceRows[3]{}; /**< world to the influence frame: rotation rows, w the translation */
+        core::float4 mInfluenceExtents{}; /**< half extents in metres; w the sphere radius */
 
         // Box its reflections are corrected to.
         core::float4 mProxyRows[3]{};
         core::float4 mProxyExtents{};
 
-        core::float4 mCapture{};         // the capture position; w the intensity
+        core::float4 mCapture{};         /**< the capture position; w the intensity */
 
-        core::u32 mCube{};               // bindless index of the prefiltered cube
+        core::u32 mCube{};               /**< bindless index of the prefiltered cube */
         core::u32 mMipCount{};
         core::u32 mFlags{};
 
         core::f32 mBlendDistance{};
     };
 
+    /** A view's probes as shaders read them. */
     struct alignas( 16 ) ReflectionProbeFrame {
-        core::float4 mGridSize{};// the view's cluster grid
+        core::float4 mGridSize{}; /**< the view's cluster grid */
 
         // Buffer addresses.
         core::u64 mRecords{};
@@ -78,10 +81,11 @@ namespace mikoto::renderer {
         core::u32 mPadding[2]{};
     };
 
+    /** The probes' buffers in the graph. */
     struct ReflectionProbeModuleInfo {
-        FGBufferHandle mFrame{};  // ReflectionProbeFrame; CameraData::mReflectionProbes points at it
-        FGBufferHandle mRecords{};// ReflectionProbeRecord per probe, in priority order
-        FGBufferHandle mClusters{};// a mask of kMaxReflectionProbes bits per view cluster
+        FGBufferHandle mFrame{};  /**< ReflectionProbeFrame; CameraData::mReflectionProbes points at it */
+        FGBufferHandle mRecords{}; /**< ReflectionProbeRecord per probe, in priority order */
+        FGBufferHandle mClusters{}; /**< a mask of kMaxReflectionProbes bits per view cluster */
     };
 
     /** Declares that a task reads the reflection probes: it then runs after their upload. */

@@ -51,7 +51,7 @@ namespace mikoto::math {
     namespace constants {
 
         /**
-         * @brief Constructs an identity value for the requested GLM type.
+         * Constructs an identity value for the requested GLM type.
          * @tparam T Value type used by this operation.
          * @returns Identity matrix or quaternion of type T.
          */
@@ -60,7 +60,7 @@ namespace mikoto::math {
             return glm::identity<T>();
         }
 
-        // Math Constants
+        /** Math Constants */
         inline constexpr auto kPi{ std::numbers::pi_v<double> };
 
         inline constexpr auto kUnitVectorX{ core::float3{ 1.0f, 0.0f, 0.0f }};
@@ -71,7 +71,7 @@ namespace mikoto::math {
     }// namespace constants
 
     /**
-     * @brief Constructs a homogeneous position with w equal to one.
+     * Constructs a homogeneous position with w equal to one.
      * @param x X component of the position.
      * @param y Y component of the position.
      * @param z Z component of the vector.
@@ -80,7 +80,7 @@ namespace mikoto::math {
     MKT_NODISCARD auto MakePos( core::f32 x, core::f32 y, core::f32 z ) -> core::float4;
 
     /**
-     * @brief Constructs a homogeneous direction with w equal to zero.
+     * Constructs a homogeneous direction with w equal to zero.
      * @param x X component of the direction.
      * @param y Y component of the direction.
      * @param z Z component of the vector.
@@ -89,7 +89,7 @@ namespace mikoto::math {
     MKT_NODISCARD auto MakeDir( core::f32 x, core::f32 y, core::f32 z ) -> core::float4;
 
     /**
-     * @brief Rounds a value to a requested number of decimal places.
+     * Rounds a value to a requested number of decimal places.
      * @param value Value to inspect or edit.
      * @param decimalsCount Number of decimal places to retain.
      * @returns Rounded value.
@@ -97,7 +97,7 @@ namespace mikoto::math {
     MKT_NODISCARD auto Round( core::f64 value, core::usize decimalsCount ) -> double;
 
     /**
-     * @brief Selects the smallest supplied value.
+     * Selects the smallest supplied value.
      * @tparam T Value type used by this operation.
      * @param a First input value.
      * @param b Second input value.
@@ -109,7 +109,7 @@ namespace mikoto::math {
     }
 
     /**
-     * @brief Selects the largest supplied value.
+     * Selects the largest supplied value.
      * @tparam T Value type used by this operation.
      * @param a First input value.
      * @param b Second input value.
@@ -121,7 +121,7 @@ namespace mikoto::math {
     }
 
     /**
-     * @brief Selects the largest supplied value.
+     * Selects the largest supplied value.
      * @tparam T Value type used by this operation.
      * @tparam Ts Types of the remaining values used to deduce the common result.
      * @param first First value participating in the comparison.
@@ -138,7 +138,7 @@ namespace mikoto::math {
     }
 
     /**
-     * @brief Selects the smallest supplied value.
+     * Selects the smallest supplied value.
      * @tparam T Value type used by this operation.
      * @tparam Ts Types of the remaining values used to deduce the common result.
      * @param first First value participating in the comparison.
@@ -155,7 +155,7 @@ namespace mikoto::math {
     }
 
     /**
-     * @brief Builds a rotated copy of a matrix using an angle in degrees.
+     * Builds a rotated copy of a matrix using an angle in degrees.
      * @tparam T Value type used by this operation.
      * @param mat Input matrix; it is not modified.
      * @param angle Rotation axis, expected to be normalized.
@@ -168,7 +168,7 @@ namespace mikoto::math {
     }
 
     /**
-     * @brief Tests integer divisibility by a nonzero divisor.
+     * Tests integer divisibility by a nonzero divisor.
      * @tparam T Value type used by this operation.
      * @param value Value to inspect or edit.
      * @param divisor Nonzero integer divisor.
@@ -182,7 +182,7 @@ namespace mikoto::math {
     // Entity transforms use degrees in YXZ order. The exact matrix remains
     // authoritative when shear cannot be expressed as translation/rotation/scale.
     /**
-     * @brief Extracts translation, YXZ rotation in degrees and signed scale.
+     * Extracts translation, YXZ rotation in degrees and signed scale.
      * @param transform Affine matrix to decompose or rebuild.
      * @param[out] translation Translation vector.
      * @param[out] rotation YXZ Euler rotation angles in degrees.
@@ -196,7 +196,7 @@ namespace mikoto::math {
         glm::vec3& scale ) -> bool;
 
     /**
-     * @brief Extracts editable transform fields, retaining the previous rotation on failure.
+     * Extracts editable transform fields, retaining the previous rotation on failure.
      * @param transform Affine matrix to decompose or rebuild.
      * @param[out] translation Translation vector.
      * @param[out] rotation YXZ Euler rotation angles in degrees.
@@ -209,7 +209,7 @@ namespace mikoto::math {
         core::float3& scale ) -> void;
 
     /**
-     * @brief Rebuilds a matrix from translation, YXZ rotation in degrees and scale.
+     * Rebuilds a matrix from translation, YXZ rotation in degrees and scale.
      * @param[out] transform Receives the recomposed affine matrix.
      * @param translation Translation vector.
      * @param rotation YXZ Euler rotation angles in degrees.
@@ -228,7 +228,7 @@ namespace mikoto::math {
     // this way you get the Z vector you are supposed to rotate the mesh around, you get a proper rotation
     // around the center of the mesh even if it has like 2 tringles (a rectangle)
     /**
-     * @brief Builds an entity matrix using translation, Y * X * Z rotation and scale.
+     * Builds an entity matrix using translation, Y * X * Z rotation and scale.
      * @param position Position in the coordinate space used by the caller.
      * @param size Scale factors along the local axes.
      * @param angles Euler angles in degrees, composed Y * X * Z.
@@ -240,7 +240,7 @@ namespace mikoto::math {
         const core::float3& angles ) -> core::float4x4;
 
     /**
-     * @brief Builds an entity matrix using translation, Y * X * Z rotation and scale.
+     * Builds an entity matrix using translation, Y * X * Z rotation and scale.
      * @param position Position in the coordinate space used by the caller.
      * @param scale Scale along the local axes.
      * @param angles Euler angles in degrees, composed Y * X * Z.
@@ -254,28 +254,28 @@ namespace mikoto::math {
         const core::float3& pivot ) -> core::float4x4;
 
     /**
-     * @brief Rounds a value toward negative infinity.
+     * Rounds a value toward negative infinity.
      * @param value Value to inspect or edit.
      * @returns Largest integral value not greater than the input.
      */
     MKT_NODISCARD auto Floor(double value) -> double;
 
     /**
-     * @brief Computes a base-two logarithm.
+     * Computes a base-two logarithm.
      * @param value Value to inspect or edit.
      * @returns Base-two logarithm of the input.
      */
     MKT_NODISCARD auto Log2(double value) -> double;
 
     /**
-     * @brief Computes a scalar's absolute value.
+     * Computes a scalar's absolute value.
      * @param value Value to inspect or edit.
      * @returns Magnitude of the input.
      */
     MKT_NODISCARD auto Abs(double value) -> double;
 
     /**
-     * @brief Linearly interpolates or extrapolates between two values.
+     * Linearly interpolates or extrapolates between two values.
      * @param a First input value.
      * @param b Second input value.
      * @param f Interpolation factor; values outside [0, 1] extrapolate.
@@ -284,40 +284,40 @@ namespace mikoto::math {
     MKT_NODISCARD auto Lerp(float a, float b, float f) -> double;
 
     /**
-     * @brief Converts an angle from degrees to radians.
+     * Converts an angle from degrees to radians.
      * @param value Angle in degrees.
      * @returns Angle in radians.
      */
     MKT_NODISCARD auto ToRadians(double value) -> double;
 
     /**
-     * @brief Converts an angle from radians to degrees.
+     * Converts an angle from radians to degrees.
      * @param value Angle in radians.
      * @returns Angle in degrees.
      */
     MKT_NODISCARD auto ToDegrees(double value) -> double;
 
     /**
-     * @brief Rounds an integer upward to a power-of-two size.
+     * Rounds an integer upward to a power-of-two size.
      * @param value Unsigned size to round upward.
      * @returns Next power of two; zero for zero input or unsigned overflow.
      */
     MKT_NODISCARD auto NextPowerOf2( core::u32 value ) -> core::u32;
 
     /**
-     * @brief Writes a list of matrices to standard output.
+     * Writes a list of matrices to standard output.
      * @param matrices Matrices to write, in display order.
      */
     auto DumpMat4FList( eastl::span<const core::float4x4> matrices ) -> void;
 
     /**
-     * @brief Writes a formatted list of matrices to standard output.
+     * Writes a formatted list of matrices to standard output.
      * @param matrices Matrices to write, in display order.
      */
     auto DumpMat4FListBeautify( eastl::span<const core::float4x4> matrices ) -> void;
 
     /**
-     * @brief Tests whether a value lies within inclusive bounds.
+     * Tests whether a value lies within inclusive bounds.
      * @tparam T Value type used by this operation.
      * @param value Value to inspect or edit.
      * @param lowerBound Lower limit of the requested interval.
@@ -330,7 +330,7 @@ namespace mikoto::math {
     }
 
     /**
-     * @brief Limits a value to an inclusive interval.
+     * Limits a value to an inclusive interval.
      * @tparam T Value type used by this operation.
      * @param value Value to inspect or edit.
      * @param min Inclusive lower limit.
@@ -345,7 +345,7 @@ namespace mikoto::math {
     // Exact critically damped spring step for a target held constant during dt.
     // Velocity is persistent state, in units/second. No integration substeps are needed.
     /**
-     * @brief Advances an exact critically damped spring toward a fixed target.
+     * Advances an exact critically damped spring toward a fixed target.
      * @param current Value at the start of this update.
      * @param target Target held constant during the update.
      * @param[in,out] velocity Persistent velocity in value units per second.
@@ -356,7 +356,7 @@ namespace mikoto::math {
     MKT_NODISCARD auto SmoothDamp( float current, float target, float& velocity, float smoothTime, float dt ) -> float;
 
     /**
-     * @brief Damps a radian-valued angle along its shortest wrapped displacement.
+     * Damps a radian-valued angle along its shortest wrapped displacement.
      * @param current Current angle in radians.
      * @param target Target angle in radians.
      * @param[in,out] velocity Persistent angular velocity in radians per second.
@@ -367,7 +367,7 @@ namespace mikoto::math {
     MKT_NODISCARD auto SmoothDampAngle( float current, float target, float& velocity, float smoothTime, float dt ) -> float;
 
     /**
-     * @brief Advances an exact critically damped spring toward a fixed target.
+     * Advances an exact critically damped spring toward a fixed target.
      * @param current Value at the start of this update.
      * @param target Target held constant during the update.
      * @param[in,out] velocity Persistent velocity in value units per second.
@@ -380,7 +380,7 @@ namespace mikoto::math {
     using GizmoBounds = Bounds;
 
     /**
-     * @brief Moves a transform's origin to its local gizmo pivot.
+     * Moves a transform's origin to its local gizmo pivot.
      * @param world Object world transform.
      * @param localCenter Pivot expressed in the object local coordinate system.
      * @returns World transform centered on localCenter.
@@ -388,14 +388,14 @@ namespace mikoto::math {
     auto MakeGizmoTransform( const core::float4x4& world, const core::float3& localCenter ) -> core::float4x4;
 
     /**
-     * @brief Builds a rigid rotation handle at the supplied centered transform.
+     * Builds a rigid rotation handle at the supplied centered transform.
      * @param centeredWorld Object transform translated to the chosen pivot.
      * @return Unit-scale orientation and pivot position; scale/shear stay on the object.
      */
     auto MakeGizmoRotationFrame( const core::float4x4& centeredWorld ) -> core::float4x4;
 
     /**
-     * @brief Converts an edited world gizmo to an entity's local matrix.
+     * Converts an edited world gizmo to an entity's local matrix.
      * @param gizmo Edited world-space gizmo transform.
      * @param localCenter Pivot expressed in the object local coordinate system.
      * @param parentWorld Parent world transform.
@@ -408,14 +408,14 @@ namespace mikoto::math {
     // Entity rotation fields are degrees, composed Y * X * Z. Keep imported
     // matrices, gizmo edits and quaternion setters in that same convention.
     /**
-     * @brief Builds a Y * X * Z rotation matrix from Euler angles in degrees.
+     * Builds a Y * X * Z rotation matrix from Euler angles in degrees.
      * @param degrees Euler rotation angles in degrees.
      * @returns Homogeneous rotation matrix.
      */
     MKT_NODISCARD auto EntityRotationMatrix( const core::float3& degrees ) -> core::float4x4;
 
     /**
-     * @brief Extracts YXZ Euler angles from a rotation matrix.
+     * Extracts YXZ Euler angles from a rotation matrix.
      * @param rotation YXZ Euler rotation angles in degrees.
      * @returns Angles in degrees.
      */
@@ -430,21 +430,21 @@ namespace mikoto::math {
         MKT_NODISCARD auto GetSeed() -> std::random_device&;
 
         /**
-         * @brief Generates a uniform unsigned 64-bit integer.
+         * Generates a uniform unsigned 64-bit integer.
          * @param seed Random device used to initialize this thread generator on its first call.
          * @returns Random value over the complete unsigned 64-bit range.
          */
         MKT_NODISCARD auto GetRandomUInt64(std::random_device& seed = GetSeed()) -> core::u64;
 
         /**
-         * @brief Generates a uniform unsigned 32-bit integer.
+         * Generates a uniform unsigned 32-bit integer.
          * @param seed Random device used to initialize this thread generator on its first call.
          * @returns Random value over the complete unsigned 32-bit range.
          */
         MKT_NODISCARD auto GetRandomUInt32(std::random_device& seed = GetSeed()) -> core::u32;
 
         /**
-         * @brief Generates a uniform integer between inclusive bounds.
+         * Generates a uniform integer between inclusive bounds.
          * @param lowerBound Lower limit of the requested interval.
          * @param upperbound Inclusive upper limit.
          * @param seed Random device used to initialize this thread generator on its first call.
@@ -454,7 +454,7 @@ namespace mikoto::math {
         MKT_NODISCARD auto GetRandomInt(core::i32 lowerBound, core::i32 upperbound, std::random_device& seed = GetSeed()) -> core::i32;
 
         /**
-         * @brief Generates a uniform real value within the requested interval.
+         * Generates a uniform real value within the requested interval.
          * @param lowerBound Lower limit of the requested interval.
          * @param upperbound Exclusive upper limit.
          * @param seed Random device used to initialize this thread generator on its first call.
@@ -464,7 +464,7 @@ namespace mikoto::math {
         MKT_NODISCARD auto GetRandomReal(double lowerBound, double upperbound, std::random_device& seed = GetSeed()) -> double;
 
         /**
-         * @brief Generates a list of random integers.
+         * Generates a list of random integers.
          * @param length Number of values to generate.
          * @param lowerBound Lower limit of the requested interval.
          * @param upperbound Inclusive upper limit.
@@ -475,7 +475,7 @@ namespace mikoto::math {
         MKT_NODISCARD auto GetRandomIntNumberList(core::usize length, core::i32 lowerBound = -1000, core::i32 upperbound = 1000, std::random_device& seed = GetSeed()) -> std::vector<core::i32>;
 
         /**
-         * @brief Generates a list of random real values.
+         * Generates a list of random real values.
          * @param length Number of values to generate.
          * @param lowerBound Lower limit of the requested interval.
          * @param upperbound Exclusive upper limit.

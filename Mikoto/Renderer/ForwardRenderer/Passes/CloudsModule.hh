@@ -41,10 +41,11 @@ namespace mikoto::renderer {
         FGTextureHandle mLocalLighting{};
     };
 
+    /** The clouds' resources in the graph. */
     struct CloudsModuleInfo {
         // Scene data, uploaded each frame.
         FGBufferHandle mFrame{};
-        FGBufferHandle mModels{};// Header, records, then the authored grids.
+        FGBufferHandle mModels{}; /**< Header, records, then the authored grids. */
 
         // Things that move or light the clouds.
         FGBufferHandle mInteractions{};
@@ -56,7 +57,7 @@ namespace mikoto::renderer {
 
         FGBufferHandle mPaths{};
         FGBufferHandle mBlueNoise{};
-        bool mHasBlueNoise{};// False when its file is missing.
+        bool mHasBlueNoise{}; /**< False when its file is missing. */
 
         // Baked once: noise and weather.
         FGTextureHandle mDetailNoise{};
@@ -78,7 +79,7 @@ namespace mikoto::renderer {
         FGTextureHandle mShadowOpticalDepth{};
         FGTextureHandle mShadowDepth{};
 
-        // The view: raw trace, filtered result and its history, and the composite.
+        /** The view: raw trace, filtered result and its history, and the composite. */
         FGTextureHandle mRawRadiance{};
         FGTextureHandle mRawTransmittance{};
 
@@ -87,7 +88,7 @@ namespace mikoto::renderer {
         FGTextureHandle mRadianceHistory{};
         FGTextureHandle mTransmittanceHistory{};
 
-        // The near layer's own set, when it is traced apart.
+        /** The near layer's own set, when it is traced apart. */
         FGTextureHandle mNearRawRadiance{};
         FGTextureHandle mNearRawTransmittance{};
 

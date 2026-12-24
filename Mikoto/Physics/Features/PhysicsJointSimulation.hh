@@ -45,12 +45,13 @@ namespace mikoto::physics {
         const scene::RackAndPinionJointComponent *,
         const scene::PulleyJointComponent *>;
 
+    /** A joint and the two bodies it holds. */
     struct PhysicsJointDescription {
         PhysicsJointSettings mSettings{};
         PhysicsActorID mActorA{};
-        PhysicsActorID mActorB{};// invalid: fixed to the world, where anchor B is an absolute world point
+        PhysicsActorID mActorB{}; /**< invalid: fixed to the world, where anchor B is an absolute world point */
 
-        // Gears couple two hinges; rack and pinion a hinge and a slider.
+        /** Gears couple two hinges; rack and pinion a hinge and a slider. */
         PhysicsJointID mDependencyA{};
         PhysicsJointID mDependencyB{};
     };
@@ -58,7 +59,7 @@ namespace mikoto::physics {
     /** One plank of a chain ( bridges ): neighbours are linked at their facing box corners. */
     struct PhysicsChainLink {
         PhysicsActorID mActor{};
-        core::float3 mHalfExtents{};// scaled box half extents
+        core::float3 mHalfExtents{}; /**< scaled box half extents */
     };
 
     /** Joints between actors ( Jolt: TwoBodyConstraint ). */
@@ -72,7 +73,7 @@ namespace mikoto::physics {
         /** Removes a chain's links and restores its segments' collision. */
         virtual auto DestroyChain( PhysicsChainID chain ) -> void = 0;
 
-        /** @return The joint, or an invalid handle with @p error set from invalid settings. */
+        /** The joint, or an invalid handle with @p error set from invalid settings. */
         MKT_NODISCARD virtual auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID = 0;
 
         /** Gives a running joint its settings' new limits, springs and motor; the anchors and
@@ -87,7 +88,7 @@ namespace mikoto::physics {
          */
         MKT_NODISCARD virtual auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool = 0;
 
-        /** @return The force in newtons the joint needed to hold in the last step, which took
+        /** The force in newtons the joint needed to hold in the last step, which took
          * @p step seconds; 0 for a joint that is gone.
          */
         MKT_NODISCARD virtual auto ReadJointForce( PhysicsJointID joint, core::f32 step ) const -> core::f32 = 0;

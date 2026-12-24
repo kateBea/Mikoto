@@ -24,10 +24,10 @@ namespace mikoto::renderer {
     /** Owns sampled voxels, source-space bounds and a density restoration factor. */
     struct CloudImportedVolume {
         CloudLayerGrid mGrid{};
-        // Source bounds describe voxel spacing; runtime placement is independent.
+        /** Source bounds describe voxel spacing; runtime placement is independent. */
         core::float3 mWorldMinimum{};
         core::float3 mWorldMaximum{ 1 };
-        core::f32 mDensityMultiplier{ 1 };// Restores density values above the normalized voxel range.
+        core::f32 mDensityMultiplier{ 1 }; /**< Restores density values above the normalized voxel range. */
     };
 
     /**

@@ -18,7 +18,6 @@
 #include <EASTL/unique_ptr.h>
 
 #include <Assets/AssetModel.hh>
-#include <Material/VolumeMaterial.hh>
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Scene/SceneCamera.hh>
 #include <Scene/World.hh>
@@ -27,8 +26,8 @@ namespace mikoto::editor {
 
     /** The scene a new project starts with, chosen in New Project's template dropdown. */
     enum class StarterTemplate : core::u8 {
-        ePlayground,// the checkerboard arena: character, physics cubes, clouds
-        eSunlitCube,// one cube on a ground, under the sun and the atmosphere
+        ePlayground, /**< the checkerboard arena: character, physics cubes */
+        eSunlitCube, /**< one cube on a ground, under the sun and the atmosphere */
         eCount,
     };
 
@@ -43,20 +42,19 @@ namespace mikoto::editor {
 
     MKT_NODISCARD auto GetStarterTemplateText( StarterTemplate type ) -> StarterTemplateText;
 
+    /** The assets a project template needs. */
     struct StarterWorldResources {
         StarterTemplate mTemplate{ StarterTemplate::ePlayground };
         asset::ModelHandle mCube{};
         /** The cubes' Lua behaviour and the C# project of the character's behaviour. */
         filesystem::Path mCubeController{};
         filesystem::Path mCharacterProject{};
-        material::VolumeMaterialHandle mCloudMaterial{};
+        /** The project's copy of the character; empty for previews, which use the template's own. */
+        filesystem::Path mCharacterModel{};
     };
 
-    /** Loads the starter sky, preserving an existing project-owned material.
-     * @param destination Optional project asset path; empty performs a read-only template load.
-     * @return Owned cloud material for the new world or its preview.
-     */
-    MKT_NODISCARD auto GetStarterCloudMaterial( const filesystem::Path &destination = {} ) -> material::VolumeMaterialHandle;
+    /** The character that comes with the playground template. */
+    MKT_NODISCARD auto GetStarterCharacterPath() -> filesystem::Path;
 
     /** Populates the resources' template. Empty controller paths omit scripts for previews; the sunlit
      * cube needs only the cube. */

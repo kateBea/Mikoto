@@ -23,7 +23,7 @@
 namespace mikoto::animation {
 
     /**
-     * @brief Removes invalid influences and normalizes both sets of skinning weights.
+     * Removes invalid influences and normalizes both sets of skinning weights.
      * @param[in,out] joints0 First four joint indices; invalid influences are removed.
      * @param[in,out] weights0 First four weights, normalized together with weights1.
      * @param[in,out] joints1 Second four joint indices; invalid influences are removed.
@@ -46,7 +46,7 @@ namespace mikoto::animation {
     MKT_NODISCARD auto HashAnimationData( core::u64 seed, const void* bytes, core::usize size ) -> core::u64;
 
     /**
-     * @brief Applies up to eight skinning influences to a vertex.
+     * Applies up to eight skinning influences to a vertex.
      * @param vertex Source position and up to eight joint influences.
      * @param palette Mesh-local joint matrices used by the skin.
      * @returns Skinned position, or the source position when no valid influence remains.
@@ -55,14 +55,14 @@ namespace mikoto::animation {
         eastl::span<const core::float4x4> palette ) -> core::float3;
 
     /**
-     * @brief Establishes mesh bind space, retaining collapsed bind transforms.
+     * Establishes mesh bind space, retaining collapsed bind transforms.
      * @param[in,out] meshTransform Mesh bind transform; collapsed bind transforms may be rebased to identity.
      * @param[in,out] binding Skin binding updated with the resolved mesh bind transform.
      */
     MKT_NODISCARD auto InitializeSkinningSpace( core::float4x4& meshTransform, MeshSkinBinding& binding ) -> void;
 
     /**
-     * @brief Builds mesh-local joint matrices from a model-space skeleton pose.
+     * Builds mesh-local joint matrices from a model-space skeleton pose.
      * @param binding Mesh-to-skeleton joint mapping and inverse bind data.
      * @param jointModels Model-space matrices of the skeleton pose.
      * @param[out] palette Destination palette; must fit every joint in the binding.

@@ -53,8 +53,7 @@
 #include <Renderer/RayTracing/OpacityMicromapBaker.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
-#include <Scene/Components/TextureCapture.hh>
-#include <Scene/Components/VideoScreen.hh>
+#include <Scene/Components/ScreenContent.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Components/DecalComponent.hh>
 #include <Scene/World.hh>
@@ -68,6 +67,8 @@ namespace mikoto::renderer {
     // Least vertical and horizontal room, in metres, kept around a traced water plane's grid for
     // its waves; the water's own wave depth widens it.
     static constexpr f32 kWaterTraceBoundsMargin{ 2.0f };
+    // How far an infinite ocean's traced grid reaches ( RayTracingWaterSurface_Comp ).
+    static constexpr f32 kOceanTraceReach{ 8000.0f };
 
     // Near ( LOD 0 ) blade slots traced per terrain: 7 vertices and 5 triangles each. Slots no
     // blade fills this frame are inactive; blades past the budget are not traced.
@@ -130,6 +131,7 @@ namespace mikoto::renderer {
 
         for ( const auto &surface: surfaces ) {
             features |= surface.mKind == RaySurfaceKind::eTerrain ? kPathFeatureTerrain : 0u;
+            features |= surface.mKind == RaySurfaceKind::eWater ? kPathFeatureWater : 0u;
             features |= surface.mKind == RaySurfaceKind::eHair ? kPathFeatureHair : 0u;
         }
 
@@ -523,13 +525,8 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            // A camera capture replaces the authored material; a video goes on top of it.
-            const auto *videoComponent{ registry.try_get<scene::VideoScreen>( entity ) };
-            const auto *capture{ registry.try_get<scene::TextureCapture>( entity ) };
-            const auto capturedMaterial{ capture ? capture->GetViewMaterial() : material::MaterialHandle{} };
-            const auto videoPlayer{ !capturedMaterial && videoComponent ? videoComponent->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
-            auto renderMaterial{ capturedMaterial ? capturedMaterial : material.GetMaterialReference() };
-            auto *physical{ dynamic_cast<material::SurfaceMaterial *>( renderMaterial.GetPtr() ) };
+            auto authored{ material.GetMaterialReference() };
+            auto *physical{ dynamic_cast<material::SurfaceMaterial *>( authored.GetPtr() ) };
 
             if ( !physical ) {
                 continue;
@@ -546,6 +543,7 @@ namespace mikoto::renderer {
             const auto *surface{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
             const bool simulated{ surface && surface->mRevision != 0 };
             item.mMesh = node->GetRenderData();
+            item.mShadowOnly = mesh.IsShadowOnly();
 
             if ( !item.mMesh || item.mMesh->GetIndices().empty() ) {
                 continue;
@@ -599,14 +597,15 @@ namespace mikoto::renderer {
             item.mMaterial = PackMaterial( *physical, inputs );
             auto &materialRecord{ item.mMaterial };
 
-            if ( videoPlayer ) {
-                const auto frame{ videoPlayer->HasPicture() ? videoPlayer->GetTexture() : rhi::TextureHandle{} };
+            // A screen's picture goes on top of its surface material.
+            if ( const auto screen{ scene::FindScreenContent( registry, entity ) }; screen && screen->mPicture ) {
+                const auto picture{ screen->mPicture->HasPicture() ? screen->mPicture->GetTexture() : rhi::TextureHandle{} };
 
                 ApplyVideoMaterial( materialRecord, VideoMaterialPacking{
-                    .mMaterial = videoComponent->GetMaterial(),
-                    .mTexture = inputs.AddTexture( frame ),
-                    .mSize = frame ? uint2{ frame->GetWidth(), frame->GetHeight() } : uint2{},
-                    .mFade = videoComponent->GetFade(),
+                    .mMaterial = screen->mMaterial,
+                    .mTexture = inputs.AddTexture( picture ),
+                    .mSize = picture ? uint2{ picture->GetWidth(), picture->GetHeight() } : uint2{},
+                    .mFade = screen->mFade,
                 } );
                 FinishMaterialInfo( materialRecord );
             }
@@ -682,12 +681,8 @@ namespace mikoto::renderer {
             // Keep radiance accumulation sensitive to pose, placement and material edits.
             Hash( inputs.mHash, item.mShapeRevision );
             Hash( inputs.mHash, item.mTransform );
+            Hash( inputs.mHash, item.mShadowOnly );
             Hash( inputs.mHash, materialRecord );
-
-            if ( capturedMaterial ) {
-                // A capture can update pixels without changing its bindless texture index.
-                Hash( inputs.mLightingHash, capture->GetTextureRevision() );
-            }
 
             // RR and NRD both interpolate previous vertices using current triangle
             // indices. Deformation/rigid movement preserve this mapping; swaps do not.
@@ -815,24 +810,25 @@ namespace mikoto::renderer {
         // own record for them by entity ( RayTracingModule::WriteSurfaces ). Water and grass
         // records are never stored in the packed scene.
         //
-        // Finite water planes, on the uniform local grid of their resolution. The infinite
-        // ocean's grid follows the camera and is not traced yet. Only graphs that simulate the
-        // water before tracing it ( path tracing ) can write the planes.
+        // Water: planes on the uniform local grid of their resolution, an infinite ocean on a grid
+        // around the camera, rivers on their strip. Only graphs that simulate the water before
+        // tracing it ( path tracing ) can write them. Every view lists its waters in this order
+        // ( WaterSimulationModule ), so the place in it is the water's record.
         if ( mWater && mHasWater ) {
-            for ( const auto [entity, tag, transform, water]:
-                registry.view<scene::TagComponent, scene::TransformComponent, scene::WaterRenderComponent>().each() ) {
-                const auto source{ water.GetMaterial() };
+            u32 next{};
 
-                if ( !tag.IsActive() || !source || water.GetAppearance().mInfiniteOcean ) {
+            for ( const auto [entity, water, tag, transform]:
+                registry.view<scene::WaterRenderComponent, scene::TagComponent, scene::TransformComponent>().each() ) {
+                const auto grid{ WaterSimulationModule::GetTracedGrid( scene, entity ) };
+
+                if ( !tag.IsActive() || grid.x < 2 || grid.y < 2 ) {
                     continue;
                 }
 
-                const auto resolution{ water.GetPlaneResolution() };
-                const auto dimensions{ water.GetPlaneDimensions() };
-                const u32 columns{ as<u32>( resolution.x ) + 1 };
-                const u32 rows{ as<u32>( resolution.y ) + 1 };
+                const u32 record{ next++ };
+                const auto source{ water.GetMaterial() };
 
-                if ( columns < 2 || rows < 2 ) {
+                if ( !source ) {
                     continue;
                 }
 
@@ -842,19 +838,39 @@ namespace mikoto::renderer {
                     mTracedWaterMaterials[id] = eastl::move( found->second );
                 }
 
-                // Waves and interactions displace the plane by at most about its wave depth.
+                // Waves and interactions displace the surface by at most about its wave depth.
                 const f32 margin{ glm::max( water.GetAppearance().mWaveDepth, kWaterTraceBoundsMargin ) };
-
-                add( SurfaceInstance{
+                const auto dimensions{ water.GetPlaneDimensions() };
+                SurfaceInstance surface{
                     .mMaterial = PackMaterial( GetTracedWaterMaterial( id, water, *source ), inputs ),
                     .mTransform = transform.GetWorldTransform(),
                     .mMinimum = { -margin, -margin, -margin },
                     .mMaximum = { dimensions.x + margin, margin, dimensions.y + margin },
                     .mEntity = id,
-                    .mColumns = columns,
-                    .mRows = rows,
+                    .mRecord = record,
+                    .mColumns = grid.x,
+                    .mRows = grid.y,
                     .mKind = RaySurfaceKind::eWater,
-                } );
+                };
+
+                if ( water.GetShape() == scene::WaterShape::eRiver ) {
+                    // The strip is in world space already.
+                    const auto &sections{ registry.get<scene::RiverState>( entity ).mCourse->GetSections() };
+                    surface.mTransform = float4x4{ 1.0f };
+                    surface.mMinimum = surface.mMaximum = sections.front().mPosition;
+
+                    for ( const auto &section: sections ) {
+                        const f32 reach{ section.mHalfWidth * scene::RiverCourse::kOverhang + margin };
+                        surface.mMinimum = glm::min( surface.mMinimum, section.mPosition - reach );
+                        surface.mMaximum = glm::max( surface.mMaximum, section.mPosition + reach );
+                    }
+                }
+                else if ( water.GetAppearance().mInfiniteOcean ) {
+                    surface.mMinimum = { -kOceanTraceReach, -margin, -kOceanTraceReach };
+                    surface.mMaximum = { kOceanTraceReach, margin, kOceanTraceReach };
+                }
+
+                add( surface );
             }
         }
 
@@ -969,7 +985,7 @@ namespace mikoto::renderer {
             }
         }
 
-        if ( !mTerrain || !mTerrainMaterial || !mHasTerrainVertices ) {
+        if ( !mTerrain || !mTerrainMaterial || !mHasTerrain ) {
             return;
         }
 
@@ -994,10 +1010,9 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            // TerrainGeometry_Comp: x = origin.x + column spacing, z = origin.y + row spacing,
-            // y = base + normalised height x scale.
-            const f32 bottom{ world.mBaseElevation };
-            const f32 top{ world.mBaseElevation + world.mHeightScale };
+            const auto range{ terrain.mHeights->GetRange() };
+            const f32 bottom{ world.mBaseElevation + range.x * world.mHeightScale };
+            const f32 top{ world.mBaseElevation + range.y * world.mHeightScale };
 
             SurfaceInstance surface{
                 .mMaterial = PackMaterial( *mTerrainMaterial, inputs ),
@@ -1083,7 +1098,7 @@ namespace mikoto::renderer {
             }
 
             if ( grid == grids.end() ) {
-                // UVs span the grid, as in TerrainGeometry_Comp; both UV sets share them. Not a
+                // UVs span the grid, as the raster terrain's do; both UV sets share them. Not a
                 // packed shape: it has no position stream for the history capture to read.
                 const usize base{ ( next.mAttributes.size() + 15 ) & ~usize{ 15 } };
                 next.mAttributes.resize( base + usize{ vertices } * sizeof( float2 ) );
@@ -1430,6 +1445,10 @@ namespace mikoto::renderer {
 
             const auto [micromapKey, micromap]{ FindOpacityMicromap( instance, micromaps ) };
             AppendInstance( next, instance.mTransform, materialIndex, range->second, instance.mDecalLayers, micromap, micromapKey );
+
+            if ( instance.mShadowOnly ) {
+                next.mMeshes.back().mMask = kRayShadowOnlyMask;
+            }
         }
 
         // Shapes and micromaps no instance uses any more are dropped with the old caches.

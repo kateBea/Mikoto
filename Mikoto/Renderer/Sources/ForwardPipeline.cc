@@ -25,8 +25,8 @@
 
 namespace mikoto::renderer {
 
-    // Registers the frame-graph smoke-test passes: hello triangle, texture readback to
-    // Resources/image.png, compute readback. Nothing consumes them; the texture readback
+    // Registers the frame-graph smoke-test passes: hello triangle, texture readback to an
+    // image in the user's cache, compute readback. Nothing consumes them; the texture readback
     // copy alone cost about 0.16 ms every frame.
     static constexpr bool kRegisterGraphTestPasses{ false };
 
@@ -40,7 +40,8 @@ namespace mikoto::renderer {
         "GTAO_",
         "SSAO",
         "ShadowMaps_",
-        "WaterSimulation_Fft",
+        "WaterSimulation_Coast_",
+        "WaterSimulation_Wake",
         "Pass_Clouds_",
         "Fog_",
     };
@@ -410,16 +411,28 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterWorldText( PipelineContext &context ) -> void {
-        context.mState.mTextRendering.RegisterTextRender( context.mGraph );
+        auto &text{ context.mState.mTextRendering };
+        text.RegisterUpload( context.mGraph );
+        text.RegisterWorldText( context.mGraph );
     }
 
     // Water needs linear scene radiance and depth for reflections and refraction, so it is
-    // composited before tone mapping ( outside the tracer and denoiser histories ).
-    static auto RegisterWater( PipelineContext &context ) -> void {
+    // composited before tone mapping ( outside the tracer and denoiser histories ). World text writes
+    // no depth: drawn before the surface, the water would cover the text in front of it.
+    static auto RegisterWaterAndWorldText( PipelineContext &context ) -> void {
         auto &state{ context.mState };
-        state.mWaterSimulation.GetRefraction().RegisterPasses( context.mGraph,
+        auto &water{ state.mWaterSimulation };
+        auto &text{ state.mTextRendering };
+
+        water.GetRefraction().RegisterPasses( context.mGraph,
             state.mGeometryShading, state.mTerrainModule, context.mKey.mWaterRefractionPlanes );
-        state.mWaterSimulation.RegisterWaterSimulation( context.mGraph, true );
+        water.RegisterSimulation( context.mGraph );
+        water.RegisterSceneCopy( context.mGraph );
+        text.RegisterUpload( context.mGraph );
+        text.RegisterTextBehindWater( context.mGraph, water );
+        water.RegisterSurface( context.mGraph );
+        text.RegisterWorldText( context.mGraph );
+        water.RegisterMedium( context.mGraph );
     }
 
     // Path tracing traces the water surface, so its simulation runs before the trace.
@@ -535,11 +548,6 @@ namespace mikoto::renderer {
         context.mState.mPostEffectsPasses.RegisterInfiniteGrid( context.mGraph );
     }
 
-    static auto RegisterLensEffects( PipelineContext &context ) -> void {
-        context.mState.mDisplayEffectsModule.RegisterLensDirtPass( context.mGraph );
-        context.mState.mDisplayEffectsModule.RegisterLensFlarePass( context.mGraph );
-    }
-
     static auto RegisterDisplayEffects( PipelineContext &context ) -> void {
         auto &display{ context.mState.mDisplayEffectsModule };
         display.RegisterVignetteShapeRenderPass( context.mGraph );
@@ -590,7 +598,7 @@ namespace mikoto::renderer {
     static auto RegisterGui( PipelineContext &context ) -> void {
         context.mState.mGuiModule.RegisterUploadPass( context.mGraph );
         context.mState.mGuiModule.RegisterRenderPass( context.mGraph );
-        context.mState.mTextRendering.RegisterScreenPass( context.mGraph );
+        context.mState.mTextRendering.RegisterScreenText( context.mGraph );
         context.mState.mGameUiModule.RegisterUploadPass( context.mGraph );
         context.mState.mGameUiModule.RegisterRenderPass( context.mGraph, context.mKey.mGameUiLayers );
     }
@@ -663,8 +671,7 @@ namespace mikoto::renderer {
         RegisterFog,
         RegisterCloudView,
         RegisterReflections,
-        RegisterWorldText,
-        RegisterWater,
+        RegisterWaterAndWorldText,
         RegisterTransparency,
         RegisterFeatureRender,
         RegisterDepthOfField,
@@ -674,7 +681,6 @@ namespace mikoto::renderer {
         RegisterRasterHdrEffects,
         RegisterTonemap,
         RegisterInfiniteGrid,
-        RegisterLensEffects,
         RegisterDisplayEffects,
         RegisterDisplayPostProcess,
         RegisterImageBlit,

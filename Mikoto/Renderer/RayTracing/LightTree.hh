@@ -42,18 +42,20 @@ namespace mikoto::renderer {
         bool mTwoSided{};
     };
 
-    // Mirrors LightTreeNode in pbrt/LightSampler.slang ( PBRT's LightBVHNode with CompactLightBounds,
-    // 12.6.3 ): power, child or light, octahedral direction, quantized cone cosines and bounds.
+    /**
+     * Mirrors LightTreeNode in pbrt/LightSampler.slang ( PBRT's LightBVHNode with CompactLightBounds,
+     * 12.6.3 ): power, child or light, octahedral direction, quantized cone cosines and bounds.
+     */
     struct LightTreeNode {
         core::f32 mPhi{};
-        core::u32 mChildOrLight{};  // kLightTreeLeafBit | payload, or the second child's index
-        core::u32 mDirection{};     // octahedral, 16 bits per coordinate
-        core::u32 mCosines{};       // cos theta_o ( bits 0-14 ), cos theta_e ( 15-29 ), two-sided ( 30 )
-        core::u32 mBounds[3]{};     // 16-bit minimum and maximum per axis, relative to the tree's bounds
+        core::u32 mChildOrLight{};  /**< kLightTreeLeafBit | payload, or the second child's index */
+        core::u32 mDirection{};     /**< octahedral, 16 bits per coordinate */
+        core::u32 mCosines{};       /**< cos theta_o ( bits 0-14 ), cos theta_e ( 15-29 ), two-sided ( 30 ) */
+        core::u32 mBounds[3]{};     /**< 16-bit minimum and maximum per axis, relative to the tree's bounds */
         core::u32 mPadding{};
     };
 
-    // Mirrors LightTreeHeader in pbrt/LightSampler.slang; the nodes follow it.
+    /** Mirrors LightTreeHeader in pbrt/LightSampler.slang; the nodes follow it. */
     struct LightTreeHeader {
         core::float3 mMinimum{};
         core::u32 mNodeCount{};
@@ -63,17 +65,20 @@ namespace mikoto::renderer {
 
     inline constexpr core::u32 kLightTreeLeafBit{ 1u << 31 };
 
-    // The path tracer's leaf payloads: an emissive triangle's EmitterRecord index with this bit, a
-    // point or spot light's LightRecord index without it ( pbrt/LightSampler.slang ).
+    /**
+     * The path tracer's leaf payloads: an emissive triangle's EmitterRecord index with this bit, a
+     * point or spot light's LightRecord index without it ( pbrt/LightSampler.slang ).
+     */
     inline constexpr core::u32 kLightTreeEmitterBit{ 1u << 30 };
 
-    // Bit trails record the child taken at each level in one bit, so a tree is at most this deep.
+    /** Bit trails record the child taken at each level in one bit, so a tree is at most this deep. */
     inline constexpr core::u32 kMaxLightTreeDepth{ 32 };
 
+    /** A tree over the lights, so that a path picks those that matter where it is. */
     struct LightTree {
         LightTreeHeader mHeader{};
         eastl::vector<LightTreeNode> mNodes{};
-        eastl::vector<core::u32> mBitTrails{};// per input light, in input order
+        eastl::vector<core::u32> mBitTrails{}; /**< per input light, in input order */
     };
 
     /** Builds PBRT's light BVH ( BVHLightSampler, 12.6.3 ) over lights with positive power. A leaf

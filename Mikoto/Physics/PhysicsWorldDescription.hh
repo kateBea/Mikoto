@@ -26,6 +26,7 @@
 
 namespace mikoto::physics {
 
+    /** Whether a world is simulated in space or in a plane. */
     enum class PhysicsDimension : core::u8 {
         e3D,
         e2D
@@ -44,7 +45,7 @@ namespace mikoto::physics {
 
     inline constexpr eastl::array<const char *, kPhysicsBackendCount> kPhysicsBackendNames{ "Jolt", "PhysX", "Box3D", "Box2D" };
 
-    // Order tried when a scene leaves the backend automatic, per dimension.
+    /** Order tried when a scene leaves the backend automatic, per dimension. */
     inline constexpr eastl::array kAutomaticOrder3D{ PhysicsBackend::eJolt, PhysicsBackend::eBox3D, PhysicsBackend::ePhysX };
     inline constexpr eastl::array kAutomaticOrder2D{ PhysicsBackend::eBox2D };
 
@@ -59,12 +60,14 @@ namespace mikoto::physics {
 
         core::u32 mMaxActors{ kDefaultMaxActors };
 
-        // A pile has several contacts per body, and even more nearby candidate pairs.
-        // Exhausting either cache makes the solver discard collisions during the step.
+        /**
+         * A pile has several contacts per body, and even more nearby candidate pairs.
+         * Exhausting either cache makes the solver discard collisions during the step.
+         */
         core::u32 mMaxActorPairs{ 16 * kDefaultMaxActors };
         core::u32 mMaxContactConstraints{ 8 * kDefaultMaxActors };
 
-        // Scratch memory reserved once per world; every step reuses it.
+        /** Scratch memory reserved once per world; every step reuses it. */
         core::usize mStepScratchBytes{ 10 * 1024 * 1024 };
     };
 
@@ -121,8 +124,8 @@ namespace mikoto::physics {
     /** A scene's physics choice, saved with the scene. */
     struct PhysicsSceneSettings {
         PhysicsDimension mDimension{ PhysicsDimension::e3D };
-        eastl::optional<PhysicsBackend> mBackend{};// unset: automatic
-        PhysicsCapabilityFlags mRequired{ PhysicsCapabilityFlagsBits::None };// beyond the dimension's default
+        eastl::optional<PhysicsBackend> mBackend{}; /**< unset: automatic */
+        PhysicsCapabilityFlags mRequired{ PhysicsCapabilityFlagsBits::None }; /**< beyond the dimension's default */
         PhysicsCapabilityFlags mPreferred{ kDefaultPreferred };
         GravityBody mGravityBody{ GravityBody::eEarth };
 

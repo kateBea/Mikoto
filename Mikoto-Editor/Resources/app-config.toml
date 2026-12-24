@@ -1,7 +1,27 @@
-# Editor configuration for Mikoto Editor ( the engine's own settings stay in Mikoto/Resources/app-config.toml ).
-# Deployed to Resources/Editor/app-config.toml beside the editor executable and loaded at startup.
-# Paths are relative to the editor's working directory ( normally its output folder ); the
-# Branding folder is deployed to Resources/Editor/Branding.
+# The editor's configuration: how it starts, where its files are, and how it renders.
+# Mikoto-Editor/Resources/app-config.toml in the repository, copied beside the editor when it builds.
+# Paths are relative to the editor's working directory ( normally its own folder ), or absolute.
+# Values may use nested TOML tables; the editor reads them as dotted keys.
+
+[engine]
+name = "Mikoto Editor"           # Name of the engine
+version_major = 1                  # Engine version major
+version_minor = 1                  # Engine version minor
+version_patch = 0                  # Engine version patch
+language = "en-us"
+
+# Where the editor finds its own files. An absolute path works too, so the demos can be on another
+# drive ( demos = "D:/MikotoDemos" ) or used straight from the repository. Demos use models and skies
+# from the Prefabs and Previews folders beside them: move those along, to the same place.
+[paths]
+demos = "Resources/Editor/Demos"
+prefabs = "Resources/Editor/Prefabs"
+templates = "Resources/Editor/Templates"  # new projects, scripts and interface documents
+previews = "Resources/Editor/Previews"    # what thumbnails and material previews show
+terrain = "Resources/Editor/Terrain"      # brush shapes and patterns
+themes = "Resources/Editor/Themes"
+icons = "Resources/Editor/Icons"
+fonts = "Resources/Editor/Fonts"
 
 [visual]
 # The editor's window and title-bar icon: an RGBA PNG, read at startup.
@@ -11,3 +31,109 @@ logo = "Resources/Editor/Branding/Mikoto_Branding02/Mikoto Icon 256.png"
 # art is Mikoto's render of the Sponza courtyard ) and the font for its version and progress.
 splash = "Resources/Editor/Branding/Mikoto_Branding02/Splash.png"
 splash_font = "Resources/Fonts/Inter/static/Inter-Regular.ttf"
+
+[renderer]
+api = "vulkan"                     # Rendering API (vulkan)
+general_layout = false              # Vulkan: one layout for every texture. For measuring; compare the GPU times in the renderer info overlay
+crash_diagnostics = "full"          # After a GPU crash: "off", "basic" (report with the last passes) or "full" (+ NVIDIA dump, needs the Aftermath SDK)
+vulkan_validation = "off"          # "off", "core" (API usage) or "gpu" (GPU-assisted + sync, slow). Unset: core in Debug, off otherwise
+d3d12_validation = "off"           # The same for D3D12 ("gpu" adds GPU-based validation). Needs Windows' Graphics Tools
+vsync = true                       # Enable/disable VSync
+
+# How the picture gets into the window: "quad" samples it ( scales, converts the format ), "copy" copies
+# it ( needs matching formats ). Unset: quad on Vulkan, copy on the others. Settings > Display changes it live.
+present_method = ""
+
+device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer
+
+# Request features, not necesarily supported
+device_feature_raytracing_pipelines = true
+device_feature_ray_queries = true
+
+# Opacity micromaps for alpha-tested geometry in ray tracing: traversal drops the parts of a
+# cutout triangle that are transparent, so foliage costs fewer retraced layers. The image is
+# the same. Vulkan: VK_EXT_opacity_micromap; D3D12: raytracing tier 1.2 ( DXR 1.2 ). Skipped
+# where unsupported.
+device_feature_opacity_micromaps = true
+
+# Shader execution reordering ( SER ) for path tracing. Off by default.
+#   Each ray is traced into a hit object and the GPU regroups its threads by the
+#     instance they hit before shading, so neighbouring threads run the same material code.
+#     The image is the same either way, path tracing can be faster in scenes with many materials.
+#   Needs: device_feature_raytracing_pipelines = true, and
+#     Vulkan: a GPU/driver with VK_EXT_ray_tracing_invocation_reorder.
+#     D3D12: Shader Model 6.9 ( DXR 1.2 ), which takes a D3D12 runtime that reports 6.9 and a
+#       DXC 1.9 or later. D3D12 shaders stay on 6.8; only the ray-tracing stages move to 6.9, and
+#       only while this is on and 6.9 is available.
+#     Ignored when the requirement is not met.
+#   TODO: Revise later, testing showed some driver issues. The D3D12 path is wired up but untested.
+#   Changing it: takes effect on the next start. The path tracing ray generation shaders are
+#     recompiled and their pipelines rebuilt on that start ( about 30 s on an RTX 5070 Ti ).
+#   Known problem ( 2026-12-12 ): on an RTX 5070 Ti with NVIDIA driver 621.1 the editor stalls at
+#     startup when this is on. The pipelines build, then no GPU queue completes another submission
+#     ( first seen as an endless fence wait in the first texture upload; GPU idle, no validation
+#     errors ). With it off the editor starts. NVIDIA's Vulkan beta drivers 621.51 and later list
+#     SPIR-V compiler fixes for shader execution reordering.
+#     Beta drivers and their release notes: https://developer.nvidia.com/vulkan-driver
+#     Relavent fix notes: December 4th, 2026 - Windows 621.51, Linux 621.73.03
+device_feature_shader_execution_reordering = false
+
+device_feature_draw_indirect_count = true
+
+device_feature_mesh_shaders = true # Optional mesh stages; indexed rendering remains available.
+device_feature_task_shaders = true # Shadow task pre-culling when supported; mesh-only fallback otherwise.
+device_feature_mesh_shader_queries = true # Task and mesh invocation counts in the GPU Stats panel; skipped when unsupported.
+
+# Use mesh stages for ordinary raster meshes, depth and shadows when supported.
+mesh_shader_geometry = true
+
+# Fine culling for normal mesh rendering and the meshlet diagnostic view.
+# "off", "compute" (stable compaction), or "task"; unsupported task requests use compute.
+# Task mode batches opaque jobs; blended meshes keep ordered mesh-only dispatches.
+meshlet_culling = "task"
+
+device_feature_texture_compression = true
+device_feature_hardware_wireframe = true
+device_feature_presentation_support = true
+device_feature_video_encoding = true
+
+# Disable when debugging with RenderDoc
+# See: https://github.com/baldurk/renderdoc/issues/3427
+device_feature_video_decoding = true
+
+[application]
+title = "Mikoto - Engine"         # Window title
+width = 1920                       # Window width in pixels
+height = 1080                       # Window height in pixels
+resizable = true                   # Allow resizing the window (true/false)
+
+[logging]
+logs = "mikoto-trace.log"                    # If it doesn't exist, it will create a new log file
+
+[profiling]
+# Enable captures started by MKT_SCOPED_PROFILE_MEMORY. Restart the editor to apply.
+# Manual captures from the Memory profiler panel are always available.
+memory_capture = false
+
+[scripting]
+# Seconds one call into a Lua script may take before it is stopped with an error that names the line.
+# 0.0 for no limit. Built games have none.
+lua_time_limit = 2.0
+
+[assets]
+# Shared model/texture import and BC6H/BC7 workers. 0 = hardware threads minus 3 (minimum 1).
+# Positive values are capped at the same budget. Restart to apply changes.
+texture_compression_workers = 0
+
+[debug]
+text_rendering = false             # Unicode/emoji comparison; F10 toggles the window when enabled
+bindless_showcase = false
+simple_raster_triangle = false
+simple_raster_cube = false           # F6 to toggle
+simple_networking = false            # F8 toggles it when enabled
+path_tracing_showcase = false       # Cornell room demonstrating progressive multi-bounce transport.
+ray_tracing_showcase = false       # Hardware RT debug window (Vulkan or D3D12)
+texture_compression_benchmark = false # CPU BC7/BC6H benchmark window; F9 toggles it when enabled
+
+show_fps = true                    # Show FPS counter on the screen
+draw_debug_overlay = false         # Draw debug overlay

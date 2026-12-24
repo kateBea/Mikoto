@@ -44,6 +44,10 @@ namespace mikoto::filesystem {
     class FileWatcherService;
 }
 
+namespace mikoto::imgui {
+    class ImGuiService;
+}
+
 namespace mikoto::physics {
     class PhysicSystem;
 }
@@ -73,13 +77,19 @@ namespace mikoto::threading {
     class TaskService;
 }
 
+namespace mikoto::ui {
+    class RmlUiService;
+}
+
 namespace mikoto::engine {
 
     template<typename Type>
     concept ServiceType = std::derived_from<Type, core::ServiceBase> && !std::is_abstract_v<Type>;
 
-    // Types, not instances: constructing this list never constructs a service.
-    // Resolution happens once when registering services, never per frame.
+    /**
+     * Types, not instances: constructing this list never constructs a service.
+     * Resolution happens once when registering services, never per frame.
+     */
     template<typename... Dependencies>
     struct ServiceList {
         template<ServiceType Owner, bool Execution = false>
@@ -95,9 +105,13 @@ namespace mikoto::engine {
         }
     };
 
-    // Initialization describes lifetime: prerequisites initialize first and
-    // remain alive until this service shuts down. UpdateAfter only orders ticks;
-    // it does not implicitly add a lifetime edge or make shared data thread-safe.
+    /**
+     * What a service needs.
+     *
+     * Initialization describes lifetime: prerequisites initialize first and remain alive until this
+     * service shuts down. UpdateAfter only orders ticks; it does not implicitly add a lifetime edge or
+     * make shared data thread-safe.
+     */
     template<typename InitializationDependencies = ServiceList<>, typename UpdateDependencies = ServiceList<>>
     struct ServiceDependencySet {
         using Initialization = InitializationDependencies;
@@ -139,7 +153,7 @@ namespace mikoto::engine {
 #endif
 
 #if MIKOTO_MODULE_PHYSICS
-    // Worlds step their own physics in the scene update.
+    /** Worlds step their own physics in the scene update. */
     template<>
     struct ServiceDependencies<physics::PhysicSystem>
         : ServiceDependencySet<ServiceList<renderer::RenderSystem, asset::AssetRegistryService>
@@ -166,13 +180,35 @@ namespace mikoto::engine {
     };
 #endif
 
+#if MIKOTO_MODULE_IMGUI
+    /** Draws the interface on the render system's device. */
+    template<>
+    struct ServiceDependencies<imgui::ImGuiService>
+        : ServiceDependencySet<ServiceList<filesystem::FileService, renderer::RenderSystem>> {
+    };
+#endif
+
+#if MIKOTO_MODULE_UI
+    /** Draws the game's interfaces on the render system's device, with images from the asset registry. */
+    template<>
+    struct ServiceDependencies<ui::RmlUiService>
+        : ServiceDependencySet<ServiceList<renderer::RenderSystem, asset::AssetRegistryService, platform::InputSystem, text::LocalizationService>> {
+    };
+#endif
+
 #if MIKOTO_MODULE_SCENE
-    // Worlds release asset, physics, audio and script handles before their owners shut down. Animators belong to the worlds.
-    // Video playbacks parse and decode audio on the task service's workers.
+    /**
+     * Worlds release asset, physics, audio and script handles, and close their interface documents, before
+     * their owners shut down. Animators belong to the worlds.
+     * Video playbacks parse and decode audio on the task service's workers.
+     */
     template<>
     struct ServiceDependencies<scene::SceneManager>
         : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService, physics::PhysicSystem,
                     scripting::ScriptingService
+#if MIKOTO_MODULE_UI
+                    , ui::RmlUiService
+#endif
 #if MIKOTO_MODULE_MEDIAPLAYER
                     , threading::TaskService
 #endif
@@ -182,7 +218,7 @@ namespace mikoto::engine {
 #endif
 
 #if MIKOTO_MODULE_SCRIPTING
-    // Worlds deliver physics contacts to scripts in their own script phase.
+    /** Worlds deliver physics contacts to scripts in their own script phase. */
     template<>
     struct ServiceDependencies<scripting::ScriptingService>
         : ServiceDependencySet<ServiceList<filesystem::FileService, filesystem::FileWatcherService>,

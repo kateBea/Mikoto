@@ -28,6 +28,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Parameter Collection panel is made with. */
     struct ParameterCollectionPanelCreateInfo {
         EditorState *mState{};
         eastl::string mGroup{ "Other" };

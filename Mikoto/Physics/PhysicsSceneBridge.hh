@@ -34,6 +34,7 @@
 #include <Core/Types.hh>
 
 #include <Physics/ContactEvents.hh>
+#include <Physics/Features/PhysicsRagdollSimulation.hh>
 #include <Physics/PhysicsCapabilities.hh>
 #include <Physics/PhysicsComponentCapabilities.hh>
 #include <Physics/PhysicsDebugRenderer.hh>
@@ -46,6 +47,11 @@
 
 #include <Scene/Component.hh>
 #include <Scene/TagsAndLayers.hh>
+
+namespace mikoto::animation {
+    class AnimationRig;
+    class Animator;
+}
 
 namespace mikoto::scene {
     class Actor;
@@ -70,10 +76,11 @@ namespace mikoto::physics {
 
     /** A joint that needed more than its break force. */
     struct BrokenJoint {
-        core::u64 mActor{};// the actor with the joint component
-        core::f32 mForce{};// newtons
+        core::u64 mActor{}; /**< the actor with the joint component */
+        core::f32 mForce{}; /**< newtons */
     };
 
+    /** A particle of a soft body, in the world. */
     struct SoftBodyParticle {
         core::float3 mPosition{};
         bool mPinned{};
@@ -196,6 +203,15 @@ namespace mikoto::physics {
             MKT_NODISCARD auto operator==( const BodyInputs & ) const -> bool = default;
         };
 
+        // A rectangle of a height field's samples, the end excluded.
+        struct HeightEdit {
+            core::uint2 mFirst{};
+            core::uint2 mEnd{};
+
+            // The samples before the change: the edit means nothing to a shape made from others.
+            eastl::shared_ptr<const eastl::vector<core::f32>> mBefore{};
+        };
+
         struct BodyState {
             PhysicsActorID mActor{};
 
@@ -230,7 +246,11 @@ namespace mikoto::physics {
 
             core::u64 mHeightRevision{}, mLandscapeRevision{}, mHeightAssetID{};
             eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
+            renderer::TerrainHoleMapHandle mHoleMap{};
             eastl::shared_ptr<const eastl::vector<core::f32>> mHeightSamples{};
+
+            // What the last change of the samples changed, and in which ones.
+            HeightEdit mHeightEdit{};
         };
 
         /** What a joint is built on; changing any of it takes a new joint, where limits and
@@ -285,17 +305,32 @@ namespace mikoto::physics {
             eastl::string mError{};
         };
 
-        struct RagdollBinding {
-            core::u64 mEntityID{};
-            core::i32 mJoint{};
-            core::float4x4 mBodyToJoint{ 1 };
-        };
-
         struct RagdollState {
-            core::u64 mRevision{}, mAnimatorID{};
-            asset::AssetHandle<asset::Skeleton> mSkeleton{};
-            eastl::vector<RagdollBinding> mBindings{};
-            eastl::vector<core::float4x4> mAnimationPose{}, mPhysicsPose{};
+            /** What it was made from; another one makes it again. */
+            eastl::shared_ptr<const animation::AnimationRig> mRig{};
+            core::u64 mAnimatorID{};
+            core::f32 mScale{};
+
+            // By part.
+            eastl::vector<core::i32> mJoints{};
+            eastl::vector<PhysicsRagdollPart> mParts{};
+            eastl::vector<core::f32> mStrengths{};
+            eastl::vector<core::f32> mRecoveries{};// per second
+            /** Where the animation has the parts, now and a frame ago. */
+            eastl::vector<PhysicsPose> mAnimated{};
+            eastl::vector<PhysicsPose> mLastAnimated{};
+            eastl::vector<PhysicsPose> mPreviousPoses{};
+            eastl::vector<PhysicsPose> mSimulatedPoses{};
+
+            /** Only while it is powered or limp. */
+            PhysicsRagdollID mRagdoll{};
+            /** The way it faces, in the first part's space. */
+            core::float3 mFacing{};
+
+            // Leaving the simulated pose for the animation.
+            core::f32 mFade{};
+            core::f32 mFadeSeconds{};
+
             eastl::string mError{};
         };
 
@@ -324,6 +359,10 @@ namespace mikoto::physics {
             bool mTrigger{};
             bool mDirty{};// pose or source changed: rebuild the body at the next stream pass
             ankerl::unordered_dense::map<core::u32, ShapeHandle> mShapes{};// loaded tiles, null = no collision samples
+
+            // The quads of a tile and the tiles along a side, when they were cut.
+            core::u32 mQuads{};
+            core::u32 mSide{};
         };
 
         /** New bodies cooked, created and prepared on a loader job, committed later
@@ -352,6 +391,14 @@ namespace mikoto::physics {
         auto OnStructureChanged( entt::registry &registry, entt::entity entity ) -> void;
 
         auto ReadHeightField( entt::entity entity, ColliderShapeDescription &description ) -> void;
+
+        /** The samples of a height field: a square of @p count, with none that collide past the source
+         * and in its holes. */
+        MKT_NODISCARD static auto ReadHeightSamples( const asset::Heightmap *heights, const renderer::TerrainHoleMap *holes, core::uint2 size, core::u32 count )
+            -> eastl::vector<core::f32>;
+
+        /** What differs between two sets of samples of the same count. */
+        MKT_NODISCARD static auto FindHeightEdit( const eastl::shared_ptr<const eastl::vector<core::f32>> &before, const eastl::vector<core::f32> &after, core::u32 count ) -> HeightEdit;
         auto ReadColliderDescription( entt::entity entity, bool &trigger, eastl::vector<entt::entity> *ancestors = nullptr ) -> ColliderShapeDescription;
 
         /** The entity's 2D collider, if it has one; throws when the world is 3D. */
@@ -402,7 +449,14 @@ namespace mikoto::physics {
 
         // Ragdolls ( PhysicsSceneBridgeRagdolls.cc ).
         auto SynchronizeRagdolls() -> void;
+        auto RemoveRagdoll( entt::entity entity ) -> void;
+        auto DriveRagdolls( core::f32 step ) -> void;
+        auto ReadRagdolls() -> void;
         auto UpdateRagdollPoses( core::f32 blend ) -> void;
+        auto ReadAnimatedParts( entt::entity entity, RagdollState &state ) -> void;
+        auto StartRagdoll( entt::entity entity, RagdollState &state ) -> void;
+        auto StandUp( entt::entity entity, RagdollState &state, scene::RagdollComponent &component, core::f32 seconds ) -> void;
+        MKT_NODISCARD auto CreateRagdollState( entt::entity entity, animation::Animator &animator ) const -> RagdollState;
 
         auto StreamTerrainTiles() -> void;
         auto FlagTerrainModeChanges() -> void;
@@ -447,6 +501,7 @@ namespace mikoto::physics {
 
         PhysicsJointSimulation *mJointSimulation{};
         PhysicsCharacterSimulation *mCharacterSimulation{};
+        PhysicsRagdollSimulation *mRagdollSimulation{};
         PhysicsVehicleSimulation *mVehicleSimulation{};
         PhysicsSoftBodySimulation *mSoftBodySimulation{};
         PhysicsBuoyancy *mBuoyancy{};

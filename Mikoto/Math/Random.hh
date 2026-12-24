@@ -28,6 +28,7 @@
 
 namespace mikoto::math::random {
 
+    /** A random number that identifies something across files. */
     class Guid {
     public:
         explicit Guid();

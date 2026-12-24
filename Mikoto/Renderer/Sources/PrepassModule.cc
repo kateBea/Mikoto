@@ -25,6 +25,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/CacheDirectories.hh>
+
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
@@ -38,7 +40,7 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
-#include <Scene/Components/VideoScreen.hh>
+#include <Scene/Components/ScreenContent.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -52,9 +54,11 @@ namespace mikoto::renderer {
     // Fixed export dimensions, independent of the scene viewport and its MSAA.
     static constexpr core::u32 kNoiseTextureSize{ 1024 };
 
+    // Saves the noise as an image named after its pass, in the user's cache.
     static auto RegisterNoiseTexture( FrameGraph &graph, const char *passName, const char *fragmentShader,
-        const char *outputPath, FractalBrownianMotionParameters parameters ) -> FGTextureHandle {
+        FractalBrownianMotionParameters parameters ) -> FGTextureHandle {
         const eastl::string name{ passName };
+        const auto folder{ filesystem::CacheDirectories::GetUserDirectory( filesystem::CacheDirectories::kImagesFolder ) };
         const auto texture{ graph.Create( FGTextureDescription{}
             .SetName( name + "_Texture" )
             .SetWidth( kNoiseTextureSize )
@@ -99,7 +103,7 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( copyName )
             .CopySource( texture )
             .CopyDestination( readback )
-            .Executes( [&graph, texture, readback, path = filesystem::Path{ outputPath }]( TransferContext &ctx, core::Blackboard & ) {
+            .Executes( [&graph, texture, readback, path = filesystem::Path{ folder.GetPathTyped<std::filesystem::path>() / ( name + ".png" ).c_str() }]( TransferContext &ctx, core::Blackboard & ) {
                 ctx.CopyTextureToBuffer( texture, readback );
                 // Register with the submission that contains the copy. The callback
                 // runs only once its fence completes, never while the GPU writes.
@@ -136,7 +140,7 @@ namespace mikoto::renderer {
     auto PrepassModule::RegisterPerlinNoise( FrameGraph &graph ) -> void {
         // Eight cells across the image make the single-octave structure visible.
         graph.GetOrCreate<PrepassModuleInfo>().mPerlinNoiseTarget = RegisterNoiseTexture(
-            graph, "PerlinNoise", "PerlinNoise_Frag.slang", "Resources/Noise/PerlinNoise.png",
+            graph, "PerlinNoise", "PerlinNoise_Frag.slang",
             FractalBrownianMotionParameters{
                 .mOctaves = 1,
                 .mPersistence = 0.5f,
@@ -147,7 +151,7 @@ namespace mikoto::renderer {
 
     auto PrepassModule::RegisterFractalBrownianMotion( FrameGraph &graph ) -> void {
         graph.GetOrCreate<PrepassModuleInfo>().mFractalBrownianMotionTarget = RegisterNoiseTexture(
-            graph, "FractalBrownianMotion", "FractalBrownianMotion_Frag.slang", "Resources/Noise/FractalBrownianMotion.png",
+            graph, "FractalBrownianMotion", "FractalBrownianMotion_Frag.slang",
             mFractalBrownianMotionParameters );
     }
 
@@ -415,7 +419,7 @@ namespace mikoto::renderer {
 
         core::i32 lightsCount{};
         core::u32 shadowCount{};
-        core::u32 shadowSlots[3]{};
+        eastl::array<core::u32, 3> shadowSlots{};
 
         for ( auto &lightEntity: lightsView ) {
             if ( lightsCount >= kMaxActiveLights ) {
@@ -542,13 +546,12 @@ namespace mikoto::renderer {
                         auto sourceMaterial{ source ? material::SurfaceMaterialHandle{ dynamic_cast<material::SurfaceMaterial *>( source->GetMaterial().GetPtr() ) } : material::SurfaceMaterialHandle{} };
                         auto map{ material::MapType::eEmission };
 
-                        // A screen's video lights the scene with its composed frame, whose mips
-                        // give the prefiltered lookup ( a textured rectangle light, as in Frostbite ).
-                        const auto *video{ registry.try_get<scene::VideoScreen>( sourceEntity ) };
-                        const auto player{ video ? video->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
+                        // A screen lights the scene with its picture, whose mips give the
+                        // prefiltered lookup ( a textured rectangle light, as in Frostbite ).
+                        const auto screen{ scene::FindScreenContent( registry, sourceEntity ) };
 
-                        if ( player && player->HasPicture() ) {
-                            const auto texture{ player->GetTexture() };
+                        if ( screen && screen->mPicture && screen->mPicture->HasPicture() ) {
+                            const auto texture{ screen->mPicture->GetTexture() };
 
                             // The frame holds gamma-encoded colour like any material map, also in float.
                             common.mEmissionTextures[lightsCount] = texture;
@@ -635,6 +638,7 @@ namespace mikoto::renderer {
         common.mLights.resize( lightsCount );
         common.mEmissionTextures.resize( lightsCount );
         common.mActorIDs.resize( lightsCount );
+        common.mShadowLights = shadowSlots;
         common.mPreparedWorldRevision = worldRevision;
         common.mPreparedGeometryRevision = geometryRevision;
         common.mPreparedSettingsRevision = state->GetRevision();

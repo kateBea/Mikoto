@@ -63,11 +63,8 @@ namespace mikoto::renderer {
             task.CopySource( copy.mSource ).CopyDestination( copy.mReadback );
         }
 
-        graph.AddTask( task.KeepAlive().Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
-            if ( !mArmed ) {
-                return;
-            }
-
+        graph.AddTask( task.KeepAlive().RunsWhen( [this] { return mArmed; } )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
             for ( const auto &copy: mCopies ) {
                 ctx.CopyTextureToBuffer( copy.mSource, copy.mReadback );
             }

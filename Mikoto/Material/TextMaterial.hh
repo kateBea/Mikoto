@@ -28,6 +28,7 @@
 
 namespace mikoto::material {
 
+    /** The color and opacity of text in the world. */
     class TextMaterial final : public IMaterial {
     public:
         explicit TextMaterial( eastl::string_view name = "TextMaterial" );

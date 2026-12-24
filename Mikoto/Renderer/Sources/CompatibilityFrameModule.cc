@@ -19,17 +19,23 @@
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityAtmosphereModule.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityFrameModule.hh>
 
 namespace mikoto::renderer {
     auto CompatibilityFrameModule::Prepare( const scene::World *scene, const scene::Camera *camera, const core::float4 &environment,
-        const core::float4x4 &shadowMatrix, core::u32 shadowLight ) -> void {
+        const CompatibilityAtmosphereModule &atmosphere, const CompatibilityShadowMatrices &shadowMatrices, core::u32 shadowLight ) -> void {
         MKT_BEGIN_PROFILER();
 
         mConstants = CompatibilityFrameConstants{
             .mEnvironment = environment,
-            .mShadowViewProjection = shadowMatrix,
+            .mShadowViewProjections = shadowMatrices,
         };
+
+        if ( atmosphere.IsEnabled() ) {
+            mConstants.mSun = atmosphere.GetSun();
+            mConstants.mSunRadiance = core::float4{ atmosphere.GetSunRadiance(), 0.0f };
+        }
 
         if ( camera ) {
             mConstants.mViewProjection = camera->GetViewProjection();
@@ -41,13 +47,13 @@ namespace mikoto::renderer {
         }
 
         if ( scene ) {
-            GatherLights( *scene );
+            GatherLights( *scene, atmosphere );
         }
 
         mConstants.mLighting.y = shadowLight;
     }
 
-    auto CompatibilityFrameModule::GatherLights( const scene::World &scene ) -> void {
+    auto CompatibilityFrameModule::GatherLights( const scene::World &scene, const CompatibilityAtmosphereModule &atmosphere ) -> void {
         auto &count{ mConstants.mLighting.x };
 
         for ( const auto &[entity, tag, transform, component]:
@@ -66,6 +72,11 @@ namespace mikoto::renderer {
                     light.mDirectionRadius = core::float4{ source.GetWorldDirection( world ), 0.0f };
                     // Color × intensity in shader units ( GetShaderIntensity, LightUnits.hh ).
                     light.mRadiance = core::float4{ source.GetColor() * GetShaderIntensity( source ), 0.0f };
+
+                    // The sun's light crosses the air first, which reddens and dims it when it stands low.
+                    if ( atmosphere.GetSunLight() == tag.GetGuid() ) {
+                        light.mRadiance *= core::float4{ atmosphere.GetSunTransmittance(), 1.0f };
+                    }
                     break;
                 }
                 case LightType::ePoint: {

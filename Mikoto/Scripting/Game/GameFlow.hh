@@ -43,7 +43,7 @@ namespace mikoto::scene {
 namespace mikoto::scripting {
 
     /**
-     * Unreal's game framework on a playing world ( scene-flow-plan.md ):
+     * Unreal's game framework on a playing world:
      * https://dev.epicgames.com/documentation/unreal-engine/gameplay-framework-in-unreal-engine
      *
      * A game plays one world from start to stop. Under a root actor "Game" it keeps the game
@@ -78,10 +78,14 @@ namespace mikoto::scripting {
 
         /** Streams a scene in under the level, or out again ( Unreal's level streaming ). */
         auto LoadSceneAdditive( eastl::string_view path ) -> void;
+
+        /** Removes the actors of a scene that was loaded on top of the level. */
         auto UnloadScene( eastl::string_view path ) -> void;
 
         /** Covers the screen with @p color over @p seconds, or uncovers it. */
         auto FadeOut( core::f32 seconds, const core::float4 &color ) -> void;
+
+        /** Shows the picture again over the given time. */
         auto FadeIn( core::f32 seconds ) -> void;
 
         MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
@@ -108,6 +112,8 @@ namespace mikoto::scripting {
          * it, as Unity's does.
          */
         static auto RequestQuit() -> void;
+
+        /** Whether a script asked to quit since the last call. */
         MKT_NODISCARD static auto ConsumeQuitRequest() -> bool;
 
         /** The project's classes, set by the editor and the runtime with the project. */

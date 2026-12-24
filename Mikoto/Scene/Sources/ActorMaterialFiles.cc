@@ -119,7 +119,7 @@ namespace mikoto::scene {
             root = YAML::Clone( data );
         }
         else {
-            root["Version"] = 1;
+            root["Version"] = material::kMaterialFileVersion;
             root["Type"] = type;
             root["Name"] = data["Name"].as<std::string>( type );
             root["Material"] = YAML::Clone( data );

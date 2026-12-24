@@ -25,21 +25,21 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
-#include <Text/FontAtlas.hh>
+#include <Text/GlyphPages.hh>
 #include <Text/TextLayout.hh>
 #include <Text/UnicodeString.hh>
 
 namespace mikoto::text {
 
     /**
-     * @brief Decodes UTF-8 into Mikoto Unicode storage.
+     * Decodes UTF-8 into Mikoto Unicode storage.
      * @param ut8 Borrowed UTF-8 byte range.
      * @returns Decoded text; malformed sequences become U+FFFD.
      */
     MKT_NODISCARD auto ConvertFromUtf8( eastl::string_view ut8 ) -> UnicodeString;
 
     /**
-     * @brief Decodes UTF-8 into numeric Unicode code points.
+     * Decodes UTF-8 into numeric Unicode code points.
      * @param ut8 Borrowed UTF-8 byte range.
      * @returns Decoded code points; malformed sequences become U+FFFD.
      */
@@ -48,7 +48,7 @@ namespace mikoto::text {
     // Shared decoder for UnicodeString and the legacy vector API. Malformed
     // input consumes one byte and emits U+FFFD, matching the renderer's policy.
     /**
-     * @brief Visits decoded UTF-8 code points without allocating a result.
+     * Visits decoded UTF-8 code points without allocating a result.
      * @tparam Consumer Callable accepting a numeric Unicode code point.
      * @param utf8 Borrowed UTF-8 byte range.
      * @param consumer Callback receiving each numeric code point; malformed input yields U+FFFD.
@@ -87,7 +87,7 @@ namespace mikoto::text {
     }
 
     /**
-     * @brief Builds a model matrix for screen-space text.
+     * Builds a model matrix for screen-space text.
      * @param placement Screen-space position, scale and clockwise rotation in radians.
      * @returns Placement matrix in top-left, Y-down pixel coordinates.
      */
@@ -96,15 +96,21 @@ namespace mikoto::text {
     // Screen overlays always occupy a valid clip-depth plane. Disabling depth
     // testing alone does not disable Vulkan's vertex clipping against 0 <= z <= w.
     /**
-     * @brief Builds a projection for screen-space text.
+     * Builds a projection for screen-space text.
      * @param width Width in pixels.
      * @param height Height in pixels.
      * @returns Orthographic projection for the supplied pixel dimensions.
      */
     auto ScreenTextProjection( float width, float height ) -> core::float4x4;
 
+    /** Moves screen text so that its first baseline lies on a row of pixels, which keeps the feet of letters sharp.
+     * @param top The top of the text, in pixels.
+     * @param size The font size, in pixels.
+     */
+    MKT_NODISCARD auto SnapToPixelRow( const renderer::Font& font, core::f32 top, core::f32 size ) -> core::f32;
+
     /**
-     * @brief Extracts editable text placement from a model matrix.
+     * Extracts editable text placement from a model matrix.
      * @param placement Screen-space position, scale and clockwise rotation in radians.
      * @param model Model matrix to decompose into placement.
      * @returns True when the matrix can be represented by placement fields.
@@ -112,78 +118,35 @@ namespace mikoto::text {
     auto SetScreenTextModel( ScreenPlacement& placement, const core::float4x4& model ) -> bool;
 
     /**
-     * @brief  Identifies emoji candidates without redirecting ordinary letters to the fallback font.
+     * Identifies emoji candidates without redirecting ordinary letters to the fallback font.
      * @param codepoint Unicode code point to inspect.
      * @returns True for a supported emoji base.
      */
     MKT_NODISCARD auto IsEmojiBase( core::u32 codepoint ) -> bool;
 
     /**
-     * @brief  Returns the bounded candidate cluster length, including presentation selectors and joiners.
+     * Returns the bounded candidate cluster length, including presentation selectors and joiners.
      * @param codepoints Borrowed Unicode code-point range.
      * @returns Length of the leading sequence.
      */
     MKT_NODISCARD auto EmojiSequenceLength( std::span<const core::u32> codepoints ) -> core::usize;
 
     /**
-     * @brief  Reports colour tables supported by the selected FreeType face.
-     * @param path Source file path.
-     * @returns True when supported color glyphs are available.
-     */
-    MKT_NODISCARD auto HasColorGlyphs( const char* path ) -> bool;
-
-    /**
-     * @brief Shapes complete emoji clusters and packs premultiplied RGBA pixels bottom-up,
-     * matching the outline atlas convention. Unsupported clusters are omitted.
-     * Each invocation owns its FreeType and HarfBuzz state; requests remain read-only.
-     * @param path Source file path.
-     * @param pixelSize Requested glyph size in pixels.
-     * @param requests Glyph keys and Unicode sequences to rasterize.
-     * @returns Atlas pixels and glyph metadata.
-     */
-    MKT_NODISCARD auto GenerateColorGlyphAtlas( const char* path, core::f32 pixelSize,
-                                                std::span<const ColorGlyphRequest> requests ) -> renderer::FontAtlasData;
-
-    // Degree reduction with a bounded error in em space for PostScript/CFF outlines.
-    /**
-     * @brief Approximates a cubic Bezier segment with quadratic curves.
-     * @param out Destination curve list to append to.
-     * @param a Start point of the cubic Bezier segment.
-     * @param b First cubic control point.
-     * @param c Second cubic control point.
-     * @param d End point of the cubic Bezier segment.
-     * @param depth Current subdivision depth; callers normally leave this at zero.
-     */
-    auto AppendSlugCubic( eastl::vector<SlugCurve>& out, glm::dvec2 a, glm::dvec2 b,
-                                 glm::dvec2 c, glm::dvec2 d, unsigned depth = 0 ) -> void;
-
-    // Implements the official Slug texture contract. Header/list rows and each
-    // curve's two texels stay on one row because the shader reads x + index.
-    /**
-     * @brief Adds a glyph's curves and spatial bands to a Slug atlas.
-     * @param[in,out] atlas Atlas curve and band data to extend.
-     * @param curves Quadratic segments describing the glyph.
-     * @param[in,out] glyph Glyph whose atlas offsets and bounds are updated.
-     */
-    auto AppendSlugGlyph( SlugAtlasData& atlas, eastl::span<const SlugCurve> curves,
-                                 renderer::FontGlyph& glyph ) -> void;
-
-    /**
-     * @brief Checks for carriage-return or line-feed code points.
+     * Checks for carriage-return or line-feed code points.
      * @param cp Numeric Unicode code point.
      * @returns True for CR or LF.
      */
     auto IsLineBreak( core::u32 cp ) -> bool;
 
     /**
-     * @brief Retrieves the numeric Unicode value of a code point.
+     * Retrieves the numeric Unicode value of a code point.
      * @param value Value to inspect or edit.
      * @returns Unicode value represented by the input.
      */
     auto CodePointValue( core::u32 value ) -> core::u32;
 
     /**
-     * @brief Retrieves the numeric Unicode value of a code point.
+     * Retrieves the numeric Unicode value of a code point.
      * @param value Value to inspect or edit.
      * @returns Unicode value represented by the input.
      */
@@ -197,7 +160,7 @@ namespace mikoto::text {
     // https://freetype.org/freetype2/docs/glyphs/glyphs-3.html
     // https://freetype.org/freetype2/docs/glyphs/glyphs-5.html
     /**
-     * @brief Computes glyph placement while reusing an existing result buffer.
+     * Computes glyph placement while reusing an existing result buffer.
      * @tparam Point Code-point representation accepted by CodePointValue.
      * @param font Font supplying glyph metrics and kerning.
      * @param codepoints Borrowed Unicode code-point range.
@@ -223,7 +186,7 @@ namespace mikoto::text {
         core::f64 baseline = options.mYDown ? font.GetAscender() * options.mSize : 0.0;
         const core::f64 lineHeight = font.GetLineHeight() * options.mSize * options.mLineSpacing;
         const auto* space = font.FindGlyph( ' ' );
-        const core::f64 tabWidth = eastl::max( 0.001, ( space ? space->mAdvanceX : 0.5 ) * options.mSize * 4.0 );
+        const core::f64 tabWidth = eastl::max( 0.001, ( space ? space->mAdvance : 0.5 ) * options.mSize * 4.0 );
         core::usize lineStart{};
         core::u32 previous{};
         bool hasCharacter{};
@@ -305,10 +268,10 @@ namespace mikoto::text {
             }
 
             if ( previous && glyph->mImageType == renderer::GlyphImageType::eOutline ) {
-                x += font.GetKerning( previous, glyph->mCodepoint ) * options.mSize;
+                x += font.GetKerning( previous, cp ) * options.mSize;
             }
 
-            const auto& bounds = glyph->mPlaneBounds;
+            const auto& bounds = glyph->mBounds;
             const core::float2 size{ ( bounds.z - bounds.x ) * options.mSize, ( bounds.w - bounds.y ) * options.mSize };
             if ( size.x > 0.0f && size.y > 0.0f ) {
                 if ( result.mGlyphs.size() >= maxGlyphs ) {
@@ -317,13 +280,13 @@ namespace mikoto::text {
                 }
 
                 result.mGlyphs.push_back( {
-                    glyph->mCodepoint,
+                    glyph->mKey,
                     { static_cast<core::f32>( x + bounds.x * options.mSize ),
                         static_cast<core::f32>( baseline + ( options.mYDown ? -bounds.w : bounds.y ) * options.mSize ) },
                     size } );
             }
-            x += glyph->mAdvanceX * options.mSize + options.mLetterSpacing;
-            previous = glyph->mImageType == renderer::GlyphImageType::eOutline ? glyph->mCodepoint : 0;
+            x += glyph->mAdvance * options.mSize + options.mLetterSpacing;
+            previous = glyph->mImageType == renderer::GlyphImageType::eOutline ? cp : 0;
             hasCharacter = true;
         }
         finishLine();
@@ -338,7 +301,7 @@ namespace mikoto::text {
     }
 
     /**
-     * @brief Computes glyph placement, bounds and missing-glyph statistics.
+     * Computes glyph placement, bounds and missing-glyph statistics.
      * @param font Font supplying glyph metrics and kerning.
      * @param codepoints Borrowed Unicode code-point range.
      * @param options Text size, spacing, alignment and coordinate orientation.
@@ -348,7 +311,7 @@ namespace mikoto::text {
     auto LayoutText( const renderer::Font& font, std::span<const core::u32> codepoints, const LayoutOptions& options, core::usize maxGlyphs = 65536 ) -> TextLayout;
 
     /**
-     * @brief Computes glyph placement, bounds and missing-glyph statistics.
+     * Computes glyph placement, bounds and missing-glyph statistics.
      * @param font Font supplying glyph metrics and kerning.
      * @param contents Unicode text to lay out.
      * @param options Text size, spacing, alignment and coordinate orientation.
@@ -356,21 +319,6 @@ namespace mikoto::text {
      * @returns Layout for the supplied text and options.
      */
     auto LayoutText( const renderer::Font& font, const UnicodeString& contents, const LayoutOptions& options, core::usize maxGlyphs = 65536 ) -> TextLayout;
-
-    // CPU-only generation, shared by the factory and real-font regression tests.
-    /**
-     * @brief Builds glyphs, metrics and atlas pages for requested code points.
-     * @param path Source file path.
-     * @param pixelSize Requested glyph size in pixels.
-     * @param requested Code points whose glyphs are needed.
-     * @param previous Code points whose existing glyphs must be retained.
-     * @returns CPU atlas data and glyph metadata.
-     */
-    auto GenerateFontAtlas(
-        const char* path,
-        float pixelSize,
-        std::span<const core::u32> requested,
-        std::span<const core::u32> previous = {} ) -> renderer::FontAtlasData;
 
 }// namespace mikoto::text
 

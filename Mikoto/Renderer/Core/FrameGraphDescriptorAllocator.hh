@@ -29,6 +29,7 @@
 
 namespace mikoto::renderer {
 
+    /** The arrays of the graph's one resource table. */
     enum class FGDescriptorBinding : core::u32 {
         eSampler = MKT_SAMPLER_BINDING,
         eTextureSRV = MKT_TEXTURE_SRV_BINDING,
@@ -50,7 +51,7 @@ namespace mikoto::renderer {
         /** Releases all entries for a physical resource under the same completion contract. */
         auto ReleaseResource( const core::Resource* resource ) -> void;
 
-        // Requests reuse one allocator-owned entry per physical resource and binding.
+        /** Requests reuse one allocator-owned entry per physical resource and binding. */
         MKT_NODISCARD auto AllocateSamplerIndex( rhi::ISampler* sampler ) -> core::u32;
         MKT_NODISCARD auto AllocateTextureIndex_SRV( rhi::ITexture* texture ) -> core::u32;
         MKT_NODISCARD auto AllocateTextureIndex_UAV( rhi::ITexture* texture ) -> core::u32;
@@ -70,7 +71,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetBindlessLayout() const -> rhi::BindingLayoutHandle;
         MKT_NODISCARD auto GetDescriptorTable() const -> rhi::DescriptorTableHandle;
 
-        // Submitted command lists retain the table and its remaining resource references.
+        /** Submitted command lists retain the table and its remaining resource references. */
         ~FrameGraphDescriptorAllocator() = default;
 
     private:

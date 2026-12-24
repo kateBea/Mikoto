@@ -56,26 +56,27 @@ namespace mikoto::asset {
         // Strands and their points.
         core::u32 mStrandCount{ 16384 };
         core::u32 mPointsPerStrand{ 16 };
-        core::u32 mClumpCount{ 256 };    // one guide per clump
+        core::u32 mClumpCount{ 256 };    /**< one guide per clump */
 
         // Length and thickness.
         core::f32 mLength{ 0.3f };
-        core::f32 mLengthVariation{ 0.25f };// fraction of mLength, random per strand
+        core::f32 mLengthVariation{ 0.25f }; /**< fraction of mLength, random per strand */
         core::f32 mRootRadius{ 0.0004f };
         core::f32 mTipRadius{ 0.0001f };
 
         // Styling.
-        core::f32 mClumping{ 0.35f };    // how far tips gather to their clump's strand
-        core::f32 mCurlRadius{};         // helix radius around the strand's path
-        core::f32 mCurlTurns{ 4.0f };    // helix turns over the strand
-        core::f32 mDroop{ 0.6f };        // 0 grows along the surface normal, 1 falls with gravity
-        core::f32 mFrizz{ 0.05f };       // random bend per segment, in radians
+        core::f32 mClumping{ 0.35f };    /**< how far tips gather to their clump's strand */
+        core::f32 mCurlRadius{};         /**< helix radius around the strand's path */
+        core::f32 mCurlTurns{ 4.0f };    /**< helix turns over the strand */
+        core::f32 mDroop{ 0.6f };        /**< 0 grows along the surface normal, 1 falls with gravity */
+        core::f32 mFrizz{ 0.05f };       /**< random bend per segment, in radians */
 
         core::u32 mSeed{ 1 };
 
         MKT_NODISCARD auto operator==( const GroomShape &other ) const -> bool = default;
     };
 
+    /** Hair or fur: strands of equally many points, and the guide strands that move them. */
     class Groom {
     public:
         /** Bounds of every point, widened by its radius. */
@@ -93,11 +94,11 @@ namespace mikoto::asset {
     public:
         // Strands.
         core::u32 mPointsPerStrand{};
-        eastl::vector<core::float4> mPoints{};// xyz position, w radius; strand s owns points [ s P, ( s + 1 ) P )
+        eastl::vector<core::float4> mPoints{}; /**< xyz position, w radius; strand s owns points [ s P, ( s + 1 ) P ) */
 
         // Per strand.
         eastl::vector<core::float2> mRootUVs{};
-        eastl::vector<core::u32> mGuides{};   // per strand: the strand that guides it ( a guide guides itself )
+        eastl::vector<core::u32> mGuides{};   /**< per strand: the strand that guides it ( a guide guides itself ) */
 
         eastl::vector<GroomGroup> mGroups{};
 

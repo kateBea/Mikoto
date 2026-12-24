@@ -46,9 +46,10 @@ namespace mikoto::editor {
         eStandardSurface,
     };
 
+    /** The written file and what couldn't be expressed in MaterialX. */
     struct MaterialXExportResult {
-        filesystem::Path mFile{};                 // The .mtlx document written.
-        eastl::vector<eastl::string> mMessages{};// What MaterialX could not express, and validation.
+        filesystem::Path mFile{};                 /**< The .mtlx document written. */
+        eastl::vector<eastl::string> mMessages{}; /**< What MaterialX could not express, and validation. */
     };
 
     /**

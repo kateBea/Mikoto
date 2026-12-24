@@ -27,6 +27,7 @@
 
 namespace mikoto::imgui {
 
+    /** The language whose words get colors. */
     enum class TextLanguage : core::i32 {
         eNone,
         eCpp,
@@ -39,23 +40,27 @@ namespace mikoto::imgui {
         eCSharp
     };
 
+    /** The editor's color sets. */
     enum class TextEditorPalette : core::i32 {
         eDark,
         eLight,
         eRetroBlue
     };
 
+    /** What a drag selects by. */
     enum class TextSelectionMode : core::i32 {
         eNormal,
         eWord,
         eLine
     };
 
+    /** A place in a text, counted from 0. */
     struct TextCoordinates {
         core::i32 mLine{};
         core::i32 mColumn{};
     };
 
+    /** A code editor with syntax colors, line numbers and undo. */
     class TextEditor {
     public:
         TextEditor();
@@ -66,8 +71,7 @@ namespace mikoto::imgui {
         auto SetLanguage( TextLanguage language ) -> void;
         auto SetPalette( TextEditorPalette palette ) -> void;
 
-        auto SetSelection( const TextCoordinates& start,
-            const TextCoordinates& end, TextSelectionMode mode = TextSelectionMode::eNormal ) -> void;
+        auto SetSelection( const TextCoordinates& start, const TextCoordinates& end, TextSelectionMode mode = TextSelectionMode::eNormal ) -> void;
 
         auto SelectAll() -> void;
 

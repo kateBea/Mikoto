@@ -23,13 +23,18 @@ namespace mikoto::particles {
             eastl::vector<ParticleEmitterHandle>{ ParticleEmitterHandle::New() } ) );
     }
 
+    // Only the CPU knows where a water's crests are, so emitters that ask for them run there.
+    static auto GetEmitterMode( const ParticleEmitterHandle &emitter, const ParticleSimulationMode mode ) -> ParticleSimulationMode {
+        return emitter && emitter->GetDescription().GetWaterCrests() ? ParticleSimulationMode::eCpu : mode;
+    }
+
     auto ParticleSimulatorComponent::SetEffect( ParticleEffectHandle effect ) -> void {
         eastl::vector<ParticleEmitterInstance> instances{};
 
         if ( effect ) {
             instances.reserve( effect->GetEmitters().size() );
             for ( const auto &emitter: effect->ResolveEmitters( GetOverrides() ) ) {
-                instances.emplace_back( emitter ).SetSimulationMode( mSimulationMode );
+                instances.emplace_back( emitter ).SetSimulationMode( GetEmitterMode( emitter, mSimulationMode ) );
             }
         }
 
@@ -49,6 +54,7 @@ namespace mikoto::particles {
 
         for ( core::usize index{}; index < mInstances.size(); ++index ) {
             mInstances[index].SetEmitter( eastl::move( emitters[index] ) );
+            mInstances[index].SetSimulationMode( GetEmitterMode( mInstances[index].GetEmitter(), mSimulationMode ) );
         }
     }
 
@@ -124,6 +130,16 @@ namespace mikoto::particles {
         mMeshPose = eastl::move( pose );
     }
 
+    auto ParticleSimulatorComponent::GetWaterCrests() const -> const ParticleModule * {
+        for ( const auto &instance: mInstances ) {
+            if ( const auto *module{ instance.GetEmitter() ? instance.GetEmitter()->GetDescription().GetWaterCrests() : nullptr } ) {
+                return module;
+            }
+        }
+
+        return nullptr;
+    }
+
     auto ParticleSimulatorComponent::UsesMesh() const -> bool {
         return eastl::any_of( mInstances.begin(), mInstances.end(), []( const ParticleEmitterInstance &instance ) {
             return instance.GetEmitter() && instance.GetEmitter()->GetDescription().UsesMesh();
@@ -141,7 +157,7 @@ namespace mikoto::particles {
     auto ParticleSimulatorComponent::SetSimulationMode( ParticleSimulationMode mode ) -> void {
         mSimulationMode = mode == ParticleSimulationMode::eGpu ? mode : ParticleSimulationMode::eCpu;
         for ( auto &instance: mInstances ) {
-            instance.SetSimulationMode( mSimulationMode );
+            instance.SetSimulationMode( GetEmitterMode( instance.GetEmitter(), mSimulationMode ) );
         }
     }
 

@@ -24,8 +24,6 @@
 
 namespace mikoto::scripting {
 
-    static constexpr std::string_view kLuaExtension{ ".lua" };
-
     // One slot per language, indexed by ScriptLanguage; the services register at Initialize,
     // before any world runs.
     static constexpr core::usize kLanguageCount{ static_cast<core::usize>( ScriptLanguage::eCSharp ) + 1 };
@@ -92,8 +90,10 @@ namespace mikoto::scripting {
 
         if ( std::filesystem::is_directory( lua, error ) ) {
             for ( const auto &entry: std::filesystem::recursive_directory_iterator{ lua, error } ) {
-                if ( entry.is_regular_file() && entry.path().extension() == kLuaExtension ) {
-                    sources.emplace_back( ScriptLanguage::eLua, filesystem::Path{ entry.path() } );
+                const filesystem::Path file{ entry.path() };
+
+                if ( entry.is_regular_file() && ProjectScripts::IsLuaExtension( file.GetNormalizedExtension() ) ) {
+                    sources.emplace_back( ScriptLanguage::eLua, file );
                 }
             }
         }

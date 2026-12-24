@@ -36,6 +36,7 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 
 #include <Application/BackgroundTasks.hh>
+#include <Application/EditorIcons.hh>
 #include <Application/ThumbnailCache.hh>
 #include <Application/ScriptableAssetEditor.hh>
 
@@ -47,37 +48,20 @@ namespace mikoto::editor {
 
     struct EditorState;
 
-    enum class IconType {
-        eInvalid = -1,
-        eFolder,
-        eAudioFile,
-        eFontFile,
-        eTrueTypeFont,
-        eJsonFile,
-        eConfigFile,
-        eParticles,
-        eVideoFile,
-        eSubtitleFile,
-        eCppFile,
-        eJavaScriptFile,
-        ePdfFile,
-        ePngFile,
-        eTextFile,
-        eRegularFile,
-    };
-
+    /** The icon a file gets. */
+    /** What the Content Browser panel is made with. */
     struct ContentBrowserPanelDescription {
         renderer::rhi::IGpuDevice* mDevice{ nullptr };
         EditorState* mState{ nullptr };
         BackgroundTasks* mBackgroundTasks{ nullptr };
 
         filesystem::Path mProjectBasePath{};
-        filesystem::Path mResourcesBasePath{};
 
         eastl::string mGroup{ "Other" };
         bool mIsToggleable{ true };
     };
 
+    /** The project's files: open, create, move and drag them into the scene. */
     class ContentBrowserPanel final : public Panel {
     public:
         explicit ContentBrowserPanel( const ContentBrowserPanelDescription& desc );
@@ -129,6 +113,10 @@ namespace mikoto::editor {
         auto BeginFileOperation( FileOperation operation ) -> void;
         auto DrawEntry( const DirectoryEntry& entry, core::f32 size ) -> void;
         auto DrawFolderEntry( const filesystem::Path& path, core::f32 size ) -> void;
+
+        /** The icon of a folder or of what a file is; empty when the image is missing. */
+        MKT_NODISCARD auto GetEntryIcon( const DirectoryEntry& entry ) -> renderer::rhi::TextureHandle;
+
         auto GetDirectoryListing( const filesystem::Path& path ) -> const DirectoryListing&;
 
         /** Imports again every MaterialX document of the current folder that changed after its materials. */
@@ -156,12 +144,12 @@ namespace mikoto::editor {
 
         eastl::unique_ptr<ThumbnailCache> mThumbnailCache{};
 
-        // Retain textures, not backend descriptor IDs: unused ImGui descriptors
-        // can be retired between frames while this panel is hidden.
-        ankerl::unordered_dense::map<IconType, renderer::rhi::TextureHandle> mIconTextures{};
+        IconSet mIcons;
+
+        // The icon of each file seen in the current folder ( GetFileIcon ).
+        ankerl::unordered_dense::map<filesystem::Path, eastl::string_view> mFileIcons{};
 
         filesystem::Path mProjectBasePath{};
-        filesystem::Path mResourcesBasePath{};
         filesystem::Path mCurrentDirectory{};
 
         ScriptableAssetEditor mScriptableAssets{};
@@ -171,7 +159,7 @@ namespace mikoto::editor {
         bool mShowDirectoryOnlyInSideView{ false };
 
         core::f32 mItemShadowSize{ 1.0f };
-        core::f32 mThumbnailSize{ 67.0f };
+        core::f32 mThumbnailSize{ 87.0f };
 
         core::usize mHistoryIndex{};
         eastl::vector<filesystem::Path> mHistory{};

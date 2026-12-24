@@ -22,6 +22,8 @@
 
 #include <Filesystem/Path.hh>
 
+#include <MediaPlayer/Video/VideoRecorder.hh>
+
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
@@ -32,6 +34,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Sequence Render panel is made with. */
     struct SequenceRenderPanelCreateInfo {
         EditorState *mState{};
         renderer::rhi::IGpuDevice *mDevice{};
@@ -40,13 +43,14 @@ namespace mikoto::editor {
     };
 
     /**
-     * Renders the open scene frame by frame with the path tracer to numbered OpenEXR files, like
-     * Unreal's Movie Render Queue ( phase 83j ).
-     * @details The panel traces with its own renderer, without a denoiser, from the editor or the
+     * Renders the open scene frame by frame with the path tracer to numbered OpenEXR files or an
+     * MP4 video, like Unreal's Movie Render Queue.
+     * The panel traces with its own renderer, without a denoiser, from the editor or the
      * game camera. While it runs it owns the world's clock ( EditorState::mSequenceStepping ): the
      * world advances by one frame at the sequence's rate, then holds still while that frame gathers
-     * its samples, in Edit as in Play. Each frame is written to Renders/<name>/<name>.<frame>.exr
-     * in the project, the beauty with the reference AOV layers. With motion blur, each camera
+     * its samples, in Edit as in Play. Each frame is written to `Renders/<name>/<name>.<frame>.exr`
+     * in the project, the beauty with the reference AOV layers; a video is `Renders/<name>/<name>.mp4`,
+     * with the picture as the view shows it. With motion blur, each camera
      * sample is taken somewhere along the shutter, between where the camera was a shutter's
      * length before the frame and where it is ( ViewInputs::mShutterOpen ).
      */
@@ -62,6 +66,7 @@ namespace mikoto::editor {
         // [Internal types]
         enum class Phase : core::u32 { eIdle, eStepping, eRendering, eDone };
         enum class CameraSource : core::i32 { eEditor, eGame };
+        enum class OutputFormat : core::i32 { eFrames, eVideo };
 
     private:
         // [Internal usage]
@@ -72,12 +77,17 @@ namespace mikoto::editor {
         auto BeginFrame() -> void;
         auto StopSequence() -> void;
         auto StartSequence() -> void;
+        auto FinishFrame() -> void;
         auto WriteFrame( const renderer::ReferenceImage &image ) -> void;
+
+        MKT_NODISCARD auto IsVideo() const -> bool;
+        MKT_NODISCARD auto GetFrameTime( core::u32 frame ) const -> core::f64;
 
         MKT_NODISCARD auto GetOutputFolder() const -> filesystem::Path;
         MKT_NODISCARD auto GetSourceCamera() const -> const scene::SceneCamera *;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
         MKT_NODISCARD auto GetFramePath( core::u32 frame ) const -> filesystem::Path;
+        MKT_NODISCARD auto GetVideoPath() const -> filesystem::Path;
 
     private:
         EditorState *mState{};
@@ -85,6 +95,7 @@ namespace mikoto::editor {
 
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
         renderer::rhi::RenderResolution mRendererResolution{};
+        eastl::unique_ptr<mediaplayer::VideoRecorder> mRecorder{};// while a video renders
 
         // This frame's camera, the shutter's opening and the last frame's camera, for motion blur.
         scene::SceneCamera mCamera{};
@@ -98,6 +109,7 @@ namespace mikoto::editor {
 
         core::i32 mResolutionIndex{};
         core::i32 mCameraSource{};
+        core::i32 mOutputFormat{};
 
         // Length, and samples of each frame.
         core::i32 mFrameCount{};

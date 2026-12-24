@@ -20,33 +20,30 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
+#include <Math/Math.hh>
+
 #include <Audio/Utility.hh>
 
 namespace mikoto::audio {
 
-    auto AudioValue( core::f32 value, core::f32 low, core::f32 high ) -> core::f32 {
-        MKT_BEGIN_PROFILER();
-        return eastl::clamp( value, low, high );
-    }
-
     auto SanitizeAudio( SourceSettings value ) -> SourceSettings {
         MKT_BEGIN_PROFILER();
-        value.mVolume = AudioValue( value.mVolume, 0.0f, 20.0f );
-        value.mPan = AudioValue( value.mPan, -1, 1 );
+        value.mVolume = math::Clamp( value.mVolume, 0.0f, 20.0f );
+        value.mPan = math::Clamp( value.mPan, -1.0f, 1.0f );
 
         for ( auto& curve: value.mCurves ) {
             curve.Sanitize();
         }
 
-        value.mPitch = AudioValue( value.mPitch, 0.01f, 4.0f );
-        value.mDoppler = AudioValue( value.mDoppler, 0.0f, 5.0f );
-        value.mMinDistance = AudioValue( value.mMinDistance, 0.01f, 9999.0f );
+        value.mPitch = math::Clamp( value.mPitch, 0.01f, 4.0f );
+        value.mDoppler = math::Clamp( value.mDoppler, 0.0f, 5.0f );
+        value.mMinDistance = math::Clamp( value.mMinDistance, 0.01f, 9999.0f );
 
         // Keep a nonzero attenuation range even when the minimum is edited
         // beyond the default maximum or a serialized value is invalid.
         const core::f32 minimumMaxDistance{ value.mMinDistance + 0.01f };
-        value.mMaxDistance = AudioValue( value.mMaxDistance, minimumMaxDistance, 10000.0f );
-        value.mRolloff = AudioValue( value.mRolloff, 0.0f, 10.0f );
+        value.mMaxDistance = math::Clamp( value.mMaxDistance, minimumMaxDistance, 10000.0f );
+        value.mRolloff = math::Clamp( value.mRolloff, 0.0f, 10.0f );
 
         switch ( value.mAttenuation ) {
             case Attenuation::eNone:
@@ -63,13 +60,11 @@ namespace mikoto::audio {
     }
 
     auto AudioDirection( const core::float3& value, const core::float3& fallback ) -> core::float3 {
-        MKT_BEGIN_PROFILER();
         const core::f32 length{ glm::length( value ) };
         return length > 0.00001f ? value / length : fallback;
     }
 
     auto AudioVelocity( const core::float3& position, const core::float3& previous, core::f32 timeStep, bool initialized ) -> core::float3 {
-        MKT_BEGIN_PROFILER();
         // First updates and long pauses do not represent continuous motion;
         // suppress their velocity so they cannot produce a Doppler spike.
         if ( !initialized || timeStep <= 0.0f || timeStep > 1.0f ) {

@@ -31,6 +31,7 @@
 
 namespace mikoto::animation {
 
+    /** The joints of an armature, parents before children, with their rest pose. */
     class Skeleton final : public core::INonCopyable {
     public:
         explicit Skeleton( ozz::unique_ptr<ozz::animation::Skeleton>&& data = nullptr );
@@ -46,6 +47,17 @@ namespace mikoto::animation {
 
         MKT_NODISCARD auto FindJointByID( core::u32 ID ) -> Joint*;
         MKT_NODISCARD auto FindJointByID( core::u32 ID ) const -> const Joint*;
+
+        /** The joint called @p name, with or without the number the importer adds to it; -1 when there is
+         * none, or several and no telling which. */
+        MKT_NODISCARD auto ResolveJoint( eastl::string_view name ) const -> core::i32;
+
+        /** A joint's name as its maker gave it. */
+        MKT_NODISCARD auto GetJointLabel( core::i32 joint ) const -> eastl::string_view;
+        MKT_NODISCARD auto GetJointCount() const -> core::i32;
+
+        /** Whether @p joint is @p ancestor or hangs from it. */
+        MKT_NODISCARD auto IsBelow( core::i32 joint, core::i32 ancestor ) const -> bool;
 
         /** Stable joint-name/order/parent signature, cached at skeleton construction. */
         MKT_NODISCARD auto GetSignature() const -> core::u64;

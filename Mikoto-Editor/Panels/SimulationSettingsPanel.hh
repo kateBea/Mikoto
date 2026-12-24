@@ -28,6 +28,7 @@ namespace mikoto::physics {
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Simulation Settings panel is made with. */
     struct SimulationSettingsPanelCreateInfo {
         EditorState* mState{};
 
@@ -35,6 +36,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The scene's physics settings. */
     class SimulationSettingsPanel final : public Panel {
     public:
         explicit SimulationSettingsPanel( const SimulationSettingsPanelCreateInfo& info );

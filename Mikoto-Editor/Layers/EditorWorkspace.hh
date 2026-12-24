@@ -23,6 +23,7 @@
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
+    /** Opens, saves and closes projects and scenes. */
     class EditorWorkspace {
     public:
         explicit EditorWorkspace( EditorContext &context )
@@ -46,13 +47,13 @@ namespace mikoto::editor {
 
         auto CreateProjectFromSettings() -> void;
 
-        auto OpenProject( filesystem::Path path = filesystem::Path{}, bool sandbox = false ) -> void;
+        auto OpenProject( filesystem::Path path = filesystem::Path{} ) -> void;
 
         auto SaveProject() -> void;
 
         auto CreateScene() -> void;
 
-        // An empty path opens the scene file picker.
+        /** An empty path opens the scene file picker. */
         auto OpenScene( filesystem::Path path = filesystem::Path{} ) -> void;
 
         auto QueueSceneSave( bool saveAs, bool projectSave = false, WorkspaceAction nextAction = WorkspaceAction::eNone,
@@ -68,19 +69,19 @@ namespace mikoto::editor {
 
         // Projects, scene files and workspace transitions.
         /**
-         * @brief Draws Save, Discard and Cancel and dispatches an approved workspace action.
+         * Draws Save, Discard and Cancel and dispatches an approved workspace action.
          */
         auto DrawWorkspaceConfirmation() -> void;
 
         /**
-         * @brief Executes a workspace action after its save or discard decision.
+         * Executes a workspace action after its save or discard decision.
          * @param action Approved workspace operation.
          * @param path Destination used when opening a project or scene.
          */
         auto ExecuteWorkspaceAction( WorkspaceAction action, const filesystem::Path &path ) -> void;
 
         /**
-         * @brief Draws the start screen ( always on the empty workspace ) and carries out what is chosen there.
+         * Draws the start screen ( always on the empty workspace ) and carries out what is chosen there.
          */
         auto DrawStartScreen() -> void;
 
@@ -91,7 +92,7 @@ namespace mikoto::editor {
         auto RecordProjectSave() -> void;
 
         /**
-         * @brief Captures the scene view as the project's start screen preview ( RecentProjects::GetPreviewPath ).
+         * Captures the scene view as the project's start screen preview ( RecentProjects::GetPreviewPath ).
          * @return False when another viewport capture is still running, so it should be tried again.
          */
         auto CaptureProjectPreview() -> bool;
@@ -103,32 +104,23 @@ namespace mikoto::editor {
         auto UpdatePreviewCapture() -> void;
 
         /**
-         * @brief Shows the Sandbox explanation and the location of the standalone demo projects.
-         */
-        auto DrawSandboxNotice() -> void;
-
-        /**
-         * @brief Displays a workspace failure until the user acknowledges its diagnostic.
+         * Displays a workspace failure until the user acknowledges its diagnostic.
          */
         auto DrawWorkflowError() -> void;
 
         auto DrawWorkspaceProgress() -> void;
-
-        auto EnterSandbox() -> void;
 
         // The scene viewer ( SceneViewer.hh ).
         /** Picks a model or Mikoto scene ( an empty path opens the file picker ), then shows the
          * viewer's settings before it opens. */
         auto OpenSceneFile( filesystem::Path path = filesystem::Path{} ) -> void;
 
-        auto MatchEditorCameraToScene() -> void;
-
-        // Sandbox showcase and new-project starter scene.
+        /** The scene a new project starts with. */
         auto CreateStarterScene( const project::Project &project, StarterTemplate type = StarterTemplate::ePlayground ) -> scene::World *;
 
         // Input routing.
         /**
-         * @brief Checks whether a workspace operation or confirmation owns editor input.
+         * Checks whether a workspace operation or confirmation owns editor input.
          * @returns True while loading, saving or awaiting a workspace decision.
          */
         MKT_NODISCARD auto IsWorkspaceBusy() const -> bool;
@@ -180,7 +172,6 @@ namespace mikoto::editor {
 
         project::ProjectSerializer mProjectSerializer{};
 
-        bool mShowSandboxNotice{};
         bool mWorkspaceChangeApproved{};
     };
 }// namespace mikoto::editor

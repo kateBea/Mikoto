@@ -31,6 +31,8 @@
 #include <Core/Singleton.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/Path.hh>
+
 #if MIKOTO_MODULE_TEXT
 #include <Text/LocalizationService.hh>
 #endif
@@ -46,15 +48,20 @@ namespace mikoto::engine {
     struct EngineProgress {
         core::usize mStarted{};
         core::usize mTotal{};
-        eastl::string_view mService{};// its class name without namespaces; empty before the first
+        eastl::string_view mService{}; /**< its class name without namespaces; empty before the first */
     };
 
+    /** Which parts of the engine to start, and with what. */
     struct EngineDescription {
         bool mEnableAllServices{ false };
         bool mEnableAllSubsystems{ false };
         platform::IWindow* mWindow{ nullptr };
 
+        /** Whether to start the interface service, which draws an editor's panels, and its files. */
         bool mEnableImGui{ true };
+        filesystem::Path mInterfaceFonts{};  /**< ImGuiServiceDescription::mFontDirectory */
+        filesystem::Path mInterfaceLayout{}; /**< ImGuiServiceDescription::mLayoutFile */
+
         bool mCompressTextures{ false };
         core::u32 mTextureCompressionWorkerCount{};
 
@@ -66,13 +73,17 @@ namespace mikoto::engine {
         eastl::function<void( const EngineProgress& )> mProgress{};
     };
 
+    /**
+     * Starts the engine's services in the order they depend on each other, updates them each frame and shuts them
+     * down in reverse.
+     */
     class Engine final : public core::Singleton<Engine> {
     public:
         explicit Engine( const EngineDescription& config );
 
         auto Initialize() -> void;
 
-        /** @brief Stops asynchronous producers and waits for outstanding jobs.
+        /** Stops asynchronous producers and waits for outstanding jobs.
          *
          * Call on the owning thread before destroying application layers. Disables
          * engine updates, but retains service objects for dependent cleanup. Repeated
@@ -81,7 +92,7 @@ namespace mikoto::engine {
          */
         auto StopBackgroundWork() -> void;
 
-        /** @brief Stops background work and destroys services in dependency order.
+        /** Stops background work and destroys services in dependency order.
          *
          * Call on the owning thread after releasing application resources. Calls
          * StopBackgroundWork internally, so engine-only shutdown is also supported.
@@ -91,7 +102,7 @@ namespace mikoto::engine {
 
         auto Update( float timeStep ) -> void;
 
-        // Join jobs before destroying layers/clients captured by background work.
+        /** Join jobs before destroying layers/clients captured by background work. */
         auto WaitForBackgroundTasks() -> void;
 
     private:
@@ -164,6 +175,9 @@ namespace mikoto::engine {
         bool mEnableAllSubsystems{ false };
 
         bool mEnableImGui{ true };
+        filesystem::Path mInterfaceFonts{};
+        filesystem::Path mInterfaceLayout{};
+
         bool mCompressTextures{ false };
         core::u32 mTextureCompressionWorkerCount{};
 

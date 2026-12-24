@@ -23,9 +23,9 @@ namespace mikoto::renderer {
 
     /** Sampling parameters mirrored by LensDistortion_Helpers.slang. */
     struct LensDistortionParameters {
-        core::float4 mCoefficients{};// Artistic kx/ky/unused, or calibrated k1/k2/k3; w enables.
-        core::float4 mTangentialCenter{ 0.0f, 0.0f, 0.5f, 0.5f };// p1/p2, UV center.
-        core::float4 mScale{ 1.0f, 1.0f, 1.0f, 0.0f };// Radius metric or focal scale, zoom, calibration flag.
+        core::float4 mCoefficients{}; /**< Artistic kx/ky/unused, or calibrated k1/k2/k3; w enables. */
+        core::float4 mTangentialCenter{ 0.0f, 0.0f, 0.5f, 0.5f }; /**< p1/p2, UV center. */
+        core::float4 mScale{ 1.0f, 1.0f, 1.0f, 0.0f }; /**< Radius metric or focal scale, zoom, calibration flag. */
     };
 
     /** Prepares aspect-correct artistic mapping/crop or the authored calibration.

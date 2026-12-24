@@ -38,8 +38,10 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialPureEmitterBit{ 1u << 3 };
     inline constexpr core::u32 kMaterialBloomBit{ 1u << 4 };
     inline constexpr core::u32 kMaterialAfterDepthOfFieldBit{ 1u << 5 };
-    // The decal channels the material refuses ( material::kDecalChannelsAll minus the ones it takes ),
-    // so the default, every channel taken, packs as zero.
+    /**
+     * The decal channels the material refuses ( material::kDecalChannelsAll minus the ones it takes ),
+     * so the default, every channel taken, packs as zero.
+     */
     inline constexpr core::u32 kMaterialDecalRefusedShift{ 8 };
 
     // MeshMaterialInfo::mFeatures: the cold sections a record fills, mirrored by MaterialFeature*
@@ -54,7 +56,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialFeatureGraph{ 1u << 6 };
     inline constexpr core::u32 kMaterialFeatureVideo{ 1u << 7 };
 
-    // MeshMaterialInfo::mVideoDisplay[0] ( Video_Helpers.slang ): enabled, then the grid's look.
+    /** MeshMaterialInfo::mVideoDisplay[0] ( Video_Helpers.slang ): enabled, then the grid's look. */
     inline constexpr core::u32 kVideoDisplayEnabledBit{ 1u << 0 };
     inline constexpr core::u32 kVideoDisplayLookShift{ 1 };
     inline constexpr core::u32 kVideoDisplayLookLcd{ 1 };
@@ -74,62 +76,66 @@ namespace mikoto::renderer {
     struct alignas( 16 ) MeshMaterialInfo {
     public:
         // Hot block ( MaterialParameters )
-        core::float4 mBaseColorWeight{ 0.8f, 0.8f, 0.8f, 1.0f };   // base_color, base_weight
-        core::float4 mSpecularColorWeight{ 1.0f };                  // specular_color, specular_weight
-        core::float4 mEmission{ 0.0f, 0.0f, 0.0f, 1.0f };           // emission radiance in shader units, geometry_opacity
+        core::float4 mBaseColorWeight{ 0.8f, 0.8f, 0.8f, 1.0f };   /**< base_color, base_weight */
+        core::float4 mSpecularColorWeight{ 1.0f };                  /**< specular_color, specular_weight */
+        core::float4 mEmission{ 0.0f, 0.0f, 0.0f, 1.0f };           /**< emission radiance in shader units, geometry_opacity */
         core::float4 mUvTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
-        core::float4 mSurface{ 0.0f, 0.3f, 1.5f, 0.0f };            // base_metalness, specular_roughness, specular_ior, base_diffuse_roughness
-        glm::uvec4 mFlags{};// material::SurfaceModel, kMaterial*Bit flags, BSSRDF byte offset, material::kOpenPbrFeature* bits
+        core::float4 mSurface{ 0.0f, 0.3f, 1.5f, 0.0f };            /**< base_metalness, specular_roughness, specular_ior, base_diffuse_roughness */
+        glm::uvec4 mFlags{}; /**< material::SurfaceModel, kMaterial*Bit flags, BSSRDF byte offset, material::kOpenPbrFeature* bits */
 
-        core::u64 mRecordAddress{};// Written by the shader's LoadMaterial; stored as 0.
+        core::u64 mRecordAddress{}; /**< Written by the shader's LoadMaterial; stored as 0. */
 
         core::f32 mAlphaCutoff{ 0.5f };
-        core::u32 mAlphaMode{};// material::AlphaMode
+        core::u32 mAlphaMode{}; /**< material::AlphaMode */
         core::f32 mNormalScale{ 1.0f };
         core::f32 mOcclusionStrength{ 1.0f };
-        core::u32 mUvSets{};// Bit per material::MapType: set when the map reads UV set 1.
+        core::u32 mUvSets{}; /**< Bit per material::MapType: set when the map reads UV set 1. */
 
-        // The descriptor index of each material::MapType, or kInvalidTextureID.
+        /** The descriptor index of each material::MapType, or kInvalidTextureID. */
         eastl::array<core::i32, material::kMapTypeCount> mTextures{ MakeInvalidTextures() };
 
-        core::u32 mFeatures{};    // kMaterialFeature* bits
+        core::u32 mFeatures{};    /**< kMaterialFeature* bits */
         core::u32 mGraphOutputs{};// mGraph.mConnectedMask, readable without the graph section
-        // A video screen's display structure ( ApplyVideoMaterial ): flags and look, the frame's
-        // size in texels ( half2 ), the grid's strength and the viewing-angle falloff ( half2 ).
+        /**
+         * A video screen's display structure ( ApplyVideoMaterial ): flags and look, the frame's
+         * size in texels ( half2 ), the grid's strength and the viewing-angle falloff ( half2 ).
+         */
         core::u32 mVideoDisplay[3]{};
         core::u32 mHotPadding[3]{};
 
         // Layers ( MaterialLayers )
-        core::float4 mCoatColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };   // coat_color, coat_weight
-        core::float4 mCoat{ 0.0f, 1.6f, 1.0f, 1.0f };              // coat_roughness, coat_ior, coat_darkening, coat normal scale
-        core::float4 mFuzzColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };   // fuzz_color, fuzz_weight
-        core::float4 mFuzzFilm{ 0.5f, 0.0f, 0.5f, 1.4f };          // fuzz_roughness, thin_film_weight, thin_film_thickness ( µm ), thin_film_ior
-        core::float4 mAnisotropy{};// specular_roughness_anisotropy, its rotation ( turns ), coat_roughness_anisotropy, its rotation
+        core::float4 mCoatColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };   /**< coat_color, coat_weight */
+        core::float4 mCoat{ 0.0f, 1.6f, 1.0f, 1.0f };              /**< coat_roughness, coat_ior, coat_darkening, coat normal scale */
+        core::float4 mFuzzColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };   /**< fuzz_color, fuzz_weight */
+        core::float4 mFuzzFilm{ 0.5f, 0.0f, 0.5f, 1.4f };          /**< fuzz_roughness, thin_film_weight, thin_film_thickness ( µm ), thin_film_ior */
+        core::float4 mAnisotropy{}; /**< specular_roughness_anisotropy, its rotation ( turns ), coat_roughness_anisotropy, its rotation */
 
-        // Volume ( MaterialVolume ). A hair record ( model kHairMaterialModel, HairTypes.hh ) keeps the
-        // fibre's traced optics in mTransmission and its absorption in mTransmissionScatter.
-        core::float4 mTransmissionColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };// transmission_color, transmission_weight
-        core::float4 mTransmission{ 0.0f, 0.0f, 0.0f, 20.0f };          // transmission_depth, scatter_anisotropy, dispersion_scale, dispersion_abbe_number
-        core::float4 mTransmissionScatter{};                            // transmission_scatter, geometry_thin_walled
+        /**
+         * Volume ( MaterialVolume ). A hair record ( model kHairMaterialModel, HairTypes.hh ) keeps the
+         * fibre's traced optics in mTransmission and its absorption in mTransmissionScatter.
+         */
+        core::float4 mTransmissionColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f }; /**< transmission_color, transmission_weight */
+        core::float4 mTransmission{ 0.0f, 0.0f, 0.0f, 20.0f };          /**< transmission_depth, scatter_anisotropy, dispersion_scale, dispersion_abbe_number */
+        core::float4 mTransmissionScatter{};                            /**< transmission_scatter, geometry_thin_walled */
 
         // Subsurface.
-        core::float4 mSubsurfaceColorWeight{ 0.8f, 0.8f, 0.8f, 0.0f };   // subsurface_color, subsurface_weight
-        core::float4 mSubsurfaceRadius{ 1.0f, 0.5f, 0.25f, 0.0f };      // subsurface_radius × radius_scale per channel, scatter_anisotropy
+        core::float4 mSubsurfaceColorWeight{ 0.8f, 0.8f, 0.8f, 0.0f };   /**< subsurface_color, subsurface_weight */
+        core::float4 mSubsurfaceRadius{ 1.0f, 0.5f, 0.25f, 0.0f };      /**< subsurface_radius × radius_scale per channel, scatter_anisotropy */
 
         // Measured metals.
-        core::float4 mConductorEta{};// Measured metal ( material::MeasuredConductor ): eta, enabled in W
+        core::float4 mConductorEta{}; /**< Measured metal ( material::MeasuredConductor ): eta, enabled in W */
         core::float4 mConductorK{};
 
         // Raster looks ( MaterialRaster )
-        core::float4 mStylized{ 0.5f, 0.05f, 4.0f, 2.0f };// toon threshold, toon softness, cell bands, contour width in pixels
+        core::float4 mStylized{ 0.5f, 0.05f, 4.0f, 2.0f }; /**< toon threshold, toon softness, cell bands, contour width in pixels */
         core::float4 mContourColor{ 0.015f, 0.015f, 0.015f, 0.0f };
-        core::float4 mScreenSubsurface{};// scatter scale, strength, opacity, depth rejection ( material::SubsurfaceSettings )
-        core::float4 mScreenTransmission{};// precomputed back-lit attenuation RGB, kernel samples
+        core::float4 mScreenSubsurface{}; /**< scatter scale, strength, opacity, depth rejection ( material::SubsurfaceSettings ) */
+        core::float4 mScreenTransmission{}; /**< precomputed back-lit attenuation RGB, kernel samples */
 
-        // Surface detail ( MaterialSurfaceDetail ): height mapping and procedural tint.
+        /** Surface detail ( MaterialSurfaceDetail ): height mapping and procedural tint. */
         core::float4 mHeightMapping{};
-        core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
-        core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
+        core::float4 mCheckerboardColorA{}; /**< RGB tint, enabled in W. */
+        core::float4 mCheckerboardColorB{}; /**< RGB tint, world-space cell size in W. */
         core::float4 mCheckerboardOffset{};
 
         // KHR_texture_transform: two affine UV rows per MapType.
@@ -151,14 +157,14 @@ namespace mikoto::renderer {
     };
 
     /**
-     * @brief Packs every texture-independent field of a surface material: OpenPBR's parameters, UV
+     * Packs every texture-independent field of a surface material: OpenPBR's parameters, UV
      * sets and transforms, the raster looks and the path-traced optics. Texture indices are left
      * invalid; fill them with PackMaterialTextures.
      */
     MKT_NODISCARD auto PackMaterialInfo( const material::SurfaceMaterial &source ) -> MeshMaterialInfo;
 
     /**
-     * @brief Derives the hot block's summary of the cold sections, mFeatures and mGraphOutputs.
+     * Derives the hot block's summary of the cold sections, mFeatures and mGraphOutputs.
      * Call after the last change to a record ( textures, graph, preview adjustments ), right
      * before it is uploaded.
      */
@@ -185,14 +191,14 @@ namespace mikoto::renderer {
     };
 
     /**
-     * @brief Puts a video on a packed surface material: the frame into the emission and/or base
+     * Puts a video on a packed surface material: the frame into the emission and/or base
      * colour map, brightness from nits, the off state, and the display structure the shaders add
      * ( Video_Helpers.slang ). Call after PackMaterialTextures, before FinishMaterialInfo.
      */
     auto ApplyVideoMaterial( MeshMaterialInfo &info, const VideoMaterialPacking &video ) -> void;
 
     /**
-     * @brief Calls visit( MapType, i32 &index ) for every texture index of a material, the single
+     * Calls visit( MapType, i32 &index ) for every texture index of a material, the single
      * list of descriptor-bearing fields shared by packing and remapping.
      */
     template<typename Visit>
@@ -203,7 +209,7 @@ namespace mikoto::renderer {
     }
 
     /**
-     * @brief Fills the texture indices of a packed material.
+     * Fills the texture indices of a packed material.
      * @param resolve Called with each MapType the material uses; returns the renderer's
      * descriptor index for it, or kInvalidTextureID to leave that map unbound.
      */

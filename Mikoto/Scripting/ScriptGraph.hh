@@ -26,6 +26,7 @@
 #include <Scripting/Script.hh>
 
 namespace mikoto::scripting {
+    /** What a pin carries. */
     enum class ScriptGraphValueType {
         eFlow,
         eFloat,
@@ -35,6 +36,7 @@ namespace mikoto::scripting {
         eKeyCode
     };
 
+    /** What a node does. */
     enum class ScriptNodeType {
         eBeginPlay,
         eFloat,
@@ -55,6 +57,7 @@ namespace mikoto::scripting {
         eVectorAdd
     };
 
+    /** A pin of a node and the value it has when nothing is connected. */
     struct ScriptPin {
         core::u64 mID{};
         eastl::string mName{};
@@ -69,6 +72,7 @@ namespace mikoto::scripting {
         eastl::string mText{};
     };
 
+    /** A node of a script graph. */
     struct ScriptNode {
         core::u64 mID{};
         ScriptNodeType mType{};
@@ -78,12 +82,14 @@ namespace mikoto::scripting {
         eastl::vector<ScriptPin> mPins{};
     };
 
+    /** A line between two pins. */
     struct ScriptLink {
         core::u64 mID{};
         core::u64 mSource{};
         core::u64 mDestination{};
     };
 
+    /** A message about a node. */
     struct ScriptDiagnostic {
         core::u64 mNode{};
         eastl::string mMessage{};
@@ -109,7 +115,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto Connect( core::u64 source, core::u64 destination ) -> bool;
         MKT_NODISCARD auto CanConnect( core::u64 source, core::u64 destination ) const -> bool;
 
-        // Transactional load: leaves the current document untouched on failure.
+        /** Transactional load: leaves the current document untouched on failure. */
         MKT_NODISCARD auto Deserialize( const YAML::Node& document, eastl::string& error ) -> bool;
 
     private:
@@ -118,6 +124,7 @@ namespace mikoto::scripting {
         core::u64 mNextID{ 1 };
     };
 
+    /** The Lua a graph became, or why it didn't. */
     struct ScriptCompileResult {
         bool mSuccess{};
         eastl::string mSource{};

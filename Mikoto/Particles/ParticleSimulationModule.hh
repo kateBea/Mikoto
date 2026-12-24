@@ -38,24 +38,25 @@ namespace mikoto::renderer {
 
 namespace mikoto::particles {
 
-    // Sprite records a view holds at most: one per emitter instance it draws.
+    /** Sprite records a view holds at most: one per emitter instance it draws. */
     inline constexpr core::u32 kMaxParticleSprites{ 4096 };
 
-    // What every particle of one emitter instance shares, for one view ( particles/Particle.slang ).
+    /** What every particle of one emitter instance shares, for one view ( particles/Particle.slang ). */
     struct ParticleSpriteRecord {
         core::float4 mTint{ 1.0f };
 
-        core::float4 mAxisAspect{};   // Fixed axis, width over height.
-        core::float4 mPivotSoftness{};// Pivot, procedural disc softness, bloom intensity.
+        core::float4 mAxisAspect{};   /**< Fixed axis, width over height. */
+        core::float4 mPivotSoftness{}; /**< Pivot, procedural disc softness, bloom intensity. */
 
         // Options packed for the shader.
-        core::uint4 mOptions{};       // Facing, blend, material graph index, flipbook mode.
-        core::uint4 mFlipbook{};      // Columns, rows, cycles bits, whether drawn after depth of field.
+        core::uint4 mOptions{};       /**< Facing, blend, material graph index, flipbook mode. */
+        core::uint4 mFlipbook{};      /**< Columns, rows, cycles bits, whether drawn after depth of field. */
 
-        core::uint4 mTextures{ kInvalidParticleTextureIndex };// Descriptors of the GPU texture slots.
+        core::uint4 mTextures{ kInvalidParticleTextureIndex }; /**< Descriptors of the GPU texture slots. */
         material::ColorGradientSettings mGradient{};
     };
 
+    /** What one view needs to draw the particles that the world simulated. */
     struct ParticleSimulationInfo {
         // Billboards gathered this frame.
         renderer::FGBufferHandle mRecords{};
@@ -69,7 +70,7 @@ namespace mikoto::particles {
         renderer::FGBufferHandle mArguments{};
         renderer::FGBufferHandle mAppearanceBuffer{};
 
-        // The world's GPU simulation, or this view's placeholders when there is none.
+        /** The world's GPU simulation, or this view's placeholders when there is none. */
         renderer::FGBufferHandle mPool{};
         renderer::FGBufferHandle mAliveLists{};
         renderer::FGBufferHandle mCounters{};
@@ -84,12 +85,12 @@ namespace mikoto::particles {
         // Draws.
         renderer::FGPipelineHandle mAlphaPipeline{};
         renderer::FGPipelineHandle mAdditivePipeline{};
-        renderer::FGPipelineHandle mTransparencyPipeline{};// order-independent alpha billboards
-        renderer::FGPipelineHandle mGridPipeline{};        // the transparency grid's occupancy and splat
+        renderer::FGPipelineHandle mTransparencyPipeline{}; /**< order-independent alpha billboards */
+        renderer::FGPipelineHandle mGridPipeline{};        /**< the transparency grid's occupancy and splat */
 
         renderer::FGSamplerHandle mSampler{};
 
-        // Gather, sort and collision passes are registered ( RegisterPreparation ).
+        /** Gather, sort and collision passes are registered ( RegisterPreparation ). */
         bool mPrepared{};
     };
 
@@ -103,7 +104,7 @@ namespace mikoto::particles {
     public:
         explicit ParticleSimulationModule( renderer::rhi::RenderResolution resolution );
 
-        // Adds the world's GPU simulation to the world graph once the scene has a GPU emitter.
+        /** Adds the world's GPU simulation to the world graph once the scene has a GPU emitter. */
         auto PrepareWorldGraph() -> void override;
 
         auto SetScene( const scene::World *scene ) -> void override;
@@ -113,21 +114,21 @@ namespace mikoto::particles {
          * billboards into the transparency targets; RegisterAdditivePass draws the rest. */
         auto RegisterRenderPass( renderer::FrameGraph &graph ) -> void;
 
-        // Gather, sort and collision: once per graph, before the first pass that draws.
+        /** Gather, sort and collision: once per graph, before the first pass that draws. */
         auto RegisterPreparation( renderer::FrameGraph &graph ) -> void;
 
-        // Order-independent only: additive billboards after the transparency resolve.
+        /** Order-independent only: additive billboards after the transparency resolve. */
         auto RegisterAdditivePass( renderer::FrameGraph &graph ) -> void;
 
-        // Billboards of emitters that stay sharp, over the depth of field's result.
+        /** Billboards of emitters that stay sharp, over the depth of field's result. */
         auto RegisterAfterDepthOfField( renderer::FrameGraph &graph ) -> void;
 
-        // After the world graph prepared: enables the sort passes this frame's particles need.
+        /** After the world graph prepared: counts this frame's particles, which decides the passes that run. */
         auto PrepareFrame( renderer::FrameGraph &graph ) -> void override;
 
         auto RegisterSimulationPasses( renderer::FrameGraph &graph ) -> void;
 
-        // Alpha billboards in the order-independent transparency grid ( occupancy or splat stage ).
+        /** Alpha billboards in the order-independent transparency grid ( occupancy or splat stage ). */
         auto RegisterTransparency( renderer::FrameGraph &graph, core::u32 stage ) -> void;
 
         /** Simulation passes, the transparency grid's billboards, the draw and the additive
@@ -137,15 +138,8 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetVisibleCount() const -> core::u32;
         MKT_NODISCARD auto GetDroppedCount() const -> core::u32;
 
-        // The billboard draws, hidden in the armature-only view.
+        /** The billboard draws, hidden in the armature-only view. */
         MKT_NODISCARD auto GetSurfacePasses() const -> eastl::span<const core::cstr> override;
-
-    private:
-        // [Internal types]
-        struct SortPass {
-            eastl::string mName{};
-            core::u32 mStage{};// The sort size it needs.
-        };
 
     private:
         // [Internal usage]
@@ -187,10 +181,8 @@ namespace mikoto::particles {
 
         // GPU particles this view reads at most ( the world's live bound ), and the sort size.
         core::u32 mGpuThreads{};
-        core::u32 mSortSize{ ~0u };
-        eastl::vector<SortPass> mSortPasses{};
+        core::u32 mSortSize{};
         bool mPublishCollision{};
-        bool mCollisionPassesEnabled{ true };
 
         // Stand-ins for the world's storages while it has no GPU simulation.
         eastl::array<eastl::shared_ptr<renderer::FGSharedBufferStorage>, kParticleGpuStorageCount> mPlaceholders{};

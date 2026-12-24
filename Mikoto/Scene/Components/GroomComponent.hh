@@ -39,10 +39,11 @@ namespace YAML {
 namespace mikoto::scene {
     class MeshComponent;
 
+    /** Where the hair comes from. */
     enum class GroomSource : core::u8 {
-        eHairCap,// procedural hair on a sphere ( a head ) of mCapRadius
-        eFur,    // procedural fur on the entity's mesh
-        eFile,   // a cooked .mkgroom ( Alembic curves imported in the editor )
+        eHairCap, /**< procedural hair on a sphere ( a head ) of mCapRadius */
+        eFur,    /**< procedural fur on the entity's mesh */
+        eFile,   /**< a cooked .mkgroom ( Alembic curves imported in the editor ) */
         eCount
     };
 
@@ -51,17 +52,17 @@ namespace mikoto::scene {
      */
     struct GroomAppearance {
         // Pigment.
-        core::f32 mEumelanin{ 1.3f };   // 0.3 blond, 1.3 brown, 8 black
-        core::f32 mPheomelanin{ 0.0f }; // red hair
+        core::f32 mEumelanin{ 1.3f };   /**< 0.3 blond, 1.3 brown, 8 black */
+        core::f32 mPheomelanin{ 0.0f }; /**< red hair */
 
         // Colour instead of pigment.
         bool mUseColor{};
         core::float3 mColor{ 0.35f, 0.2f, 0.1f };
 
         // Fibre surface.
-        core::f32 mLongitudinalRoughness{ 0.3f };// beta_m
-        core::f32 mAzimuthalRoughness{ 0.3f };   // beta_n
-        core::f32 mCuticleTilt{ 2.0f };          // alpha, degrees
+        core::f32 mLongitudinalRoughness{ 0.3f }; /**< beta_m */
+        core::f32 mAzimuthalRoughness{ 0.3f };   /**< beta_n */
+        core::f32 mCuticleTilt{ 2.0f };          /**< alpha, degrees */
         core::f32 mIndexOfRefraction{ 1.55f };
 
         MKT_NODISCARD auto operator==( const GroomAppearance &other ) const -> bool = default;
@@ -71,16 +72,16 @@ namespace mikoto::scene {
     struct GroomSimulation {
         bool mEnabled{ true };
 
-        core::f32 mDamping{ 0.03f };        // velocity lost per step
-        core::f32 mLocalStiffness{ 0.5f };  // keeps each segment's rest bend relative to its parent
-        core::f32 mGlobalStiffness{ 0.2f }; // pulls points near the root toward their rest pose; tips stay free
+        core::f32 mDamping{ 0.03f };        /**< velocity lost per step */
+        core::f32 mLocalStiffness{ 0.5f };  /**< keeps each segment's rest bend relative to its parent */
+        core::f32 mGlobalStiffness{ 0.2f }; /**< pulls points near the root toward their rest pose; tips stay free */
 
         // Forces.
-        core::f32 mGravity{ 1.0f };         // scales world gravity
-        core::f32 mWind{ 1.0f };            // scales the world wind field
+        core::f32 mGravity{ 1.0f };         /**< scales world gravity */
+        core::f32 mWind{ 1.0f };            /**< scales the world wind field */
 
         core::u32 mIterations{ 4 };
-        core::f32 mCollisionRadius{};       // a sphere around the entity's origin, in groom space; 0 for none
+        core::f32 mCollisionRadius{};       /**< a sphere around the entity's origin, in groom space; 0 for none */
 
         MKT_NODISCARD auto operator==( const GroomSimulation &other ) const -> bool = default;
     };
@@ -90,17 +91,18 @@ namespace mikoto::scene {
      */
     struct GroomLod {
         bool mEnabled{ true };
-        core::f32 mStrandPixels{ 0.25f };    // projected strand width below which strands are dropped
-        core::f32 mMinimumFraction{ 0.05f }; // the fewest strands drawn, as a fraction
+        core::f32 mStrandPixels{ 0.25f };    /**< projected strand width below which strands are dropped */
+        core::f32 mMinimumFraction{ 0.05f }; /**< the fewest strands drawn, as a fraction */
 
         MKT_NODISCARD auto operator==( const GroomLod &other ) const -> bool = default;
     };
 
+    /** Hair or fur on an actor. */
     class GroomComponent : public core::RevisionTracked {
     public:
         GroomComponent() = default;
 
-        // Shape changes regenerate the groom; appearance, simulation and LOD do not.
+        /** Shape changes regenerate the groom; appearance, simulation and LOD do not. */
         auto SetSource( GroomSource source ) -> void;
         auto SetShape( const asset::GroomShape &shape ) -> void;
         auto SetCapRadius( core::f32 radius ) -> void;

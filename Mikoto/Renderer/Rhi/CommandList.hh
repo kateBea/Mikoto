@@ -40,7 +40,11 @@
 #include <Renderer/Rhi/Utility.hh>
 
 namespace mikoto::renderer::rhi {
+    class IVideoEncoder;
+    class IVideoSurface;
+
     struct VideoDecodeDescription;
+    struct VideoEncodeDescription;
 
     // Forward declaration
     class IQueue;
@@ -58,7 +62,7 @@ namespace mikoto::renderer::rhi {
         core::u32 mDepth{ 1 };
         core::u32 mMipLevel{};
 
-        core::u32 mArrayLayer{}; // Cube face, for example.
+        core::u32 mArrayLayer{}; /**< Cube face, for example. */
     };
 
     /**
@@ -71,28 +75,11 @@ namespace mikoto::renderer::rhi {
         eastl::fixed_vector<Viewport, kMaxViewports> mViewports{};
         eastl::fixed_vector<Rect, kMaxViewports> mScissorRects{};
 
-        /**
-         * Adds the supplied value through AddViewport.
-         *
-         * @param v Input value used by this operation.
-         * @returns The result of AddViewport.
-         */
         auto AddViewport( const Viewport& v ) -> ViewportState&;
 
-        /**
-         * Adds the supplied value through AddScissorRect.
-         *
-         * @param r Input value used by this operation.
-         * @returns The result of AddScissorRect.
-         */
         auto AddScissorRect( const Rect& r ) -> ViewportState&;
 
-        /**
-         * Adds the supplied value through AddViewportAndScissorRect.
-         *
-         * @param v Input value used by this operation.
-         * @returns The result of AddViewportAndScissorRect.
-         */
+        /** Cuts off at the viewport's own edges. */
         auto AddViewportAndScissorRect( const Viewport& v ) -> ViewportState&;
     };
 
@@ -110,60 +97,18 @@ namespace mikoto::renderer::rhi {
         core::u32 mFirstIndex{ 0 };
         core::i32 mVertexOffset{ 0 };
 
-        /**
-         * Sets the value handled by SetVertexCount.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetVertexCount.
-         */
         constexpr auto SetVertexCount( core::u32 value ) -> DrawArguments& { mVertexCount = value; return *this; }
 
-        /**
-         * Sets the value handled by SetIndexCount.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetIndexCount.
-         */
         constexpr auto SetIndexCount(core::u32 value) -> DrawArguments& { mIndexCount = value; return *this; }
 
-        /**
-         * Sets the value handled by SetInstanceCount.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetInstanceCount.
-         */
         constexpr auto SetInstanceCount(core::u32 value) -> DrawArguments& { mInstanceCount = value; return *this; }
 
-        /**
-         * Sets the value handled by SetFirstVertex.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetFirstVertex.
-         */
         constexpr auto SetFirstVertex(core::u32 value) -> DrawArguments& { mFirstVertex = value; return *this; }
 
-        /**
-         * Sets the value handled by SetFirstInstance.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetFirstInstance.
-         */
         constexpr auto SetFirstInstance(core::u32 value) -> DrawArguments& { mFirstInstance = value; return *this; }
 
-        /**
-         * Sets the value handled by SetFirstIndex.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetFirstIndex.
-         */
         constexpr auto SetFirstIndex(core::u32 value) -> DrawArguments& { mFirstIndex = value; return *this; }
 
-        /**
-         * Sets the value handled by SetVertexOffset.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetVertexOffset.
-         */
         constexpr auto SetVertexOffset( core::i32 value ) -> DrawArguments& { mVertexOffset = value; return *this; }
     };
 
@@ -176,52 +121,28 @@ namespace mikoto::renderer::rhi {
         core::u32 mStartVertexLocation{ 0 };
         core::u32 mStartInstanceLocation{ 0 };
 
-        /**
-         * Sets the value handled by SetVertexCount.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetVertexCount.
-         */
         constexpr auto SetVertexCount(core::u32 value) -> DrawIndirectArguments& { mVertexCount = value; return *this; }
 
-        /**
-         * Sets the value handled by SetInstanceCount.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetInstanceCount.
-         */
         constexpr auto SetInstanceCount(core::u32 value) -> DrawIndirectArguments& { mInstanceCount = value; return *this; }
 
-        /**
-         * Sets the value handled by SetStartVertexLocation.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetStartVertexLocation.
-         */
         constexpr auto SetStartVertexLocation(core::u32 value) -> DrawIndirectArguments& { mStartVertexLocation = value; return *this; }
 
-        /**
-         * Sets the value handled by SetStartInstanceLocation.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetStartInstanceLocation.
-         */
         constexpr auto SetStartInstanceLocation(core::u32 value) -> DrawIndirectArguments& { mStartInstanceLocation = value; return *this; }
     };
 
-    /** @brief Invocation dimensions for the currently bound ray-tracing pipeline.
+    /** Invocation dimensions for the currently bound ray-tracing pipeline.
      *
      * Bind the pipeline, resources and constants explicitly before dispatch.
      * The caller owns resource transitions and bindless resource lifetimes.
      */
     struct RayTracingDispatchDescription {
-        /** @brief The number of ray generation shader invocations in the X dimension. */
+        /** The number of ray generation shader invocations in the X dimension. */
         core::u32 mWidth{};
 
-        /** @brief The number of ray generation shader invocations in the Y dimension. */
+        /** The number of ray generation shader invocations in the Y dimension. */
         core::u32 mHeight{};
 
-        /** @brief The number of ray generation shader invocations in the Z dimension. Defaults to 1. */
+        /** The number of ray generation shader invocations in the Z dimension. Defaults to 1. */
         core::u32 mDepth{ 1 };
     };
 
@@ -235,44 +156,14 @@ namespace mikoto::renderer::rhi {
         core::i32 mBaseVertexLocation{ 0 };
         core::u32 mStartInstanceLocation{ 0 };
 
-        /**
-         * Sets the value handled by SetIndexCount.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetIndexCount.
-         */
         constexpr auto SetIndexCount(core::u32 value) -> DrawIndexedIndirectArguments& { mIndexCount = value; return *this; }
 
-        /**
-         * Sets the value handled by SetInstanceCount.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetInstanceCount.
-         */
         constexpr auto SetInstanceCount(core::u32 value) -> DrawIndexedIndirectArguments& { mInstanceCount = value; return *this; }
 
-        /**
-         * Sets the value handled by SetStartIndexLocation.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetStartIndexLocation.
-         */
         constexpr auto SetStartIndexLocation(core::u32 value) -> DrawIndexedIndirectArguments& { mStartIndexLocation = value; return *this; }
 
-        /**
-         * Sets the value handled by SetBaseVertexLocation.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetBaseVertexLocation.
-         */
         constexpr auto SetBaseVertexLocation(core::i32 value) -> DrawIndexedIndirectArguments& { mBaseVertexLocation = value; return *this; }
 
-        /**
-         * Sets the value handled by SetStartInstanceLocation.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetStartInstanceLocation.
-         */
         constexpr auto SetStartInstanceLocation(core::u32 value) -> DrawIndexedIndirectArguments& { mStartInstanceLocation = value; return *this; }
     };
 
@@ -287,50 +178,20 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param b Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator==( const VertexBufferBinding& b ) const -> bool;
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param b Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator!=( const VertexBufferBinding& b ) const -> bool;
 
-        /**
-         * Sets the value handled by SetBuffer.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetBuffer.
-         */
         auto SetBuffer( IBuffer* value ) -> VertexBufferBinding&;
 
-        /**
-         * Sets the value handled by SetBufferBinding.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetBufferBinding.
-         */
         auto SetBufferBinding( core::u32 value ) -> VertexBufferBinding&;
 
-        /**
-         * Sets the value handled by SetOffset.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetOffset.
-         */
         auto SetOffset( core::u64 value ) -> VertexBufferBinding&;
 
-        /**
-         * Sets the value handled by SetElementStride.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetElementStride.
-         */
         auto SetElementStride( core::u64 value ) -> VertexBufferBinding&;
     };
 
@@ -344,42 +205,18 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param b Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator==( const IndexBufferBinding& b ) const -> bool;
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param b Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator!=( const IndexBufferBinding& b ) const -> bool;
 
-        /**
-         * Sets the value handled by SetBuffer.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetBuffer.
-         */
         auto SetBuffer( IBuffer* value ) -> IndexBufferBinding&;
 
-        /**
-         * Sets the value handled by SetFormat.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetFormat.
-         */
         auto SetFormat( Format value ) -> IndexBufferBinding&;
 
-        /**
-         * Sets the value handled by SetOffset.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetOffset.
-         */
         auto SetOffset( core::u32 value ) -> IndexBufferBinding&;
     };
 
@@ -387,6 +224,7 @@ namespace mikoto::renderer::rhi {
      * Render-pass-like state, including render targets, clears and render area.
      */
     struct RenderPassDescription {
+        /** A color target and what happens to its contents first. */
         struct RenderTargetState {
             Color mClearColor{ kColorWhite };
             LoadOp mLoadOp{ LoadOp::eLoad };
@@ -400,40 +238,13 @@ namespace mikoto::renderer::rhi {
         RenderTargetState mDepthTarget{};
         eastl::fixed_vector<RenderTargetState, kMaxRenderTargets> mCurrentRenderTargets{};
 
-        /**
-         * Sets the value handled by SetScopeName.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetScopeName.
-         */
         auto SetScopeName( eastl::string_view name ) -> RenderPassDescription&;
 
-        /**
-         * Sets the value handled by SetRenderArea.
-         *
-         * @param rec Input value used by this operation.
-         * @returns The result of SetRenderArea.
-         */
         auto SetRenderArea( const Rect& rec ) -> RenderPassDescription&;
 
-        /**
-         * Adds the supplied value through AddDepthTarget.
-         *
-         * @param target Input value used by this operation.
-         * @param op Input value used by this operation.
-         * @returns The result of AddDepthTarget.
-         */
         auto AddDepthTarget( TextureHandle target, LoadOp op = LoadOp::eClear ) -> RenderPassDescription&;
 
-        /**
-         * Adds the supplied value through AddRenderTarget.
-         *
-         * @param target Input value used by this operation.
-         * @param c Input value used by this operation.
-         * @param op Input value used by this operation.
-         * @param set Input value used by this operation.
-         * @returns The result of AddRenderTarget.
-         */
+        /** The color only counts with LoadOp::eClear. */
         auto AddRenderTarget( TextureHandle target, const Color& c, LoadOp op = LoadOp::eClear, TextureSubresourceSet set = kAllSubResources ) -> RenderPassDescription&;
     };
 
@@ -509,8 +320,10 @@ namespace mikoto::renderer::rhi {
         auto SetAfterAccess( BarrierAccessFlags access ) -> TextureBarrierDescription&;
     };
 
-    // Global visibility for opaque resource allocations, such as SDK-owned
-    // weights and history. A buffer barrier cannot cover these hidden objects.
+    /**
+     * Global visibility for opaque resource allocations, such as SDK-owned
+     * weights and history. A buffer barrier cannot cover these hidden objects.
+     */
     struct MemoryBarrierDescription {
         PipelineStageFlags mStageBefore{ PipelineStageFlagsBits::None };
         BarrierAccessFlags mAccessBefore{ BarrierAccessFlagsBits::None };
@@ -540,45 +353,18 @@ namespace mikoto::renderer::rhi {
 
         static constexpr core::u32 kMaxResourceSets{ 32 };
 
-        // key = binding index (set index)
+        /** key = binding index (set index) */
         eastl::fixed_hash_map<core::u32, IBindingTable*, kMaxResourceSets> mResourceSets{};
 
         IPipelineLayout* mPipelineLayout{};
         PipelineType mBindPoint{};
 
-        /**
-         * Sets the value handled by SetPipelineLayout.
-         *
-         * @param layout Input value used by this operation.
-         * @returns The result of SetPipelineLayout.
-         */
         auto SetPipelineLayout( IPipelineLayout* layout ) -> BindResourcesDescription&;
 
-        /**
-         * Sets the value handled by SetBindPoint.
-         *
-         * @param bindPoint Input value used by this operation.
-         * @returns The result of SetBindPoint.
-         */
         auto SetBindPoint( PipelineType bindPoint ) -> BindResourcesDescription&;
 
-        /**
-         * Sets the value handled by SetPushConstants.
-         *
-         * @param ptr Input value used by this operation.
-         * @param sizeBytes Input value used by this operation.
-         * @param stage Input value used by this operation.
-         * @returns The result of SetPushConstants.
-         */
         auto SetPushConstants( const void* ptr, core::usize sizeBytes, ShaderFlags stage ) -> BindResourcesDescription&;
 
-        /**
-         * Adds the supplied value through AddResourceSet.
-         *
-         * @param bindingIndex Input value used by this operation.
-         * @param set Input value used by this operation.
-         * @returns The result of AddResourceSet.
-         */
         auto AddResourceSet( core::u32 bindingIndex, IBindingTable* set ) -> BindResourcesDescription&;
     };
 
@@ -588,12 +374,6 @@ namespace mikoto::renderer::rhi {
     struct CommandListBeginDescription {
         eastl::string mScopeName{};
 
-        /**
-         * Sets the value handled by SetScopeName.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetScopeName.
-         */
         auto SetScopeName( eastl::string_view name ) -> CommandListBeginDescription;
     };
 
@@ -605,15 +385,20 @@ namespace mikoto::renderer::rhi {
         QueueType mQueueType{ QueueType::eInvalid };
         QueueOpSupportFlags mQueueOpSupportFlags{ };
 
-        // If different to 0 the command buffer pre-allocates
-        // this amount of backend specific command buffers
-        // and recycles them on every usage
+        /**
+         * If different to 0 the command buffer pre-allocates
+         * this amount of backend specific command buffers
+         * and recycles them on every usage
+         */
         core::u32 mSelfManagedCommandListCount{ 3 };
     };
 
+    /** How many commands a list recorded. */
     struct CommandListStatistics {
-        // Count submitted native barriers,
-        // Counts reflect explicit native buffer, texture and global barriers.
+        /**
+         * Count submitted native barriers,
+         * Counts reflect explicit native buffer, texture and global barriers.
+         */
         struct BarrierStatistics {
             core::u64 mImageCount{};
             core::u64 mBufferCount{};
@@ -621,7 +406,7 @@ namespace mikoto::renderer::rhi {
             core::u64 mCallCount{};
         };
 
-        // Count recorded API calls; an indirect batch is one draw submission.
+        /** Count recorded API calls; an indirect batch is one draw submission. */
         core::u64 mDrawCallCount{};
         core::u64 mIndirectDrawCallCount{};
         core::u64 mDispatchCallCount{};
@@ -649,7 +434,7 @@ namespace mikoto::renderer::rhi {
         using DeviceObject::Initialize;
 
         /**
-         * @brief Records the decoding of one H.264 picture.
+         * Records the decoding of one H.264 picture.
          * 
          * @param description Decoder, parsed picture, output and reconstruction surfaces,
          * reference pictures with their DPB slots, and optional session-reset request.
@@ -659,10 +444,20 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DecodeVideo( const VideoDecodeDescription& description ) -> void = 0;
 
+        /** Copies full-resolution luma ( R8 ) and half-resolution chroma ( RG8 ) into a picture to
+         * encode, on a queue that copies. All three have to be in their copy layouts. */
+        virtual auto WriteVideoPicture( IVideoSurface* picture, ITexture* luma, ITexture* chroma ) -> void = 0;
+
+        /** Encodes the next picture of the encoder's stream, on the encode queue. The picture has to
+         * be in the VideoEncodeSource layout. */
+        virtual auto EncodeVideo( const VideoEncodeDescription& description ) -> void = 0;
+
+        /** Makes a slot's encoded picture readable for the CPU once this list is done, on a queue
+         * that copies and after the encode queue is. */
+        virtual auto ReadVideoPicture( IVideoEncoder* encoder, core::u32 slot ) -> void = 0;
+
         /**
          * Opens a new recording scope using @p desc.
-         *
-         * @param desc Input value used by this operation.
          */
         virtual auto Open( const CommandListBeginDescription& desc ) -> void = 0;
 
@@ -672,7 +467,7 @@ namespace mikoto::renderer::rhi {
         virtual auto Close() -> void = 0;
 
         /**
-         * @brief Records explicit synchronization barriers immediately.
+         * Records explicit synchronization barriers immediately.
          * @param description Resource ranges, access masks and synchronization scopes.
          * @pre This command list is recording.
          */
@@ -893,7 +688,7 @@ namespace mikoto::renderer::rhi {
         virtual auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void = 0;
 
         /**
-         * @brief Records indexed indirect draws with a GPU-provided draw count.
+         * Records indexed indirect draws with a GPU-provided draw count.
          *
          * At execution, reads one unsigned 32-bit count from countBuffer and
          * executes min(count, maxDrawCount) records from the bound indirect buffer.
@@ -921,7 +716,7 @@ namespace mikoto::renderer::rhi {
         virtual auto DrawIndexedIndirectCount( IBuffer *countBuffer, core::u32 offset, core::u32 countOffset, core::u32 maxDrawCount ) -> void = 0;
 
         /**
-         * @brief Records graphics work through the bound mesh-shader pipeline.
+         * Records graphics work through the bound mesh-shader pipeline.
          *
          * The dimensions launch workgroups of the first active geometry stage:
          * the task/amplification shader when present, otherwise the mesh shader.
@@ -967,7 +762,16 @@ namespace mikoto::renderer::rhi {
         virtual auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void = 0;
 
         /**
-         * @brief Dispatches rays using the currently bound pipeline and resources.
+         * Records a compute dispatch whose size the GPU wrote.
+         *
+         * @param arguments Buffer containing three consecutive uint32 counts (X, Y, Z), created for
+         * indirect draws and transitioned to indirect arguments.
+         * @param offset Byte offset of X, aligned to uint32. All three counts must fit.
+         */
+        virtual auto DispatchIndirect( IBuffer *arguments, core::u32 offset ) -> void = 0;
+
+        /**
+         * Dispatches rays using the currently bound pipeline and resources.
          *
          * Requires a recording graphics command list outside a render pass.
          * Bind pipeline, tables and constants separately and transition resources
@@ -978,7 +782,7 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DispatchRays( const RayTracingDispatchDescription& desc ) -> void = 0;
 
-        /** @brief Binds a built shader table for subsequent ray dispatches.
+        /** Binds a built shader table for subsequent ray dispatches.
          *
          * @param table Table from this device, associated with the ray pipeline.
          * @throws core::RuntimeException If the table is unbuilt or incompatible.
@@ -1004,7 +808,7 @@ namespace mikoto::renderer::rhi {
         virtual auto BeginDebugLabel( eastl::string_view name, Color color ) -> void = 0;
 
         /**
-         * @brief Closes the innermost region opened with BeginDebugLabel().
+         * Closes the innermost region opened with BeginDebugLabel().
          *
          * @pre This command list is recording. Every opened label must be closed
          *      on the same command list in reverse nesting order.
@@ -1015,7 +819,7 @@ namespace mikoto::renderer::rhi {
         virtual auto EndDebugLabel() -> void = 0;
 
         /**
-         * @brief Collects completed Tracy GPU timings and prepares this recording's profiler context.
+         * Collects completed Tracy GPU timings and prepares this recording's profiler context.
          *
          * Publishes available timestamps from earlier recordings to Tracy and
          * associates the queue's profiling context with the current recording.
@@ -1034,7 +838,7 @@ namespace mikoto::renderer::rhi {
         virtual auto CollectGpuProfile() -> void = 0;
 
         /**
-         * @brief Begins a named Tracy timing zone in the current GPU recording.
+         * Begins a named Tracy timing zone in the current GPU recording.
          *
          * Records the start timestamp; pair with EndGpuProfileZone() after the
          * commands to measure. A zone may span barriers and one or more render passes.
@@ -1054,7 +858,7 @@ namespace mikoto::renderer::rhi {
         virtual auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void = 0;
 
         /**
-         * @brief Ends the active Tracy GPU timing zone on this command list.
+         * Ends the active Tracy GPU timing zone on this command list.
          *
          * Records the end timestamp and any backend-required timestamp resolve.
          * End the zone before beginning another; there is no nested-zone stack.
@@ -1071,7 +875,7 @@ namespace mikoto::renderer::rhi {
         virtual auto EndGpuProfileZone() -> void = 0;
 
         /**
-         * @brief Prepares all slots in a query pool for a new submission batch.
+         * Prepares all slots in a query pool for a new submission batch.
          *
          * Resets the pool's recording state and records a native reset where required.
          * This does not reset the command list or wait for earlier GPU work.
@@ -1085,7 +889,7 @@ namespace mikoto::renderer::rhi {
         virtual auto Reset( IQueryPool* pool ) -> void = 0;
 
         /**
-         * @brief Begins a range query at the specified pool slot.
+         * Begins a range query at the specified pool slot.
          *
          * @param pool Initialized non-timestamp pool for this device and queue.
          * @param index Zero-based slot index, less than the pool's capacity.
@@ -1098,7 +902,7 @@ namespace mikoto::renderer::rhi {
         virtual auto BeginQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
 
         /**
-         * @brief Ends the active range query at the specified pool slot.
+         * Ends the active range query at the specified pool slot.
          *
          * @param pool Pool passed to the matching BeginQuery().
          * @param index Slot passed to the matching BeginQuery().
@@ -1109,7 +913,7 @@ namespace mikoto::renderer::rhi {
         virtual auto EndQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
 
         /**
-         * @brief Records a GPU timestamp into a reset slot.
+         * Records a GPU timestamp into a reset slot.
          *
          * @param pool Initialized timestamp pool for this device and queue.
          * @param index Zero-based slot index, less than the pool's capacity.
@@ -1121,7 +925,7 @@ namespace mikoto::renderer::rhi {
         virtual auto WriteTimestamp( IQueryPool* pool, core::u32 index ) -> void = 0;
 
         /**
-         * @brief Prepares a completed query range for host readback.
+         * Prepares a completed query range for host readback.
          *
          * Records a result copy where the backend requires one, or marks the
          * range for direct host retrieval. This method neither waits nor returns
@@ -1138,7 +942,7 @@ namespace mikoto::renderer::rhi {
         virtual auto Resolve( IQueryPool* pool, core::u32 first, core::u32 count ) -> void = 0;
 
         /**
-         * @brief Records an initial immutable acceleration-structure build.
+         * Records an initial immutable acceleration-structure build.
          *
          * A top-level build also builds any previously unbuilt bottom-level
          * dependencies. Inputs and the structure are retained by the recording.
@@ -1155,7 +959,7 @@ namespace mikoto::renderer::rhi {
         virtual auto Build( IAccelerationStructure* structure ) -> void = 0;
 
         /**
-         * @brief Acquires a buffer range from another queue on the receiving command list.
+         * Acquires a buffer range from another queue on the receiving command list.
          *
          * Pair with ReleaseResource() on sourceQueue using the same description.
          * Record before the receiving queue's first access to the range. The caller
@@ -1178,7 +982,7 @@ namespace mikoto::renderer::rhi {
         virtual auto AcquireResource( const BufferBarrierDescription& description, IQueue* sourceQueue ) -> void = 0;
 
         /**
-         * @brief Releases a buffer range to another queue on the producing command list.
+         * Releases a buffer range to another queue on the producing command list.
          *
          * Record after the producing queue's last access to the range. Pair with
          * AcquireResource() on destQueue using the same description. The caller
@@ -1201,7 +1005,7 @@ namespace mikoto::renderer::rhi {
         virtual auto ReleaseResource( const BufferBarrierDescription& description, IQueue* destQueue ) -> void = 0;
 
         /**
-         * @brief Acquires texture subresources from another queue on the receiving command list.
+         * Acquires texture subresources from another queue on the receiving command list.
          *
          * Pair with ReleaseResource() on sourceQueue using the same description,
          * including explicit (non-Unknown) before/after layouts. Record before the
@@ -1221,7 +1025,7 @@ namespace mikoto::renderer::rhi {
         virtual auto AcquireResource( const TextureBarrierDescription& description, IQueue* sourceQueue ) -> void = 0;
 
         /**
-         * @brief Releases texture subresources to another queue on the producing command list.
+         * Releases texture subresources to another queue on the producing command list.
          *
          * Record after the producing queue's last access to these subresources.
          * Pair with AcquireResource() on destQueue using the same description,
@@ -1242,13 +1046,13 @@ namespace mikoto::renderer::rhi {
         virtual auto ReleaseResource( const TextureBarrierDescription& description, IQueue* destQueue ) -> void = 0;
 
         /**
-         * @brief Retrieves the counters for the current command-list recording.
+         * Retrieves the counters for the current command-list recording.
          * @returns Borrowed counters owned by this command list, initially zero.
          */
         MKT_NODISCARD virtual auto GetStatistics() const -> const CommandListStatistics& = 0;
 
         /**
-         * @brief Returns the synchronization usage tracked by this command-buffer recording.
+         * Returns the synchronization usage tracked by this command-buffer recording.
          *
          * @param resource Resource owned by the same device as this command list.
          * @returns A copy of the recorded stage/access scopes, including the layout
@@ -1266,7 +1070,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto GetResourceUsage( const DeviceObject* resource ) const -> eastl::optional<ResourceUsage> = 0;
 
         /**
-         * @brief Returns a recorded texture usage covering the requested subresources.
+         * Returns a recorded texture usage covering the requested subresources.
          *
          * @param texture Texture owned by the same device as this command list.
          * @param range Mip levels and array slices to query; defaults to all subresources.
@@ -1283,7 +1087,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto GetTextureUsage( const ITexture* texture, const TextureSubresourceSet& range = kAllSubResources ) const -> eastl::optional<ResourceUsage> = 0;
 
         /**
-         * @brief Records a denoiser's prepared one-time uploads and SDK feature creation.
+         * Records a denoiser's prepared one-time uploads and SDK feature creation.
          *
          * Expensive CPU preparation belongs to device-side denoiser creation. This
          * call appends its pending GPU initialization commands to the current recording;
@@ -1307,7 +1111,7 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto InitializeDenoiser( DenoiserBase *denoiser ) -> bool = 0;
 
         /**
-         * @brief Records one denoiser evaluation using the supplied images and view data.
+         * Records one denoiser evaluation using the supplied images and view data.
          *
          * @param denoiser Non-null, initialized feature belonging to this device/view.
          * @param dispatch Input/output textures and frame parameters matching the

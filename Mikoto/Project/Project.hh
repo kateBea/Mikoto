@@ -49,6 +49,7 @@ namespace mikoto::scene {
 
 namespace mikoto::project {
 
+    /** The name and folders of a new project. */
     struct ProjectCreateDescription {
         eastl::string mName{};
 
@@ -56,6 +57,7 @@ namespace mikoto::project {
         filesystem::Path mCacheDirectory{};
     };
 
+    /** An open project: its folders, its settings and its scenes. Saved as a `.mktproj` file. */
     class Project final : public core::ISerializable, public core::RevisionTracked {
     public:
         explicit Project( eastl::string_view name );
@@ -98,6 +100,8 @@ namespace mikoto::project {
         auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
 
         auto SetMainCamera( const scene::Camera *camera ) -> void;
+
+        /** Reads the editor camera's place and lens from the project's file. */
         auto RestoreMainCamera( scene::Camera &camera ) const -> void;
 
         auto Deserialize( const filesystem::Path& filename ) -> void override;
@@ -136,6 +140,8 @@ namespace mikoto::project {
          * restores one. The camera's pose and orbit distance follow navigation and are left out.
          */
         MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings ) -> eastl::string;
+
+        /** Applies a project file's camera and renderer settings, for undo. */
         static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings ) -> void;
 
     private:

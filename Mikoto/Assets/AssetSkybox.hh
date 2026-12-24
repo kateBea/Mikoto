@@ -24,6 +24,7 @@
 
 namespace mikoto::asset {
 
+    /** Which sky image to load. */
     struct SkyboxLoadDescription {
         filesystem::Path mPath{};
         LoadPriority mPriority{ LoadPriority::eNormal };

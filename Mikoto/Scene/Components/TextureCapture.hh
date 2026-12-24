@@ -20,12 +20,12 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Material/SurfaceMaterial.hh>
+#include <MediaPlayer/Video/ScreenPicture.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Rhi/Texture.hh>
 
 #include <Scene/Components/RenderingComponents.hh>
+#include <Scene/Components/ScreenContent.hh>
 #include <Scene/SceneCamera.hh>
 
 namespace mikoto::scene {
@@ -33,46 +33,38 @@ namespace mikoto::scene {
     class World;
 
     /**
-     * What a TextureRenderComponent shows: its own view of the world and the material that carries it.
+     * What a TextureRenderComponent shows: its own view of the world, as the picture of a screen.
      * Runtime state, a component of its own on the same entity ( as in AudioRuntime.hh ), made and
      * updated by CaptureSystem while the component has a camera.
      */
     class TextureCapture final {
     public:
-        /** Prepares the stable rendering material before any capture extracts the world.
-         * @param source Authored material to clone; the asset itself remains unchanged. */
-        auto PrepareMaterial( const TextureRenderComponent &component, const material::MaterialHandle &source ) -> void;
-
-        /** Draws the camera's view when it is due. */
+        /** Draws the camera's view when it is due. The screen itself shows in it with its last
+         * picture, as in front of a real camera. */
         auto Update( World &scene, const TextureRenderComponent &component, const CameraComponent &camera, const core::float4x4 &cameraWorld,
-            const material::MaterialHandle &source, core::f32 timeStep ) -> void;
+            core::f32 timeStep ) -> void;
 
-        /** The canonical capture material, independent of the current view; empty without one. */
-        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
+        /** The video material, following the component's file once it was updated. */
+        MKT_NODISCARD auto GetMaterial() -> ScreenMaterial &;
+        MKT_NODISCARD auto GetMaterial() const -> const ScreenMaterial &;
 
-        /** The material visible in the view being rendered; empty in the capture's own view, which
-         * shows the authored one. */
-        MKT_NODISCARD auto GetViewMaterial() const -> material::MaterialHandle;
+        /** Empty until the first view. */
+        MKT_NODISCARD auto GetPicture() const -> const mediaplayer::ScreenPictureHandle &;
 
-        /** Changes with every picture. */
-        MKT_NODISCARD auto GetTextureRevision() const -> core::u64;
+        /** Whether its own view is being drawn, so the picture's frame is being written. */
+        MKT_NODISCARD auto IsDrawing() const -> bool;
 
     private:
         SceneCamera mCamera{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
-        renderer::rhi::TextureHandle mTexture{};
-        core::u64 mTextureRevision{};
 
-        // The authored material, and the clone that shows the picture.
-        material::MaterialHandle mSource{};
-        core::u64 mSourceRevision{};
-        material::SurfaceMaterialHandle mMaterial{};
-        TextureRenderOutput mOutput{ TextureRenderOutput::eBaseColor };
+        ScreenMaterial mMaterial{};
+        mediaplayer::ScreenPictureHandle mPicture{};
+        core::u64 mFrameCount{};
 
         core::f64 mElapsed{};
-        core::u64 mRevision{};// the component's, when it was last drawn
-        bool mDirty{ true };
-        bool mCapturing{};
+        core::u64 mRevision{ ~core::u64{} };// the component's, when it was last drawn
+        bool mDrawing{};
     };
 }// namespace mikoto::scene
 

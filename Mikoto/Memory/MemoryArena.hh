@@ -28,10 +28,12 @@
 
 namespace mikoto::memory {
 
-    // Memory arena:
-    // Owns a memory buffer and suballocates it using a specific allocation strategy
-    // (e.g. linear, stack, free-list). Provides a unified interface for clients to
-    // request and release memory without managing the underlying storage.
+    /**
+     * Memory arena:
+     * Owns a memory buffer and suballocates it using a specific allocation strategy
+     * (e.g. linear, stack, free-list). Provides a unified interface for clients to
+     * request and release memory without managing the underlying storage.
+     */
     template<typename BufferType, typename AllocatorType>
     class MemoryArena final {
     public:

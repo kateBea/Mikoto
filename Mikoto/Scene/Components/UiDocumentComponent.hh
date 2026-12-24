@@ -24,11 +24,11 @@ namespace mikoto::scene {
 
     /** Where a UI document shows. */
     enum class UiDocumentSpace : core::u8 {
-        eScreen,// over the game's view
-        eWorld, // on a panel at the actor, facing its +Z, like a world-space canvas
+        eScreen, /**< over the game's view */
+        eWorld, /**< on a panel at the actor, facing its +Z, like a world-space canvas */
     };
 
-    // A world panel's default size in metres and in pixels ( its layout's resolution ).
+    /** A world panel's default size in metres and in pixels ( its layout's resolution ). */
     inline constexpr core::float2 kUiPanelDefaultSize{ 1.6f, 0.9f };
     inline constexpr core::uint2 kUiPanelDefaultResolution{ 1280, 720 };
     inline constexpr core::u32 kUiPanelMaxResolution{ 4096 };
@@ -40,14 +40,14 @@ namespace mikoto::scene {
      * actor ( UiDocument ). Unity's UI Document, Unreal's Widget component.
      */
     struct UiDocumentComponent {
-        eastl::string mPath{};// the .rml file, relative to the project
-        core::i32 mOrder{};   // higher shows over lower, among this world's screen documents
+        eastl::string mPath{}; /**< the .rml file, relative to the project */
+        core::i32 mOrder{};   /**< higher shows over lower, among this world's screen documents */
         bool mVisible{ true };
 
         UiDocumentSpace mSpace{ UiDocumentSpace::eScreen };
-        core::float2 mWorldSize{ kUiPanelDefaultSize };       // world panels: metres
-        core::uint2 mResolution{ kUiPanelDefaultResolution }; // world panels: pixels
-        bool mInteractive{ true };                            // world panels: the pointer clicks them
+        core::float2 mWorldSize{ kUiPanelDefaultSize };       /**< world panels: metres */
+        core::uint2 mResolution{ kUiPanelDefaultResolution }; /**< world panels: pixels */
+        bool mInteractive{ true };                            /**< world panels: the pointer clicks them */
     };
 
 }// namespace mikoto::scene

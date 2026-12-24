@@ -25,7 +25,7 @@ namespace mikoto::scriptgen {
 
     /** What a type is ( ScriptApi.yaml's kind ). */
     enum class TypeKind {
-        ePrimitive,// bool, i32, u32, f32, f64, string: built in
+        ePrimitive, /**< bool, i32, u32, f32, f64, string: built in */
         eValue,
         eEnum,
         eStatic,
@@ -52,7 +52,7 @@ namespace mikoto::scriptgen {
         std::string mType{};
         std::optional<std::string> mDefault{};
 
-        // Filled by the call ( a value type ): C# out, Lua's extra results, a C++ reference.
+        /** Filled by the call ( a value type ): C# out, Lua's extra results, a C++ reference. */
         bool mOut{};
     };
 
@@ -64,10 +64,10 @@ namespace mikoto::scriptgen {
     struct Member {
         MemberKind mKind{};
         std::string mName{};
-        std::string mType{};// a property's type, or a method's return ( empty for void )
+        std::string mType{}; /**< a property's type, or a method's return ( empty for void ) */
         std::vector<Parameter> mParameters{};
 
-        // The method returns a list of mType ( "returns: Actor[]" ); only object types.
+        /** The method returns a list of mType ( "returns: Actor[]" ); only object types. */
         bool mList{};
         std::string mDoc{};
         bool mReadOnly{};
@@ -77,7 +77,7 @@ namespace mikoto::scriptgen {
     /** Something the engine calls on a script class ( Unity's Awake, Update, OnTriggerEnter ). */
     struct Message {
         std::string mName{};
-        std::vector<Parameter> mParameters{};// at most one; Send passes a pointer to it, for a string its characters
+        std::vector<Parameter> mParameters{}; /**< at most one; Send passes a pointer to it, for a string its characters */
         std::string mDoc{};
     };
 
@@ -99,15 +99,19 @@ namespace mikoto::scriptgen {
 
         bool mComponent{};
 
-        // An actor can hold several: the reference carries which one, and the engine
-        // functions take it.
+        /**
+         * An actor can hold several: the reference carries which one, and the engine
+         * functions take it.
+         */
         bool mInstanced{};
 
-        // Scripts derive from it, and the engine sends it the messages.
+        /** Scripts derive from it, and the engine sends it the messages. */
         bool mInheritable{};
 
-        // An enum whose values the generator fills: "components" lists every component type
-        // GetComponent can return ( ComponentType ).
+        /**
+         * An enum whose values the generator fills: "components" lists every component type
+         * GetComponent can return ( ComponentType ).
+         */
         std::string mGenerated{};
     };
 
@@ -115,7 +119,7 @@ namespace mikoto::scriptgen {
     struct Function {
         const Type *mOwner{};
         const Member *mMember{};
-        std::string mName{};// TypeGetName, TypeSetName or TypeName: unique across the API
+        std::string mName{}; /**< TypeGetName, TypeSetName or TypeName: unique across the API */
         bool mSetter{};
 
         /** The object the call acts on, if any: object members that are not static. */

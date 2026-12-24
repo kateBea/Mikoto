@@ -30,13 +30,9 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Pipeline.hh>
-#include <Renderer/Rhi/Vulkan/VulkanReflection.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 
 namespace mikoto::renderer::vulkan {
-
-    using BindingSetLayoutsMap = eastl::fixed_hash_map<core::u32, VkDescriptorSetLayout,
-            kMaxBindingsDescriptorSetLayouts>;
 
     class GraphicsPipeline final :  public rhi::GraphicsPipeline {
     public:
@@ -59,7 +55,6 @@ namespace mikoto::renderer::vulkan {
     private:
         VkPipeline mPipeline{};
         VkPipelineCache mPipelineCache{};
-        VkPipelineLayout mReflectedPipelineLayout{};
 
         VkFormat mDepthAttachmentFormat{};
         eastl::vector<VkFormat> mColorAttachmentsFormats{};
@@ -80,14 +75,9 @@ namespace mikoto::renderer::vulkan {
         // Config per color attachment this
         eastl::vector<VkPipelineColorBlendAttachmentState> mColorBlendAttachments{};
 
-        eastl::fixed_hash_map<core::u32, VkDescriptorSetLayout, rhi::kMaxBindingLayouts> mDescriptorSetLayouts{};
-
         // Input layout
         eastl::fixed_vector<VkVertexInputAttributeDescription, rhi::kMaxVertexAttributes> mVertexInputDescriptions{};
         eastl::fixed_vector<VkVertexInputBindingDescription, rhi::kMaxVertexBindings> mVertexBindingDescriptions{};
-
-        PipelineReflection mPipelineReflection{};
-        BindingSetLayoutsMap mBindingLayoutsMap{};
     };
 
     class ComputePipeline final :  public rhi::ComputePipeline {
@@ -111,9 +101,6 @@ namespace mikoto::renderer::vulkan {
     private:
         VkPipeline mPipeline{};
         VkPipelineCache mPipelineCache{};
-        VkPipelineLayout mReflectedPipelineLayout{};
-        PipelineReflection mPipelineReflection{};
-        BindingSetLayoutsMap mBindingLayoutsMap{};
     };
 
     class RayTracingPipeline final : public rhi::RayTracingPipeline {

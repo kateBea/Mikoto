@@ -19,6 +19,7 @@
 
 namespace mikoto::core {
 
+    /** A set of bits of one kind. Unlike plain integers, two kinds can't be mixed. */
     template<typename Properties>
     struct Flags final {
         typename Properties::Data mData;
@@ -60,7 +61,7 @@ namespace mikoto::core {
             return mData != 0;
         }
 
-        // Requires that each flag individually only sets one bit
+        /** Requires that each flag individually only sets one bit */
         MKT_NODISCARD constexpr auto Has( Flags const &other ) const -> bool {
             return ( mData & other.mData ) != 0;
         }

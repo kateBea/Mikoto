@@ -231,6 +231,10 @@ namespace mikoto::physics::jolt {
             mVehicles = eastl::make_unique<JoltVehicleSimulation>( *this );
         }
 
+        if ( HasCapabilities( mCapabilities, Bits::Ragdolls ) ) {
+            mRagdolls = eastl::make_unique<JoltRagdollSimulation>( *this );
+        }
+
         if ( HasCapabilities( mCapabilities, Bits::SoftBodies ) ) {
             mSoftBodies = eastl::make_unique<JoltSoftBodySimulation>( *this );
         }
@@ -254,6 +258,7 @@ namespace mikoto::physics::jolt {
         mDebugDraw.reset();
         mBuoyancy.reset();
         mVehicles.reset();
+        mRagdolls.reset();
         mJoints.reset();
         mCharacters.reset();
         mSoftBodies.reset();
@@ -453,6 +458,10 @@ namespace mikoto::physics::jolt {
 
         if ( capability == Bits::Vehicles ) {
             return mVehicles.get();
+        }
+
+        if ( capability == Bits::Ragdolls ) {
+            return mRagdolls.get();
         }
 
         if ( capability == Bits::SoftBodies ) {

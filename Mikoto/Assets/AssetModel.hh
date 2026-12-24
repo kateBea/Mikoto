@@ -61,6 +61,7 @@ namespace mikoto::asset {
         AnimationList mAnimations{};
     };
 
+    /** Everything a model file holds, before it becomes an asset. */
     struct ModelDataDescription {
         eastl::string mName{};
 
@@ -71,7 +72,7 @@ namespace mikoto::asset {
         AnimationList mAnimations{};
         eastl::unique_ptr<animation::Skeleton> mSkeleton{};
 
-        // Texture URI the same way is stored in the materials
+        /** Texture URI the same way is stored in the materials */
         ankerl::unordered_dense::map<filesystem::Path, renderer::rhi::TextureHandle> mTextures{};
     };
 
@@ -80,6 +81,7 @@ namespace mikoto::asset {
     inline constexpr core::u32 kMaxBoneInfluence{ 4 };
     inline constexpr core::u32 kMaxBonesPerMesh{ 512 }; // Needs to match shader's
 
+    /** The parts of a vertex. */
     enum class VertexAttribute {
         ePositions,
         eNormals,
@@ -92,12 +94,13 @@ namespace mikoto::asset {
         eWeights,
     };
 
+    /** What to take from a model file and how, saved beside the model. */
     struct ImportConfiguration {
         // Mesh options
         bool mImportMesh{ true };
         bool mImportCameras{ true };
 
-        // One mesh per material instead of one per node; skinned and animated meshes stay apart.
+        /** One mesh per material instead of one per node; skinned and animated meshes stay apart. */
         bool mCombineMeshes{ false };
 
         // Animations options
@@ -113,12 +116,12 @@ namespace mikoto::asset {
         bool mImportTextures{ true };
         bool mImportMaterials{ true };
 
-        /** @brief Persists settings for future streaming and reloads.
+        /** Persists settings for future streaming and reloads.
          * @param model Source model path whose adjacent .mktimport file is written.
          */
         auto Save( const filesystem::Path& model ) const -> void;
 
-        /** @brief Reads optional import settings beside the model; missing files use defaults.
+        /** Reads optional import settings beside the model; missing files use defaults.
          * @param model Source model path. Settings use the adjacent .mktimport file.
          * @return Saved settings, or the default import configuration.
          */
@@ -138,12 +141,13 @@ namespace mikoto::asset {
         MKT_NODISCARD constexpr auto SetImportMaterials( bool enable ) noexcept -> ImportConfiguration& { mImportMaterials = enable; return *this; }
     };
 
+    /** Which model to load, and how to import it. */
     struct ModelLoadDescription {
         filesystem::FileHandle mFile{};
         renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eInvalid };
         bool mExtractTextures{ true };
 
-        // Keep imported texture references but leave their residency to materials.
+        /** Keep imported texture references but leave their residency to materials. */
         bool mDeferTextures{ true };
 
         ImportConfiguration mImportConfig{};
@@ -154,7 +158,7 @@ namespace mikoto::asset {
         auto WithFilePath( filesystem::FileHandle file ) -> ModelLoadDescription&;
     };
 
-    // Retained authoring data, independent of geometry buffers or scene components.
+    /** Retained authoring data, independent of geometry buffers or scene components. */
     struct PunctualLightDescription {
         core::f32 mLightIntensity{ 1.0f };
         core::float3 mLightColor{ 1.0f };
@@ -164,6 +168,7 @@ namespace mikoto::asset {
         core::f32 mOuterConeAngle{ glm::radians( 45.0f ) };
     };
 
+    /** A mesh's vertices and what goes with them. */
     struct MeshCreateDescription {
         renderer::MeshRenderDataHandle mRenderData{};
         renderer::rhi::BufferHandle mVertices{};
@@ -173,7 +178,7 @@ namespace mikoto::asset {
         eastl::string_view mName{};
         material::SurfaceMaterialDescription mProperties{};
         core::u32 mMaterialSourceIndex{ ~core::u32{} };
-        // CPU geometry is retained once per mesh for collision cooking.
+        /** CPU geometry is retained once per mesh for collision cooking. */
         std::vector<core::float3> mCollisionVertices{};
         std::vector<core::u32> mCollisionIndices{};
 
@@ -183,7 +188,7 @@ namespace mikoto::asset {
 
         bool mHasGeometry{ true };
 
-        // Lights and cameras a node carries instead of geometry.
+        /** Lights and cameras a node carries instead of geometry. */
         eastl::optional<PunctualLightDescription> mPunctualLight{};
         eastl::optional<ModelCameraDescription> mCamera{};
 
@@ -194,6 +199,7 @@ namespace mikoto::asset {
         auto SetIndices( renderer::rhi::BufferHandle indices ) -> MeshCreateDescription&;
     };
 
+    /** One mesh, light or camera of a model, with its place in the model. */
     class MeshNode final : public core::INonCopyable {
     public:
         MeshNode(core::u32 index, const MeshCreateDescription& desc);
@@ -202,7 +208,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto HasGeometry() const -> bool;
         MKT_NODISCARD auto IsLight() const -> bool;
         MKT_NODISCARD auto IsCamera() const -> bool;
-        /** @return Borrowed imported lens data, or no value for a non-camera node. */
+        /** Borrowed imported lens data, or no value for a non-camera node. */
         MKT_NODISCARD auto GetCameraDescription() const -> const eastl::optional<ModelCameraDescription>&;
         MKT_NODISCARD auto GetPunctualLight() const -> const eastl::optional<PunctualLightDescription>&;
 
@@ -258,6 +264,7 @@ namespace mikoto::asset {
         eastl::optional<ModelCameraDescription> mCamera{};
     };
 
+    /** The parts of a model made in code. */
     struct ModelCreateDescription {
         filesystem::Path mPath{};
         eastl::string mName{};
@@ -274,6 +281,7 @@ namespace mikoto::asset {
         auto SetAnimations(AnimationList&& animations) -> ModelCreateDescription&;
     };
 
+    /** A model: its nodes, its armatures and its clips. */
     class Model final : public core::INonCopyable, public core::INonMoveable, public core::ReferenceCounted<Model> {
     public:
         using Description = ModelLoadDescription;
@@ -296,13 +304,13 @@ namespace mikoto::asset {
         MKT_NODISCARD auto HasArmature() const -> bool;
         MKT_NODISCARD auto HasAnimations() const -> bool;
 
-        /** @brief Gets a rig's immutable skeleton; invalid indices return nullptr. */
+        /** Gets a rig's immutable skeleton; invalid indices return nullptr. */
         MKT_NODISCARD auto GetSkeleton( core::u32 rig = 0 ) const -> const animation::Skeleton*;
 
         MKT_NODISCARD auto FindAnimation( eastl::string_view name, core::u32 rig = 0 ) -> animation::SkinnedAnimation*;
         MKT_NODISCARD auto FindAnimation( eastl::string_view name, core::u32 rig = 0 ) const -> const animation::SkinnedAnimation*;
 
-        /** @brief Gets clips bound to one rig, or an empty list for an invalid index.
+        /** Gets clips bound to one rig, or an empty list for an invalid index.
          * Imported glTF rigs expose the same clip names and source durations,
          * including rest tracks when a clip does not animate that rig.
          */

@@ -26,7 +26,7 @@
 #include <Scene/SceneCamera.hh>
 
 namespace mikoto::editor {
-    // A self-contained Cornell room using the same module as the editor renderer.
+    /** A self-contained Cornell room using the same module as the editor renderer. */
     class EditorPathTraceDebugModule final : public engine::ILayer {
     public:
         EditorPathTraceDebugModule();

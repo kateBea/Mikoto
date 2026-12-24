@@ -12,276 +12,358 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <vector>
-#include <algorithm>
-
-#include <EASTL/sort.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
+#include <EASTL/shared_ptr.h>
+#include <EASTL/sort.h>
+#include <EASTL/vector.h>
 
-#include <Core/Core.hh>
-#include <Core/Types.hh>
-#include <Core/Profiler.hh>
-#include <Core/Exception.hh>
-
-#include <Logging/Logger.hh>
+#include <yaml-cpp/yaml.h>
 
 #include <Assets/FontFactory.hh>
 
+#include <Core/Exception.hh>
+#include <Core/Profiler.hh>
+
+#include <Filesystem/File.hh>
+#include <Filesystem/SavedPath.hh>
+
+#include <Logging/Logger.hh>
+
+#include <Text/FontFace.hh>
 #include <Text/Utility.hh>
-#include <Text/FontAtlas.hh>
 
 namespace mikoto::asset {
 
     using namespace mikoto::core;
-    using namespace mikoto::filesystem;
     using namespace mikoto::renderer;
-    using namespace mikoto::renderer::rhi;
 
-    auto FontFactory::UploadAtlas( const FontAtlasData& data ) -> renderer::rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
+    static constexpr const char *kFontAssetExtension{ "mktfont" };
+    static constexpr const char *kDefaultColorFont{ "Resources/Fonts/Emoji/NotoColorEmoji.ttf" };
+    static constexpr const char *kDefaultFallback{ "Resources/Fonts/Noto_Sans_JP/static/NotoSansJP-Regular.ttf" };
+    static constexpr const char *kSampleText{ "Aa" };
 
-        if ( data.pixels.empty() ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
+    // Every font starts with the printable ones of ASCII.
+    static constexpr u32 kFirstPrintable{ 0x20 };
+    static constexpr u32 kLastPrintable{ 0x7E };
+    static constexpr u32 kLastCharacter{ 0x10FFFF };
+    static constexpr u32 kReplacementCharacter{ 0xFFFD };
+    static constexpr u32 kTextPresentation{ 0xFE0E };
+
+    // Glyphs are made in small batches with textures of their own, so those in use never change.
+    static constexpr usize kOutlineBatch{ 256 };
+    static constexpr usize kColorBatch{ 64 };
+
+    struct FontAsset {
+        filesystem::Path mFile{};
+        f32 mWeight{};
+        eastl::vector<filesystem::Path> mFallbacks{};
+    };
+
+    static auto ReadFontAsset( const filesystem::Path &path ) -> FontAsset {
+        if ( !path.IsExtension( kFontAssetExtension ) ) {
+            return { .mFile = path, .mFallbacks = { filesystem::Path{ kDefaultFallback } } };
         }
 
-        auto description{ renderer::rhi::TextureCreateDescription{}
-            .SetWidth( data.width )
-            .SetHeight( data.height )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetBufferData( memory::BufferSpanHandle::New( data.pixels.data(), data.pixels.size() ) )
-            .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
+        const filesystem::File file{ path };
+        const auto root = YAML::Load( file.GetContentsString().c_str() );
+        const auto resolve{ [folder = path.GetDirectory().GetPathTyped<std::filesystem::path>()]( const YAML::Node &node ) {
+            return filesystem::Path{ filesystem::ResolveSavedPath( node.as<std::string>(), folder ) };
+        } };
 
-        return mDevice->CreateTexture( description );
-    }
+        FontAsset asset{ .mFile = resolve( root["Font"] ), .mWeight = root["Weight"].as<f32>( 0.0f ) };
 
-    auto FontFactory::UploadSlugAtlas( const SlugHornAtlasData& data ) -> SlugTexturePage {
-        MKT_BEGIN_PROFILER();
-
-        if ( data.mCurves.mPixels.empty() || data.mBands.mPixels.empty() ) {
-            return {};
-        }
-
-        const auto upload = [&]( const SlugHornTextureData& texture, rhi::Format format ) -> rhi::TextureHandle {
-            if ( texture.mPixels.empty() ) {
-                return rhi::TextureHandle::CreateEmpty();
+        if ( const auto fallbacks = root["Fallback"]; fallbacks && fallbacks.IsSequence() ) {
+            for ( const auto &fallback: fallbacks ) {
+                asset.mFallbacks.push_back( resolve( fallback ) );
             }
-            // These are numeric tables, not color images: one mip, no sRGB,
-            // and exact integer Load() reads in the SlugHorn shaders.
-            return mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
-                .SetWidth( texture.mWidth )
-                .SetHeight( texture.mHeight )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetFormat( format )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest |
-                    renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetBufferData( memory::BufferSpanHandle::New( texture.mPixels.data(), texture.mPixels.size() ) ) );
-        };
-        return { upload( data.mCurves, rhi::Format::eRGBA32_FLOAT ),
-            upload( data.mBands, rhi::Format::eRG16_UINT ),
-            upload( data.mStrokeCurves, rhi::Format::eRGBA32_FLOAT ) };
+        }
+        else {
+            asset.mFallbacks.push_back( filesystem::Path{ kDefaultFallback } );
+        }
+
+        return asset;
     }
 
-    FontFactory::FontFactory( const FontFactoryCreateInfo& options )
+    // Line breaks and control characters have no glyph.
+    static auto IsVisible( u32 codepoint ) -> bool {
+        return codepoint >= kFirstPrintable && codepoint <= kLastCharacter && !text::IsLineBreak( codepoint );
+    }
+
+    static auto GetSequenceKey( eastl::span<const u32> sequence ) -> eastl::string {
+        return { reinterpret_cast<const char *>( sequence.data() ), sequence.size_bytes() };
+    }
+
+    FontFactory::FontFactory( const FontFactoryCreateInfo &options )
         : mDevice{ options.mDevice } {
     }
 
     auto FontFactory::Initialize() -> void {
-        MKT_BEGIN_PROFILER();
         mIsInitialized = true;
     }
 
     auto FontFactory::Shutdown() -> void {
-        MKT_BEGIN_PROFILER();
+        mFallbackFonts.clear();
         mIsInitialized = false;
     }
 
-    auto FontFactory::LoadFont( const FontLoadDescription& description ) -> renderer::FontHandle {
+    auto FontFactory::LoadFont( const FontLoadDescription &description ) -> FontHandle {
         MKT_BEGIN_PROFILER();
 
         if ( description.mFile.IsEmpty() ) {
-            return FontHandle::CreateEmpty();
+            return {};
         }
 
-        eastl::vector<core::u32> base;
-
-        for ( core::u32 cp = 32; cp < 127; ++cp ) {
-            base.push_back( cp );
-        }
-
-        base.push_back( 0xFFFD );
+        const std::lock_guard lock{ mMutex };
+        const auto path{ description.mFile->GetPath() };
 
         try {
-            const auto path{ description.mFile->GetPath() };
-            const bool colorFont{ text::HasColorGlyphs( path.GetC_Str() ) };
-            auto data = text::GenerateFontAtlas( path.GetC_Str(), description.mSize, { base.data(), base.size() } );
+            auto font{ OpenFont( path, description.mSize ) };
 
-            if ( data.pixels.empty() && colorFont ) {
-                // Bitmap-only fonts have no outline atlas; their glyph pages are
-                // requested lazily just like the fallback of an ordinary font.
-                data.width = data.height = 1;
-                data.pixels.resize( 4, 0 );
-            }
-
-            TextureHandle atlas{ UploadAtlas( data ) };
-
-            if ( atlas.IsEmpty() ) {
-                MKT_CORE_LOGGER_ERROR( "Could not generate font atlas: {}", description.mFile->GetPath().GetC_Str() );
-                return FontHandle::CreateEmpty();
-            }
-
-            FontHandle font{ FontHandle::New( atlas, description.mSize, description.mFile->GetPath() ) };
-            font->mColorFontPath = colorFont ? path : description.mColorFont.IsEmpty() ? filesystem::Path{ "Resources/Fonts/Emoji/NotoColorEmoji.ttf" }
-                                                                                       : description.mColorFont;
-
-            font->mSlugPages.push_back( UploadSlugAtlas( data.slug ) );
-            font->mGlyphs = data.glyphs;
-            font->mKerning = data.kerning;
-            font->mRequestedGlyphs.insert( base.begin(), base.end() );
-            font->mLineHeight = data.lineHeight;
-            font->mAscender = data.ascender;
-            font->mDistanceRange = data.distanceRange;
-            font->mMaxHeight = data.lineHeight * description.mSize;
-
-            for ( const auto& [cp, glyph]: data.glyphs ) {
-                font->mMaxWidth = eastl::max( font->mMaxWidth, glyph.mWidth );
+            if ( !description.mColorFont.IsEmpty() ) {
+                font->mColorFontPath = description.mColorFont;
             }
 
             return font;
-        } catch ( const std::exception& error ) {
-            MKT_CORE_LOGGER_ERROR( "Font load failed for {}: {}", description.mFile->GetPath().GetC_Str(), error.what() );
-            return FontHandle::CreateEmpty();
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Font load failed for {}: {}", path.GetC_Str(), error.what() );
+            return {};
         }
     }
 
-    auto FontFactory::EnsureColorGlyphs( renderer::Font& font, eastl::span<const core::u32> codepoints ) -> void {
-        eastl::vector<text::ColorGlyphRequest> missing{};
-        ankerl::unordered_dense::set<eastl::string> pending{};
-        const auto enqueue{ [&]( eastl::span<const core::u32> sequence ) {
-            const eastl::string key{ reinterpret_cast<const char*>( sequence.data() ), sequence.size_bytes() };
+    auto FontFactory::OpenFont( const filesystem::Path &path, f32 pixelSize ) -> FontHandle {
+        auto asset{ ReadFontAsset( path ) };
+        auto font{ FontHandle::New( path, pixelSize ) };
+        font->mFile = asset.mFile;
+        font->mWeight = asset.mWeight;
+        font->mFallbackPaths = eastl::move( asset.mFallbacks );
+        font->mFace = eastl::make_shared<text::FontFace>( asset.mFile.GetC_Str(), asset.mWeight );
+        font->mLineHeight = font->mFace->GetMetrics().mLineHeight;
+        font->mAscender = font->mFace->GetMetrics().mAscender;
 
-            if ( font.mColorGlyphs.contains( key ) || !pending.emplace( key ).second ) {
-                return;
-            }
+        // An emoji font draws its own.
+        font->mColorFontPath = font->mFace->HasColorGlyphs() ? asset.mFile : filesystem::Path{ kDefaultColorFont };
 
-            text::ColorGlyphRequest request{ .mGlyphKey = font.mNextColorGlyph++ };
-            request.mSequence.assign( sequence.data(), sequence.data() + sequence.size() );
-            missing.push_back( eastl::move( request ) );
-        } };
+        eastl::vector<u32> characters{ kMissingGlyph, kReplacementCharacter };
 
-        for ( core::usize i{}; i < codepoints.size(); ++i ) {
-            const auto length{ text::EmojiSequenceLength( { codepoints.data() + i, codepoints.size() - i } ) };
+        for ( auto codepoint{ kFirstPrintable }; codepoint <= kLastPrintable; ++codepoint ) {
+            characters.push_back( codepoint );
+        }
 
-            if ( !length ) {
+        font->mRequested.insert( characters.begin(), characters.end() );
+        AddPage( *font, text::GenerateOutlineGlyphs( *font->mFace, characters ) );
+        return font;
+    }
+
+    auto FontFactory::GetFallbackFont( const filesystem::Path &path ) -> FontHandle {
+        const auto [entry, isNew]{ mFallbackFonts.try_emplace( path.GetAbsolute() ) };
+
+        if ( !isNew ) {
+            return entry->second;
+        }
+
+        try {
+            auto font{ OpenFont( path, FontLoadDescription{}.mSize ) };
+
+            // Characters it lacks are for the next font in the list of the one that asked.
+            font->mFallbackPaths.clear();
+            entry->second = eastl::move( font );
+        } catch ( const std::exception &error ) {
+            // Kept as null, so it isn't tried for every character.
+            MKT_CORE_LOGGER_WARN( "The fallback font {} could not be loaded: {}", path.GetC_Str(), error.what() );
+        }
+
+        return entry->second;
+    }
+
+    auto FontFactory::EnsureGlyphs( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const std::lock_guard lock{ mMutex };
+
+        try {
+            AddColorGlyphs( font, codepoints );
+            AddOutlines( font, codepoints );
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Glyphs of {} could not be made: {}", font.GetPath().GetC_Str(), error.what() );
+        }
+
+        // Of the font's own characters only: two fonts have no common spacing.
+        for ( usize index{ 1 }; index < codepoints.size(); ++index ) {
+            const auto left{ codepoints[index - 1] };
+            const auto right{ codepoints[index] };
+
+            if ( !IsVisible( left ) || !IsVisible( right ) ) {
                 continue;
             }
 
-            const auto sequence{ codepoints.subspan( i, length ) };
-            enqueue( sequence );
-
-            if ( length > 1 && sequence[1] != 0xFE0E ) {
-                // Unsupported joined sequences can still display their base
-                // emoji instead of a replacement box from the outline font.
-                enqueue( sequence.first( 1 ) );
-            }
-        }
-
-        for ( core::usize start{}; start < missing.size(); start += 64 ) {
-            const eastl::span<const text::ColorGlyphRequest> batch{ missing.data() + start, eastl::min( core::usize{ 64 }, missing.size() - start ) };
-            const auto data{ text::GenerateColorGlyphAtlas( font.mColorFontPath.GetC_Str(), core::as<core::f32>( font.mPixelSize ), { batch.data(), batch.size() } ) };
-            const auto atlas{ UploadAtlas( data ) };
-
-            if ( !data.glyphs.empty() && atlas.IsEmpty() ) {
-                MKT_THROW_RUNTIME_ERROR( "Colour glyph atlas upload failed" );
-            }
-
-            const auto page{ core::as<core::u32>( font.mAtlasPages.size() ) };
-
-            if ( !atlas.IsEmpty() ) {
-                font.mAtlasPages.push_back( atlas );
-                // Keep page indices shared between backends. Colour pages never
-                // allocate curve/band textures and always take the RGBA path.
-                font.mSlugPages.push_back( {} );
-
-                for ( const auto& [key, source]: data.glyphs ) {
-                    auto glyph{ source };
-                    glyph.mAtlasPage = page;
-                    font.mGlyphs.emplace( key, glyph );
-                }
-            }
-
-            for ( const auto& request: batch ) {
-                const eastl::string key{ reinterpret_cast<const char*>( request.mSequence.data() ), request.mSequence.size() * sizeof( core::u32 ) };
-                // Remember unsupported sequences too: stationary text must not
-                // reopen the font or invoke the shaper on every frame.
-                font.mColorGlyphs.emplace( key, data.glyphs.contains( request.mGlyphKey ) ? request.mGlyphKey : 0 );
+            if ( const auto [pair, isNew]{ font.mKerning.try_emplace( u64{ left } << 32 | right ) }; isNew && font.mFace->GetGlyphIndex( left ) != 0 && font.mFace->GetGlyphIndex( right ) != 0 ) {
+                pair->second = font.mFace->GetKerning( left, right );
             }
         }
     }
 
-    auto FontFactory::EnsureGlyphs( renderer::Font& font, eastl::span<const core::u32> codepoints ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto FontFactory::AddOutlines( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+        eastl::vector<u32> own{};
+        eastl::vector<u32> foreign{};
 
-        std::lock_guard lock{ mGlyphMutex };
-
-        EnsureColorGlyphs( font, codepoints );
-
-        eastl::vector<core::u32> missing{};
-
-        for ( auto cp: codepoints ) {
-            if ( cp >= 32 && cp <= 0x10FFFF && !( cp >= 0xD800 && cp <= 0xDFFF ) &&
-                 cp != 0x85 && cp != 0x2028 && cp != 0x2029 && !font.mRequestedGlyphs.contains( cp ) ) {
-                missing.push_back( cp );
+        for ( const auto codepoint: codepoints ) {
+            // Remembered even when no font has it, or it would be looked for every frame.
+            if ( IsVisible( codepoint ) && font.mRequested.insert( codepoint ).second ) {
+                ( font.mFace->GetGlyphIndex( codepoint ) != 0 ? own : foreign ).push_back( codepoint );
             }
         }
 
-        eastl::sort( missing.begin(), missing.end() );
-        missing.erase( eastl::unique( missing.begin(), missing.end() ), missing.end() );
-        // Small immutable pages avoid repacking or replacing glyphs already in flight.
-        for ( usize start{}; start < missing.size(); start += 256 ) {
-            const auto batch{ eastl::span<const core::u32>{ missing.data(), missing.size() }
-                .subspan( start, eastl::min( size_t{ 256 }, missing.size() - start ) ) };
-            eastl::vector<core::u32> previous{};
+        for ( usize start{}; start < own.size(); start += kOutlineBatch ) {
+            const auto batch{ eastl::span<const u32>{ own }.subspan( start, eastl::min( kOutlineBatch, own.size() - start ) ) };
+            AddPage( font, text::GenerateOutlineGlyphs( *font.mFace, batch ) );
+        }
 
-            for ( const auto& [cp, glyph]: font.mGlyphs ) {
-                if ( glyph.mImageType == GlyphImageType::eOutline ) {
-                    previous.push_back( cp );
-                }
+        if ( !foreign.empty() ) {
+            AddFallbacks( font, foreign );
+        }
+    }
+
+    auto FontFactory::AddFallbacks( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+        for ( const auto &path: font.mFallbackPaths ) {
+            auto fallback{ GetFallbackFont( path ) };
+
+            if ( !fallback ) {
+                continue;
             }
 
-            try {
-                const auto data = text::GenerateFontAtlas( font.mPath.GetC_Str(),
-                    as<float>( font.mPixelSize ), { batch.data(), batch.size() }, { previous.data(), previous.size() } );
-                auto atlas = UploadAtlas( data );
+            AddOutlines( *fallback, codepoints );
 
-                if ( !data.glyphs.empty() && atlas.IsEmpty() ) {
-                    MKT_THROW_RUNTIME_ERROR( "Font atlas upload failed" );
+            for ( const auto codepoint: codepoints ) {
+                const auto *source{ fallback->FindGlyph( codepoint ) };
+
+                if ( !source || font.mGlyphs.contains( codepoint ) ) {
+                    continue;
                 }
 
-                if ( !atlas.IsEmpty() ) {
-                    const auto page = static_cast<core::u32>( font.mAtlasPages.size() );
-                    const auto slug = UploadSlugAtlas( data.slug );
+                // The glyph keeps its textures; its page joins this font's.
+                const auto &page{ fallback->mPages[source->mPage] };
+                const auto known{ eastl::find_if( font.mPages.begin(), font.mPages.end(), [&page]( const GlyphPage &candidate ) {
+                    return candidate.mCurves == page.mCurves && candidate.mStrokeCurves == page.mStrokeCurves;
+                } ) };
 
-                    font.mAtlasPages.push_back( atlas );
-                    font.mSlugPages.push_back( slug );
+                auto glyph{ *source };
+                glyph.mPage = static_cast<u32>( known - font.mPages.begin() );
 
-                    for ( const auto& [cp, source]: data.glyphs ) {
-                        auto glyph = source;
-                        glyph.mAtlasPage = page;
-                        font.mGlyphs.emplace( cp, glyph );
-                    }
-
-                    font.mKerning.insert( data.kerning.begin(), data.kerning.end() );
+                if ( known == font.mPages.end() ) {
+                    font.mPages.push_back( page );
                 }
 
-                // Missing glyphs in the font are remembered and rendered with a replacement.
-                font.mRequestedGlyphs.insert( batch.begin(), batch.end() );
-            } catch ( const std::exception& error ) {
-                MKT_CORE_LOGGER_ERROR( "Font glyph generation failed for {}: {}", font.mPath.GetC_Str(), error.what() );
-                return;
+                font.mGlyphs.emplace( codepoint, glyph );
             }
         }
+    }
+
+    auto FontFactory::AddColorGlyphs( renderer::Font &font, eastl::span<const u32> codepoints ) -> void {
+        eastl::vector<text::ColorGlyphRequest> missing{};
+        const auto request{ [&]( eastl::span<const u32> sequence ) {
+            // Until it is drawn, and for good if the font can't draw it, the sequence has no glyph.
+            if ( font.mColorGlyphs.try_emplace( GetSequenceKey( sequence ), kMissingGlyph ).second ) {
+                missing.push_back( { .mGlyphKey = font.mNextColorGlyph++, .mSequence = { sequence.begin(), sequence.end() } } );
+            }
+        } };
+
+        for ( usize index{}; index < codepoints.size(); ++index ) {
+            const auto length{ text::EmojiSequenceLength( { codepoints.data() + index, codepoints.size() - index } ) };
+
+            if ( length == 0 ) {
+                continue;
+            }
+
+            const auto sequence{ codepoints.subspan( index, length ) };
+            request( sequence );
+
+            // One the font can't join still shows its first emoji.
+            if ( length > 1 && sequence[1] != kTextPresentation ) {
+                request( sequence.first( 1 ) );
+            }
+        }
+
+        if ( missing.empty() ) {
+            return;
+        }
+
+        if ( !font.mColorFace ) {
+            font.mColorFace = eastl::make_shared<text::FontFace>( font.mColorFontPath.GetC_Str() );
+        }
+
+        for ( usize start{}; start < missing.size(); start += kColorBatch ) {
+            const eastl::span<const text::ColorGlyphRequest> batch{ missing.data() + start, eastl::min( kColorBatch, missing.size() - start ) };
+            AddPage( font, text::GenerateColorGlyphs( *font.mColorFace, font.mPixelSize, batch ) );
+        }
+
+        for ( const auto &glyph: missing ) {
+            if ( font.mGlyphs.contains( glyph.mGlyphKey ) ) {
+                font.mColorGlyphs[GetSequenceKey( glyph.mSequence )] = glyph.mGlyphKey;
+            }
+        }
+    }
+
+    auto FontFactory::AddPage( renderer::Font &font, const text::GlyphPageData &page ) -> void {
+        if ( page.mGlyphs.empty() ) {
+            return;
+        }
+
+        const auto index{ static_cast<u32>( font.mPages.size() ) };
+        font.mPages.push_back( GlyphPage{
+            .mCurves = UploadTexels( *mDevice, page.mCurves, rhi::Format::eRGBA32_FLOAT ),
+            .mBands = UploadTexels( *mDevice, page.mBands, rhi::Format::eRG16_UINT ),
+            .mStrokeCurves = UploadTexels( *mDevice, page.mStrokeCurves, rhi::Format::eRGBA32_FLOAT ),
+            .mColor = UploadTexels( *mDevice, page.mColor, rhi::Format::eRGBA8_UNORM ),
+        } );
+
+        for ( auto glyph: page.mGlyphs ) {
+            glyph.mPage = index;
+            font.mGlyphs.emplace( glyph.mKey, glyph );
+        }
+    }
+
+    auto FontFactory::UploadTexels( rhi::IGpuDevice &device, const text::TexelData &texels, rhi::Format format ) -> rhi::TextureHandle {
+        if ( texels.mPixels.empty() ) {
+            return {};
+        }
+
+        const auto texture{ device.CreateTexture( rhi::TextureCreateDescription{}
+            .SetWidth( texels.mWidth )
+            .SetHeight( texels.mHeight )
+            .SetDimensions( rhi::TextureDimension::eTexture2D )
+            .SetMultisampling( rhi::Multisampling::eMsaaX1 )
+            .SetFormat( format )
+            .SetUsage( rhi::TextureUsageFlagsBits::CopyDest | rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetBufferData( memory::BufferSpanHandle::New( texels.mPixels.data(), texels.mPixels.size() ) ) ) };
+
+        if ( !texture ) {
+            MKT_THROW_RUNTIME_ERROR( "A glyph texture could not be created." );
+        }
+
+        return texture;
+    }
+
+    auto FontFactory::GetOutline( renderer::Font &font, u32 codepoint ) -> text::GlyphOutline {
+        const std::lock_guard lock{ mMutex };
+
+        if ( font.mFace->GetGlyphIndex( codepoint ) != 0 || codepoint == kMissingGlyph ) {
+            return text::ReadGlyphOutline( *font.mFace, codepoint );
+        }
+
+        for ( const auto &path: font.mFallbackPaths ) {
+            if ( const auto fallback{ GetFallbackFont( path ) }; fallback && fallback->mFace->GetGlyphIndex( codepoint ) != 0 ) {
+                return text::ReadGlyphOutline( *fallback->mFace, codepoint );
+            }
+        }
+
+        return {};
+    }
+
+    auto FontFactory::DrawSample( renderer::Font &font, u32 pixelSize ) -> rhi::TextureHandle {
+        const std::lock_guard lock{ mMutex };
+
+        // Drawing sets a size on the face, which the outlines don't use.
+        return UploadTexels( *mDevice, text::DrawFontSample( *font.mFace, kSampleText, pixelSize ), rhi::Format::eRGBA8_UNORM );
     }
 }// namespace mikoto::asset

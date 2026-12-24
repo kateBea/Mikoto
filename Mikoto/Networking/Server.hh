@@ -37,17 +37,17 @@
 namespace mikoto::network {
 
     /**
-     * @brief Asynchronous HTTP/1.1 server. One request is served per connection.
+     * Asynchronous HTTP/1.1 server. One request is served per connection.
      *
      * A listening server registers with the NetworkService, which stops it on shutdown. */
     class HttpServer final {
     public:
         using Handler = std::function<void( const HttpRequest&, HttpResponse& )>;
 
-        /** @brief Sends a deferred request's response. Call it once, from any thread. */
+        /** Sends a deferred request's response. Call it once, from any thread. */
         using Responder = std::function<void( HttpResponse )>;
 
-        /** @brief Handles a request whose response comes later, possibly from another thread. */
+        /** Handles a request whose response comes later, possibly from another thread. */
         using DeferredHandler = std::function<void( const HttpRequest&, Responder )>;
 
         explicit HttpServer( NetworkService& network );
@@ -56,7 +56,7 @@ namespace mikoto::network {
         auto Post( std::string_view path, Handler handler ) -> void;
 
         /**
-         * @brief Routes POST requests to a handler that answers later.
+         * Routes POST requests to a handler that answers later.
          * @param path Request target to match.
          * @param handler Receives the request and the responder that writes the answer.
          */

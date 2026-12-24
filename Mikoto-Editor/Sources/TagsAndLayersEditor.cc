@@ -70,7 +70,7 @@ namespace mikoto::editor {
 
         // The name is kept as it is typed; Enter adds it like the button.
         ImGui::SetNextItemWidth( ImGui::GetContentRegionAvail().x * kNewTagWidthShare );
-        ( void )imgui::InputText( newTag, ImGuiInputTextFlags_None );
+        ( void )imgui::widget::InputText( newTag, ImGuiInputTextFlags_None );
         const bool entered{ ImGui::IsItemDeactivated() && ImGui::IsKeyPressed( ImGuiKey_Enter ) };
         ImGui::SameLine();
 
@@ -109,7 +109,7 @@ namespace mikoto::editor {
             }
             else {
                 ImGui::SetNextItemWidth( -1.0f );
-                changed |= imgui::InputText( edited.mLayers[layer], ImGuiInputTextFlags_None );
+                changed |= imgui::widget::InputText( edited.mLayers[layer], ImGuiInputTextFlags_None );
             }
 
             ImGui::PopID();

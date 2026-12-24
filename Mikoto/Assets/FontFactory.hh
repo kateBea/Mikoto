@@ -17,46 +17,81 @@
 
 #include <mutex>
 
-#include <EASTL/span.h>
+#include <ankerl/unordered_dense.h>
 
+#include <EASTL/span.h>
+#include <EASTL/string.h>
+
+#include <Core/Core.hh>
 #include <Core/Service.hh>
 #include <Core/Singleton.hh>
 
-#include <Filesystem/File.hh>
-
 #include <Assets/AssetFont.hh>
-
-#include <Text/FontAtlas.hh>
 
 #include <Renderer/Text/Font.hh>
 
+#include <Text/GlyphOutline.hh>
+#include <Text/GlyphPages.hh>
+
 namespace mikoto::asset {
 
+    /** Settings of the font factory. */
     struct FontFactoryCreateInfo {
-        renderer::rhi::IGpuDevice* mDevice{};
+        renderer::rhi::IGpuDevice *mDevice{};
     };
 
+    /**
+     * Opens fonts and makes their glyphs. A font asset is a font file, or a .mktfont that names one:
+     *
+     *   Font: Inter-VariableFont.ttf
+     *   Weight: 700                          # of a variable font, optional
+     *   Fallback: [ NotoSansJP-Bold.ttf ]    # for characters the font lacks, in order
+     *
+     * Paths are relative to the .mktfont. A font without a list falls back to Noto Sans JP; emoji always
+     * come from a colour font.
+     */
     class FontFactory final : public core::ServiceBase, public core::Singleton<FontFactory> {
     public:
-        explicit FontFactory( const FontFactoryCreateInfo& options );
+        explicit FontFactory( const FontFactoryCreateInfo &options );
 
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        auto LoadFont( const FontLoadDescription& description ) -> renderer::FontHandle;
-        auto EnsureGlyphs( renderer::Font& font, eastl::span<const core::u32> codepoints ) -> void;
+        /** The font with the glyphs of ASCII, or null, with a log entry, when it can't be read. */
+        MKT_NODISCARD auto LoadFont( const FontLoadDescription &description ) -> renderer::FontHandle;
+
+        /** Makes what a text needs and the font does not have yet: glyphs, and the kerning of its neighbours. */
+        auto EnsureGlyphs( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+
+        /** The shape of a character, from the font or the fallback that has it. Empty for spaces and emoji. */
+        MKT_NODISCARD auto GetOutline( renderer::Font &font, core::u32 codepoint ) -> text::GlyphOutline;
+
+        /** The letters Aa, for a thumbnail. */
+        MKT_NODISCARD auto DrawSample( renderer::Font &font, core::u32 pixelSize ) -> renderer::rhi::TextureHandle;
+
+        /** Texels of a glyph page as a texture; null when there are none. */
+        MKT_NODISCARD static auto UploadTexels( renderer::rhi::IGpuDevice &device, const text::TexelData &texels, renderer::rhi::Format format ) -> renderer::rhi::TextureHandle;
 
     private:
         // [Internal usage]
-        auto UploadAtlas( const renderer::FontAtlasData& data ) -> renderer::rhi::TextureHandle;
-        auto UploadSlugAtlas( const renderer::SlugHornAtlasData& data ) -> renderer::SlugTexturePage;
-        auto EnsureColorGlyphs( renderer::Font& font, eastl::span<const core::u32> codepoints ) -> void;
+        MKT_NODISCARD auto OpenFont( const filesystem::Path &path, core::f32 pixelSize ) -> renderer::FontHandle;
+        MKT_NODISCARD auto GetFallbackFont( const filesystem::Path &path ) -> renderer::FontHandle;
+
+        auto AddOutlines( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+        auto AddFallbacks( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+        auto AddColorGlyphs( renderer::Font &font, eastl::span<const core::u32> codepoints ) -> void;
+        auto AddPage( renderer::Font &font, const text::GlyphPageData &page ) -> void;
+
 
     private:
-        renderer::rhi::IGpuDevice* mDevice{};
-        std::mutex mGlyphMutex{};
+        renderer::rhi::IGpuDevice *mDevice{};
+
+        // Fallback fonts by path; many fonts share them.
+        ankerl::unordered_dense::map<eastl::string, renderer::FontHandle> mFallbackFonts{};
+
+        // Loads run on workers while the renderer asks for glyphs.
+        std::recursive_mutex mMutex{};
     };
 }// namespace mikoto::asset
 
 #endif// MIKOTO_ASSETS_FONT_FACTORY_HH
-

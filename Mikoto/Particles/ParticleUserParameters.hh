@@ -38,31 +38,32 @@
 
 namespace mikoto::particles {
 
+    /** A value of an effect that each actor, or a script, can set. */
     struct ParticleUserParameter {
         eastl::string mName{};
         ParticleParameterKind mKind{ ParticleParameterKind::eFloat };
         core::float4 mDefault{};
 
-        // Numbers and vectors stay within the range, when there is one; colours never go below zero.
+        /** Numbers and vectors stay within the range, when there is one; colours never go below zero. */
         bool mHasRange{};
         core::f32 mMin{};
         core::f32 mMax{ 1.0f };
 
-        // Orders the range and clamps the default to it.
+        /** Orders the range and clamps the default to it. */
         auto Sanitize() -> void;
 
         auto Serialize( YAML::Emitter &out ) const -> void;
 
-        // @p value as this parameter can hold it: whole for integers, within the range.
+        /** @p value as this parameter can hold it: whole for integers, within the range. */
         MKT_NODISCARD auto Clamp( core::float4 value ) const -> core::float4;
 
         auto operator==( const ParticleUserParameter &other ) const -> bool = default;
 
-        // Throws on a missing name or an unknown kind.
+        /** Throws on a missing name or an unknown kind. */
         MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleUserParameter;
     };
 
-    // A component's own value for a user parameter.
+    /** A component's own value for a user parameter. */
     struct ParticleParameterOverride {
         eastl::string mName{};
         core::float4 mValue{};
@@ -70,12 +71,12 @@ namespace mikoto::particles {
         auto operator==( const ParticleParameterOverride &other ) const -> bool = default;
     };
 
-    // The kinds a user parameter can have: everything but curves and enumerations.
+    /** The kinds a user parameter can have: everything but curves and enumerations. */
     MKT_NODISCARD auto GetUserParameterKinds() -> eastl::span<const ParticleParameterKind>;
 
     MKT_NODISCARD auto IsUserParameterKind( ParticleParameterKind kind ) -> bool;
 
-    // Key in files, and the suffix of the editor label ( "particle_kind_<key>" ).
+    /** Key in files, and the suffix of the editor label ( "particle_kind_<key>" ). */
     MKT_NODISCARD auto GetUserParameterKindKey( ParticleParameterKind kind ) -> core::cstr;
 
 }// namespace mikoto::particles

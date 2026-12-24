@@ -12,7 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <imgui.h>
+
 #include <Core/Profiler.hh>
+
+#include <ImGui/ImGuiService.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>

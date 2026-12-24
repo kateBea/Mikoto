@@ -42,6 +42,7 @@
 
 #include <Panels/AssetsBrowser.hh>
 
+#include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 
 namespace mikoto::editor {
@@ -241,14 +242,15 @@ namespace mikoto::editor {
         return key;
     }
 
-    static auto GetMaterialKindLabel( const eastl::string &type ) -> eastl::string {
+    // Plain text for a card, without a widget label's ID part.
+    static auto GetMaterialKindText( const eastl::string &type ) -> eastl::string {
         for ( const auto &kind: kMaterialKinds ) {
             if ( type == kind.mType ) {
-                return imgui::widget::LocalizedLabel( kind.mKey, kind.mFallback );
+                return MKT_LOC( kind.mKey );
             }
         }
 
-        return type.empty() ? imgui::widget::LocalizedLabel( "materials_browser_type_unknown", "Unknown type" ) : type;
+        return type.empty() ? MKT_LOC( "materials_browser_type_unknown" ) : type;
     }
 
     MaterialsBrowserPanel::MaterialsBrowserPanel( const MaterialsBrowserPanelCreateInfo& info )
@@ -432,7 +434,7 @@ namespace mikoto::editor {
         // The row's right edge in window coordinates, which SameLine's offset counts from.
         const f32 rowRight{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
 
-        imgui::ToggleSwitch( sceneLabel.c_str(), mSceneOnly );
+        imgui::widget::ToggleSwitch( sceneLabel.c_str(), mSceneOnly );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "materials_browser_scene_only_help" ).c_str() );
 
         ImGui::SameLine( eastl::max( rowRight - buttonWidth, ImGui::GetCursorPosX() ) );
@@ -550,7 +552,7 @@ namespace mikoto::editor {
         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{} );
         ImGui::PushStyleVar( ImGuiStyleVar_ItemSpacing, ImVec2{ style.ItemSpacing.x, kCardLineSpacing } );
         FittedText( entry.mName, labelWidth, false );
-        FittedText( GetMaterialKindLabel( entry.mType ), labelWidth, true );
+        FittedText( GetMaterialKindText( entry.mType ), labelWidth, true );
         FittedText( usage, labelWidth, true );
         ImGui::PopStyleVar( 2 );
 
@@ -729,7 +731,7 @@ namespace mikoto::editor {
         const auto& prefabs{ mEditorState->mPrefabs };
         const auto selected{ prefabs.find( static_cast<PrefabModelType>( mSelectedPrefab ) ) };
         const filesystem::Path path{ selected != prefabs.end() ? selected->second.mReference.GetPath() : filesystem::Path{} };
-        eastl::string pathText{ path.IsEmpty() ? "Resources/Prefabs" : path.GetC_Str() };
+        eastl::string pathText{ ( path.IsEmpty() ? filesystem::Path{ GetEditorPaths().mPrefabs } : path ).GetC_Str() };
 
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted( pathLabel.c_str() );

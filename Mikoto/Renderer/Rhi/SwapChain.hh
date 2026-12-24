@@ -29,35 +29,79 @@
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/DeviceObject.hh>
 
+namespace mikoto::platform {
+    class IWindowSurface;
+}
+
 namespace mikoto::renderer::rhi {
 
+    /** How presentation is paced. A mode the window system lacks falls back to the next one it has. */
     enum struct PresentMode : core::i32 {
+        /** As soon as the image is done; it may tear. */
         eTearing,
+        /** Not limited to the refresh rate, without tearing where the system allows it. */
         eLowLatency,
+        /** One image per refresh. */
         eVSync,
+        /** Like eVSync, but a late image is shown at once. */
         eVSyncAdaptive
     };
 
+    /** Whether there is an image to draw into. */
+    enum struct SwapChainStatus : core::u8 {
+        eReady,
+        /** The window changed: call OnResize, then try again. */
+        eOutOfDate,
+        /** The window is minimized: there is nothing to draw to. */
+        eUnavailable
+    };
+
     /**
-     * Describes the presentation images and dimensions of a swap chain.
+     * Describes the presentation images of a window.
      */
     struct SwapChainDescription {
-        core::u32 mBackBufferCount{};
+        // The window outlives the swap chain.
+        platform::IWindowSurface* mWindow{};
+        PresentMode mPresentMode{ PresentMode::eVSync };
+
+        // A request; the window system may need more.
+        core::u32 mBackBufferCount{ 2 };
         Format mFormat{ Format::eBGRA8_UNORM };
         ColorSpace mColorSpace{ ColorSpace::eSrgbNonlinear };
+
+        // Zero takes the window's size.
         Extent2D mDimension{};
         eastl::string mName{};
     };
 
     /**
-     * Backend-independent interface for the presentation back-buffer chain.
+     * The images of one window, and the order they are drawn and shown in.
+     *
+     * Each frame: AcquireNextImage, record into GetCurrentBackBuffer, submit with
+     * SubmitInfo::AddAcquireWait and SubmitInfo::AddPresentSignal, then Present.
+     * An acquired image has to be submitted and presented; it cannot be given back.
      */
     class ISwapChain : public DeviceObject {
     public:
         /**
-         * Recreates presentation images for @p dimensions.
+         * Moves to the next image. The swap chain keeps its index.
          *
-         * @param dimensions Input value used by this operation.
+         * @returns eReady when GetCurrentBackBuffer may be drawn to.
+         */
+        MKT_NODISCARD virtual auto AcquireNextImage() -> SwapChainStatus = 0;
+
+        /**
+         * Shows the current image once the submission that signals it is done.
+         *
+         * @returns eOutOfDate when the next frame has to resize first.
+         */
+        MKT_NODISCARD virtual auto Present() -> SwapChainStatus = 0;
+
+        /**
+         * Recreates presentation images for @p dimensions.
+         * The device is idle, and the caller holds no back buffer.
+         *
+         * @param dimensions New size in pixels.
          */
         virtual auto OnResize( const Extent2D& dimensions ) -> void = 0;
 
@@ -76,11 +120,32 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto GetImageFormat() const -> Format = 0;
 
         /**
-         * Returns the presentation image selected for the next frame.
+         * Returns the size of the presentation images.
          *
-         * @returns The next back buffer.
+         * @returns The size in pixels.
          */
-        MKT_NODISCARD virtual auto GetNextBackBuffer() const -> TextureHandle = 0;
+        MKT_NODISCARD virtual auto GetExtent() const -> Extent2D = 0;
+
+        /**
+         * Returns how presentation is paced.
+         *
+         * @returns The requested presentation mode.
+         */
+        MKT_NODISCARD virtual auto GetPresentMode() const -> PresentMode = 0;
+
+        /**
+         * Returns the image of the last successful AcquireNextImage.
+         *
+         * @returns The current back buffer.
+         */
+        MKT_NODISCARD virtual auto GetCurrentBackBuffer() const -> TextureHandle = 0;
+
+        /**
+         * Returns the index of the last successful AcquireNextImage.
+         *
+         * @returns The current back buffer's index.
+         */
+        MKT_NODISCARD virtual auto GetCurrentBackBufferIndex() const -> core::u32 = 0;
 
         /**
          * Returns the back buffer at @p imageIndex.

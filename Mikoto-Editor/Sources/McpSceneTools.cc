@@ -22,6 +22,8 @@
 
 #include <fmt/format.h>
 
+#include <Filesystem/SavedPath.hh>
+
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -281,8 +283,7 @@ namespace mikoto::editor::mcp {
         }
 
         if ( kind == "model" ) {
-            const std::filesystem::path relative{ model };
-            const auto path{ relative.is_absolute() ? relative : projectFolder / relative };
+            const auto path{ filesystem::ResolveSavedPath( model, projectFolder ) };
 
             if ( model.empty() || !std::filesystem::is_regular_file( path ) ) {
                 error = fmt::format( "The model file \"{}\" does not exist.", path.string() );

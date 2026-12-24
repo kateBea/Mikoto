@@ -19,8 +19,10 @@
 
 namespace mikoto::platform {
 
-    // Face buttons are named by position so they work across controller layouts.
-    // https://wiki.libsdl.org/SDL3/SDL_GamepadButton
+    /**
+     * Face buttons are named by position so they work across controller layouts.
+     * https://wiki.libsdl.org/SDL3/SDL_GamepadButton
+     */
     enum class GamepadButton : core::i8 {
         eUnknown = -1,
         eSouth = 0,
@@ -52,7 +54,7 @@ namespace mikoto::platform {
         eCount
     };
 
-    // https://wiki.libsdl.org/SDL3/SDL_GamepadAxis
+    /** https://wiki.libsdl.org/SDL3/SDL_GamepadAxis */
     enum class GamepadAxis : core::i8 {
         eUnknown = -1,
         eLeftX = 0,

@@ -241,7 +241,7 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
         auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
-        mBoxModel = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( "Resources/Prefabs/box/Box.gltf" ).Get();
+        mBoxModel = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( "Resources/Shapes/box/Box.gltf" ).Get();
 
         info.mBoxVerticesCount = mBoxModel->GetMeshNode( 0 ).GetVertexBuffer()->GetSizeBytes() / MKT_SIZEOF( asset::VertexDescription_Std430Alignment );
         info.mBoxIndicesCount = mBoxModel->GetMeshNode( 0 ).GetIndexBuffer()->GetSizeBytes() / MKT_SIZEOF( core::u32 );
@@ -1038,12 +1038,9 @@ namespace mikoto::renderer {
             task.DepthAttachment( lighting.mRasterDepthImage, FGResourceAccess::eRead )
                 .ColorAttachment( lighting.mRasterColorImage );
 
-            graph.AddTask( task.Executes( [this, pipelines]( RasterContext &context, core::Blackboard &blackboard ) {
+            graph.AddTask( task.RunsWhen( [&graph] { return graph.GetData<GeometrySceneInfo>().mHasStylizedContours; } )
+                .Executes( [this, pipelines]( RasterContext &context, core::Blackboard &blackboard ) {
                 const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
-
-                if ( !scene.mHasStylizedContours ) {
-                    return;
-                }
 
                 const auto &view{ blackboard.Get<GeometryViewInfo>() };
                 const auto &lighting{ blackboard.Get<GeomShadingModuleInfo>() };
@@ -1119,11 +1116,8 @@ namespace mikoto::renderer {
             task.Reads( camera )
                 .ColorAttachment( target );
 
-            graph.AddTask( task.Executes( [=, this]( RasterContext &ctx, core::Blackboard &blackboard ) {
-                if ( !blackboard.Get<GeometrySceneInfo>().mHasStylizedContours ) {
-                    return;
-                }
-
+            graph.AddTask( task.RunsWhen( [&graph] { return graph.GetData<GeometrySceneInfo>().mHasStylizedContours; } )
+                .Executes( [=, this]( RasterContext &ctx, core::Blackboard &blackboard ) {
                 struct Parameters {
                     SPointer mCamera{};
                     core::u32 mMask{};
@@ -1399,15 +1393,19 @@ namespace mikoto::renderer {
                 task.Reads( shadowMapData.mVisibilityDepth );
             }
 
+            // The transparent pass only adds to what others cleared, so it needs a mesh that blends.
+            task.RunsWhen( [&graph, transparent, contour, afterDepthOfField] {
+                const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+
+                return ( !contour || scene.mHasStylizedContours ) && ( !afterDepthOfField || scene.mHasAfterDepthOfField ) &&
+                       ( !transparent || HasGeometryClass( scene, GeometryClass::eBlend ) );
+            } );
+
             graph.AddTask( task.Executes( [this, pipelines, transparent, orderIndependent, afterDepthOfField, subsurface, contour, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
                 const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
 
-                if ( contour && !scene.mHasStylizedContours ) {
-                    return;
-                }
-
                 // The view of blur amounts stays bare.
-                if ( afterDepthOfField && ( !scene.mHasAfterDepthOfField || blackboard.Get<DepthOfFieldModuleInfo>().mVisualized ) ) {
+                if ( afterDepthOfField && blackboard.Get<DepthOfFieldModuleInfo>().mVisualized ) {
                     return;
                 }
 

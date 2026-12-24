@@ -30,7 +30,7 @@ namespace mikoto::scene {
 
 namespace mikoto::renderer {
 
-    // Shared medium coefficients and analytic boundaries for both render paths.
+    /** Shared medium coefficients and analytic boundaries for both render paths. */
     struct VolumeRecord {
         core::float4x4 mWorldToLocal{ 1.0f };
         core::float4 mAbsorptionDensity{};
@@ -38,27 +38,28 @@ namespace mikoto::renderer {
         core::float4 mDimensionsHeight{};
         core::float4 mNoise{};
 
-        core::uint4 mFlags{};// sphere, density model, cast shadows, receive shadows
+        core::uint4 mFlags{}; /**< sphere, density model, cast shadows, receive shadows */
         core::float4 mWindOctaves{};
-        core::uint4 mGrid{};               // dimensions, byte offset
-        core::float4 mExtinctionMajorant{};// Base RGB/density bounds; height varies per ray segment.
-        core::uint4 mMajorantGrid{};       // Coarse density bounds XYZ and byte offset.
+        core::uint4 mGrid{};               /**< dimensions, byte offset */
+        core::float4 mExtinctionMajorant{}; /**< Base RGB/density bounds; height varies per ray segment. */
+        core::uint4 mMajorantGrid{};       /**< Coarse density bounds XYZ and byte offset. */
 
-        // Seeded procedural clouds share their rounded formation geometry with raster.
-        core::uint4 mCloudPattern{}; // Formation count, seed, reserved.
-        core::float4 mCloudProfile{};// Form, profile depth, formation scale, variation.
-        core::float4 mCloudWeather{};// Frequency, coverage/type/height variation.
+        /** Seeded procedural clouds share their rounded formation geometry with raster. */
+        core::uint4 mCloudPattern{}; /**< Formation count, seed, reserved. */
+        core::float4 mCloudProfile{}; /**< Form, profile depth, formation scale, variation. */
+        core::float4 mCloudWeather{}; /**< Frequency, coverage/type/height variation. */
         material::ColorGradientSettings mColorGradient{};
         material::MaterialGraphBinding mGraph{};
         core::uint4 mGraphOptions{};
     };
 
+    /** The volumes' data in the graph. */
     struct VolumeModuleInfo {
         FGBufferHandle mData{};
         FGSamplerHandle mGraphSampler{};
     };
 
-    // A tiled 2D atlas stores the camera-aligned volume, like the atmosphere LUTs.
+    /** A tiled 2D atlas stores the camera-aligned volume, like the atmosphere LUTs. */
     struct FogModuleInfo {
         FGBufferHandle mFrame{};
 
@@ -76,18 +77,20 @@ namespace mikoto::renderer {
         FGSamplerHandle mSampler{};
     };
 
+    /** The fog grid as shaders read it. */
     struct FogFrameData {
         // The previous view, to reproject history.
         core::float4x4 mPreviousViewProjection{ 1.0f };
         core::float4x4 mPreviousInverseViewProjection{ 1.0f };
         core::float4 mPreviousCamera{};
 
-        core::uint4 mGrid{};    // XY cells, depth slices, tiles per row
-        core::float4 mRange{};  // near distance, far distance, previous far, history weight
-        core::uint4 mFrame{};   // jitter frame, previous projection is orthographic
-        core::uint4 mTextures{};// integrated radiance, transmission, sampler, volume count
+        core::uint4 mGrid{};    /**< XY cells, depth slices, tiles per row */
+        core::float4 mRange{};  /**< near distance, far distance, previous far, history weight */
+        core::uint4 mFrame{};   /**< jitter frame, previous projection is orthographic */
+        core::uint4 mTextures{}; /**< integrated radiance, transmission, sampler, volume count */
     };
 
+    /** Draws fog and other volumes. */
     class VolumeModule final {
     public:
         explicit VolumeModule( rhi::RenderResolution resolution );
@@ -96,7 +99,7 @@ namespace mikoto::renderer {
         auto RegisterUpload( FrameGraph &graph ) -> void;
         auto RegisterFogMultisample( FrameGraph &graph, rhi::Multisampling samples ) -> void;
 
-        // Returns true if density/shape/wind changed, invalidating path accumulation.
+        /** Returns true if density/shape/wind changed, invalidating path accumulation. */
         auto Prepare( const scene::World *scene, const scene::Camera *camera, core::f32 ambientScale ) -> bool;
 
         /** Drops the fog history: the next frame starts over ( an origin shift ). */
@@ -112,6 +115,8 @@ namespace mikoto::renderer {
         auto RegisterFogLighting( FrameGraph &graph ) -> void;
         auto RegisterFogComposite( FrameGraph &graph ) -> void;
         auto RegisterFogIntegration( FrameGraph &graph ) -> void;
+
+        MKT_NODISCARD auto NeedsUpload() const -> bool;
 
     private:
         rhi::RenderResolution mResolution{};

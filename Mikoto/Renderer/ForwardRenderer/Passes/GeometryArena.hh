@@ -35,11 +35,11 @@ namespace mikoto::renderer {
 
     /** CPU view of one resident mesh. Offsets match its GeometryMeshRecord. */
     struct GeometryMeshAllocation {
-        eastl::array<core::u32, kMeshStreamCount> mStreamOffsets{};// bytes into the attribute arena
+        eastl::array<core::u32, kMeshStreamCount> mStreamOffsets{}; /**< bytes into the attribute arena */
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
         core::u32 mShadowFirstIndex{};
-        core::u32 mMeshletOffset{};// bytes into the meshlet arena
+        core::u32 mMeshletOffset{}; /**< bytes into the meshlet arena */
         core::u32 mSlot{ kGeometryInvalidIndex };
     };
 
@@ -70,9 +70,9 @@ namespace mikoto::renderer {
 
         auto Clear() -> void;
 
-        /** @return The mesh's slot, allocating its ranges on first use. */
+        /** The mesh's slot, allocating its ranges on first use. */
         MKT_NODISCARD auto Acquire( const MeshRenderDataHandle &mesh ) -> core::u32;
-        /** @return The resident allocation of @p mesh, or nullptr. */
+        /** The resident allocation of @p mesh, or nullptr. */
         MKT_NODISCARD auto Find( const MeshRenderData *mesh ) const -> const GeometryMeshAllocation *;
         MKT_NODISCARD auto Get( core::u32 slot ) const -> const GeometryMeshAllocation &;
         MKT_NODISCARD auto GetRecord( core::u32 slot ) const -> const GeometryMeshRecord &;

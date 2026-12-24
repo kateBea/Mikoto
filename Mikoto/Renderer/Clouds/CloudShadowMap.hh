@@ -26,10 +26,10 @@
  */
 namespace mikoto::renderer {
 
-    // Each cascade covers four times the half extent of the one before.
+    /** Each cascade covers four times the half extent of the one before. */
     inline constexpr core::f32 kCloudShadowCascadeScale{ 4.0f };
 
-    // A cascade re-centres once the camera is a quarter of its half extent away.
+    /** A cascade re-centres once the camera is a quarter of its half extent away. */
     inline constexpr core::f32 kCloudShadowRecentre{ 0.25f };
 
     /** The sun-space axes: mToSun towards the sun, mRight and mUp across it. */

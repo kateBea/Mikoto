@@ -48,93 +48,14 @@ namespace mikoto::renderer {
     // Mikoto's generated terrain, bindless resources and shared wind volumes.
     // https://github.com/Mithzzx/Project-GrassFlow (MIT; see THIRD_PARTY.md).
     // These layouts mirror base/Grass_Helpers.slang on Vulkan and D3D12.
-    // Tile subdivision and 15/7-vertex strips follow the geometry LOD approach
+    // Tiles by distance and 15/7-vertex strips follow the geometry LOD approach
     // in Eric Wohllaib's GDC talk, Procedural Grass in Ghost of Tsushima:
     // https://www.youtube.com/watch?v=Ibe1JBF5i5Y
     // The hierarchical rank used to hide tile transitions is Mikoto-specific.
-    // Each leaf covers a world-anchored square with the same candidate count.
-    // Larger leaves visit a nested subset of the fine grid, without relocating
-    // roots when the camera moves. CPU/GPU layouts are mirrored in Grass_Helpers.
-    struct GrassTile {
-        glm::ivec2 mCellOrigin{};
-        core::u32 mStride{};
-        core::u32 mLevel{};
-    };
 
-    struct GrassTileSelectionDescription {
-        core::float2 mMinimum{};
-        core::float2 mMaximum{};
-        core::float2 mCamera{};
-        core::f32 mSpacing{};
-        core::f32 mPlanarScale{};
-        core::f32 mViewDistance{};
-        core::f32 mDensityDistance{};
-        core::f32 mRootDisplacement{};
-    };
-
-    struct GrassTileSelection {
-        eastl::vector<GrassTile> mTiles{};
-        core::f32 mCandidateWeight{};
-    };
-
-    MKT_NODISCARD static auto BuildGrassTiles( const GrassTileSelectionDescription &description ) -> GrassTileSelection {
-        GrassTileSelection selection{};
-        const float tileSize{ description.mSpacing * kGrassTileSide };
-        const float radius{ description.mViewDistance / description.mPlanarScale };
-        const float displacement{ description.mRootDisplacement };
-        const auto minimum{ glm::max( description.mMinimum, description.mCamera - radius ) - displacement };
-        const auto maximum{ glm::min( description.mMaximum, description.mCamera + radius ) + displacement };
-        if ( glm::any( glm::lessThanEqual( maximum, minimum ) ) ) {
-            return selection;
-        }
-
-        // Start from a few coarse, globally aligned roots and subdivide only
-        // where the distance-dependent density needs finer candidate cells.
-        const auto rootLevel{ glm::min( kGrassMaxTileLevel, static_cast<core::u32>( glm::ceil( glm::log2( glm::max( 1.0f, 2.0f * radius / tileSize ) ) ) ) ) };
-        const float rootSize{ tileSize * ( 1u << rootLevel ) };
-        const auto first{ glm::ivec2{ glm::floor( minimum / rootSize ) } };
-        const auto last{ glm::ivec2{ glm::floor( maximum / rootSize ) } };
-        const auto visit{ [&]( auto &&self, glm::ivec2 origin, core::u32 level ) -> void {
-            const auto stride{ 1u << level };
-            const auto lower{ core::float2{ origin } * description.mSpacing - displacement };
-            const auto upper{ core::float2{ origin } * description.mSpacing + tileSize * stride + displacement };
-            if ( glm::any( glm::lessThan( upper, minimum ) ) || glm::any( glm::greaterThan( lower, maximum ) ) ) {
-                return;
-            }
-            const auto delta{ glm::max( glm::max( lower - description.mCamera, description.mCamera - upper ), core::float2{} ) };
-            const float nearest{ glm::length( delta ) * description.mPlanarScale };
-            if ( nearest >= description.mViewDistance ) {
-                return;
-            }
-            if ( level > 0 && nearest < description.mDensityDistance * stride ) {
-                const auto half{ static_cast<core::i32>( kGrassTileSide * ( stride >> 1 ) ) };
-                for ( core::i32 y{}; y < 2; ++y ) {
-                    for ( core::i32 x{}; x < 2; ++x ) {
-                        self( self, origin + glm::ivec2{ x, y } * half, level - 1 );
-                    }
-                }
-                return;
-            }
-
-            selection.mTiles.push_back( GrassTile{
-                .mCellOrigin = origin,
-                .mStride = stride,
-                .mLevel = level,
-            } );
-            // In a level-L tile all surviving ranks lie below 1 / 4^L.
-            // This estimates the maximum survivors before paint/frustum tests;
-            // it also keeps indirect instance reservations within their budget.
-            const float ratio{ description.mDensityDistance / glm::max( nearest, description.mDensityDistance ) };
-            selection.mCandidateWeight += kGrassTileCandidateCount * glm::min( 1.0f, ratio * ratio * stride * stride );
-        } };
-        const auto rootCells{ static_cast<core::i32>( kGrassTileSide * ( 1u << rootLevel ) ) };
-        for ( core::i32 y{ first.y }; y <= last.y; ++y ) {
-            for ( core::i32 x{ first.x }; x <= last.x; ++x ) {
-                visit( visit, glm::ivec2{ x, y } * rootCells, rootLevel );
-            }
-        }
-        return selection;
-    }
+    // Mirrored by GrassTiles_Comp ( kTerrainLodGroupSize ) and GrassArguments_Comp.
+    static constexpr core::u32 kTilesGroupSize{ 64 };
+    static constexpr core::u32 kArgumentsGroupSize{ 64 };
 
     struct TerrainGrassDescription {
         core::float4x4 mWorld{ 1.0f };
@@ -161,11 +82,12 @@ namespace mikoto::renderer {
         SPointer mSurface{};
         SPointer mWindField{};
         SPointer mTiles{};
+        SPointer mCounter{};
     };
 
     struct TerrainGrassParameters {
         SPointer mDescriptions{};
-        SPointer mVertices{};
+        SPointer mGrids{};
         SPointer mCamera{};
         SPointer mBlades{};
         SPointer mMeshes{};
@@ -177,8 +99,20 @@ namespace mikoto::renderer {
         core::u32 mHiZWidth{};
         core::u32 mHiZHeight{};
         core::u32 mHiZLevels{};
-        core::u32 mDispatchWidth{};
     };
+
+    auto GrassSettings::GetReach() const -> core::f32 {
+        // Blades vary in height and lean ( kGrassTileHeights in GrassTiles_Comp ).
+        constexpr core::f32 kHeights{ 2.0f };
+        core::f32 tallest{ 1.0f };
+
+        for ( const auto &variant: mMeshVariants ) {
+            tallest = glm::max( tallest, variant.mHeightScale );
+        }
+
+        const auto spacing{ 1.0f / glm::sqrt( glm::max( mDensity, 0.1f ) ) };
+        return glm::max( mHeight * kHeights * ( mUseCustomMesh ? tallest : 1.0f ), spacing + glm::abs( mClumpStrength ) );
+    }
 
     GrassModule::GrassModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -196,6 +130,17 @@ namespace mikoto::renderer {
         mTerrain = terrain;
     }
 
+    auto GrassModule::HasGrass() const -> bool {
+        if ( !mScene ) {
+            return false;
+        }
+
+        const auto landscapes{ mScene->GetRegistry().view<scene::LandscapeComponent>() };
+        return eastl::any_of( landscapes.begin(), landscapes.end(), [&]( const entt::entity entity ) {
+            return landscapes.get<scene::LandscapeComponent>( entity ).GetSurfaceSettings().mGrass.mEnabled;
+        } );
+    }
+
     auto GrassModule::UploadGrass( TransferContext &ctx, core::Blackboard &b ) -> void {
         mGrassDraws.clear();
         if ( !mScene || !mCamera ) {
@@ -203,7 +148,6 @@ namespace mikoto::renderer {
         }
         const auto &info{ b.Get<GrassModuleInfo>() };
         eastl::vector<TerrainGrassDescription> descriptions{};
-        eastl::vector<GrassTile> tiles{};
         eastl::vector<DrawIndirectCommand> arguments{};
         eastl::vector<GrassMeshVertex> meshVertices{};
         core::u32 bladeCount{};
@@ -397,34 +341,13 @@ namespace mikoto::renderer {
             const float planarScale{ 1.0f / glm::sqrt( .5f * ( xx + zz + glm::sqrt( ( xx - zz ) * ( xx - zz ) + 4 * xz * xz ) ) ) };
             const float densityDistance{ glm::min( nearDistance, midDistance * .5f ) };
             const float fineSpacing{ glm::max( 1.0f / glm::sqrt( glm::clamp( grass.mDensity, .1f, 100.0f ) ), 2.0f * nearDistance / ( planarScale * 1022.0f ) ) };
-            const auto selected{ BuildGrassTiles( GrassTileSelectionDescription{
-                .mMinimum = terrain.mWorld.mOrigin,
-                .mMaximum = terrain.mWorld.mOrigin + terrain.mWorld.GetWorldSize(),
-                .mCamera = { camera.x, camera.z },
-                .mSpacing = fineSpacing,
-                .mPlanarScale = planarScale,
-                .mViewDistance = distance,
-                .mDensityDistance = densityDistance,
-                .mRootDisplacement = fineSpacing + glm::abs( grass.mClumpStrength ),
-            } ) };
-            if ( selected.mTiles.empty() ) {
-                continue;
-            }
             const auto complexity{ glm::max( description.mMesh.y, kGrassHighBladeVertexCount ) };
             const auto capacity{ glm::min( glm::min( 524288u, 16777216u / complexity ), glm::min( kMaxGrassBlades / enabledTerrains / kGrassLodCount, ( kMaxGrassBlades - bladeCount ) / kGrassLodCount ) ) };
             if ( capacity == 0 ) {
                 continue;
             }
-            const auto tileCount{ static_cast<core::u32>( selected.mTiles.size() ) };
             description.mWorld = world;
-            description.mTiling = { fineSpacing, float( tileCount ), 0, 0 };
-            // Store offsets until the tile buffer has grown to its final size.
-            description.mTiles = tiles.size() * sizeof( GrassTile );
-            tiles.insert( tiles.end(), selected.mTiles.begin(), selected.mTiles.end() );
-            const float share{ ( source.mPalette.y - source.mPalette.x ) / source.mPalette.z };
-            // Both geometry draws share one density budget. Changing blade
-            // topology must never change root coverage or compensated width.
-            description.mBudgets.x = glm::min( 1.0f, capacity * .9f / glm::max( selected.mCandidateWeight * share, 1.0f ) );
+            description.mTiling = { fineSpacing, float( kGrassTileCapacity ), 0, 0 };
             description.mShape = { grass.mHeight, grass.mWidth, grass.mBend, glm::max( grass.mClumpSize, .2f ) };
             description.mView = { distance, nearDistance, midDistance, float( std::fmod( mScene->GetTime().mSimulationTime, 4096.0 ) ) };
             description.mWind = { grass.mWindDirection, grass.mWindSpeed, grass.mWindStrength };
@@ -438,7 +361,7 @@ namespace mikoto::renderer {
             description.mBudgets.w = grass.mHeightVariation;
             description.mShadows = { grass.mCastShadows ? 1.0f : 0.0f, grass.mShadowDensity,
                 grass.mContactShadows ? 1.0f : 0.0f, 0 };
-            description.mGrid = { terrain.mWorld.GetResolutionX(), terrain.mWorld.GetResolutionY(), terrain.mFirstVertex, 0 };
+            description.mGrid = { terrain.mWorld.GetResolutionX(), terrain.mWorld.GetResolutionY(), source.mTerrain, 0 };
             description.mRanges = { bladeCount, capacity, static_cast<core::u32>( descriptions.size() ) * kGrassLodCount, grass.mSeed };
             description.mControl = { glm::min( grass.mLayer, kTerrainSurfaceLayerCount - 1 ), glm::floatBitsToUint( grass.mSelfShadow ),
                 grass.mOcclusionEnabled ? 1u : 0u, glm::floatBitsToUint( glm::max( grass.mWindDistance, 1.0f ) ) };
@@ -452,7 +375,7 @@ namespace mikoto::renderer {
             }
             mGrassDraws.push_back( GrassDraw{
                 .mTerrain = terrain.mEntity,
-                .mCandidateCount = tileCount * kGrassTileCandidateCount,
+                .mPatchCapacity = terrain.mPatchCapacity,
                 .mFirstBlade = bladeCount,
                 .mCapacity = capacity,
                 .mCustomMesh = description.mMesh.y != 0,
@@ -465,12 +388,19 @@ namespace mikoto::renderer {
         if ( descriptions.empty() ) {
             return;
         }
-        ctx.EnsureBufferCapacity( info.mGrassTiles, tiles.size() * sizeof( GrassTile ) );
-        const auto tileAddress{ ctx.GetAddress( info.mGrassTiles ) };
-        for ( auto &description: descriptions ) {
-            description.mTiles += tileAddress;
+
+        // Every description has its own room for tiles and its own counter, zero each frame.
+        const eastl::vector<core::ubyte> counters( descriptions.size() * kGrassCounterBytes );
+        ctx.EnsureBufferCapacity( info.mGrassTiles, descriptions.size() * kGrassTileCapacity * kGrassTileBytes );
+        ctx.EnsureBufferCapacity( info.mGrassCounters, counters.size() );
+        ctx.EnsureBufferCapacity( info.mGrassDispatches, descriptions.size() * sizeof( core::uint4 ) );
+        ctx.Upload( info.mGrassCounters, 0, counters.data(), counters.size() );
+
+        for ( core::usize index{}; index < descriptions.size(); ++index ) {
+            descriptions[index].mTiles = ctx.GetAddress( info.mGrassTiles ) + index * kGrassTileCapacity * kGrassTileBytes;
+            descriptions[index].mCounter = ctx.GetAddress( info.mGrassCounters ) + index * kGrassCounterBytes;
         }
-        ctx.Upload( info.mGrassTiles, 0, tiles.data(), tiles.size() * sizeof( GrassTile ) );
+
         ctx.EnsureBufferCapacity( info.mGrassDescriptions, descriptions.size() * sizeof( TerrainGrassDescription ) );
         ctx.EnsureBufferCapacity( info.mGrassArguments, arguments.size() * sizeof( DrawIndirectCommand ) );
         ctx.EnsureBufferCapacity( info.mGrassBlades, core::usize{ bladeCount } * sizeof( core::float4 ) * 4 );
@@ -486,13 +416,91 @@ namespace mikoto::renderer {
         return mGrassDraws;
     }
 
+    auto GrassModule::RegisterTiles( FrameGraph &graph ) -> void {
+        const auto &info{ graph.GetData<GrassModuleInfo>() };
+        const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+
+        graph.AddTask( FGTask::Compute( "Grass_Tiles" )
+            .Reads( info.mGrassDescriptions )
+            .Reads( terrain.mLodRecords )
+            .Reads( terrain.mNodeBounds )
+            .Reads( terrain.mGrids )
+            .Reads( terrain.mPatches )
+            .Reads( terrain.mLodCounters )
+            .Reads( camera )
+            .Writes( info.mGrassTiles )
+            .Writes( info.mGrassCounters )
+            .RunsWhen( [this] { return HasGrass(); } )
+            .Executes( [this, camera]( ComputeContext &ctx, core::Blackboard &b ) {
+                const auto &info{ b.Get<GrassModuleInfo>() };
+                const auto &terrain{ b.Get<TerrainModuleInfo>() };
+
+                struct Parameters {
+                    SPointer mDescriptions{};
+                    SPointer mRecords{};
+                    SPointer mBounds{};
+                    SPointer mGrids{};
+                    SPointer mPatches{};
+                    SPointer mLodCounters{};
+                    SPointer mCamera{};
+                    core::u32 mDescription{};
+                } parameters{
+                    .mDescriptions = ctx.GetAddress( info.mGrassDescriptions ),
+                    .mRecords = ctx.GetAddress( terrain.mLodRecords ),
+                    .mBounds = ctx.GetAddress( terrain.mNodeBounds ),
+                    .mGrids = ctx.GetAddress( terrain.mGrids ),
+                    .mPatches = ctx.GetAddress( terrain.mPatches ),
+                    .mLodCounters = ctx.GetAddress( terrain.mLodCounters ),
+                    .mCamera = ctx.GetAddress( camera ),
+                };
+
+                ctx.Bind( info.mGrassTilesPipeline );
+
+                for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
+                    parameters.mDescription = index;
+                    ctx.SetParameters( parameters );
+                    ctx.Dispatch( ( mGrassDraws[index].mPatchCapacity + kTilesGroupSize - 1 ) / kTilesGroupSize, 1, 1 );
+                }
+            } ) );
+
+        graph.AddTask( FGTask::Compute( "Grass_Arguments" )
+            .Reads( info.mGrassDescriptions )
+            .Writes( info.mGrassCounters )
+            .Writes( info.mGrassDispatches )
+            .RunsWhen( [this] { return HasGrass(); } )
+            .Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) {
+                if ( mGrassDraws.empty() ) {
+                    return;
+                }
+
+                const auto &info{ b.Get<GrassModuleInfo>() };
+
+                struct Parameters {
+                    SPointer mDescriptions{};
+                    SPointer mArguments{};
+                    core::u32 mCount{};
+                } parameters{
+                    .mDescriptions = ctx.GetAddress( info.mGrassDescriptions ),
+                    .mArguments = ctx.GetAddress( info.mGrassDispatches ),
+                    .mCount = static_cast<core::u32>( mGrassDraws.size() ),
+                };
+
+                ctx.Bind( info.mGrassArgumentsPipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( ( parameters.mCount + kArgumentsGroupSize - 1 ) / kArgumentsGroupSize, 1, 1 );
+            } ) );
+    }
+
     auto GrassModule::RegisterGrassPreparation( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<GrassModuleInfo>() };
 
         // Grass reads the terrain's grid, surfaces and paint weights; it names them here so
         // every grass task declares them like its own resources.
         const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
-        info.mTerrainVertices = terrain.mVertices;
+        info.mTerrainGrids = terrain.mGrids;
+        info.mTerrainHeights = terrain.mHeights;
+        info.mTerrainHoles = terrain.mHoles;
         info.mTerrainSurfaces = terrain.mSurfaces;
         info.mTerrainPaintWeights = terrain.mPaintWeights;
         info.mGrassDescriptions = graph.Create( FGBufferDescription{}
@@ -502,9 +510,19 @@ namespace mikoto::renderer {
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
         info.mGrassTiles = graph.Create( FGBufferDescription{}
             .SetName( "Grass_Tiles" )
-            .SetSizeBytes( sizeof( GrassTile ) )
+            .SetSizeBytes( kGrassTileBytes )
             .SetHeapType( rhi::HeapType::eDeviceLocal )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
+        info.mGrassCounters = graph.Create( FGBufferDescription{}
+            .SetName( "Grass_Counters" )
+            .SetSizeBytes( kGrassCounterBytes )
+            .SetHeapType( rhi::HeapType::eDeviceLocal )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
+        info.mGrassDispatches = graph.Create( FGBufferDescription{}
+            .SetName( "Grass_Dispatches" )
+            .SetSizeBytes( sizeof( core::uint4 ) )
+            .SetHeapType( rhi::HeapType::eDeviceLocal )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest | rhi::BufferUsageFlagsBits::IndirectDraw ) );
         info.mGrassBlades = graph.Create( FGBufferDescription{}
             .SetName( "Grass_Blades" )
             .SetSizeBytes( 64 )
@@ -543,6 +561,14 @@ namespace mikoto::renderer {
             .SetName( "Grass_DepthPyramid" )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "GrassDepth_Comp.slang", FGStageType::eCompute ) );
+        info.mGrassTilesPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Grass_TilesPipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "GrassTiles_Comp.slang", FGStageType::eCompute ) );
+        info.mGrassArgumentsPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Grass_ArgumentsPipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "GrassArguments_Comp.slang", FGStageType::eCompute ) );
         info.mGrassGeneratePipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Grass_Generate" )
             .SetPipelineType( rhi::PipelineType::eCompute )
@@ -580,9 +606,9 @@ namespace mikoto::renderer {
             task.CopySource( graph.GetData<GeometrySceneInfo>().mWindFieldBuffer );
             // Terrain upload/filtering must finish before recording its surface address.
             task.CopySource( data.mTerrainSurfaces )
-                .CopySource( data.mTerrainVertices );
+                .CopySource( data.mTerrainGrids );
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mGrassArguments, data.mGrassBlades, data.mGrassMeshes } ) {
+            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mGrassCounters, data.mGrassDispatches, data.mGrassArguments, data.mGrassBlades, data.mGrassMeshes } ) {
                 task.CopyDestination( buffer );
             }
 
@@ -606,6 +632,7 @@ namespace mikoto::renderer {
                 // UploadGrass publishes the CPU draw list as well as these
                 // descriptions; force it before a pyramid pass can early-out.
                 .Reads( graph.GetData<GrassModuleInfo>().mGrassDescriptions )
+                .RunsWhen( [this] { return HasGrass(); } )
                 .Executes( [this, level, width, height, previousWidth, previousHeight, previousOffset, outputOffset]( ComputeContext &ctx, core::Blackboard &b ) {
                     if ( mGrassDraws.empty() ) {
                         return;
@@ -642,18 +669,21 @@ namespace mikoto::renderer {
             outputOffset += width * height;
         }
 
+        RegisterTiles( graph );
+
         const auto grassTask{ [&graph]( eastl::string_view name ) {
             const auto &data{ graph.GetData<GrassModuleInfo>() };
             auto task{ FGTask::Compute( name ) };
 
             task.Reads( graph.GetData<GeometrySceneInfo>().mWindFieldBuffer );
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mTerrainVertices, data.mTerrainSurfaces, data.mTerrainPaintWeights, data.mGrassHiZ,
+            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mGrassCounters, data.mTerrainGrids, data.mTerrainHeights, data.mTerrainHoles, data.mTerrainSurfaces, data.mTerrainPaintWeights, data.mGrassHiZ,
                       graph.GetData<CameraModuleInfo>().mCameraData } ) {
                 task.Reads( buffer );
             }
 
-            task.Writes( data.mGrassArguments )
+            task.IndirectArguments( data.mGrassDispatches )
+                .Writes( data.mGrassArguments )
                 .Writes( data.mGrassBlades );
 
             return task;
@@ -667,7 +697,7 @@ namespace mikoto::renderer {
             const auto &data{ b.Get<GrassModuleInfo>() };
             TerrainGrassParameters parameters{};
             parameters.mDescriptions = ctx.GetAddress( data.mGrassDescriptions );
-            parameters.mVertices = ctx.GetAddress( data.mTerrainVertices );
+            parameters.mGrids = ctx.GetAddress( data.mTerrainGrids );
             parameters.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
             parameters.mBlades = ctx.GetAddress( data.mGrassBlades );
             parameters.mHiZ = ctx.GetAddress( data.mGrassHiZ );
@@ -680,25 +710,26 @@ namespace mikoto::renderer {
 
             for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
                 parameters.mTerrain = index;
-                // Two dimensions keep large visible tile sets below the API's
-                // guaranteed per-axis dispatch limit without dropping candidates.
-                constexpr core::u32 kMaxGroupsPerAxis{ 65535 };
-                const auto candidates{ mGrassDraws[index].mCandidateCount };
-                const auto groups{ finalize ? 1u : ( candidates + kGrassGenerateGroupSize - 1 ) / kGrassGenerateGroupSize };
-                const auto groupsX{ glm::min( groups, kMaxGroupsPerAxis ) };
-                parameters.mDispatchWidth = groupsX * kGrassGenerateGroupSize;
                 ctx.SetParameters( parameters );
-                ctx.Dispatch( groupsX, ( groups + groupsX - 1 ) / groupsX, 1 );
+
+                if ( finalize ) {
+                    ctx.Dispatch( 1, 1, 1 );
+                }
+                else {
+                    ctx.DispatchIndirect( data.mGrassDispatches, index * sizeof( core::uint4 ) );
+                }
             }
 
         } };
         graph.AddTask( grassTask( "Grass_Generate" )
+            .RunsWhen( [this] { return HasGrass(); } )
             .Executes( [dispatch]( ComputeContext &ctx, core::Blackboard &b ) {
                 dispatch( ctx, b, false );
             } ) );
 
         // A separate dispatch provides a graph-managed UAV barrier before clamping counters.
         graph.AddTask( grassTask( "Grass_Finalize" )
+            .RunsWhen( [this] { return HasGrass(); } )
             .Executes( [dispatch]( ComputeContext &ctx, core::Blackboard &b ) {
                 dispatch( ctx, b, true );
             } ) );
@@ -737,6 +768,7 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "Grass_CopyReceiverDepth" )
             .CopySource( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .CopyDestination( graph.GetData<GrassModuleInfo>().mGrassContactDepth )
+            .RunsWhen( [this] { return HasGrass() && HasShadowLight( mScene, LightType::eDirectional ); } )
             .Executes( [viewportWidth, viewportHeight]( TransferContext &ctx, core::Blackboard &b ) {
                 const rhi::TextureSlice slice{
                     .mWidth = core::as<core::u32>( viewportWidth ),
@@ -759,7 +791,8 @@ namespace mikoto::renderer {
                 .DepthAttachment( data.mGrassContactDepth )
                 .ColorAttachment( data.mGrassContactMask );
 
-            graph.AddTask( task.Executes( [this, viewportWidth, viewportHeight]( RasterContext &ctx, core::Blackboard &b ) {
+            graph.AddTask( task.RunsWhen( [this] { return HasGrass() && HasShadowLight( mScene, LightType::eDirectional ); } )
+                .Executes( [this, viewportWidth, viewportHeight]( RasterContext &ctx, core::Blackboard &b ) {
                 const auto &data{ b.Get<GrassModuleInfo>() };
                 ctx.BeginRender( RenderBeginDescription{}
                         .SetRenderArea( rhi::Rect{ core::as<core::i32>( viewportWidth ), core::as<core::i32>( viewportHeight ) } )
@@ -823,11 +856,11 @@ namespace mikoto::renderer {
 
             auto task{ FGTask::Raster( "Grass_CanopyShadows" ) };
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mTerrainVertices, shadow.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+            for ( const auto buffer: { data.mGrassDescriptions, data.mTerrainGrids, data.mTerrainHeights, shadow.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
                 task.Reads( FGPipelineStage::eVertexShader, buffer );
             }
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mTerrainSurfaces, data.mTerrainPaintWeights, shadow.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassCounters, data.mTerrainSurfaces, data.mTerrainPaintWeights, shadow.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
                 task.Reads( buffer );
             }
 
@@ -837,7 +870,8 @@ namespace mikoto::renderer {
                 }
             }
 
-            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
+            graph.AddTask( task.RunsWhen( [this] { return HasGrass() && HasShadowLight( mScene, LightType::eDirectional ); } )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( mGrassDraws.empty() ) {
                     return;
                 }
@@ -845,7 +879,7 @@ namespace mikoto::renderer {
                 const auto &shadow{ b.Get<ShadowMapInfo>() };
                 struct Parameters {
                     SPointer mDescriptions{};
-                    SPointer mVertices{};
+                    SPointer mGrids{};
                     SPointer mRecords{};
                     SPointer mCamera{};
                     core::u32 mDescription{};
@@ -856,7 +890,7 @@ namespace mikoto::renderer {
                     core::u32 mPadding1{};
                 } parameters{
                     .mDescriptions = ctx.GetAddress( data.mGrassDescriptions ),
-                    .mVertices = ctx.GetAddress( data.mTerrainVertices ),
+                    .mGrids = ctx.GetAddress( data.mTerrainGrids ),
                     .mRecords = ctx.GetAddress( shadow.mRecordsBuffer ),
                     .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                 };
@@ -914,6 +948,7 @@ namespace mikoto::renderer {
                     .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
                     .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
                     .Writes( graph.GetData<ShadowMapInfo>().mGrassReceiverData[light] )
+                    .RunsWhen( [this, light] { return HasShadowLight( mScene, LightType::eDirectional, light ); } )
                     .Executes( [this, light]( ComputeContext &ctx, core::Blackboard &b ) {
                         const auto &data{ b.Get<GrassModuleInfo>() };
                         const auto &shadow{ b.Get<ShadowMapInfo>() };
@@ -987,7 +1022,8 @@ namespace mikoto::renderer {
             task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
                 .ColorAttachment( lighting.mColorImage );
 
-            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
+            graph.AddTask( task.RunsWhen( [this] { return HasGrass(); } )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( mGrassDraws.empty() ) {
                     return;
                 }

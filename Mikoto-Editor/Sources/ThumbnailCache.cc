@@ -34,6 +34,7 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/String.hh>
 
 #include <Logging/Logger.hh>
 
@@ -57,6 +58,8 @@
 #include <MediaPlayer/Video/VideoPreview.hh>
 
 #include <Application/AnimationPreview.hh>
+#include <Application/EditorPaths.hh>
+#include <Application/PreviewEnvironment.hh>
 #include <Application/ThumbnailCache.hh>
 
 namespace mikoto::editor {
@@ -107,12 +110,7 @@ namespace mikoto::editor {
     }
 
     static auto CreateTextCoverage() -> eastl::vector<core::ubyte> {
-        filesystem::Path path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" };
-
-        if ( !path.Exists() ) {
-            path = filesystem::Path{ "Mikoto/Resources/Resources/Fonts/Inter/static/Inter-Regular.ttf" };
-        }
-
+        const filesystem::Path path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" };
         FT_Library library{};
 
         if ( FT_Init_FreeType( &library ) ) {
@@ -397,14 +395,10 @@ namespace mikoto::editor {
     };
 
     auto MaterialPreviewSpherePath() -> filesystem::Path {
-        filesystem::Path path{ "Resources/Prefabs/material_sphere/scene.gltf" };
+        const filesystem::Path path{ GetEditorPaths().mPreviews / "material_sphere/scene.gltf" };
 
         if ( !path.Exists() ) {
-            path = filesystem::Path{ "Mikoto/Resources/Resources/Prefabs/material_sphere/scene.gltf" };
-        }
-
-        if ( !path.Exists() ) {
-            MKT_THROW_RUNTIME_ERROR( "Material preview sphere was not found." );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "The material preview sphere is missing: {}", path.GetC_Str() ) );
         }
 
         return path;
@@ -707,7 +701,7 @@ namespace mikoto::editor {
 
                     if ( loadEnvironment ) {
                         // HDR decoding/compression and its upload wait must never run in UploadReady.
-                        filesystem::Path environment{ "Resources/Cubemaps/modern_evening_street_4k.hdr" };
+                        const auto environment{ PreviewEnvironment::StreetPath() };
 
                         try {
                             auto texture{ environment.Exists() ? asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( environment, rhi::TextureDimension::eTexture2D ).GetResource() : rhi::TextureHandle{} };

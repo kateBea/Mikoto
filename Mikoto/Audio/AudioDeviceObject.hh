@@ -24,7 +24,7 @@ namespace mikoto::audio {
 
     /**
      * @class AudioDeviceObject
-     * @brief Represents a device object associated with a GPU device.
+     * Represents a device object associated with a GPU device.
      *
      * This class serves as a base class for GPU resources that are tied to a specific GPU device,
      * such as buffers, textures, and shaders. It manages the association with the device and handles
@@ -33,14 +33,14 @@ namespace mikoto::audio {
     class AudioDeviceObject : public core::Resource {
     public:
         /**
-         * @brief Default constructor for the DeviceObject class.
+         * Default constructor for the DeviceObject class.
          * Initializes a default instance of the DeviceObject. This constructor is typically used
          * when the device object is initialized later with a call to `Init`.
          */
         explicit AudioDeviceObject() = default;
 
         /**
-         * @brief Initializes the device object with the given GPU device.
+         * Initializes the device object with the given GPU device.
          * This method sets the device for the object and calls `Allocate` to perform any necessary
          * resource allocation specific to the derived object.
          *
@@ -49,7 +49,7 @@ namespace mikoto::audio {
         auto Init( AudioDevice* device ) -> void;
 
         /**
-         * @brief Destructor for the DeviceObject class.
+         * Destructor for the DeviceObject class.
          * Ensures proper cleanup of resources when the device object is destroyed.
          */
         ~AudioDeviceObject() override = default;

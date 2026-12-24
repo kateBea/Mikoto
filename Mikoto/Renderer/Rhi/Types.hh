@@ -33,6 +33,7 @@ namespace mikoto::renderer::rhi {
 
     inline constexpr DescriptorTableIndex kInvalidBindingItemIndex{ ~0ULL };
 
+    /** The stage a shader runs in. */
     enum class ShaderType {
         eInvalid = -1,
 
@@ -58,6 +59,7 @@ namespace mikoto::renderer::rhi {
         eCount
     };
 
+    /** What a queue is for. */
     enum class QueueType {
         eInvalid = -1,
         eTransfer,
@@ -68,6 +70,7 @@ namespace mikoto::renderer::rhi {
         ePresent,
     };
 
+    /** What a shader is given as. */
     enum class ShaderLanguage {
         eInvalid,
         eSPIRV,
@@ -76,6 +79,7 @@ namespace mikoto::renderer::rhi {
         eDXIL,
     };
 
+    /** What a color is multiplied with before blending. */
     enum class BlendFactor : core::u8 {
         eZero,
         eOne,
@@ -93,6 +97,7 @@ namespace mikoto::renderer::rhi {
         eSrcAlphaSaturate,
     };
 
+    /** How the two colors are joined. */
     enum class BlendOperation : core::u8 {
         eAdd,
         eSubtract,
@@ -101,6 +106,7 @@ namespace mikoto::renderer::rhi {
         eMax,
     };
 
+    /** Which channels are written. */
     enum class ColorWriteMask : core::u8 {
         eNone  = 0x00,
         eRed   = 0x01,
@@ -112,6 +118,7 @@ namespace mikoto::renderer::rhi {
         eRGBA  = 0x0F,
     };
 
+    /** Where the picture's origin is, and which way coordinates turn. */
     enum class ViewportConvention {
         eNone,
         eLeftHanded_OriginTopLeft,
@@ -120,6 +127,7 @@ namespace mikoto::renderer::rhi {
         eRightHanded_OriginBottomLeft,
     };
 
+    /** A native object to ask a handle for. */
     enum class ObjectType {
         // Vulkan
         Vk_Device,
@@ -166,27 +174,32 @@ namespace mikoto::renderer::rhi {
         GL_Sampler,
     };
 
+    /** What happens to a target's contents when drawing starts. */
     enum class LoadOp {
         eLoad,
         eClear,
         eDontCare,
     };
 
+    /** How mip levels mix. */
     enum class SamplerMipmapMode {
         eNearest,
         eLinear
     };
 
+    /** How texels mix. */
     enum class SamplerFilter {
         eNearest,
         eLinear,
     };
 
+    /** How often a vertex buffer moves on. */
     enum class InputRate {
         ePerVertex,
         ePerInstance
     };
 
+    /** What is outside a texture. */
     enum class SamplerWrapMode {
         eRepeat,
         eMirroredRepeat,
@@ -194,6 +207,7 @@ namespace mikoto::renderer::rhi {
         eClampToBorder,
     };
 
+    /** What vertices form. */
     enum class PrimitiveTopology {
         eInvalid = -1,
         ePointList,
@@ -204,12 +218,14 @@ namespace mikoto::renderer::rhi {
         eTriangleFan
     };
 
+    /** Which triangles are left out. */
     enum class CullMode {
         eNone,
         eCullFront,
         eCullBack,
     };
 
+    /** How a new depth has to compare with the stored one. */
     enum class CompareOp {
         eNever,
         eLess,
@@ -221,12 +237,14 @@ namespace mikoto::renderer::rhi {
         eAlways
     };
 
+    /** What is drawn of a triangle. */
     enum class PolygonMode {
         eLines,
         ePoint,
         eFill
     };
 
+    /** The graphics APIs. */
     enum class GraphicsAPI {
         eInvalid = -1,
         eVulkan,
@@ -235,41 +253,40 @@ namespace mikoto::renderer::rhi {
         eOpenGL,
     };
 
-    enum class RefreshRate {
-        eSync,
-        eUnlimited
-    };
 
+    /** Fixed sizes for pictures. */
     enum class RenderResolution {
         e720P,
         e1080P,
         e1440P,
         e3120P,
 
-        // Square views for cube face captures ( reflection probes ); never a display resolution.
+        /** Square views for cube face captures ( reflection probes ); never a display resolution. */
         eSquare128,
         eSquare256,
         eSquare512,
     };
 
+    /** The types of shader variables. */
     enum class ShaderDataType {
         eInvalid = -1,
-        eFloat, // Represents a single float data type
-        eFloat2,// Represents a two float data type
-        eFloat3,// Represents a three float data type
-        eFloat4,// Represents a four float data type
+        eFloat, /**< Represents a single float data type */
+        eFloat2, /**< Represents a two float data type */
+        eFloat3, /**< Represents a three float data type */
+        eFloat4, /**< Represents a four float data type */
 
-        eFloat3x3,// Represents 3x3 float matrix data type
-        eFloat4x4,// Represents 4x4 float matrix data type
+        eFloat3x3, /**< Represents 3x3 float matrix data type */
+        eFloat4x4, /**< Represents 4x4 float matrix data type */
 
-        eUInt,// Represents a single int data type
-        eInt, // Represents a single int data type
-        eInt2,// Represents a two int data type
-        eInt3,// Represents a three int data type
-        eInt4,// Represents a four int data type
-        eBool,// Represents a single boolean data type
+        eUInt, /**< Represents a single int data type */
+        eInt, /**< Represents a single int data type */
+        eInt2, /**< Represents a two int data type */
+        eInt3, /**< Represents a three int data type */
+        eInt4, /**< Represents a four int data type */
+        eBool, /**< Represents a single boolean data type */
     };
 
+    /** What a pipeline does. */
     enum class PipelineType {
         eInvalid = -1,
         eGraphics,
@@ -277,17 +294,20 @@ namespace mikoto::renderer::rhi {
         eRayTracing,
     };
 
+    /** Which way a front face's vertices go around. */
     enum class WindingOrder {
         eClockwise,
         eCounterClockwise,
     };
 
+    /** What happens to an attachment when a pass starts. */
     enum class AttachmentLoadOp {
         eInvalid = -1,
         eClear,
         eLoad,
     };
 
+    /** What the numbers in a window's picture mean. */
     enum class ColorSpace : core::i32 {
         eSrgbNonlinear,
         eDisplayP3Nonlinear,
@@ -306,6 +326,7 @@ namespace mikoto::renderer::rhi {
         eDisplayNativeAmd
     };
 
+    /** How texels and vertices are stored. */
     enum class Format {
         eUnknown,
 
@@ -386,6 +407,7 @@ namespace mikoto::renderer::rhi {
         eCount,
     };
 
+    /** Samples per pixel. */
     enum class Multisampling {
         eMsaaX1,
         eMsaaX2,
@@ -394,18 +416,21 @@ namespace mikoto::renderer::rhi {
         eMsaaX16,
     };
 
+    /** Where memory lies: with the graphics card, or where the processor writes or reads it. */
     enum class HeapType {
         eDeviceLocal,
         eUpload,
         eReadback
     };
 
+    /** What the processor does with a buffer. */
     enum class AccessType {
         eNone,
         eRead,
         eWrite,
     };
 
+    /** The shape of a texture. */
     enum class TextureDimension {
         eInvalid = -1,
         eTexture1D,
@@ -419,7 +444,7 @@ namespace mikoto::renderer::rhi {
         eTexture3D
     };
 
-    // Describes how a resource is used by shaders
+    /** Describes how a resource is used by shaders */
     enum class ResourceType {
         eInvalid = -1,
 
@@ -439,6 +464,7 @@ namespace mikoto::renderer::rhi {
         eSamplerFeedbackTexture_UAV,
     };
 
+    /** What an index buffer holds. */
     enum class BufferDataType {
         eInvalid = -1,
         eUInt32,
@@ -446,6 +472,7 @@ namespace mikoto::renderer::rhi {
         eFloat32,
     };
 
+    /** What a format's numbers are. */
     enum class FormatKind {
         Integer,
         Normalized,
@@ -462,15 +489,16 @@ namespace mikoto::renderer::rhi {
 
     using GpuFeatureSupportFlags = core::Flags<GpuFeatureSupportProperties>;
 
+    /** Features a device may have. An application asks for those it needs when it makes the device. */
     struct GpuFeatureSupportFlagsBits {
-        // Device with bare minimum support
+        /** Device with bare minimum support */
         static constexpr GpuFeatureSupportFlags None{ 0 };
 
         static constexpr GpuFeatureSupportFlags AnisotropicFiltering{ BIT_SET(0) };
         static constexpr GpuFeatureSupportFlags HardwareWireframe{ BIT_SET(1) };
         static constexpr GpuFeatureSupportFlags WindowPresentation{ BIT_SET(2) };
         
-        // Dedicated ray-generation/hit/miss pipelines and shader binding tables.
+        /** Dedicated ray-generation/hit/miss pipelines and shader binding tables. */
         static constexpr GpuFeatureSupportFlags RayTracingPipelines{ BIT_SET(3) };
 
         static constexpr GpuFeatureSupportFlags MeshShaders{ BIT_SET(4) };
@@ -479,37 +507,44 @@ namespace mikoto::renderer::rhi {
         static constexpr GpuFeatureSupportFlags VideoEncoding{ BIT_SET(7) };
         static constexpr GpuFeatureSupportFlags VideoDecoding{ BIT_SET(8) };
 
-        // Read a 2D color texture region to CPU memory after submission.
+        /** Read a 2D color texture region to CPU memory after submission. */
         static constexpr GpuFeatureSupportFlags TextureRegionReadback{ BIT_SET(9) };
 
-        // Repeated command-list writes to an upload uniform preserve the bytes seen by earlier draws.
+        /** Repeated command-list writes to an upload uniform preserve the bytes seen by earlier draws. */
         static constexpr GpuFeatureSupportFlags OrderedUniformBufferWrites{ BIT_SET(10) };
 
-        // Indexed indirect draws whose draw count is read from a GPU buffer.
+        /** Indexed indirect draws whose draw count is read from a GPU buffer. */
         static constexpr GpuFeatureSupportFlags DrawIndirectCount{ BIT_SET(11) };
 
-        // Inline traversal from graphics/compute shaders; no ray-tracing pipeline or SBT.
+        /** Inline traversal from graphics/compute shaders; no ray-tracing pipeline or SBT. */
         static constexpr GpuFeatureSupportFlags RayQueries{ BIT_SET(12) };
 
-        // Optional backend diagnostics after GPU device loss, independent of rendering policy.
+        /** Optional backend diagnostics after GPU device loss, independent of rendering policy. */
         static constexpr GpuFeatureSupportFlags DeviceFaultReporting{ BIT_SET(13) };
 
-        // Optional task/amplification stage; requires the MeshShaders feature too.
+        /** Optional task/amplification stage; requires the MeshShaders feature too. */
         static constexpr GpuFeatureSupportFlags TaskShaders{ BIT_SET(14) };
 
-        // Shader execution reordering in ray generation: VK_EXT_ray_tracing_invocation_reorder on
-        // Vulkan, Shader Model 6.9 hit objects ( DXR 1.2 ) on D3D12.
+        /**
+         * Shader execution reordering in ray generation: VK_EXT_ray_tracing_invocation_reorder on
+         * Vulkan, Shader Model 6.9 hit objects ( DXR 1.2 ) on D3D12.
+         */
         static constexpr GpuFeatureSupportFlags ShaderExecutionReordering{ BIT_SET(15) };
 
-        // Task and mesh shader invocation counters in pipeline-statistics queries: the
-        // meshShaderQueries feature of VK_EXT_mesh_shader. Used only with MeshShaders.
+        /**
+         * Task and mesh shader invocation counters in pipeline-statistics queries: the
+         * meshShaderQueries feature of VK_EXT_mesh_shader. Used only with MeshShaders.
+         */
         static constexpr GpuFeatureSupportFlags MeshShaderQueries{ BIT_SET(16) };
 
-        // Opacity micromaps on bottom-level structures: VK_EXT_opacity_micromap on Vulkan, DXR 1.2
-        // ( raytracing tier 1.2 ) on D3D12. Requires RayTracingPipelines or RayQueries.
+        /**
+         * Opacity micromaps on bottom-level structures: VK_EXT_opacity_micromap on Vulkan, DXR 1.2
+         * ( raytracing tier 1.2 ) on D3D12. Requires RayTracingPipelines or RayQueries.
+         */
         static constexpr GpuFeatureSupportFlags OpacityMicromaps{ BIT_SET(17) };
     };
 
+    /** What kind of graphics card to use. */
     enum class GpuDeviceType : core::i32 {
         eInvalid = -1,
         eDiscrete,
@@ -517,24 +552,27 @@ namespace mikoto::renderer::rhi {
         eSoftwareRasterizer
     };
 
+    /** A size in texels. */
     struct Extent2D {
         core::u32 mWidth{};
         core::u32 mHeight{};
     };
 
+    /** A size in texels, with depth. */
     struct Extent3D {
         core::u32 mWidth{};
         core::u32 mHeight{};
         core::u32 mDepth{};
     };
 
-    // Buffer usage flags
+    /** Buffer usage flags */
     struct BufferUsageFlagsProperties {
         using Data = core::u32;
     };
 
     using BufferUsageFlags = core::Flags<BufferUsageFlagsProperties>;
 
+    /** What a buffer will be used for. */
     struct BufferUsageFlagsBits {
         static constexpr BufferUsageFlags None{ 0 };
         static constexpr BufferUsageFlags Vertex{ BIT_SET(0) };
@@ -549,19 +587,23 @@ namespace mikoto::renderer::rhi {
         static constexpr BufferUsageFlags AccelStructureScratch{ BIT_SET(10) };
         static constexpr BufferUsageFlags ShaderBindingTable{ BIT_SET(11) };
         static constexpr BufferUsageFlags VideoDecodeSource{ BIT_SET(12) };
-        // Opacity micromap build inputs ( states, triangles ) and built storage, where the API
-        // tells them apart from acceleration structures ( Vulkan ).
+        /**
+         * Opacity micromap build inputs ( states, triangles ) and built storage, where the API
+         * tells them apart from acceleration structures ( Vulkan ).
+         */
         static constexpr BufferUsageFlags MicromapBuildInput{ BIT_SET(13) };
         static constexpr BufferUsageFlags MicromapStorage{ BIT_SET(14) };
+        static constexpr BufferUsageFlags VideoEncodeDestination{ BIT_SET(15) };
     };
 
-    // Texture usage flags
+    /** Texture usage flags */
     struct TextureFlagsProperties {
         using Data = core::u32;
     };
 
     using TextureUsageFlags = core::Flags<TextureFlagsProperties>;
 
+    /** What a texture will be used for. */
     struct TextureUsageFlagsBits {
         static constexpr TextureUsageFlags None{ 0 };
 
@@ -575,13 +617,14 @@ namespace mikoto::renderer::rhi {
         static constexpr TextureUsageFlags UnorderedAccess{ BIT_SET( 7 ) };
     };
 
-    // Shader usage flags
+    /** Shader usage flags */
     struct ShaderFlagsProperties {
         using Data = core::u32;
     };
 
     using ShaderFlags = core::Flags<ShaderFlagsProperties>;
 
+    /** Shader stages, for saying who sees a resource. */
     struct ShaderFlagsBits {
         static constexpr ShaderFlags Vertex{ BIT_SET( 0 ) };
         static constexpr ShaderFlags Pixel{ BIT_SET( 1 ) };
@@ -604,13 +647,14 @@ namespace mikoto::renderer::rhi {
         static constexpr ShaderFlags All{ ~0U };
     };
 
-    // Queue support flags
+    /** Queue support flags */
     struct QueueOpSupportFlagsProperties {
         using Data = core::u32;
     };
 
     using QueueOpSupportFlags = core::Flags<QueueOpSupportFlagsProperties>;
 
+    /** What a queue can run. */
     struct QueueOpSupportFlagsBits {
         static constexpr QueueOpSupportFlags Graphics{ BIT_SET( 0 ) };
         static constexpr QueueOpSupportFlags Transfer{ BIT_SET( 1 ) };
@@ -620,12 +664,13 @@ namespace mikoto::renderer::rhi {
         static constexpr QueueOpSupportFlags VideoDecode{ BIT_SET( 5 ) };
     };
 
-    // Pipeline stage flags
+    /** Pipeline stage flags */
     struct PipelineStageFlagsProperties {
         using Data = core::u64;
     };
     using PipelineStageFlags = core::Flags<PipelineStageFlagsProperties>;
 
+    /** Parts of the pipeline that barriers wait for or hold back. */
     struct PipelineStageFlagsBits {
         static constexpr PipelineStageFlags None{ 0 };
 
@@ -663,6 +708,7 @@ namespace mikoto::renderer::rhi {
         static constexpr PipelineStageFlags AccelerationStructureBuild{ BIT_SET( 25 ) };
         static constexpr PipelineStageFlags RayTracingShader{ BIT_SET( 21 ) };
         static constexpr PipelineStageFlags VideoDecode{ BIT_SET( 26 ) };
+        static constexpr PipelineStageFlags VideoEncode{ BIT_SET( 27 ) };
 
         static constexpr PipelineStageFlags All{ ~0ULL };
     };
@@ -674,6 +720,7 @@ namespace mikoto::renderer::rhi {
 
     using BarrierAccessFlags = core::Flags<BarrierAccessProperties>;
 
+    /** Ways to touch a resource that barriers put in order. */
     struct BarrierAccessFlagsBits {
         static constexpr BarrierAccessFlags None{ 0 };
         static constexpr BarrierAccessFlags IndirectCommandRead{ 1ULL << 0 };
@@ -701,24 +748,26 @@ namespace mikoto::renderer::rhi {
         static constexpr BarrierAccessFlags StructuredBufferRead{ 1ULL << 22 };
         static constexpr BarrierAccessFlags VideoDecodeRead{ 1ULL << 23 };
         static constexpr BarrierAccessFlags VideoDecodeWrite{ 1ULL << 24 };
+        static constexpr BarrierAccessFlags VideoEncodeRead{ 1ULL << 25 };
 
         static constexpr BarrierAccessFlags Writes{ ShaderStorageWrite | ColorAttachmentWrite |
             DepthStencilWrite | TransferWrite | ResolveWrite | HostWrite | MemoryWrite | AccelerationStructureWrite | VideoDecodeWrite };
     };
 
-    // Texture layout flags
+    /** Texture layout flags */
     struct TextureLayoutProperties {
         using Data = core::u32;
     };
     using TextureLayoutFlags = core::Flags<TextureLayoutProperties>;
 
+    /** What a texture is arranged for. Barriers change it. */
     struct TextureLayoutBits {
         static constexpr TextureLayoutFlags Unknown{ 0 };
         static constexpr TextureLayoutFlags General{ BIT_SET(1) };
         static constexpr TextureLayoutFlags RenderTarget{ BIT_SET(2) };
         static constexpr TextureLayoutFlags DepthStencil{ BIT_SET(3) };
         static constexpr TextureLayoutFlags ShaderResource{ BIT_SET(4) };
-        static constexpr TextureLayoutFlags UnorderedAccess{ BIT_SET(5) }; // For RW textures
+        static constexpr TextureLayoutFlags UnorderedAccess{ BIT_SET(5) }; /**< For RW textures */
         static constexpr TextureLayoutFlags CopySource{ BIT_SET(6) };
         static constexpr TextureLayoutFlags CopyDest{ BIT_SET(7) };
         static constexpr TextureLayoutFlags Present{ BIT_SET(8) };
@@ -727,6 +776,7 @@ namespace mikoto::renderer::rhi {
         static constexpr TextureLayoutFlags DepthStencilReadOnly{ BIT_SET(11) };
         static constexpr TextureLayoutFlags VideoDecodeOutput{ BIT_SET(12) };
         static constexpr TextureLayoutFlags VideoDecodeReference{ BIT_SET(13) };
+        static constexpr TextureLayoutFlags VideoEncodeSource{ BIT_SET(14) };
     };
 
     /** A recorded GPU use, keeping layout, execution, and memory scopes independent. */
@@ -763,7 +813,7 @@ namespace mikoto::renderer::rhi {
     };
 
     /**
-     * Byte range within a buffer; @ref kEntireBuffer denotes the complete resource.
+     * Byte range within a buffer; kEntireBuffer denotes the complete resource.
      */
     struct BufferRange {
         core::u64 mByteOffset{ 0 };
@@ -775,41 +825,20 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Returns the value produced by IsEntireBuffer.
-         *
-         * @param bufferByteSize Input value used by this operation.
-         * @returns The result of IsEntireBuffer.
          */
         MKT_NODISCARD auto IsEntireBuffer( core::usize bufferByteSize ) const -> bool;
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param other Input value used by this operation.
-         * @returns The result of operator.
          */
         MKT_NODISCARD auto operator==(const BufferRange& other) const -> bool;
 
-        /**
-         * Sets the value handled by SetByteOffset.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetByteOffset.
-         */
         auto SetByteOffset( core::u64 value ) -> BufferRange&;
 
-        /**
-         * Sets the value handled by SetByteSize.
-         *
-         * @param value Input value used by this operation.
-         * @returns The result of SetByteSize.
-         */
         auto SetByteSize( core::u64 value ) -> BufferRange&;
 
         /**
          * Performs the operation represented by Validate.
-         *
-         * @param bufferByteSize Input value used by this operation.
-         * @returns The result of Validate.
          */
         auto Validate( core::usize bufferByteSize ) -> BufferRange&;
     };
@@ -850,17 +879,11 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param other Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator==( const Color& other ) const -> bool;
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param other Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator!=( const Color& other ) const -> bool;
 
@@ -948,31 +971,21 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param other Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator==( const Viewport& other ) const -> bool;
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param other Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator!=( const Viewport& other ) const -> bool;
 
         /**
          * Returns the value produced by GetWidth.
-         *
-         * @returns The result of GetWidth.
          */
         MKT_NODISCARD auto GetWidth() const -> float;
 
         /**
          * Returns the value produced by GetHeight.
-         *
-         * @returns The result of GetHeight.
          */
         MKT_NODISCARD auto GetHeight() const -> float;
     };
@@ -994,38 +1007,26 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Performs the operation represented by Rect.
-         *
-         * @returns The result of Rect.
          */
         explicit Rect( const Viewport& viewport );
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param other Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator==( const Rect& other ) const -> bool;
 
         /**
          * Performs the operation represented by operator.
-         *
-         * @param other Input value used by this operation.
-         * @returns The result of operator.
          */
         auto operator!=( const Rect& other ) const -> bool;
 
         /**
          * Performs the operation represented by ComputeWidth.
-         *
-         * @returns The result of ComputeWidth.
          */
         MKT_NODISCARD auto ComputeWidth() const -> core::i32;
 
         /**
          * Performs the operation represented by ComputeHeight.
-         *
-         * @returns The result of ComputeHeight.
          */
         MKT_NODISCARD auto ComputeHeight() const -> core::i32;
     };
@@ -1036,30 +1037,12 @@ namespace mikoto::renderer::rhi {
     struct VertexBindingDescription {
         core::u32 mBinding{};
         core::u32 mStride{};
-        InputRate mRate{}; // ePerVertex / ePerInstance
+        InputRate mRate{}; /**< ePerVertex / ePerInstance */
 
-        /**
-         * Sets the value handled by SetBinding.
-         *
-         * @param binding Input value used by this operation.
-         * @returns The result of SetBinding.
-         */
         auto SetBinding(core::u32 binding) -> VertexBindingDescription&;
 
-        /**
-         * Sets the value handled by SetStride.
-         *
-         * @param stride Input value used by this operation.
-         * @returns The result of SetStride.
-         */
         auto SetStride(core::u32 stride) -> VertexBindingDescription&;
 
-        /**
-         * Sets the value handled by SetInputRate.
-         *
-         * @param rate Input value used by this operation.
-         * @returns The result of SetInputRate.
-         */
         auto SetInputRate(InputRate rate) -> VertexBindingDescription&;
     };
 
@@ -1067,50 +1050,25 @@ namespace mikoto::renderer::rhi {
      * Location, format and byte offset of one vertex shader input.
      */
     struct VertexAttributeDescription {
+        /** Counts the attributes of one name: the first is TEXCOORD0, the next TEXCOORD1. */
+        static constexpr core::u32 kNextSemantic{ ~0u };
+
         eastl::string mName{};
+        /** The number of the HLSL semantic on D3D12. */
+        core::u32 mSemanticIndex{ kNextSemantic };
         core::u32 mLocation{};
-        core::u32 mBinding{}; // which buffer
+        core::u32 mBinding{}; /**< which buffer */
         Format mFormat{};
         core::u32 mOffset{};
 
-        /**
-         * Sets the value handled by SetName.
-         *
-         * @param name Input value used by this operation.
-         * @returns The result of SetName.
-         */
         auto SetName(eastl::string name) -> VertexAttributeDescription&;
 
-        /**
-         * Sets the value handled by SetLocation.
-         *
-         * @param loc Input value used by this operation.
-         * @returns The result of SetLocation.
-         */
         auto SetLocation(core::u32 loc) -> VertexAttributeDescription&;
 
-        /**
-         * Sets the value handled by SetBinding.
-         *
-         * @param binding Input value used by this operation.
-         * @returns The result of SetBinding.
-         */
         auto SetBinding(core::u32 binding) -> VertexAttributeDescription&;
 
-        /**
-         * Sets the value handled by SetFormat.
-         *
-         * @param format Input value used by this operation.
-         * @returns The result of SetFormat.
-         */
         auto SetFormat(rhi::Format format) -> VertexAttributeDescription&;
 
-        /**
-         * Sets the value handled by SetOffset.
-         *
-         * @param offset Input value used by this operation.
-         * @returns The result of SetOffset.
-         */
         auto SetOffset(core::u32 offset) -> VertexAttributeDescription&;
     };
 

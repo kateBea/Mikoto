@@ -15,6 +15,7 @@
 #ifndef MIKOTO_RENDERER_RHI_VULKAN_VULKAN_SWAPCHAIN_HH
 #define MIKOTO_RENDERER_RHI_VULKAN_VULKAN_SWAPCHAIN_HH
 
+#include <EASTL/span.h>
 #include <EASTL/vector.h>
 
 #include <volk.h>
@@ -26,93 +27,111 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/SwapChain.hh>
-#include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanTexture.hh>
-#include <Renderer/Rhi/Vulkan/VulkanInstance.hh>
 
 namespace mikoto::renderer::vulkan {
 
+    class Queue;
     class BinarySemaphore;
 
-    struct SwapChainCreateInfo {
-        const PhysicalDevice* mPhysicalDevice{};
-
-        core::u32 mWidth{};
-        core::u32 mHeight{};
-
-        VkSurfaceKHR mSurface{};
-        rhi::RefreshRate mRefreshRate{ rhi::RefreshRate::eUnlimited };
-
-        rhi::Format mFormat{ rhi::Format::eBGRA8_UNORM };
-    };
-
-    class SwapChain final : public rhi::DeviceObject {
+    /**
+     * Owns the window's surface and every binary semaphore.
+     *
+     * An image has one semaphore for presentation: getting the image back proves the last
+     * one was consumed. Semaphores for acquisition come from a pool, since the swap chain
+     * does not know how many frames are in flight. One is free again once the submission
+     * that waited on it has finished.
+     */
+    class SwapChain final : public rhi::ISwapChain {
     public:
-        explicit SwapChain( const SwapChainCreateInfo& createInfo );
+        explicit SwapChain( const rhi::SwapChainDescription& description );
 
         using renderer::rhi::DeviceObject::Initialize;
 
-        // If changed a call to OnResize is required to apply changes
-        auto SetRefreshType( rhi::RefreshRate type ) -> void;
+        MKT_NODISCARD auto AcquireNextImage() -> rhi::SwapChainStatus override;
+        MKT_NODISCARD auto Present() -> rhi::SwapChainStatus override;
 
-        auto OnResize( core::u32 width, core::u32 height ) -> bool;
+        auto OnResize( const rhi::Extent2D& dimensions ) -> void override;
+        auto SetPresentMode( rhi::PresentMode presentMode ) -> void override;
 
-        MKT_NODISCARD auto GetWidth() const -> core::u32;
-        MKT_NODISCARD auto GetHeight() const -> core::u32;
+        MKT_NODISCARD auto GetExtent() const -> rhi::Extent2D override;
+        MKT_NODISCARD auto GetImageFormat() const -> rhi::Format override;
+        MKT_NODISCARD auto GetPresentMode() const -> rhi::PresentMode override;
+        MKT_NODISCARD auto GetBackBufferCount() const -> core::u32 override;
+        MKT_NODISCARD auto GetCurrentBackBufferIndex() const -> core::u32 override;
+        MKT_NODISCARD auto GetCurrentBackBuffer() const -> rhi::TextureHandle override;
+        MKT_NODISCARD auto GetBackBuffer( core::usize imageIndex ) const -> rhi::TextureHandle override;
 
-        MKT_NODISCARD auto GetImageCount() const -> core::usize;
-        MKT_NODISCARD auto GetImage( core::usize index ) -> rhi::TextureHandle;
-        /** The presentation wait semaphore belongs to the acquired image, not a frame slot. */
-        MKT_NODISCARD auto GetRenderFinishedSemaphore( core::usize imageIndex ) const -> core::Ref<BinarySemaphore>;
-        MKT_NODISCARD auto GetFormat() -> rhi::Format;
+        // Vulkan specifics, for the queue that submits with SubmitInfo::mAcquireWaits and mPresentSignals.
 
-        MKT_NODISCARD auto Present( core::u32 imageIndex ) -> VkResult;
-        MKT_NODISCARD auto GetNextImageIndex( core::u32& imageIndex, const BinarySemaphore* waitSemaphore ) -> VkResult;
+        /** Hands the acquired image's semaphore to the submission @p submission of @p queue. */
+        MKT_NODISCARD auto TakeAcquireSemaphore( Queue& queue, core::u64 submission ) -> VkSemaphore;
+        MKT_NODISCARD auto GetPresentSemaphore() const -> VkSemaphore;
 
         ~SwapChain() override;
 
     private:
         // [Internal types]
+        struct AcquireSemaphore {
+            core::Ref<BinarySemaphore> mSemaphore{};
+
+            // The submission that waits on it; no queue while it is free.
+            Queue* mQueue{};
+            core::u64 mSubmission{};
+        };
+
         struct RetiredSwapchain {
             VkSwapchainKHR mSwapchain{ VK_NULL_HANDLE };
-            eastl::vector<rhi::TextureHandle> mImages;
-            eastl::vector<core::Ref<BinarySemaphore>> mSemaphores;
+            eastl::vector<rhi::TextureHandle> mImages{};
+            eastl::vector<core::Ref<BinarySemaphore>> mSemaphores{};
             core::u64 mAfterPresent{};
         };
+
+    private:
+        // [Internal constants]
+        static constexpr core::usize kNoSemaphore{ ~core::usize{} };
 
     private:
         // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto Recreate() -> bool;
+        auto CreateSurface() -> void;
         auto AcquireSwapChainImages() -> void;
         auto ReleaseRetiredSwapchains( core::u64 completedPresent ) -> void;
 
+        MKT_NODISCARD auto Recreate() -> bool;
+        MKT_NODISCARD auto IsWindowVisible() const -> bool;
+        MKT_NODISCARD auto SelectPresentMode() const -> VkPresentModeKHR;
+        MKT_NODISCARD auto GetFreeAcquireSemaphore() -> core::usize;
+
     private:
-        core::u32 mWidth{};
-        core::u32 mHeight{};
+        rhi::SwapChainDescription mDescription{};
+        rhi::Extent2D mExtent{};
 
-        const PhysicalDevice* mPhysicalDevice{};
-
-        VkSurfaceKHR mSurface{};
-        VkColorSpaceKHR mColorSpace{ VK_COLOR_SPACE_SRGB_NONLINEAR_KHR };
-        VkFormat mSurfaceSupportedFormat{};
-        VkSurfaceCapabilitiesKHR mSurfaceCapabilities{};
-
-        eastl::vector<rhi::TextureHandle> mImages{};
-        eastl::vector<core::Ref<BinarySemaphore>> mRenderFinishedSemaphores{};
-
-        VkPresentModeKHR mPresentMode{};
+        // The window's surface and what it offers.
+        VkSurfaceKHR mSurface{ VK_NULL_HANDLE };
+        eastl::vector<VkSurfaceFormatKHR> mFormats{};
+        eastl::vector<VkPresentModeKHR> mPresentModes{};
+        VkSurfaceFormatKHR mSurfaceFormat{};
 
         VkSwapchainKHR mSwapChain{ VK_NULL_HANDLE };
         eastl::vector<RetiredSwapchain> mRetiredSwapChains{};
-        eastl::vector<core::u64> mImagePresentSerials;
-        core::u64 mPresentSerial{};
 
-        rhi::IQueue* mPresentQueue{};
-        rhi::Format mFormat{ rhi::Format::eBGRA8_UNORM };
-        rhi::RefreshRate mRefreshRate{ rhi::RefreshRate::eUnlimited };
+        // Per image.
+        eastl::vector<rhi::TextureHandle> mImages{};
+        eastl::vector<core::u64> mImagePresentSerials{};
+        eastl::vector<core::Ref<BinarySemaphore>> mPresentSemaphores{};
+
+        eastl::vector<AcquireSemaphore> mAcquireSemaphores{};
+        core::usize mAcquired{ kNoSemaphore };
+
+        core::u32 mImageIndex{};
+        core::u64 mPresentSerial{};
+        Queue* mPresentQueue{};
+
+        // The surface or the presentation mode changed: the next acquisition asks for a resize.
+        bool mOutOfDate{ false };
     };
 
     using VulkanSwapChainHandle = core::Ref<SwapChain>;
@@ -120,4 +139,3 @@ namespace mikoto::renderer::vulkan {
 }// namespace mikoto::renderer::vulkan
 
 #endif// MIKOTO_RENDERER_RHI_VULKAN_VULKAN_SWAPCHAIN_HH
-

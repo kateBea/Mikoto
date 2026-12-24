@@ -19,6 +19,7 @@
 
 namespace mikoto::asset {
 
+    /** Which clip of which file to load. */
     struct AnimationLoadDescription {
         filesystem::Path mPath{};
         eastl::string mName{};
@@ -26,6 +27,7 @@ namespace mikoto::asset {
         LoadPriority mPriority{ LoadPriority::eNormal };
     };
 
+    /** Which part of a clip to import, and for which skeleton. */
     struct AnimationImportDescription {
         filesystem::Path mSource{};
         filesystem::Path mSkeletonModel{};
@@ -38,7 +40,7 @@ namespace mikoto::asset {
 
         core::f32 mSampleRate{ 30.0f };
         core::f32 mStartTime{};
-        core::f32 mEndTime{ -1.0f }; // Negative selects the source clip's end, in seconds.
+        core::f32 mEndTime{ -1.0f }; /**< Negative selects the source clip's end, in seconds. */
     };
 
     /** Immutable runtime clip. Saved .mktanim assets own their Ozz payload and

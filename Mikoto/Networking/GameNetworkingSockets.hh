@@ -17,7 +17,7 @@
 
 /**
  * @file
- * @brief Direct access to Valve's standalone GameNetworkingSockets API.
+ * Direct access to Valve's standalone GameNetworkingSockets API.
  *
  * Applications own GameNetworkingSockets_Init/GameNetworkingSockets_Kill and
  * pump ISteamNetworkingSockets::RunCallbacks themselves. Mikoto's Asio context

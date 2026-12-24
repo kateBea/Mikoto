@@ -47,6 +47,8 @@
 
 #include <Layers/EditorDebugLayer.hh>
 
+#include <Application/EditorPaths.hh>
+
 namespace mikoto::editor {
 
     using namespace mikoto::core;
@@ -263,7 +265,7 @@ namespace mikoto::editor {
             .SetShader( mVertexShader ) );
 
         // Optional. Get the bindings ready to pass in the resources to the GPU
-        asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/diffuse.jpg" ) };
+        asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/texture.png" ) };
         auto textureDbug{ renderer::rhi::TextureCreateDescription{}
             .SetImageData( image )
             .SetWidth( core::as<core::i32>( image->mWidth ) )
@@ -325,7 +327,6 @@ namespace mikoto::editor {
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .AddColorFormat( renderer::rhi::Format::eBGRA8_UNORM )
 
-            .SetUseReflection( false )
 
             .SetPolygonMode( renderer::rhi::PolygonMode::eFill )
             .SetCullMode( renderer::rhi::CullMode::eCullBack )
@@ -355,13 +356,11 @@ namespace mikoto::editor {
 
         mEditorCamera = core::Ref<scene::SceneCamera>::New( cameraDescription );
 
-        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/deadpool/scene.gltf" } } );
-        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/miss_galaxy/scene.gltf" } } );
-        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/bee/scene.gltf" } } );
+        for ( const auto* model: { "deadpool/scene.gltf", "miss_galaxy/scene.gltf", "bee/scene.gltf" } ) {
+            asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ GetEditorPaths().mPrefabs / model } } );
+        }
 
-        asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ filesystem::Path{ "Resources/Prefabs/robot/gltf/scene.gltf" } } );
-
-        mModelHandle = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( "Resources/Models/Prefabs/cone/gltf/scene.gltf" ).Get();
+        mModelHandle = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( "Resources/Shapes/cone/scene.gltf" ).Get();
     }
 
     auto EditorDebugLayer::UpdateCameraState( float ts ) -> void {

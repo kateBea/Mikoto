@@ -159,35 +159,13 @@ namespace mikoto::particles {
         MKT_BEGIN_PROFILER();
 
         YAML::Node root{};
-        root["Version"] = 2;
+        root["Version"] = kMaterialFileVersion;
         root["Type"] = "ParticleMaterial";
         root["Name"] = GetName().c_str();
         root["Material"] = SerializeProperties();
 
-        // Store texture paths relative to this material file, including graph references.
-        const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
-        const auto relativize{ [&]( const auto &self, YAML::Node node ) -> void {
-            if ( node.IsMap() ) {
-                for ( const auto &entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
-                        const auto texture{ std::filesystem::absolute( std::filesystem::u8path( entry.second.as<std::string>() ) ) };
-                        const auto relative{ texture.lexically_relative( directory ) };
-                        const auto utf8{ ( relative.empty() ? texture : relative ).generic_u8string() };
-                        node["TexturePath"] = std::string{ reinterpret_cast<const char *>( utf8.data() ), utf8.size() };
-                    }
-                    else {
-                        self( self, entry.second );
-                    }
-                }
-            }
-            else if ( node.IsSequence() ) {
-                for ( const auto &entry: node ) {
-                    self( self, entry );
-                }
-            }
-        } };
-        relativize( relativize, root["Material"] );
-        graph::RelativizeGraphPaths( root["Material"]["Graph"], directory );
+        // Paths are saved relative to this file.
+        graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -229,10 +207,9 @@ namespace mikoto::particles {
             MKT_THROW_RUNTIME_ERROR( "Material asset must be a map." );
         }
 
-        const auto version{ root["Version"].as<core::i32>( 0 ) };
         const auto type{ root["Type"].as<std::string>() };
 
-        if ( ( version != 1 && version != 2 ) || !root["Material"].IsMap() ) {
+        if ( root["Version"].as<core::i32>( 0 ) != kMaterialFileVersion || !root["Material"].IsMap() ) {
             MKT_THROW_RUNTIME_ERROR( "Unsupported material file version or missing properties." );
         }
 
@@ -240,34 +217,7 @@ namespace mikoto::particles {
             MKT_THROW_RUNTIME_ERROR( "Material asset has a different type." );
         }
 
-        // Version 1 paths were relative to the working directory; version 2 uses the file.
-        const auto directory{ file->GetDirectory().GetPathTyped<std::filesystem::path>() };
-        const auto resolve{ [&]( const auto &self, YAML::Node node ) -> void {
-            if ( node.IsMap() ) {
-                for ( const auto &entry: node ) {
-                    if ( entry.first.as<std::string>() == "TexturePath" && !entry.second.as<std::string>().empty() ) {
-                        auto path{ std::filesystem::u8path( entry.second.as<std::string>() ) };
-
-                        if ( path.is_relative() && version >= 2 ) {
-                            path = directory / path;
-                        }
-
-                        const auto utf8{ path.lexically_normal().generic_u8string() };
-                        node["TexturePath"] = std::string{ reinterpret_cast<const char *>( utf8.data() ), utf8.size() };
-                    }
-                    else {
-                        self( self, entry.second );
-                    }
-                }
-            }
-            else if ( node.IsSequence() ) {
-                for ( const auto &entry: node ) {
-                    self( self, entry );
-                }
-            }
-        } };
-        resolve( resolve, root["Material"] );
-        graph::ResolveGraphPaths( root["Material"]["Graph"], directory );
+        graph::ResolveMaterialPaths( root["Material"], file->GetDirectory().GetPathTyped<std::filesystem::path>() );
 
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<ParticleMaterial>::New( root["Name"].as<std::string>( "Material" ).c_str() ) };

@@ -30,48 +30,49 @@
 
 namespace mikoto::string {
 
+    /** Whether upper and lower case differ. */
     enum class ComparePolicy {
         eIgnoreCase,
         eCaseSensitive
     };
 
     /**
-     * @brief Copies an EASTL string into standard-library storage.
+     * Copies an EASTL string into standard-library storage.
      * @param str Source character data.
      * @returns Copy of the same bytes, including embedded nulls.
      */
     [[nodiscard]] auto ConvertToStd( const eastl::string& str ) -> std::string;
 
     /**
-     * @brief Copies a standard-library string into EASTL storage.
+     * Copies a standard-library string into EASTL storage.
      * @param str Source character data.
      * @returns Copy of the same bytes, including embedded nulls.
      */
     [[nodiscard]] auto ConvertToEastl( const std::string& str ) -> eastl::string;
 
     /**
-     * @brief Lowercases a character using the C locale.
+     * Lowercases a character using the C locale.
      * @param c Character represented as unsigned char, or EOF, for the C-locale conversion.
      * @returns Lowercase character.
      */
     [[nodiscard]] auto ToLower( char c ) -> char;
 
     /**
-     * @brief Converts UTF-8 text to a wide-character string.
+     * Converts UTF-8 text to a wide-character string.
      * @param str Source character data.
      * @returns UTF-16 wide-character representation.
      */
     [[nodiscard]] auto ToWide( eastl::string_view str ) -> eastl::wstring;
 
     /**
-     * @brief Narrows wide characters by casting their code units to char.
+     * Narrows wide characters by casting their code units to char.
      * @param str Null-terminated wide-character input.
      * @returns Narrowed code units; this does not perform Unicode transcoding.
      */
     [[nodiscard]] auto FromWChar( const wchar_t* str ) -> eastl::string;
 
     /**
-     * @brief Narrows wide characters by casting their code units to char.
+     * Narrows wide characters by casting their code units to char.
      * @param begin First wide character in the input range.
      * @param end One-past-last iterator of the borrowed range.
      * @returns Narrowed code units; this does not perform Unicode transcoding.
@@ -79,42 +80,42 @@ namespace mikoto::string {
     [[nodiscard]] auto FromWChar( const wchar_t* begin, const wchar_t* end ) -> eastl::string;
 
     /**
-     * @brief Checks for the line-feed character.
+     * Checks for the line-feed character.
      * @param value Value to inspect or edit.
      * @returns True for line feed.
      */
     [[nodiscard]] auto IsLineFeed( char value ) -> bool;
 
     /**
-     * @brief Checks for ASCII decimal digits.
+     * Checks for ASCII decimal digits.
      * @param c Character to test for an ASCII decimal digit.
      * @returns True for a digit or a nonempty string containing only digits.
      */
     [[nodiscard]] auto IsNumber( char c ) -> bool;
 
     /**
-     * @brief Checks for ASCII decimal digits.
+     * Checks for ASCII decimal digits.
      * @param value Value to inspect or edit.
      * @returns True for a digit or a nonempty string containing only digits.
      */
     [[nodiscard]] auto IsNumber( eastl::string_view value ) -> bool;
 
     /**
-     * @brief Checks for an ASCII space character.
+     * Checks for an ASCII space character.
      * @param value Value to inspect or edit.
      * @returns True for space.
      */
     [[nodiscard]] auto IsSpace( char value ) -> bool;
 
     /**
-     * @brief Copies the null-terminated buffer underlying a string view.
+     * Copies the null-terminated buffer underlying a string view.
      * @param fmt Null-terminated input buffer; the view length is not used.
      * @returns Copied bytes up to the first null terminator.
      */
     [[nodiscard]] auto From( eastl::string_view fmt ) -> eastl::string;
 
     /**
-     * @brief Tests whether a string contains a substring.
+     * Tests whether a string contains a substring.
      * @param str Source character data.
      * @param lookUpString Substring to search for.
      * @returns True when the substring occurs.
@@ -122,7 +123,7 @@ namespace mikoto::string {
     [[nodiscard]] auto Contains( std::string_view str, std::string_view lookUpString ) -> bool;
 
     /**
-     * @brief Formats and concatenates values without separators.
+     * Formats and concatenates values without separators.
      * @tparam Args Types of the forwarded argument pack.
      * @param args Additional values forwarded to the operation.
      * @returns Concatenated standard-library string.
@@ -139,14 +140,14 @@ namespace mikoto::string {
     }
 
     /**
-     * @brief Removes leading and trailing whitespace from a borrowed view.
+     * Removes leading and trailing whitespace from a borrowed view.
      * @param sv Borrowed character range.
      * @returns Trimmed view sharing the input storage.
      */
     [[nodiscard]] auto Trim( eastl::string_view sv ) -> eastl::string_view;
 
     /**
-     * @brief Returns true if two character sequences are equal.
+     * Returns true if two character sequences are equal.
      * @param str1 Null-terminated string to compare.
      * @param str2 Null-terminated string to compare.
      * @param policy Whether we want the comparison to be case-sensitive or not
@@ -158,7 +159,7 @@ namespace mikoto::string {
         ComparePolicy policy = ComparePolicy::eIgnoreCase ) -> bool;
 
     /**
-     * @brief Checks whether a string begins with a prefix.
+     * Checks whether a string begins with a prefix.
      * @param str Source character data.
      * @param other Prefix to test for.
      * @returns True when other is a prefix of str.
@@ -168,7 +169,7 @@ namespace mikoto::string {
     }
 
     /**
-     * @brief Replaces every occurrence of one character in a string.
+     * Replaces every occurrence of one character in a string.
      * @tparam CharType Character type convertible to the string character type.
      * @param str Source character data.
      * @param oldVal Character to replace.
@@ -180,7 +181,7 @@ namespace mikoto::string {
     }
 
     /**
-     * @brief Formats arguments into an owned EASTL string.
+     * Formats arguments into an owned EASTL string.
      * @tparam Args Types of the forwarded argument pack.
      * @param fmt Format string, or source text for the From overload.
      * @param args Additional values forwarded to the operation.

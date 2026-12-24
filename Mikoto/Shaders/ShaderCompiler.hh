@@ -45,18 +45,21 @@ namespace mikoto::shaders {
         eGLSL,
     };
 
+    /** How much the compiler optimizes. */
     enum class ShaderOptimization : core::u8 {
         eNone,
         eDefault,
         eMaximal,
     };
 
+    /** How much debuggers will know. */
     enum class ShaderDebugInfo : core::u8 {
         eNone,
         eStandard,
         eMaximal,
     };
 
+    /** A preprocessor definition. */
     struct ShaderMacro {
         eastl::string mName{};
         eastl::string mValue{ "1" };
@@ -87,6 +90,7 @@ namespace mikoto::shaders {
         bool mEmitSpirvDirectly{};
     };
 
+    /** Which entry point of which file to compile, and for what. */
     struct ShaderCompileRequest {
         /** Source file; module imports resolve relative to it and to the search paths. */
         eastl::string mSourcePath{};
@@ -94,6 +98,7 @@ namespace mikoto::shaders {
         ShaderTargetDescription mTarget{};
     };
 
+    /** The compiled code and the files it came from. */
     struct CompiledShader {
         eastl::vector<core::ubyte> mCode{};
         ShaderTarget mTarget{ ShaderTarget::eSPIRV };
@@ -103,6 +108,7 @@ namespace mikoto::shaders {
         eastl::vector<eastl::string> mDependencies{};
     };
 
+    /** Settings of the compiler. */
     struct ShaderCompilerDescription {
         /** Extra directories searched by `import` and `#include`. */
         eastl::vector<eastl::string> mSearchPaths{};

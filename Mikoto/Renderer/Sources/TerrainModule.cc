@@ -41,6 +41,8 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/Rhi/Utility.hh>
+#include <Renderer/Terrain/TerrainGrid.hh>
+#include <Renderer/Terrain/TerrainParallel.hh>
 
 #include <Scene/Components/DecalComponent.hh>
 
@@ -53,8 +55,13 @@ namespace mikoto::renderer {
     // Quadtree LOD; mirrors base/TerrainLod_Helpers.slang.
     static constexpr core::u32 kTerrainPatchQuads{ 16 };
     static constexpr core::u32 kTerrainMaxLevels{ 12 };
+
+    // Levels finer than the grid, where the layers' height maps raise the ground, how far they start
+    // from the camera in patches, and room for their patches.
+    static constexpr core::u32 kTerrainDetailLevels{ 3 };
+    static constexpr core::f32 kTerrainDetailPatches{ 2.0f };
+    static constexpr core::u32 kTerrainDetailCapacity{ 1024 };
     static constexpr core::u32 kTerrainLodGroupSize{ 64 };
-    static constexpr core::u32 kTerrainGeometryGroupSize{ 128 };
 
     // Nodes one walk step may hold, and patches one landscape may draw. Selection drops what
     // does not fit, so the limits only cap the cost of extreme views.
@@ -67,43 +74,39 @@ namespace mikoto::renderer {
 
     // Matches TerrainLodRecord in base/TerrainLod_Helpers.slang.
     struct TerrainLodRecord {
-        core::float4x4 mWorld{ 1.0f };
-        core::u32 mFirstVertex{};
-        core::u32 mColumns{};
-        core::u32 mRows{};
+        core::u32 mGrid{};
         core::u32 mLevels{};
         core::uint2 mLeaves{};
         core::u32 mPatchOffset{};
         core::u32 mPatchCapacity{};
         eastl::array<core::u32, kTerrainMaxLevels> mBoundsOffsets{};
+        core::f32 mReach{};
+        core::f32 mRelief{};
+        core::f32 mDetailRange{};
+        core::u32 mUnused{};
     };
+
+    // How far the layers' height maps raise the ground, in metres.
+    MKT_NODISCARD static auto GetRelief( const TerrainSurfaceSettings &surface ) -> core::f32 {
+        core::f32 relief{};
+
+        for ( const auto &layer: surface.mLayers ) {
+            relief = glm::max( relief, layer.mHeight.GetPath().IsEmpty() ? 0.0f : layer.mRelief );
+        }
+
+        return relief;
+    }
+
+    // Where the finer levels start, in metres from the camera; nowhere without relief.
+    MKT_NODISCARD static auto GetDetailRange( const TerrainSurfaceSettings &surface, const WorldDescription &world, const core::float4x4 &transform ) -> core::f32 {
+        const auto scale{ glm::max( glm::length( core::float3{ transform[0] } ), glm::length( core::float3{ transform[2] } ) ) };
+        return GetRelief( surface ) > 0.0f ? kTerrainDetailPatches * core::as<core::f32>( kTerrainPatchQuads ) * world.mVertexSpacing * scale : 0.0f;
+    }
 
     // Nodes at a level of a landscape's quadtree, per axis.
     MKT_NODISCARD static auto NodesAt( const core::uint2 leaves, const core::u32 level ) -> core::uint2 {
         return ( leaves + ( 1u << level ) - 1u ) >> level;
     }
-    // Matches TerrainBuildDescription in TerrainGeometry_Comp.slang.
-    struct TerrainBuildDescription {
-        core::float2 mOrigin{};
-        core::f32 mVertexSpacing{};
-        core::f32 mHeightScale{};
-        core::f32 mBaseElevation{};
-        core::u32 mColumns{};
-        core::u32 mRows{};
-        core::u32 mFirstVertex{};
-        core::u32 mHeightmapWidth{};
-        core::u32 mHeightmapHeight{};
-        core::u64 mHeightmapOffset{};
-
-        // 0: flat,
-        // 1: RGBA8 pixels,
-        // 2: RGBA32F pixels,
-        // 3: generated GPU texture.
-        core::u32 mHeightmapSource{};
-
-        core::u32 mPadding[3]{};
-    };
-
     struct TerrainNoiseParameters {
         TerrainNoiseSettings mSettings{};
         core::u32 mPadding[2]{};
@@ -115,11 +118,35 @@ namespace mikoto::renderer {
         core::float4 mHigh{};
     };
 
-    static auto SameTerrainGeometry( const WorldDescription &a, const WorldDescription &b ) -> bool {
-        return a.mOrigin == b.mOrigin && a.mQuadsPerSection == b.mQuadsPerSection &&
-               a.mSectionsPerComponent == b.mSectionsPerComponent && a.mComponentsX == b.mComponentsX &&
-               a.mComponentsY == b.mComponentsY && a.mVertexSpacing == b.mVertexSpacing &&
-               a.mHeightScale == b.mHeightScale && a.mBaseElevation == b.mBaseElevation;
+    // Bytes of the shared height buffer; grids stay resident, only drawing is level-of-detail.
+    static constexpr core::usize kTerrainHeightBudget{ core::usize{ 64 } * 1024 * 1024 };
+    static constexpr core::usize kHeightAlignment{ 16 };
+
+    static auto Align( const core::usize offset ) -> core::usize {
+        return ( offset + kHeightAlignment - 1 ) & ~( kHeightAlignment - 1 );
+    }
+
+    // @p source on the terrain's own grid; flat ground without one.
+    static auto FitHeightmap( const WorldDescription &world, const asset::HeightmapHandle &source ) -> asset::HeightmapHandle {
+        const core::uint2 size{ world.GetResolutionX(), world.GetResolutionY() };
+
+        if ( source && source->GetWidth() == size.x && source->GetHeight() == size.y ) {
+            return source;
+        }
+
+        eastl::vector<core::f32> heights( core::usize{ size.x } * size.y, 0.0f );
+
+        if ( source ) {
+            ForRows( size.y, [&]( const core::u32 first, const core::u32 end ) {
+                for ( core::u32 y{ first }; y < end; ++y ) {
+                    for ( core::u32 x{}; x < size.x; ++x ) {
+                        heights[core::usize{ y } * size.x + x] = source->Sample( core::float2{ x, y } / core::float2{ size - 1u } );
+                    }
+                }
+            } );
+        }
+
+        return eastl::make_shared<asset::Heightmap>( size.x, size.y, heights, world.mPrecision );
     }
 
     // Matches TerrainDebugFlag in TerrainRender_Helpers.slang.
@@ -129,17 +156,12 @@ namespace mikoto::renderer {
         eVertices = BIT_SET( 1 )
     };
 
-    // One float4 per vertex: local XYZ and the normalized height used for debug color.
-    // Parameters match TerrainPlane_Vert.slang; matrices follow the existing water path.
+    // Matches TerrainParameters in base/TerrainRender_Helpers.slang.
     struct TerrainParameters {
-        core::float4x4 mWorld{};
-        SPointer mVertices{};
+        SPointer mGrids{};
         SPointer mPatches{};// This landscape's selected patches.
         SPointer mCamera{};
-
-        core::u32 mFirstVertex{};
-        core::u32 mRows{};
-        core::u32 mColumns{};
+        core::u32 mTerrain{};
         core::u32 mDebugFlags{};
         SPointer mElevationColors{};
         SPointer mSurface{};
@@ -153,6 +175,16 @@ namespace mikoto::renderer {
         core::uint4 mTextures{ 0xffffffffu };
     };
 
+    struct TerrainFarGrass {
+        core::float4 mRootColor{};
+        core::float4 mMidColor{};
+        core::float4 mTipColor{};
+        core::float4 mDryColor{};
+        core::float4 mLimits{};
+        core::float4 mRange{};
+        core::uint4 mLayer{};
+    };
+
     struct TerrainSurfaceData {
         eastl::array<TerrainLayerData, kTerrainSurfaceLayerCount> mLayers{};
         core::float4 mOptions{};
@@ -164,9 +196,38 @@ namespace mikoto::renderer {
         core::u64 mLightBuffer{};
         core::u64 mShadowBuffer{};
         core::u64 mVirtualTexture{};// TerrainVirtualRecord, or 0.
+        core::u64 mHoles{};
+        core::uint2 mHoleSize{};
+        TerrainFarGrass mGrass{};
+        core::float4 mRelief{};
         material::ColorGradientSettings mElevationGradient{};
         material::MaterialGraphBinding mGraph{};
     };
+
+    // Grass seen from beyond its blades ( ApplyFarGrass in base/TerrainMaterial_Helpers.slang ). It
+    // comes in while the blades thin out, before the last ones.
+    MKT_NODISCARD static auto GetFarGrass( const GrassSettings &grass ) -> TerrainFarGrass {
+        constexpr core::f32 kFirstShare{ 0.6f };
+
+        // A field of blades hides 1 - exp( -k n w h ) of the ground: n blades a square metre, each w wide
+        // and h tall, seen at a slant.
+        constexpr core::f32 kSlant{ 8.0f };
+
+        // Plants with textures have colours only their images know.
+        if ( !grass.mEnabled || ( grass.mUseCustomMesh && grass.mMesh.GetID() ) ) {
+            return {};
+        }
+
+        return {
+            .mRootColor = { grass.mRootColor, 1.0f - glm::exp( -kSlant * grass.mDensity * grass.mWidth * grass.mHeight ) },
+            .mMidColor = { grass.mMidColor, grass.mDryAmount },
+            .mTipColor = { grass.mTipColor, grass.mRoughness },
+            .mDryColor = { grass.mDryColor, grass.mColorVariation },
+            .mLimits = { grass.mMinElevation, grass.mMaxElevation, glm::cos( glm::radians( grass.mMaxSlope ) ), grass.mClumpSize },
+            .mRange = { grass.mViewDistance * kFirstShare, grass.mViewDistance, 0.0f, 0.0f },
+            .mLayer = { glm::min( grass.mLayer, kTerrainSurfaceLayerCount - 1 ), 0u, 0u, 0u },
+        };
+    }
 
     static constexpr core::u64 kContentHashBasis{ 0xcbf29ce484222325ull };
 
@@ -226,7 +287,6 @@ namespace mikoto::renderer {
     auto TerrainModule::RegisterTerrainGeneration( FrameGraph &graph ) -> void {
         mTerrains.clear();
         mPendingNoise.reset();
-        mLastGpuNoise.reset();
         mPaintSources.clear();
         mNoiseReadbackComplete = false;
 
@@ -241,11 +301,14 @@ namespace mikoto::renderer {
             rhi::BufferUsageFlagsBits::CopyDest
         };
 
-        info.mVertices = graph.Create( FGBufferDescription{}
-            .SetName( "Terrain_Vertices" )
-            .SetSizeBytes( sizeof( core::float4 ) )
-            .SetUsage( usage )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+        for ( const auto &[handle, name, bytes]: { std::tuple{ &info.mGrids, "Terrain_Grids", kTerrainGridsOffset + sizeof( TerrainGrid ) },
+                  std::tuple{ &info.mHeights, "Terrain_Heights", kHeightAlignment }, std::tuple{ &info.mHoles, "Terrain_Holes", kHeightAlignment } } ) {
+            *handle = graph.Create( FGBufferDescription{}
+                .SetName( name )
+                .SetSizeBytes( bytes )
+                .SetUsage( usage )
+                .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+        }
 
         const auto lodBuffer{ [&graph]( eastl::string_view name, core::usize bytes, rhi::BufferUsageFlags extra = {} ) {
             return graph.Create( FGBufferDescription{}
@@ -277,18 +340,6 @@ namespace mikoto::renderer {
             .SetName( "Terrain_LodArguments" )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "TerrainLodArguments_Comp.slang", FGStageType::eCompute ) );
-        info.mBuildParameters = graph.Create( FGBufferDescription{}
-            .SetName( "Terrain_BuildParameters" )
-            .SetSizeBytes( sizeof( TerrainBuildDescription ) )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-
-        info.mSamplingRecords = graph.Create( FGBufferDescription{}
-            .SetName( "Terrain_SamplingRecords" )
-            .SetSizeBytes( sizeof( core::uint4 ) )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-
         for ( auto *handle: { &info.mHeightBounds, &info.mBoundsScratch } ) {
             *handle = graph.Create( FGBufferDescription{}
                 .SetName( handle == &info.mHeightBounds ? "Terrain_HeightBounds" : "Terrain_BoundsScratch" )
@@ -296,12 +347,6 @@ namespace mikoto::renderer {
                 .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
                 .SetHeapType( rhi::HeapType::eDeviceLocal ) );
         }
-
-        info.mHeightmapPixels = graph.Create( FGBufferDescription{}
-            .SetName( "Terrain_HeightmapPixels" )
-            .SetSizeBytes( 4 )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
         info.mNoiseParameters = graph.Create( FGBufferDescription{}
             .SetName( "Terrain_NoiseParameters" )
@@ -330,25 +375,19 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
-        info.mGeometryPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Terrain_GeometryCompute" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "TerrainGeometry_Comp.slang", FGStageType::eCompute ) );
-
         // Preparation and upload write the same inputs: preparation may replace
         // storage, and the upload then fills the new buffers.
         const auto inputTask{ [&graph]( eastl::string_view name ) {
             const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
             return FGTask::Transfer( name )
-                .CopyDestination( info.mSamplingRecords )
+                .CopyDestination( info.mGrids )
+                .CopyDestination( info.mHeights )
+                .CopyDestination( info.mHoles )
                 .CopyDestination( info.mHeightBounds )
                 .CopyDestination( info.mBoundsScratch )
-                .CopyDestination( info.mBuildParameters )
-                .CopyDestination( info.mHeightmapPixels )
                 .CopyDestination( info.mNoiseParameters )
                 .CopyDestination( info.mElevationColors )
-                .CopyDestination( info.mVertices )
                 .CopyDestination( info.mLodRecords )
                 .CopyDestination( info.mNodeBounds )
                 .CopyDestination( info.mPatches )
@@ -359,7 +398,7 @@ namespace mikoto::renderer {
             .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
                 mUploads.Clear();
                 FilterTerrains();
-                PrepareGeometryInputs( ctx, b );
+                PrepareGrids( ctx, b );
             } ) );
 
         graph.AddTask( inputTask( "Terrain_UploadGeometryInputs" )
@@ -369,25 +408,17 @@ namespace mikoto::renderer {
 
         RegisterNoiseGeneration( graph );
 
-        {
-            const auto &info{ graph.GetData<TerrainModuleInfo>() };
-
-            graph.AddTask( FGTask::Compute( "Terrain_GenGeometry" )
-                .Reads( info.mBuildParameters )
-                .Reads( info.mHeightmapPixels )
-                .Reads( info.mNoiseTarget )
-                .Writes( info.mVertices )
-                .Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) {
-                    GenerateGeometry( ctx, b );
-                } ) );
-        }
-
         RegisterNodeBounds( graph );
 
         mBoundsDirty = true;
         RegisterHeightBounds( graph );
     }
     
+    // Which landscapes draw, and how many levels they have, is only known once FilterTerrains ran.
+    auto TerrainModule::HasTerrain() const -> bool {
+        return mScene && mScene->HasAny<scene::LandscapeComponent>();
+    }
+
     auto TerrainModule::RegisterNoiseGeneration( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<TerrainModuleInfo>() };
 
@@ -424,6 +455,7 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Raster( "Terrain_NoiseGenerate" )
             .Reads( graph.GetData<TerrainModuleInfo>().mNoiseParameters )
             .ColorAttachment( graph.GetData<TerrainModuleInfo>().mNoiseTarget )
+            .RunsWhen( [this] { return HasTerrain(); } )
             .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( mNoiseSubmitted || mPendingNoise.expired() ) {
                     return;
@@ -443,8 +475,6 @@ namespace mikoto::renderer {
                 ctx.Draw( 4 );
 
                 ctx.EndRender();
-
-                mLastGpuNoise = mPendingNoise;
             } ) );
 
         {
@@ -453,6 +483,7 @@ namespace mikoto::renderer {
             graph.AddTask( FGTask::Transfer( "Terrain_NoiseReadback" )
                 .CopySource( data.mNoiseTarget )
                 .CopyDestination( data.mNoiseReadback )
+                .RunsWhen( [this] { return HasTerrain(); } )
                 .Executes( [this, &graph]( TransferContext &ctx, core::Blackboard &b ) {
                     const auto request{ mPendingNoise.lock() };
 
@@ -512,11 +543,13 @@ namespace mikoto::renderer {
         }
 
         bool overBudget{};
-        core::u64 vertexCount{};
+        core::usize heightBytes{};
+        core::usize holeBytes{};
         core::u32 nodeCount{};
         core::u32 patchCount{};
         core::u32 lodLevels{};
         eastl::vector<Terrain> terrains{};
+        mHeightEdits.clear();
 
         if ( mScene ) {
             for ( const auto [entity, landscape, tag, transform]:
@@ -527,7 +560,6 @@ namespace mikoto::renderer {
                 if ( !mNoiseSubmitted && mPendingNoise.expired() &&
                      noise && !noise->GetHeightmap() && noise->GetError().empty() ) {
                     mPendingNoise = noise;
-                    mGeometryDirty = true;
                 }
 
                 if ( !tag.IsActive() ) {
@@ -540,64 +572,88 @@ namespace mikoto::renderer {
                     continue;
                 }
 
-                const core::u64 vertices{ static_cast<core::u64>( world.GetResolutionX() ) * world.GetResolutionY() };
-                // Grids stay fully resident; only drawing is level-of-detail.
-                if ( vertexCount + vertices > 8388608 ) {
+                const auto index{ terrains.size() };
+                const auto *previous{ index < mTerrains.size() && mTerrains[index].mEntity == entity ? &mTerrains[index] : nullptr };
+                Terrain terrain{
+                    .mEntity = entity,
+                    .mRevision = landscape.GetRevision(),
+                    .mWorld = world,
+                    .mSource = landscape.GetHeightmap(),
+                    .mHoles = landscape.GetHoleMap(),
+                    .mHeightOffset = heightBytes,
+                    .mHoleOffset = holeBytes,
+                };
+
+                const bool sameGrid{ previous && previous->mWorld.GetResolutionX() == world.GetResolutionX() &&
+                                     previous->mWorld.GetResolutionY() == world.GetResolutionY() };
+                terrain.mHeights = sameGrid && previous->mSource == terrain.mSource ? previous->mHeights : FitHeightmap( world, terrain.mSource );
+                const auto bytes{ Align( terrain.mHeights->GetData().size() ) };
+
+                if ( heightBytes + bytes > kTerrainHeightBudget ) {
                     overBudget = true;
                     continue;
                 }
 
-                const auto index{ terrains.size() };
-                const auto heightmap{ landscape.GetHeightmap() };
+                mColorsDirty |= !previous || previous->mWorld.mLowColor != world.mLowColor ||
+                                previous->mWorld.mMiddleColor != world.mMiddleColor || previous->mWorld.mHighColor != world.mHighColor;
 
-                if ( index >= mTerrains.size() || mTerrains[index].mEntity != entity ) {
-                    mGeometryDirty = mColorsDirty = true;
+                if ( !sameGrid || previous->mHeightOffset != heightBytes || previous->mHoleOffset != holeBytes || previous->mHoles != terrain.mHoles ||
+                     previous->mHeights->GetPrecision() != terrain.mHeights->GetPrecision() ) {
+                    mGeometryDirty = true;
                 }
-                else if ( !landscape.IsRevision( mTerrains[index].mRevision ) ) {
-                    const auto &previous{ mTerrains[index] };
-                    mGeometryDirty |= !SameTerrainGeometry( previous.mWorld, world ) ||
-                                      previous.mHeightmap != heightmap || previous.mNoise != noise;
-                    mColorsDirty |= previous.mWorld.mLowColor != world.mLowColor ||
-                                    previous.mWorld.mMiddleColor != world.mMiddleColor || previous.mWorld.mHighColor != world.mHighColor;
+                else if ( previous->mHeights != terrain.mHeights ) {
+                    const auto region{ terrain.mHeights->GetRegionSince( previous->mHeights.get() ) };
+                    mHeightEdits.push_back( {
+                        .mTerrain = static_cast<core::u32>( index ),
+                        .mRegion = region ? *region : asset::HeightmapRegion{ .mLast = { world.GetResolutionX() - 1, world.GetResolutionY() - 1 } },
+                    } );
                 }
 
-                Terrain terrain{ entity, landscape.GetRevision(), static_cast<core::u32>( vertexCount ), noise, world, heightmap };
+                // Bounds are in metres: these numbers move them without a new height.
+                mBoundsDirty |= !previous || previous->mWorld.mHeightScale != world.mHeightScale || previous->mWorld.mBaseElevation != world.mBaseElevation ||
+                                previous->mWorld.mOrigin != world.mOrigin || previous->mWorld.mVertexSpacing != world.mVertexSpacing;
 
-                // Leaves cover the quads; levels stop where one node covers the whole grid,
-                // or at the deepest level the walk supports (several roots then).
+                heightBytes += bytes;
+                holeBytes += terrain.mHoles ? Align( terrain.mHoles->mBits.size() * sizeof( core::u32 ) ) : 0;
+
+                // Patches cover the quads, and the finest level splits each of them further. Levels stop
+                // where one node covers the whole grid, or at the last the walk supports ( several roots then ).
                 const core::uint2 quads{ world.GetResolutionX() - 1, world.GetResolutionY() - 1 };
-                terrain.mLeaves = ( quads + kTerrainPatchQuads - 1u ) / kTerrainPatchQuads;
-                terrain.mLevels = 1;
+                const core::uint2 patches{ ( quads + kTerrainPatchQuads - 1u ) / kTerrainPatchQuads };
+                terrain.mLeaves = patches << kTerrainDetailLevels;
+                terrain.mLevels = kTerrainDetailLevels + 1;
 
                 while ( terrain.mLevels < kTerrainMaxLevels && glm::any( glm::greaterThan( NodesAt( terrain.mLeaves, terrain.mLevels - 1 ), core::uint2{ 1 } ) ) ) {
                     ++terrain.mLevels;
                 }
 
-                for ( core::u32 level{}; level < terrain.mLevels; ++level ) {
+                // The finer levels share the bounds of the patches they split.
+                for ( core::u32 level{ kTerrainDetailLevels }; level < terrain.mLevels; ++level ) {
                     const auto nodes{ NodesAt( terrain.mLeaves, level ) };
                     terrain.mBoundsOffsets[level] = nodeCount;
                     nodeCount += nodes.x * nodes.y;
                 }
 
                 terrain.mPatchOffset = patchCount;
-                terrain.mPatchCapacity = glm::min( terrain.mLeaves.x * terrain.mLeaves.y, kTerrainMaxPatchesPerTerrain );
+                terrain.mPatchCapacity = glm::min( patches.x * patches.y, kTerrainMaxPatchesPerTerrain ) + kTerrainDetailCapacity;
                 patchCount += terrain.mPatchCapacity;
                 lodLevels = glm::max( lodLevels, terrain.mLevels );
 
                 terrains.push_back( eastl::move( terrain ) );
-                vertexCount += vertices;
             }
         }
 
         if ( overBudget && !mBudgetWarning ) {
-            MKT_CORE_LOGGER_WARN( "Terrain preview exceeds its combined 8M vertex budget; excess landscapes are skipped. Reduce component counts or section size." );
+            MKT_CORE_LOGGER_WARN( "The scene's terrains need more than 64 MB of heights; the ones past that aren't drawn. Reduce their component counts or section sizes." );
         }
 
         mBudgetWarning = overBudget;
         mGeometryDirty |= terrains.size() != mTerrains.size();
         mColorsDirty |= terrains.size() != mTerrains.size();
         mTerrains = eastl::move( terrains );
-        mNodeBoundsDirty |= mGeometryDirty || nodeCount != mNodeBoundsCount;
+        mBoundsDirty |= mGeometryDirty || !mHeightEdits.empty();
+        mNodeBoundsDirty |= mBoundsDirty || nodeCount != mNodeBoundsCount;
+        mGeometryRevision += mBoundsDirty ? 1 : 0;
         mNodeBoundsCount = nodeCount;
         mPatchCount = patchCount;
         mLodLevels = lodLevels;
@@ -614,28 +670,27 @@ namespace mikoto::renderer {
 
                 auto task{ FGTask::Compute( phase == 0 ? "Pass_TerrainHeightBounds" : "Pass_TerrainHeightBoundsReduce" ) };
 
-                task.Reads( info.mVertices )
-                    .Reads( info.mSamplingRecords )
+                task.Reads( info.mHeights )
+                    .Reads( info.mGrids )
                     .Uses( FGPipelineStage::eComputeShader, info.mBoundsScratch, phase == 0 ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
 
                 if ( phase == 1 ) {
                     task.Writes( info.mHeightBounds );
                 }
 
-                graph.AddTask( task.Executes( [this, phase, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
+                graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
+                    .Executes( [this, phase, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
                     if ( !mBoundsDirty || mTerrains.empty() ) {
                         return;
                     }
                     const auto &info{ b.Get<TerrainModuleInfo>() };
                     struct Parameters {
-                        SPointer mVertices{};
-                        SPointer mRecords{};
+                        SPointer mGrids{};
                         SPointer mScratch{};
                         SPointer mBounds{};
                         core::u32 mPhase{};
                     } parameters{
-                        .mVertices = ctx.GetAddress( info.mVertices ),
-                        .mRecords = ctx.GetAddress( info.mSamplingRecords ),
+                        .mGrids = ctx.GetAddress( info.mGrids ),
                         .mScratch = ctx.GetAddress( info.mBoundsScratch ),
                         // Only the reduction writes the terrain-wide bounds.
                         .mBounds = phase == 1 ? ctx.GetAddress( info.mHeightBounds ) : SPointer{},
@@ -653,9 +708,8 @@ namespace mikoto::renderer {
         }
     }
 
-    auto TerrainModule::PrepareGeometryInputs( TransferContext &ctx, core::Blackboard &b ) -> void {
+    auto TerrainModule::PrepareGrids( TransferContext &ctx, core::Blackboard &b ) -> void {
         const auto &info{ b.Get<TerrainModuleInfo>() };
-        mBoundsDirty |= mGeometryDirty;
         const auto boundsBytes{ glm::max( core::usize{ 1 }, mTerrains.size() ) * sizeof( core::float4 ) * 2 };
         ctx.EnsureBufferCapacity( info.mHeightBounds, boundsBytes );
         ctx.EnsureBufferCapacity( info.mBoundsScratch, boundsBytes * 256 );
@@ -682,43 +736,67 @@ namespace mikoto::renderer {
             mColorsDirty = false;
         }
 
-        // Publish the actual generated triangle grids, including live sculpt edits.
-        // Consumers do not need a camera depth image or a duplicate CPU heightmap.
-        struct SamplingRecord {
-            core::float4x4 mWorld{};
-            core::float4x4 mWorldToLocal{};
-            core::uint4 mGrid{};
-        };
-        eastl::vector<SamplingRecord> sampling{};
+        // Heights and holes: every terrain's part of the two buffers.
+        core::usize heightBytes{ kHeightAlignment };
+        core::usize holeBytes{ kHeightAlignment };
+
+        for ( const auto &terrain: mTerrains ) {
+            heightBytes = terrain.mHeightOffset + Align( terrain.mHeights->GetData().size() );
+            holeBytes = glm::max( holeBytes, terrain.mHoleOffset + ( terrain.mHoles ? terrain.mHoles->mBits.size() * sizeof( core::u32 ) : 0 ) );
+        }
+
+        ctx.EnsureBufferCapacity( info.mHeights, heightBytes );
+        ctx.EnsureBufferCapacity( info.mHoles, holeBytes );
+        UploadGround( info );
+
+        // The grids follow the transforms every frame.
+        eastl::vector<TerrainGrid> grids{};
 
         for ( const auto &terrain: mTerrains ) {
             const auto world{ mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform() };
-            sampling.push_back( { world, glm::inverse( world ),
-                { terrain.mWorld.GetResolutionX(), terrain.mWorld.GetResolutionY(), terrain.mFirstVertex, 0 } } );
+            const auto range{ terrain.mHeights->GetRange() };
+            grids.push_back( {
+                .mWorld = world,
+                .mWorldToLocal = glm::inverse( world ),
+                .mOrigin = terrain.mWorld.mOrigin,
+                .mSpacing = terrain.mWorld.mVertexSpacing,
+                .mBaseElevation = terrain.mWorld.mBaseElevation,
+                .mHeightScale = terrain.mWorld.mHeightScale,
+                .mRangeMinimum = range.x,
+                .mRangeSize = range.y - range.x,
+                .mFormat = terrain.mHeights->GetPrecision() == asset::HeightPrecision::e32Bit ? 1u : 0u,
+                .mColumns = terrain.mWorld.GetResolutionX(),
+                .mRows = terrain.mWorld.GetResolutionY(),
+                .mHeights = ctx.GetAddress( info.mHeights ) + terrain.mHeightOffset,
+                .mHoles = terrain.mHoles ? ctx.GetAddress( info.mHoles ) + terrain.mHoleOffset : SPointer{},
+            } );
         }
 
-        const core::uint4 count{ static_cast<core::u32>( sampling.size() ), 0, 0, 0 };
-        ctx.EnsureBufferCapacity( info.mSamplingRecords, sizeof( count ) + sampling.size() * sizeof( SamplingRecord ) );
-        mUploads.Upload( info.mSamplingRecords, 0, &count, sizeof( count ) );
+        const core::uint4 count{ static_cast<core::u32>( grids.size() ), 0, 0, 0 };
+        ctx.EnsureBufferCapacity( info.mGrids, kTerrainGridsOffset + grids.size() * sizeof( TerrainGrid ) );
+        mUploads.Upload( info.mGrids, 0, &count, sizeof( count ) );
 
-        if ( !sampling.empty() ) {
-            mUploads.Upload( info.mSamplingRecords, sizeof( count ), sampling.data(), sampling.size() * sizeof( SamplingRecord ) );
+        if ( !grids.empty() ) {
+            mUploads.Upload( info.mGrids, kTerrainGridsOffset, grids.data(), grids.size() * sizeof( TerrainGrid ) );
         }
 
         // Quadtree records follow the transforms every frame; bounds and patches only resize.
         eastl::vector<TerrainLodRecord> records{};
 
         for ( const auto &terrain: mTerrains ) {
+            const auto &surface{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ).GetSurfaceSettings() };
+            const auto &grass{ surface.mGrass };
+
             records.push_back( TerrainLodRecord{
-                .mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform(),
-                .mFirstVertex = terrain.mFirstVertex,
-                .mColumns = terrain.mWorld.GetResolutionX(),
-                .mRows = terrain.mWorld.GetResolutionY(),
+                .mGrid = static_cast<core::u32>( records.size() ),
                 .mLevels = terrain.mLevels,
                 .mLeaves = terrain.mLeaves,
                 .mPatchOffset = terrain.mPatchOffset,
                 .mPatchCapacity = terrain.mPatchCapacity,
                 .mBoundsOffsets = terrain.mBoundsOffsets,
+                .mReach = grass.mEnabled ? grass.GetReach() : 0.0f,
+                .mRelief = GetRelief( surface ),
+                .mDetailRange = GetDetailRange( surface, terrain.mWorld, mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform() ),
             } );
         }
 
@@ -731,108 +809,32 @@ namespace mikoto::renderer {
         if ( !records.empty() ) {
             mUploads.Upload( info.mLodRecords, 0, records.data(), records.size() * sizeof( TerrainLodRecord ) );
         }
-
-        if ( !mGeometryDirty || !mScene || mTerrains.empty() ) {
-            return;
-        }
-
-        eastl::vector<TerrainBuildDescription> descriptions{};
-        eastl::vector<core::ubyte> pixels{};
-
-        // The next draw may replace the shared scratch texture. Only that request
-        // can sample it directly; other maps use their retained image pixels.
-        const auto pending{ mPendingNoise.lock() };
-        const auto gpuNoise{ pending && !mNoiseSubmitted ? pending : mLastGpuNoise.lock() };
-
-        for ( const auto &terrain: mTerrains ) {
-            const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
-            const auto world{ landscape.GetWorldDescription() };
-            TerrainBuildDescription description{
-                .mOrigin = world.mOrigin,
-                .mVertexSpacing = world.mVertexSpacing,
-                .mHeightScale = world.mHeightScale,
-                .mBaseElevation = world.mBaseElevation,
-                .mColumns = world.GetResolutionX(),
-                .mRows = world.GetResolutionY(),
-                .mFirstVertex = terrain.mFirstVertex,
-            };
-
-            if ( !landscape.GetSculptedHeightmap() && terrain.mNoise && terrain.mNoise == gpuNoise ) {
-                // Consume newly rendered noise on the GPU in this same execution;
-                // its asynchronous CPU readback is for preview/export and retention.
-                description.mHeightmapSource = 3;
-                description.mHeightmapWidth = description.mHeightmapHeight = kTerrainNoiseSize;
-            }
-            else if ( const auto heightmap{ landscape.GetHeightmap() } ) {
-                const auto &image{ heightmap->mImage };
-
-                description.mHeightmapSource = image->mFormat == asset::ImageFormat::eRGBA32_FLOAT ? 2u : 1u;
-                description.mHeightmapWidth = heightmap->mWidth;
-                description.mHeightmapHeight = heightmap->mHeight;
-                const auto bytes{ image->mBufferSpan->GetSize() };
-
-                // float4 buffer references require 16-byte-aligned image starts.
-                const auto offset{ ( pixels.size() + 15 ) & ~core::usize{ 15 } };
-
-                // Shared buffer references use 32-bit byte offsets on D3D12.
-                constexpr core::usize maxBytes{ std::numeric_limits<core::u32>::max() };
-
-                if ( offset > maxBytes || bytes > maxBytes - offset ) {
-                    MKT_THROW_RUNTIME_ERROR( "Terrain heightmap pixel batch exceeds the shared 32-bit addressing limit." );
-                }
-
-                description.mHeightmapOffset = offset;
-                pixels.resize( offset + bytes );
-                std::memcpy( pixels.data() + offset, image->mBufferSpan->GetData(), bytes );
-            }
-
-            descriptions.push_back( description );
-        }
-
-        const auto &last{ descriptions.back() };
-        const core::usize vertices{ static_cast<core::usize>( last.mFirstVertex ) + static_cast<core::usize>( last.mColumns ) * last.mRows };
-        ctx.EnsureBufferCapacity( info.mVertices, vertices * sizeof( core::float4 ) );
-        ctx.EnsureBufferCapacity( info.mBuildParameters, descriptions.size() * sizeof( TerrainBuildDescription ) );
-        ctx.EnsureBufferCapacity( info.mHeightmapPixels, pixels.size() );
-
-        mUploads.Upload( info.mBuildParameters, 0, descriptions.data(), descriptions.size() * sizeof( TerrainBuildDescription ) );
-
-        if ( !pixels.empty() ) {
-            mUploads.Upload( info.mHeightmapPixels, 0, pixels.data(), pixels.size() );
-        }
     }
 
-    auto TerrainModule::GenerateGeometry( ComputeContext &ctx, core::Blackboard &b ) -> void {
-        if ( !mGeometryDirty || !mScene || mTerrains.empty() ) {
+    auto TerrainModule::UploadGround( const TerrainModuleInfo &info ) -> void {
+        if ( mGeometryDirty ) {
+            for ( const auto &terrain: mTerrains ) {
+                const auto heights{ terrain.mHeights->GetData() };
+                mUploads.Upload( info.mHeights, terrain.mHeightOffset, heights.data(), heights.size() );
+
+                if ( terrain.mHoles ) {
+                    mUploads.Upload( info.mHoles, terrain.mHoleOffset, terrain.mHoles->mBits.data(), terrain.mHoles->mBits.size() * sizeof( core::u32 ) );
+                }
+            }
+
+            mGeometryDirty = false;
             return;
         }
 
-        const auto &info{ b.Get<TerrainModuleInfo>() };
-        struct Parameters {
-            SPointer mVertices{};
-            SPointer mDescriptions{};
-            SPointer mHeightmapPixels{};
-            core::u32 mTerrain{};
-            core::u32 mNoiseTexture{};
-        } parameters{
-            .mVertices = ctx.GetAddress( info.mVertices ),
-            .mDescriptions = ctx.GetAddress( info.mBuildParameters ),
-            .mHeightmapPixels = ctx.GetAddress( info.mHeightmapPixels ),
-            .mNoiseTexture = ctx.GetSRV( info.mNoiseTarget ),
-        };
-        ctx.Bind( info.mGeometryPipeline );
-
-        for ( core::u32 index{}; index < mTerrains.size(); ++index ) {
-            const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( mTerrains[index].mEntity ) };
-            const auto world{ landscape.GetWorldDescription() };
-            const core::u32 count{ world.GetResolutionX() * world.GetResolutionY() };
-            parameters.mTerrain = index;
-            ctx.SetParameters( parameters );
-            ctx.Dispatch( ( count + kTerrainGeometryGroupSize - 1 ) / kTerrainGeometryGroupSize, 1, 1 );
+        // Whole rows, at the offsets copies are aligned to.
+        for ( const auto &edit: mHeightEdits ) {
+            const auto &terrain{ mTerrains[edit.mTerrain] };
+            const auto heights{ terrain.mHeights->GetData() };
+            const auto stride{ heights.size() / terrain.mHeights->GetHeight() };
+            const auto first{ edit.mRegion.mFirst.y * stride & ~( kHeightAlignment - 1 ) };
+            const auto end{ glm::min( Align( ( edit.mRegion.mLast.y + 1 ) * stride ), heights.size() ) };
+            mUploads.Upload( info.mHeights, terrain.mHeightOffset + first, heights.data() + first, end - first );
         }
-
-        mGeometryDirty = false;
-        ++mGeometryRevision;
     }
 
     auto TerrainModule::UploadSurfaces( TransferContext &ctx, core::Blackboard &b, bool hdr ) -> void {
@@ -851,7 +853,7 @@ namespace mikoto::renderer {
         mGraphPayload.Begin();
         eastl::vector<TerrainSurfaceData> surfaces{};
         eastl::vector<core::u64> contents{};
-        eastl::vector<eastl::shared_ptr<const TerrainPaintMap>> paintSources{};
+        eastl::vector<TerrainPaintMapHandle> paintSources{};
         eastl::vector<asset::AssetID> usedTextures{};
         core::u32 paintOffset{};
 
@@ -895,7 +897,7 @@ namespace mikoto::renderer {
                 bool decodeSrgb{};
                 target.mTintRoughness = { source.mTint, source.mRoughness };
                 target.mUVNormalSlope = { source.mUVScale, source.mNormalStrength, source.mSlopeInfluence };
-                target.mHeightRange = { source.mHeightRange, 0, 0 };
+                target.mHeightRange = { source.mHeightRange, source.mIsAutomatic ? 1.0f : 0.0f, source.mRelief };
                 target.mTextures = { texture( source.mAlbedo, &decodeSrgb ), texture( source.mNormal ), texture( source.mHeight ), decodeSrgb ? 1u : 0u };
             }
             surface.mOptions = { settings.mBlendWidth, settings.mHeightBlendWidth, settings.mHeightBlendEnabled ? 1.0f : 0.0f, settings.mShowElevationColors ? 1.0f : 0.0f };
@@ -906,6 +908,14 @@ namespace mikoto::renderer {
                 paintOffset += core::as<core::u32>( paint->mWeights.size() );
             }
 
+            if ( terrain.mHoles ) {
+                surface.mHoles = ctx.GetAddress( info.mHoles ) + terrain.mHoleOffset;
+                surface.mHoleSize = { terrain.mHoles->mWidth, terrain.mHoles->mHeight };
+            }
+
+            surface.mGrass = GetFarGrass( settings.mGrass );
+            surface.mRelief = { GetDetailRange( settings, terrain.mWorld, mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform() ),
+                terrain.mWorld.mVertexSpacing / core::as<core::f32>( 1u << kTerrainDetailLevels ), 0.0f, 0.0f };
             surface.mControls.x = ctx.GetSampler( info.mLayerSampler );
             surface.mControls.y = terrain.mWorld.GetResolutionY();
             surface.mControls.z = settings.mDecalLayers & scene::kDecalLayersAll;
@@ -948,15 +958,15 @@ namespace mikoto::renderer {
         }
 
         if ( paintSources != mPaintSources ) {
-            eastl::vector<core::float4> weights{};
+            eastl::vector<TerrainWeights> weights{};
             for ( const auto &source: paintSources ) {
                 if ( source ) {
                     weights.insert( weights.end(), source->mWeights.begin(), source->mWeights.end() );
                 }
             }
-            ctx.EnsureBufferCapacity( info.mPaintWeights, glm::max<core::usize>( sizeof( core::float4 ), weights.size() * sizeof( core::float4 ) ) );
+            ctx.EnsureBufferCapacity( info.mPaintWeights, glm::max<core::usize>( kHeightAlignment, weights.size() * sizeof( TerrainWeights ) ) );
             if ( !weights.empty() ) {
-                ctx.Upload( info.mPaintWeights, 0, weights.data(), weights.size() * sizeof( core::float4 ) );
+                ctx.Upload( info.mPaintWeights, 0, weights.data(), weights.size() * sizeof( TerrainWeights ) );
             }
             mPaintSources = eastl::move( paintSources );
         }
@@ -976,11 +986,9 @@ namespace mikoto::renderer {
 
                     landscapes.push_back( {
                         .mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform(),
-                        .mGrid = grid,
                         .mOrigin = terrain.mWorld.mOrigin,
                         .mExtent = core::float2{ grid - 1u } * terrain.mWorld.mVertexSpacing,
                         .mHeights = { terrain.mWorld.mBaseElevation, terrain.mWorld.mBaseElevation + terrain.mWorld.mHeightScale },
-                        .mFirstVertex = terrain.mFirstVertex,
                         .mContent = contents[index],
                         .mEnabled = landscape.GetSurfaceSettings().mVirtualTexture,
                     } );
@@ -1023,11 +1031,13 @@ namespace mikoto::renderer {
         const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
         // One task per level, bottom-up: each level reads the one below it.
-        for ( core::u32 level{}; level < kTerrainMaxLevels; ++level ) {
+        for ( core::u32 level{ kTerrainDetailLevels }; level < kTerrainMaxLevels; ++level ) {
             graph.AddTask( FGTask::Compute( string::Format( "Terrain_NodeBounds_{}", level ).c_str() )
-                .Reads( info.mVertices )
+                .Reads( info.mHeights )
+                .Reads( info.mGrids )
                 .Reads( info.mLodRecords )
                 .Writes( info.mNodeBounds )
+                .RunsWhen( [this] { return HasTerrain(); } )
                 .Executes( [this, level]( ComputeContext &ctx, core::Blackboard &b ) {
                     if ( !mNodeBoundsDirty || mTerrains.empty() || level >= mLodLevels ) {
                         return;
@@ -1038,13 +1048,13 @@ namespace mikoto::renderer {
                     struct Parameters {
                         SPointer mRecords{};
                         SPointer mBounds{};
-                        SPointer mVertices{};
+                        SPointer mGrids{};
                         core::u32 mTerrain{};
                         core::u32 mLevel{};
                     } parameters{
                         .mRecords = ctx.GetAddress( info.mLodRecords ),
                         .mBounds = ctx.GetAddress( info.mNodeBounds ),
-                        .mVertices = ctx.GetAddress( info.mVertices ),
+                        .mGrids = ctx.GetAddress( info.mGrids ),
                         .mLevel = level,
                     };
 
@@ -1123,7 +1133,7 @@ namespace mikoto::renderer {
             auto task{ FGTask::Compute( string::Format( "Terrain_LodSelect_{}", step ).c_str() ) };
             task.Reads( info.mLodRecords )
                 .Reads( info.mNodeBounds )
-                .Reads( info.mVertices )
+                .Reads( info.mGrids )
                 .Reads( camera )
                 .Reads( input )
                 .Writes( output )
@@ -1139,6 +1149,7 @@ namespace mikoto::renderer {
             }
 
             graph.AddTask( task
+                .RunsWhen( [this] { return HasTerrain(); } )
                 .Executes( [this, step, input, output, camera, hiZFrame]( ComputeContext &ctx, core::Blackboard &b ) {
                     if ( step >= mLodLevels || mTerrains.empty() ) {
                         return;
@@ -1149,7 +1160,7 @@ namespace mikoto::renderer {
                     struct Parameters {
                         SPointer mRecords{};
                         SPointer mBounds{};
-                        SPointer mVertices{};
+                        SPointer mGrids{};
                         SPointer mInput{};
                         SPointer mOutput{};
                         SPointer mCounters{};
@@ -1162,7 +1173,7 @@ namespace mikoto::renderer {
                     } parameters{
                         .mRecords = ctx.GetAddress( info.mLodRecords ),
                         .mBounds = ctx.GetAddress( info.mNodeBounds ),
-                        .mVertices = ctx.GetAddress( info.mVertices ),
+                        .mGrids = ctx.GetAddress( info.mGrids ),
                         .mInput = ctx.GetAddress( input ),
                         .mOutput = ctx.GetAddress( output ),
                         .mCounters = ctx.GetAddress( info.mLodCounters ),
@@ -1184,6 +1195,7 @@ namespace mikoto::renderer {
             .Reads( info.mLodRecords )
             .Reads( info.mLodCounters )
             .Writes( info.mPatchArguments )
+            .RunsWhen( [this] { return HasTerrain(); } )
             .Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) {
                 if ( mTerrains.empty() ) {
                     return;
@@ -1240,7 +1252,7 @@ namespace mikoto::renderer {
         }
 
         if ( mVirtualTexture ) {
-            mVirtualTexture->RegisterBake( graph, info.mSurfaces, info.mVertices, info.mPaintWeights );
+            mVirtualTexture->RegisterBake( graph, info.mSurfaces, info.mGrids, info.mHeights, info.mPaintWeights );
         }
 
         info.mPipeline = graph.Create( FGPipelineDescription{}
@@ -1275,7 +1287,10 @@ namespace mikoto::renderer {
 
             auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry" ) };
 
-            task.Reads( FGPipelineStage::eVertexShader, info.mVertices )
+            task.Reads( FGPipelineStage::eVertexShader, info.mGrids )
+                .Reads( FGPipelineStage::eVertexShader, info.mHeights )
+                .Reads( info.mGrids )
+                .Reads( info.mHoles )
                 .Reads( FGPipelineStage::eVertexShader, info.mPatches )
                 .IndirectArguments( info.mPatchArguments )
                 .Reads( refraction ? layer.mFrame : info.mElevationColors );
@@ -1300,6 +1315,7 @@ namespace mikoto::renderer {
             }
 
             task.Reads( FGPipelineStage::eVertexShader, info.mSurfaces )
+                .Reads( FGPipelineStage::eVertexShader, info.mPaintWeights )
                 .Reads( info.mSurfaces )
                 .Reads( info.mPaintWeights )
                 .Reads( refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData );
@@ -1337,7 +1353,8 @@ namespace mikoto::renderer {
                 .DepthAttachment( refraction ? layer.mDepth : graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
                 .ColorAttachment( color );
 
-            graph.AddTask( task.Executes( [this, color, refraction, layer]( RasterContext &ctx, core::Blackboard &b ) {
+            graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
+                .Executes( [this, color, refraction, layer]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !mScene || !mCamera || mTerrains.empty() ) {
                     return;
                 }
@@ -1357,7 +1374,7 @@ namespace mikoto::renderer {
                 ctx.Bind( info.mPipeline );
 
                 TerrainParameters parameters{};
-                parameters.mVertices = ctx.GetAddress( info.mVertices );
+                parameters.mGrids = ctx.GetAddress( info.mGrids );
                 parameters.mCamera = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) :
                     ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
 
@@ -1366,10 +1383,7 @@ namespace mikoto::renderer {
 
                 for ( const auto &terrain: mTerrains ) {
                     const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
-                    parameters.mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform();
-                    parameters.mFirstVertex = terrain.mFirstVertex;
-                    parameters.mRows = terrain.mWorld.GetResolutionY();
-                    parameters.mColumns = terrain.mWorld.GetResolutionX();
+                    parameters.mTerrain = static_cast<core::u32>( paletteIndex );
                     parameters.mPatches = ctx.GetAddress( info.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
                     const auto lines{ landscape.IsGridVisible() ? TerrainDebugFlag::eGridLines : TerrainDebugFlag::eNone };
                     const auto vertices{ landscape.AreVerticesVisible() ? TerrainDebugFlag::eVertices : TerrainDebugFlag::eNone };
@@ -1401,7 +1415,7 @@ namespace mikoto::renderer {
             const auto &data{ graph.GetData<TerrainModuleInfo>() };
 
             graph.AddTask( FGTask::Transfer( "Terrain_UploadShadowSurfaces" )
-                .CopySource( data.mVertices )
+                .CopySource( data.mHeights )
                 .CopyDestination( data.mSurfaces )
                 .CopyDestination( data.mPaintWeights )
                 .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
@@ -1441,7 +1455,8 @@ namespace mikoto::renderer {
             task.DepthAttachment( prepassInfo.mPrepassDepthTarget )
                 .ColorAttachment( visibilityBuffer ? prepassInfo.mVisibilityTarget : prepassInfo.mDepthPrepassColorTarget );
 
-            graph.AddTask( task.Executes( [this, viewportWidth, viewportHeight, visibilityBuffer]( RasterContext &ctx, core::Blackboard &b ) {
+            graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
+                .Executes( [this, viewportWidth, viewportHeight, visibilityBuffer]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !mScene || mTerrains.empty() ) {
                     return;
                 }
@@ -1467,9 +1482,8 @@ namespace mikoto::renderer {
     // The selected patches with positions only, as the depth pass and the actor masks draw them.
     auto TerrainModule::DrawPatches( RasterContext &ctx, core::Blackboard &b, const ActorMask *mask ) const -> void {
         const auto &data{ b.Get<TerrainModuleInfo>() };
-        const auto &registry{ mScene->GetRegistry() };
         TerrainParameters parameters{
-            .mVertices = ctx.GetAddress( data.mVertices ),
+            .mGrids = ctx.GetAddress( data.mGrids ),
             .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
         };
 
@@ -1481,11 +1495,8 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            parameters.mWorld = registry.get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform();
+            parameters.mTerrain = index;
             parameters.mSurface = ctx.GetAddress( data.mSurfaces ) + index * sizeof( TerrainSurfaceData );
-            parameters.mColumns = terrain.mWorld.GetResolutionX();
-            parameters.mFirstVertex = terrain.mFirstVertex;
-            parameters.mRows = terrain.mWorld.GetResolutionY();
             parameters.mPatches = ctx.GetAddress( data.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
             ctx.SetParameters( parameters );
             ctx.DrawIndirect( DrawIndirectState{}
@@ -1507,10 +1518,14 @@ namespace mikoto::renderer {
 
     auto TerrainModule::DeclareActorReads( FrameGraph &graph, FGTask &task ) const -> void {
         const auto &data{ graph.GetData<TerrainModuleInfo>() };
-        task.Reads( FGPipelineStage::eVertexShader, data.mVertices )
+        task.Reads( FGPipelineStage::eVertexShader, data.mGrids )
+            .Reads( FGPipelineStage::eVertexShader, data.mHeights )
+            .Reads( data.mGrids )
+            .Reads( data.mHoles )
             .Reads( FGPipelineStage::eVertexShader, data.mPatches )
             .IndirectArguments( data.mPatchArguments )
             .Reads( FGPipelineStage::eVertexShader, data.mSurfaces )
+            .Reads( FGPipelineStage::eVertexShader, data.mPaintWeights )
             .Reads( data.mSurfaces )
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData );
     }

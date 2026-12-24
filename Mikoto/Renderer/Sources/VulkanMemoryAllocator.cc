@@ -33,9 +33,7 @@
 #include <Memory/Allocator.hh>
 
 #include <Renderer/Rhi/GpuAllocator.hh>
-#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
-#include <Renderer/Rhi/Vulkan/VulkanContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 
@@ -50,11 +48,11 @@ namespace mikoto::renderer::vulkan {
     auto GpuMemoryAllocator::Init() -> void {
         MKT_BEGIN_PROFILER();
         Device* device{ core::checked_cast<Device*>( mDevice ) };
-        Context* ctx{ core::checked_cast<Context*>( RenderSystem::Get()->GetContext() ) };
+        const auto& instance{ device->GetInstance() };
 
         VmaAllocatorCreateInfo allocInfo{};
-        allocInfo.instance = ctx->GetInstance().mInstance;
-        allocInfo.vulkanApiVersion = ctx->GetApiVersion();
+        allocInfo.instance = instance.mInstance;
+        allocInfo.vulkanApiVersion = instance.mApiVer;
         allocInfo.flags = MKT_VK_FLAGS_NONE;
 
         if ( device->GetActive12Features().bufferDeviceAddress == VK_TRUE ) {
@@ -298,56 +296,22 @@ namespace mikoto::renderer::vulkan {
             return {};
         }
 
-        Device* pDevice{ core::checked_cast<Device*>( mDevice ) };
-
-        const PhysicalDevice* pPhysicalDevice{ pDevice->GetPhysicalDevice() };
-        const VkPhysicalDeviceMemoryProperties& memProps{ pPhysicalDevice->mMemoryProperties };
-
-        u32 heapCount{ memProps.memoryHeapCount };
-        eastl::fixed_vector<VmaBudget, 10> budgets( heapCount );
+        const VkPhysicalDeviceMemoryProperties* properties{};
+        vmaGetMemoryProperties( mAllocator, &properties );
+        eastl::array<VmaBudget, VK_MAX_MEMORY_HEAPS> budgets{};
         vmaGetHeapBudgets( mAllocator, budgets.data() );
 
-        VkDeviceSize totalDeviceBudget{ 0 };// Pure GPU VRAM (No CPU access)
-        VkDeviceSize totalDeviceUsage{ 0 };
+        // Whether the CPU can map it says nothing about where a heap is: with resizable BAR all
+        // of the VRAM is mappable.
+        VkDeviceSize local{};
+        VkDeviceSize shared{};
 
-        VkDeviceSize totalSharedBudget{ 0 };// Shared GPU-CPU memory
-        VkDeviceSize totalSharedUsage{ 0 };
-
-        VkDeviceSize totalHostBudget{ 0 };// Standard System RAM (Host only)
-        VkDeviceSize totalHostUsage{ 0 };
-
-        for ( u32 i{}; i < heapCount; ++i ) {
-            const auto& heap{ memProps.memoryHeaps[i] };
-            bool isDeviceLocal{ ( heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ) != 0 };
-
-            // Check if any memory types mapping to this heap are host-visible
-            bool isHostVisible{ false };
-
-            for ( u32 t{}; t < memProps.memoryTypeCount; ++t ) {
-                if ( memProps.memoryTypes[t].heapIndex == i &&
-                     ( memProps.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ) ) {
-                    isHostVisible = true;
-                    break;
-                }
-            }
-
-            // Categorize and accumulate budget and usage
-            if ( isDeviceLocal && !isHostVisible ) {
-                totalDeviceBudget += budgets[i].budget;
-                totalDeviceUsage += budgets[i].usage;
-            }
-            else if ( isDeviceLocal && isHostVisible ) {
-                totalSharedBudget += budgets[i].budget;
-                totalSharedUsage += budgets[i].usage;
-            }
-            else {
-                totalHostBudget += budgets[i].budget;
-                totalHostUsage += budgets[i].usage;
-            }
+        for ( core::u32 index{}; index < properties->memoryHeapCount; ++index ) {
+            auto& usage{ properties->memoryHeaps[index].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? local : shared };
+            usage += budgets[index].usage;
         }
 
-
-        return { core::as<core::usize>( totalDeviceUsage ), core::as<core::usize>( totalSharedUsage ), true };
+        return { core::as<core::usize>( local ), core::as<core::usize>( shared ), true };
     }
 
 }// namespace mikoto::renderer::vulkan

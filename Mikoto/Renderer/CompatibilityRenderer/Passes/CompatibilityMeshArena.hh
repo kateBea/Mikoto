@@ -32,7 +32,7 @@ namespace mikoto::renderer {
 
     /** Where one mesh lives in the arena: its packed MeshRenderData attributes and indices. */
     struct CompatibilityMeshRange {
-        core::usize mAttributeOffset{};// Bytes; each stream starts at this plus MeshRenderData::GetOffsets().
+        core::usize mAttributeOffset{}; /**< Bytes; each stream starts at this plus MeshRenderData::GetOffsets(). */
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
     };
@@ -45,11 +45,12 @@ namespace mikoto::renderer {
     public:
         static constexpr eastl::string_view kUploadPass{ "Compatibility.MeshUpload" };
 
-        // The streams the compatibility vertex shader reads, in MeshStream order.
+        /** The streams the compatibility vertex shader reads, in MeshStream order; a skin adds its joints and weights. */
         static constexpr core::u32 kStreamCount{ static_cast<core::u32>( MeshStream::Joints0 ) };
+        static constexpr core::u32 kSkinnedStreamCount{ static_cast<core::u32>( MeshStream::Count ) };
 
-        // Element sizes of those streams as MeshRenderData packs them ( float3 streams are 12 bytes ).
-        static constexpr eastl::array<core::u32, kStreamCount> kStreamStrides{ 12, 12, 16, 8, 8 };
+        /** Element sizes of those streams as MeshRenderData packs them ( float3 streams are 12 bytes ). */
+        static constexpr eastl::array<core::u32, kSkinnedStreamCount> kStreamStrides{ 12, 12, 16, 8, 8, 16, 16, 16, 16 };
 
         /** Creates the arena buffers and the upload pass. A new graph starts empty. */
         auto Register( FrameGraph &graph, CompatibilityTargets &targets ) -> void;
@@ -63,8 +64,10 @@ namespace mikoto::renderer {
         /** Binds the arena's index buffer ( once per pipeline ). */
         auto BindIndices( RasterContext &context ) const -> void;
 
-        /** Binds the mesh's streams to the vertex slots of its MeshStream. */
-        auto BindStreams( RasterContext &context, const MeshRenderData &mesh, const CompatibilityMeshRange &range ) const -> void;
+        /** Binds the mesh's streams to the vertex slots of its MeshStream.
+         * @param skinned also binds the joints and weights, which only skinned meshes have.
+         */
+        auto BindStreams( RasterContext &context, const MeshRenderData &mesh, const CompatibilityMeshRange &range, bool skinned ) const -> void;
 
         MKT_NODISCARD auto Find( const MeshRenderData *mesh ) const -> const CompatibilityMeshRange *;
 

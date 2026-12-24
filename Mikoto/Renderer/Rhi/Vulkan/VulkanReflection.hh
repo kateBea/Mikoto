@@ -15,50 +15,18 @@
 #ifndef MIKOTO_RENDERER_RHI_VULKAN_VULKAN_REFLECTION_HH
 #define MIKOTO_RENDERER_RHI_VULKAN_VULKAN_REFLECTION_HH
 
-#include <EASTL/utility.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
-#include <EASTL/vector.h>
-#include <EASTL/fixed_hash_map.h>
-
-#include <ankerl/unordered_dense.h>
-
-#include <volk.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Rhi/Types.hh>
-#include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/Reflection.hh>
 
 namespace mikoto::renderer::vulkan {
 
-    static constexpr core::u32 kMaxBindingsDescriptorSetLayouts{ 32 };
-
-    struct PipelineReflection {
-        struct BindingDescription {
-            core::u32 mSet{};
-            core::u32 mCount{};
-            core::u32 mBinding{};
-            eastl::string mName{};
-            VkDescriptorType mType{};
-            VkShaderStageFlags mStageFlags{};
-        };
-
-        eastl::vector<VkPushConstantRange> mPushConstantRanges{};
-
-        static constexpr core::u32 kMaxBindingsPerSet{ 36 };
-        ankerl::unordered_dense::map<core::u32,
-            ankerl::unordered_dense::map<core::u32,
-                BindingDescription>> mBindingSetsMap{};
-
-        // Optional vertex input data (only filled if vertex shader provided)
-        eastl::vector<VkVertexInputBindingDescription> mVertexBindings{};
-        eastl::vector<VkVertexInputAttributeDescription> mVertexAttributes{};
-
-        MKT_NODISCARD static auto Reflect( eastl::span<const rhi::ShaderModuleHandle> shaders ) ->  PipelineReflection;
-    };
-}
+    /** Reads what an entry point expects out of its SPIR-V. @p sourceName is for errors. */
+    MKT_NODISCARD auto ReflectSpirv( eastl::span<const core::u32> code, const eastl::string &entryPoint, const eastl::string &sourceName ) -> rhi::ShaderInterface;
+}// namespace mikoto::renderer::vulkan
 
 #endif// MIKOTO_RENDERER_RHI_VULKAN_VULKAN_REFLECTION_HH
-

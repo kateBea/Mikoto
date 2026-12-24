@@ -153,14 +153,17 @@ namespace mikoto::script {
         auto operator==( const AssetReference & ) const -> bool = default;
     };
 
+    /** A field that names a texture. The Inspector offers only textures for it. */
     struct Texture : AssetReference<Texture> {
         static constexpr const char *kAssetKind{ "Texture" };
     };
 
+    /** A field that names a material. */
     struct Material : AssetReference<Material> {
         static constexpr const char *kAssetKind{ "Material" };
     };
 
+    /** A field that names a model. */
     struct Model : AssetReference<Model> {
         static constexpr const char *kAssetKind{ "Model" };
     };
@@ -170,6 +173,7 @@ namespace mikoto::script {
         static constexpr const char *kAssetKind{ "Prefab" };
     };
 
+    /** A field that names a scene. */
     struct SceneAsset : AssetReference<SceneAsset> {
         static constexpr const char *kAssetKind{ "Scene" };
     };
@@ -179,6 +183,7 @@ namespace mikoto::script {
         static constexpr const char *kAssetKind{ "AudioClip" };
     };
 
+    /** A field that names a video. */
     struct VideoClip : AssetReference<VideoClip> {
         static constexpr const char *kAssetKind{ "Video" };
     };
@@ -365,7 +370,7 @@ namespace mikoto::script {
             return { std::begin( EnumInfo<T>::kNames ), std::end( EnumInfo<T>::kNames ) };
         }
 
-        // Enums save the value's name, so reordering them keeps saved values.
+        /** Enums save the value's name, so reordering them keeps saved values. */
         static auto Read( const json::Value &value, T &field, FieldContext & ) -> void {
             for ( std::size_t index{}; index < std::size( EnumInfo<T>::kNames ); ++index ) {
                 if ( value.AsString() == EnumInfo<T>::kNames[index] ) {
@@ -502,7 +507,7 @@ namespace mikoto::script {
             return Element::EnumNames();
         }
 
-        // Sized first: pending references point at the elements.
+        /** Sized first: pending references point at the elements. */
         static auto Read( const json::Value &value, std::vector<T> &field, FieldContext &context ) -> void {
             if ( !value.IsArray() ) {
                 return;
@@ -538,7 +543,7 @@ namespace mikoto::script {
         /** MKT_PROPERTY's specifiers, as schema keys ( header, tooltip, min, max, lines, hidden ). */
         json::Value mMetadata{ json::Value::Object() };
 
-        // The instance is the field's class ( a Behaviour or a ScriptableAsset ).
+        /** The instance is the field's class ( a Behaviour or a ScriptableAsset ). */
         std::function<void( void *, const json::Value &, FieldContext & )> mRead{};
         std::function<json::Value( const void * )> mWrite{};
     };

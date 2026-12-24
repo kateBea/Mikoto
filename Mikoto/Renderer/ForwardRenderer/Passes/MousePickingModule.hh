@@ -30,6 +30,7 @@
 
 namespace mikoto::renderer {
 
+    /** Resources of the picking pass. */
     struct MousePickingModuleInfo {
         FGTextureHandle mColorImage{};
         FGTextureHandle mDepthImage{};
@@ -38,6 +39,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
+    /** A rectangle of pixels to read back. */
     struct ReadRegion {
         core::f32 mX{};
         core::f32 mY{};
@@ -45,6 +47,7 @@ namespace mikoto::renderer {
         core::f32 mHeight{};
     };
 
+    /** A mouse position and the viewport it is in. */
     struct ReadPixelViewportInfo {
         core::f32 mX{};
         core::f32 mY{};
@@ -54,6 +57,7 @@ namespace mikoto::renderer {
         core::f32 mViewportHeight{};
     };
 
+    /** Finds the actor under the mouse, and draws outlines around the selection. */
     class MousePickingModule final : public core::RevisionTracked {
     public:
         explicit MousePickingModule( rhi::RenderResolution resolution );

@@ -31,9 +31,9 @@ namespace mikoto::scene {
     struct CameraShakeSourceComponent {
         CameraShake mShake{ MakeDefaultCameraShake() };
         core::f32 mScale{ 1.0f };
-        core::f32 mInnerRadius{ 5.0f };// metres of full strength
-        core::f32 mOuterRadius{ 20.0f };// metres where it fades out; 0 reaches everywhere
-        core::f32 mFalloff{ 1.0f };    // the fade's exponent: 1 is linear, higher drops faster
+        core::f32 mInnerRadius{ 5.0f }; /**< metres of full strength */
+        core::f32 mOuterRadius{ 20.0f }; /**< metres where it fades out; 0 reaches everywhere */
+        core::f32 mFalloff{ 1.0f };    /**< the fade's exponent: 1 is linear, higher drops faster */
         bool mPlayOnStart{};
 
         auto operator==( const CameraShakeSourceComponent &other ) const -> bool = default;

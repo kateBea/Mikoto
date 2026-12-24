@@ -29,6 +29,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Renderer panel is made with. */
     struct RendererPanelCreateInfo {
         EditorState* mState{};
 
@@ -36,6 +37,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** Which picture of the renderer is shown. */
     enum class PresentTargetType {
         eColor,
         eEmissive,
@@ -50,6 +52,7 @@ namespace mikoto::editor {
         eCount,
     };
 
+    /** How the scene is drawn. */
     class RendererPanel final : public Panel {
     public:
         explicit RendererPanel(const RendererPanelCreateInfo& createInfo);

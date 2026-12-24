@@ -38,6 +38,8 @@ namespace mikoto::physics::jolt {
 
     using namespace mikoto::core;
 
+    // Metres a height field can be dug or raised past its lowest and highest point without a new shape.
+    static constexpr core::f32 kHeightFieldRoom{ 64.0f };
 
     // No scene, renderer or device dependency: cooking can be validated headlessly.
     static auto CookColliderShape( const ColliderShapeDescription& desc ) -> JPH::ShapeSettings::ShapeResult {
@@ -119,7 +121,19 @@ namespace mikoto::physics::jolt {
                     heights = mapped.data();
                 }
 
-                result = JPH::HeightFieldShapeSettings{ heights, JPH::Vec3::sZero(), vec( desc.mDimensions * scale ), desc.mSampleCount }.Create();
+                JPH::HeightFieldShapeSettings settings{ heights, JPH::Vec3::sZero(), vec( desc.mDimensions * scale ), desc.mSampleCount };
+
+                // Room to dig and raise the ground in place ( JoltPhysicsWorld::SetActorHeights ).
+                const auto room{ kHeightFieldRoom / ( desc.mDimensions.y * scale.y ) };
+
+                for ( const auto height: *desc.mHeights ) {
+                    if ( height != kHeightFieldNoCollision ) {
+                        settings.mMinHeightValue = eastl::min( settings.mMinHeightValue, height - room );
+                        settings.mMaxHeightValue = eastl::max( settings.mMaxHeightValue, height + room );
+                    }
+                }
+
+                result = settings.Create();
                 break;
             }
 

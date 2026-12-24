@@ -21,14 +21,18 @@
 #include <Core/Core.hh>
 #include <Core/Serializer.hh>
 #include <Core/ReferenceCounted.hh>
+#include <Core/Types.hh>
 
 namespace mikoto::material {
     namespace graph {
         class MaterialGraphState;
     }
 
+    /** Format of the skybox, terrain, text, particle and post-process material files. */
+    inline constexpr core::i32 kMaterialFileVersion{ 2 };
+
     /**
-     * @brief Base interface for material resource management.
+     * Base interface for material resource management.
      *
      * This interface defines the core contract for any material within the engine.
      * Materials are can't be moved, copying allows a material to be cloned.
@@ -36,7 +40,7 @@ namespace mikoto::material {
     class IMaterial : core::INonCopyable, public core::ISerializable {
     public:
         /**
-         * @brief Sets a new name for the material.
+         * Sets a new name for the material.
          * @param newName A string view representing the new name.
          */
         virtual auto SetName( eastl::string_view newName ) -> void = 0;
@@ -56,7 +60,7 @@ namespace mikoto::material {
         MKT_NODISCARD virtual auto GetGraph() const -> const graph::MaterialGraphState* = 0;
 
         /**
-         * @brief Retrieves the current name of the material.
+         * Retrieves the current name of the material.
          * @return A non-mutable reference to the containing the material's name.
          */
         MKT_NODISCARD virtual auto GetName() const -> const eastl::string& = 0;

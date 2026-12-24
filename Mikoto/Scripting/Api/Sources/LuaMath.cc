@@ -15,9 +15,9 @@
 // Lua's maths: the same names and results as C#'s value types ( Scripting/Dotnet/Api ), computed
 // with glm on the engine side. Euler angles use Mikoto's Y * X * Z degrees, as everywhere.
 
-#include <tuple>
-
 #include <fmt/format.h>
+
+#include <EASTL/array.h>
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -29,7 +29,15 @@
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Api/ScriptApiBridge.hh>
 
+#include "LuaScriptApi.g.hh"
+
 namespace mikoto::scripting::api {
+
+    using V2 = abi::Vector2;
+    using V3 = abi::Vector3;
+    using V4 = abi::Vector4;
+    using Q = abi::Quaternion;
+    using C = abi::Color;
 
     // As C#'s Mathf: lengths below this are zero; squared distances below this compare equal.
     static constexpr core::f32 kEpsilon{ 1.0e-6f };
@@ -42,15 +50,23 @@ namespace mikoto::scripting::api {
 
     static constexpr core::float3 kUp{ 0.0f, 1.0f, 0.0f };
 
-    template<typename Abi, typename Engine>
-    static auto Out( const Engine &value ) -> Abi {
-        Abi result{};
-        ToAbi( value, result );
-        return result;
+    // The argument at @p index as the engine's type.
+    template<typename Abi>
+    static auto In( lua_State *lua, int index ) {
+        return FromAbi( Check<Abi>( lua, index ) );
     }
 
-    static auto Normalize( const core::float3 &value ) -> core::float3 {
-        return glm::length( value ) > kEpsilon ? glm::normalize( value ) : core::float3{ 0.0f };
+    static auto Number( lua_State *lua, int index ) -> core::f32 {
+        return Check<core::f32>( lua, index );
+    }
+
+    template<typename Abi, typename Engine>
+    static auto Out( lua_State *lua, const Engine &value ) -> int {
+        return Push( lua, ToLuaValue<Abi>( value ) );
+    }
+
+    static auto Unit( const auto &value ) {
+        return glm::length( value ) > kEpsilon ? glm::normalize( value ) : std::decay_t<decltype( value )>{ 0.0f };
     }
 
     static auto SmoothDamp( core::f32 current, core::f32 target, core::f32 &velocity, core::f32 smoothTime, core::f32 deltaTime ) -> core::f32 {
@@ -71,106 +87,257 @@ namespace mikoto::scripting::api {
         return result;
     }
 
-    // Shared by the vector types: the operators every vector has.
+    // ---- Shared by the vector types.
+
     template<typename Abi>
-    static auto AddVectorOperators( sol::usertype<Abi> &type ) -> void {
-        type[sol::meta_function::addition] = []( const Abi &a, const Abi &b ) { return Out<Abi>( FromAbi( a ) + FromAbi( b ) ); };
-        type[sol::meta_function::subtraction] = []( const Abi &a, const Abi &b ) { return Out<Abi>( FromAbi( a ) - FromAbi( b ) ); };
-        type[sol::meta_function::unary_minus] = []( const Abi &a ) { return Out<Abi>( -FromAbi( a ) ); };
-        type[sol::meta_function::division] = []( const Abi &a, core::f32 b ) { return Out<Abi>( FromAbi( a ) / b ); };
-        type[sol::meta_function::multiplication] = sol::overload(
-            []( const Abi &a, core::f32 b ) { return Out<Abi>( FromAbi( a ) * b ); },
-            []( core::f32 a, const Abi &b ) { return Out<Abi>( a * FromAbi( b ) ); } );
-        type[sol::meta_function::equal_to] = []( const Abi &a, const Abi &b ) {
-            const auto difference{ FromAbi( a ) - FromAbi( b ) };
-            return glm::dot( difference, difference ) < kComparisonEpsilon;
-        };
-        type["Magnitude"] = sol::readonly_property( []( const Abi &a ) { return glm::length( FromAbi( a ) ); } );
-        type["SqrMagnitude"] = sol::readonly_property( []( const Abi &a ) { return glm::dot( FromAbi( a ), FromAbi( a ) ); } );
-        type["Normalized"] = sol::readonly_property( []( const Abi &a ) {
-            const auto value{ FromAbi( a ) };
-            return Out<Abi>( glm::length( value ) > kEpsilon ? glm::normalize( value ) : decltype( value ){ 0.0f } );
-        } );
-        type["Dot"] = []( const Abi &a, const Abi &b ) { return glm::dot( FromAbi( a ), FromAbi( b ) ); };
-        type["Distance"] = []( const Abi &a, const Abi &b ) { return glm::distance( FromAbi( a ), FromAbi( b ) ); };
-        type["Lerp"] = []( const Abi &a, const Abi &b, core::f32 t ) { return Out<Abi>( glm::mix( FromAbi( a ), FromAbi( b ), glm::clamp( t, 0.0f, 1.0f ) ) ); };
-        type["LerpUnclamped"] = []( const Abi &a, const Abi &b, core::f32 t ) { return Out<Abi>( glm::mix( FromAbi( a ), FromAbi( b ), t ) ); };
-        type["Scale"] = []( const Abi &a, const Abi &b ) { return Out<Abi>( FromAbi( a ) * FromAbi( b ) ); };
+    static auto Dot( lua_State *lua ) -> int {
+        return Push( lua, glm::dot( In<Abi>( lua, 1 ), In<Abi>( lua, 2 ) ) );
     }
 
-    auto ExtendLuaValueType( sol::state &, sol::usertype<abi::Vector2> &type ) -> void {
-        AddVectorOperators( type );
-        type["Zero"] = sol::var( abi::Vector2{} );
-        type["One"] = sol::var( abi::Vector2{ 1.0f, 1.0f } );
-        type["Up"] = sol::var( abi::Vector2{ 0.0f, 1.0f } );
-        type["Right"] = sol::var( abi::Vector2{ 1.0f, 0.0f } );
-        type[sol::meta_function::to_string] = []( const abi::Vector2 &a ) { return fmt::format( "({:.3g}, {:.3g})", a.mX, a.mY ); };
+    template<typename Abi>
+    static auto Distance( lua_State *lua ) -> int {
+        return Push( lua, glm::distance( In<Abi>( lua, 1 ), In<Abi>( lua, 2 ) ) );
     }
 
-    auto ExtendLuaValueType( sol::state &, sol::usertype<abi::Vector3> &type ) -> void {
-        AddVectorOperators( type );
-        type["Zero"] = sol::var( abi::Vector3{} );
-        type["One"] = sol::var( abi::Vector3{ 1.0f, 1.0f, 1.0f } );
-        type["Up"] = sol::var( abi::Vector3{ 0.0f, 1.0f, 0.0f } );
-        type["Down"] = sol::var( abi::Vector3{ 0.0f, -1.0f, 0.0f } );
-        type["Right"] = sol::var( abi::Vector3{ 1.0f, 0.0f, 0.0f } );
-        type["Left"] = sol::var( abi::Vector3{ -1.0f, 0.0f, 0.0f } );
-        type["Forward"] = sol::var( abi::Vector3{ 0.0f, 0.0f, 1.0f } );
-        type["Back"] = sol::var( abi::Vector3{ 0.0f, 0.0f, -1.0f } );
-
-        using V = abi::Vector3;
-        type["Cross"] = []( const V &a, const V &b ) { return Out<V>( glm::cross( FromAbi( a ), FromAbi( b ) ) ); };
-        type["Reflect"] = []( const V &direction, const V &normal ) { return Out<V>( glm::reflect( FromAbi( direction ), FromAbi( normal ) ) ); };
-        type["Project"] = []( const V &vector, const V &normal ) {
-            const auto n{ FromAbi( normal ) };
-            return Out<V>( n * ( glm::dot( FromAbi( vector ), n ) / glm::max( glm::dot( n, n ), kEpsilon ) ) );
-        };
-        type["ProjectOnPlane"] = []( const V &vector, const V &normal ) {
-            const auto n{ FromAbi( normal ) };
-            const auto v{ FromAbi( vector ) };
-            return Out<V>( v - n * ( glm::dot( v, n ) / glm::max( glm::dot( n, n ), kEpsilon ) ) );
-        };
-        type["Angle"] = []( const V &from, const V &to ) {
-            const auto a{ Normalize( FromAbi( from ) ) };
-            const auto b{ Normalize( FromAbi( to ) ) };
-            return glm::degrees( glm::acos( glm::clamp( glm::dot( a, b ), -1.0f, 1.0f ) ) );
-        };
-        type["ClampMagnitude"] = []( const V &vector, core::f32 maxLength ) {
-            const auto v{ FromAbi( vector ) };
-            return Out<V>( glm::length( v ) > maxLength ? Normalize( v ) * maxLength : v );
-        };
-        type["MoveTowards"] = []( const V &current, const V &target, core::f32 maxDistanceDelta ) {
-            const auto toTarget{ FromAbi( target ) - FromAbi( current ) };
-            const auto distance{ glm::length( toTarget ) };
-            return Out<V>( distance <= maxDistanceDelta || distance < kEpsilon ? FromAbi( target ) : FromAbi( current ) + toTarget / distance * maxDistanceDelta );
-        };
-
-        // Lua has no ref parameters: SmoothDamp returns the value and the new velocity.
-        type["SmoothDamp"] = []( const V &current, const V &target, const V &velocity, core::f32 smoothTime, core::f32 deltaTime ) {
-            auto speed{ FromAbi( velocity ) };
-            const auto value{ FromAbi( current ) };
-            const auto goal{ FromAbi( target ) };
-            const core::float3 result{ SmoothDamp( value.x, goal.x, speed.x, smoothTime, deltaTime ), SmoothDamp( value.y, goal.y, speed.y, smoothTime, deltaTime ),
-                SmoothDamp( value.z, goal.z, speed.z, smoothTime, deltaTime ) };
-            return std::make_tuple( Out<V>( result ), Out<V>( speed ) );
-        };
-        type[sol::meta_function::to_string] = []( const V &a ) { return fmt::format( "({:.3g}, {:.3g}, {:.3g})", a.mX, a.mY, a.mZ ); };
+    template<typename Abi>
+    static auto Lerp( lua_State *lua ) -> int {
+        return Out<Abi>( lua, glm::mix( In<Abi>( lua, 1 ), In<Abi>( lua, 2 ), glm::clamp( Number( lua, 3 ), 0.0f, 1.0f ) ) );
     }
 
-    auto ExtendLuaValueType( sol::state &, sol::usertype<abi::Vector4> &type ) -> void {
-        AddVectorOperators( type );
-        type["Zero"] = sol::var( abi::Vector4{} );
-        type["One"] = sol::var( abi::Vector4{ 1.0f, 1.0f, 1.0f, 1.0f } );
-        type[sol::meta_function::to_string] = []( const abi::Vector4 &a ) { return fmt::format( "({:.3g}, {:.3g}, {:.3g}, {:.3g})", a.mX, a.mY, a.mZ, a.mW ); };
+    template<typename Abi>
+    static auto LerpUnclamped( lua_State *lua ) -> int {
+        return Out<Abi>( lua, glm::mix( In<Abi>( lua, 1 ), In<Abi>( lua, 2 ), Number( lua, 3 ) ) );
     }
+
+    template<typename Abi>
+    static auto Scale( lua_State *lua ) -> int {
+        return Out<Abi>( lua, In<Abi>( lua, 1 ) * In<Abi>( lua, 2 ) );
+    }
+
+    template<typename Abi>
+    static auto Add( lua_State *lua ) -> int {
+        return Out<Abi>( lua, In<Abi>( lua, 1 ) + In<Abi>( lua, 2 ) );
+    }
+
+    template<typename Abi>
+    static auto Subtract( lua_State *lua ) -> int {
+        return Out<Abi>( lua, In<Abi>( lua, 1 ) - In<Abi>( lua, 2 ) );
+    }
+
+    template<typename Abi>
+    static auto Negate( lua_State *lua ) -> int {
+        return Out<Abi>( lua, -In<Abi>( lua, 1 ) );
+    }
+
+    template<typename Abi>
+    static auto Divide( lua_State *lua ) -> int {
+        return Out<Abi>( lua, In<Abi>( lua, 1 ) / Number( lua, 2 ) );
+    }
+
+    // By a number on either side.
+    template<typename Abi>
+    static auto Multiply( lua_State *lua ) -> int {
+        return lua_isnumber( lua, 1 ) ? Out<Abi>( lua, Number( lua, 1 ) * In<Abi>( lua, 2 ) ) : Out<Abi>( lua, In<Abi>( lua, 1 ) * Number( lua, 2 ) );
+    }
+
+    template<typename Abi>
+    static auto Equal( lua_State *lua ) -> int {
+        const auto difference{ In<Abi>( lua, 1 ) - In<Abi>( lua, 2 ) };
+        return Push( lua, glm::dot( difference, difference ) < kComparisonEpsilon );
+    }
+
+    template<typename Abi>
+    static constexpr eastl::array kVectorFunctions{
+        LuaFunction{ "Dot", &Dot<Abi> },
+        LuaFunction{ "Distance", &Distance<Abi> },
+        LuaFunction{ "Lerp", &Lerp<Abi> },
+        LuaFunction{ "LerpUnclamped", &LerpUnclamped<Abi> },
+        LuaFunction{ "Scale", &Scale<Abi> },
+    };
+
+    template<typename Abi>
+    static constexpr eastl::array kVectorOperators{
+        LuaFunction{ "__add", &Add<Abi> },
+        LuaFunction{ "__sub", &Subtract<Abi> },
+        LuaFunction{ "__unm", &Negate<Abi> },
+        LuaFunction{ "__div", &Divide<Abi> },
+        LuaFunction{ "__mul", &Multiply<Abi> },
+        LuaFunction{ "__eq", &Equal<Abi> },
+    };
+
+    // The table below the metatable gets the functions and constants, the metatable the operators.
+    struct Constant {
+        const char *mName{};
+        abi::Vector4 mValue{};
+    };
+
+    static auto AddFunctions( lua_State *lua, eastl::span<const LuaFunction> functions ) -> void {
+        lua_pushvalue( lua, -2 );
+        AddLuaFunctions( lua, functions );
+        lua_pop( lua, 1 );
+    }
+
+    template<typename Abi>
+    static auto AddConstant( lua_State *lua, const char *name, const Abi &value ) -> void {
+        Push( lua, value );
+        lua_setfield( lua, -3, name );
+    }
+
+    // ---- What the generated __index asks for besides the fields.
+
+    auto IndexLuaVector( lua_State *lua, int atom, const V2 &value ) -> int {
+        switch ( static_cast<LuaAtom>( atom ) ) {
+            case LuaAtom::eMagnitude: return Push( lua, glm::length( FromAbi( value ) ) );
+            case LuaAtom::eSqrMagnitude: return Push( lua, glm::dot( FromAbi( value ), FromAbi( value ) ) );
+            case LuaAtom::eNormalized: return Out<V2>( lua, Unit( FromAbi( value ) ) );
+            default: return 0;
+        }
+    }
+
+    auto IndexLuaVector( lua_State *lua, int atom, const V3 &value ) -> int {
+        switch ( static_cast<LuaAtom>( atom ) ) {
+            case LuaAtom::eMagnitude: return Push( lua, glm::length( FromAbi( value ) ) );
+            case LuaAtom::eSqrMagnitude: return Push( lua, glm::dot( FromAbi( value ), FromAbi( value ) ) );
+            case LuaAtom::eNormalized: return Out<V3>( lua, Unit( FromAbi( value ) ) );
+            default: return 0;
+        }
+    }
+
+    auto IndexLuaVector( lua_State *lua, int atom, const V4 &value ) -> int {
+        switch ( static_cast<LuaAtom>( atom ) ) {
+            case LuaAtom::eMagnitude: return Push( lua, glm::length( FromAbi( value ) ) );
+            case LuaAtom::eSqrMagnitude: return Push( lua, glm::dot( FromAbi( value ), FromAbi( value ) ) );
+            case LuaAtom::eNormalized: return Out<V4>( lua, Unit( FromAbi( value ) ) );
+            default: return 0;
+        }
+    }
+
+    auto IndexLuaVector( lua_State *lua, int atom, const Q &value ) -> int {
+        switch ( static_cast<LuaAtom>( atom ) ) {
+            case LuaAtom::eEulerAngles: return Out<V3>( lua, math::EntityRotationDegrees( glm::mat4_cast( FromAbi( value ) ) ) );
+            case LuaAtom::eNormalized: return Out<Q>( lua, glm::normalize( FromAbi( value ) ) );
+            default: return 0;
+        }
+    }
+
+    auto IndexLuaVector( lua_State *, int, const C & ) -> int {
+        return 0;
+    }
+
+    // ---- Vector2, Vector3, Vector4.
+
+    auto ExtendLuaVector2( lua_State *lua ) -> void {
+        AddFunctions( lua, kVectorFunctions<V2> );
+        AddLuaFunctions( lua, kVectorOperators<V2> );
+        AddConstant( lua, "Zero", V2{} );
+        AddConstant( lua, "One", V2{ 1.0f, 1.0f } );
+        AddConstant( lua, "Up", V2{ 0.0f, 1.0f } );
+        AddConstant( lua, "Right", V2{ 1.0f, 0.0f } );
+
+        static constexpr LuaFunction kText{ "__tostring", []( lua_State *state ) {
+            const auto value{ Check<V2>( state, 1 ) };
+            return Push( state, fmt::format( "({:.3g}, {:.3g})", value.mX, value.mY ) );
+        } };
+        AddLuaFunctions( lua, { &kText, 1 } );
+    }
+
+    static auto ClampMagnitude( lua_State *lua ) -> int {
+        const auto vector{ In<V3>( lua, 1 ) };
+        const auto longest{ Number( lua, 2 ) };
+        return Out<V3>( lua, glm::length( vector ) > longest ? Unit( vector ) * longest : vector );
+    }
+
+    static auto Project( const core::float3 &vector, const core::float3 &normal ) -> core::float3 {
+        return normal * ( glm::dot( vector, normal ) / glm::max( glm::dot( normal, normal ), kEpsilon ) );
+    }
+
+    static auto VectorAngle( lua_State *lua ) -> int {
+        const auto cosine{ glm::dot( Unit( In<V3>( lua, 1 ) ), Unit( In<V3>( lua, 2 ) ) ) };
+        return Push( lua, glm::degrees( glm::acos( glm::clamp( cosine, -1.0f, 1.0f ) ) ) );
+    }
+
+    static auto MoveVectorTowards( lua_State *lua ) -> int {
+        const auto current{ In<V3>( lua, 1 ) };
+        const auto target{ In<V3>( lua, 2 ) };
+        const auto step{ Number( lua, 3 ) };
+        const auto distance{ glm::distance( current, target ) };
+        return Out<V3>( lua, distance <= step || distance < kEpsilon ? target : current + ( target - current ) / distance * step );
+    }
+
+    // Lua has no ref parameters: SmoothDamp returns the value and the new velocity.
+    static auto SmoothDampVector( lua_State *lua ) -> int {
+        const auto current{ In<V3>( lua, 1 ) };
+        const auto target{ In<V3>( lua, 2 ) };
+        auto velocity{ In<V3>( lua, 3 ) };
+        const auto smoothTime{ Number( lua, 4 ) };
+        const auto deltaTime{ Number( lua, 5 ) };
+        core::float3 result{};
+
+        for ( int axis{}; axis < 3; ++axis ) {
+            result[axis] = SmoothDamp( current[axis], target[axis], velocity[axis], smoothTime, deltaTime );
+        }
+
+        return Out<V3>( lua, result ) + Out<V3>( lua, velocity );
+    }
+
+    static constexpr eastl::array kVector3Functions{
+        LuaFunction{ "Cross", []( lua_State *lua ) { return Out<V3>( lua, glm::cross( In<V3>( lua, 1 ), In<V3>( lua, 2 ) ) ); } },
+        LuaFunction{ "Reflect", []( lua_State *lua ) { return Out<V3>( lua, glm::reflect( In<V3>( lua, 1 ), In<V3>( lua, 2 ) ) ); } },
+        LuaFunction{ "Project", []( lua_State *lua ) { return Out<V3>( lua, Project( In<V3>( lua, 1 ), In<V3>( lua, 2 ) ) ); } },
+        LuaFunction{ "ProjectOnPlane", []( lua_State *lua ) { return Out<V3>( lua, In<V3>( lua, 1 ) - Project( In<V3>( lua, 1 ), In<V3>( lua, 2 ) ) ); } },
+        LuaFunction{ "Angle", &VectorAngle },
+        LuaFunction{ "ClampMagnitude", &ClampMagnitude },
+        LuaFunction{ "MoveTowards", &MoveVectorTowards },
+        LuaFunction{ "SmoothDamp", &SmoothDampVector },
+    };
+
+    // Arithmetic and == are the language's own, and exact.
+    auto ExtendLuaVector3( lua_State *lua ) -> void {
+        AddFunctions( lua, kVectorFunctions<V3> );
+        AddFunctions( lua, kVector3Functions );
+        AddConstant( lua, "Zero", V3{} );
+        AddConstant( lua, "One", V3{ 1.0f, 1.0f, 1.0f } );
+        AddConstant( lua, "Up", V3{ 0.0f, 1.0f, 0.0f } );
+        AddConstant( lua, "Down", V3{ 0.0f, -1.0f, 0.0f } );
+        AddConstant( lua, "Right", V3{ 1.0f, 0.0f, 0.0f } );
+        AddConstant( lua, "Left", V3{ -1.0f, 0.0f, 0.0f } );
+        AddConstant( lua, "Forward", V3{ 0.0f, 0.0f, 1.0f } );
+        AddConstant( lua, "Back", V3{ 0.0f, 0.0f, -1.0f } );
+
+        static constexpr eastl::array kMetamethods{
+            LuaFunction{ "__tostring", []( lua_State *state ) {
+                const auto value{ Check<V3>( state, 1 ) };
+                return Push( state, fmt::format( "({:.3g}, {:.3g}, {:.3g})", value.mX, value.mY, value.mZ ) );
+            } },
+            LuaFunction{ "__newindex", []( lua_State *state ) -> int {
+                luaL_error( state, "a Vector3 cannot be changed in place: assign a new one, as in v = Vector3( v.X, 2, v.Z )" );
+            } },
+        };
+        AddLuaFunctions( lua, kMetamethods );
+    }
+
+    auto ExtendLuaVector4( lua_State *lua ) -> void {
+        AddFunctions( lua, kVectorFunctions<V4> );
+        AddLuaFunctions( lua, kVectorOperators<V4> );
+        AddConstant( lua, "Zero", V4{} );
+        AddConstant( lua, "One", V4{ 1.0f, 1.0f, 1.0f, 1.0f } );
+
+        static constexpr LuaFunction kText{ "__tostring", []( lua_State *state ) {
+            const auto value{ Check<V4>( state, 1 ) };
+            return Push( state, fmt::format( "({:.3g}, {:.3g}, {:.3g}, {:.3g})", value.mX, value.mY, value.mZ, value.mW ) );
+        } };
+        AddLuaFunctions( lua, { &kText, 1 } );
+    }
+
+    // ---- Quaternion.
 
     static auto EulerToQuaternion( const core::float3 &degrees ) -> core::quat {
         return glm::normalize( glm::quat_cast( math::EntityRotationMatrix( degrees ) ) );
     }
 
     static auto LookRotation( const core::float3 &forward, const core::float3 &up ) -> core::quat {
-        const auto z{ Normalize( forward ) };
-        const auto x{ Normalize( glm::cross( up, z ) ) };
+        const auto z{ Unit( forward ) };
+        const auto x{ Unit( glm::cross( up, z ) ) };
 
         if ( glm::length( z ) < kEpsilon || glm::length( x ) < kEpsilon ) {
             return { 1.0f, 0.0f, 0.0f, 0.0f };
@@ -179,91 +346,144 @@ namespace mikoto::scripting::api {
         return glm::normalize( glm::quat_cast( core::float3x3{ x, glm::cross( z, x ), z } ) );
     }
 
-    auto ExtendLuaValueType( sol::state &, sol::usertype<abi::Quaternion> &type ) -> void {
-        using Q = abi::Quaternion;
-        using V = abi::Vector3;
-
-        type["Identity"] = sol::var( Q{ .mW = 1.0f } );
-        type["Euler"] = sol::overload( []( core::f32 x, core::f32 y, core::f32 z ) { return Out<Q>( EulerToQuaternion( { x, y, z } ) ); },
-            []( const V &angles ) { return Out<Q>( EulerToQuaternion( FromAbi( angles ) ) ); } );
-        type["AngleAxis"] = []( core::f32 angle, const V &axis ) { return Out<Q>( glm::angleAxis( glm::radians( angle ), Normalize( FromAbi( axis ) ) ) ); };
-        type["LookRotation"] = sol::overload( []( const V &forward ) { return Out<Q>( LookRotation( FromAbi( forward ), kUp ) ); },
-            []( const V &forward, const V &up ) { return Out<Q>( LookRotation( FromAbi( forward ), FromAbi( up ) ) ); } );
-        type["FromToRotation"] = []( const V &from, const V &to ) { return Out<Q>( glm::rotation( Normalize( FromAbi( from ) ), Normalize( FromAbi( to ) ) ) ); };
-        type["Inverse"] = []( const Q &value ) { return Out<Q>( glm::inverse( FromAbi( value ) ) ); };
-        type["Dot"] = []( const Q &a, const Q &b ) { return glm::dot( FromAbi( a ), FromAbi( b ) ); };
-        type["Angle"] = []( const Q &a, const Q &b ) {
-            const auto dot{ glm::min( glm::abs( glm::dot( FromAbi( a ), FromAbi( b ) ) ), 1.0f ) };
-            return dot > kQuaternionEqualDot ? 0.0f : glm::degrees( glm::acos( dot ) * 2.0f );
-        };
-        type["Slerp"] = []( const Q &a, const Q &b, core::f32 t ) { return Out<Q>( glm::slerp( FromAbi( a ), FromAbi( b ), glm::clamp( t, 0.0f, 1.0f ) ) ); };
-        type["Lerp"] = []( const Q &a, const Q &b, core::f32 t ) {
-            const auto first{ FromAbi( a ) };
-            auto second{ FromAbi( b ) };
-            second = glm::dot( first, second ) < 0.0f ? -second : second;
-            return Out<Q>( glm::normalize( glm::lerp( first, second, glm::clamp( t, 0.0f, 1.0f ) ) ) );
-        };
-        type["RotateTowards"] = []( const Q &from, const Q &to, core::f32 maxDegreesDelta ) {
-            const auto a{ FromAbi( from ) };
-            const auto b{ FromAbi( to ) };
-            const auto dot{ glm::min( glm::abs( glm::dot( a, b ) ), 1.0f ) };
-            const auto angle{ glm::degrees( glm::acos( dot ) * 2.0f ) };
-            return Out<Q>( angle < kEpsilon ? b : glm::slerp( a, b, glm::min( 1.0f, maxDegreesDelta / angle ) ) );
-        };
-        type["EulerAngles"] = sol::readonly_property( []( const Q &value ) { return Out<V>( math::EntityRotationDegrees( glm::mat4_cast( FromAbi( value ) ) ) ); } );
-        type["Normalized"] = sol::readonly_property( []( const Q &value ) { return Out<Q>( glm::normalize( FromAbi( value ) ) ); } );
-        type[sol::meta_function::multiplication] = sol::overload( []( const Q &a, const Q &b ) { return Out<Q>( FromAbi( a ) * FromAbi( b ) ); },
-            []( const Q &rotation, const V &point ) { return Out<V>( FromAbi( rotation ) * FromAbi( point ) ); } );
-        type[sol::meta_function::equal_to] = []( const Q &a, const Q &b ) { return glm::dot( FromAbi( a ), FromAbi( b ) ) > kQuaternionEqualDot; };
-        type[sol::meta_function::to_string] = []( const Q &a ) { return fmt::format( "({:.4g}, {:.4g}, {:.4g}, {:.4g})", a.mX, a.mY, a.mZ, a.mW ); };
+    // Degrees between two rotations.
+    static auto GetAngle( const core::quat &a, const core::quat &b ) -> core::f32 {
+        return glm::degrees( glm::acos( glm::min( glm::abs( glm::dot( a, b ) ), 1.0f ) ) * 2.0f );
     }
 
-    auto ExtendLuaValueType( sol::state &, sol::usertype<abi::Color> &type ) -> void {
-        using C = abi::Color;
-
-        type["White"] = sol::var( C{ 1.0f, 1.0f, 1.0f, 1.0f } );
-        type["Black"] = sol::var( C{ 0.0f, 0.0f, 0.0f, 1.0f } );
-        type["Red"] = sol::var( C{ 1.0f, 0.0f, 0.0f, 1.0f } );
-        type["Green"] = sol::var( C{ 0.0f, 1.0f, 0.0f, 1.0f } );
-        type["Blue"] = sol::var( C{ 0.0f, 0.0f, 1.0f, 1.0f } );
-        type["Clear"] = sol::var( C{} );
-        type["Lerp"] = []( const C &a, const C &b, core::f32 t ) { return Out<C>( glm::mix( FromAbi( a ), FromAbi( b ), glm::clamp( t, 0.0f, 1.0f ) ) ); };
-        type[sol::meta_function::addition] = []( const C &a, const C &b ) { return Out<C>( FromAbi( a ) + FromAbi( b ) ); };
-        type[sol::meta_function::multiplication] = sol::overload( []( const C &a, const C &b ) { return Out<C>( FromAbi( a ) * FromAbi( b ) ); },
-            []( const C &a, core::f32 b ) { return Out<C>( FromAbi( a ) * b ); } );
-        type[sol::meta_function::to_string] = []( const C &a ) { return fmt::format( "RGBA({:.3g}, {:.3g}, {:.3g}, {:.3g})", a.mR, a.mG, a.mB, a.mA ); };
+    static auto LerpQuaternion( lua_State *lua ) -> int {
+        const auto first{ In<Q>( lua, 1 ) };
+        auto second{ In<Q>( lua, 2 ) };
+        second = glm::dot( first, second ) < 0.0f ? -second : second;
+        return Out<Q>( lua, glm::normalize( glm::lerp( first, second, glm::clamp( Number( lua, 3 ), 0.0f, 1.0f ) ) ) );
     }
 
-    // Mathf as a table of functions and constants, as C#'s static class.
-    auto ExtendLuaScriptApi( sol::state &lua ) -> void {
-        auto mathf{ lua.create_named_table( "Mathf" ) };
-        mathf["PI"] = glm::pi<core::f32>();
-        mathf["Deg2Rad"] = glm::pi<core::f32>() / 180.0f;
-        mathf["Rad2Deg"] = 180.0f / glm::pi<core::f32>();
-        mathf["Epsilon"] = kEpsilon;
-        mathf["Clamp"] = []( core::f32 value, core::f32 min, core::f32 max ) { return glm::clamp( value, min, max ); };
-        mathf["Clamp01"] = []( core::f32 value ) { return glm::clamp( value, 0.0f, 1.0f ); };
-        mathf["Lerp"] = []( core::f32 a, core::f32 b, core::f32 t ) { return glm::mix( a, b, glm::clamp( t, 0.0f, 1.0f ) ); };
-        mathf["LerpUnclamped"] = []( core::f32 a, core::f32 b, core::f32 t ) { return glm::mix( a, b, t ); };
-        mathf["InverseLerp"] = []( core::f32 a, core::f32 b, core::f32 value ) { return a == b ? 0.0f : glm::clamp( ( value - a ) / ( b - a ), 0.0f, 1.0f ); };
-        mathf["SmoothStep"] = []( core::f32 from, core::f32 to, core::f32 t ) { return glm::mix( from, to, glm::smoothstep( 0.0f, 1.0f, t ) ); };
-        mathf["MoveTowards"] = []( core::f32 current, core::f32 target, core::f32 maxDelta ) {
-            return glm::abs( target - current ) <= maxDelta ? target : current + glm::sign( target - current ) * maxDelta;
-        };
-        mathf["SmoothDamp"] = []( core::f32 current, core::f32 target, core::f32 velocity, core::f32 smoothTime, core::f32 deltaTime ) {
-            const auto result{ SmoothDamp( current, target, velocity, smoothTime, deltaTime ) };
-            return std::make_tuple( result, velocity );
-        };
-        mathf["Repeat"] = []( core::f32 value, core::f32 length ) { return glm::clamp( value - glm::floor( value / length ) * length, 0.0f, length ); };
-        mathf["PingPong"] = []( core::f32 value, core::f32 length ) {
-            const auto repeated{ glm::clamp( value - glm::floor( value / ( length * 2.0f ) ) * length * 2.0f, 0.0f, length * 2.0f ) };
-            return length - glm::abs( repeated - length );
-        };
-        mathf["DeltaAngle"] = []( core::f32 current, core::f32 target ) {
-            const auto delta{ glm::mod( glm::mod( target - current, 360.0f ) + 360.0f, 360.0f ) };
-            return delta > 180.0f ? delta - 360.0f : delta;
-        };
-        mathf["Sign"] = []( core::f32 value ) { return value >= 0.0f ? 1.0f : -1.0f; };
+    static auto RotateTowards( lua_State *lua ) -> int {
+        const auto from{ In<Q>( lua, 1 ) };
+        const auto to{ In<Q>( lua, 2 ) };
+        const auto angle{ GetAngle( from, to ) };
+        return Out<Q>( lua, angle < kEpsilon ? to : glm::slerp( from, to, glm::min( 1.0f, Number( lua, 3 ) / angle ) ) );
+    }
+
+    static constexpr eastl::array kQuaternionFunctions{
+        // Three angles, or one Vector3 of them.
+        LuaFunction{ "Euler", []( lua_State *lua ) {
+            const auto angles{ lua_isvector( lua, 1 ) ? In<V3>( lua, 1 ) : core::float3{ Number( lua, 1 ), Number( lua, 2 ), Number( lua, 3 ) } };
+            return Out<Q>( lua, EulerToQuaternion( angles ) );
+        } },
+        LuaFunction{ "AngleAxis", []( lua_State *lua ) { return Out<Q>( lua, glm::angleAxis( glm::radians( Number( lua, 1 ) ), Unit( In<V3>( lua, 2 ) ) ) ); } },
+        LuaFunction{ "LookRotation", []( lua_State *lua ) { return Out<Q>( lua, LookRotation( In<V3>( lua, 1 ), lua_isnoneornil( lua, 2 ) ? kUp : In<V3>( lua, 2 ) ) ); } },
+        LuaFunction{ "FromToRotation", []( lua_State *lua ) { return Out<Q>( lua, glm::rotation( Unit( In<V3>( lua, 1 ) ), Unit( In<V3>( lua, 2 ) ) ) ); } },
+        LuaFunction{ "Inverse", []( lua_State *lua ) { return Out<Q>( lua, glm::inverse( In<Q>( lua, 1 ) ) ); } },
+        LuaFunction{ "Dot", []( lua_State *lua ) { return Push( lua, glm::dot( In<Q>( lua, 1 ), In<Q>( lua, 2 ) ) ); } },
+        LuaFunction{ "Angle", []( lua_State *lua ) {
+            const auto a{ In<Q>( lua, 1 ) };
+            const auto b{ In<Q>( lua, 2 ) };
+            return Push( lua, glm::abs( glm::dot( a, b ) ) > kQuaternionEqualDot ? 0.0f : GetAngle( a, b ) );
+        } },
+        LuaFunction{ "Slerp", []( lua_State *lua ) { return Out<Q>( lua, glm::slerp( In<Q>( lua, 1 ), In<Q>( lua, 2 ), glm::clamp( Number( lua, 3 ), 0.0f, 1.0f ) ) ); } },
+        LuaFunction{ "Lerp", &LerpQuaternion },
+        LuaFunction{ "RotateTowards", &RotateTowards },
+    };
+
+    static constexpr eastl::array kQuaternionOperators{
+        // By another rotation, or a point to turn.
+        LuaFunction{ "__mul", []( lua_State *lua ) {
+            return lua_isvector( lua, 2 ) ? Out<V3>( lua, In<Q>( lua, 1 ) * In<V3>( lua, 2 ) ) : Out<Q>( lua, In<Q>( lua, 1 ) * In<Q>( lua, 2 ) );
+        } },
+        LuaFunction{ "__eq", []( lua_State *lua ) { return Push( lua, glm::dot( In<Q>( lua, 1 ), In<Q>( lua, 2 ) ) > kQuaternionEqualDot ); } },
+        LuaFunction{ "__tostring", []( lua_State *lua ) {
+            const auto value{ Check<Q>( lua, 1 ) };
+            return Push( lua, fmt::format( "({:.4g}, {:.4g}, {:.4g}, {:.4g})", value.mX, value.mY, value.mZ, value.mW ) );
+        } },
+    };
+
+    auto ExtendLuaQuaternion( lua_State *lua ) -> void {
+        AddFunctions( lua, kQuaternionFunctions );
+        AddLuaFunctions( lua, kQuaternionOperators );
+        AddConstant( lua, "Identity", Q{ .mW = 1.0f } );
+    }
+
+    // ---- Color.
+
+    static constexpr eastl::array kColorOperators{
+        LuaFunction{ "__add", &Add<C> },
+        // By another color or a number.
+        LuaFunction{ "__mul", []( lua_State *lua ) {
+            return lua_isnumber( lua, 2 ) ? Out<C>( lua, In<C>( lua, 1 ) * Number( lua, 2 ) ) : Out<C>( lua, In<C>( lua, 1 ) * In<C>( lua, 2 ) );
+        } },
+        LuaFunction{ "__tostring", []( lua_State *lua ) {
+            const auto value{ Check<C>( lua, 1 ) };
+            return Push( lua, fmt::format( "RGBA({:.3g}, {:.3g}, {:.3g}, {:.3g})", value.mR, value.mG, value.mB, value.mA ) );
+        } },
+    };
+
+    auto ExtendLuaColor( lua_State *lua ) -> void {
+        static constexpr LuaFunction kLerp{ "Lerp", &Lerp<C> };
+        AddFunctions( lua, { &kLerp, 1 } );
+        AddLuaFunctions( lua, kColorOperators );
+        AddConstant( lua, "White", C{ 1.0f, 1.0f, 1.0f, 1.0f } );
+        AddConstant( lua, "Black", C{ 0.0f, 0.0f, 0.0f, 1.0f } );
+        AddConstant( lua, "Red", C{ 1.0f, 0.0f, 0.0f, 1.0f } );
+        AddConstant( lua, "Green", C{ 0.0f, 1.0f, 0.0f, 1.0f } );
+        AddConstant( lua, "Blue", C{ 0.0f, 0.0f, 1.0f, 1.0f } );
+        AddConstant( lua, "Clear", C{} );
+    }
+
+    // ---- Mathf, as C#'s static class.
+
+    static auto Repeat( core::f32 value, core::f32 length ) -> core::f32 {
+        return glm::clamp( value - glm::floor( value / length ) * length, 0.0f, length );
+    }
+
+    static constexpr eastl::array kMathfFunctions{
+        LuaFunction{ "Clamp", []( lua_State *lua ) { return Push( lua, glm::clamp( Number( lua, 1 ), Number( lua, 2 ), Number( lua, 3 ) ) ); } },
+        LuaFunction{ "Clamp01", []( lua_State *lua ) { return Push( lua, glm::clamp( Number( lua, 1 ), 0.0f, 1.0f ) ); } },
+        LuaFunction{ "Lerp", []( lua_State *lua ) { return Push( lua, glm::mix( Number( lua, 1 ), Number( lua, 2 ), glm::clamp( Number( lua, 3 ), 0.0f, 1.0f ) ) ); } },
+        LuaFunction{ "LerpUnclamped", []( lua_State *lua ) { return Push( lua, glm::mix( Number( lua, 1 ), Number( lua, 2 ), Number( lua, 3 ) ) ); } },
+        LuaFunction{ "InverseLerp", []( lua_State *lua ) {
+            const auto a{ Number( lua, 1 ) };
+            const auto b{ Number( lua, 2 ) };
+            return Push( lua, a == b ? 0.0f : glm::clamp( ( Number( lua, 3 ) - a ) / ( b - a ), 0.0f, 1.0f ) );
+        } },
+        LuaFunction{ "SmoothStep", []( lua_State *lua ) { return Push( lua, glm::mix( Number( lua, 1 ), Number( lua, 2 ), glm::smoothstep( 0.0f, 1.0f, Number( lua, 3 ) ) ) ); } },
+        LuaFunction{ "MoveTowards", []( lua_State *lua ) {
+            const auto current{ Number( lua, 1 ) };
+            const auto target{ Number( lua, 2 ) };
+            const auto step{ Number( lua, 3 ) };
+            return Push( lua, glm::abs( target - current ) <= step ? target : current + glm::sign( target - current ) * step );
+        } },
+        LuaFunction{ "SmoothDamp", []( lua_State *lua ) {
+            auto velocity{ Number( lua, 3 ) };
+            const auto result{ SmoothDamp( Number( lua, 1 ), Number( lua, 2 ), velocity, Number( lua, 4 ), Number( lua, 5 ) ) };
+            return Push( lua, result ) + Push( lua, velocity );
+        } },
+        LuaFunction{ "Repeat", []( lua_State *lua ) { return Push( lua, Repeat( Number( lua, 1 ), Number( lua, 2 ) ) ); } },
+        LuaFunction{ "PingPong", []( lua_State *lua ) {
+            const auto length{ Number( lua, 2 ) };
+            return Push( lua, length - glm::abs( Repeat( Number( lua, 1 ), length * 2.0f ) - length ) );
+        } },
+        LuaFunction{ "DeltaAngle", []( lua_State *lua ) {
+            const auto delta{ Repeat( Number( lua, 2 ) - Number( lua, 1 ), 360.0f ) };
+            return Push( lua, delta > 180.0f ? delta - 360.0f : delta );
+        } },
+        LuaFunction{ "Sign", []( lua_State *lua ) { return Push( lua, Number( lua, 1 ) >= 0.0f ? 1.0f : -1.0f ); } },
+    };
+
+    auto ExtendLuaScriptApi( lua_State *lua ) -> void {
+        lua_newtable( lua );
+        AddLuaFunctions( lua, kMathfFunctions );
+
+        const auto addNumber{ [lua]( const char *name, core::f32 value ) {
+            Push( lua, value );
+            lua_setfield( lua, -2, name );
+        } };
+
+        addNumber( "PI", glm::pi<core::f32>() );
+        addNumber( "Deg2Rad", glm::pi<core::f32>() / 180.0f );
+        addNumber( "Rad2Deg", 180.0f / glm::pi<core::f32>() );
+        addNumber( "Epsilon", kEpsilon );
+        lua_setglobal( lua, "Mathf" );
     }
 
 }// namespace mikoto::scripting::api

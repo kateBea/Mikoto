@@ -31,6 +31,7 @@
 
 namespace mikoto::renderer {
 
+    /** Makes, keeps and releases the resources of a graph. */
     class FGResourceManager final {
     public:
         static constexpr FGResourceHandle kInvalidResourceHandle{ 0 };
@@ -68,7 +69,7 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto Allocate( FGResourceType type, core::Resource *resource = nullptr ) -> FGResource &;
 
-        /** @brief Allocates larger storage in a preparation pass, returning whether it changed.
+        /** Allocates larger storage in a preparation pass, returning whether it changed.
          * Does not copy contents or record commands. Restore the complete CPU data in
          * a subsequent upload pass, whose resource declaration transitions the new buffer.
          * Submitted recordings retain the previous allocation until completion.

@@ -23,6 +23,10 @@
 
 namespace mikoto::engine {
 
+    /**
+     * A part of an application that is updated and drawn each frame and sees events. The editor and the runtime
+     * are made of these.
+     */
     class ILayer {
     public:
         virtual auto OnCreate() -> void = 0;
@@ -30,9 +34,11 @@ namespace mikoto::engine {
         virtual auto OnUpdate( float deltaTime ) -> void = 0;
         virtual auto OnRender( float deltaTime ) -> void = 0;
 
-        // Layers are not subscribers, instead subscribers can propagate
-        // events to them through the layer stack. An event could be
-        // marked as handled if we do not want to further propagate it down the layer stack
+        /**
+         * Layers are not subscribers, instead subscribers can propagate
+         * events to them through the layer stack. An event could be
+         * marked as handled if we do not want to further propagate it down the layer stack
+         */
         virtual auto OnEvent( platform::Event& event ) -> void = 0;
 
         MKT_NODISCARD virtual auto GetName() const -> eastl::string_view = 0;

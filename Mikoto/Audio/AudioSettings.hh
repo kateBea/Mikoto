@@ -22,35 +22,36 @@
 
 namespace mikoto::audio {
     /**
-     * @brief Distance attenuation model used by spatialized sources.
+     * Distance attenuation model used by spatialized sources.
      */
     enum class Attenuation {
         /**
-         * @brief Disables distance attenuation.
+         * Disables distance attenuation.
          */
         eNone,
 
         /**
-         * @brief Applies inverse-distance attenuation.
+         * Applies inverse-distance attenuation.
          */
         eInverse,
 
         /**
-         * @brief Applies linear distance attenuation.
+         * Applies linear distance attenuation.
          */
         eLinear,
 
         /**
-         * @brief Applies exponential distance attenuation.
+         * Applies exponential distance attenuation.
          */
         eExponential
     };
 
     /**
-     * @brief Playback, spatialization, and attenuation parameters for an AudioSource.
+     * Playback, spatialization, and attenuation parameters for an AudioSource.
      */
     enum class CurveInterpolation { eLinear, eSmooth };
 
+    /** How loud a source is over distance, drawn by hand in place of a rolloff formula. */
     struct DistanceCurve {
         static constexpr core::u32 kMaxPoints{ 8 };
         eastl::array<core::float2, kMaxPoints> mPoints{
@@ -65,9 +66,11 @@ namespace mikoto::audio {
 
         auto Sanitize() -> void;
 
+        /** The volume at a distance in meters. */
         MKT_NODISCARD auto Evaluate( core::f32 distance ) const -> core::f32;
     };
 
+    /** What a source can change over distance. */
     enum class DistanceParameter {
         eVolume,
         eSpatialBlend,
@@ -77,9 +80,10 @@ namespace mikoto::audio {
         eCount
     };
 
+    /** How a source plays. Distances are in meters. */
     struct SourceSettings {
         core::f32 mPan{};
-        // Normalized distance (0..max distance) and value (0..1).
+        /** Normalized distance (0..max distance) and value (0..1). */
         eastl::array<DistanceCurve, static_cast<size_t>( DistanceParameter::eCount )> mCurves{
             DistanceCurve{}, DistanceCurve{},
             DistanceCurve{ .mPoints = { core::float2{ 0, 0 }, core::float2{ 1, 0 } } },
@@ -88,54 +92,54 @@ namespace mikoto::audio {
         };
 
         /**
-         * @brief Linear source gain.
+         * Linear source gain.
          */
         core::f32 mVolume{ 1.0f };
 
         /**
-         * @brief Playback frequency multiplier.
+         * Playback frequency multiplier.
          */
         core::f32 mPitch{ 1.0f };
 
         /**
-         * @brief Doppler scaling multiplier.
+         * Doppler scaling multiplier.
          */
         core::f32 mDoppler{ 1.0f };
 
         /**
-         * @brief Distance at which attenuation begins.
+         * Distance at which attenuation begins.
          */
         core::f32 mMinDistance{ 1.0f };
 
         /**
-         * @brief Upper distance limit used by the selected attenuation model.
+         * Upper distance limit used by the selected attenuation model.
          *
          * This does not necessarily silence the source beyond this distance.
          */
         core::f32 mMaxDistance{ 100.0f };
 
         /**
-         * @brief Strength of the selected attenuation model.
+         * Strength of the selected attenuation model.
          */
         core::f32 mRolloff{ 1.0f };
 
         /**
-         * @brief Suppresses source output while retaining playback state.
+         * Suppresses source output while retaining playback state.
          */
         bool mMuted{};
 
         /**
-         * @brief Restarts playback when the clip reaches its end.
+         * Restarts playback when the clip reaches its end.
          */
         bool mLooping{};
 
         /**
-         * @brief Enables listener-relative spatial processing.
+         * Enables listener-relative spatial processing.
          */
         bool mSpatialized{};
 
         /**
-         * @brief Distance attenuation model.
+         * Distance attenuation model.
          */
         Attenuation mAttenuation{ Attenuation::eInverse };
     };

@@ -315,6 +315,12 @@ namespace mikoto::renderer {
         return changed;
     }
 
+    // Graph programs can change with what their textures have resident, so volumes ask every frame;
+    // without any, only a change ( the last one removed, a new buffer ) has to reach the GPU.
+    auto VolumeModule::NeedsUpload() const -> bool {
+        return mUploadDirty || !mMaterials.empty();
+    }
+
     auto VolumeModule::RegisterUpload( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
         mUploadDirty = mPayloadDirty = true;
@@ -335,6 +341,7 @@ namespace mikoto::renderer {
         // Allocate before the upload pass records barriers for the new storage.
         graph.AddTask( FGTask::Transfer( "Pass_Volumes_Prepare" )
             .CopyDestination( graph.GetData<VolumeModuleInfo>().mData )
+            .RunsWhen( [this] { return NeedsUpload(); } )
             .Executes( [this]( TransferContext &context, Blackboard &b ) {
                 const auto& info{ b.Get<VolumeModuleInfo>() };
                 mGraphPayload.Begin();
@@ -376,6 +383,7 @@ namespace mikoto::renderer {
 
         graph.AddTask( FGTask::Transfer( "Pass_Volumes_Upload" )
             .CopyDestination( graph.GetData<VolumeModuleInfo>().mData )
+            .RunsWhen( [this] { return NeedsUpload(); } )
             .Executes( [this]( TransferContext &context, Blackboard &b ) {
                 mGraphPayload.Upload( context, b.Get<VolumeModuleInfo>().mData, mData.size() );
                 if ( !mUploadDirty ) {
@@ -438,10 +446,8 @@ namespace mikoto::renderer {
         // Register after allocation so the graph sees the frame's copy-write edge.
         graph.AddTask( FGTask::Transfer( "Pass_Fog_Upload" )
             .CopyDestination( graph.GetData<FogModuleInfo>().mFrame )
+            .RunsWhen( [this] { return mCamera != nullptr; } )
             .Executes( [this]( TransferContext &context, Blackboard &b ) {
-                if ( !mCamera ) {
-                    return;
-                }
                 const auto &fog{ b.Get<FogModuleInfo>() };
                 auto frame{ mFogFrame };
                 const f32 distance{ glm::max( mCamera->GetFarPlane(), 0.001f ) };
@@ -495,10 +501,8 @@ namespace mikoto::renderer {
                 task.Reads( map );
             }
 
-            graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &context, Blackboard &b ) {
-                if ( !mCamera || mCount == 0 ) {
-                    return;
-                }
+            graph.AddTask( task.RunsWhen( [this] { return mCamera && mCount != 0; } )
+                .Executes( [this, pipeline]( ComputeContext &context, Blackboard &b ) {
                 context.Bind( pipeline );
                 auto parameters{ MakeFogParameters( context, b, 0 ) };
                 parameters.mAmbientScale = mAmbientScale;
@@ -523,10 +527,8 @@ namespace mikoto::renderer {
                 .Reads( fog.mExtinction )
                 .Writes( fog.mRadiance )
                 .Writes( fog.mTransmittance )
+                .RunsWhen( [this] { return mCamera && mCount != 0; } )
                 .Executes( [this, pipeline]( ComputeContext &context, Blackboard &b ) {
-                    if ( !mCamera || mCount == 0 ) {
-                        return;
-                    }
                     context.Bind( pipeline );
                     context.SetParameters( MakeFogParameters( context, b, 1 ) );
                     context.Dispatch( ( mFogFrame.mGrid.x + 7 ) / 8, ( mFogFrame.mGrid.y + 7 ) / 8, 1 );
@@ -554,10 +556,8 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Transfer( "Fog_SceneCopy" )
             .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
             .CopyDestination( graph.GetData<FogModuleInfo>().mSceneCopy )
+            .RunsWhen( [this] { return mCamera && mCount != 0; } )
             .Executes( [this]( TransferContext &context, Blackboard &b ) {
-                if ( !mCamera || mCount == 0 ) {
-                    return;
-                }
                 const auto [width, height]{ InferDimensions( mResolution ) };
                 const TextureSlice slice{ .mWidth = as<u32>( width ), .mHeight = as<u32>( height ), .mDepth = 1 };
                 context.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<FogModuleInfo>().mSceneCopy, slice );
@@ -578,10 +578,8 @@ namespace mikoto::renderer {
 
             task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
 
-            graph.AddTask( task.Executes( [this, pipeline]( RasterContext &context, Blackboard &b ) {
-                if ( !mCamera || mCount == 0 ) {
-                    return;
-                }
+            graph.AddTask( task.RunsWhen( [this] { return mCamera && mCount != 0; } )
+                .Executes( [this, pipeline]( RasterContext &context, Blackboard &b ) {
                 const auto [width, height]{ InferDimensions( mResolution ) };
                 context.SetParameters( MakeFogParameters( context, b, 2 ) );
                 context.BeginRender( RenderBeginDescription{}

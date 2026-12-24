@@ -31,9 +31,9 @@ namespace mikoto::physics {
 
     /** A soft body or cloth built from a welded triangle mesh. */
     struct PhysicsSoftBodyDescription {
-        eastl::vector<core::float3> mParticles{};// scaled, in the body's frame
-        eastl::vector<core::f32> mInverseMasses{};// zero pins a particle
-        eastl::vector<core::u32> mTriangles{};// three particle indices per face
+        eastl::vector<core::float3> mParticles{}; /**< scaled, in the body's frame */
+        eastl::vector<core::f32> mInverseMasses{}; /**< zero pins a particle */
+        eastl::vector<core::u32> mTriangles{}; /**< three particle indices per face */
 
         PhysicsPose mPose{};
         core::u64 mUserData{};
@@ -41,17 +41,17 @@ namespace mikoto::physics {
 
         // Stiffness.
         core::f32 mEdgeCompliance{};
-        core::f32 mBendCompliance{ eastl::numeric_limits<core::f32>::max() };// unbounded: no bending stiffness
+        core::f32 mBendCompliance{ eastl::numeric_limits<core::f32>::max() }; /**< unbounded: no bending stiffness */
 
         core::f32 mPressure{};
 
         core::f32 mGravityFactor{ 1.0f };
         core::f32 mLinearDamping{};
 
-        core::u32 mSolverIterations{ scene::kDefaultSoftBodySolverIterations };// constraint passes per collision step
+        core::u32 mSolverIterations{ scene::kDefaultSoftBodySolverIterations }; /**< constraint passes per collision step */
 
         bool mCloth{};
-        bool mUpdatePosition{ true };// false keeps pinned bodies at their authored pose
+        bool mUpdatePosition{ true }; /**< false keeps pinned bodies at their authored pose */
     };
 
     /** The air a cloth feels besides the world's wind field. */
@@ -63,13 +63,15 @@ namespace mikoto::physics {
         bool mEnabled{};
     };
 
+    /** Where a soft body's particles are. */
     struct PhysicsSoftBodyState {
         PhysicsPose mPose{};
         PhysicsPose mCenterOfMass{};
-        eastl::vector<core::float3> mParticles{};// relative to the centre of mass
+        eastl::vector<core::float3> mParticles{}; /**< relative to the centre of mass */
         eastl::vector<core::f32> mInverseMasses{};
     };
 
+    /** What a ray hit on a soft body. */
     struct PhysicsSoftBodyHit {
         PhysicsActorID mActor{};
         core::u64 mUserData{};

@@ -77,6 +77,7 @@ namespace mikoto::platform {
 
 namespace mikoto::editor {
 
+    /** The models that come with the editor. */
     enum class PrefabModelType {
         eCube,
         eSphere,
@@ -94,6 +95,7 @@ namespace mikoto::editor {
         eSponza,
     };
 
+    /** What fills the window: the panels, or one view alone. */
     enum class ScreenPresentTarget {
         ePanels,
         eScene,
@@ -118,6 +120,12 @@ namespace mikoto::editor {
         eastl::optional<T> mValue{};
     };
 
+    /** A model's clip to edit the events, curves and root motion of. */
+    struct ClipSettingsRequest {
+        filesystem::Path mModel{};
+        eastl::string mClip{};
+    };
+
     /** Assets and files a panel was asked to open; the panel that edits each kind takes it. */
     struct EditorOpenRequests {
         // What the graph editors open.
@@ -125,6 +133,9 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mMaterialFunction{};
         EditorRequest<filesystem::Path> mParameterCollection{};
         EditorRequest<filesystem::Path> mScriptGraph{};
+        EditorRequest<filesystem::Path> mAnimationGraph{};
+        EditorRequest<filesystem::Path> mAnimationRig{};
+        EditorRequest<ClipSettingsRequest> mClipSettings{};
 
         // What the media panels open.
         EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
@@ -136,6 +147,7 @@ namespace mikoto::editor {
     struct EditorCommands {
         // Assets and Play.
         eastl::function<void( const filesystem::Path &, core::u64 )> mImportAnimationForActor{};
+        eastl::function<void( const filesystem::Path & )> mPlacePrefab{};
         eastl::function<filesystem::Path()> mGetProjectAssets{};
         eastl::function<void()> mRequestPlay{};
         eastl::function<void()> mRequestStop{};
@@ -151,7 +163,7 @@ namespace mikoto::editor {
         eastl::function<bool()> mGetTextureCompression{};
         eastl::function<void( bool )> mSetTextureCompression{};
 
-        // Project settings, read and written by the Preferences panel.
+        /** Project settings, read and written by the Preferences panel. */
         eastl::function<core::u32()> mGetPhysicsStepRate{};
         eastl::function<void( core::u32 )> mSetPhysicsStepRate{};
         eastl::function<const platform::InputActionMap *()> mGetInputActions{};
@@ -164,14 +176,17 @@ namespace mikoto::editor {
         eastl::function<void( const scripting::GameClasses & )> mSetGameClasses{};
     };
 
-    // The inherited revision tracks selection identity for picking and gizmo consumers.
+    /** The inherited revision tracks selection identity for picking and gizmo consumers. */
     struct EditorState : core::RevisionTracked {
+        /** What the viewport shows besides the scene. */
         struct ViewSettings {
+            /** How the viewport's tools are arranged. */
             enum class ToolsLayout : core::u8 {
                 eDefault,
                 eClassic
             };
 
+            /** The corner that shows the axes. */
             enum class OrientationAnchor : core::u8 {
                 eBottomLeft,
                 eBottomRight,
@@ -179,6 +194,7 @@ namespace mikoto::editor {
                 eTopRight
             };
 
+            /** Whose soft-body vertices the viewport shows. */
             enum class SoftBodyVertexVisibility : core::u8 {
                 eHidden,
                 eSelected,
@@ -201,7 +217,7 @@ namespace mikoto::editor {
             // Transform gizmos.
             bool mShowGizmos{ true };
             bool mShowGizmosInPlayMode{ true };
-            // Offers the universal gizmo ( move, rotate and scale handles at once ) in the toolbar and on Ctrl+4.
+            /** Offers the universal gizmo ( move, rotate and scale handles at once ) in the toolbar and on Ctrl+4. */
             bool mAllowUniversalGizmo{ true };
 
             // Overlays.
@@ -214,15 +230,16 @@ namespace mikoto::editor {
             renderer::ArmatureDebugMode mArmatureDebugMode{ renderer::ArmatureDebugMode::eDisabled };
             bool mSelectRoot{};
 
-            // The editor view's own exposure instead of the main camera's.
+            /** The editor view's own exposure instead of the main camera's. */
             bool mExposureOverride{};
             core::f32 mExposure{ 1.0f };
 
             core::f32 mLineWidth{ 1.0f };
-            // Ctrl's steps for the gizmo and G, R, S.
+            /** Ctrl's steps for the gizmo and G, R, S. */
             TransformSnap mSnap{};
         } mViewSettings{};
 
+        /** Which buttons the toolbar has. */
         struct ToolbarSettings {
             // Files.
             bool mSave{ true };
@@ -241,10 +258,10 @@ namespace mikoto::editor {
             bool mStop{ true };
         } mToolbarSettings{};
 
-        // How agents may use the editor through its MCP server ( Preferences › Assistant ).
+        /** How agents may use the editor through its MCP server ( Preferences › Assistant ). */
         mcp::McpSettings mMcpSettings{};
 
-        // How large each project's cache may get; zero for no limit ( Preferences > Cache ).
+        /** How large each project's cache may get; zero for no limit ( Preferences > Cache ). */
         static constexpr core::u32 kDefaultCacheLimitGigabytes{ 20 };
         core::u32 mCacheLimitGigabytes{ kDefaultCacheLimitGigabytes };
 
@@ -260,18 +277,16 @@ namespace mikoto::editor {
         core::float4 mHeaderGradientColor{ kDefaultHeaderGradientColor };
 
         TerrainToolState mTerrainTool{};
+        TerrainGesture mTerrainGesture{};
 
-        // The one undo history of the editor: scene, assets, settings and files.
+        /** The one undo history of the editor: scene, assets, settings and files. */
         UndoHistory mUndo{};
 
         bool mHasProject{};
         bool mHasUnsavedChanges{};
         bool mSavedSceneCompression{};
 
-        // A read-only workspace: nothing is saved and assets are not edited. The bundled demos
-        // ( Sandbox ) set it alone; the scene viewer sets it with mViewerMode ( SceneViewer.hh ),
-        // which still lets the user open or create a project.
-        bool mSandboxMode{};
+        /** The scene viewer's read-only workspace: nothing is saved and assets aren't edited ( SceneViewer.hh ). */
         bool mViewerMode{};
         bool mRuntimeActive{};
         bool mCenterPivot{ true };
@@ -288,7 +303,7 @@ namespace mikoto::editor {
         EditorOpenRequests mOpen{};
         EditorCommands mCommands{};
 
-        // Only the file identity is shared; the Audio panel owns its playback device and listener.
+        /** Only the file identity is shared; the Audio panel owns its playback device and listener. */
         AnimationAssignments mAnimationAssignments{};
 
 
@@ -298,30 +313,36 @@ namespace mikoto::editor {
         core::u64 mSelectedEntityID{};
         eastl::vector<core::u64> mSelectedEntityIDs{};
 
-        // The decal awaiting "Place on surface": the viewport moves it to the next surface clicked.
+        /** The decal awaiting "Place on surface": the viewport moves it to the next surface clicked. */
         core::u64 mDecalPlacementID{};
 
-        // Model roots placed in the editor, until their materials are checked for duplicates
-        // ( MaterialMergePrompt ).
+        /**
+         * Model roots placed in the editor, until their materials are checked for duplicates
+         * ( MaterialMergePrompt ).
+         */
         eastl::vector<core::u64> mPlacedModels{};
 
         scene::SceneCamera *mActiveCamera{};
         const scene::SceneCamera *mGameCamera{};
 
-        // A sequence render ( SequenceRenderPanel ) steps the world itself: while it runs, the active
-        // scene advances by mSequenceStep once ( a frame at the sequence's rate ) and holds still
-        // otherwise, so each frame's samples see one moment.
+        /**
+         * A sequence render ( SequenceRenderPanel ) steps the world itself: while it runs, the active
+         * scene advances by mSequenceStep once ( a frame at the sequence's rate ) and holds still
+         * otherwise, so each frame's samples see one moment.
+         */
         bool mSequenceStepping{};
         core::f32 mSequenceStep{};
         bool mScenePreviewRequested{};
         bool mGamePreviewRequested{};
 
-        // The renderer info overlay, in the Scene viewport and the Game preview ( Viewport view
-        // settings, Renderer panel > Renderer statistics ).
+        /**
+         * The renderer info overlay, in the Scene viewport and the Game preview ( Viewport view
+         * settings, Renderer panel > Renderer statistics ).
+         */
         bool mShowRendererInfo{};
         renderer::InfoOverlayCorner mRendererInfoCorner{ renderer::InfoOverlayCorner::eBottomRight };
 
-        // Maximized viewports stay within the editor chrome and keep their docked windows intact.
+        /** Maximized viewports stay within the editor chrome and keep their docked windows intact. */
         ScreenPresentTarget mScreenPresentTarget{ ScreenPresentTarget::ePanels };
         ViewportInfo mMaximizedViewport{};
 
@@ -333,22 +354,25 @@ namespace mikoto::editor {
         renderer::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};
 
 
-        // Image that will be used for presentation
+        /** Image that will be used for presentation */
         renderer::rhi::TextureHandle mFinalComposition{};
 
-        // Current desired resolution. If changed a resize on the final
-        // composition should be performed.
+        /**
+         * Current desired resolution. If changed a resize on the final
+         * composition should be performed.
+         */
         renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
 
+        /** The prefab that is being edited. */
         struct Prefab {
             asset::AssetRef<asset::Model> mReference{};
             asset::AssetHandle<asset::Model> mRequest{};
         };
 
-        // Keep residency demands alive while the editor offers these prefabs.
+        /** Keep residency demands alive while the editor offers these prefabs. */
         ankerl::unordered_dense::map<PrefabModelType, Prefab> mPrefabs{};
 
-        // Upload meshes to my project
+        /** Upload meshes to my project */
         EditorUploadContext mUploadContext{};
 
         auto ValidateSelection() -> void;
@@ -358,13 +382,13 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto HasWorkspace() const -> bool;
 
-        /** @brief Gets resident prefab geometry without waiting for streaming.
+        /** Gets resident prefab geometry without waiting for streaming.
          * @param model Built-in prefab to look up.
          * @return Loaded model, or an empty handle while unavailable.
          */
         MKT_NODISCARD auto GetPrefab( PrefabModelType model ) -> asset::ModelHandle;
 
-        /** @brief Gets prefab geometry, importing it now when streaming has not made it resident.
+        /** Gets prefab geometry, importing it now when streaming has not made it resident.
          *
          * For code that cannot wait a frame: a texture compression change drops the streamed
          * copy, and a new project builds its starter scene right after one.
@@ -373,13 +397,13 @@ namespace mikoto::editor {
          */
         MKT_NODISCARD auto LoadPrefabNow( PrefabModelType model ) -> asset::ModelHandle;
 
-        /** @brief Gets the asset identity for deferred scene creation.
+        /** Gets the asset identity for deferred scene creation.
          * @param model Registered built-in prefab to look up.
          * @return Reference valid even before the model finishes loading.
          */
         MKT_NODISCARD auto GetPrefabReference( PrefabModelType model ) const -> asset::AssetRef<asset::Model>;
 
-        /** @brief Requests unloaded prefabs and renews demands after cache invalidation. */
+        /** Requests unloaded prefabs and renews demands after cache invalidation. */
         auto UpdatePrefabs() -> void;
     };
 

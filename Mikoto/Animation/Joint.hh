@@ -24,6 +24,7 @@ namespace mikoto::animation {
 
 	inline constexpr core::i32 kInvalidJointID{ -1 };
 
+    /** A bone of a skeleton: its name, its index and its parent's. */
     class Joint final {
     public:
         Joint( const eastl::string &name, core::i32 ID );

@@ -33,6 +33,7 @@
 
 namespace mikoto::renderer {
 
+    /** How the thumbnail renderer starts. */
     struct ThumbnailRendererCreateInfo {
         rhi::IGpuDevice* mDevice{};
         eastl::string_view mName{};
@@ -46,6 +47,7 @@ namespace mikoto::renderer {
         auto SetRenderResolution( rhi::RenderResolution resolution ) -> ThumbnailRendererCreateInfo&;
     };
 
+    /** Draws small pictures of models and materials for the Content Browser and for previews. */
     class ThumbnailRenderer final : public IRenderer {
     public:
         // Render-thread API. One job is retained until its submission completes;
@@ -64,7 +66,7 @@ namespace mikoto::renderer {
             PreviewCallback callback = {},
             core::u32 width = 512, core::u32 height = 512, asset::ImageHandle image = {} ) -> bool;
 
-        // Apply the scene post-process passes to a scene-linear HDR reference image.
+        /** Apply the scene post-process passes to a scene-linear HDR reference image. */
         auto BeginPostProcessPreview( const rhi::TextureHandle& source, const material::PostProcessMaterial& material ) -> bool;
 
         auto Poll() -> void;
@@ -75,8 +77,10 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto UploadPreview( asset::ImageHandle image ) -> rhi::TextureHandle;
 
-        // It creates the reduced version, there is no need
-        // to render the full texture when displayed icon will be very small
+        /**
+         * It creates the reduced version, there is no need
+         * to render the full texture when displayed icon will be very small
+         */
         MKT_NODISCARD auto GenerateThumbnail( asset::ModelHandle model, core::i32 width, core::i32 height ) -> rhi::TextureHandle;
         MKT_NODISCARD auto GenerateThumbnail( renderer::FontHandle model, core::i32 width, core::i32 height ) -> rhi::TextureHandle;
         MKT_NODISCARD auto GenerateThumbnail( rhi::TextureHandle original, const rhi::TextureSlice& slice ) -> rhi::TextureHandle;
@@ -85,13 +89,13 @@ namespace mikoto::renderer {
         MKT_NODISCARD static auto RenderTexturePreview( const asset::ImageHandle& source, core::u32 width, core::u32 height ) -> asset::ImageHandle;
 
         /**
-         * @brief Decodes audio into separate white waveform bars on an opaque black background.
+         * Decodes audio into separate white waveform bars on an opaque black background.
          * @param path Encoded audio file supported by the audio module's decoder.
          * @param width Preview width in pixels, from 1 through 4096.
          * @param height Preview height in pixels, from 1 through 4096.
          * @returns Owned RGBA8 pixels showing the complete clip's peak-normalized waveform.
          * @throws core::RuntimeException If audio decoding is unavailable or fails, or dimensions are invalid.
-         * @details CPU-only and worker-safe. Channels contribute separate extrema so opposite-phase
+         * CPU-only and worker-safe. Channels contribute separate extrema so opposite-phase
          * stereo cannot cancel. Decoding uses bounded chunks rather than retaining the whole PCM clip.
          */
         MKT_NODISCARD static auto RenderAudioPreview( const filesystem::Path& path, core::u32 width = 512, core::u32 height = 512 ) -> asset::ImageHandle;

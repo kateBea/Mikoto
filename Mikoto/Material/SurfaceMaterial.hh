@@ -49,6 +49,7 @@
 
 namespace mikoto::material {
 
+    /** What opacity does: nothing, cut out, or let shine through. */
     enum class AlphaMode {
         eOpaque,
         eMask,
@@ -105,29 +106,31 @@ namespace mikoto::material {
      */
     enum class SurfaceModel {
         eOpenPbr,
-        eToon, // soft two-tone threshold
-        eFlat, // faceted normals
-        eCell, // discrete light bands
-        eUnlit,// base colour as emitted light, no lighting ( KHR_materials_unlit )
+        eToon, /**< soft two-tone threshold */
+        eFlat, /**< faceted normals */
+        eCell, /**< discrete light bands */
+        eUnlit, /**< base colour as emitted light, no lighting ( KHR_materials_unlit ) */
 
         eCount,
     };
 
-    // World-space cells keep their size when the same material is used on scaled meshes.
+    /** World-space cells keep their size when the same material is used on scaled meshes. */
     struct CheckerboardSettings {
         bool mEnabled{};
         core::f32 mCellSize{ 1.0f };
-        core::float3 mColorA{ 10.0f / 255.0f, 11.0f / 255.0f, 11.0f / 255.0f };   // #0A0B0B
-        core::float3 mColorB{ 105.0f / 255.0f, 117.0f / 255.0f, 125.0f / 255.0f };// #69757D
+        core::float3 mColorA{ 10.0f / 255.0f, 11.0f / 255.0f, 11.0f / 255.0f };   /**< #0A0B0B */
+        core::float3 mColorB{ 105.0f / 255.0f, 117.0f / 255.0f, 125.0f / 255.0f }; /**< #69757D */
         core::float3 mOffset{};
     };
 
-    // Dimensions are mesh-local metres. Bark and leaves sharing a tree use the
-    // same height/root so their main bend remains continuous at branch joints.
+    /**
+     * Dimensions are mesh-local metres. Bark and leaves sharing a tree use the
+     * same height/root so their main bend remains continuous at branch joints.
+     */
     struct FoliageWindSettings {
         bool mEnabled{};
 
-        // Size of the plant, for how much its parts sway.
+        /** Size of the plant, for how much its parts sway. */
         core::f32 mHeight{ 10.0f };
         core::f32 mRootHeight{};
 
@@ -139,6 +142,7 @@ namespace mikoto::material {
         core::f32 mFrequency{ 1.0f };
     };
 
+    /** What a height texture does. */
     enum class HeightMappingMode : core::u32 {
         eNone,
         eBump,
@@ -146,12 +150,13 @@ namespace mikoto::material {
         eDisplacement
     };
 
+    /** How a height texture gives a surface depth. */
     struct HeightMappingSettings {
         HeightMappingMode mMode{ HeightMappingMode::eNone };
 
-        core::f32 mScale{ 0.05f };// Mesh-local distance; parallax uses texture space.
+        core::f32 mScale{ 0.05f }; /**< Mesh-local distance; parallax uses texture space. */
         core::f32 mMidlevel{ 0.5f };
-        core::u32 mSteps{ 32 };// The UV set is the eHeight role's ( SurfaceMaterial::GetUvSet ).
+        core::u32 mSteps{ 32 }; /**< The UV set is the eHeight role's ( SurfaceMaterial::GetUvSet ). */
     };
 
     /** The raster looks' controls. Toon uses a soft threshold; cell shading uses discrete bands. */
@@ -160,7 +165,7 @@ namespace mikoto::material {
         core::f32 mToonSoftness{ 0.05f };
         core::i32 mCellBands{ 4 };
         core::float3 mContourColor{ 0.015f };
-        core::f32 mContourWidth{ 2.0f };// Screen pixels; zero disables the silhouette.
+        core::f32 mContourWidth{ 2.0f }; /**< Screen pixels; zero disables the silhouette. */
 
         MKT_NODISCARD auto operator==( const SurfaceShadingSettings & ) const -> bool = default;
     };
@@ -178,7 +183,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto operator==( const MeasuredConductor & ) const -> bool = default;
     };
 
-    /** @brief Artist-friendly screen-space diffusion, following bentoBAUX's Unity 6 pipeline: raster's
+    /** Artist-friendly screen-space diffusion, following bentoBAUX's Unity 6 pipeline: raster's
      * subsurface look. The path tracer uses OpenPBR's subsurface parameters instead.
      * https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
      * Sigma in pixels = profile sigma * scatter scale * 2. */
@@ -190,29 +195,32 @@ namespace mikoto::material {
         core::float3 mNear{ 0.35f, 0.07f, 0.035f };
         core::float3 mFar{ 1.0f, 0.12f, 0.10f };
         core::f32 mNearWeight{ 0.5f };
-        // Relative view-depth discontinuity threshold. Zero disables depth rejection.
+        /** Relative view-depth discontinuity threshold. Zero disables depth rejection. */
         core::f32 mDepthRejection{ 0.02f };
-        // Artist thickness for back-lit transmission, independent of the mesh ( SSSSTransmission ).
+        /** Artist thickness for back-lit transmission, independent of the mesh ( SSSSTransmission ). */
         core::f32 mThickness{ 1.0f };
         core::f32 mTranslucency{ 0.0f };
         core::i32 mSamples{ 65 };
     };
 
-    /** @brief Normalized RGB weights and integer pixel offsets, center first. */
+    /** Normalized RGB weights and integer pixel offsets, center first. */
     struct SubsurfaceKernel {
         eastl::array<core::float4, 65> mSamples{};
     };
 
-    // KHR_texture_transform
-    // Per texture, because colour, normal and occlusion maps may share an image
-    // or UV set while using different atlas regions/tiling. Rotation is radians.
-    // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
+    /**
+     * KHR_texture_transform
+     * Per texture, because colour, normal and occlusion maps may share an image
+     * or UV set while using different atlas regions/tiling. Rotation is radians.
+     * https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
+     */
     struct TextureTransform {
         core::float2 mOffset{};
         core::float2 mScale{ 1.0f };
         core::f32 mRotation{};
     };
 
+    /** A texture of a surface material and how it lies on the surface. */
     struct PBRMap {
         renderer::rhi::TextureHandle mTexture{};
         MapType mMapType{ MapType::eInvalid };
@@ -241,19 +249,26 @@ namespace mikoto::material {
         FoliageWindSettings mFoliageWind{};
         ColorGradientSettings mColorGradient{};
 
-        // One image may supply several map roles. Preserve every binding while the
-        // asset factory shares the underlying image resource.
+        /**
+         * One image may supply several map roles. Preserve every binding while the
+         * asset factory shares the underlying image resource.
+         */
         eastl::vector<eastl::pair<filesystem::Path, PBRMap>> mTextureBindings{};
     };
 
-    // Every decal channel a surface can take: colour, normal, roughness, metallic, occlusion and
-    // emission, one bit each in that order ( scene::kDecalChannel* in Scene/Components/DecalComponent.hh ).
+    /**
+     * Every decal channel a surface can take: colour, normal, roughness, metallic, occlusion and
+     * emission, one bit each in that order ( scene::kDecalChannel* in Scene/Components/DecalComponent.hh ).
+     */
     inline constexpr core::u32 kDecalChannelsAll{ ( 1u << 6 ) - 1 };
 
-    // The material file's version: 3 holds OpenPBR's parameters; older files are
-    // migrated by a script outside the engine.
+    /**
+     * The material file's version: 3 holds OpenPBR's parameters; older files are
+     * migrated by a script outside the engine.
+     */
     inline constexpr core::i32 kSurfaceMaterialVersion{ 3 };
 
+    /** What meshes are made of: OpenPBR's parameters, a texture for each, and the shading model. */
     class SurfaceMaterial final : public IMaterial, public core::RevisionTracked {
     public:
         explicit SurfaceMaterial( eastl::string_view name = "OpenPBR" );
@@ -261,7 +276,7 @@ namespace mikoto::material {
 
         SurfaceMaterial( const SurfaceMaterial &other );
 
-        // ISerializable
+        /** ISerializable */
         auto Deserialize( const filesystem::Path &filename ) -> void override;
         auto Serialize( const filesystem::Path &filename ) const -> void override;
         auto Deserialize( filesystem::FileHandle file ) -> void override;
@@ -269,6 +284,7 @@ namespace mikoto::material {
 
         auto SetCompressionEnabled( bool enabled ) -> void override;
 
+        /** Takes back the values that CaptureSnapshot gave. */
         auto RestoreSnapshot( eastl::string_view snapshot ) -> void;
 
         // ===============================
@@ -287,7 +303,7 @@ namespace mikoto::material {
         auto ApplyDielectricPreset( core::u32 preset ) -> void;
         auto ApplySubsurfacePreset( core::u32 preset ) -> void;
 
-        /** @brief Raster's screen-space diffusion; invalidates uploaded material data. */
+        /** Raster's screen-space diffusion; invalidates uploaded material data. */
         auto SetSubsurface( const SubsurfaceSettings &settings ) -> void;
 
         // ===============================
@@ -297,7 +313,7 @@ namespace mikoto::material {
         auto SetAlphaCutoff( core::f32 cutoff ) -> void;
         auto SetDoubleSided( bool value ) -> void;
 
-        // Raster draws a blended surface over the picture after depth of field, so it stays sharp.
+        /** Raster draws a blended surface over the picture after depth of field, so it stays sharp. */
         auto SetDrawnAfterDepthOfField( bool value ) -> void;
 
         auto SetNormalScale( core::f32 value ) -> void;
@@ -321,8 +337,14 @@ namespace mikoto::material {
         auto SetTexture( MapType type, const renderer::rhi::TextureHandle &texture ) -> void;
         auto SetTexture( MapType type, const asset::AssetHandle<asset::Texture> &texture ) -> void;
         auto SetTextureReference( MapType type, const filesystem::Path &path ) -> void;
+
+        /** Takes the texture away; UseTexture only switches it off. */
         auto RemoveTexture( MapType type ) -> void;
+
+        /** Switches a texture on or off without losing it. */
         auto UseTexture( MapType type, bool use = true ) -> void;
+
+        /** Loads the textures while the material is in use, and lets them go some time after the last use. */
         auto UpdateTextureResidency( bool wanted = true ) -> void;
 
         /** The UV set ( 0 or 1 ) a role reads. */
@@ -331,7 +353,7 @@ namespace mikoto::material {
         auto SetUvTransform( const core::float4 &transform ) -> void;
         auto SetTextureTransform( MapType type, const TextureTransform &transform ) -> void;
 
-        // IMaterial
+        /** IMaterial */
         auto ApplyGraph() -> void override;
         auto SetName( eastl::string_view newName ) -> void override;
 
@@ -341,7 +363,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto CaptureSnapshot() const -> eastl::string;
 
         /**
-         * @brief What makes two materials interchangeable: every property but the name, the graph and each
+         * What makes two materials interchangeable: every property but the name, the graph and each
          * texture's file.
          * Materials with equal keys can share one material. Empty when this one can't be compared: a
          * texture with no file ( embedded in a model ) could differ while looking the same here.

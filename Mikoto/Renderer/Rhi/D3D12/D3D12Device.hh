@@ -40,6 +40,7 @@
 #include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
+#include <Renderer/Rhi/CrashReporter.hh>
 
 #if defined(MIKOTO_PLATFORM_WINDOWS)
 
@@ -49,6 +50,7 @@
 #include <directx/d3d12video.h>
 #include <directx/d3dx12.h>
 #include <dxgi1_6.h>
+#include <dxgidebug.h>
 #include <wrl.h>
 
 #include <Renderer/Rhi/D3D12/D3D12Texture.hh>
@@ -56,6 +58,8 @@
 #include <Renderer/Rhi/D3D12/D3D12QueryPool.hh>
 #include <Renderer/Rhi/D3D12/Direct3D12Helpers.hh>
 #include <Renderer/Rhi/D3D12/D3D12MemoryAllocator.hh>
+#include <Renderer/Rhi/D3D12/D3D12PipelineLibrary.hh>
+#include <Renderer/Rhi/D3D12/D3D12ShaderCompiler.hh>
 
 #if defined( MIKOTO_ENABLE_TRACY )
 namespace tracy {
@@ -471,6 +475,9 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetMax32BitValuesCount() const -> core::u32;
         MKT_NODISCARD auto GetBindingRootIndex( core::u32 layoutIndex, bool sampler ) const -> core::u32;
 
+        /** The serialized root signature. */
+        MKT_NODISCARD auto GetSignature() const -> eastl::span<const core::u8>;
+
         MKT_NODISCARD auto GetDescription() const -> const renderer::rhi::PipelineLayoutCreateDescription& override;
 
         ~PipelineLayout() override;
@@ -587,7 +594,10 @@ namespace mikoto::renderer::d3d12 {
 
         Microsoft::WRL::ComPtr<ID3D12CommandAllocator> mCommandAllocator{};
         Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList7> mCommandList{};
-        Microsoft::WRL::ComPtr<ID3D12VideoDecodeCommandList3> mVideoCommandList{};
+
+        // The one of its queue's kind.
+        Microsoft::WRL::ComPtr<ID3D12VideoDecodeCommandList3> mVideoDecodeCommandList{};
+        Microsoft::WRL::ComPtr<ID3D12VideoEncodeCommandList3> mVideoEncodeCommandList{};
 
 #if defined( MIKOTO_ENABLE_TRACY )
         eastl::shared_ptr<tracy::D3D12QueueCtx> mGpuProfiler{};
@@ -613,6 +623,9 @@ namespace mikoto::renderer::d3d12 {
         auto Close() -> void override;
         auto Open( const rhi::CommandListBeginDescription& desc ) -> void override;
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
+        auto WriteVideoPicture( rhi::IVideoSurface* picture, rhi::ITexture* luma, rhi::ITexture* chroma ) -> void override;
+        auto EncodeVideo( const rhi::VideoEncodeDescription& description ) -> void override;
+        auto ReadVideoPicture( rhi::IVideoEncoder* encoder, core::u32 slot ) -> void override;
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
@@ -672,6 +685,7 @@ namespace mikoto::renderer::d3d12 {
         auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+        auto DispatchIndirect( renderer::rhi::IBuffer *arguments, core::u32 offset ) -> void override;
 
         auto DispatchRays( const rhi::RayTracingDispatchDescription& desc ) -> void override;
 
@@ -702,6 +716,8 @@ namespace mikoto::renderer::d3d12 {
 
         auto ReleaseCompletedResources() -> void;
         auto MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void;
+
+        MKT_NODISCARD auto GetCrashMarkers() const -> eastl::span<const rhi::CrashLog::Marker>;
 
         MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
         MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
@@ -744,6 +760,14 @@ namespace mikoto::renderer::d3d12 {
         // [Internal usage]
         auto RetainResource( const rhi::DeviceObject* resource ) -> void;
 
+        /** Calls @p record with a context's native list, whose interface depends on the queue; for what
+         * every kind of list can do. */
+        template<typename Record>
+        auto WithNativeList( const RecordingContext& context, Record&& record ) const -> void;
+
+        /** Throws when a native list closed with an invalid call in it. */
+        auto CheckRecording( HRESULT result ) const -> void;
+
         auto ValidateQueryPool( rhi::IQueryPool* pool ) const -> QueryPool&;
 
         auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
@@ -784,6 +808,7 @@ namespace mikoto::renderer::d3d12 {
         rhi::PipelineType mBoundPipelineType{ rhi::PipelineType::eGraphics };
         Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDrawSignature{};
         Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDrawIndexedSignature{};
+        Microsoft::WRL::ComPtr<ID3D12CommandSignature> mDispatchSignature{};
         Microsoft::WRL::ComPtr<ID3D12CommandSignature> mMeshDispatchSignature{};
 
         bool mRecording{};
@@ -796,6 +821,7 @@ namespace mikoto::renderer::d3d12 {
         rhi::Color mLabelColor{};
         eastl::string mRecordingScopeName{};
         eastl::string mRenderingScopeName{};
+        rhi::CrashLabels mCrashLabels{};
     };
 
     class ShaderTable final : public rhi::IShaderTable {
@@ -861,6 +887,7 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto CreateBuffer( const rhi::BufferCreateDescription& description ) -> rhi::BufferHandle override;
         MKT_NODISCARD auto CreateVideoDecoder( const rhi::VideoDecoderDescription& description ) -> rhi::VideoDecoderHandle override;
+        MKT_NODISCARD auto CreateVideoEncoder( const rhi::VideoEncoderDescription& description ) -> rhi::VideoEncoderHandle override;
 
         MKT_NODISCARD auto SupportsPlacedResources() const -> bool override;
         MKT_NODISCARD auto CreateMemoryBlock( const rhi::GpuMemoryBlockDescription& description ) -> rhi::GpuMemoryBlockHandle override;
@@ -936,6 +963,8 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetCrashDiagnostics() -> rhi::ICrashDiagnostics& override;
+        MKT_NODISCARD auto GetCrashReporter() -> rhi::CrashReporter&;
 
         // D3D12 Specifics
         MKT_NODISCARD auto CreateTexture( const ExternalTextureDescription& info ) -> rhi::TextureHandle;
@@ -954,7 +983,14 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetAllocator() -> GpuMemoryAllocator*;
         MKT_NODISCARD auto GetUploadManager() -> GpuUploadManager*;
 
-        MKT_NODISCARD auto CreateSwapChain(platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory4> dxgiFactory) -> D3D12SwapChainHandle;
+        MKT_NODISCARD auto GetFactory() const -> IDXGIFactory4*;
+        MKT_NODISCARD auto GetFramesInFlight() const -> core::u32;
+        MKT_NODISCARD auto GetShaderCompiler() const -> const ShaderCompiler&;
+        MKT_NODISCARD auto GetPipelineLibrary() -> PipelineLibrary&;
+
+        // Every command list, so that WaitIdle can drop what finished recordings still refer to.
+        auto RegisterCommandList( CommandList* commandList ) -> void;
+        auto UnregisterCommandList( CommandList* commandList ) -> void;
 
         static auto CALLBACK DebugMessageCallback(
                 D3D12_MESSAGE_CATEGORY,
@@ -967,6 +1003,11 @@ namespace mikoto::renderer::d3d12 {
 
     private:
         // [Internal usage]
+        auto InitFactory() -> void;
+
+        // DRED: the operations and the freed resources D3D12 remembers for a crash.
+        auto EnableCrashData() -> void;
+        auto CollectCrash( HRESULT result, rhi::CrashLog::ReportInfo& info ) -> void;
         auto InitInfoQueue() -> void;
         auto InitCommandQueues() -> void;
         auto InitDummyResources() -> void;
@@ -980,6 +1021,9 @@ namespace mikoto::renderer::d3d12 {
         eastl::string mDriverVersion{};
 
         renderer::rhi::GraphicsAPI mApi{};
+        rhi::CrashReporter mCrashReporter;
+        rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
+        core::u32 mFramesInFlight{};
         bool mIsInitialized{ false };
 
         // OpenGL convention
@@ -991,6 +1035,9 @@ namespace mikoto::renderer::d3d12 {
         renderer::rhi::GpuFeatureSupportFlags mRequestedFeatures{ renderer::rhi::GpuFeatureSupportFlagsBits::None };
         renderer::rhi::GpuFeatureSupportFlags mSupportedFeatures{ renderer::rhi::GpuFeatureSupportFlagsBits::None };
 
+        Microsoft::WRL::ComPtr<IDXGIFactory4> mFactory{};
+        Microsoft::WRL::ComPtr<ID3D12Debug6> mDebugController{};
+
         Microsoft::WRL::ComPtr<ID3D12Device2> mDevice{};
         Microsoft::WRL::ComPtr<ID3D12VideoDevice> mVideoDevice{};
         Microsoft::WRL::ComPtr<IDXGIAdapter1> mAdapter1{};
@@ -1001,6 +1048,11 @@ namespace mikoto::renderer::d3d12 {
         DeviceResources mResourceHeaps{};
         eastl::unique_ptr<rhi::IGpuAllocator> mGpuAllocator{};
         eastl::unique_ptr<GpuUploadManager> mUploadManager{};
+        eastl::unique_ptr<ShaderCompiler> mShaderCompiler{};
+        eastl::unique_ptr<PipelineLibrary> mPipelineLibrary{};
+
+        std::mutex mCommandListsMutex{};
+        ankerl::unordered_dense::set<CommandList*> mCommandLists{};
 
         ankerl::unordered_dense::map<renderer::rhi::QueueType, core::Ref<Queue>> mQueues{};
 
@@ -1011,14 +1063,12 @@ namespace mikoto::renderer::d3d12 {
         Microsoft::WRL::ComPtr<ID3DBlob> mEmptyRootSignatureErrorMessages{};
         Microsoft::WRL::ComPtr<ID3D12RootSignature> mEmptyRootSignature{};
 
-#if defined(_DEBUG)
+        // Only with validation.
         DWORD mInfoQueueCallbackCookie{};
-
         Microsoft::WRL::ComPtr<ID3D12InfoQueue> mInfoQueue{};
         Microsoft::WRL::ComPtr<ID3D12InfoQueue1> mInfoQueue1{};
 
         Microsoft::WRL::ComPtr<ID3D12DebugDevice> mDebugDevice{};
-#endif
     };
 }
 

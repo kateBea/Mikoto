@@ -39,22 +39,32 @@
 
 namespace mikoto::renderer {
 
-    // Keep scene UI and diagnostics on the same canvas shader layout.
+    /** What a quad of the canvas shaders shows ( Canvas_Helpers.slang ). */
+    enum class CanvasQuadKind : core::u32 {
+        eSolid,
+        eSprite,
+        eGlyph,
+        eColorGlyph,
+        eBlurred,  /**< frosted glass: its texture, blurred */
+        eSoftGlyph, /**< a letter's shadow or glow */
+    };
+
+    /** One quad of a CanvasStream, as the canvas shaders read it. */
     struct CanvasQuad {
+        /** Corners in clip space: origin, right, opposite, down. */
         core::float4 mPositions[4]{};
 
         core::float4 mColor{};
-        core::float4 mUV{0, 0, 1, 1};
+        core::float4 mUV{ 0.0f, 0.0f, 1.0f, 1.0f }; /**< letters: the em rectangle */
         core::float2 mSize{};
 
-        core::f32 mRounding{};
-        core::f32 mStroke{};
+        core::f32 mRounding{}; /**< corner radius; letters: the width of their outline */
+        core::f32 mStroke{};  /**< border width, 0 fills; soft letters: how far the edge reaches out */
 
-        core::u32 mTexture{};
-        core::u32 mKind{};
-        core::f32 mDistanceRange{};
-
-        core::f32 mPadding{};
+        core::u32 mTexture{}; /**< letters: their outline's colour, 8 bits a channel */
+        CanvasQuadKind mKind{ CanvasQuadKind::eSolid };
+        core::f32 mBlur{};   /**< blurred quads: radius in texels; soft letters: how far the edge reaches in */
+        core::u32 mGlyph{};  /**< letters: their GlyphRecord */
     };
 
     using CanvasElementId = core::u64;
@@ -76,6 +86,7 @@ namespace mikoto::renderer {
         eCancel
     };
 
+    /** The widgets. */
     enum class CanvasCommandType : core::u32 {
         eQuad,
         eRect,
@@ -85,8 +96,10 @@ namespace mikoto::renderer {
         eButton,
         eToggle,
         eSlider,
-        // A choice from options, the text's lines. A dropdown shows the chosen one and
-        // opens a list below it; a list shows them all.
+        /**
+         * A choice from options, the text's lines. A dropdown shows the chosen one and
+         * opens a list below it; a list shows them all.
+         */
         eDropdown,
         eList
     };
@@ -96,12 +109,14 @@ namespace mikoto::renderer {
         return type >= CanvasCommandType::eButton;
     }
 
+    /** How a widget follows its parent's size. */
     enum class CanvasLayoutMode : core::u32 {
         eNone,
         eAnchored,
         eStretched
     };
 
+    /** How a picture fits its rectangle. */
     enum class SpriteScaleMode : core::u8 {
         eNone,
         eStretch,
@@ -109,6 +124,7 @@ namespace mikoto::renderer {
         eFill
     };
 
+    /** How a picture mixes with what is behind it. */
     enum class SpriteBlendMode : core::u8 {
         eOpaque,
         eAlpha,
@@ -117,13 +133,13 @@ namespace mikoto::renderer {
         eMultiply
     };
 
-    /// Rectangle in its parent's reference pixels; positive Y points down.
+    /** / Rectangle in its parent's reference pixels; positive Y points down. */
     struct CanvasRect {
         core::float2 mPosition{};
         core::float2 mSize{};
     };
 
-    /// Insets used by stretched layout, measured in parent-local pixels.
+    /** / Insets used by stretched layout, measured in parent-local pixels. */
     struct CanvasEdges {
         core::f32 mLeft{};
         core::f32 mTop{};
@@ -131,6 +147,7 @@ namespace mikoto::renderer {
         core::f32 mBottom{};
     };
 
+    /** Where a widget is, relative to its parent. It works as Unity's RectTransform does. */
     struct CanvasRectTransform {
         core::float2 mAnchorMin{ 0.0f, 0.0f };
         core::float2 mAnchorMax{ 0.0f, 0.0f };
@@ -150,15 +167,16 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto Resolve( core::float2 parentSize ) const -> CanvasRect;
         /**
-         * @brief Sets the resolved rectangle size without changing its layout mode or anchors.
+         * Sets the resolved rectangle size without changing its layout mode or anchors.
          * @param size Unscaled dimensions in parent-local canvas pixels.
          * @param parentSize Resolved parent dimensions in canvas pixels.
-         * @details Updates size delta for absolute/anchored layouts, or the right and bottom
+         * Updates size delta for absolute/anchored layouts, or the right and bottom
          * insets for stretched layouts while retaining their top-left position.
          */
         auto SetSize( core::float2 size, core::float2 parentSize ) -> void;
     };
 
+    /** A picture in an interface. */
     struct Sprite {
         core::float2 mUv0{ 0.0f, 0.0f };
         core::float2 mUv1{ 0.0f, 0.0f };
@@ -172,13 +190,14 @@ namespace mikoto::renderer {
         SpriteScaleMode mScaleMode{};
         SpriteBlendMode mBlendMode{};
 
-        // For roundness
+        /** For roundness */
         core::f32 mCornerRadius{};
     };
 
+    /** A widget of a canvas. */
     struct CanvasCommand {
     public:
-        // File-backed sprites retain identity; generated images use the raw overload.
+        /** File-backed sprites retain identity; generated images use the raw overload. */
         auto SetTexture( asset::AssetHandle<asset::Texture> texture ) -> void;
         auto SetTexture( renderer::rhi::TextureHandle texture ) -> void;
 
@@ -194,8 +213,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetVisibleRows( core::f32 height ) const -> core::i32;
 
     public:
-        // Identity belongs to the canvas, not the scene registry. Reordering
-        // widgets must not redirect input or script references to another widget.
+        /**
+         * Identity belongs to the canvas, not the scene registry. Reordering
+         * widgets must not redirect input or script references to another widget.
+         */
         mutable CanvasElementId mId{};
         CanvasElementId mParentId{};
         eastl::string mName{};
@@ -214,7 +235,7 @@ namespace mikoto::renderer {
         core::f32 mRounding{};
         core::f32 mFontSize{ 24.0f };
 
-        // Outside MSDF stroke in render-target pixels; zero preserves plain text.
+        /** A line outside the letters, in render-target pixels; zero draws none. */
         core::f32 mOutlineWidth{};
         core::float4 mOutlineColor{ 0.0f, 0.0f, 0.0f, 1.0f };
         core::f32 mValue{};
@@ -242,6 +263,7 @@ namespace mikoto::renderer {
         renderer::rhi::TextureHandle mGeneratedTexture{};
     };
 
+    /** A widget after layout, with its rectangle on the canvas. */
     struct CanvasResolvedElement {
         core::usize mCommandIndex{};
         core::u32 mDepth{};
@@ -252,7 +274,7 @@ namespace mikoto::renderer {
     };
 
     /**
-     * @brief Owns a retained widget hierarchy inside a single scene entity.
+     * Owns a retained widget hierarchy inside a single scene entity.
      *
      * Widget IDs are local to this canvas and survive reordering and scene
      * serialization. Parent layouts, visibility and enabled state are inherited.
@@ -268,23 +290,25 @@ namespace mikoto::renderer {
         auto operator=( const Canvas& other ) -> Canvas&;
         auto operator=( Canvas&& other ) noexcept -> Canvas& = default;
 
-        /// Clear authored widgets for rebuilding an immediate-mode canvas.
+        /** / Clear authored widgets for rebuilding an immediate-mode canvas. */
         auto Begin() -> void;
         auto End() -> void;
         auto SetReferenceSize( core::float2 size ) -> void;
         auto SetWorldScale( core::f32 value ) -> void;
         auto SetSortOrder( core::i32 value ) -> void;
-        // Legacy indexed editing remains available. Prefer the identity-based
-        // APIs for structural changes; pointers/references expire on insertion.
+        /**
+         * Legacy indexed editing remains available. Prefer the identity-based
+         * APIs for structural changes; pointers/references expire on insertion.
+         */
         auto GetEditableCommands() -> eastl::vector<CanvasCommand>&;
-        /// Remove a widget and its descendants; IDs of surviving widgets are unchanged.
+        /** / Remove a widget and its descendants; IDs of surviving widgets are unchanged. */
         auto RemoveElement( CanvasElementId id ) -> bool;
-        /// Change painter order among siblings; negative moves earlier, positive later.
+        /** / Change painter order among siblings; negative moves earlier, positive later. */
         auto MoveElement( CanvasElementId id, core::i32 direction ) -> bool;
-        /// Reparent without changing local layout values. Reject missing parents and cycles.
+        /** / Reparent without changing local layout values. Reject missing parents and cycles. */
         auto SetParent( CanvasElementId id, CanvasElementId parent ) -> bool;
         /**
-         * @brief Updates pointer interaction against the same root layout used for rendering.
+         * Updates pointer interaction against the same root layout used for rendering.
          * @param position Pointer position in canvas reference pixels.
          * @param down Whether the pointer button is held.
          * @param pressed Whether the pointer button was pressed this frame.
@@ -297,17 +321,17 @@ namespace mikoto::renderer {
         auto ClearFocus() -> void;
         auto HandleNavigation( CanvasNavigation action ) -> bool;
         auto ConsumeClick( core::usize command ) -> bool;
-        /// Read and clear the latched activation event (pointer release or keyboard activation).
+        /** / Read and clear the latched activation event (pointer release or keyboard activation). */
         auto ConsumeElementClick( CanvasElementId id ) -> bool;
-        /// Read and clear a value-change event; scripts need not poll floating-point values.
+        /** / Read and clear a value-change event; scripts need not poll floating-point values. */
         auto ConsumeValueChange( CanvasElementId id ) -> bool;
-        /// Clamp values to [0,1] and latch a change only when the value differs.
+        /** / Clamp values to [0,1] and latch a change only when the value differs. */
         auto SetValue( CanvasElementId id, core::f32 value ) -> void;
-        /// Choose a dropdown's or list's option ( clamped ); latches a value change when it differs.
+        /** / Choose a dropdown's or list's option ( clamped ); latches a value change when it differs. */
         auto SetSelected( CanvasElementId id, core::i32 index ) -> void;
-        /// Give a control the navigation focus, as arrows or a gamepad would ( zero clears it ).
+        /** / Give a control the navigation focus, as arrows or a gamepad would ( zero clears it ). */
         auto Focus( CanvasElementId id ) -> void;
-        /// Read and clear the latched cancel ( Escape or the gamepad's back button ) a menu goes back on.
+        /** / Read and clear the latched cancel ( Escape or the gamepad's back button ) a menu goes back on. */
         auto ConsumeCancel() -> bool;
 
         auto SetOverlay( bool isOverlay ) -> void;
@@ -322,14 +346,14 @@ namespace mikoto::renderer {
         auto DrawText( renderer::FontHandle font, eastl::string_view text, core::float2 position, const renderer::rhi::Color& color ) -> void;
 
         auto DrawLine( core::float2 start, core::float2 end, core::f32 thickness, const renderer::rhi::Color& color ) -> void;
-        // Retained controls: the returned zero-based index is used by ConsumeClick.
+        /** Retained controls: the returned zero-based index is used by ConsumeClick. */
         auto AddButton( const CanvasRectTransform& rect, eastl::string_view label, const rhi::Color& color ) -> core::usize;
         auto AddToggle( const CanvasRectTransform& rect, eastl::string_view label, bool checked, const rhi::Color& color ) -> core::usize;
         auto AddSlider( const CanvasRectTransform& rect, float value, const rhi::Color& color ) -> core::usize;
 
         MKT_NODISCARD auto GetReferenceSize() const -> core::float2;
         /**
-         * @brief Resolves the root canvas dimensions without stretching its reference pixels.
+         * Resolves the root canvas dimensions without stretching its reference pixels.
          * @param viewportSize Displayed image dimensions in pixels, excluding letterboxing.
          * @returns Root dimensions in reference pixels. Overlay canvases keep the reference height
          * and adjust the width to the viewport aspect ratio; world canvases retain their reference size.
@@ -337,14 +361,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetLayoutSize( core::float2 viewportSize ) const -> core::float2;
         MKT_NODISCARD auto GetWorldScale() const -> core::f32;
         MKT_NODISCARD auto GetSortOrder() const -> core::i32;
-        /// Own a widget beneath parent (zero means canvas root). Returns zero for an invalid parent.
+        /** / Own a widget beneath parent (zero means canvas root). Returns zero for an invalid parent. */
         MKT_NODISCARD auto AddElement( CanvasCommand command, CanvasElementId parent = kInvalidCanvasElement ) -> CanvasElementId;
         MKT_NODISCARD auto FindElement( CanvasElementId id ) -> CanvasCommand*;
         MKT_NODISCARD auto FindElement( CanvasElementId id ) const -> const CanvasCommand*;
-        /// Find the first named widget. Prefer unique names when scripts bind by name.
+        /** / Find the first named widget. Prefer unique names when scripts bind by name. */
         MKT_NODISCARD auto FindElement( eastl::string_view name ) const -> CanvasElementId;
         /**
-         * @brief Resolves the widget hierarchy in painter order using the supplied root dimensions.
+         * Resolves the widget hierarchy in painter order using the supplied root dimensions.
          * @param rootSize Root dimensions in reference pixels, normally obtained from GetLayoutSize.
          * Zero dimensions use the authored reference resolution.
          * @returns Resolved elements; the view expires on the next layout resolution or structural edit.
@@ -354,7 +378,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto HasPointerCapture() const -> bool;
         MKT_NODISCARD auto HasFocus() const -> bool;
         /**
-         * @brief Indicates whether keyboard navigation should display a focus outline.
+         * Indicates whether keyboard navigation should display a focus outline.
          * @returns True when a widget has keyboard navigation focus; mouse clicks retain logical
          * focus for subsequent key input without displaying the outline.
          */

@@ -38,7 +38,7 @@ namespace mikoto::scripting::abi {
         /** The class for the editor, as JSON in BehaviourSchema.hh's form, with the defaults. */
         const char *mSchema{};
 
-        // Bit i: the class overrides BehaviourMessage i.
+        /** Bit i: the class overrides BehaviourMessage i. */
         std::uint64_t mMessages{};
 
         std::int32_t mExecutionOrder{};

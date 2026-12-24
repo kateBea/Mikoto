@@ -33,10 +33,11 @@ namespace mikoto::filesystem {
     inline constexpr eastl::string_view kMikotoParameterCollectionExtension{ "mpc" };
     inline constexpr eastl::string_view kMikotoParticleExtension{ "mktpart" };
 
+    /** What a file is, by its first bytes or its extension. */
     enum class FileType {
         eInvalid = -1,
 
-        // Application
+        /** Application */
         eExe,
 
         // --- Common images ---
@@ -114,7 +115,7 @@ namespace mikoto::filesystem {
         eToml,
         eCmake,
 
-        // Github
+        /** Github */
         eGitignore,
 
         // 3D Models
@@ -125,7 +126,7 @@ namespace mikoto::filesystem {
         eBlend,
         eDae,
 
-        // Text
+        /** Text */
         eMarkdown,
 
         // Code
@@ -154,19 +155,23 @@ namespace mikoto::filesystem {
         eMikoto_ScriptGraph,
         eMikoto_MaterialFunction,
         eMikoto_ParameterCollection,
+        eMikoto_AnimationGraph,
+        eMikoto_AnimationRig,
     };
 
     auto OpenInExplorer( const Path& path ) -> void;
 
-    // Asks the desktop to open a UTF-8 URL with its registered handler.
+    /** Asks the desktop to open a UTF-8 URL with its registered handler. */
     auto OpenInBrowser( eastl::string_view url ) -> void;
 
-    // An empty editor path selects VS Code; "Visual Studio" selects the Windows
-    // solution launcher; otherwise use the chosen executable.
+    /**
+     * An empty editor path selects VS Code; "Visual Studio" selects the Windows
+     * solution launcher; otherwise use the chosen executable.
+     */
     MKT_NODISCARD auto OpenInTextEditor( const Path& path, const Path& editor = {} ) -> bool;
 
     /**
-     * @brief Writes text to a file unless the file already holds exactly that text.
+     * Writes text to a file unless the file already holds exactly that text.
      *
      * An unchanged file keeps its modification time, so a save that changed nothing does not
      * wake file watchers or caches keyed on that time ( thumbnails, hot reload ).
@@ -175,7 +180,7 @@ namespace mikoto::filesystem {
     auto WriteTextIfChanged( const Path& path, eastl::string_view text ) -> bool;
 
     /**
-     * @brief Replaces a file in one step, creating its folder: readers see the old file or the
+     * Replaces a file in one step, creating its folder: readers see the old file or the
      * new one, never half of it.
      * @return False when it could not be written; the old file is then left as it was.
      */
@@ -184,7 +189,7 @@ namespace mikoto::filesystem {
     MKT_NODISCARD auto IsRegularFile(const Path& path) -> bool;
     MKT_NODISCARD auto IsDirectory(const Path& path) -> bool;
 
-    // Process current working directory (absolute)
+    /** Process current working directory (absolute) */
     MKT_NODISCARD auto GetProcessPath() -> Path;
 
     MKT_NODISCARD auto StripFileName(eastl::string_view path) -> eastl::string;
@@ -194,7 +199,7 @@ namespace mikoto::filesystem {
     MKT_NODISCARD auto GetGetAbsolutePathString( std::string_view path ) -> std::string;
     MKT_NODISCARD auto GetGetAbsolutePathString( const Path& path ) -> std::string;
 
-    // Creates parent directories if they do not exist
+    /** Creates parent directories if they do not exist */
     MKT_NODISCARD auto CreateIfNotExistsDirectory(const Path& path) -> bool;
 
     MKT_NODISCARD auto GetFileTypeName(FileType type) -> eastl::string_view;
@@ -210,11 +215,13 @@ namespace mikoto::filesystem {
     MKT_NODISCARD auto IsFontFile( const std::filesystem::path& path ) -> bool;
     MKT_NODISCARD auto IsVideoFile( const std::filesystem::path& path ) -> bool;
 
+    /** A line of a file dialog's type list, such as "Images" and "*.png". */
     struct FileDialogPair {
         eastl::string mDescription{};
         eastl::string mPattern{};
     };
 
+    /** The buttons of a message box. */
     enum class PopUpChoice {
         eOk = 0,
         eOkCancel,
@@ -224,6 +231,7 @@ namespace mikoto::filesystem {
         eAbortRetryIgnore,
     };
 
+    /** The icon of a message box. */
     enum class PopUpIcon {
         eInfo = 0,
         eWarning,
@@ -244,7 +252,7 @@ namespace mikoto::filesystem {
     MKT_NODISCARD auto SaveFileDialog( eastl::string_view defaultName, std::initializer_list<FileDialogPair> filters,
         const Path& initialDirectory = {} ) -> Path;
 
-    // 1s timeout default, hangs calling thread on the popup for timeout milliseconds or until OK button is clicked
+    /** 1s timeout default, hangs calling thread on the popup for timeout milliseconds or until OK button is clicked */
     auto DisplayPopUp( eastl::string_view title, eastl::string_view message, PopUpChoice choice, PopUpIcon icon, core::i32 timeOut = 1000 ) -> void;
 }
 

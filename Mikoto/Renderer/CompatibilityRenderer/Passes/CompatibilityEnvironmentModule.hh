@@ -21,9 +21,14 @@
 
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Rhi/Texture.hh>
+#include <Renderer/CompatibilityRenderer/Passes/CompatibilityAtmosphereModule.hh>
 
 namespace mikoto::material {
     class SkyboxMaterial;
+}
+
+namespace mikoto::scene {
+    class World;
 }
 
 namespace mikoto::renderer {
@@ -34,17 +39,18 @@ namespace mikoto::renderer {
     struct CompatibilityFrameConstants;
     struct CompatibilityTargets;
 
-    /** The sky this frame: a panorama or six faces, read straight from the skybox material. */
+    /** The sky this frame: the atmosphere, or a panorama or six faces read straight from the skybox material. */
     struct CompatibilityEnvironment {
-        static constexpr core::usize kSourceCount{ 7 };// Panorama, then the six faces.
+        static constexpr core::usize kSourceCount{ 7 }; /**< Panorama, then the six faces. */
 
         eastl::array<rhi::TextureHandle, kSourceCount> mSources{};
-        core::float4 mParameters{};// Strength, sky blur, last source mip, source kind ( CompatibilityFrame.slang ).
-        bool mHasSkybox{};
-        bool mLit{};// The filtered lighting atlas holds this sky.
+        core::float4 mParameters{}; /**< Strength, sky blur, last source mip, source kind ( CompatibilityFrame.slang ). */
+        bool mHasSky{};
+        bool mIsAtmosphere{}; /**< The panorama is the atmosphere's. */
+        bool mLit{}; /**< The filtered lighting atlas holds this sky. */
     };
 
-    /** The skybox, its image-based lighting atlas and the BRDF table. The atlas is baked
+    /** The sky, its image-based lighting atlas and the BRDF table. The atlas is baked
      * only when the sky changes ( an on-wake pass ).
      */
     class CompatibilityEnvironmentModule {
@@ -54,11 +60,15 @@ namespace mikoto::renderer {
         /** Creates the environment targets in the graph and registers the bake passes. */
         auto Register( FrameGraph &graph, CompatibilityTargets &targets ) -> void;
 
-        /** Resolves this frame's sky and wakes the bake when it changed. */
-        auto Prepare( FrameGraph &graph, const material::SkyboxMaterial *skybox, core::f32 strength, core::f32 blur ) -> void;
+        /** Resolves this frame's sky and wakes the bake when it changed. The world's atmosphere, when it
+         * lights the scene, goes before @p skybox.
+         */
+        auto Prepare( FrameGraph &graph, const scene::World *world, const material::SkyboxMaterial *skybox, core::f32 strength, core::f32 blur ) -> void;
 
         auto BindSources( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
         auto BindLighting( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
+
+        MKT_NODISCARD auto GetAtmosphere() const -> const CompatibilityAtmosphereModule & { return mAtmosphere; }
 
         /** Draws the sky behind the scene, inside the scene pass. */
         auto DrawSkybox( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityFrameConstants &frame ) const -> void;
@@ -74,7 +84,9 @@ namespace mikoto::renderer {
 
     private:
         CompatibilityEnvironment mEnvironment{};
+        CompatibilityAtmosphereModule mAtmosphere{};
         eastl::array<rhi::TextureHandle, CompatibilityEnvironment::kSourceCount> mBakedSources{};
+        core::u64 mBakedAtmosphere{};// CompatibilityAtmosphereModule::GetRevision
         bool mBaked{};
 
         FGPipelineHandle mSkyboxPipeline{};

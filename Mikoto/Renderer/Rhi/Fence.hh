@@ -38,15 +38,11 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Returns the most recently completed fence value.
-         * @returns The result of GetCompletionValue.
          */
         MKT_NODISCARD virtual auto GetCompletionValue() const -> core::u64 = 0;
 
         /**
          * Signals the fence from the host with @p fenceValue.
-         *
-         * @param fenceValue Input value used by this operation.
-         * @returns The result of Signal.
          */
         MKT_NODISCARD virtual auto Signal( core::u64 fenceValue ) -> bool = 0;
 
@@ -55,7 +51,6 @@ namespace mikoto::renderer::rhi {
          *
          * @param fenceValue The fence value to wait on.
          * @param timeoutMs The amount of time to be waited in milliseconds.
-         * @returns The result of Wait.
          */
         MKT_NODISCARD virtual auto Wait( core::u64 fenceValue, core::u64 timeoutMs ) -> bool = 0;
 

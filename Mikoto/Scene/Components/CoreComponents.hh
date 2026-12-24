@@ -69,6 +69,7 @@ namespace mikoto::scene {
         eastl::string mPrefabName{};
     };
 
+    /** An actor's name, identity, tag, layer and switches. Every actor has one. */
     class TagComponent : public GeometryChangeSource {
     public:
         explicit TagComponent() = default;
@@ -107,7 +108,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetLayer() const -> core::u32;
 
         MKT_NODISCARD auto GetGuid() const -> core::u32;
-        // Mutable identity access queues a pending renderer update.
+        /** Mutable identity access queues a pending renderer update. */
         MKT_NODISCARD auto GetGuidObject() -> math::random::Guid &;
         MKT_NODISCARD auto IsActive() const -> bool;
         MKT_NODISCARD auto GetTag() const -> const eastl::string &;
@@ -149,6 +150,7 @@ namespace mikoto::scene {
         auto operator==( const TransformPose &other ) const -> bool = default;
     };
 
+    /** Where an actor is, relative to its parent. Every actor has one. */
     class TransformComponent : public GeometryChangeSource {
     public:
         explicit TransformComponent();
@@ -234,17 +236,22 @@ namespace mikoto::scene {
 
     /** How world partition treats a hierarchy; read on its root. */
     enum class StreamingPolicy : core::u8 {
-        // Streams with its cell when the hierarchy holds meshes, colliders, lights, particles
-        // or sounds, and nothing global ( cameras, scripts, players, environment, joints ) or
-        // moving ( dynamic or kinematic bodies, soft bodies, cloth ).
+        /**
+         * Streams with its cell when the hierarchy holds meshes, colliders, lights, particles
+         * or sounds, and nothing global ( cameras, scripts, players, environment, joints ) or
+         * moving ( dynamic or kinematic bodies, soft bodies, cloth ).
+         */
         eAutomatic,
-        // Streams with the cell its root is in, which changes as it moves; once it has left its
-        // first cell it comes back where it was. One spawned while playing joins the same way.
+        /**
+         * Streams with the cell its root is in, which changes as it moves; once it has left its
+         * first cell it comes back where it was. One spawned while playing joins the same way.
+         */
         eSpatial,
         eAlwaysLoaded,
         eCount,
     };
 
+    /** Whether an actor is unloaded together with its cell in a partitioned world. */
     class StreamingComponent {
     public:
         explicit StreamingComponent( StreamingPolicy policy = StreamingPolicy::eAutomatic );
@@ -255,6 +262,11 @@ namespace mikoto::scene {
 
     private:
         StreamingPolicy mPolicy{ StreamingPolicy::eAutomatic };
+    };
+
+    /** Marks an entity that is only a piece of an actor to draw ( World::CreateRenderPart ). */
+    struct RenderPartComponent {
+        entt::entity mOwner{ entt::null };
     };
 
     /**
@@ -308,7 +320,7 @@ namespace mikoto::scene {
     public:
         GroupComponent() = default;
 
-        // Membership belongs to the scene; use World::DuplicateActor to clone groups.
+        /** Membership belongs to the scene; use World::DuplicateActor to clone groups. */
         GroupComponent( const GroupComponent &other ) = delete;
         GroupComponent( GroupComponent &&other ) = default;
 

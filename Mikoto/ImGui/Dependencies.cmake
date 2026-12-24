@@ -22,7 +22,7 @@ if(MIKOTO_USE_VCPKG)
     target_include_directories(Mikoto PUBLIC "${MIKOTO_SOURCE_DIR}/Vendor/ImOGuizmo"
         "${MIKOTO_SOURCE_DIR}/Vendor/imgui_node_editor")
 
-    target_compile_definitions(Mikoto PUBLIC IMGUI_USE_WCHAR32 IMGUI_IMPL_VULKAN_USE_VOLK)
+    target_compile_definitions(Mikoto PUBLIC IMGUI_USE_WCHAR32)
 
     target_sources(Mikoto PRIVATE "${MIKOTO_SOURCE_DIR}/Vendor/imgui_node_editor/imgui_node_editor.cpp"
         "${MIKOTO_SOURCE_DIR}/Vendor/imgui_node_editor/imgui_node_editor_api.cpp"
@@ -80,8 +80,6 @@ else()
         "${implot_SOURCE_DIR}/implot.cpp"
         "${implot_SOURCE_DIR}/implot_items.cpp"
         "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
-        "${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp"
-        "${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp"
         "${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp"
         "${imguizmo_SOURCE_DIR}/src/GraphEditor.cpp"
         "${imguizmo_SOURCE_DIR}/src/ImCurveEdit.cpp"
@@ -91,16 +89,10 @@ else()
         "${IMGUI_NO_EDITOR_ROOT}/imgui_node_editor_api.cpp"
         "${IMGUI_NO_EDITOR_ROOT}/crude_json.cpp"
         "${IMGUI_NO_EDITOR_ROOT}/imgui_canvas.cpp")
-    if(MSVC)
-        target_sources(Mikoto PRIVATE
-            "${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp"
-            "${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp"
-            "${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp")
-    endif()
     target_include_directories(Mikoto PUBLIC
         "${implot_SOURCE_DIR}"
         "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends" "${imguizmo_SOURCE_DIR}/src"
         "${IMOGUIZMO_INCLUDE_DIR}" "${IMGUI_NO_EDITOR_INCLUDE_DIR}")
 
-    target_compile_definitions(Mikoto PUBLIC IMGUI_USE_WCHAR32 IMGUI_IMPL_VULKAN_USE_VOLK)
+    target_compile_definitions(Mikoto PUBLIC IMGUI_USE_WCHAR32)
 endif()

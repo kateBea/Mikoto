@@ -27,15 +27,16 @@ namespace mikoto::renderer {
 
     /** How blended surfaces combine. */
     enum class TransparencyMethod : core::u32 {
-        eSorted,          // back to front per draw ( meshes ) or per billboard ( particles )
-        eOrderIndependent,// adaptive voxel-based OIT ( Drobot 2025 ): any draw order
+        eSorted,          /**< back to front per draw ( meshes ) or per billboard ( particles ) */
+        eOrderIndependent, /**< adaptive voxel-based OIT ( Drobot 2025 ): any draw order */
         eCount
     };
 
+    /** What transparency shows instead of its look. */
     enum class TransparencyDebugView : core::u32 {
         eNone,
-        eTransmittance,// light the grid lets through to the opaque surface, with cell borders
-        eSlices,       // the physical slice at the opaque surface's depth
+        eTransmittance, /**< light the grid lets through to the opaque surface, with cell borders */
+        eSlices,       /**< the physical slice at the opaque surface's depth */
         eCount
     };
 
@@ -48,10 +49,10 @@ namespace mikoto::renderer {
      * colour change the graph; distance and the debug view apply every frame. */
     struct TransparencySettings {
         TransparencyMethod mMethod{ TransparencyMethod::eSorted };
-        core::u32 mCellSize{ 8 };    // pixels per grid cell side ( Unreal's r.AVBOIT.PixelSize )
-        core::u32 mSlices{ 128 };    // physical depth slices: the grid's memory budget
-        core::f32 mMaxDistance{ 200.0f };// metres covered by the slices; farther falls in the last
-        bool mColored{};             // tinted transparency filters light per channel
+        core::u32 mCellSize{ 8 };    /**< pixels per grid cell side ( Unreal's r.AVBOIT.PixelSize ) */
+        core::u32 mSlices{ 128 };    /**< physical depth slices: the grid's memory budget */
+        core::f32 mMaxDistance{ 200.0f }; /**< metres covered by the slices; farther falls in the last */
+        bool mColored{};             /**< tinted transparency filters light per channel */
         TransparencyDebugView mDebugView{ TransparencyDebugView::eNone };
 
         MKT_NODISCARD auto operator==( const TransparencySettings &other ) const -> bool = default;
@@ -87,6 +88,7 @@ namespace mikoto::renderer {
         core::u32 mEnabled{};
     };
 
+    /** Resources of order-independent transparency in the graph. */
     struct TransparencyModuleInfo {
         FGBufferHandle mFrame{};
         FGBufferHandle mOccupancy{};
@@ -95,7 +97,7 @@ namespace mikoto::renderer {
         FGBufferHandle mTransmittance{};
         FGBufferHandle mOpaque{};
 
-        // The accumulation targets every client adds to: ( sum w C, sum w ) and sum sigma.
+        /** The accumulation targets every client adds to: ( sum w C, sum w ) and sum sigma. */
         FGTextureHandle mAccumulation{};
         FGTextureHandle mExtinctionTarget{};
         rhi::Format mExtinctionFormat{ rhi::Format::eR32_FLOAT };
@@ -106,7 +108,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mResolveAddPipeline{};
         FGPipelineHandle mDebugPipeline{};
 
-        // The grid is in use: blended meshes and particles draw order-independent.
+        /** The grid is in use: blended meshes and particles draw order-independent. */
         bool mOrderIndependent{};
     };
 
@@ -135,8 +137,8 @@ namespace mikoto::renderer {
      * With the sorted method only hair uses the targets and the resolve, with its own depth
      * weight ( Hair_Frag ). Under MSAA and in the compatibility renderer transparency stays sorted.
      * The grid's memory is cells x slices x channels x 4 bytes for the extinction plus cells x
-     * slices x 4 bytes of transmittance; the slice budget bounds it ( a sparse store is future
-     * work, see avboit-transparency-plan.md ).
+     * slices x 4 bytes of transmittance; the slice budget bounds it ( a sparse store would
+     * need less ).
      */
     class TransparencyModule {
     public:
@@ -181,7 +183,7 @@ namespace mikoto::renderer {
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
     };
 
-    // Client stages ( push constants of meshes, particles and hair; base/Transparency_Helpers ).
+    /** Client stages ( push constants of meshes, particles and hair; base/Transparency_Helpers ). */
     inline constexpr core::u32 kTransparencyStageShade{ 0 };
     inline constexpr core::u32 kTransparencyStageOccupancy{ 1 };
     inline constexpr core::u32 kTransparencyStageSplat{ 2 };

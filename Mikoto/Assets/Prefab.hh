@@ -51,7 +51,7 @@ namespace mikoto::asset {
     };
 
     /**
-     * @brief Reusable, single-root actor hierarchy stored as .mktprefab or .mktprefab.zst.
+     * Reusable, single-root actor hierarchy stored as .mktprefab or .mktprefab.zst.
      * Uses the world component codec for capture and reconstruction.
      * PrefabData owns the archive, with no live registry, physics world or renderer.
      * Instances receive independent actor IDs; nested prefab links and overrides are deferred.

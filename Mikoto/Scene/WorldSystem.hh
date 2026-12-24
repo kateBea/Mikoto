@@ -51,12 +51,14 @@ namespace mikoto::scene {
     class Actor;
     class World;
 
+    /** Whether a world is edited, played, or simulated without scripts. */
     enum class WorldState {
         eIdle,
         ePlaying,
         eSimulating
     };
 
+    /** The order of a world's update. */
     enum class WorldPhase : core::u8 {
         eScripts,
         eAnimation,
@@ -83,6 +85,7 @@ namespace mikoto::scene {
         core::u64 mFrame{};
     };
 
+    /** The frame a system is updated for. */
     struct WorldFrame {
         World &mWorld;
         const WorldTime &mTime;
@@ -92,6 +95,7 @@ namespace mikoto::scene {
         bool mTransformsChanged{};
     };
 
+    /** A part of a world that is updated each frame, such as physics or animation. Systems run in the order of their phases. */
     class WorldSystem {
     public:
         /** Connects registry observers; called once when the world installs the system. */

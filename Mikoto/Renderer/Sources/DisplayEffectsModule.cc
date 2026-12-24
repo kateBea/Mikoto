@@ -52,34 +52,6 @@ namespace mikoto::renderer {
     auto DisplayEffectsModule::SetMultisampling( rhi::Multisampling multisampling ) -> void {
     }
 
-    auto DisplayEffectsModule::RegisterLensDirtPass( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        graph.AddTask( FGTask::Raster( "LensDirt" )
-            .Executes( []( RasterContext&, core::Blackboard& ) {
-                // Nothing
-            } ) );
-    }
-
-    auto DisplayEffectsModule::RegisterLensFlarePass( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        graph.AddTask( FGTask::Raster( "LensFlare" )
-            .Executes( []( RasterContext&, core::Blackboard& ) {
-                // Nothing
-            } ) );
-    }
-
-    auto DisplayEffectsModule::RegisterMotionBlurrPass( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        // https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-27-motion-blur-post-processing-effect
-        graph.AddTask( FGTask::Raster( "MotionBlurr" )
-            .Executes( []( RasterContext&, core::Blackboard& ) {
-                // Nothing
-            } ) );
-    }
-
     auto DisplayEffectsModule::RegisterVignetteShapeRenderPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
         auto& info{ graph.GetOrCreate<DisplayEffectsModuleInfo>() };

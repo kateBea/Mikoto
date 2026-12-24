@@ -35,7 +35,7 @@
 
 namespace mikoto::renderer {
 
-    // Simplified physics debug renderer
+    /** Simplified physics debug renderer */
     struct PhysicsDebugRendererSimpleCreateInfo {
         rhi::IGpuDevice* mDevice{};
         eastl::string_view mName{};
@@ -49,12 +49,14 @@ namespace mikoto::renderer {
         auto SetRenderResolution( rhi::RenderResolution resolution ) -> PhysicsDebugRendererSimpleCreateInfo&;
     };
 
+    /** A triangle of the physics view, in the world. */
     struct DebugTriangle {
         DebugVertex mV1{};
         DebugVertex mV2{};
         DebugVertex mV3{};
     };
 
+    /** A text of the physics view, in the world. */
     struct DebugText {
         core::float4 mPosition{};
         core::float4 mColor{};

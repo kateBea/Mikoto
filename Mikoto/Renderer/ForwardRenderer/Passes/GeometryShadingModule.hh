@@ -46,22 +46,25 @@ namespace mikoto::renderer {
     // https://catlikecoding.com/unity/tutorials/procedural-grid/
     // https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-18-using-vertex-texture-displacement
 
+    /** What is behind the scene. */
     enum class SceneBackgroundType {
         eSkybox,
-        ePrefilterMap,// Blurred map (In shader mip 3 is used)
+        ePrefilterMap, /**< Blurred map (In shader mip 3 is used) */
         eClearColor,
     };
 
+    /** Resources of the wireframe view. */
     struct WireframeData {
         FGTextureHandle mColorImage{};
         FGPipelineHandle mDefaultPipeline{};
         FGPipelineHandle mOutputMergePipeline{};
     };
 
+    /** What shading reads and writes in the graph. */
     struct GeomShadingModuleInfo {
         FGTextureHandle mBrdfColorTarget{};
 
-        // Final composition image
+        /** Final composition image */
         FGTextureHandle mColorImage{};
 
         // IBL environment textures
@@ -77,7 +80,7 @@ namespace mikoto::renderer {
 
         FGPipelineHandle mShadingPipeline{};
 
-        // Opaque shading from the visibility buffer (replaces the PBR_Radiance raster).
+        /** Opaque shading from the visibility buffer (replaces the PBR_Radiance raster). */
         FGPipelineHandle mVisibilityShadingPipeline{};
         FGBufferHandle mVisibilityShadingFrame{};
         FGPipelineHandle mSkyboxRenderPipeline{};
@@ -110,14 +113,17 @@ namespace mikoto::renderer {
         FGBufferHandle mSkyboxGraph{};
     };
 
+    /** Shades opaque geometry and prepares light from the sky. */
     class GeometryShadingModule {
     public:
-        // The projected sky cube: 2048 keeps the visible sky sharp. Capture faces are at most 512
-        // texels wide, so their views project the sky at that size ( about 250 MB less each ).
+        /**
+         * The projected sky cube: 2048 keeps the visible sky sharp. Capture faces are at most 512
+         * texels wide, so their views project the sky at that size ( about 250 MB less each ).
+         */
         static constexpr core::u32 kSkyboxSize{ 2048 };
         static constexpr core::u32 kCaptureSkyboxSize{ 512 };
 
-        // Prefiltered reflections need less resolution than the visible sky.
+        /** Prefiltered reflections need less resolution than the visible sky. */
         static constexpr core::u32 kPrefilterSize{ 512 };
 
         explicit GeometryShadingModule( rhi::RenderResolution resolution );
@@ -129,9 +135,9 @@ namespace mikoto::renderer {
         auto RegisterSkyboxGeometryUpload( FrameGraph& graph ) -> void;
 
         /**
-         * @brief Generates averaged source-cubemap mips used by GGX prefiltering.
+         * Generates averaged source-cubemap mips used by GGX prefiltering.
          * @param graph Graph receiving one render pass and one copy pass per mip.
-         * @details Reduces bright HDR sampling dots baked into reflections. These
+         * Reduces bright HDR sampling dots baked into reflections. These
          * source mips are separate from the prefilter's roughness-dependent output.
          * Each pass batches all six faces; a 2048 cubemap requires 22 passes.
          * Register after skybox projection and before prefiltering.
@@ -146,21 +152,23 @@ namespace mikoto::renderer {
 
         auto SetMultisampling( rhi::Multisampling samples ) -> void;
 
-        // Not Opaque Passes
+        /** Not Opaque Passes */
         auto RegisterTransparentPass( FrameGraph& graph ) -> void;
 
-        // Blended surfaces of materials drawn after depth of field, back to front over its result. One
-        // sample per pixel, also under MSAA.
+        /**
+         * Blended surfaces of materials drawn after depth of field, back to front over its result. One
+         * sample per pixel, also under MSAA.
+         */
         auto RegisterAfterDepthOfField( FrameGraph& graph ) -> void;
         auto RegisterContours( FrameGraph& graph, bool rasterLighting = true ) -> void;
 
-        /** @brief Supplies isolated skin diffuse lighting to the subsurface module. */
+        /** Supplies isolated skin diffuse lighting to the subsurface module. */
         auto RegisterSubsurfaceLighting( FrameGraph& graph ) -> void;
 
         auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
 
-        /** @brief Selects environment target capacity before graph registration: a sky cube of
+        /** Selects environment target capacity before graph registration: a sky cube of
          * @p skyboxSize per face ( kSkyboxSize, or kCaptureSkyboxSize for reflection probe captures ).
          * Missing environments use tiny placeholders so bindings remain valid.
          */
@@ -169,18 +177,20 @@ namespace mikoto::renderer {
         auto SetClearColor( const rhi::Color& color ) -> void;
         auto SetResolution( rhi::RenderResolution resolution ) -> void;
 
-        // Wireframe
-        // Makes it so that our final composition image is merged with wireframe view
+        /**
+         * Wireframe
+         * Makes it so that our final composition image is merged with wireframe view
+         */
         auto SetMergeWireframeToFinalOutput( bool merge ) -> void;
 
-        // Register after SSS composition/MSAA resolve so overlays are not overwritten.
+        /** Register after SSS composition/MSAA resolve so overlays are not overwritten. */
         auto RegisterWireframe( FrameGraph& graph ) -> void;
 
-        // SSAO
+        /** SSAO */
         auto SetEnableSsao( bool enable ) -> void;
         auto SetSsaoIntensity( core::f32 value ) -> void;
 
-        // HDR
+        /** HDR */
         auto SetGamma( core::f32 value ) -> void;
         auto SetSkyboxBlur( core::f32 blur ) -> void;
         auto SetExposure( core::f32 value ) -> void;

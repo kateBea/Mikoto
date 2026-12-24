@@ -27,24 +27,26 @@
 
 namespace mikoto::renderer {
 
-    // Mesh shadow maps for the clouds: one 1024-square map per cloud for the sun, six 256-square
-    // faces per point light and one per spot light. At eight clouds and lights that is about
-    // 44 MiB of depth.
+    /**
+     * Mesh shadow maps for the clouds: one 1024-square map per cloud for the sun, six 256-square
+     * faces per point light and one per spot light. At eight clouds and lights that is about
+     * 44 MiB of depth.
+     */
     inline constexpr core::u32 kCloudSunMapSize{ 1024 };
     inline constexpr core::u32 kCloudLocalMapSize{ 256 };
     inline constexpr core::u32 kCloudCubeFaces{ 6 };
 
-    // The sun map keeps two texels of border, so filtering at the cloud's edge stays inside it.
+    /** The sun map keeps two texels of border, so filtering at the cloud's edge stays inside it. */
     inline constexpr core::u32 kCloudSunMapBorder{ 4 };
 
-    // Below this the sun is treated as straight up, and the light basis picks another up vector.
+    /** Below this the sun is treated as straight up, and the light basis picks another up vector. */
     inline constexpr core::f32 kCloudVerticalCosine{ 0.99f };
 
     inline auto GetCloudLightUp( const core::float3 &forward ) -> core::float3 {
         return glm::abs( forward.y ) > kCloudVerticalCosine ? core::float3{ 0, 0, 1 } : core::float3{ 0, 1, 0 };
     }
 
-    // The eight corners of the unit box at ±0.5.
+    /** The eight corners of the unit box at ±0.5. */
     inline auto GetCloudBoxCorner( core::u32 corner ) -> core::float4 {
         return core::float4{ corner & 1 ? 0.5f : -0.5f, corner & 2 ? 0.5f : -0.5f, corner & 4 ? 0.5f : -0.5f, 1.0f };
     }
@@ -77,7 +79,7 @@ namespace mikoto::renderer {
                    -maximum.z - glm::max( upstreamDistance, 1.0f ), -minimum.z + 1.0f ) * view;
     }
 
-    // Local light maps cover range / 1000 to range: the near plane keeps depth precision.
+    /** Local light maps cover range / 1000 to range: the near plane keeps depth precision. */
     inline constexpr core::f32 kCloudLocalNearFraction{ 0.001f };
     inline constexpr core::f32 kCloudMinimumLocalNear{ 0.001f };
     inline constexpr core::f32 kCloudMinimumLocalRange{ 0.02f };
@@ -102,9 +104,11 @@ namespace mikoto::renderer {
                glm::lookAtRH( float3{}, forward, up ) * glm::translate( float4x4{ 1 }, -position );
     }
 
-    // Bolt shape: a 24-segment trunk falling one bolt length, then up to eight branches of eight
-    // segments each, starting in its upper middle. Radiance follows the flash envelope only, so
-    // the topology stays fixed within one flash.
+    /**
+     * Bolt shape: a 24-segment trunk falling one bolt length, then up to eight branches of eight
+     * segments each, starting in its upper middle. Radiance follows the flash envelope only, so
+     * the topology stays fixed within one flash.
+     */
     inline constexpr core::u32 kCloudBoltTrunkSegments{ 24 };
     inline constexpr core::u32 kCloudBoltMaxBranches{ 8 };
     inline constexpr core::u32 kCloudBoltBranchSegments{ 8 };

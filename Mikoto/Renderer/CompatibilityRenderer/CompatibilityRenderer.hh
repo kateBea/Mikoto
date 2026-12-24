@@ -65,14 +65,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetDiagnostics() const -> const ISceneDiagnostics * override { return this; }
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
 
-        // IScenePicking
+        /** IScenePicking */
         MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo& viewport, eastl::span<const core::u64> behind ) -> bool override;
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32> override;
         MKT_NODISCARD auto ReadSelectionRectangle(
             const ReadPixelViewportInfo& first,
             const ReadPixelViewportInfo& last ) const -> eastl::vector<core::u32> override;
 
-        // ISceneDiagnostics: no path tracer, denoiser or physics overlay here.
+        /** ISceneDiagnostics: no path tracer, denoiser or physics overlay here. */
         MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics override;
         MKT_NODISCARD auto GetShadowDiagnostics() const -> const ShadowDiagnostics& override;
         MKT_NODISCARD auto GetSharedMaterialCount() const -> core::usize override { return {}; }
@@ -85,7 +85,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetRenderStateError() const -> const eastl::string& override { return GetRayTracingError(); }
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
 
-        // IGraphInspection
+        /** IGraphInspection */
         MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl& override;
         MKT_NODISCARD auto GetPassStatistics() const
             -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics>& override;

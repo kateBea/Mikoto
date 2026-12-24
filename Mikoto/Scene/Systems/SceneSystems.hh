@@ -49,7 +49,6 @@ namespace mikoto::scene {
      */
     class AnimationWorldSystem final : public WorldSystem {
     public:
-        auto OnClear( World &world ) -> void override;
         auto Update( WorldFrame &frame ) -> void override;
         auto OnStateChanged( World &world, WorldState previous, WorldState next ) -> void override;
 

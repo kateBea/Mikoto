@@ -1,0 +1,63 @@
+ClipSettings: 1
+Clips:
+  - Clip: Walking_A
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Step, Time: 0.133, Value: 1.0}
+      - {Name: Step, Time: 0.667, Value: 1.0}
+  - Clip: Running_A
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Step, Time: 0.15, Value: 1.0}
+      - {Name: Step, Time: 0.55, Value: 1.0}
+  - Clip: Walking_Backwards
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Step, Time: 0.08, Value: 1.0}
+      - {Name: Step, Time: 0.587, Value: 1.0}
+  - Clip: Running_Strafe_Left
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Step, Time: 0.14, Value: 1.0}
+      - {Name: Step, Time: 0.55, Value: 1.0}
+  - Clip: Running_Strafe_Right
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Step, Time: 0.15, Value: 1.0}
+      - {Name: Step, Time: 0.54, Value: 1.0}
+  - Clip: Jump_Land
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Step, Time: 0.05, Value: 1.0}
+  - Clip: Dodge_Forward
+    RootMotion: Extract
+    RootTurns: false
+    Events: []
+  - Clip: Dodge_Backward
+    RootMotion: Extract
+    RootTurns: false
+    Events: []
+  - Clip: Dodge_Left
+    RootMotion: Extract
+    RootTurns: false
+    Events: []
+  - Clip: Dodge_Right
+    RootMotion: Extract
+    RootTurns: false
+    Events: []
+  - Clip: "2H_Ranged_Shoot"
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Shot, Time: 0.08, Value: 1.0}
+  - Clip: "2H_Ranged_Reload"
+    RootMotion: Keep
+    RootTurns: false
+    Events:
+      - {Name: Loaded, Time: 1.15, Value: 1.0}

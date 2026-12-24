@@ -467,7 +467,7 @@ namespace mikoto::editor {
         ImGui::SameLine();
         ImGui::SetNextItemWidth( ImGui::GetFontSize() * 14 );
 
-        if ( imgui::InputText( mName, ImGuiInputTextFlags_EnterReturnsTrue ) || ImGui::IsItemDeactivatedAfterEdit() ) {
+        if ( imgui::widget::InputText( mName, ImGuiInputTextFlags_EnterReturnsTrue ) || ImGui::IsItemDeactivatedAfterEdit() ) {
             LoadGolden();
         }
 
@@ -482,7 +482,7 @@ namespace mikoto::editor {
             static_cast<i32>( renderer::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
 
         ImGui::BeginDisabled( !mGolden );
-        imgui::ToggleSwitch( MKT_LOC( "reference_render_golden_camera" ).c_str(), mUseGoldenCamera );
+        imgui::widget::ToggleSwitch( MKT_LOC( "reference_render_golden_camera" ).c_str(), mUseGoldenCamera );
         ImGui::EndDisabled();
         imgui::widget::TooltipText( MKT_LOC( "reference_render_golden_camera_tooltip" ) );
 
@@ -626,11 +626,11 @@ namespace mikoto::editor {
             const auto width{ ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * ( columns - 1.0f ) ) / columns };
             const ImVec2 size{ width, width * aspect };
 
-            ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( image ), size );
+            imgui::widget::Image( image, size );
 
             if ( mErrorMap ) {
                 ImGui::SameLine();
-                ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( mErrorMap ), size );
+                imgui::widget::Image( mErrorMap, size );
                 imgui::widget::TooltipText( MKT_LOC( "reference_render_error_map" ) );
             }
         }

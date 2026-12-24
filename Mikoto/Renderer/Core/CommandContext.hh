@@ -68,8 +68,10 @@
 
 namespace mikoto::renderer {
 
-    // Matches non-indexed indirect commands on Vulkan and D3D12.
-    // https://docs.vulkan.org/refpages/latest/refpages/source/VkDrawIndirectCommand.html
+    /**
+     * Matches non-indexed indirect commands on Vulkan and D3D12.
+     * https://docs.vulkan.org/refpages/latest/refpages/source/VkDrawIndirectCommand.html
+     */
     struct DrawIndirectCommand {
         core::u32 mVertexCount{};
         core::u32 mInstanceCount{};
@@ -81,6 +83,7 @@ namespace mikoto::renderer {
     // mesh-local indices in the hardware index stream permits vertex reuse;
     // attributes still come from the existing BDA streams and shared layout.
     // https://docs.vulkan.org/refpages/latest/refpages/source/VkDrawIndexedIndirectCommand.html
+    /** The arguments of one indexed draw as the graphics card reads them from a buffer. */
     struct DrawIndexedIndirectCommand {
         core::u32 mIndexCount{};
         core::u32 mInstanceCount{};
@@ -89,6 +92,7 @@ namespace mikoto::renderer {
         core::u32 mFirstInstance{};
     };
 
+    /** Indexed draws whose arguments, and maybe whose number, are in buffers. */
     struct DrawIndexedIndirectState {
         core::u32 mDrawCount{};
         core::u32 mFirstDraw{};
@@ -105,6 +109,7 @@ namespace mikoto::renderer {
         auto SetFirstDraw( core::u32 first ) -> DrawIndexedIndirectState &;
     };
 
+    /** Draws whose arguments are in a buffer. */
     struct DrawIndirectState {
         core::u32 mInstanceCount{};
         core::u32 mFirstDraw{};
@@ -115,7 +120,9 @@ namespace mikoto::renderer {
         auto SetFirstDraw( core::u32 first ) -> DrawIndirectState &;
     };
 
+    /** What a pass draws into. */
     struct RenderBeginDescription {
+        /** A color target and what happens to its contents first. */
         struct RenderTargetState {
             rhi::Color mClearColor{ rhi::kColorWhite };
             rhi::LoadOp mLoadOp{ rhi::LoadOp::eLoad };
@@ -138,9 +145,11 @@ namespace mikoto::renderer {
         auto AddRenderTarget( FGTextureHandle target, const rhi::Color &c, rhi::LoadOp op = rhi::LoadOp::eClear, core::u32 faceIndex = 0, core::u32 mipLevel = 0 ) -> RenderBeginDescription &;
     };
 
-    // External SDK compute dispatches use fixed bindings instead of the shared bindless table.
-    // Internal textures enter/leave each dispatch in graph-declared UAV state. The context
-    // owns the short-lived SRV transitions; callers still declare every graph dependency.
+    /**
+     * External SDK compute dispatches use fixed bindings instead of the shared bindless table.
+     * Internal textures enter/leave each dispatch in graph-declared UAV state. The context
+     * owns the short-lived SRV transitions; callers still declare every graph dependency.
+     */
     struct ExternalComputeTexture {
         FGTextureHandle mTexture{};
         core::u32 mSlot{};
@@ -148,6 +157,7 @@ namespace mikoto::renderer {
         bool mInternal{};
     };
 
+    /** A dispatch with an SDK's own shader and bindings. */
     struct ExternalComputeDispatch {
         rhi::IGpuDevice *mDevice{};
         rhi::PipelineHandle mPipeline{};
@@ -207,6 +217,7 @@ namespace mikoto::renderer {
 
         using PassContext::PassContext;
 
+        /** Copies the data now, so it may go away after the call. */
         auto Upload( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void;
 
         template<typename T>
@@ -231,6 +242,12 @@ namespace mikoto::renderer {
 
         /** An exact region copy between distinct textures of equally sized regions. */
         auto CopyTexture( FGTextureHandle source, const rhi::TextureSlice &sourceSlice, FGTextureHandle destination, const rhi::TextureSlice &destinationSlice ) -> void;
+
+        /** Copies luma and chroma into a picture to encode; the pass writes the picture's image as eCopy. */
+        auto WriteVideoPicture( rhi::VideoSurfaceHandle picture, FGTextureHandle luma, FGTextureHandle chroma ) -> void;
+
+        /** Hands an encoded picture to the CPU; the pass comes after the one that encodes it. */
+        auto ReadVideoPicture( rhi::VideoEncoderHandle encoder, core::u32 slot ) -> void;
 
         /** Resolves a multisampled texture into a single-sampled one of the same extent. */
         auto Resolve( FGTextureHandle source, FGTextureHandle destination ) -> void;
@@ -303,10 +320,18 @@ namespace mikoto::renderer {
         using ShaderContext::ShaderContext;
 
         auto DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void;
+
+        /** Counts groups, not threads. */
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void;
 
-        // Denoiser state and images must be declared by the pass. These operations
-        // record through the RHI and never submit work or expose native commands.
+        /** A dispatch whose three group counts an earlier task wrote; declare the buffer with
+         * FGTask::IndirectArguments. */
+        auto DispatchIndirect( FGBufferHandle arguments, core::u32 offset = 0 ) -> void;
+
+        /**
+         * Denoiser state and images must be declared by the pass. These operations
+         * record through the RHI and never submit work or expose native commands.
+         */
         MKT_NODISCARD auto InitializeDenoiser( FGDenoiserHandle denoiser ) -> bool;
         MKT_NODISCARD auto GetDenoiserError( FGDenoiserHandle denoiser ) -> eastl::string;
         MKT_NODISCARD auto DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult;
@@ -320,6 +345,8 @@ namespace mikoto::renderer {
         using ShaderContext::ShaderContext;
 
         auto BindShaderTable( FGShaderTableHandle table ) -> void;
+
+        /** Starts one ray generation per pixel. */
         auto DispatchRays( core::u32 width, core::u32 height ) -> void;
 
         /** Builds changed BLASes, reusing unchanged shapes, then the TLAS, and publishes it.
@@ -345,6 +372,8 @@ namespace mikoto::renderer {
 
         auto EndRender() -> void;
         auto SetViewport( const rhi::ViewportState &viewport ) -> void;
+
+        /** Starts drawing into the targets. Copies and dispatches have to wait until EndRender. */
         auto BeginRender( const RenderBeginDescription &description ) -> void;
 
         // Targets declared with FGTask::SwitchableTarget change use while the task records.
@@ -379,17 +408,31 @@ namespace mikoto::renderer {
         auto DispatchMeshIndirect( FGBufferHandle arguments, core::u32 offset ) -> void;
     };
 
-    /** Video decode on the decode queue. */
-    class VideoContext final {
+    /** Picture decoding, on the decode queue. */
+    class VideoDecodeContext final {
     public:
-        static constexpr FGPassType kPassType{ FGPassType::eVideo };
+        static constexpr FGPassType kPassType{ FGPassType::eVideoDecode };
 
-        explicit VideoContext( FGPassRecording &recording );
+        explicit VideoDecodeContext( FGPassRecording &recording );
 
         /** The pass declares its bitstream, output and reference images; the graph
          * transitions them and moves them between queues around the decode batch.
          */
         auto DecodeVideo( const rhi::VideoDecodeDescription &description ) -> void;
+
+    private:
+        FGPassRecording &mRecording;
+    };
+
+    /** Picture encoding, on the encode queue. */
+    class VideoEncodeContext final {
+    public:
+        static constexpr FGPassType kPassType{ FGPassType::eVideoEncode };
+
+        explicit VideoEncodeContext( FGPassRecording &recording );
+
+        /** The pass declares the picture as eVideoEncodeSource. */
+        auto EncodeVideo( const rhi::VideoEncodeDescription &description ) -> void;
 
     private:
         FGPassRecording &mRecording;

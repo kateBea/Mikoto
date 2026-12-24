@@ -30,11 +30,13 @@
 
 namespace mikoto::renderer {
 
-    // Layers a view keeps for its screen documents. A filtered element takes one, one with a mask
-    // image or a backdrop filter two; nested ones add up. A deeper document draws unfiltered.
+    /**
+     * Layers a view keeps for its screen documents. A filtered element takes one, one with a mask
+     * image or a backdrop filter two; nested ones add up. A deeper document draws unfiltered.
+     */
     inline constexpr core::u32 kGameUiLayers{ 4 };
 
-    // Images the filters work in: a blurred shadow under its element needs three.
+    /** Images the filters work in: a blurred shadow under its element needs three. */
     inline constexpr core::u32 kGameUiScratchImages{ 3 };
 
     /** A list to draw this frame, where its pixels go and where its data was uploaded. */
@@ -42,13 +44,13 @@ namespace mikoto::renderer {
         const ui::UiDrawList *mList{};
         core::float4x4 mProjection{ 1.0f };
 
-        core::float2 mPixelScale{ 1.0f };// the image's pixels per list pixel
-        bool mPanel{};                   // in the world: tested against its depth, without layers
+        core::float2 mPixelScale{ 1.0f }; /**< the image's pixels per list pixel */
+        bool mPanel{};                   /**< in the world: tested against its depth, without layers */
 
         core::u32 mFirstDraw{};
         core::u32 mFirstFilter{};
 
-        eastl::shared_ptr<ui::UiSavedLayer> mSavedLayer{};// set when the list fills a texture
+        eastl::shared_ptr<ui::UiSavedLayer> mSavedLayer{}; /**< set when the list fills a texture */
     };
 
     /** What the replay draws with. The image and all the targets have the view's size. */
@@ -56,11 +58,11 @@ namespace mikoto::renderer {
         // Targets.
         FGTextureHandle mImage{};
         FGTextureHandle mDepth{};
-        FGTextureHandle mClipMask{};// how many clip shapes cover each pixel
+        FGTextureHandle mClipMask{}; /**< how many clip shapes cover each pixel */
         FGTextureHandle mMaskImage{};
         eastl::array<FGTextureHandle, kGameUiLayers> mLayers{};
         eastl::array<FGTextureHandle, kGameUiScratchImages> mScratch{};
-        bool mHasLayers{};// false: no layers, mask image or scratch images
+        bool mHasLayers{}; /**< false: no layers, mask image or scratch images */
 
         // Pipelines.
         FGPipelineHandle mPanelPipeline{};

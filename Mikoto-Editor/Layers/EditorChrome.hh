@@ -18,6 +18,7 @@
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
+    /** The title bar, the dock space and the status bar. */
     class EditorChrome {
     public:
         explicit EditorChrome( EditorContext &context )
@@ -26,21 +27,21 @@ namespace mikoto::editor {
 
         auto InitTitleBar() -> void;
 
-        /** @brief Toggles one viewport inside the workspace without changing the saved dock layout. */
+        /** Toggles one viewport inside the workspace without changing the saved dock layout. */
         auto ToggleViewportPresentation( ScreenPresentTarget target ) -> void;
 
         auto UpdateDockSpace() -> void;
 
-        /** @brief Draws message counts, the optional clock, background work, project status and version. */
+        /** Draws message counts, the optional clock, background work, project status and version. */
         auto DrawStatusBar() -> void;
 
-        /** @brief Draws progress and its divider before the reserved project/version space; returns their width. */
+        /** Draws progress and its divider before the reserved project/version space; returns their width. */
         auto DrawBackgroundActivity( core::f32 trailingWidth ) -> core::f32;
 
-        /** @brief Draws a short hover preview or the full list in the scrollable task popup. */
+        /** Draws a short hover preview or the full list in the scrollable task popup. */
         auto DrawBackgroundActivityDetails( bool expanded ) -> void;
 
-        /** @brief Rebuilds the default dock arrangement and restores its visible panels. */
+        /** Rebuilds the default dock arrangement and restores its visible panels. */
         auto ResetPanelLayout() -> void;
 
         auto DrawTitleBarIcon() -> void;

@@ -356,8 +356,38 @@ namespace mikoto::platform {
         PollWindowEvents();
     }
 
+    auto MainWindow::UpdateState( const SDL_Event &event ) -> void {
+        switch ( event.type ) {
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                mShouldClose = true;
+                break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                mWidth = event.window.data1;
+                mHeight = event.window.data2;
+                break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                mIsMinimized = true;
+                break;
+            case SDL_EVENT_WINDOW_MAXIMIZED:
+                mIsMaximized = true;
+                mIsMinimized = false;
+                break;
+            case SDL_EVENT_WINDOW_RESTORED:
+                mIsMinimized = false;
+                mIsMaximized = false;
+                SDL_GetWindowSizeInPixels( mWindow, &mWidth, &mHeight );
+                break;
+            default:
+                break;
+        }
+    }
+
     auto MainWindow::PushEvent( const SDL_Event &event ) -> void {
         MKT_BEGIN_PROFILER();
+
+        // The window knows its size and state with or without an event system.
+        UpdateState( event );
+
         auto events{ platform::EventSystem::GetPtr() };
 
         if ( !events || !events->IsInitialized() ) {
@@ -366,21 +396,13 @@ namespace mikoto::platform {
 
         switch ( event.type ) {
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                mShouldClose = true;
                 events->Queue<platform::WindowCloseEvent>();
                 break;
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                mWidth = event.window.data1;
-                mHeight = event.window.data2;
                 events->Queue<platform::WindowResizedEvent>( mWidth, mHeight );
                 break;
             case SDL_EVENT_WINDOW_MINIMIZED:
-                mIsMinimized = true;
                 events->Queue<platform::WindowResizedEvent>( 0, 0 );
-                break;
-            case SDL_EVENT_WINDOW_MAXIMIZED:
-                mIsMaximized = true;
-                mIsMinimized = false;
                 break;
             case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
                 // Fullscreen requests may complete asynchronously. SDL has now
@@ -389,9 +411,6 @@ namespace mikoto::platform {
                 break;
             case SDL_EVENT_WINDOW_RESTORED:
                 RefreshWindowChrome();
-                mIsMinimized = false;
-                mIsMaximized = false;
-                SDL_GetWindowSizeInPixels( mWindow, &mWidth, &mHeight );
                 events->Queue<platform::WindowResizedEvent>( mWidth, mHeight );
                 break;
             case SDL_EVENT_WINDOW_FOCUS_GAINED:

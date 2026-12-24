@@ -71,8 +71,10 @@ namespace mikoto::platform {
         MOUSE_MOVED_EVENT,
         MOUSE_SCROLLED_EVENT,
 
-        // Panels Events
-        // Category [PANEL_EVENT_CATEGORY]
+        /**
+         * Panels Events
+         * Category [PANEL_EVENT_CATEGORY]
+         */
         CAMERA_ENABLE_ROTATION,
 
         INPUT_DEVICE_CONNECTION_EVENT,
@@ -110,7 +112,7 @@ namespace mikoto::platform {
     };
 
     /**
-     * @brief Returns the event category from the given event. The event could be part of
+     * Returns the event category from the given event. The event could be part of
      * different categories simultaneously.
      * @param type Event type whose category flags are requested.
      * @returns Event category for the given type
@@ -155,7 +157,7 @@ namespace mikoto::platform {
     }
 
     /**
-     * @brief Returns the exact string representation of the given EventType enum
+     * Returns the exact string representation of the given EventType enum
      * @param type Event type to name.
      * @returns EventType string representation
      */
@@ -211,17 +213,19 @@ namespace mikoto::platform {
 
 #if MIKOTO_MODULE_RENDERER
     /**
-     * @brief Pumps native events and routes them to their owning windows.
+     * Pumps native events and routes them to their owning windows.
      */
     auto PollWindowEvents() -> void;
 #endif
 
+    /** The integer behind EventCategoryFlags. */
     struct EventCategoryFlagsProperties {
         using Data = core::u32;
     };
 
     using EventCategoryFlags = core::Flags<EventCategoryFlagsProperties>;
 
+    /** The kinds of events; one event may be of several. */
     struct EventCategoryFlagsBits {
         static constexpr EventCategoryFlags APPLICATION{ BIT_SET( 1 ) };
         static constexpr EventCategoryFlags INPUT{ BIT_SET( 2 ) };
@@ -232,8 +236,9 @@ namespace mikoto::platform {
     };
 
     /**
-     * Abstract base class for engine events..
-     * */
+     * Something that happened, such as a key press or a resized window. Setting it handled keeps
+     * layers below from seeing it.
+     */
     class Event {
     public:
         Event(const Event& other) = default;

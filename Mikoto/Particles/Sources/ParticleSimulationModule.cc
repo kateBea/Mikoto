@@ -209,7 +209,7 @@ namespace mikoto::particles {
             } );
     }
 
-    auto ParticleSimulationModule::PrepareFrame( FrameGraph &graph ) -> void {
+    auto ParticleSimulationModule::PrepareFrame( FrameGraph & ) -> void {
         MKT_BEGIN_PROFILER();
 
         u32 cpuParticles{};
@@ -226,35 +226,8 @@ namespace mikoto::particles {
 
         // A power of two of at least one block, so every pass of the network divides evenly.
         const auto total{ eastl::min( cpuParticles + mGpuThreads, kMaxRenderedParticles ) };
-        const auto size{ total == 0 ? 0u : eastl::max( std::bit_ceil( total ), kSortBlock ) };
-
-        if ( size != mSortSize ) {
-            for ( const auto &pass: mSortPasses ) {
-                if ( size >= pass.mStage ) {
-                    graph.EnablePass( pass.mName );
-                }
-                else {
-                    graph.DisablePass( pass.mName );
-                }
-            }
-
-            mSortSize = size;
-        }
-
+        mSortSize = total == 0 ? 0u : eastl::max( std::bit_ceil( total ), kSortBlock );
         mPublishCollision = mGpuWorld && mCamera && mGpuWorld->ClaimCollision( this, RenderSystem::Get().GetFrameIndex() );
-
-        if ( mPublishCollision != mCollisionPassesEnabled ) {
-            for ( const auto name: { "ParticleSimulation_CollisionFrame", "ParticleSimulation_CollisionDepth" } ) {
-                if ( mPublishCollision ) {
-                    graph.EnablePass( name );
-                }
-                else {
-                    graph.DisablePass( name );
-                }
-            }
-
-            mCollisionPassesEnabled = mPublishCollision;
-        }
     }
 
     auto ParticleSimulationModule::GetDescriptor( TransferContext &context, const rhi::TextureHandle &texture ) -> u32 {
@@ -470,6 +443,7 @@ namespace mikoto::particles {
             .ReadsWrites( info.mArguments )
             .Writes( info.mAlphaKeys )
             .Writes( info.mAdditive )
+            .RunsWhen( [this] { return mSortSize != 0; } )
             .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
                 const auto threads{ as<u32>( mRenderData.size() ) + mGpuThreads };
 
@@ -505,11 +479,12 @@ namespace mikoto::particles {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
         info.mSortPipeline = CreateComputePipeline( graph, "ParticleSimulation_SortPipeline", "particles/ParticleSort_Comp.slang" );
 
-        // Every pass is registered for the largest list; PrepareFrame enables those the size needs.
+        // Every pass is registered for the largest list; those above this frame's size do not run.
         const auto add{ [this, &graph, &info]( eastl::string name, SortMode mode, u32 stage, u32 stride ) {
             graph.AddTask( FGTask::Compute( name )
                 .Reads( info.mArguments )
                 .ReadsWrites( info.mAlphaKeys )
+                .RunsWhen( [this, stage] { return mSortSize >= eastl::max( stage, kSortBlock ); } )
                 .Executes( [this, mode, stage, stride]( ComputeContext &context, Blackboard &blackboard ) {
                     const auto &data{ blackboard.Get<ParticleSimulationInfo>() };
 
@@ -526,12 +501,7 @@ namespace mikoto::particles {
                     } );
                     context.Dispatch( groups, 1, 1 );
                 } ) );
-
-            mSortPasses.push_back( { .mName = eastl::move( name ), .mStage = eastl::max( stage, kSortBlock ) } );
         } };
-
-        mSortPasses.clear();
-        mSortSize = ~0u;
 
         add( "ParticleSimulation_SortLocal", SortMode::eLocal, kSortBlock, 0 );
 
@@ -548,18 +518,12 @@ namespace mikoto::particles {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
         info.mCollisionPipeline = CreateComputePipeline( graph, "ParticleSimulation_CollisionPipeline", "particles/ParticleCollisionDepth_Comp.slang" );
 
-        // A new graph starts with every pass enabled.
-        mCollisionPassesEnabled = true;
-
         const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
 
         graph.AddTask( FGTask::Transfer( "ParticleSimulation_CollisionFrame" )
             .CopyDestination( info.mCollisionFrame )
+            .RunsWhen( [this] { return mPublishCollision; } )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
-                if ( !mPublishCollision ) {
-                    return;
-                }
-
                 const auto viewProjection{ mCamera->GetViewProjection() };
                 const auto &size{ kParticleCollisionDepthSize };
 
@@ -574,11 +538,8 @@ namespace mikoto::particles {
         graph.AddTask( FGTask::Compute( "ParticleSimulation_CollisionDepth" )
             .Reads( depth )
             .Writes( info.mCollisionDepth )
+            .RunsWhen( [this] { return mPublishCollision; } )
             .Executes( [this, depth]( ComputeContext &context, Blackboard &blackboard ) {
-                if ( !mPublishCollision ) {
-                    return;
-                }
-
                 const auto &size{ kParticleCollisionDepthSize };
                 const auto [width, height]{ InferDimensions( mResolution ) };
 
@@ -683,7 +644,8 @@ namespace mikoto::particles {
                 .WritesConcurrent( FGPipelineStage::ePixelShader, transparency.mExtinction );
         }
 
-        graph.AddTask( task.Executes( [this, stage]( RasterContext &context, Blackboard &blackboard ) {
+        graph.AddTask( task.RunsWhen( [this] { return mSortSize != 0; } )
+            .Executes( [this, stage]( RasterContext &context, Blackboard &blackboard ) {
             if ( mRenderData.empty() && mGpuThreads == 0 ) {
                 return;
             }
@@ -739,6 +701,7 @@ namespace mikoto::particles {
             graph.AddTask( task.DepthAttachment( depth, FGResourceAccess::eRead )
                 .ColorAttachment( color )
                 .ColorAttachment( emissive )
+                .RunsWhen( [this] { return mSortSize != 0; } )
                 .Executes( [this]( RasterContext &context, Blackboard &blackboard ) {
                     if ( mRenderData.empty() && mGpuThreads == 0 ) {
                         return;
@@ -780,6 +743,7 @@ namespace mikoto::particles {
             .ColorAttachment( transparency->mAccumulation )
             .ColorAttachment( emissive )
             .ColorAttachment( transparency->mExtinctionTarget )
+            .RunsWhen( [this] { return mSortSize != 0; } )
             .Executes( [this]( RasterContext &context, Blackboard &blackboard ) {
                 if ( mRenderData.empty() && mGpuThreads == 0 ) {
                     return;
@@ -815,6 +779,7 @@ namespace mikoto::particles {
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage )
             .ColorAttachment( graph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget )
+            .RunsWhen( [this] { return mSortSize != 0; } )
             .Executes( [this]( RasterContext &context, Blackboard &blackboard ) {
                 if ( mRenderData.empty() && mGpuThreads == 0 ) {
                     return;
@@ -836,6 +801,7 @@ namespace mikoto::particles {
         graph.AddTask( task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( graph.GetData<DepthOfFieldModuleInfo>().mColor )
             .ColorAttachment( graph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget )
+            .RunsWhen( [this] { return mSortSize != 0; } )
             .Executes( [this]( RasterContext &context, Blackboard &blackboard ) {
                 const auto &depthOfField{ blackboard.Get<DepthOfFieldModuleInfo>() };
 

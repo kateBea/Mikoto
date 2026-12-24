@@ -39,6 +39,11 @@ namespace mikoto::scene {
         }
     }
 
+    template<typename ComponentType>
+    auto World::HasAny() const -> bool {
+        return !mRegistry.view<ComponentType>().empty();
+    }
+
     template<typename Callback, typename... ComponentTypes>
     auto World::ForAll(const Callback& c) -> void {
         MKT_BEGIN_PROFILER();

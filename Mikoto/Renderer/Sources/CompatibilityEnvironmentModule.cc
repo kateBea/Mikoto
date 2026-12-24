@@ -58,6 +58,7 @@ namespace mikoto::renderer {
         eNone,
         ePanorama,
         eFaces,
+        eAtmosphere,
     };
 
     struct alignas( 16 ) EnvironmentBakeParameters {
@@ -92,14 +93,18 @@ namespace mikoto::renderer {
     auto CompatibilityEnvironmentModule::DeclareReads( FGTask &task, const CompatibilityTargets &targets ) -> void {
         task.Reads( targets.mFallback )
             .Reads( targets.mEnvironmentLighting )
-            .Reads( targets.mBrdfLut );
+            .Reads( targets.mBrdfLut )
+            .Reads( targets.mAtmosphereSky );
     }
 
     auto CompatibilityEnvironmentModule::BindSources( ShaderContext &context, const CompatibilityTargets &targets ) const -> void {
         context.BindSampler( kSourceSamplerSlot, targets.mClampSampler );
 
         for ( core::u32 i{}; i < CompatibilityEnvironment::kSourceCount; ++i ) {
-            if ( const auto &source{ mEnvironment.mSources[i] } ) {
+            if ( i == kPanoramaSource && mEnvironment.mIsAtmosphere ) {
+                context.BindTexture( kFirstSourceSlot + i, targets.mAtmosphereSky );
+            }
+            else if ( const auto &source{ mEnvironment.mSources[i] } ) {
                 context.BindExternalTexture( kFirstSourceSlot + i, source );
             }
             else {
@@ -186,8 +191,11 @@ namespace mikoto::renderer {
             } ) );
         graph.SetExecutionPolicy( "Compatibility.BrdfLut", FGExecutionPolicy::eOnce );
 
+        mAtmosphere.Register( graph, targets );
+
         graph.AddTask( FGTask::Raster( kBakePass )
             .Reads( targets.mFallback )
+            .Reads( targets.mAtmosphereSky )
             .ColorAttachment( targets.mEnvironmentLighting )
             .Executes( [this, &targets]( RasterContext &context ) {
                 // All roughness levels in one pass, written as atlas tiles.
@@ -206,15 +214,20 @@ namespace mikoto::renderer {
         graph.DisablePass( kBakePass );
     }
 
-    auto CompatibilityEnvironmentModule::Prepare( FrameGraph &graph, const material::SkyboxMaterial *skybox,
+    auto CompatibilityEnvironmentModule::Prepare( FrameGraph &graph, const scene::World *world, const material::SkyboxMaterial *skybox,
         core::f32 strength, core::f32 blur ) -> void {
         MKT_BEGIN_PROFILER();
 
+        mAtmosphere.Prepare( graph, world );
         mEnvironment = {};
         EnvironmentSource source{};
         core::u32 mipCount{ 1 };
 
-        if ( skybox ) {
+        if ( mAtmosphere.IsEnabled() ) {
+            source = EnvironmentSource::eAtmosphere;
+            mEnvironment.mIsAtmosphere = true;
+        }
+        else if ( skybox ) {
             if ( auto panorama{ skybox->GetEquirectangular() } ) {
                 source = EnvironmentSource::ePanorama;
                 mipCount = eastl::max( mipCount, panorama->GetMipLevelCount() );
@@ -232,15 +245,16 @@ namespace mikoto::renderer {
         }
 
         mEnvironment.mParameters = { strength, blur, core::as<core::f32>( mipCount - 1 ), core::as<core::f32>( source ) };
-        mEnvironment.mHasSkybox = source != EnvironmentSource::eNone;
+        mEnvironment.mHasSky = source != EnvironmentSource::eNone;
 
-        if ( !mEnvironment.mHasSkybox || strength <= 0.0f ) {
+        if ( !mEnvironment.mHasSky || strength <= 0.0f ) {
             return;
         }
 
-        if ( !mBaked || mBakedSources != mEnvironment.mSources ) {
+        if ( !mBaked || mBakedSources != mEnvironment.mSources || mBakedAtmosphere != mAtmosphere.GetRevision() ) {
             graph.EnablePass( kBakePass );
             mBakedSources = mEnvironment.mSources;
+            mBakedAtmosphere = mAtmosphere.GetRevision();
             mBaked = true;
         }
 

@@ -37,6 +37,7 @@ namespace mikoto::physics::jolt {
     class JoltJointSimulation;
     class JoltCharacterSimulation;
     class JoltVehicleSimulation;
+    class JoltRagdollSimulation;
     class JoltSoftBodySimulation;
     class JoltBuoyancy;
     class JoltDebugDraw;
@@ -70,6 +71,7 @@ namespace mikoto::physics::jolt {
         auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void override;
         auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void override;
         auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void override;
+        auto SetActorHeights( PhysicsActorID actor, const ColliderShapeDescription &field, core::uint2 first, core::uint2 end ) -> bool override;
 
         auto ResetContacts() -> void override;
         auto RestartContactNotifications() -> void override;
@@ -140,6 +142,7 @@ namespace mikoto::physics::jolt {
         eastl::unique_ptr<JoltJointSimulation> mJoints{};
         eastl::unique_ptr<JoltCharacterSimulation> mCharacters{};
         eastl::unique_ptr<JoltVehicleSimulation> mVehicles{};
+        eastl::unique_ptr<JoltRagdollSimulation> mRagdolls{};
         eastl::unique_ptr<JoltSoftBodySimulation> mSoftBodies{};
         eastl::unique_ptr<JoltBuoyancy> mBuoyancy{};
         eastl::unique_ptr<JoltDebugDraw> mDebugDraw{};

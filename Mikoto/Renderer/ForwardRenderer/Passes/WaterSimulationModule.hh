@@ -40,6 +40,7 @@ namespace mikoto::renderer {
 
     class WorldRenderState;
 
+    /** The water's resources in the graph. */
     struct WaterSimulationModuleInfo {
         // The surface.
         FGBufferHandle mVertices{};
@@ -53,13 +54,16 @@ namespace mikoto::renderer {
         FGBufferHandle mCoastScratch{};
 
         FGBufferHandle mInteractors{};
-        FGBufferHandle mPatches{};// Quadtree nodes of every plane drawn this frame.
+        FGBufferHandle mPatches{}; /**< Quadtree nodes of every plane drawn this frame. */
 
         // Wakes.
-        FGBufferHandle mWake{};       // Wake height per coast cell ( WaterWake_Comp ).
-        FGBufferHandle mWakeSources{};// Wake point sources of every plane, in water-local space.
+        FGBufferHandle mWake{};       /**< Wake height per coast cell ( WaterWake_Comp ). */
+        FGBufferHandle mWakeSources{}; /**< Wake point sources of every plane, in water-local space. */
 
-        FGBufferHandle mFftDisplacement{};// Imported from WaterWorld.
+        FGBufferHandle mRivers{};  /**< The strips of every river ( RiverVertex ). */
+        FGBufferHandle mDryAreas{}; /**< Places no water shows in ( WaterDryArea ). */
+
+        FGBufferHandle mFftDisplacement{}; /**< Imported from WaterWorld. */
         FGBufferHandle mFftGradients{};
 
         // The scene behind the water.
@@ -71,9 +75,10 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
+    /** Draws seas, lakes and rivers with their wakes, foam and spray. */
     class WaterSimulationModule final : public IActorDrawer {
     public:
-        // One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces.
+        /** One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces. */
         struct Plane {
             entt::entity mEntity{ entt::null };
             core::RevisionTracked::Revision mRevision{};
@@ -83,8 +88,13 @@ namespace mikoto::renderer {
             core::u32 mFirstIndex{};
             core::u32 mIndexCount{};
 
-            core::u32 mPatchCount{};// Quadtree nodes this frame; zero draws the authored grid.
-            core::u32 mWakeCount{}; // Wake sources over this plane this frame.
+            core::u32 mPatchCount{}; /**< Quadtree nodes this frame; zero draws the authored grid. */
+            core::u32 mWakeCount{}; /**< Wake sources over this plane this frame. */
+
+            /** A river instead of a plane: its strip in WaterSimulationModuleInfo::mRivers. */
+            bool mIsRiver{};
+            core::u32 mFirstRiverVertex{};
+            core::u32 mRiverRows{};
 
             core::float2 mDimensions{};
             core::float2 mResolution{};
@@ -96,7 +106,7 @@ namespace mikoto::renderer {
             bool mCoastInitialized{};
             core::u32 mCoastSteps{ 1 };
 
-            // Shore waves, as they will be after this frame.
+            /** Shore waves, as they will be after this frame. */
             core::float2 mPendingCoastOrigin{};
             core::float4x4 mPendingCoastWorld{ 1.0f };
             core::f64 mPendingCoastTime{};
@@ -107,12 +117,14 @@ namespace mikoto::renderer {
 
         explicit WaterSimulationModule( rhi::RenderResolution resolution );
 
-        /** Registers the simulation, then the raster surface ( RegisterSimulation + RegisterRender ). */
-        auto RegisterWaterSimulation( FrameGraph &graph, bool hdr = false ) -> void;
         /** Planes, waves, FFT, coast and interactors: the world's water, independent of this view's colour. */
         auto RegisterSimulation( FrameGraph &graph ) -> void;
-        /** The raster water surface and underwater medium over this view; after RegisterSimulation. */
-        auto RegisterRender( FrameGraph &graph, bool hdr ) -> void;
+        /** Copies the lit scene, which the surface refracts and reflects; after RegisterSimulation. */
+        auto RegisterSceneCopy( FrameGraph &graph ) -> void;
+        /** The raster water surface over this view; after RegisterSceneCopy. */
+        auto RegisterSurface( FrameGraph &graph ) -> void;
+        /** What a camera under water sees through; after all that the water should tint. */
+        auto RegisterMedium( FrameGraph &graph ) -> void;
         /** Keeps this frame's coast field for the next one; after every reader of the history. */
         auto RegisterCoastHistory( FrameGraph &graph ) -> void;
         /** Adds the ocean FFT to the world's graph once the world has FFT water. */
@@ -133,8 +145,15 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetRefraction() -> WaterRefractionModule &;
 
+        MKT_NODISCARD auto GetTracedGrid( entt::entity water ) const -> core::uint2;
+        /** The points a traced water has across and along, whatever it is; none when it cannot be traced. */
+        MKT_NODISCARD static auto GetTracedGrid( const scene::World &world, entt::entity water ) -> core::uint2;
+
         /** Planes this view simulated last, filtered once per frame by WaterSimulation_Prepare. */
         MKT_NODISCARD auto GetPlanes() const -> const eastl::vector<Plane> &;
+
+        /** Whether the world has water at all; GetPlanes is this frame's only once the simulation prepared. */
+        MKT_NODISCARD auto HasWater() const -> bool;
 
         ~WaterSimulationModule() override;
 
@@ -151,6 +170,15 @@ namespace mikoto::renderer {
             core::f32 mRadius{};     // Interactor radius, metres.
             core::f32 mStrength{};   // Displaced volume, cubic metres.
         };
+        // What a river's strip was made from.
+        struct RiverSource {
+            entt::entity mEntity{ entt::null };
+            eastl::shared_ptr<const scene::RiverCourse> mCourse{};
+            eastl::shared_ptr<const scene::RiverFlow> mFlow{};
+            core::RevisionTracked::Revision mRevision{};
+
+            auto operator==( const RiverSource & ) const -> bool = default;
+        };
         struct TextureBindings {
             FGTextureHandle mFoam{};
             FGTextureHandle mNormal{};
@@ -159,11 +187,12 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto FilterWaterSimulators( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
-        auto RegisterUnderwaterPass( FrameGraph &graph ) -> void;
         auto RegisterCoastPass( FrameGraph &graph ) -> void;
         auto RegisterWakePass( FrameGraph &graph ) -> void;
         /** Drops wake sources along moving interactors' paths and retires old ones. */
         auto EmitWakeSources( core::f64 time ) -> void;
+        /** Writes every river's strip again when one of them changed. */
+        auto UpdateRiverStrips( TransferContext &ctx, FGBufferHandle target ) -> void;
 
         MKT_NODISCARD auto IsCameraUnderwater() const -> bool;
 
@@ -177,6 +206,7 @@ namespace mikoto::renderer {
         // Where each moving interactor last dropped a source.
         eastl::unordered_map<entt::entity, core::float3> mWakeEmitters{};
         eastl::unordered_map<entt::entity, TextureBindings> mArtBindings{};
+        eastl::vector<RiverSource> mRiverSources{};
 
         const scene::World *mScene{ nullptr };
         const scene::Camera *mCamera{ nullptr };

@@ -45,6 +45,7 @@ namespace mikoto::editor {
      */
     MKT_NODISCARD auto GetActorAnimator( scene::World &world, core::u64 actorID ) -> animation::Animator *;
 
+    /** A clip that an animator gets once it is loaded. */
     struct PendingAnimationAssignment {
         scene::WorldHandle mWorld{};
         core::u64 mActorID{};
@@ -70,7 +71,7 @@ namespace mikoto::editor {
         eastl::string mMessage{};
     };
 
-    // Call AcceptActorAnimationDrop inside an active ImGui drag target.
+    /** Call AcceptActorAnimationDrop inside an active ImGui drag target. */
     auto ApplyActorAnimationDrop( EditorState &state, core::u64 actorID, const filesystem::Path &path ) -> void;
     auto AcceptActorAnimationDrop( EditorState &state, core::u64 actorID ) -> void;
     auto DrawActorAnimationSlot( EditorState &state, core::u64 actorID ) -> void;

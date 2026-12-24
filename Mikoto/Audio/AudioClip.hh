@@ -31,7 +31,7 @@
 namespace mikoto::audio {
 
     /**
-     * @brief Retains an audio file and default gain associated with an audio device.
+     * Retains an audio file and default gain associated with an audio device.
      *
      * Create an AudioSource to decode and play the file. Loading the clip itself
      * does not decode audio. Clips are registered with their owning AudioDevice.
@@ -39,7 +39,7 @@ namespace mikoto::audio {
     class Audio final : public AudioDeviceObject {
     public:
         /**
-         * @brief Stores a source file handle and sanitized default gain.
+         * Stores a source file handle and sanitized default gain.
          *
          * @param file Encoded audio file to retain; no decoding is performed here.
          * @param volume Default linear gain, clamped to [0,20].
@@ -47,14 +47,14 @@ namespace mikoto::audio {
         explicit Audio( filesystem::FileHandle file, core::f32 volume );
 
         /**
-         * @brief Gets the retained source file.
+         * Gets the retained source file.
          *
          * @return Shared file handle, possibly empty.
          */
         MKT_NODISCARD auto GetFile() const -> filesystem::FileHandle;
 
         /**
-         * @brief Creates an independent playback source with this clip's default gain.
+         * Creates an independent playback source with this clip's default gain.
          *
          * @return Ready source, or empty if the clip/device/file is unavailable or source
          * initialization fails.
@@ -62,14 +62,14 @@ namespace mikoto::audio {
         MKT_NODISCARD auto CreateSource() const -> AudioSourceHandle;
 
         /**
-         * @brief Gets the filename used as the track name.
+         * Gets the filename used as the track name.
          *
          * @return Borrowed filename including extension, or an empty view without a source file.
          */
         MKT_NODISCARD auto GetTrackName() const -> eastl::string_view;
 
         /**
-         * @brief Unregisters the clip if allocated.
+         * Unregisters the clip if allocated.
          */
         ~Audio() override;
 
@@ -80,12 +80,12 @@ namespace mikoto::audio {
         // [Internal usage]
 
         /**
-         * @brief Unregisters the clip and clears its device association.
+         * Unregisters the clip and clears its device association.
          */
         auto Destroy() -> void override;
 
         /**
-         * @brief Registers the clip with its initialized device without decoding audio.
+         * Registers the clip with its initialized device without decoding audio.
          */
         auto Initialize() -> void override;
 

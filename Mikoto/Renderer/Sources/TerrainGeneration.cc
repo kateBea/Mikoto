@@ -56,7 +56,7 @@ namespace mikoto::renderer {
     }
 
     auto TerrainNoiseGeneration::Complete( asset::ImageHandle image ) -> void {
-        mHeightmap = eastl::make_shared<asset::Heightmap>( eastl::move( image ) );
+        mHeightmap = eastl::make_shared<asset::Heightmap>( image );
         mError.clear();
         BumpRevision();
     }

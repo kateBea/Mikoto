@@ -133,7 +133,7 @@ namespace mikoto::editor {
 
         // A measured metal: exact conductor Fresnel in the path tracer.
         auto conductor{ material.GetConductor() };
-        bool conductorChanged{ imgui::ToggleSwitch( Label( "openpbr_measured_conductor" ).c_str(), conductor.mEnabled ) };
+        bool conductorChanged{ imgui::widget::ToggleSwitch( Label( "openpbr_measured_conductor" ).c_str(), conductor.mEnabled ) };
 
         if ( const auto preset{ PresetCombo( kConductorPresets ) }; preset >= 0 ) {
             material.SetOpenPbr( p );
@@ -309,7 +309,7 @@ namespace mikoto::editor {
 
         bool bloom{ material.IsBloomy() };
 
-        if ( imgui::ToggleSwitch( Label( "openpbr_bloom" ).c_str(), bloom ) ) {
+        if ( imgui::widget::ToggleSwitch( Label( "openpbr_bloom" ).c_str(), bloom ) ) {
             material.EnableBloom( bloom );
             changed = true;
         }
@@ -346,11 +346,11 @@ namespace mikoto::editor {
         }
 
         ImGui::EndDisabled();
-        changed |= imgui::ToggleSwitch( Label( "openpbr_thin_walled" ).c_str(), p.mGeometry.mThinWalled );
+        changed |= imgui::widget::ToggleSwitch( Label( "openpbr_thin_walled" ).c_str(), p.mGeometry.mThinWalled );
 
         bool doubleSided{ material.IsDoubleSided() };
 
-        if ( imgui::ToggleSwitch( Label( "openpbr_double_sided" ).c_str(), doubleSided ) ) {
+        if ( imgui::widget::ToggleSwitch( Label( "openpbr_double_sided" ).c_str(), doubleSided ) ) {
             material.SetDoubleSided( doubleSided );
             changed = true;
         }
@@ -358,7 +358,7 @@ namespace mikoto::editor {
         bool afterDepthOfField{ material.IsDrawnAfterDepthOfField() };
         ImGui::BeginDisabled( !material.IsTransparent() );
 
-        if ( imgui::ToggleSwitch( Label( "draw_after_depth_of_field" ).c_str(), afterDepthOfField ) ) {
+        if ( imgui::widget::ToggleSwitch( Label( "draw_after_depth_of_field" ).c_str(), afterDepthOfField ) ) {
             material.SetDrawnAfterDepthOfField( afterDepthOfField );
             changed = true;
         }

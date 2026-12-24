@@ -34,7 +34,6 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include <Animation/AnimationController.hh>
 
 #include <Assets/AssetModel.hh>
 
@@ -68,7 +67,6 @@ namespace mikoto::scene {
         struct Entry {
             YAML::Node mNode{};
             asset::ModelHandle mModel{};
-            eastl::optional<animation::AnimationController> mController{};
             core::u64 mID{};// in the world, once made
         };
 
@@ -93,9 +91,9 @@ namespace mikoto::scene {
 
     /** What a component is read with. */
     struct ComponentReader {
-        const YAML::Node &mNode;  // the component's own record
-        const YAML::Node &mObject;// its actor's
-        core::i32 mVersion{};     // of the document
+        const YAML::Node &mNode;  /**< the component's own record */
+        const YAML::Node &mObject; /**< its actor's */
+        core::i32 mVersion{};     /**< of the document */
         ActorMaterialFiles &mMaterialFiles;
         eastl::span<const material::MaterialHandle> mMaterials{};
         AnimatorArchive &mAnimators;
@@ -106,8 +104,8 @@ namespace mikoto::scene {
         World &mWorld;
         Actor &mActor;
         AnimatorArchive &mAnimators;
-        bool &mHasMainCamera;// some actor holds the main camera already
-        bool mAppending{};   // beside a live scene, whose main camera stays
+        bool &mHasMainCamera; /**< some actor holds the main camera already */
+        bool mAppending{};   /**< beside a live scene, whose main camera stays */
     };
 
     /** An actor being duplicated. */
@@ -115,7 +113,7 @@ namespace mikoto::scene {
         World &mWorld;
         const Actor &mSource;
         Actor &mResult;
-        ankerl::unordered_dense::map<core::u64, core::u64> &mAnimatorIDs;// source to copy
+        ankerl::unordered_dense::map<core::u64, core::u64> &mAnimatorIDs; /**< source to copy */
     };
 
     using ActorReferenceMap = std::function<core::u64( core::u64 )>;
@@ -124,31 +122,32 @@ namespace mikoto::scene {
     struct ActorReferences {
         World &mWorld;
         Actor &mActor;
-        const ActorReferenceMap &mFind;   // 0 for an actor that is gone
-        const ActorReferenceMap &mRequire;// throws for one
+        const ActorReferenceMap &mFind;   /**< 0 for an actor that is gone */
+        const ActorReferenceMap &mRequire; /**< throws for one */
     };
 
     using ComponentInstaller = std::function<void( ComponentTarget & )>;
 
-    // Components some others look at when they are added go first.
+    /** Components some others look at when they are added go first. */
     enum class ComponentStage : core::u32 {
-        eMaterial,// a mesh without one gets a default material
-        eMesh,    // places its actor as the model does, until the pose is set
-        ePose,    // tag and transform
+        eMaterial, /**< a mesh without one gets a default material */
+        eMesh,    /**< places its actor as the model does, until the pose is set */
+        ePose,    /**< tag and transform */
         eDefault,
-        eBody,    // a body without a collider gets a default box
-        eJoint,   // what needs the body: joints, characters
+        eBody,    /**< a body without a collider gets a default box */
+        eJoint,   /**< what needs the body: joints, characters */
     };
 
+    /** How one type of component is saved, loaded and copied. */
     struct ComponentSerializer {
-        eastl::string_view mKey{};// in the actor's record
+        eastl::string_view mKey{}; /**< in the actor's record */
         ComponentStage mStage{ ComponentStage::eDefault };
 
         // Whether the actor has something to write under the key. Null: read only ( older files ).
         bool ( *mHas )( const World &world, const Actor &actor ){};
         void ( *mWrite )( ComponentWriter &writer ){};
 
-        // Null when World reads the key itself. An empty installer adds nothing.
+        /** Null when World reads the key itself. An empty installer adds nothing. */
         ComponentInstaller ( *mRead )( const ComponentReader &reader ){};
 
         // Decides itself whether the source has something to copy. Null: not copied.
@@ -180,7 +179,7 @@ namespace mikoto::scene {
         eastl::vector<ComponentSerializer> mStageOrder{};
     };
 
-    // One per domain, in the domain's serializer file.
+    /** One per domain, in the domain's serializer file. */
     auto AddUiSerializers( ComponentSerializers &serializers ) -> void;
     auto AddCoreSerializers( ComponentSerializers &serializers ) -> void;
     auto AddMediaSerializers( ComponentSerializers &serializers ) -> void;

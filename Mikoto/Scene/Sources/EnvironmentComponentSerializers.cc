@@ -163,6 +163,183 @@ namespace mikoto::scene {
         return result;
     }
 
+    static auto WriteTerrainMaps( YAML::Emitter &emitter, const renderer::TerrainMaps &maps ) -> void {
+        const auto writeBytes{ [&emitter]( const char *key, const void *data, const core::usize size ) {
+            emitter << YAML::Key << key << YAML::Value << YAML::Binary{ static_cast<const unsigned char *>( data ), size };
+        } };
+
+        if ( const auto &heights{ maps.mHeights } ) {
+            const auto range{ heights->GetRange() };
+            emitter << YAML::Key << "SculptedHeightmap" << YAML::Value << YAML::BeginMap
+                    << YAML::Key << "Width" << YAML::Value << heights->GetWidth()
+                    << YAML::Key << "Height" << YAML::Value << heights->GetHeight()
+                    << YAML::Key << "Range" << YAML::Value << YAML::Flow << YAML::BeginSeq << range.x << range.y << YAML::EndSeq;
+            writeBytes( "Pixels", heights->GetData().data(), heights->GetData().size() );
+            emitter << YAML::EndMap;
+        }
+
+        if ( const auto &paint{ maps.mPaint } ) {
+            emitter << YAML::Key << "PaintMap" << YAML::Value << YAML::BeginMap
+                    << YAML::Key << "Width" << YAML::Value << paint->mWidth
+                    << YAML::Key << "Height" << YAML::Value << paint->mHeight;
+            writeBytes( "Weights", paint->mWeights.data(), paint->mWeights.size() * sizeof( renderer::TerrainWeights ) );
+            emitter << YAML::EndMap;
+        }
+
+        if ( const auto &holes{ maps.mHoles } ) {
+            emitter << YAML::Key << "Holes" << YAML::Value << YAML::BeginMap
+                    << YAML::Key << "Width" << YAML::Value << holes->mWidth
+                    << YAML::Key << "Height" << YAML::Value << holes->mHeight;
+            writeBytes( "Bits", holes->mBits.data(), holes->mBits.size() * sizeof( core::u32 ) );
+            emitter << YAML::EndMap;
+        }
+    }
+
+    static auto ReadTerrainMaps( const YAML::Node &node ) -> renderer::TerrainMaps {
+        renderer::TerrainMaps maps{};
+        const auto getSize{ []( const YAML::Node &map ) {
+            const core::uint2 size{ map["Width"].as<core::u32>( 0 ), map["Height"].as<core::u32>( 0 ) };
+
+            if ( glm::any( glm::lessThan( size, core::uint2{ 1 } ) ) || glm::any( glm::greaterThan( size, core::uint2{ asset::kMaxHeightmapSize } ) ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Invalid terrain map dimensions." );
+            }
+
+            return size;
+        } };
+
+        if ( const auto edited{ node["SculptedHeightmap"] } ) {
+            const auto size{ getSize( edited ) };
+            const auto bytes{ edited["Pixels"].as<YAML::Binary>() };
+            const auto range{ edited["Range"] };
+
+            // Samples are floats when there are four bytes of each.
+            const bool isFloat{ bytes.size() == core::usize{ size.x } * size.y * sizeof( core::f32 ) };
+            maps.mHeights = eastl::make_shared<asset::Heightmap>( size.x, size.y, eastl::span<const core::ubyte>{ bytes.data(), bytes.size() },
+                range ? core::float2{ range[0].as<float>(), range[1].as<float>() } : core::float2{ 0.0f, 1.0f },
+                isFloat ? asset::HeightPrecision::e32Bit : asset::HeightPrecision::e16Bit );
+        }
+
+        if ( const auto painted{ node["PaintMap"] } ) {
+            const auto size{ getSize( painted ) };
+            const auto bytes{ painted["Weights"].as<YAML::Binary>() };
+            const auto count{ core::usize{ size.x } * size.y };
+            auto map{ eastl::make_shared<renderer::TerrainPaintMap>() };
+            map->mWidth = size.x;
+            map->mHeight = size.y;
+            map->mWeights.resize( count );
+
+            if ( bytes.size() == count * sizeof( core::float4 ) ) {
+                // Scenes from before the eight layers have four floats.
+                for ( core::usize index{}; index < count; ++index ) {
+                    core::float4 weights{};
+                    std::memcpy( &weights, bytes.data() + index * sizeof( weights ), sizeof( weights ) );
+                    weights = glm::max( weights, core::float4{ 0.0f } );
+                    const core::uint4 parts{ weights / glm::max( weights.x + weights.y + weights.z + weights.w, 1e-6f ) * 255.0f };
+                    const core::u32 left{ 255 - parts.y - parts.z - parts.w };
+                    map->mWeights[index] = { static_cast<core::ubyte>( left ), static_cast<core::ubyte>( parts.y ), static_cast<core::ubyte>( parts.z ), static_cast<core::ubyte>( parts.w ) };
+                }
+            }
+            else if ( bytes.size() == count * sizeof( renderer::TerrainWeights ) ) {
+                std::memcpy( map->mWeights.data(), bytes.data(), bytes.size() );
+            }
+            else {
+                MKT_THROW_RUNTIME_ERROR( "Incomplete terrain paint map." );
+            }
+
+            maps.mPaint = map;
+        }
+
+        if ( const auto open{ node["Holes"] } ) {
+            const auto size{ getSize( open ) };
+            const auto bytes{ open["Bits"].as<YAML::Binary>() };
+            auto map{ eastl::make_shared<renderer::TerrainHoleMap>() };
+            map->mWidth = size.x;
+            map->mHeight = size.y;
+            map->mBits.resize( renderer::TerrainHoleMap::GetWordCount( size.x, size.y ) );
+
+            if ( bytes.size() != map->mBits.size() * sizeof( core::u32 ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Incomplete terrain hole map." );
+            }
+
+            std::memcpy( map->mBits.data(), bytes.data(), bytes.size() );
+            maps.mHoles = map;
+        }
+
+        return maps;
+    }
+
+    static auto WriteEditLayer( YAML::Emitter &emitter, const renderer::TerrainEditLayer &layer ) -> void {
+        emitter << YAML::BeginMap
+                << YAML::Key << "Name" << YAML::Value << layer.mName.c_str()
+                << YAML::Key << "Kind" << YAML::Value << static_cast<core::u32>( layer.mKind )
+                << YAML::Key << "Visible" << YAML::Value << layer.mIsVisible
+                << YAML::Key << "Locked" << YAML::Value << layer.mIsLocked
+                << YAML::Key << "Opacity" << YAML::Value << layer.mOpacity;
+
+        switch ( layer.mKind ) {
+            case renderer::TerrainEditLayerKind::ePath:
+                emitter << YAML::Key << "Spline" << YAML::Value << layer.mSpline
+                        << YAML::Key << "Width" << YAML::Value << layer.mWidth
+                        << YAML::Key << "Falloff" << YAML::Value << layer.mFalloff
+                        << YAML::Key << "Depth" << YAML::Value << layer.mDepth
+                        << YAML::Key << "Paints" << YAML::Value << layer.mPaints
+                        << YAML::Key << "PaintLayer" << YAML::Value << layer.mPaintLayer;
+                break;
+
+            case renderer::TerrainEditLayerKind::eErosion:
+                emitter << YAML::Key << "Rain" << YAML::Value << layer.mIsRain
+                        << YAML::Key << "Seconds" << YAML::Value << layer.mSeconds
+                        << YAML::Key << "Angle" << YAML::Value << layer.mSlide.mAngle
+                        << YAML::Key << "Depth" << YAML::Value << ( layer.mIsRain ? layer.mRain.mDepth : layer.mSlide.mDepth )
+                        << YAML::Key << "Amount" << YAML::Value << layer.mRain.mRain
+                        << YAML::Key << "Capacity" << YAML::Value << layer.mRain.mCapacity
+                        << YAML::Key << "Softness" << YAML::Value << layer.mRain.mSoftness;
+                break;
+
+            default:
+                WriteTerrainMaps( emitter, { .mHeights = layer.mHeights, .mPaint = layer.mPaint } );
+                break;
+        }
+
+        emitter << YAML::EndMap;
+    }
+
+    static auto ReadEditLayer( const YAML::Node &node ) -> renderer::TerrainEditLayer {
+        renderer::TerrainEditLayer layer{};
+        layer.mName = node["Name"].as<std::string>( layer.mName.c_str() ).c_str();
+        layer.mKind = static_cast<renderer::TerrainEditLayerKind>( glm::min( node["Kind"].as<core::u32>( 0 ), static_cast<core::u32>( renderer::TerrainEditLayerKind::eCount ) - 1 ) );
+        layer.mIsVisible = node["Visible"].as<bool>( true );
+        layer.mIsLocked = node["Locked"].as<bool>( false );
+        layer.mOpacity = glm::clamp( node["Opacity"].as<float>( 1.0f ), 0.0f, 1.0f );
+
+        if ( layer.mKind == renderer::TerrainEditLayerKind::ePath ) {
+            layer.mSpline = node["Spline"].as<core::u64>( 0 );
+            layer.mWidth = glm::max( node["Width"].as<float>( layer.mWidth ), 0.0f );
+            layer.mFalloff = glm::max( node["Falloff"].as<float>( layer.mFalloff ), 0.0f );
+            layer.mDepth = node["Depth"].as<float>( layer.mDepth );
+            layer.mPaints = node["Paints"].as<bool>( false );
+            layer.mPaintLayer = glm::min( node["PaintLayer"].as<core::u32>( 0 ), renderer::kTerrainSurfaceLayerCount - 1 );
+            return layer;
+        }
+
+        if ( layer.mKind == renderer::TerrainEditLayerKind::eErosion ) {
+            layer.mIsRain = node["Rain"].as<bool>( true );
+            layer.mSeconds = glm::clamp( node["Seconds"].as<float>( layer.mSeconds ), 0.0f, 60.0f );
+            layer.mSlide.mAngle = node["Angle"].as<float>( layer.mSlide.mAngle );
+            layer.mRain.mDepth = node["Depth"].as<float>( layer.mRain.mDepth );
+            layer.mSlide.mDepth = node["Depth"].as<float>( layer.mSlide.mDepth );
+            layer.mRain.mRain = node["Amount"].as<float>( layer.mRain.mRain );
+            layer.mRain.mCapacity = node["Capacity"].as<float>( layer.mRain.mCapacity );
+            layer.mRain.mSoftness = node["Softness"].as<float>( layer.mRain.mSoftness );
+            return layer;
+        }
+
+        const auto maps{ ReadTerrainMaps( node ) };
+        layer.mHeights = maps.mHeights;
+        layer.mPaint = maps.mPaint;
+        return layer;
+    }
+
     static auto ReadLandscapeColor( const YAML::Node &node, const char *key, core::float3 fallback ) -> core::float3 {
         const auto color{ node[key] };
 
@@ -194,7 +371,7 @@ namespace mikoto::scene {
         emitter << YAML::Key << "LowColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mLowColor.x << world.mLowColor.y << world.mLowColor.z << YAML::EndSeq;
         emitter << YAML::Key << "MiddleColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mMiddleColor.x << world.mMiddleColor.y << world.mMiddleColor.z << YAML::EndSeq;
         emitter << YAML::Key << "HighColor" << YAML::Value << YAML::Flow << YAML::BeginSeq << world.mHighColor.x << world.mHighColor.y << world.mHighColor.z << YAML::EndSeq;
-        emitter << YAML::Key << "EnableEditLayers" << YAML::Value << world.mEnableEditLayers;
+        emitter << YAML::Key << "HeightBits" << YAML::Value << ( world.mPrecision == asset::HeightPrecision::e32Bit ? 32 : 16 );
         emitter << YAML::Key << "ShowGrid" << YAML::Value << landscape.IsGridVisible();
         emitter << YAML::Key << "ShowVertices" << YAML::Value << landscape.AreVerticesVisible();
         const auto &surface{ landscape.GetSurfaceSettings() };
@@ -274,6 +451,8 @@ namespace mikoto::scene {
             emitter << YAML::Key << "Roughness" << YAML::Value << layer.mRoughness;
             emitter << YAML::Key << "NormalStrength" << YAML::Value << layer.mNormalStrength;
             emitter << YAML::Key << "SlopeInfluence" << YAML::Value << layer.mSlopeInfluence;
+            emitter << YAML::Key << "Automatic" << YAML::Value << layer.mIsAutomatic;
+            emitter << YAML::Key << "Relief" << YAML::Value << layer.mRelief;
             // Nested TexturePath keys use the scene's existing relative-path walker.
             for ( const auto &[key, reference]: { std::pair{ "Albedo", layer.mAlbedo },
                       std::pair{ "Normal", layer.mNormal }, std::pair{ "Height", layer.mHeight } } ) {
@@ -283,25 +462,22 @@ namespace mikoto::scene {
             emitter << YAML::EndMap;
         }
         emitter << YAML::EndSeq << YAML::EndMap;
-        if ( const auto edited{ landscape.GetSculptedHeightmap() } ) {
-            eastl::vector<core::f32> heights{};
-            heights.reserve( core::usize{ edited->mWidth } * edited->mHeight );
-            for ( core::u32 y{}; y < edited->mHeight; ++y ) {
-                for ( core::u32 x{}; x < edited->mWidth; ++x ) {
-                    heights.push_back( edited->Sample( { float( x ) / ( edited->mWidth - 1 ), float( y ) / ( edited->mHeight - 1 ) } ) );
-                }
+        const renderer::TerrainMaps maps{ .mHeights = landscape.GetSculptedHeightmap(), .mPaint = landscape.GetPaintMap(), .mHoles = landscape.GetHoleMap() };
+        WriteTerrainMaps( emitter, maps );
+
+        if ( const auto &editLayers{ landscape.GetEditLayers() }; !editLayers.empty() ) {
+            emitter << YAML::Key << "BelowEditLayers" << YAML::Value << YAML::BeginMap;
+            WriteTerrainMaps( emitter, landscape.GetMapsBelowLayers() );
+            emitter << YAML::EndMap;
+            emitter << YAML::Key << "EditLayers" << YAML::Value << YAML::BeginSeq;
+
+            for ( const auto &layer: editLayers ) {
+                WriteEditLayer( emitter, layer );
             }
-            emitter << YAML::Key << "SculptedHeightmap" << YAML::Value << YAML::BeginMap
-                    << YAML::Key << "Width" << YAML::Value << edited->mWidth
-                    << YAML::Key << "Height" << YAML::Value << edited->mHeight
-                    << YAML::Key << "Pixels" << YAML::Value << YAML::Binary{ reinterpret_cast<const unsigned char *>( heights.data() ), heights.size() * sizeof( core::f32 ) } << YAML::EndMap;
+
+            emitter << YAML::EndSeq;
         }
-        if ( const auto painted{ landscape.GetPaintMap() } ) {
-            emitter << YAML::Key << "PaintMap" << YAML::Value << YAML::BeginMap
-                    << YAML::Key << "Width" << YAML::Value << painted->mWidth
-                    << YAML::Key << "Height" << YAML::Value << painted->mHeight
-                    << YAML::Key << "Weights" << YAML::Value << YAML::Binary{ reinterpret_cast<const unsigned char *>( painted->mWeights.data() ), painted->mWeights.size() * sizeof( core::float4 ) } << YAML::EndMap;
-        }
+
         // TexturePath participates in the existing scene-relative asset path conversion.
         emitter << YAML::Key << "TexturePath" << YAML::Value << landscape.GetHeightmapReference().GetPath().GetAbsolute().c_str();
 
@@ -321,6 +497,98 @@ namespace mikoto::scene {
         }
 
         emitter << YAML::EndMap;
+    }
+
+    // Path layers name the actors with their splines.
+    static auto ReconnectLandscape( ActorReferences &references ) -> void {
+        if ( !references.mActor.HasComponent<LandscapeComponent>() ) {
+            return;
+        }
+
+        auto &landscape{ references.mActor.GetComponent<LandscapeComponent>() };
+        auto layers{ landscape.GetEditLayers() };
+
+        for ( auto &layer: layers ) {
+            layer.mSpline = references.mFind( layer.mSpline );
+        }
+
+        if ( !layers.empty() ) {
+            landscape.SetEditLayers( eastl::move( layers ) );
+        }
+    }
+
+    static auto SerializeComponent( const SplineComponent &spline, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Closed" << YAML::Value << spline.IsClosed();
+        emitter << YAML::Key << "Points" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &point: spline.GetPoints() ) {
+            emitter << core::float4{ point.mPosition, point.mWidth };
+        }
+
+        emitter << YAML::EndSeq << YAML::EndMap;
+    }
+
+    static auto ReadSpline( const ComponentReader &reader ) -> ComponentInstaller {
+        eastl::vector<SplinePoint> points{};
+
+        for ( const auto node: reader.mNode["Points"] ) {
+            const auto point{ node.as<core::float4>() };
+            points.push_back( { .mPosition = core::float3{ point }, .mWidth = point.w } );
+        }
+
+        SplineComponent spline{};
+        spline.SetPoints( eastl::move( points ) );
+        spline.SetClosed( reader.mNode["Closed"].as<bool>( false ) );
+        return InstallComponent( eastl::move( spline ) );
+    }
+
+    static auto SerializeComponent( const RiverComponent &river, YAML::Emitter &emitter ) -> void {
+        const auto &settings{ river.GetSettings() };
+        emitter << YAML::BeginMap
+                << YAML::Key << "Width" << YAML::Value << settings.mWidth
+                << YAML::Key << "Depth" << YAML::Value << settings.mDepth
+                << YAML::Key << "Speed" << YAML::Value << settings.mSpeed
+                << YAML::Key << "BankFoam" << YAML::Value << settings.mBankFoam
+                << YAML::Key << "RapidsFoam" << YAML::Value << settings.mRapidsFoam
+                << YAML::Key << "JoinLength" << YAML::Value << settings.mJoinLength
+                << YAML::Key << "FlowPath" << YAML::Value << river.GetFlowPath().GetC_Str()
+                << YAML::EndMap;
+    }
+
+    static auto ReadRiver( const ComponentReader &reader ) -> ComponentInstaller {
+        const auto &node{ reader.mNode };
+        const RiverSettings defaults{};
+        RiverComponent river{};
+        river.SetSettings( {
+            .mWidth = node["Width"].as<float>( defaults.mWidth ),
+            .mDepth = node["Depth"].as<float>( defaults.mDepth ),
+            .mSpeed = node["Speed"].as<float>( defaults.mSpeed ),
+            .mBankFoam = node["BankFoam"].as<float>( defaults.mBankFoam ),
+            .mRapidsFoam = node["RapidsFoam"].as<float>( defaults.mRapidsFoam ),
+            .mJoinLength = node["JoinLength"].as<float>( defaults.mJoinLength ),
+        } );
+        river.SetFlow( filesystem::Path{ node["FlowPath"].as<std::string>( "" ).c_str() } );
+        return InstallComponent( eastl::move( river ) );
+    }
+
+    static auto SerializeComponent( const DryAreaComponent &area, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap
+                << YAML::Key << "Shape" << YAML::Value << static_cast<core::u32>( area.mShape )
+                << YAML::Key << "HalfExtents" << YAML::Value << area.mHalfExtents
+                << YAML::Key << "Margin" << YAML::Value << area.mMargin
+                << YAML::Key << "Enabled" << YAML::Value << area.mEnabled
+                << YAML::EndMap;
+    }
+
+    static auto ReadDryArea( const ComponentReader &reader ) -> ComponentInstaller {
+        const auto &node{ reader.mNode };
+        DryAreaComponent area{};
+        area.mShape = static_cast<DryAreaShape>( glm::min( node["Shape"].as<core::u32>( 0 ), static_cast<core::u32>( DryAreaShape::eCount ) - 1 ) );
+        area.mHalfExtents = glm::max( node["HalfExtents"].as<core::float3>( area.mHalfExtents ), core::float3{ .01f } );
+        area.mMargin = glm::clamp( node["Margin"].as<float>( area.mMargin ), 0.0f, 10.0f );
+        area.mEnabled = node["Enabled"].as<bool>( true );
+        return InstallComponent( eastl::move( area ) );
     }
 
     static auto SerializeComponent( const WaterRenderComponent &water, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
@@ -376,6 +644,9 @@ namespace mikoto::scene {
                 << YAML::Key << "CausticsStrength" << YAML::Value << appearance.mCausticsStrength
                 << YAML::Key << "CausticsScale" << YAML::Value << appearance.mCausticsScale
                 << YAML::Key << "CausticsDepth" << YAML::Value << appearance.mCausticsDepth
+                << YAML::Key << "WaveCaustics" << YAML::Value << appearance.mWaveCausticsEnabled
+                << YAML::Key << "CrestLight" << YAML::Value << appearance.mCrestLight
+                << YAML::Key << "UnderwaterBlend" << YAML::Value << appearance.mUnderwaterBlend
                 << YAML::EndMap
                 << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( water.GetMaterial() ).GetC_Str() << YAML::EndMap;
     }
@@ -414,6 +685,12 @@ namespace mikoto::scene {
                 << YAML::Key << "SwellHeight" << YAML::Value << fft.mSwellHeight
                 << YAML::Key << "SwellPeriod" << YAML::Value << fft.mSwellPeriod
                 << YAML::Key << "SwellDirection" << YAML::Value << fft.mSwellDirection
+                << YAML::Key << "Spreading" << YAML::Value << static_cast<core::u32>( fft.mSpreading )
+                << YAML::Key << "SwellElongation" << YAML::Value << fft.mSwellElongation
+                << YAML::Key << "FoamThreshold" << YAML::Value << fft.mFoamThreshold
+                << YAML::Key << "FoamGrowth" << YAML::Value << fft.mFoamGrowth
+                << YAML::Key << "FoamDecay" << YAML::Value << fft.mFoamDecay
+                << YAML::Key << "Spray" << YAML::Value << fft.mSpray
                 << YAML::Key << "UseWorldWind" << YAML::Value << fft.mUseWorldWind << YAML::EndMap
                 << YAML::Key << "Waves" << YAML::Value << YAML::BeginSeq;
 
@@ -464,7 +741,7 @@ namespace mikoto::scene {
         world.mLowColor = ReadLandscapeColor( node, "LowColor", world.mLowColor );
         world.mMiddleColor = ReadLandscapeColor( node, "MiddleColor", world.mMiddleColor );
         world.mHighColor = ReadLandscapeColor( node, "HighColor", world.mHighColor );
-        world.mEnableEditLayers = node["EnableEditLayers"].as<bool>( false );
+        world.mPrecision = node["HeightBits"].as<core::u32>( 16 ) == 32 ? asset::HeightPrecision::e32Bit : asset::HeightPrecision::e16Bit;
 
         if ( !renderer::IsTerrainDescriptionValid( world ) ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid terrain dimensions or grid exceeds 4,194,304 vertices." );
@@ -485,7 +762,7 @@ namespace mikoto::scene {
         landscape.SetLowColor( world.mLowColor );
         landscape.SetMiddleColor( world.mMiddleColor );
         landscape.SetHighColor( world.mHighColor );
-        landscape.SetEnableEditLayers( world.mEnableEditLayers );
+        landscape.SetHeightPrecision( world.mPrecision );
         landscape.SetShowGrid( node["ShowGrid"].as<bool>( false ) );
         landscape.SetShowVertices( node["ShowVertices"].as<bool>( false ) );
 
@@ -541,6 +818,8 @@ namespace mikoto::scene {
                     target.mRoughness = glm::clamp( layer["Roughness"].as<float>( .8f ), .04f, 1.0f );
                     target.mNormalStrength = glm::clamp( layer["NormalStrength"].as<float>( 1 ), 0.0f, 4.0f );
                     target.mSlopeInfluence = glm::clamp( layer["SlopeInfluence"].as<float>( 0 ), 0.0f, 1.0f );
+                    target.mIsAutomatic = layer["Automatic"].as<bool>( true );
+                    target.mRelief = glm::clamp( layer["Relief"].as<core::f32>( 0.0f ), 0.0f, renderer::kLargestTerrainRelief );
                     const auto texture{ [&]( core::cstr key ) {
                         const auto value{ layer[key] };
                         return asset::AssetRef<asset::Texture>{ filesystem::Path{ value ? value["TexturePath"].as<std::string>( "" ).c_str() : "" } };
@@ -613,37 +892,20 @@ namespace mikoto::scene {
             }
             landscape.SetSurfaceSettings( surface );
         }
-        const auto readPixels{ [&]( const YAML::Node &source, core::cstr key, core::usize stride ) {
-            const auto width{ source["Width"].as<core::u32>( 0 ) };
-            const auto height{ source["Height"].as<core::u32>( 0 ) };
-            if ( width < 2 || height < 2 || width > 2049 || height > 2049 ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid terrain edit map dimensions." );
-            }
-            auto bytes{ source[key].as<YAML::Binary>() };
-            if ( bytes.size() != core::usize{ width } * height * stride ) {
-                MKT_THROW_RUNTIME_ERROR( "Incomplete terrain edit map." );
-            }
-            return bytes;
-        } };
-        if ( const auto edited{ node["SculptedHeightmap"] } ) {
-            const auto bytes{ readPixels( edited, "Pixels", sizeof( core::f32 ) ) };
-            eastl::vector<core::f32> heights( bytes.size() / sizeof( core::f32 ) );
-            std::memcpy( heights.data(), bytes.data(), bytes.size() );
-            landscape.SetSculptedHeightmap( asset::CreateHeightmap( edited["Width"].as<core::u32>(), edited["Height"].as<core::u32>(), heights ) );
+        auto maps{ ReadTerrainMaps( node ) };
+        eastl::vector<renderer::TerrainEditLayer> editLayers{};
+
+        for ( const auto layer: node["EditLayers"] ) {
+            editLayers.push_back( ReadEditLayer( layer ) );
         }
-        if ( const auto painted{ node["PaintMap"] } ) {
-            const auto bytes{ readPixels( painted, "Weights", sizeof( core::float4 ) ) };
-            auto map{ eastl::make_shared<renderer::TerrainPaintMap>() };
-            map->mWidth = painted["Width"].as<core::u32>();
-            map->mHeight = painted["Height"].as<core::u32>();
-            map->mWeights.resize( bytes.size() / sizeof( core::float4 ) );
-            std::memcpy( map->mWeights.data(), bytes.data(), bytes.size() );
-            for ( auto &weight: map->mWeights ) {
-                weight = glm::max( weight, core::float4{ 0 } );
-                const float total{ glm::dot( weight, core::float4{ 1 } ) };
-                weight = total > 1e-6f ? weight / total : core::float4{ 1, 0, 0, 0 };
-            }
-            landscape.SetPaintMap( map );
+
+        if ( maps.mHeights || maps.mPaint || maps.mHoles ) {
+            landscape.SetMaps( maps );
+        }
+
+        if ( !editLayers.empty() ) {
+            landscape.SetEditLayers( eastl::move( editLayers ) );
+            landscape.SetMapsBelowLayers( ReadTerrainMaps( node["BelowEditLayers"] ) );
         }
 
         return InstallComponent( landscape );
@@ -656,7 +918,7 @@ namespace mikoto::scene {
         WaterRenderComponent water{};
         const auto shape{ node["Shape"].as<core::u32>( 0 ) };
 
-        if ( shape > static_cast<core::u32>( WaterShape::eCustom ) ) {
+        if ( shape > static_cast<core::u32>( WaterShape::eRiver ) ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid water shape." );
         }
 
@@ -722,6 +984,9 @@ namespace mikoto::scene {
             appearance.mCausticsStrength = properties["CausticsStrength"].as<core::f32>( appearance.mCausticsStrength );
             appearance.mCausticsScale = properties["CausticsScale"].as<core::f32>( appearance.mCausticsScale );
             appearance.mCausticsDepth = properties["CausticsDepth"].as<core::f32>( appearance.mCausticsDepth );
+            appearance.mWaveCausticsEnabled = properties["WaveCaustics"].as<bool>( appearance.mWaveCausticsEnabled );
+            appearance.mCrestLight = properties["CrestLight"].as<core::f32>( appearance.mCrestLight );
+            appearance.mUnderwaterBlend = properties["UnderwaterBlend"].as<core::f32>( appearance.mUnderwaterBlend );
         }
         else {
             appearance.mDepthBasedRefractionEnabled = false;
@@ -789,6 +1054,12 @@ namespace mikoto::scene {
                 .mSwellHeight = fft["SwellHeight"].as<core::f32>( 0.0f ),
                 .mSwellPeriod = fft["SwellPeriod"].as<core::f32>( defaults.mSwellPeriod ),
                 .mSwellDirection = fft["SwellDirection"].as<core::f32>( defaults.mSwellDirection ),
+                .mSpreading = static_cast<WaterSpreading>( fft["Spreading"].as<core::u32>( static_cast<core::u32>( defaults.mSpreading ) ) ),
+                .mSwellElongation = fft["SwellElongation"].as<core::f32>( defaults.mSwellElongation ),
+                .mFoamThreshold = fft["FoamThreshold"].as<core::f32>( defaults.mFoamThreshold ),
+                .mFoamGrowth = fft["FoamGrowth"].as<core::f32>( defaults.mFoamGrowth ),
+                .mFoamDecay = fft["FoamDecay"].as<core::f32>( defaults.mFoamDecay ),
+                .mSpray = fft["Spray"].as<core::f32>( defaults.mSpray ),
                 .mUseWorldWind = fft["UseWorldWind"].as<bool>( false ) } );
         }
 
@@ -890,6 +1161,37 @@ namespace mikoto::scene {
             },
             .mRead = &ReadLandscape,
             .mCopy = &CopyComponent<LandscapeComponent>,
+            .mReconnect = &ReconnectLandscape,
         } );
+
+        serializers.Add( {
+            .mKey = "SplineComponent",
+            .mHas = &HasComponentToWrite<SplineComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<SplineComponent>(), writer.mOutput );
+            },
+            .mRead = &ReadSpline,
+            .mCopy = &CopyComponent<SplineComponent>,
+        } );
+        serializers.Add( {
+            .mKey = "RiverComponent",
+            .mHas = &HasComponentToWrite<RiverComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<RiverComponent>(), writer.mOutput );
+            },
+            .mRead = &ReadRiver,
+            .mCopy = &CopyComponent<RiverComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "DryAreaComponent",
+            .mHas = &HasComponentToWrite<DryAreaComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<DryAreaComponent>(), writer.mOutput );
+            },
+            .mRead = &ReadDryArea,
+            .mCopy = &CopyComponent<DryAreaComponent>,
+        } );
+
     }
 }// namespace mikoto::scene

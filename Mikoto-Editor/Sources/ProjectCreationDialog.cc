@@ -175,7 +175,7 @@ namespace mikoto::editor {
             }
         }
         if ( image ) {
-            ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( image ), size );
+            imgui::widget::Image( image, size );
         }
         else {
             const auto origin{ ImGui::GetCursorScreenPos() };
@@ -253,11 +253,11 @@ namespace mikoto::editor {
         ImGui::Spacing();
         if ( ImGui::BeginTable( "##ProjectAssets", 2, tableFlags ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, imgui::GetToggleSwitchWidth() );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, imgui::widget::GetToggleSwitchWidth() );
             SetupPropertyRow( "preferences_compress_textures" );
-            imgui::ToggleSwitch( "##ProjectCompressTextures", mSettings.mCompressTextures );
+            imgui::widget::ToggleSwitch( "##ProjectCompressTextures", mSettings.mCompressTextures );
             SetupPropertyRow( "project_setup_compress_scene" );
-            imgui::ToggleSwitch( "##ProjectCompressScene", mSettings.mCompressScene );
+            imgui::widget::ToggleSwitch( "##ProjectCompressScene", mSettings.mCompressScene );
             ImGui::EndTable();
         }
 

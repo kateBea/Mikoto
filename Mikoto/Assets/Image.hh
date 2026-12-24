@@ -29,6 +29,7 @@
 
 namespace mikoto::asset {
 
+    /** How an image's pixels are stored. */
     enum class ImageFormat {
         eInvalid = -1,
 
@@ -38,12 +39,13 @@ namespace mikoto::asset {
         eCompressed_BC4,    //
         eCompressed_BC5,    //
         eCompressed_BC6,    //
-        eCompressed_BC7,    // Compressed formats that will get loaded with ktx2
+        eCompressed_BC7,    /**< Compressed formats that will get loaded with ktx2 */
 
-        eRGBA8_UINT,        // 8 bits per channel
-        eRGBA32_FLOAT,      // 32-bit floating point
+        eRGBA8_UINT,        /**< 8 bits per channel */
+        eRGBA32_FLOAT,      /**< 32-bit floating point */
     };
 
+    /** The faces of a cube. */
     enum class ImageCubeFace {
         eTop,
         eBottom,
@@ -55,7 +57,7 @@ namespace mikoto::asset {
 
     constexpr inline core::u32 kCubeFaceCount{ 6 };
 
-    // Flat textures, equirectangular maps
+    /** Flat textures, equirectangular maps */
     struct Image : public core::ReferenceCounted<Image> {
         filesystem::FileHandle mFileHandle{};
         memory::BufferSpanHandle mBufferSpan{};
@@ -63,7 +65,7 @@ namespace mikoto::asset {
         core::u32 mWidth{};
         core::u32 mHeight{};
         core::u32 mChannels{};
-        // Buffer contains tightly packed levels from mip zero to the last mip.
+        /** Buffer contains tightly packed levels from mip zero to the last mip. */
         core::u32 mMipCount{ 1 };
 
         ImageFormat mFormat{ ImageFormat::eRGBA8_UINT };
@@ -71,16 +73,21 @@ namespace mikoto::asset {
         ~Image() override = default;
     };
 
-    // This abstraction extend support to help with loading
-    // images from KTX or cube images split into 6 faces
+    /**
+     * This abstraction extend support to help with loading
+     * images from KTX or cube images split into 6 faces
+     */
     struct ImageCube final : public Image {
+        /** Where a face lies in the cube's pixels. */
         struct FaceSlice {
             core::usize mOffset{};
             core::usize mSizeBytes{};
         };
 
-        // When cube is list of 2D images in disk
-        // this contains the base path of folder that contains all 6 images
+        /**
+         * When cube is list of 2D images in disk
+         * this contains the base path of folder that contains all 6 images
+         */
         filesystem::Path mBasePath{};
 
         memory::BufferSpanHandle mBufferSpan{};

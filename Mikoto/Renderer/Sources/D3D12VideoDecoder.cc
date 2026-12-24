@@ -47,18 +47,15 @@ namespace mikoto::renderer::d3d12 {
         return fullRange ? DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709 : DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709;
     }
 
-    VideoImageStorage::VideoImageStorage( u32 width, u32 height, bool referenceOnly )
-        : mWidth{ width }, mHeight{ height }, mReferenceOnly{ referenceOnly } {
+    VideoImageStorage::VideoImageStorage( u32 width, u32 height, D3D12_RESOURCE_FLAGS flags, u32 layers )
+        : mFlags{ flags }, mWidth{ width }, mHeight{ height }, mLayers{ layers } {
     }
 
     auto VideoImageStorage::Initialize() -> void {
         auto* device{ core::checked_cast<Device*>( mDevice ) };
-        mAllocation.mDesc = CD3DX12_RESOURCE_DESC::Tex2D( DXGI_FORMAT_NV12, mWidth, mHeight, 1, 1 );
+        mAllocation.mDesc = CD3DX12_RESOURCE_DESC::Tex2D( DXGI_FORMAT_NV12, mWidth, mHeight, static_cast<UINT16>( mLayers ), 1 );
+        mAllocation.mDesc.Flags = mFlags;
         mAllocation.mAllocDesc.HeapType = D3D12_HEAP_TYPE_DEFAULT;
-
-        if ( mReferenceOnly ) {
-            mAllocation.mDesc.Flags = D3D12_RESOURCE_FLAG_VIDEO_DECODE_REFERENCE_ONLY;
-        }
 
         ThrowIfFailed( device->GetAllocator()->AllocateImage( mAllocation ) );
         mIsAllocated = true;
@@ -85,7 +82,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto VideoSurface::Initialize() -> void {
         auto* device{ core::checked_cast<Device*>( mDevice ) };
-        mStorage = Ref<VideoImageStorage>::New( mWidth, mHeight, mReferenceOnly );
+        mStorage = Ref<VideoImageStorage>::New( mWidth, mHeight, mReferenceOnly ? D3D12_RESOURCE_FLAG_VIDEO_DECODE_REFERENCE_ONLY : D3D12_RESOURCE_FLAG_NONE );
         static_cast<DeviceObject*>( mStorage.GetPtr() )->Initialize( mDevice );
 
         // NV12 uses two SRVs over one allocation, matching the existing presentation shader.
@@ -147,10 +144,10 @@ namespace mikoto::renderer::d3d12 {
     auto VideoDecoder::Initialize() -> void {
         auto* device{ core::checked_cast<Device*>( mDevice ) };
         auto* videoDevice{ device->GetVideoDevice() };
-        const auto& sps{ mConfiguration->GetSps() };
+        const auto& sps{ mConfiguration->mSps };
 
         if ( !videoDevice || !sps.frame_mbs_only_flag || sps.chroma_format_idc != 1 ||
-            sps.bit_depth_luma_minus8 || sps.bit_depth_chroma_minus8 || mConfiguration->GetPps().num_slice_groups_minus1 ) {
+            sps.bit_depth_luma_minus8 || sps.bit_depth_chroma_minus8 || mConfiguration->mPps.num_slice_groups_minus1 ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 video requires progressive 8-bit H.264 4:2:0 without slice groups." );
         }
 
@@ -244,9 +241,9 @@ namespace mikoto::renderer::d3d12 {
         return { .mOffsetAlignment = 128, .mSizeAlignment = 128, .mStartCodeSize = 3 };
     }
 
-    auto VideoDecoder::MatchesConfiguration( const mediaplayer::H264Picture& picture ) const -> bool {
-        return std::memcmp( &picture.GetSps(), &mConfiguration->GetSps(), sizeof( h264::SPS ) ) == 0 &&
-            std::memcmp( &picture.GetPps(), &mConfiguration->GetPps(), sizeof( h264::PPS ) ) == 0;
+    auto VideoDecoder::MatchesConfiguration( const rhi::H264Picture& picture ) const -> bool {
+        return std::memcmp( &picture.mSps, &mConfiguration->mSps, sizeof( h264::SPS ) ) == 0 &&
+            std::memcmp( &picture.mPps, &mConfiguration->mPps, sizeof( h264::PPS ) ) == 0;
     }
 
     auto VideoDecoder::GetMaxReferences() const -> u32 {

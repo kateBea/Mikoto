@@ -26,15 +26,15 @@
 
 namespace mikoto::editor {
     /**
-     * @brief Where removed Content Browser items go instead of being deleted.
+     * Where removed Content Browser items go instead of being deleted.
      *
      * A new folder per removal in the project's work folder, beside its assets and never cleaned:
-     * .mikoto/Trash/<id>/<path relative to assets>.
+     * `.mikoto/Trash/<id>/<path relative to assets>`.
      */
     MKT_NODISCARD auto MakeTrashPath( const std::filesystem::path &assets, const std::filesystem::path &item ) -> std::filesystem::path;
 
     /**
-     * @brief Moves a file or folder, creating the destination's parents.
+     * Moves a file or folder, creating the destination's parents.
      * @throws std::runtime_error when the source is missing or the destination exists:
      * a move never overwrites anything.
      */

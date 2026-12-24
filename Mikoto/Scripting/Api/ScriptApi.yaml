@@ -117,6 +117,11 @@ types:
     generated: components
     doc: The engine component types GetComponent finds, listed by the generator ( behaviours are found by class instead ).
 
+  - name: RagdollMode
+    kind: enum
+    doc: What moves a character with a ragdoll.
+    values: [ Animated, Powered, Limp ]
+
   - name: JointMotorMode
     kind: enum
     doc: "What a joint's motor does: nothing, keep a speed, or pull to a target."
@@ -167,6 +172,11 @@ types:
     doc: The screen technology a VideoPlayer's picture imitates up close ( a clean picture, an LCD or OLED pixel grid, LED wall diodes, or a CRT's curvature and scanlines ).
     values: [ None, Lcd, LedWall, Crt ]
 
+  - name: RecordQuality
+    kind: enum
+    doc: How much detail Recorder keeps; the file grows with it.
+    values: [ Low, Medium, High ]
+
   - name: ReflectionProbeMode
     kind: enum
     doc: How a ReflectionProbe gets its cubemap ( Unity's ReflectionProbeMode ). Baked captures once when the scene loads; Realtime captures as its RefreshMode says.
@@ -182,11 +192,21 @@ types:
     doc: How a Realtime ReflectionProbe spreads a capture over frames ( after Unity's ReflectionProbeTimeSlicingMode ). IndividualFaces captures a face per frame and updates the reflection after all six ( the cheapest ); RefilterEachFace captures a face per frame and updates the reflection every frame; NoTimeSlicing captures all six faces in one frame ( six scene renders ).
     values: [ IndividualFaces, RefilterEachFace, NoTimeSlicing ]
 
+  - name: SeaState
+    kind: enum
+    doc: What the sea is like ( Water.BlendTo ), from hardly a ripple to waves of eight metres.
+    values: [ Calm, Breeze, Rough, Storm ]
+
   # ---------------------------------------------------------------- records
   - name: RaycastHit
     kind: value
     doc: What a ray or sphere cast hit.
     fields: [ { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: Distance, type: f32 }, { name: Actor, type: Actor } ]
+
+  - name: WaterSample
+    kind: value
+    doc: The water above or below a position ( Water.Sample ). Point is on its surface, Normal the way it faces there, Flow a river's current in metres per second, and Foam how white it is, from 0 to 1.
+    fields: [ { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: Flow, type: Vector3 }, { name: Foam, type: f32 } ]
 
   - name: Collision
     kind: value
@@ -269,6 +289,55 @@ types:
         type: Actor
         readonly: true
         doc: The actor holding the level's GameMode, GameState and world subsystems; rebuilt with each level.
+
+  - name: Terrain
+    kind: static
+    doc: Reads and changes the terrain under a position ( Unity's Terrain, Unreal's Landscape ). Changes are seen and stood on at once, and last until the scene loads again; keep what you need in a save game.
+    members:
+      - method: IsAt
+        params: [ { name: position, type: Vector3 } ]
+        returns: bool
+        doc: Whether a terrain, and not a hole in it, is above or below the position.
+      - method: GetHeight
+        params: [ { name: position, type: Vector3 } ]
+        returns: f32
+        doc: The world height of the ground above or below the position; the position's own height where there is no terrain.
+      - method: GetNormal
+        params: [ { name: position, type: Vector3 } ]
+        returns: Vector3
+        doc: The direction the ground faces there, unit length; straight up where there is no terrain.
+      - method: GetLayer
+        params: [ { name: position, type: Vector3 } ]
+        returns: string
+        doc: The name of the material layer that shows most there ( "Grass" ), for footsteps and tyre marks; empty where there is no terrain.
+      - method: Sculpt
+        params: [ { name: position, type: Vector3 }, { name: radius, type: f32 }, { name: depth, type: f32 }, { name: mask, type: string } ]
+        doc: Digs into the ground, deepest at the position and fading out to the radius; a negative depth raises it. A mask, a grey image relative to the project, gives it a shape of its own; empty is a round pit. Bodies on it move with it.
+      - method: Paint
+        params: [ { name: position, type: Vector3 }, { name: radius, type: f32 }, { name: layer, type: string }, { name: strength, type: f32 } ]
+        doc: Paints a material layer by its name ( "Burnt" ), with strength from 0 to 1 at the position, fading out to the radius.
+
+  - name: Recorder
+    kind: static
+    doc: Records what the player sees and hears to an MP4 file ( H.264 and AAC ), with the GPU's video encoder. In the editor it records the Game view.
+    members:
+      - property: IsSupported
+        type: bool
+        readonly: true
+        doc: Whether this GPU can record; without it Start only logs a message.
+      - property: IsRecording
+        type: bool
+        readonly: true
+        doc: Whether a recording runs.
+      - property: Time
+        type: f64
+        readonly: true
+        doc: Seconds recorded so far.
+      - method: Start
+        params: [ { name: file, type: string }, { name: frameRate, type: i32 }, { name: quality, type: RecordQuality } ]
+        doc: Starts recording to a file, relative to the project ( "Clips/Highlight.mp4" ); a running recording is completed first.
+      - method: Stop
+        doc: Completes the file, which a VideoPlayer can then play.
 
   - name: GameSettings
     kind: static
@@ -1074,12 +1143,70 @@ types:
   - name: Animator
     kind: object
     component: true
-    doc: The actor's skeletal animation, with inverse kinematics layered on top. Joints are numbered per rig; a model with one skeleton has rig 0.
+    doc: The actor's skeletal animation. A graph plays it, steered by parameters, or a script plays clips by name; the character's rig then puts hands, feet and the head where goals are. Joints are numbered per rig; a model with one skeleton has rig 0.
     members:
+      - property: LookAt
+        type: Actor
+        doc: What the character looks at, with its head and a little of its chest; null looks where the animation does.
+      - property: CurrentState
+        type: string
+        readonly: true
+        doc: The name of the state the graph's first state machine is in or going to; empty without one.
+      - property: StateTime
+        type: f32
+        readonly: true
+        doc: How often the current state has played through; 1.5 is halfway through the second time.
+      - property: RootMotion
+        type: bool
+        doc: Whether clips set to carry the character move its actor, or its CharacterController. Without it they play on the spot.
+      - property: EventValue
+        type: f32
+        readonly: true
+        doc: The number given with the event OnAnimationEvent is called for.
+      - method: SetFloat
+        params: [ { name: name, type: string }, { name: value, type: f32 }, { name: damping, type: f32, default: 0 } ]
+        doc: Sets a parameter of the graph. With damping it follows the value over about so many seconds; call it every frame then. A name the graph doesn't have is an error.
+      - method: SetInteger
+        params: [ { name: name, type: string }, { name: value, type: i32 } ]
+        doc: Sets a whole number.
+      - method: SetBool
+        params: [ { name: name, type: string }, { name: value, type: bool } ]
+        doc: Sets a yes or no.
+      - method: SetTrigger
+        params: [ { name: name, type: string } ]
+        doc: Fires a trigger. The transition that waits for it uses it up; after half a second it is forgotten.
+      - method: ResetTrigger
+        params: [ { name: name, type: string } ]
+        doc: Takes a trigger back.
+      - method: GetFloat
+        params: [ { name: name, type: string } ]
+        returns: f32
+        doc: A parameter's value now; 1 and 0 for a bool.
+      - method: GetCurve
+        params: [ { name: name, type: string } ]
+        returns: f32
+        doc: The value of a curve of the clips that play now, by their weights; 0 when none has it.
       - method: CrossFade
         params: [ { name: clip, type: string }, { name: seconds, type: f32, default: 0.2 } ]
         returns: bool
-        doc: Blends to the named clip over seconds; false when the animator has no such clip.
+        doc: Blends to the named clip over seconds, instead of the graph if there is one; false when the animator has no such clip.
+      - method: PlayOnce
+        params: [ { name: clip, type: string }, { name: seconds, type: f32, default: 0.2 } ]
+        returns: bool
+        doc: Plays the named clip once over the graph and goes back to it; false when the animator has no such clip.
+      - method: PlayGraph
+        params: [ { name: seconds, type: f32, default: 0.2 } ]
+        returns: bool
+        doc: Goes back to the graph after CrossFade; false without one.
+      - method: SetIKTarget
+        params: [ { name: goal, type: string }, { name: target, type: Actor }, { name: weight, type: f32, default: 1 } ]
+        doc: Keeps a goal of the rig, such as LeftHand or RightFoot, on an actor as both move. Null lets go. A goal the rig doesn't have is an error.
+      - method: SetIKPosition
+        params: [ { name: goal, type: string }, { name: position, type: Vector3 }, { name: weight, type: f32, default: 1 } ]
+        doc: Keeps a goal of the rig at a place in the world until it gets another one.
+      - method: ClearIK
+        params: [ { name: goal, type: string } ]
+        doc: Lets a goal follow the animation again.
       - method: FindJoint
         params: [ { name: name, type: string }, { name: rig, type: u32, default: 0 } ]
         returns: i32
@@ -1094,6 +1221,35 @@ types:
       - method: SetAimIK
         params: [ { name: slot, type: i32 }, { name: joint, type: i32 }, { name: target, type: Vector3 }, { name: pole, type: Vector3 }, { name: forward, type: Vector3 }, { name: up, type: Vector3 }, { name: weight, type: f32, default: 1 }, { name: rig, type: u32, default: 0 } ]
         doc: Turns joint so its forward axis ( in the joint's space ) points at target and its up axis toward pole. Slots 0 to 31; weight 0 turns the slot off.
+
+  - name: Ragdoll
+    kind: object
+    component: true
+    doc: Lets the character of this actor's Animator give way when it is hit, fall, and get up again. Its bodies come from the character's rig.
+    members:
+      - property: Mode
+        type: RagdollMode
+        doc: Animated follows the animation alone, Powered follows it as strongly as the joints are set to, Limp falls.
+      - property: Strength
+        type: f32
+        doc: How closely the whole body follows the animation while powered, from 0 to 1.
+      - property: IsResting
+        type: bool
+        readonly: true
+        doc: Whether the body is limp and lies still.
+      - property: IsFaceDown
+        type: bool
+        readonly: true
+        doc: Whether the body faces the ground.
+      - method: SetPartStrength
+        params: [ { name: part, type: string }, { name: strength, type: f32 }, { name: recover, type: f32, default: 0 } ]
+        doc: How strongly one part, a mask of the rig such as UpperBody or LeftArm, follows the animation. It is back at full strength after recover seconds; 0 keeps it so. An empty name means the whole body.
+      - method: AddImpulse
+        params: [ { name: point, type: Vector3 }, { name: impulse, type: Vector3 } ]
+        doc: Pushes the part nearest to a point, in newton seconds, while the ragdoll is powered or limp.
+      - method: GetUp
+        params: [ { name: seconds, type: f32, default: 0.4 } ]
+        doc: Goes back to the animation where the body lies, blending over seconds. The actor moves there, and of the component's get-up clips plays the one that begins most like the body lies.
 
   - name: CharacterController
     kind: object
@@ -1289,6 +1445,39 @@ types:
       - property: Color
         type: Color
         doc: The text's colour.
+      - property: OutlineWidth
+        type: f32
+        doc: The width of the line around the letters, in font sizes ( 0.05 is a twentieth of the letters' size ); 0 draws none.
+      - property: OutlineColor
+        type: Color
+        doc: The colour of the line around the letters.
+      - property: ShadowColor
+        type: Color
+        doc: The colour of the shadow drawn behind the text; alpha 0 draws none.
+      - property: ShadowOffset
+        type: Vector2
+        doc: How far the shadow is moved, right and down, in font sizes.
+      - property: ShadowBlur
+        type: f32
+        doc: How soft the shadow's edge is, in font sizes.
+      - property: GlowColor
+        type: Color
+        doc: The colour of the light around the letters; alpha 0 draws none.
+      - property: GlowRadius
+        type: f32
+        doc: How far the glow reaches, in font sizes.
+      - property: CastShadows
+        type: bool
+        doc: World text only. Whether the letters cast shadows in the world.
+      - property: Depth
+        type: f32
+        doc: World text only. How thick the letters are, in metres; 0 is flat. Thick letters are meshes with surface materials, so outline, shadow and glow don't apply to them.
+      - property: Bevel
+        type: f32
+        doc: The width of the slanted edge of thick letters, in metres.
+      - method: SetMaterials
+        params: [ { name: front, type: string }, { name: side, type: string } ]
+        doc: Gives thick letters the surface materials at these paths ( relative to the project ), one for the fronts and one for the sides and bevels; an empty path is a plain surface in the text's colour.
 
   - name: Renderer
     kind: object
@@ -1406,7 +1595,7 @@ types:
         doc: The video file ( .mp4, H.264 with AAC sound ) it plays.
       - property: Material
         type: string
-        doc: The video material asset ( .mktvmat ) it uses; empty uses the built-in screen. Setting it drops this screen's runtime changes.
+        doc: The video material asset ( .mktmtl ) it uses; empty uses the built-in screen. Setting it drops this screen's runtime changes.
       - property: IsPlaying
         type: bool
         readonly: true
@@ -1470,6 +1659,38 @@ types:
       - method: ResetMaterial
         doc: Drops this screen's runtime material changes and goes back to its video material asset.
 
+  - name: CameraCapture
+    kind: object
+    component: true
+    doc: Shows what a camera sees on the actor's mesh ( a security monitor, a mirror, a portal ). A video material says how the picture shows, as for VideoPlayer; the material properties here change this screen alone, at runtime, and are not saved.
+    members:
+      - property: Camera
+        type: Actor
+        doc: The actor whose Camera it shows; null shows the mesh's own material.
+      - property: FrameRate
+        type: i32
+        doc: How many pictures a second it draws, 1 to 120. Every one costs a whole view of the scene.
+      - property: PathTraced
+        type: bool
+        doc: Whether the path tracer draws it.
+      - property: Material
+        type: string
+        doc: The video material asset ( .mktmtl ) it uses; empty uses the built-in screen. Setting it drops this screen's runtime changes.
+      - property: Brightness
+        type: f32
+        doc: How bright white is on the screen, in nits ( candelas per square metre ).
+      - property: Tint
+        type: Color
+        doc: Multiplies the picture's colour ( alpha is ignored ).
+      - property: Saturation
+        type: f32
+        doc: 1 leaves the colours as they are; 0 makes the picture grey.
+      - property: Look
+        type: VideoDisplayLook
+        doc: The screen technology the picture imitates up close.
+      - method: ResetMaterial
+        doc: Drops this screen's runtime material changes and goes back to its video material asset.
+
   - name: ReflectionProbe
     kind: object
     component: true
@@ -1501,6 +1722,95 @@ types:
         doc: The box in metres, before the actor's scale; setting it sets both the influence and the projection volume ( a sphere probe takes half the largest axis as its radius ). Reading it gives the influence volume.
       - method: RenderProbe
         doc: Captures the probe again over the next frames, whatever its mode.
+
+  - name: Spline
+    kind: object
+    component: true
+    doc: A smooth curve through points, to place things along or to follow ( Unreal's Spline ). A place on it is a number; 0 is the first point, 1 the second, 1.5 half way to the third, up to End.
+    members:
+      - property: End
+        type: f32
+        readonly: true
+        doc: The place of the spline's end; on a closed one that is its first point again.
+      - property: IsClosed
+        type: bool
+        doc: Whether the last point leads back to the first.
+      - method: GetPosition
+        params: [ { name: place, type: f32 } ]
+        returns: Vector3
+        doc: The world position of a place.
+      - method: GetDirection
+        params: [ { name: place, type: f32 } ]
+        returns: Vector3
+        doc: Which way the spline runs at a place, in the world, unit length.
+      - method: FindNearest
+        params: [ { name: position, type: Vector3 } ]
+        returns: f32
+        doc: The place nearest to a world position.
+      - method: Advance
+        params: [ { name: place, type: f32 }, { name: distance, type: f32 } ]
+        returns: f32
+        doc: The place some metres further on, or back with a negative distance; past the end it goes round a closed spline and stops on an open one.
+
+  - name: Water
+    kind: object
+    component: true
+    doc: A sea, a lake or a river. Sample asks any water of the scene; the other members change this one's waves.
+    members:
+      - method: Sample
+        static: true
+        params: [ { name: position, type: Vector3 }, { name: sample, type: WaterSample, out: true } ]
+        returns: bool
+        doc: The surface straight above or below a position, waves and currents included. False where there is no water, and inside a DryArea.
+      - method: BlendTo
+        params: [ { name: state, type: SeaState }, { name: seconds, type: f32, default: 0 } ]
+        doc: Changes to a sea state over some seconds, without a break in the waves; at once with none.
+      - method: BlendToAsset
+        params: [ { name: path, type: string }, { name: seconds, type: f32, default: 0 } ]
+        doc: Changes to a sea state asset ( .mktsea ), relative to the project, over some seconds.
+      - property: WaveHeight
+        type: f32
+        readonly: true
+        doc: About how far the highest waves reach over still water, in metres.
+      - property: WindSpeed
+        type: f32
+        doc: The wind that makes the waves, in metres per second. Setting it changes the waves at once.
+      - property: WindDirection
+        type: f32
+        doc: Where that wind blows to, in degrees from the water's own X axis toward its Z axis.
+      - property: SwellHeight
+        type: f32
+        doc: The height of the waves that come from far away, in metres.
+      - property: SwellPeriod
+        type: f32
+        doc: The seconds between two of them.
+      - property: SwellDirection
+        type: f32
+        doc: Where they run to, in degrees as WindDirection.
+      - property: Choppiness
+        type: f32
+        doc: How sharp the crests are, from 0 to 2.
+      - property: Spray
+        type: f32
+        doc: Multiplies the drops that sea spray effects throw off its crests.
+      - property: TimeScale
+        type: f32
+        doc: How fast its waves move; 1 is their real speed, 0 stops them.
+
+  - name: DryArea
+    kind: object
+    component: true
+    doc: A place water stays out of, which moves with its actor, such as a boat's hull. The surface, the underwater look and buoyancy stop at it.
+    members:
+      - property: Enabled
+        type: bool
+        doc: Whether it keeps water out; a hull that has sprung a leak turns it off.
+      - property: HalfExtents
+        type: Vector3
+        doc: Half the size of its box in metres, in the actor's own space.
+      - property: FitsMesh
+        type: bool
+        doc: Follows a convex shape around the actor's mesh instead of the box.
 
   - name: SpringArm
     kind: object
@@ -1855,6 +2165,9 @@ types:
         doc: This actor's sound played to its end. Stopping it or a looping sound does not send it.
       - message: OnVideoFinished
         doc: This actor's video played to its end; a looping one never does.
+      - message: OnAnimationEvent
+        params: [ { name: name, type: string } ]
+        doc: A clip reached an event placed on its timeline, such as a footstep. The Animator's actor gets it, or the nearest one above it that listens; Animator.EventValue is the event's number.
       - message: OnParticleSystemStopped
         doc: This actor's particle system finished ( nothing left to spawn and the last particle gone ), or was stopped and cleared.
       - message: OnSceneLoaded

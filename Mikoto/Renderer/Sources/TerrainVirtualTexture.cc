@@ -56,15 +56,10 @@ namespace mikoto::renderer {
 
     // Mirrors TerrainVirtualBake in base/TerrainVirtual_Helpers.slang.
     struct TerrainVirtualBake {
-        float4x4 mWorld{};
         float2 mUvOrigin{};
         float2 mUvSize{};
         u32 mSlot{};
         u32 mSurface{};
-        u32 mFirstVertex{};
-        u32 mColumns{};
-        u32 mRows{};
-        uint3 mPadding{};
     };
 
     MKT_NODISCARD static auto CreateBuffer( FrameGraph &graph, cstr name, usize bytes, rhi::HeapType heap = rhi::HeapType::eDeviceLocal ) -> FGBufferHandle {
@@ -146,16 +141,17 @@ namespace mikoto::renderer {
             .CopyDestination( mInfo.mFeedback );
     }
 
-    auto TerrainVirtualTexture::RegisterBake( FrameGraph &graph, FGBufferHandle surfaces, FGBufferHandle vertices, FGBufferHandle weights ) -> void {
+    auto TerrainVirtualTexture::RegisterBake( FrameGraph &graph, FGBufferHandle surfaces, FGBufferHandle grids, FGBufferHandle heights, FGBufferHandle weights ) -> void {
         graph.AddTask( FGTask::Compute( "TerrainVirtual_Bake" )
             .Reads( mInfo.mBakes )
             .Reads( surfaces )
-            .Reads( vertices )
+            .Reads( grids )
+            .Reads( heights )
             .Reads( weights )
             .Writes( mInfo.mAlbedo )
             .Writes( mInfo.mNormal )
-            .Executes( [this, surfaces, vertices]( ComputeContext &ctx, Blackboard &b ) {
-                Bake( ctx, b, surfaces, vertices );
+            .Executes( [this, surfaces, grids]( ComputeContext &ctx, Blackboard &b ) {
+                Bake( ctx, b, surfaces, grids );
             } ) );
     }
 
@@ -798,14 +794,10 @@ namespace mikoto::renderer {
             }
 
             bakes.push_back( {
-                .mWorld = landscape.mWorld,
                 .mUvOrigin = origin / landscape.mExtent,
                 .mUvSize = float2{ metres } / landscape.mExtent,
                 .mSlot = bake.mSlot,
                 .mSurface = page.mLandscape,
-                .mFirstVertex = landscape.mFirstVertex,
-                .mColumns = landscape.mGrid.x,
-                .mRows = landscape.mGrid.y,
             } );
         }
 
@@ -816,7 +808,7 @@ namespace mikoto::renderer {
         mBakes.resize( bakes.size() );
     }
 
-    auto TerrainVirtualTexture::Bake( ComputeContext &ctx, Blackboard &b, FGBufferHandle surfaces, FGBufferHandle vertices ) -> void {
+    auto TerrainVirtualTexture::Bake( ComputeContext &ctx, Blackboard &b, FGBufferHandle surfaces, FGBufferHandle grids ) -> void {
         if ( mBakes.empty() ) {
             return;
         }
@@ -826,13 +818,13 @@ namespace mikoto::renderer {
         struct Parameters {
             SPointer mBakes{};
             SPointer mSurfaces{};
-            SPointer mVertices{};
+            SPointer mGrids{};
             u32 mAlbedo{};
             u32 mNormal{};
         } parameters{
             .mBakes = ctx.GetAddress( info.mBakes ),
             .mSurfaces = ctx.GetAddress( surfaces ),
-            .mVertices = ctx.GetAddress( vertices ),
+            .mGrids = ctx.GetAddress( grids ),
             .mAlbedo = ctx.GetUAV( info.mAlbedo ),
             .mNormal = ctx.GetUAV( info.mNormal ),
         };

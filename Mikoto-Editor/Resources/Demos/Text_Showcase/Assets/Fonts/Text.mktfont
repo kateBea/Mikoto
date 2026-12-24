@@ -1,0 +1,3 @@
+Font: "engine:/Fonts/Inter/Inter-VariableFont.ttf"
+Weight: 400
+Fallback: [ "NotoSansJP-VariableFont_wght.ttf" ]

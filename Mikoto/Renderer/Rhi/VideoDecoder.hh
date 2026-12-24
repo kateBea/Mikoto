@@ -16,18 +16,19 @@
 #define MIKOTO_RENDERER_RHI_VIDEO_DECODER_HH
 
 #include <EASTL/fixed_vector.h>
+#include <EASTL/span.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Resource.hh>
 
-#include <MediaPlayer/Video/H264Parser.hh>
-
-#include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Buffer.hh>
+#include <Renderer/Rhi/Texture.hh>
+#include <Renderer/Rhi/VideoTypes.hh>
 
 namespace mikoto::renderer::rhi {
 
+    /** A decoded picture: brightness in full resolution, color in half. */
     class IVideoSurface : public DeviceObject {
     public:
         virtual auto GetImage() const -> TextureHandle = 0;
@@ -39,16 +40,20 @@ namespace mikoto::renderer::rhi {
 
     using VideoSurfaceHandle = core::Ref<IVideoSurface>;
 
+    /** The stream to decode, from its headers. */
     struct VideoDecoderDescription {
-        core::Ref<mediaplayer::H264Picture> mConfiguration{};
+        /** The stream's first picture, whose parameter sets every later one shares. */
+        H264PictureHandle mConfiguration{};
     };
 
+    /** How the hardware wants compressed data to lie in a buffer. */
     struct VideoBitstreamLayout {
         core::usize mOffsetAlignment{ 1 };
         core::usize mSizeAlignment{ 1 };
         core::u32 mStartCodeSize{ 4 };
     };
 
+    /** A hardware video decoder for one stream. */
     class IVideoDecoder : public DeviceObject {
     public:
         MKT_NODISCARD virtual auto CreateSurface( bool reference ) -> VideoSurfaceHandle = 0;
@@ -68,6 +73,7 @@ namespace mikoto::renderer::rhi {
 
     using VideoDecoderHandle = core::Ref<IVideoDecoder>;
 
+    /** An earlier picture that others are decoded from. */
     struct VideoReferencePicture {
         VideoSurfaceHandle mSurface{};
         core::u32 mSlot{};
@@ -76,15 +82,16 @@ namespace mikoto::renderer::rhi {
         bool mLongTerm{};
     };
 
+    /** A picture to decode and what it refers to. */
     struct VideoDecodeDescription {
         VideoDecoderHandle mDecoder{};
-        core::Ref<mediaplayer::H264Picture> mPicture{};
+        H264PictureHandle mPicture{};
 
         // The coded picture.
         BufferHandle mBitstream{};
         BufferRange mBitstreamRange{};
 
-        // Where it goes, and the pictures it refers to.
+        /** Where it goes, and the pictures it refers to. */
         VideoSurfaceHandle mOutput{};
         VideoReferencePicture mReconstruction{};
         eastl::fixed_vector<VideoReferencePicture, 16> mReferences{};

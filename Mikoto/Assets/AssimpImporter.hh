@@ -19,8 +19,10 @@
 
 namespace mikoto::asset {
 
-    // Assimp handles formats other than glTF, producing the same model data.
-    // Each import owns its parser; no shared parser pool or global logger.
+    /**
+     * Assimp handles formats other than glTF, producing the same model data.
+     * Each import owns its parser; no shared parser pool or global logger.
+     */
     class AssimpImporter final : public ModelImporter {
     public:
         explicit AssimpImporter( renderer::rhi::IGpuDevice* device );

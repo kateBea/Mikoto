@@ -43,6 +43,7 @@ namespace mikoto::editor {
 
     struct EditorState;
 
+    /** What the Hierarchy panel is made with. */
     struct HierarchyPanelCreateInfo {
         EditorState* mState{};
 
@@ -50,6 +51,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The scene's actors as a tree. */
     class HierarchyPanel final : public Panel {
     public:
         explicit HierarchyPanel( const HierarchyPanelCreateInfo& createInfo );
@@ -74,7 +76,7 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto BlankSpacePopupMenu() -> void;
-        /** @brief Draws the entity creation actions shared by the toolbar and context menu. */
+        /** Draws the entity creation actions shared by the toolbar and context menu. */
         auto DrawCreateMenu() -> void;
         auto CreateGroup( scene::Actor* container = nullptr ) -> void;
         auto BuildVisibleRows() -> void;
@@ -84,7 +86,7 @@ namespace mikoto::editor {
         auto DrawRenameInput( scene::TagComponent& tag, const ImVec2& position ) -> void;
         auto DrawNodeTree( const VisibleRow& row, float rowHeight ) -> void;
         auto AcceptEntityDrop( core::u64 targetID ) -> void;
-        /** @brief Draws column headings, the active scene root and its visible entity rows. */
+        /** Draws column headings, the active scene root and its visible entity rows. */
         auto DrawSceneHierarchy() -> void;
 
         auto OnEntityRightClickMenu( scene::Actor* entity ) -> void;

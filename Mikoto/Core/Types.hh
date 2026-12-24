@@ -44,7 +44,7 @@ namespace ankerl::unordered_dense {
         using is_avalanching = void;
 
         /**
-         * @brief Hashes an EASTL string's exact byte range.
+         * Hashes an EASTL string's exact byte range.
          * @param str Source character data.
          * @returns 64-bit hash compatible with std::string_view hashing.
          */
@@ -58,7 +58,7 @@ namespace ankerl::unordered_dense {
         using is_avalanching = void;
 
         /**
-         * @brief Hashes an EASTL string's exact byte range.
+         * Hashes an EASTL string's exact byte range.
          * @param sv Borrowed character range.
          * @returns 64-bit hash compatible with std::string_view hashing.
          */

@@ -502,12 +502,6 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-    auto BindingTableDescription::AddShader( ShaderModuleHandle shader ) -> BindingTableDescription & {
-        MKT_BEGIN_PROFILER();
-        mShaders.emplace_back( shader );
-        return *this;
-    }
-
     auto BindlessLayoutItem::Samplers( core::u32 slot, core::u32 maxCapacity ) -> BindlessLayoutItem {
         MKT_BEGIN_PROFILER();
         return {
@@ -610,12 +604,6 @@ namespace mikoto::renderer::rhi {
     auto DescriptorTableLayoutDescription::AddBindlessItem( const BindlessLayoutItem &item ) -> DescriptorTableLayoutDescription & {
         MKT_BEGIN_PROFILER();
         mSlots.emplace_back( item );
-        return *this;
-    }
-
-    auto DescriptorTableLayoutDescription::AddShader( ShaderModuleHandle shader ) -> DescriptorTableLayoutDescription & {
-        MKT_BEGIN_PROFILER();
-        mShaders.emplace_back( shader );
         return *this;
     }
 }// namespace mikoto::renderer::rhi

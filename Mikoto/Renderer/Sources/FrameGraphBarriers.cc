@@ -81,6 +81,8 @@ namespace mikoto::renderer {
             case FGPipelineStage::eVideoDecodeOutput:
             case FGPipelineStage::eVideoDecodeReference:
                 return rhi::PipelineStageFlagsBits::VideoDecode;
+            case FGPipelineStage::eVideoEncodeSource:
+                return rhi::PipelineStageFlagsBits::VideoEncode;
 
             case FGPipelineStage::eAccelStructRead:
             case FGPipelineStage::eAccelStructWrite:
@@ -135,6 +137,8 @@ namespace mikoto::renderer {
                 return BAccessFlags::VideoDecodeWrite;
             case FGPipelineStage::eVideoDecodeReference:
                 return writes ? BAccessFlags::VideoDecodeRead | BAccessFlags::VideoDecodeWrite : BAccessFlags::VideoDecodeRead;
+            case FGPipelineStage::eVideoEncodeSource:
+                return BAccessFlags::VideoEncodeRead;
             case FGPipelineStage::ePresent:
             case FGPipelineStage::eUnknown:
                 return BAccessFlags::None;

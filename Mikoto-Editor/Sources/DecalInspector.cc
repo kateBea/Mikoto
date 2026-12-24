@@ -78,7 +78,7 @@ namespace mikoto::editor {
         }
 
         ImGui::TableSetupColumn( "##Label", ImGuiTableColumnFlags_WidthStretch );
-        ImGui::TableSetupColumn( "##Switch", ImGuiTableColumnFlags_WidthFixed, imgui::GetToggleSwitchWidth() );
+        ImGui::TableSetupColumn( "##Switch", ImGuiTableColumnFlags_WidthFixed, imgui::widget::GetToggleSwitchWidth() );
         return true;
     }
 
@@ -89,7 +89,7 @@ namespace mikoto::editor {
         ImGui::TextUnformatted( label.data(), label.data() + label.size() );
         ImGui::TableNextColumn();
         ImGui::PushID( label.data(), label.data() + label.size() );
-        const bool changed{ imgui::ToggleSwitch( "##Switch", value ) };
+        const bool changed{ imgui::widget::ToggleSwitch( "##Switch", value ) };
         ImGui::PopID();
         return changed;
     }
@@ -237,7 +237,7 @@ namespace mikoto::editor {
 
             if ( frames.mFrameCount > 1 ) {
                 changed |= ImGui::SliderFloat( MKT_LOC( "decal_frames_per_second" ).c_str(), &frames.mFramesPerSecond, 0.0f, kMaxFramesPerSecond );
-                changed |= imgui::ToggleSwitch( MKT_LOC( "decal_frame_loop" ), frames.mLoop );
+                changed |= imgui::widget::ToggleSwitch( MKT_LOC( "decal_frame_loop" ), frames.mLoop );
             }
         }
 
@@ -278,7 +278,7 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_depth_fade_help" ).c_str() );
         changed |= ImGui::DragFloat2( MKT_LOC( "decal_tiling" ).c_str(), &settings.mTiling.x, kUvSpeed );
         changed |= ImGui::DragFloat2( MKT_LOC( "decal_offset" ).c_str(), &settings.mOffset.x, kUvSpeed );
-        changed |= imgui::ToggleSwitch( MKT_LOC( "decal_affects_transparent" ), settings.mAffectsTransparent );
+        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "decal_affects_transparent" ), settings.mAffectsTransparent );
         changed |= DrawFrames( settings.mFrames );
 
         return changed;
@@ -324,7 +324,7 @@ namespace mikoto::editor {
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_size_help" ).c_str() );
-        changed |= imgui::ColorEdit4( MKT_LOC( "decal_tint" ), decal.mTint );
+        changed |= imgui::widget::ColorEdit4( MKT_LOC( "decal_tint" ), decal.mTint );
         changed |= ImGui::DragInt( MKT_LOC( "decal_sort_order" ).c_str(), &decal.mSortOrder, kSortOrderSpeed );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_sort_order_help" ).c_str() );
         changed |= ImGui::DragFloat( MKT_LOC( "decal_fade_distance" ).c_str(), &decal.mFadeDistance, kFadeSpeed, 0.0f, kMaxDistance );
@@ -444,7 +444,7 @@ namespace mikoto::editor {
         const bool automatic{ mesh.GetDecalLayers() == scene::MeshComponent::kDecalLayersAutomatic };
         bool chooseLayers{ !automatic };
 
-        if ( imgui::ToggleSwitch( MKT_LOC( "mesh_decal_layers" ), chooseLayers ) ) {
+        if ( imgui::widget::ToggleSwitch( MKT_LOC( "mesh_decal_layers" ), chooseLayers ) ) {
             mesh.SetDecalLayers( chooseLayers ? ( mesh.IsSkinned() ? 0u : scene::kDecalLayerDefault ) : scene::MeshComponent::kDecalLayersAutomatic );
             changed = true;
         }

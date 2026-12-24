@@ -15,25 +15,27 @@
 # Shared resources and runtime dependencies for the editor and standalone player.
 include_guard(GLOBAL)
 
+# Keeps a copy of a folder beside an application, as part of its ${target}Resources target: only what
+# changed is copied, and what is gone from the source goes from the copy ( DeployResources.cmake ).
+# folder is the copy's path beside the application, and manifest the file there that lists it. A last
+# argument leaves out the paths that match it, a regular expression.
+function(mikoto_deploy_folder target source folder manifest)
+    add_custom_command(TARGET ${target}Resources POST_BUILD
+        COMMAND "${CMAKE_COMMAND}"
+            "-DMIKOTO_SOURCE=${source}"
+            "-DMIKOTO_DESTINATION=$<TARGET_FILE_DIR:${target}>"
+            "-DMIKOTO_FOLDER=${folder}"
+            "-DMIKOTO_MANIFEST=$<TARGET_FILE_DIR:${target}>/${manifest}"
+            "-DMIKOTO_EXCLUDE=${ARGN}"
+            -P "${CMAKE_SOURCE_DIR}/CMake/DeployResources.cmake"
+        VERBATIM)
+endfunction()
+
 function(mikoto_deploy_application target)
-    # Applications own their resource target so editor-specific files can be
-    # added without making this shared runtime deployment helper know about them.
-    if(NOT TARGET ${target}Resources)
-        add_custom_target(${target}Resources
-            COMMAND "${CMAKE_COMMAND}"
-                "-DMIKOTO_DEMO_SOURCE=${CMAKE_SOURCE_DIR}/Mikoto/Resources/Resources/Demo Projects"
-                "-DMIKOTO_DEMO_DESTINATION=$<TARGET_FILE_DIR:${target}>/Resources/Demo Projects"
-                -P "${CMAKE_SOURCE_DIR}/CMake/MigrateDemoFolders.cmake"
-            COMMAND "${CMAKE_COMMAND}"
-                "-DMIKOTO_RESOURCE_SOURCE=${CMAKE_SOURCE_DIR}/Mikoto/Resources"
-                "-DMIKOTO_RESOURCE_DESTINATION=$<TARGET_FILE_DIR:${target}>"
-                "-DMIKOTO_RESOURCE_MANIFEST=$<TARGET_FILE_DIR:${target}>/MikotoResources.manifest"
-                -P "${CMAKE_SOURCE_DIR}/CMake/PruneDeployedResources.cmake"
-            COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                "${CMAKE_SOURCE_DIR}/Mikoto/Resources" "$<TARGET_FILE_DIR:${target}>"
-            COMMENT "Synchronizing ${target} resources..."
-            VERBATIM)
-    endif()
+    # The engine's own resources, which every application needs. An application with files of its
+    # own adds them to this target ( mikoto_deploy_folder ).
+    add_custom_target(${target}Resources COMMENT "Synchronizing ${target} resources...")
+    mikoto_deploy_folder(${target} "${CMAKE_SOURCE_DIR}/Mikoto/Resources" Resources MikotoResources.manifest)
     add_dependencies(${target} ${target}Resources)
 
     # Both applications deploy the native scripting SDK beside their resources: Mikoto/ holds
@@ -130,6 +132,14 @@ function(mikoto_deploy_application target)
             COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>/Licenses/DLSS"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                 "$<TARGET_PROPERTY:Mikoto,MIKOTO_DLSS_LICENSE>" "$<TARGET_FILE_DIR:${target}>/Licenses/DLSS/LICENSE.txt"
+            VERBATIM)
+    endif()
+
+    if(MIKOTO_AFTERMATH_SDK_ROOT AND WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
+       NOT CMAKE_SYSTEM_PROCESSOR MATCHES "[Aa][Rr][Mm]")
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "$<TARGET_PROPERTY:Mikoto,MIKOTO_AFTERMATH_RUNTIME>" "$<TARGET_FILE_DIR:${target}>"
             VERBATIM)
     endif()
 

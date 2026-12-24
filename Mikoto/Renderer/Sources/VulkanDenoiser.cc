@@ -26,7 +26,6 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Rhi/Texture.hh>
-#include <Renderer/Rhi/Vulkan/VulkanContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDenoiser.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDlss.hh>
@@ -103,7 +102,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         vkoidn::ContextCreateInfo contextInfo{};
-        contextInfo.instance = vulkan::Context::Get()->GetInstance().mInstance;
+        contextInfo.instance = device->GetInstance().mInstance;
         contextInfo.physicalDevice = device->GetPhysicalDevice()->mPhysicalDevice;
         contextInfo.device = mState->mDevice;
         contextInfo.getInstanceProcAddr = vkGetInstanceProcAddr;

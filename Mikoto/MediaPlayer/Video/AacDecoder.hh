@@ -25,17 +25,17 @@
 namespace mikoto::mediaplayer {
 
     /** Decodes a video's raw AAC track ( MP4 samples, no ADTS headers ) into float PCM with fdk-aac.
-     * @details Portable and CPU-only. One decoder per playback cursor; used from one worker at a time.
+     * Portable and CPU-only. One decoder per playback cursor; used from one worker at a time.
      */
     class AacDecoder final : public core::INonCopyable {
     public:
         /** @throws core::RuntimeException If fdk-aac rejects the track's AudioSpecificConfig. */
         explicit AacDecoder( const AudioTrackInfo &track );
 
-        /** @return Nothing: raw AAC holds no frames back, so the end of the track needs no flush. */
+        /** Nothing: raw AAC holds no frames back, so the end of the track needs no flush. */
         auto Drain() -> eastl::vector<PcmBlock>;
 
-        /** @return The PCM blocks this packet completes, stamped from the packet's presentation time. */
+        /** The PCM blocks this packet completes, stamped from the packet's presentation time. */
         auto Decode( const EncodedPacket &packet ) -> eastl::vector<PcmBlock>;
 
         ~AacDecoder();

@@ -35,6 +35,7 @@
 
 namespace mikoto::platform {
 
+    /** The mouse's buttons; the first three are left, right and middle. */
     enum MouseButton : core::i8 {
         Mouse_Button_Unknown = -1,
         Mouse_Button_1 = MKT_MOUSE_BUTTON_1,

@@ -27,7 +27,7 @@ namespace mikoto::scripting {
     struct LuaSessions;
 
     /**
-     * Lua behaviours: a script file returns its class, a table of message functions and a
+     * Lua behaviours, in Luau ( https://luau.org ): a script file returns its class, a table of message functions and a
      * Properties table of saved fields:
      *
      *     local Spinner = {
@@ -48,7 +48,8 @@ namespace mikoto::scripting {
      *     return Spinner
      *
      * A property is its default, or a descriptor with Default and the Inspector metadata C# has
-     * as attributes: Type ( BehaviourSchema.hh's names; inferred from the default otherwise ),
+     * as attributes: Type ( BehaviourSchema.hh's names; inferred from the default otherwise, where
+     * a number is a Float: whole numbers say Type = "Int" ),
      * Of, Values ( Enum ), List, Header, Tooltip, Range, Min, Lines, Hidden, and Order ( Lua
      * tables have no order: fields sort by Order, then name ). Class keys: Menu,
      * RequireComponent, DisallowMultiple, ExecutionOrder, ExecuteInEditMode; Kind =
@@ -58,7 +59,8 @@ namespace mikoto::scripting {
      *
      * An instance is a table whose metatable reads the class, then the engine's Behaviour
      * ( Enabled, Actor, Transform ). Each world's session has its own Lua state, with the
-     * scripting API registered and every class loaded once. ScriptableAsset.Load( path ) and
+     * scripting API registered and every class loaded once. Every script has globals of its own; what
+     * scripts share goes in the table Shared. ScriptableAsset.Load( path ) and
      * scriptable asset fields give the asset's table, loaded once per session.
      */
     class LuaBehaviourRuntime final : public IBehaviourRuntime {
@@ -79,7 +81,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
 
         /**
-         * @brief Runs Lua in the world's state, as a console would: an expression gives its value.
+         * Runs Lua in the world's state, as a console would: an expression gives its value.
          * @param[out] output What print wrote, then the values returned, or the error.
          * @returns False when the code does not compile or raises an error.
          */
@@ -94,7 +96,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto GetSession( const scene::World &world ) -> LuaSession &;
 
     private:
-        // Per world, defined with the Lua state in the source so this header needs no sol2.
+        // Per world, defined in the source so this header needs no Lua.
         eastl::unique_ptr<LuaSessions> mSessions;
     };
 

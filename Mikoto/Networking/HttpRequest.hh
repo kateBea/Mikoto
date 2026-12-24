@@ -19,7 +19,7 @@
 
 namespace mikoto::network {
 
-    /** @brief Owned method, target, headers and body of an HTTP request. */
+    /** Owned method, target, headers and body of an HTTP request. */
     struct HttpRequest {
         eastl::string mMethod{};
         eastl::string mPath{};
@@ -29,7 +29,7 @@ namespace mikoto::network {
     };
 
     /**
-     * @brief Parses a complete raw HTTP request into owned fields.
+     * Parses a complete raw HTTP request into owned fields.
      * @param raw Complete raw HTTP message, including headers and body.
      * @param[out] request Parsed request fields.
      * @returns True when the request is valid and complete.

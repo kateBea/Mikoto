@@ -18,9 +18,11 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Gui/Canvas.hh>
+#include <Renderer/Gui/CanvasStream.hh>
 
 namespace mikoto::renderer {
 
+    /** Draws canvases, sprites and text that games put in the world. */
     class GuiModule final {
     public:
         explicit GuiModule( rhi::RenderResolution resolution );
@@ -32,28 +34,21 @@ namespace mikoto::renderer {
         auto RegisterRenderPass( FrameGraph& graph ) -> void;
 
     private:
-        // [Internal types]
-        using Quad = CanvasQuad;
-
+        // [Internal constants]
         static constexpr core::usize kMaxQuads{ 65536 };
-
-        // The canvas shader's quad kinds: a textured sprite samples its texture by UV.
-        static constexpr core::u32 kSpriteQuadKind{ 1 };
 
     private:
         // [Internal usage]
         auto Upload( TransferContext& ctx ) -> void;
 
         /** Adds the scene's sprites and tile maps to the world quads. */
-        template<typename TextureID>
-        auto EmitSprites( TextureID &&textureID, bool &truncated ) -> void;
+        auto EmitSprites( TransferContext& ctx ) -> void;
 
     private:
-        FGBufferHandle mBuffer{};
         FGSamplerHandle mSampler{};
 
         // Quads of the frame; world ones first.
-        eastl::vector<Quad> mQuads{};
+        CanvasStream mStream{ kMaxQuads };
         core::u32 mWorldQuads{};
 
         FontHandle mDefaultFont{};

@@ -30,6 +30,8 @@
 #include <ankerl/unordered_dense.h>
 
 
+#include <Filesystem/SavedPath.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Scene/Components/DecalComponent.hh>
@@ -54,28 +56,12 @@ namespace mikoto::scene {
         return { node[0].as<core::f32>(), node[1].as<core::f32>() };
     }
 
-    // A texture path from the file: relative paths are relative to the file.
-    static auto ResolvePath( const std::filesystem::path &folder, const std::string &value ) -> filesystem::Path {
-        if ( value.empty() ) {
-            return {};
-        }
-
-        const std::filesystem::path path{ std::u8string{ reinterpret_cast<const char8_t *>( value.c_str() ) } };
-        return filesystem::Path{ ( path.is_absolute() ? path : folder / path ).lexically_normal() };
+    static auto ReadPath( const std::filesystem::path &folder, const YAML::Node &node ) -> filesystem::Path {
+        return filesystem::Path{ filesystem::ResolveSavedPath( node.as<std::string>( "" ), folder ) };
     }
 
-    // A texture path for the file: relative to it when it shares a root, else as it is.
-    static auto RelativePath( const std::filesystem::path &folder, const filesystem::Path &path ) -> std::string {
-        if ( path.IsEmpty() ) {
-            return {};
-        }
-
-        std::error_code error{};
-        const auto absolute{ path.GetPathTyped<std::filesystem::path>() };
-        const auto relative{ std::filesystem::relative( absolute, folder, error ) };
-        const auto &chosen{ error || relative.empty() ? absolute : relative };
-        const auto text{ chosen.generic_u8string() };
-        return { reinterpret_cast<const char *>( text.c_str() ), text.size() };
+    static auto WritePath( const std::filesystem::path &folder, const filesystem::Path &path ) -> std::string {
+        return path.IsEmpty() ? std::string{} : filesystem::MakeSavedPath( path.GetPathTyped<std::filesystem::path>(), folder );
     }
 
     auto DecalSettings::GetTexture( DecalTexture slot ) const -> const filesystem::Path & {
@@ -126,11 +112,11 @@ namespace mikoto::scene {
 
             auto asset{ eastl::make_shared<DecalAsset>() };
             auto &settings{ asset->mSettings };
-            const auto folder{ file.parent_path() };
+            const auto folder{ std::filesystem::absolute( file ).parent_path() };
             asset->mPath = filesystem::Path{ file };
 
             for ( core::usize slot{}; slot < kDecalTextureCount; ++slot ) {
-                settings.mTextures[slot] = ResolvePath( folder, document[kTextureKeys[slot]].as<std::string>( "" ) );
+                settings.mTextures[slot] = ReadPath( folder, document[kTextureKeys[slot]] );
             }
 
             settings.mAlbedoMix = document["AlbedoMix"].as<core::f32>( settings.mAlbedoMix );
@@ -146,11 +132,11 @@ namespace mikoto::scene {
             settings.mOffset = ReadFloat2( document["Offset"], settings.mOffset );
             settings.mAffectsTransparent = document["AffectsTransparent"].as<bool>( settings.mAffectsTransparent );
 
-            settings.mMaterial = ResolvePath( folder, document["Material"].as<std::string>( "" ) );
+            settings.mMaterial = ReadPath( folder, document["Material"] );
 
             if ( const auto frames{ document["Frames"] } ) {
                 settings.mFrames = ReadDecalFrames( frames );
-                settings.mFrames.mSheet = ResolvePath( folder, settings.mFrames.mSheet.GetPathTyped<std::string>() );
+                settings.mFrames.mSheet = filesystem::Path{ filesystem::ResolveSavedPath( settings.mFrames.mSheet.GetC_Str(), folder ) };
             }
 
             cache[key] = asset;
@@ -163,14 +149,14 @@ namespace mikoto::scene {
 
     auto DecalAsset::Save( const filesystem::Path &path, const DecalSettings &settings ) -> bool {
         const auto file{ path.GetPathTyped<std::filesystem::path>() };
-        const auto folder{ file.parent_path() };
+        const auto folder{ std::filesystem::absolute( file ).parent_path() };
 
         YAML::Emitter out{};
         out << YAML::BeginMap;
         out << YAML::Key << "Decal" << YAML::Value << kDecalAssetVersion;
 
         for ( core::usize slot{}; slot < kDecalTextureCount; ++slot ) {
-            out << YAML::Key << kTextureKeys[slot] << YAML::Value << RelativePath( folder, settings.mTextures[slot] );
+            out << YAML::Key << kTextureKeys[slot] << YAML::Value << WritePath( folder, settings.mTextures[slot] );
         }
 
         out << YAML::Key << "AlbedoMix" << YAML::Value << settings.mAlbedoMix;
@@ -185,9 +171,9 @@ namespace mikoto::scene {
         out << YAML::Key << "Tiling" << YAML::Value << YAML::Flow << YAML::BeginSeq << settings.mTiling.x << settings.mTiling.y << YAML::EndSeq;
         out << YAML::Key << "Offset" << YAML::Value << YAML::Flow << YAML::BeginSeq << settings.mOffset.x << settings.mOffset.y << YAML::EndSeq;
         out << YAML::Key << "AffectsTransparent" << YAML::Value << settings.mAffectsTransparent;
-        out << YAML::Key << "Material" << YAML::Value << RelativePath( folder, settings.mMaterial );
+        out << YAML::Key << "Material" << YAML::Value << WritePath( folder, settings.mMaterial );
         out << YAML::Key << "Frames" << YAML::Value;
-        WriteDecalFrames( out, settings.mFrames, RelativePath( folder, settings.mFrames.mSheet ) );
+        WriteDecalFrames( out, settings.mFrames, WritePath( folder, settings.mFrames.mSheet ) );
         out << YAML::EndMap;
 
         std::ofstream stream{ file, std::ios::binary | std::ios::trunc };

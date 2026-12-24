@@ -16,6 +16,7 @@
 
 #include <EASTL/algorithm.h>
 #include <EASTL/optional.h>
+#include <EASTL/sort.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtx/compatibility.hpp>
@@ -150,10 +151,6 @@ namespace mikoto::renderer {
     // Everything but the meshes, which have their own draw. Looking behind actors is for one
     // pixel: the meshes that may cover it are drawn here instead, without those actors.
     auto MousePickingModule::GatherActors( ActorMask &mask ) -> void {
-        if ( !IsDrawnThisFrame() || !mWorld ) {
-            return;
-        }
-
         mask.mGetValue = [this]( entt::entity entity ) -> core::u32 {
             const auto *tag{ mWorld->GetRegistry().try_get<scene::TagComponent>( entity ) };
             return tag && tag->IsPickable() && !mBehind.contains( tag->GetGuid() ) ? tag->GetGuid() : 0u;
@@ -192,11 +189,8 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Raster( "DropHover_Render" )
             .Reads( graph.GetData<MousePickingModuleInfo>().mColorImage )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .RunsWhen( [this] { return mDropHover != 0; } )
             .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( mDropHover == 0 ) {
-                    return;
-                }
-
                 // Matches DropHover_Frag DrawParams.
                 struct DrawParams {
                     core::u32 mIDs{};
@@ -361,11 +355,8 @@ namespace mikoto::renderer {
 
             task.ColorAttachment( mousePickingData.mColorImage );
 
-            graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( !IsDrawnThisFrame() ) {
-                    return;
-                }
-
+            graph.AddTask( task.RunsWhen( [this] { return IsDrawnThisFrame(); } )
+                .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
                 const auto &mousePickingData{ b.Get<MousePickingModuleInfo>() };
                 const auto &cameraPassData{ b.Get<CameraModuleInfo>() };
                 const auto &scene{ b.Get<GeometrySceneInfo>() };
@@ -412,7 +403,7 @@ namespace mikoto::renderer {
             } ) );
         }
 
-        mMaskPass.Register( graph, [this]( ActorMask &mask ) {
+        mMaskPass.Register( graph, [this] { return IsDrawnThisFrame() && mWorld; }, [this]( ActorMask &mask ) {
             GatherActors( mask );
         } );
         mMaskPass.RegisterDraw( graph, { .mTarget = info.mColorImage, .mDepth = info.mDepthImage, .mClearTarget = false, .mClearDepth = false } );
@@ -423,11 +414,8 @@ namespace mikoto::renderer {
             graph.AddTask( FGTask::Transfer( "ObjectSelection_Readback" )
                 .CopyDestination( mousePicking.mReadBackBuffer )
                 .CopySource( mousePicking.mColorImage )
+                .RunsWhen( [this] { return mQueuedPick && !mIsReadbackInFlight; } )
                 .Executes( [this, &graph]( TransferContext &ctx, core::Blackboard &b ) {
-                    if ( !mQueuedPick || mIsReadbackInFlight ) {
-                        return;
-                    }
-
                     const auto pixel{ *mQueuedPick };
                     const auto revision{ GetRevision() };
                     const auto generation{ mReadbackGeneration };

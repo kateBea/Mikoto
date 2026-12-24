@@ -39,6 +39,7 @@
 
 #include <Text/LocalizationService.hh>
 
+#include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 #include <Application/RendererTools.hh>
 #include <Application/SceneUndo.hh>
@@ -51,8 +52,8 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using mediaplayer::PlaybackState;
 
-    // The screen model: a 2 x 2 m quad in the XY plane facing +Z ( UVs span it ).
-    static constexpr cstr kScreenModel{ "Resources/Prefabs/screen/Screen.gltf" };
+    // The screen model, inside the preview folder: a 2 x 2 m quad in the XY plane facing +Z ( UVs span it ).
+    static constexpr cstr kScreenModel{ "screen/Screen.gltf" };
     // The viewer's camera looks straight at it from this far, with this vertical field of view.
     static constexpr f32 kCameraDistance{ 2.8f };
     // Frame steps when the clip's rate is unknown.
@@ -162,7 +163,7 @@ namespace mikoto::editor {
             auto *light{ mWorld->CreateActor( "Viewer light" ) };
             light->AddComponent<scene::LightComponent>();
 
-            const auto model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ kScreenModel } ).Get() };
+            const auto model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ GetEditorPaths().mPreviews / kScreenModel } ).Get() };
             ( void )mWorld->CreateActor( scene::ActorCreateInfo{
                 .mName = "Screen",
                 .mModel = model,
@@ -273,9 +274,9 @@ namespace mikoto::editor {
             auto settings{ video->GetPlaybackSettings() };
             bool changed{};
             ImGui::SameLine();
-            changed |= imgui::ToggleSwitch( MKT_LOC( "inspector_loop" ).c_str(), settings.mLooping );
+            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "inspector_loop" ).c_str(), settings.mLooping );
             ImGui::SameLine();
-            changed |= imgui::ToggleSwitch( MKT_LOC( "video_viewer_sound" ).c_str(), settings.mAudioEnabled );
+            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "video_viewer_sound" ).c_str(), settings.mAudioEnabled );
 
             if ( settings.mAudioEnabled ) {
                 ImGui::SameLine();
@@ -349,7 +350,7 @@ namespace mikoto::editor {
 
         if ( mView != View::eFrame ) {
             if ( const auto image{ mRenderer->GetFinalImage() } ) {
-                ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( image ), size );
+                imgui::widget::Image( image, size );
             }
 
             if ( both ) {
@@ -360,12 +361,12 @@ namespace mikoto::editor {
         if ( mView != View::eScreen ) {
             const auto player{ screen ? screen->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
 
-            if ( player && player->HasPicture() ) {
+            if ( player && player->GetPicture()->HasPicture() ) {
                 // Fit the composed frame inside the area, keeping its aspect.
-                const auto frame{ player->GetTexture() };
+                const auto frame{ player->GetPicture()->GetTexture() };
                 const auto aspect{ static_cast<f32>( frame->GetWidth() ) / static_cast<f32>( frame->GetHeight() ) };
                 const ImVec2 fitted{ glm::min( size.x, size.y * aspect ), glm::min( size.y, size.x / aspect ) };
-                ImGui::Image( imgui::ImGuiService::Get()->GetTextureID( frame ), fitted );
+                imgui::widget::Image( frame, fitted );
             }
             else {
                 ImGui::Dummy( size );
@@ -433,8 +434,8 @@ namespace mikoto::editor {
 
         if ( ImGui::Button( MKT_LOC( "video_viewer_create_material" ).c_str() ) ) {
             // Start from the material in use, shaped like the clip so it fills a matching screen.
-            const auto current{ screen ? screen->GetMaterialResource() : material::VideoMaterialHandle{} };
-            material::VideoMaterial created{ current ? material::VideoMaterial{ *current } : material::VideoMaterial{ "Video", screen ? screen->GetMaterial() : material::VideoMaterialDescription{} } };
+            const auto current{ screen ? screen->GetMaterial().GetResource() : material::VideoMaterialHandle{} };
+            material::VideoMaterial created{ current ? material::VideoMaterial{ *current } : material::VideoMaterial{ "Video", screen ? screen->GetMaterial().GetSettings() : material::VideoMaterialDescription{} } };
             auto settings{ created.GetAuthored() };
             const auto playback{ screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
 
@@ -479,7 +480,7 @@ namespace mikoto::editor {
                 existing.insert( entity );
             }
 
-            const auto model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ kScreenModel } ).Get() };
+            const auto model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{ GetEditorPaths().mPreviews / kScreenModel } ).Get() };
             auto *actor{ scene.CreateActor( scene::ActorCreateInfo{
                 .mName = string::Format( "Screen ({})", eastl::string{ mClip.GetStem() }.c_str() ),
                 .mModel = model,

@@ -41,23 +41,27 @@
 namespace mikoto::renderer {
     class FrameGraph;
 
+    /** Which shaders run now, and how a build is going. */
     enum class PathShaderState : core::u8 {
-        eUniversal,  // every feature compiled
-        eBuilding,   // the universal path tracer traces while the specialized one builds
-        eSpecialized,// the scene's own path tracer traces
-        eFailed,     // the specialized build failed; the universal path tracer traces
+        eUniversal,  /**< every feature compiled */
+        eBuilding,   /**< the universal path tracer traces while the specialized one builds */
+        eSpecialized, /**< the scene's own path tracer traces */
+        eFailed,     /**< the specialized build failed; the universal path tracer traces */
     };
 
+    /** Compiles path-tracing shaders for just the features a scene uses, in the background. */
     class PathShaderSpecialization final {
     public:
-        // Path-tracing pipelines of one view: the beauty pass and DLSS's guides.
+        /** Path-tracing pipelines of one view: the beauty pass and DLSS's guides. */
         static constexpr core::usize kMaxPipelines{ 2 };
 
-        // Frames the scene's features stay the same before a variant builds, so loading or editing
-        // a scene does not start a build for every step on the way.
+        /**
+         * Frames the scene's features stay the same before a variant builds, so loading or editing
+         * a scene does not start a build for every step on the way.
+         */
         static constexpr core::u32 kSettleFrames{ 30 };
 
-        // Variants kept, so switching back ( undoing an edit ) needs no new build.
+        /** Variants kept, so switching back ( undoing an edit ) needs no new build. */
         static constexpr core::usize kMaxVariants{ 4 };
 
         /** The pipelines to specialize, created in @p graph; forgets the variants of earlier ones. */

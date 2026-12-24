@@ -34,10 +34,10 @@ namespace mikoto::renderer {
 
     /** What one frame of an actor mask draws; without a function it draws nothing. */
     struct ActorMask {
-        // The number an actor is drawn as; 0 leaves it out.
+        /** The number an actor is drawn as; 0 leaves it out. */
         eastl::function<core::u32( entt::entity )> mGetValue{};
 
-        // The actors whose meshes may be drawn. Everything else asks mGetValue for each actor.
+        /** The actors whose meshes may be drawn. Everything else asks mGetValue for each actor. */
         eastl::vector<entt::entity> mMeshes{};
 
         auto Clear() -> void;

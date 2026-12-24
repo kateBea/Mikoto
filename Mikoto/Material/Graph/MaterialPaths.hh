@@ -20,16 +20,23 @@
 #include <yaml-cpp/yaml.h>
 
 namespace mikoto::material::graph {
-    /** Rewrites the file paths a saved graph holds ( instance parent, function calls,
-     * collection nodes, texture values ) relative to @p directory, the folder of the file
-     * being written, so a project folder can move. Paths on another drive stay absolute.
+    /**
+     * Rewrites the file paths a saved graph holds ( instance parent, function calls, collection
+     * nodes, textures ) as filesystem::MakeSavedPath names them, before writing.
+     *
+     * @param graph The graph's document; may be missing.
+     * @param directory The folder of the file being written.
      */
     auto RelativizeGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void;
 
-    /** The inverse: relative paths in a loaded graph become absolute against @p directory,
-     * the folder of the file that was read. Absolute paths are left alone.
-     */
+    /** The inverse, after reading a file in @p directory: every path becomes absolute. */
     auto ResolveGraphPaths( YAML::Node graph, const std::filesystem::path &directory ) -> void;
+
+    /** RelativizeGraphPaths for all of a material's saved properties, its graph included. */
+    auto RelativizeMaterialPaths( YAML::Node properties, const std::filesystem::path &directory ) -> void;
+
+    /** ResolveGraphPaths for all of a material's saved properties, its graph included. */
+    auto ResolveMaterialPaths( YAML::Node properties, const std::filesystem::path &directory ) -> void;
 }// namespace mikoto::material::graph
 
 #endif// MIKOTO_MATERIAL_GRAPH_MATERIAL_PATHS_HH

@@ -24,20 +24,24 @@
 
 namespace mikoto::editor {
 
-    /** How far a render is from its reference ( phase 83-0 ). */
+    /** How far a render is from its reference. */
     struct ImageComparison {
-        // HDR-FLIP's mean over the image, from 0 ( identical ) to 1: what a viewer would notice when
-        // flipping between the two at a range of exposures.
+        /**
+         * HDR-FLIP's mean over the image, from 0 ( identical ) to 1: what a viewer would notice when
+         * flipping between the two at a range of exposures.
+         */
         core::f32 mMeanFlip{};
 
-        // Relative mean squared error ( see ComputeRelativeMse ): the Monte Carlo noise measure, which
-        // halves when the sample count doubles for an unbiased estimator.
+        /**
+         * Relative mean squared error ( see ComputeRelativeMse ): the Monte Carlo noise measure, which
+         * halves when the sample count doubles for an unbiased estimator.
+         */
         core::f32 mRelativeMse{};
 
-        // Pixels holding NaN or infinity in the render, counted as errors and compared as black.
+        /** Pixels holding NaN or infinity in the render, counted as errors and compared as black. */
         core::u32 mNonFinitePixels{};
 
-        // FLIP's error per pixel through the magma colour map, RGBA8 at the images' size.
+        /** FLIP's error per pixel through the magma colour map, RGBA8 at the images' size. */
         core::u32 mWidth{};
         core::u32 mHeight{};
         eastl::vector<core::u8> mErrorMap{};
@@ -57,7 +61,7 @@ namespace mikoto::editor {
 
     /**
      * Compares a render with its reference: HDR-FLIP, relative MSE and FLIP's error map.
-     * @details Runs on the CPU and takes a few seconds at 1080p: call it off the UI thread.
+     * Runs on the CPU and takes a few seconds at 1080p: call it off the UI thread.
      * @throws RuntimeException When the images differ in size or are empty.
      */
     MKT_NODISCARD auto CompareImages( const renderer::ReferenceImage &reference, const renderer::ReferenceImage &test ) -> ImageComparison;

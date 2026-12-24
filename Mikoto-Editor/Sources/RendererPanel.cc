@@ -311,13 +311,13 @@ namespace mikoto::editor {
         bool changed{};
 
         ImGui::PushID( static_cast<core::i32>( method ) );
-        imgui::DrawNode( label, [&]() -> void {
+        imgui::widget::DrawNode( label, [&]() -> void {
             bool enabled{ occlusion.mMethod == method };
 
             if ( BeginRendererRows( "AmbientOcclusionRows" ) ) {
                 RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
 
-                if ( imgui::ToggleSwitch( "##Enabled", enabled ) ) {
+                if ( imgui::widget::ToggleSwitch( "##Enabled", enabled ) ) {
                     occlusion.mMethod = enabled ? method : AmbientOcclusionMethod::eNone;
                     changed = true;
                 }
@@ -523,7 +523,7 @@ namespace mikoto::editor {
         if ( ImGui::CollapsingHeader( MKT_LOC( "renderer_statistics" ).c_str() ) ) {
             if ( BeginRendererRows( "RendererStatistics" ) ) {
                 RendererControlRow( MKT_LOC( "renderer_statistics_overlay" ).c_str() );
-                imgui::ToggleSwitch( "##renderer_statistics_overlay", mEditorState->mShowRendererInfo );
+                imgui::widget::ToggleSwitch( "##renderer_statistics_overlay", mEditorState->mShowRendererInfo );
 
                 // Combo items follow InfoOverlayCorner.
                 RendererControlRow( MKT_LOC( "renderer_statistics_corner" ).c_str() );
@@ -555,7 +555,7 @@ namespace mikoto::editor {
                     }
 
                     RendererControlRow( MKT_LOC( "renderer_shadow_distance" ).c_str() );
-                    changed |= imgui::Slider( "##ShadowDistance", settings.mShadowDistance, core::float2{ 200.0f, 700.0f } );
+                    changed |= imgui::widget::Slider( "##ShadowDistance", settings.mShadowDistance, core::float2{ 200.0f, 700.0f } );
 
                     ImGui::EndTable();
                 }
@@ -567,7 +567,7 @@ namespace mikoto::editor {
             if ( ImGui::CollapsingHeader( MKT_LOC( "renderer_entity_selection_outline" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
                  BeginRendererRows( "CompatibilityOutline" ) ) {
                 RendererControlRow( MKT_LOC( "renderer_width" ).c_str() );
-                changed |= imgui::Slider( "##OutlineWidth", settings.mSelectionOutlineWidth,
+                changed |= imgui::widget::Slider( "##OutlineWidth", settings.mSelectionOutlineWidth,
                     core::float2{ renderer::kMinOutlineWidth, renderer::kMaxOutlineWidth }, "%.1f px" );
 
                 RendererControlRow( MKT_LOC( "renderer_color" ).c_str() );
@@ -654,7 +654,7 @@ namespace mikoto::editor {
                 ImGui::SeparatorText( MKT_LOC( "renderer_path_tracing" ).c_str() );
                 if ( BeginRendererRows( "PathTracingSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##renderer_path_tracing", tracing.mPathTracingEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##renderer_path_tracing", tracing.mPathTracingEnabled );
 
                     if ( settings.mRayTracing.mPathTracingEnabled ) {
                         int samples{ static_cast<int>( settings.mRayTracing.mPathSamplesPerFrame ) };
@@ -676,11 +676,11 @@ namespace mikoto::editor {
                         RendererControlRow( MKT_LOC( "renderer_maximum_bounces" ).c_str() );
                         changed |= ImGui::SliderInt( "##renderer_maximum_bounces", &bounces, 1, 32 );
                         RendererControlRow( MKT_LOC( "renderer_spectral_rendering" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_spectral_rendering", tracing.mSpectralRenderingEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_spectral_rendering", tracing.mSpectralRenderingEnabled );
                         RendererControlRow( MKT_LOC( "renderer_optimize_shader" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_optimize_shader", tracing.mShaderSpecializationEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_optimize_shader", tracing.mShaderSpecializationEnabled );
                         RendererControlRow( MKT_LOC( "renderer_ray_query_compute" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_ray_query_compute", tracing.mRayQueryComputeEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_ray_query_compute", tracing.mRayQueryComputeEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_ray_query_compute_tooltip" ) );
                         core::i32 clamp{ static_cast<core::i32>( tracing.mFireflyClamp ) };
                         RendererControlRow( MKT_LOC( "renderer_firefly_clamp" ).c_str() );
@@ -695,10 +695,10 @@ namespace mikoto::editor {
                             renderer::kMinFireflyClampNits, renderer::kMaxLuminance, "%.0f nits", ImGuiSliderFlags_Logarithmic );
                         ImGui::EndDisabled();
                         RendererControlRow( MKT_LOC( "renderer_caustics" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_caustics", tracing.mCausticsEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_caustics", tracing.mCausticsEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_caustics_tooltip" ) );
                         RendererControlRow( MKT_LOC( "renderer_adaptive_sampling" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_adaptive_sampling", tracing.mAdaptiveSamplingEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_adaptive_sampling", tracing.mAdaptiveSamplingEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_adaptive_sampling_tooltip" ) );
                         ImGui::BeginDisabled( !tracing.mAdaptiveSamplingEnabled );
                         RendererControlRow( MKT_LOC( "renderer_adaptive_threshold" ).c_str() );
@@ -706,14 +706,14 @@ namespace mikoto::editor {
                             renderer::kMinAdaptiveSamplingThreshold, renderer::kMaxAdaptiveSamplingThreshold, "%.3f", ImGuiSliderFlags_Logarithmic );
                         ImGui::EndDisabled();
                         RendererControlRow( MKT_LOC( "renderer_shadow_catcher" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_shadow_catcher", tracing.mShadowCatcherEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_shadow_catcher", tracing.mShadowCatcherEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_shadow_catcher_tooltip" ) );
                         ImGui::BeginDisabled( !tracing.mShadowCatcherEnabled );
                         RendererControlRow( MKT_LOC( "renderer_shadow_catcher_height" ).c_str() );
                         changed |= ImGui::DragFloat( "##renderer_shadow_catcher_height", &tracing.mShadowCatcherHeight, kShadowCatcherDragSpeed, 0.0f, 0.0f, "%.3f m" );
                         ImGui::EndDisabled();
                         RendererControlRow( MKT_LOC( "renderer_restir" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_restir", tracing.mRestirDirectEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_restir", tracing.mRestirDirectEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_restir_tooltip" ) );
                         // Combo items follow renderer::RestirIndirectMode.
                         int restirIndirect{ static_cast<int>( tracing.mRestirIndirectMode ) };
@@ -724,13 +724,13 @@ namespace mikoto::editor {
                         }
                         imgui::widget::TooltipText( MKT_LOC( "renderer_restir_indirect_tooltip" ) );
                         RendererControlRow( MKT_LOC( "renderer_radiance_cache" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_radiance_cache", tracing.mRadianceCacheEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_radiance_cache", tracing.mRadianceCacheEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_radiance_cache_tooltip" ) );
                         RendererControlRow( MKT_LOC( "renderer_path_guiding" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_path_guiding", tracing.mPathGuidingEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_path_guiding", tracing.mPathGuidingEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_path_guiding_tooltip" ) );
                         RendererControlRow( MKT_LOC( "renderer_openpbr_oracle" ).c_str() );
-                        changed |= imgui::ToggleSwitch( "##renderer_openpbr_oracle", tracing.mOpenPbrOracleEnabled );
+                        changed |= imgui::widget::ToggleSwitch( "##renderer_openpbr_oracle", tracing.mOpenPbrOracleEnabled );
                         imgui::widget::TooltipText( MKT_LOC( "renderer_openpbr_oracle_tooltip" ) );
                         RendererMetricRow( "Path tracer", GetPathShaderStateText( GetDiagnostics( renderer ).GetPathShaderState() ) );
                         const bool temporal{ settings.mDenoiser.mEnabled &&
@@ -772,7 +772,7 @@ namespace mikoto::editor {
                 ImGui::SeparatorText( MKT_LOC( "renderer_ray_traced_shadows" ).c_str() );
                 if ( BeginRendererRows( "RayTracedShadowSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##renderer_ray_traced_shadows", tracing.mShadowsEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##renderer_ray_traced_shadows", tracing.mShadowsEnabled );
                     ImGui::BeginDisabled( !tracing.mShadowsEnabled );
                     int samples{ core::as<int>( tracing.mShadowSamplesPerFrame ) };
                     RendererControlRow( MKT_LOC( "renderer_samples_per_pixel" ).c_str() );
@@ -786,7 +786,7 @@ namespace mikoto::editor {
                 ImGui::SeparatorText( MKT_LOC( "renderer_ray_traced_reflections" ).c_str() );
                 if ( BeginRendererRows( "RayTracedReflectionSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##renderer_ray_traced_reflections", tracing.mReflectionsEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##renderer_ray_traced_reflections", tracing.mReflectionsEnabled );
                     ImGui::BeginDisabled( !tracing.mReflectionsEnabled );
                     int samples{ core::as<int>( tracing.mRayGiSamplesPerFrame ) };
                     int bounces{ core::as<int>( tracing.mReflectionMaxBounces ) };
@@ -804,7 +804,7 @@ namespace mikoto::editor {
                 ImGui::SeparatorText( MKT_LOC( "renderer_ray_traced_global_illumination" ).c_str() );
                 if ( BeginRendererRows( "RayTracedGiSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##renderer_ray_traced_global_illumination", tracing.mGlobalIlluminationEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##renderer_ray_traced_global_illumination", tracing.mGlobalIlluminationEnabled );
                     ImGui::BeginDisabled( !tracing.mGlobalIlluminationEnabled );
                     int samples{ core::as<int>( tracing.mRayGiSamplesPerFrame ) };
                     int bounces{ core::as<int>( tracing.mRayGiMaxBounces ) };
@@ -824,7 +824,7 @@ namespace mikoto::editor {
                 if ( BeginRendererRows( "RayTracedAoSettings" ) ) {
                     ImGui::BeginDisabled( tracing.mPathTracingEnabled );
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##renderer_ray_traced_ao", tracing.mAmbientOcclusionEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##renderer_ray_traced_ao", tracing.mAmbientOcclusionEnabled );
                     ImGui::EndDisabled();
                     int samples{ core::as<int>( tracing.mAoSamplesPerFrame ) };
                     RendererControlRow( MKT_LOC( "renderer_ao_samples" ).c_str() );
@@ -833,7 +833,7 @@ namespace mikoto::editor {
                     RendererControlRow( MKT_LOC( "renderer_ao_distance" ).c_str() );
                     changed |= DrawFloatProperty( "##renderer_ao_distance", &tracing.mAoMaxDistance, { 0.0f, 10000.0f }, "%.3f", true );
                     RendererControlRow( MKT_LOC( "renderer_ao_cosine" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##renderer_ao_cosine", tracing.mUseCosineWeightedAoSampling );
+                    changed |= imgui::widget::ToggleSwitch( "##renderer_ao_cosine", tracing.mUseCosineWeightedAoSampling );
                     RendererControlRow( MKT_LOC( "renderer_ao_debug" ).c_str() );
                     if ( ImGui::Button( imgui::widget::LocalizedLabel( "renderer_ao_debug", "View ray-traced AO" ).c_str() ) ) {
                         settings.mView.mFinalImage = renderer::FinalImageType::eRayTracedAmbientOcclusion;
@@ -866,7 +866,7 @@ namespace mikoto::editor {
                         changed = true;
                     }
                     RendererControlRow( "Enabled" );
-                    changed |= imgui::ToggleSwitch( "##DenoiserEnabled", denoiser.mEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##DenoiserEnabled", denoiser.mEnabled );
                     RendererMetricRow( "Current view", renderer.IsPreparing() ? "Preparing" : GetDiagnostics( renderer ).IsDenoiserActive() ? "Filtering" : denoiser.mEnabled ? ( denoiser.mBackend == renderer::DenoiserBackend::eDlss ? "Raw HDR fallback" : "Progressive / no matching RT signal" ) : "Disabled" );
                     ImGui::EndTable();
                 }
@@ -930,13 +930,13 @@ namespace mikoto::editor {
                         RendererControlRow( "Disocclusion threshold" );
                         changed |= ImGui::SliderFloat( "##nrd_disocclusion", &denoiser.mDisocclusionThreshold, .001f, .1f, "%.3f" );
                         RendererControlRow( "Adaptive ray budget" );
-                        changed |= imgui::ToggleSwitch( "##nrd_adaptive_sampling", denoiser.mAdaptiveSampling );
+                        changed |= imgui::widget::ToggleSwitch( "##nrd_adaptive_sampling", denoiser.mAdaptiveSampling );
                         imgui::widget::ItemTooltip( "Uses one sample per pixel while the camera moves; stationary views use the requested SPP." );
                         RendererControlRow( "Responsive lighting history" );
-                        changed |= imgui::ToggleSwitch( "##nrd_responsive_history", denoiser.mResponsiveHistory );
+                        changed |= imgui::widget::ToggleSwitch( "##nrd_responsive_history", denoiser.mResponsiveHistory );
                         imgui::widget::ItemTooltip( "Reduces temporal lag when video screens or scene lighting change." );
                         RendererControlRow( "Anti-firefly" );
-                        changed |= imgui::ToggleSwitch( "##nrd_antifirefly", denoiser.mAntiFirefly );
+                        changed |= imgui::widget::ToggleSwitch( "##nrd_antifirefly", denoiser.mAntiFirefly );
                         RendererControlRow( "History" );
                         if ( ImGui::Button( "Reset history##nrd" ) ) {
                             ++denoiser.mResetRevision;
@@ -1007,7 +1007,7 @@ namespace mikoto::editor {
                             changed = true;
                         }
                         RendererControlRow( "Clear-glass guides" );
-                        changed |= imgui::ToggleSwitch( "##dlss_clear_glass", denoiser.mDlssClearGlass );
+                        changed |= imgui::widget::ToggleSwitch( "##dlss_clear_glass", denoiser.mDlssClearGlass );
                         RendererControlRow( "Hand off to OIDN" );
                         changed |= ImGui::DragScalar( "##dlss_hand_off", ImGuiDataType_U32, &denoiser.mHandOffSamples, 1.0f, nullptr,
                             &renderer::DenoiserSettings::kMaxHandOffSamples, denoiser.mHandOffSamples == 0 ? "Off" : "after %u spp" );
@@ -1065,18 +1065,18 @@ namespace mikoto::editor {
 
                     imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_controls_shadow_map_detail_ray_traced_shadows_and_path_tracing" ).c_str() );
                     RendererControlRow( MKT_LOC( "renderer_shadow_distance" ).c_str() );
-                    changed |= imgui::Slider( "##ShadowDistance", settings.mShadowDistance, core::float2{ 200.0f, 700.0f } );
+                    changed |= imgui::widget::Slider( "##ShadowDistance", settings.mShadowDistance, core::float2{ 200.0f, 700.0f } );
 
                     RendererControlRow( MKT_LOC( "renderer_cascaded_shadows" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##CascadedShadows", settings.mCascadedShadowsEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##CascadedShadows", settings.mCascadedShadowsEnabled );
                     imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_cascaded_shadows_help" ).c_str() );
 
                     RendererControlRow( MKT_LOC( "renderer_soft_shadows" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##SoftShadows", settings.mSoftShadowsEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##SoftShadows", settings.mSoftShadowsEnabled );
                     imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_soft_shadows_help" ).c_str() );
 
                     RendererControlRow( MKT_LOC( "renderer_visualize_cascades" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##VisualizeCascades", settings.mVisualizeCascades );
+                    changed |= imgui::widget::ToggleSwitch( "##VisualizeCascades", settings.mVisualizeCascades );
                     imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_scene_tint_red_green_blue_yellow_from_near_to_far" ).c_str() );
 
                     ImGui::EndTable();
@@ -1118,9 +1118,9 @@ namespace mikoto::editor {
                     imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_transparency_slices_help" ).c_str() );
 
                     RendererControlRow( MKT_LOC( "renderer_transparency_max_distance" ).c_str() );
-                    changed |= imgui::Slider( "##transparency_max_distance", transparency.mMaxDistance, core::float2{ 1.0f, 2000.0f }, "%.0f m" );
+                    changed |= imgui::widget::Slider( "##transparency_max_distance", transparency.mMaxDistance, core::float2{ 1.0f, 2000.0f }, "%.0f m" );
                     RendererControlRow( MKT_LOC( "renderer_transparency_colored" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##transparency_colored", transparency.mColored );
+                    changed |= imgui::widget::ToggleSwitch( "##transparency_colored", transparency.mColored );
                     imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_transparency_colored_help" ).c_str() );
 
                     int debugView{ core::as<int>( transparency.mDebugView ) };
@@ -1153,10 +1153,10 @@ namespace mikoto::editor {
                 if ( BeginRendererRows( "ScreenSpaceReflectionSettings" ) ) {
                     auto &reflections{ settings.mScreenSpaceReflections };
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##ssr_enabled", reflections.mEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##ssr_enabled", reflections.mEnabled );
                     ImGui::BeginDisabled( !reflections.mEnabled );
                     RendererControlRow( MKT_LOC( "renderer_ssr_half_resolution" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##ssr_half_resolution", reflections.mHalfResolution );
+                    changed |= imgui::widget::ToggleSwitch( "##ssr_half_resolution", reflections.mHalfResolution );
 
                     int steps{ core::as<int>( reflections.mMaxSteps ) };
                     int samples{ core::as<int>( reflections.mSpatialSamples ) };
@@ -1167,17 +1167,17 @@ namespace mikoto::editor {
                     reflections.mMaxSteps = core::as<core::u32>( steps );
                     reflections.mSpatialSamples = core::as<core::u32>( samples );
                     RendererControlRow( MKT_LOC( "renderer_ssr_max_distance" ).c_str() );
-                    changed |= imgui::Slider( "##ssr_max_distance", reflections.mMaxDistance, core::float2{ 0.1f, 200.0f }, "%.1f m" );
+                    changed |= imgui::widget::Slider( "##ssr_max_distance", reflections.mMaxDistance, core::float2{ 0.1f, 200.0f }, "%.1f m" );
                     RendererControlRow( MKT_LOC( "renderer_ssr_thickness" ).c_str() );
-                    changed |= imgui::Slider( "##ssr_thickness", reflections.mThickness, core::float2{ 0.005f, 1.0f }, "%.3f m" );
+                    changed |= imgui::widget::Slider( "##ssr_thickness", reflections.mThickness, core::float2{ 0.005f, 1.0f }, "%.3f m" );
                     RendererControlRow( MKT_LOC( "renderer_ssr_max_roughness" ).c_str() );
-                    changed |= imgui::Slider( "##ssr_max_roughness", reflections.mMaxRoughness, core::float2{ 0.05f, 1.0f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##ssr_max_roughness", reflections.mMaxRoughness, core::float2{ 0.05f, 1.0f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_ssr_history_weight" ).c_str() );
-                    changed |= imgui::Slider( "##ssr_history_weight", reflections.mHistoryWeight, core::float2{ 0.0f, 0.98f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##ssr_history_weight", reflections.mHistoryWeight, core::float2{ 0.0f, 0.98f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_ssr_sampling_bias" ).c_str() );
-                    changed |= imgui::Slider( "##ssr_sampling_bias", reflections.mSamplingBias, core::float2{ 0.0f, 0.9f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##ssr_sampling_bias", reflections.mSamplingBias, core::float2{ 0.0f, 0.9f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_intensity" ).c_str() );
-                    changed |= imgui::Slider( "##ssr_intensity", reflections.mIntensity, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##ssr_intensity", reflections.mIntensity, core::float2{ 0.0f, 1.0f }, "%.2f" );
                     ImGui::EndDisabled();
                     ImGui::EndTable();
                 }
@@ -1190,12 +1190,12 @@ namespace mikoto::editor {
             }
 
             // Geometry culling is rasterization's.
-            imgui::DrawNode( MKT_LOC( "renderer_culling" ).c_str(), [this]() -> void {
+            imgui::widget::DrawNode( MKT_LOC( "renderer_culling" ).c_str(), [this]() -> void {
                 auto settings{ mEditorState->mEditorRenderer->GetSettings() };
 
                 if ( BeginRendererRows( "FrustumCullingSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_enable_frustum_culling" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_enable_frustum_culling", settings.mFrustumCullingEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_enable_frustum_culling", settings.mFrustumCullingEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
 
@@ -1204,7 +1204,7 @@ namespace mikoto::editor {
 
                     RendererControlRow( MKT_LOC( "renderer_hiz_occlusion_culling" ).c_str() );
                     ImGui::BeginDisabled( settings.mRayTracing.mPathTracingEnabled );
-                    if ( imgui::ToggleSwitch( "##renderer_hiz_occlusion_culling", settings.mOcclusionCullingEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_hiz_occlusion_culling", settings.mOcclusionCullingEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::EndDisabled();
@@ -1214,7 +1214,7 @@ namespace mikoto::editor {
                     // Toggling rebuilds the frame graph (SameRenderGraphSettings), like occlusion culling.
                     RendererControlRow( MKT_LOC( "renderer_visibility_buffer" ).c_str() );
                     ImGui::BeginDisabled( settings.mRayTracing.mPathTracingEnabled );
-                    if ( imgui::ToggleSwitch( "##renderer_visibility_buffer", settings.mVisibilityBufferEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_visibility_buffer", settings.mVisibilityBufferEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::EndDisabled();
@@ -1223,7 +1223,7 @@ namespace mikoto::editor {
 
                     // Applied every frame by the frame graph; no rebuild.
                     RendererControlRow( MKT_LOC( "renderer_async_compute" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_async_compute", settings.mAsyncComputeEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_async_compute", settings.mAsyncComputeEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::SameLine();
@@ -1231,7 +1231,7 @@ namespace mikoto::editor {
 
                     // Applied every frame by the frame graph; no rebuild.
                     RendererControlRow( MKT_LOC( "renderer_merge_read_barriers" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_merge_read_barriers", settings.mReadBarrierMergingEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_merge_read_barriers", settings.mReadBarrierMergingEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::SameLine();
@@ -1239,7 +1239,7 @@ namespace mikoto::editor {
 
                     // Applied every frame by the frame graph; no rebuild.
                     RendererControlRow( MKT_LOC( "renderer_group_pass_barriers" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_group_pass_barriers", settings.mBarrierGroupingEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_group_pass_barriers", settings.mBarrierGroupingEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::SameLine();
@@ -1247,7 +1247,7 @@ namespace mikoto::editor {
 
                     // Applied every frame by the frame graph; no rebuild.
                     RendererControlRow( MKT_LOC( "renderer_reorder_passes" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_reorder_passes", settings.mPassReorderingEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_reorder_passes", settings.mPassReorderingEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::SameLine();
@@ -1255,7 +1255,7 @@ namespace mikoto::editor {
 
                     // Applied every frame by the frame graph; rebuilds the pass order.
                     RendererControlRow( MKT_LOC( "renderer_group_workloads" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_group_workloads", settings.mWorkloadBatchingEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_group_workloads", settings.mWorkloadBatchingEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::SameLine();
@@ -1263,14 +1263,14 @@ namespace mikoto::editor {
 
                     // Applied every frame by the frame graph; no rebuild.
                     RendererControlRow( MKT_LOC( "renderer_fine_grained_barriers" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_fine_grained_barriers", settings.mFineGrainedBarriersEnabled ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_fine_grained_barriers", settings.mFineGrainedBarriersEnabled ) ) {
                         mEditorState->mEditorRenderer->ApplySettings( settings );
                     }
                     ImGui::SameLine();
                     imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_fine_grained_barriers_help" ).c_str() );
 
                     RendererControlRow( MKT_LOC( "renderer_visualize_main_camera_frustum" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_visualize_main_camera_frustum", settings.mVisualizeFrustum ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_visualize_main_camera_frustum", settings.mVisualizeFrustum ) ) {
                         if ( settings.mVisualizeFrustum ) {
                             settings.mView.mFinalImage = renderer::FinalImageType::eTonemap_Output;
                         }
@@ -1297,7 +1297,7 @@ namespace mikoto::editor {
                 if ( BeginRendererRows( "InfiniteGridSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
                     // The scene view applies it every frame ( EditorLayer::RenderScene ).
-                    imgui::ToggleSwitch( "##infinite_grid_enabled", visible );
+                    imgui::widget::ToggleSwitch( "##infinite_grid_enabled", visible );
 
                     ImGui::BeginDisabled( !visible );
                     RendererControlRow( MKT_LOC( "renderer_grid_cell_size" ).c_str() );
@@ -1312,15 +1312,15 @@ namespace mikoto::editor {
                     // Keep the conventional world-axis colors beside each toggle.
                     ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAxisX ) );
                     RendererControlRow( MKT_LOC( "renderer_grid_x_axis" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##grid_x_axis", grid.mShowXAxis );
+                    changed |= imgui::widget::ToggleSwitch( "##grid_x_axis", grid.mShowXAxis );
                     ImGui::PopStyleColor();
                     ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAxisY ) );
                     RendererControlRow( MKT_LOC( "renderer_grid_y_axis" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##grid_y_axis", grid.mShowYAxis );
+                    changed |= imgui::widget::ToggleSwitch( "##grid_y_axis", grid.mShowYAxis );
                     ImGui::PopStyleColor();
                     ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAxisZ ) );
                     RendererControlRow( MKT_LOC( "renderer_grid_z_axis" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##grid_z_axis", grid.mShowZAxis );
+                    changed |= imgui::widget::ToggleSwitch( "##grid_z_axis", grid.mShowZAxis );
                     ImGui::PopStyleColor();
                     ImGui::EndDisabled();
                     ImGui::EndTable();
@@ -1333,7 +1333,7 @@ namespace mikoto::editor {
                 if ( BeginRendererRows( "CloudSettings" ) ) {
                     auto &clouds{ settings.mClouds };
                     RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##clouds_enabled", clouds.mEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##clouds_enabled", clouds.mEnabled );
                     ImGui::BeginDisabled( !clouds.mEnabled );
                     int traceResolution{ core::as<int>( clouds.mTraceResolution ) };
                     RendererControlRow( MKT_LOC( "renderer_clouds_trace_resolution" ).c_str() );
@@ -1342,24 +1342,24 @@ namespace mikoto::editor {
 
                     ImGui::BeginDisabled( clouds.mTraceResolution != renderer::CloudTraceResolution::eNearQuarter );
                     RendererControlRow( MKT_LOC( "renderer_clouds_layer_distance" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_layer_distance", clouds.mLayerDistance, core::float2{ 50.0f, 5000.0f }, "%.0f m" );
+                    changed |= imgui::widget::Slider( "##clouds_layer_distance", clouds.mLayerDistance, core::float2{ 50.0f, 5000.0f }, "%.0f m" );
                     ImGui::EndDisabled();
 
                     RendererControlRow( MKT_LOC( "renderer_clouds_shadows" ).c_str() );
-                    changed |= imgui::ToggleSwitch( "##clouds_surface_shadows", clouds.mCastSurfaceShadows );
+                    changed |= imgui::widget::ToggleSwitch( "##clouds_surface_shadows", clouds.mCastSurfaceShadows );
 
                     RendererControlRow( "Packed distance field" );
-                    changed |= imgui::ToggleSwitch( "##clouds_distance_field", clouds.mDistanceFieldEnabled );
+                    changed |= imgui::widget::ToggleSwitch( "##clouds_distance_field", clouds.mDistanceFieldEnabled );
                     RendererControlRow( "Edge darkening" );
                     changed |= DrawFloatProperty( "##clouds_mEdgeDarkening", &clouds.mEdgeDarkening, { 0.0f, 1.0f }, "%.2f", true );
                     RendererControlRow( "Inner glow" );
                     changed |= DrawFloatProperty( "##clouds_mInnerGlow", &clouds.mInnerGlow, { 0.0f, 1.0f }, "%.2f", true );
                     RendererControlRow( MKT_LOC( "renderer_clouds_edge_sharpness" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_edge_sharpness", clouds.mEdgeSharpness, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##clouds_edge_sharpness", clouds.mEdgeSharpness, core::float2{ 0.0f, 1.0f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_base_flatness" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_base_flatness", clouds.mBaseFlatness, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##clouds_base_flatness", clouds.mBaseFlatness, core::float2{ 0.0f, 1.0f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_base_darkness" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_base_darkness", clouds.mBaseDarkness, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##clouds_base_darkness", clouds.mBaseDarkness, core::float2{ 0.0f, 1.0f }, "%.2f" );
                     RendererControlRow( "Detail mip bias" );
                     changed |= DrawFloatProperty( "##clouds_mDetailMipBias", &clouds.mDetailMipBias, { -2.0f, 2.0f }, "%.2f", true );
                     RendererControlRow( "Animated jitter range" );
@@ -1383,17 +1383,17 @@ namespace mikoto::editor {
                     clouds.mMaxSteps = core::as<core::u32>( steps );
                     clouds.mSunSteps = core::as<core::u32>( sunSteps );
                     RendererControlRow( MKT_LOC( "renderer_clouds_step_length" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_step_length", clouds.mStepLength, core::float2{ .5f, 128.0f }, "%.1f m" );
+                    changed |= imgui::widget::Slider( "##clouds_step_length", clouds.mStepLength, core::float2{ .5f, 128.0f }, "%.1f m" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_max_distance" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_max_distance", clouds.mMaxDistance, core::float2{ 100.0f, 200000.0f }, "%.0f m" );
+                    changed |= imgui::widget::Slider( "##clouds_max_distance", clouds.mMaxDistance, core::float2{ 100.0f, 200000.0f }, "%.0f m" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_detail" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_detail", clouds.mDetailStrength, core::float2{ 0.0f, 2.0f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##clouds_detail", clouds.mDetailStrength, core::float2{ 0.0f, 2.0f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_scattering" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_scattering", clouds.mMultipleScattering, core::float2{ 0.0f, .9f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##clouds_scattering", clouds.mMultipleScattering, core::float2{ 0.0f, .9f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_ambient" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_ambient", clouds.mAmbientIntensity, core::float2{ 0.0f, 4.0f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##clouds_ambient", clouds.mAmbientIntensity, core::float2{ 0.0f, 4.0f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_history" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_history", clouds.mHistoryWeight, core::float2{ 0.0f, .98f }, "%.2f" );
+                    changed |= imgui::widget::Slider( "##clouds_history", clouds.mHistoryWeight, core::float2{ 0.0f, .98f }, "%.2f" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_debug" ).c_str() );
                     changed |= ImGui::Combo( "##clouds_debug", &debug, MKT_LOC( "renderer_clouds_debug_options" ).c_str() );
                     clouds.mDebugView = static_cast<renderer::CloudsDebugView>( debug );
@@ -1412,9 +1412,9 @@ namespace mikoto::editor {
                     modelCombo( "renderer_clouds_jitter_model", "##clouds_jitter_model", "renderer_clouds_jitter_model_options", clouds.mJitterModel );
 
                     RendererControlRow( MKT_LOC( "renderer_clouds_near_detail" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_near_detail", clouds.mNearDetailFootprint, core::float2{ 0.01f, 1.0f }, "%.2f m" );
+                    changed |= imgui::widget::Slider( "##clouds_near_detail", clouds.mNearDetailFootprint, core::float2{ 0.01f, 1.0f }, "%.2f m" );
                     RendererControlRow( MKT_LOC( "renderer_clouds_split_distance" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_split_distance", clouds.mSplitDistance, core::float2{ 0.0f, 50000.0f }, "%.0f m" );
+                    changed |= imgui::widget::Slider( "##clouds_split_distance", clouds.mSplitDistance, core::float2{ 0.0f, 50000.0f }, "%.0f m" );
 
                     // 256 to 2048 texels per cascade side.
                     int shadowResolution{ clouds.mShadowMapResolution <= 256 ? 0 : clouds.mShadowMapResolution <= 512 ? 1 : clouds.mShadowMapResolution <= 1024 ? 2 : 3 };
@@ -1422,7 +1422,7 @@ namespace mikoto::editor {
                     changed |= ImGui::Combo( "##clouds_shadow_resolution", &shadowResolution, "256\0" "512\0" "1024\0" "2048\0" );
                     clouds.mShadowMapResolution = 256u << shadowResolution;
                     RendererControlRow( MKT_LOC( "renderer_clouds_shadow_range" ).c_str() );
-                    changed |= imgui::Slider( "##clouds_shadow_range", clouds.mShadowMapRange, core::float2{ 250.0f, 20000.0f }, "%.0f m" );
+                    changed |= imgui::widget::Slider( "##clouds_shadow_range", clouds.mShadowMapRange, core::float2{ 250.0f, 20000.0f }, "%.0f m" );
                     ImGui::EndDisabled();
                     ImGui::EndTable();
                 }
@@ -1433,7 +1433,7 @@ namespace mikoto::editor {
             if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "renderer_entity_selection_outline", "Entity selection outline" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 if ( BeginRendererRows( "OutlineSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_width" ).c_str() );
-                    changed |= imgui::Slider( "##renderer_width", settings.mSelectionOutlineWidth, core::float2{ renderer::kMinOutlineWidth, renderer::kMaxOutlineWidth }, "%.1f px" );
+                    changed |= imgui::widget::Slider( "##renderer_width", settings.mSelectionOutlineWidth, core::float2{ renderer::kMinOutlineWidth, renderer::kMaxOutlineWidth }, "%.1f px" );
                     RendererControlRow( MKT_LOC( "renderer_color" ).c_str() );
                     changed |= ImGui::ColorEdit4( "##renderer_color", &settings.mSelectionOutlineColor.x,
                         ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_DisplayRGB );
@@ -1462,7 +1462,7 @@ namespace mikoto::editor {
                     ImGui::BeginDisabled( settings.mDepthOfFieldQuality == renderer::DepthOfFieldQuality::eOff );
 
                     RendererControlRow( MKT_LOC( "renderer_visualize_focus_layers" ).c_str() );
-                    if ( imgui::ToggleSwitch( "##renderer_visualize_focus_layers", settings.mVisualizeDepthOfField ) ) {
+                    if ( imgui::widget::ToggleSwitch( "##renderer_visualize_focus_layers", settings.mVisualizeDepthOfField ) ) {
                         changed = true;
 
                         if ( settings.mVisualizeDepthOfField ) {
@@ -1501,7 +1501,7 @@ namespace mikoto::editor {
             }
         }
 
-        imgui::DrawNode( MKT_LOC( "renderer_tone_mapping" ).c_str(), [this]() -> void {
+        imgui::widget::DrawNode( MKT_LOC( "renderer_tone_mapping" ).c_str(), [this]() -> void {
             const auto scene{ mEditorState->mActiveScene };
 
             if ( !scene ) {
@@ -1566,22 +1566,22 @@ namespace mikoto::editor {
             ImGui::TextDisabled( "%s", MKT_LOC( "renderer_exposure_and_gamma_follow_the_active_camera" ).c_str() );
             ImGui::TextWrapped( "%s", MKT_LOC( "renderer_view_the_default_output_to_compare_operators_saved_with_the" ).c_str() );
         } );
-        imgui::DrawNode( MKT_LOC( "renderer_bloom" ).c_str(), [this]() -> void {
+        imgui::widget::DrawNode( MKT_LOC( "renderer_bloom" ).c_str(), [this]() -> void {
             auto settings{ mEditorState->mEditorRenderer->GetSettings() };
             auto &bloom{ settings.mBloom };
             bool changed{};
 
             if ( BeginRendererRows( "BloomSettings" ) ) {
                 RendererControlRow( MKT_LOC( "renderer_enabled" ).c_str() );
-                changed |= imgui::ToggleSwitch( "##renderer_enabled", bloom.mEnabled );
+                changed |= imgui::widget::ToggleSwitch( "##renderer_enabled", bloom.mEnabled );
                 RendererControlRow( MKT_LOC( "renderer_threshold" ).c_str() );
-                changed |= imgui::Slider( "##renderer_threshold", bloom.mThreshold, core::float2{ 0.0f, 100.0f }, "%.2f" );
+                changed |= imgui::widget::Slider( "##renderer_threshold", bloom.mThreshold, core::float2{ 0.0f, 100.0f }, "%.2f" );
                 RendererControlRow( MKT_LOC( "renderer_intensity" ).c_str() );
-                changed |= imgui::Slider( "##renderer_intensity", bloom.mIntensity, core::float2{ 0.0f, 10.0f }, "%.2f" );
+                changed |= imgui::widget::Slider( "##renderer_intensity", bloom.mIntensity, core::float2{ 0.0f, 10.0f }, "%.2f" );
                 RendererControlRow( MKT_LOC( "renderer_scatter" ).c_str() );
-                changed |= imgui::Slider( "##renderer_scatter", bloom.mScatter, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                changed |= imgui::widget::Slider( "##renderer_scatter", bloom.mScatter, core::float2{ 0.0f, 1.0f }, "%.2f" );
                 RendererControlRow( MKT_LOC( "renderer_radius" ).c_str() );
-                changed |= imgui::Slider( "##renderer_radius", bloom.mRadius, core::float2{ 0.5f, 3.0f }, "%.2f" );
+                changed |= imgui::widget::Slider( "##renderer_radius", bloom.mRadius, core::float2{ 0.5f, 3.0f }, "%.2f" );
 
                 ImGui::EndTable();
             }

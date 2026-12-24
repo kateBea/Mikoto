@@ -40,6 +40,7 @@ namespace mikoto::scripting {
 
     class BehaviourWorldSystem;
 
+    /** Turns what happens in a world into messages for its scripts, such as OnTriggerEnter or OnMouseDown. */
     class BehaviourEvents final {
     public:
         explicit BehaviourEvents( BehaviourWorldSystem &system );
@@ -74,6 +75,7 @@ namespace mikoto::scripting {
         auto DispatchVisibility( scene::World &world ) -> void;
         auto DispatchPointer( scene::World &world ) -> void;
         auto DispatchPlayback( scene::World &world ) -> void;
+        auto DispatchAnimation( scene::World &world ) -> void;
         auto DispatchJointBreaks( scene::World &world ) -> void;
 
         /** Sends @p message to the actors whose playback was active and now finished. */

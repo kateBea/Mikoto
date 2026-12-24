@@ -22,6 +22,7 @@
 
 namespace mikoto::physics {
 
+    /** What the physics debug view draws. */
     struct PhysicsDebugDrawSettings {
         bool mEnabled{ false };
         bool mSelectedOnly{ false };
@@ -36,7 +37,7 @@ namespace mikoto::physics {
         bool mConstraints{ false };
         bool mConstraintLimits{ false };
         bool mConstraintFrames{ false };
-        bool mContactPoints{ false };// 2D worlds
+        bool mContactPoints{ false }; /**< 2D worlds */
 
         // How to draw it.
         bool mShowThroughGeometry{ false };

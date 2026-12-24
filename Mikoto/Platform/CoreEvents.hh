@@ -34,6 +34,7 @@
 
 namespace mikoto::platform {
 
+    /** A window has a new size, in pixels. */
     class WindowResizedEvent final : public Event {
     public:
         WindowResizedEvent(core::i32 newWidth, core::i32 newHeight);
@@ -54,6 +55,7 @@ namespace mikoto::platform {
         core::i32 mHeight{};
     };
 
+    /** The user asked to close a window. */
     class WindowCloseEvent final : public Event {
     public:
         explicit WindowCloseEvent();
@@ -67,6 +69,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
 
+    /** The application's clock went on. */
     class AppTick final : public Event {
     public:
         explicit AppTick();
@@ -80,6 +83,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
 
+    /** The editor's camera starts to follow the mouse. */
     class CameraEnableRotation final : public Event {
     public:
         explicit CameraEnableRotation();
@@ -93,6 +97,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
 
+    /** The application is about to end. */
     class AppClose final : public Event {
     public:
         explicit AppClose();
@@ -106,6 +111,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
 
+    /** The application updated. */
     class AppUpdate final : public Event {
     public:
         explicit AppUpdate();
@@ -119,6 +125,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
 
+    /** The application drew. */
     class AppRender final : public Event {
     public:
         explicit AppRender();
@@ -133,6 +140,7 @@ namespace mikoto::platform {
     };
 
 
+    /** Base of the events of one key. */
     class KeyEvent : public Event {
     public:
         MKT_NODISCARD auto GetKeyCode() const -> KeyCode;
@@ -144,6 +152,7 @@ namespace mikoto::platform {
         KeyCode mKeyCode{ Key_Unknown };
     };
 
+    /** A key went down, or repeats because it is held. */
     class KeyPressedEvent final : public KeyEvent {
     public:
         explicit KeyPressedEvent(const KeyCode keyCode, const bool repeated = false, ModKey modifiers = ModKey::eNone);
@@ -167,6 +176,7 @@ namespace mikoto::platform {
         ModKey mModifiers{ ModKey::eNone };
     };
 
+    /** A key went up. */
     class KeyReleasedEvent final : public KeyEvent {
     public:
         explicit KeyReleasedEvent(KeyCode code);
@@ -181,6 +191,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
 
+    /** A character was typed, after the keyboard layout and dead keys. */
     class KeyCharEvent final : public Event {
     public:
         explicit KeyCharEvent(core::u32 charCode);
@@ -200,6 +211,7 @@ namespace mikoto::platform {
         core::u32 mKeyChar{};
     };
 
+    /** Another text is on the clipboard. */
     class ClipboardSetEvent final : public Event {
     public:
         explicit ClipboardSetEvent(eastl::span<eastl::string> contents);
@@ -220,6 +232,7 @@ namespace mikoto::platform {
         eastl::fixed_vector<eastl::string, kMaxContents> mContents{};
     };
 
+    /** Files were dropped on a window. */
     class ContentDroppedEvent final : public Event {
     public:
         explicit ContentDroppedEvent(core::i32 count, const char** contents);
@@ -240,6 +253,7 @@ namespace mikoto::platform {
         eastl::fixed_vector<eastl::string, kMaxContents> mContents{};
     };
 
+    /** The mouse moved; positions are in the window's pixels. */
     class MouseMovedEvent final : public Event {
     public:
         MouseMovedEvent(double x, double y);
@@ -260,11 +274,13 @@ namespace mikoto::platform {
         core::f64 mPositionY{};
     };
 
+    /** Base of the mouse's button and wheel events. */
     class MouseEvent : public Event {
     protected:
         explicit MouseEvent(EventType type);
     };
 
+    /** A mouse button went down. */
     class MouseButtonPressedEvent final : public MouseEvent {
     public:
         explicit MouseButtonPressedEvent(MouseButton button, ModKey modifiers = ModKey::eNone);
@@ -286,6 +302,7 @@ namespace mikoto::platform {
         ModKey mModifiers{ ModKey::eNone };
     };
 
+    /** A mouse button went up. */
     class MouseButtonReleasedEvent final : public MouseEvent {
     public:
         explicit MouseButtonReleasedEvent(MouseButton button);
@@ -304,6 +321,7 @@ namespace mikoto::platform {
         MouseButton mButton{ Mouse_Button_Unknown };
     };
 
+    /** The wheel turned, in notches. */
     class MouseScrollEvent final : public MouseEvent {
     public:
         MouseScrollEvent(double xOffset, double yOffset);
@@ -324,12 +342,13 @@ namespace mikoto::platform {
         core::f64 mOffsetY{};
     };
 
+    /** What was plugged in or out. */
     enum class InputDeviceType : core::u8 {
         eGamepad,
         eSteeringWheel
     };
 
-    /** @brief Reports a controller connection or removal. */
+    /** Reports a controller connection or removal. */
     class InputDeviceConnectionEvent final : public Event {
     public:
         InputDeviceConnectionEvent( core::u32 deviceID, InputDeviceType deviceType, bool connected );
@@ -353,6 +372,7 @@ namespace mikoto::platform {
         bool mConnected{};
     };
 
+    /** Base of the events of a gamepad's button. */
     class GamepadButtonEvent : public Event {
     public:
         MKT_NODISCARD auto GetDeviceID() const -> core::u32;
@@ -371,6 +391,7 @@ namespace mikoto::platform {
         GamepadButton mButton{ GamepadButton::eUnknown };
     };
 
+    /** A gamepad's button went down. */
     class GamepadButtonPressedEvent final : public GamepadButtonEvent {
     public:
         GamepadButtonPressedEvent( core::u32 deviceID, GamepadButton button );
@@ -380,6 +401,7 @@ namespace mikoto::platform {
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
+    /** A gamepad's button went up. */
     class GamepadButtonReleasedEvent final : public GamepadButtonEvent {
     public:
         GamepadButtonReleasedEvent( core::u32 deviceID, GamepadButton button );
@@ -389,6 +411,7 @@ namespace mikoto::platform {
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
+    /** Base of the events of a steering wheel's button. */
     class SteeringWheelButtonEvent : public Event {
     public:
         MKT_NODISCARD auto GetDeviceID() const -> core::u32;
@@ -407,6 +430,7 @@ namespace mikoto::platform {
         SteeringWheelButton mButton{ SteeringWheelButton::eUnknown };
     };
 
+    /** A steering wheel's button went down. */
     class SteeringWheelButtonPressedEvent final : public SteeringWheelButtonEvent {
     public:
         SteeringWheelButtonPressedEvent( core::u32 deviceID, SteeringWheelButton button );
@@ -416,6 +440,7 @@ namespace mikoto::platform {
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
+    /** A steering wheel's button went up. */
     class SteeringWheelButtonReleasedEvent final : public SteeringWheelButtonEvent {
     public:
         SteeringWheelButtonReleasedEvent( core::u32 deviceID, SteeringWheelButton button );
@@ -425,7 +450,7 @@ namespace mikoto::platform {
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
-    /** @brief Reports the new value of a controller axis. */
+    /** Reports the new value of a controller axis. */
     template<EventType Type, typename Control, typename Value>
     class InputControlEvent final : public Event {
     public:

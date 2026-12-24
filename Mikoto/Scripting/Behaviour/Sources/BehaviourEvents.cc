@@ -17,6 +17,8 @@
 
 #include <EASTL/algorithm.h>
 
+#include <Animation/AnimationWorld.hh>
+
 #include <Core/Profiler.hh>
 
 #include <Particles/ParticleSimulatorComponent.hh>
@@ -69,6 +71,7 @@ namespace mikoto::scripting {
         DispatchPointer( world );
         DispatchJointBreaks( world );
         DispatchPlayback( world );
+        DispatchAnimation( world );
     }
 
     auto BehaviourEvents::DispatchFocus() -> void {
@@ -249,6 +252,51 @@ namespace mikoto::scripting {
 
             return active ? Playback::eActive : Playback::eFinished;
         } );
+    }
+
+    auto BehaviourEvents::DispatchAnimation( scene::World &world ) -> void {
+        const auto listening{ mSystem.GetListeners( BehaviourMessage::eOnAnimationEvent ) };
+
+        if ( listening.empty() ) {
+            return;
+        }
+
+        const ActorSet listeners{ listening.begin(), listening.end() };
+
+        // The messages run scripts, which can add and remove actors: collect first.
+        struct Call {
+            core::u64 mActor{};
+            core::u64 mAnimator{};
+            animation::AnimationEvent mEvent{};
+        };
+        eastl::vector<Call> calls{};
+
+        for ( const auto [handle, component, tag]: world.GetRegistry().view<scene::AnimatorComponent, scene::TagComponent>().each() ) {
+            auto *animator{ world.GetAnimation().Find( component.GetAnimatorID() ) };
+
+            if ( !animator ) {
+                continue;
+            }
+
+            auto actor{ static_cast<core::u64>( tag.GetGuid() ) };
+
+            while ( actor != 0 && !listeners.contains( actor ) ) {
+                actor = world.GetHierarchyParent( actor );
+            }
+
+            for ( auto &event: animator->TakeEvents() ) {
+                if ( actor != 0 ) {
+                    calls.push_back( { .mActor = actor, .mAnimator = component.GetAnimatorID(), .mEvent = eastl::move( event ) } );
+                }
+            }
+        }
+
+        for ( const auto &call: calls ) {
+            if ( auto *animator{ world.GetAnimation().Find( call.mAnimator ) } ) {
+                animator->SetEventValue( call.mEvent.mValue );
+                mSystem.SendTo( call.mActor, BehaviourMessage::eOnAnimationEvent, call.mEvent.mName.c_str() );
+            }
+        }
     }
 
     template<typename GetPlayback>

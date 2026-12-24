@@ -137,6 +137,14 @@ namespace mikoto::renderer {
 
         CollectRetiredResources();
 
+        core::Timer timer{ false };
+        auto lap{ [&timer, elapsed = core::f64{}]() mutable {
+            const auto now{ timer.GetCurrentProgress( core::TimeUnit::eMilliseconds ) };
+            const auto milliseconds{ now - elapsed };
+            elapsed = now;
+            return milliseconds;
+        } };
+
         mExecutedPassCount = 0;
         mRecordedThisFrame = false;
 
@@ -144,6 +152,7 @@ namespace mikoto::renderer {
         // starts. No renderer-side slot rebinding or pipeline recompilation is needed.
         mResourceManager->ResolveImports();
         PrepareFrameResources();
+        FindIdlePasses();
 
         // Batches widen transient lifetimes, so plan them before placing transients. The plan
         // depends on nothing but its input, so an unchanged input keeps the last plan.
@@ -179,8 +188,11 @@ namespace mikoto::renderer {
             }
         }
 
+        mPlanMilliseconds = lap();
         RecordBatches();
+        mRecordMilliseconds = lap();
         SubmitBatches();
+        mSubmitMilliseconds = lap();
         ApplyTextureSwaps();
 
         // A pass bound a resource it never declared. Order and cull again from the next
@@ -190,13 +202,30 @@ namespace mikoto::renderer {
         }
     }
 
+    // Everything after this ( the plan, barrier and read groups, transient memory ) sees only the
+    // passes that record something.
+    auto FrameGraph::FindIdlePasses() -> void {
+        MKT_BEGIN_PROFILER();
+
+        mIdlePassCount = 0;
+
+        for ( auto *pass: mFramePasses ) {
+            if ( !pass->mRunsWhen || !pass->mIsAlive || pass->mIsCulled ) {
+                continue;
+            }
+
+            pass->mHasWork = pass->mRunsWhen();
+            mIdlePassCount += pass->mHasWork ? 0u : 1u;
+        }
+    }
+
     auto FrameGraph::IsPassExecutable( const FrameGraphPass &pass ) const -> bool {
-        if ( !pass.mIsAlive || pass.mIsCulled ) {
+        if ( !pass.mIsAlive || pass.mIsCulled || !pass.mHasWork ) {
             return false;
         }
 
         // A video pass declares its decode work every frame; without any, it has nothing to record.
-        if ( pass.mType == FGPassType::eVideo ) {
+        if ( IsVideoPass( pass.mType ) ) {
             return !pass.mResourceUsages.empty() || !pass.mFrameResourceUsages.empty();
         }
 
@@ -260,8 +289,8 @@ namespace mikoto::renderer {
 
             plan.mDependencies.assign( mFrameDependencies[index].begin(), mFrameDependencies[index].end() );
 
-            if ( pass.mType == FGPassType::eVideo ) {
-                plan.mQueue = rhi::QueueType::eVideoDecode;
+            if ( IsVideoPass( pass.mType ) ) {
+                plan.mQueue = pass.mQueue;
                 plan.mMustLeaveGraphics = true;
             }
             else if ( computeEligible ) {
@@ -722,14 +751,15 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            // The layout is kept, and the access is restated in generic terms graphics
-            // understands; graphics consumers transition from here with their own barriers.
+            // The layout is kept, except the encoder's, which means nothing to other queues. The
+            // access is restated in generic terms graphics understands; graphics consumers
+            // transition from here with their own barriers.
             const bool written{ static_cast<bool>( before.mAccess & rhi::BarrierAccessFlagsBits::Writes ) };
             const FGBarrierHistory after{
                 .mStages = rhi::PipelineStageFlagsBits::AllCommands,
                 .mAccess = written ? rhi::BarrierAccessFlagsBits::MemoryRead | rhi::BarrierAccessFlagsBits::MemoryWrite
                                    : rhi::BarrierAccessFlagsBits::MemoryRead,
-                .mLayout = before.mLayout,
+                .mLayout = before.mLayout == rhi::TextureLayoutBits::VideoEncodeSource ? rhi::TextureLayoutBits::General : before.mLayout,
                 .mIsValid = true,
             };
 

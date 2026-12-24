@@ -21,14 +21,17 @@
 #include <Animation/KeyframeClip.hh>
 
 namespace mikoto::imgui {
+    /** What the user did in the timeline this frame. */
     struct SequencerResult {
         bool mScrubbed{};
         bool mEdited{};
         bool mInsertKey{};
     };
 
-    // Timeline interaction/drawing only. The client owns the clip, previews the
-    // object, and supplies values when a key is inserted.
+    /**
+     * Timeline interaction/drawing only. The client owns the clip, previews the
+     * object, and supplies values when a key is inserted.
+     */
     class Sequencer {
     public:
         auto Draw( animation::KeyframeClip& clip, core::f64& frame, core::usize visibleTracks ) -> SequencerResult;

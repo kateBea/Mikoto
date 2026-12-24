@@ -23,7 +23,7 @@
 
 namespace mikoto::core {
 
-    // Ref<T> owns resources directly. Derived destructors release native state.
+    /** Ref<T> owns resources directly. Derived destructors release native state. */
     class Resource : public core::ReferenceCounted<Resource> {
     public:
         MKT_NODISCARD auto IsUsed() const -> bool;

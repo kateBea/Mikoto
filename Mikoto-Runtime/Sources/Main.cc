@@ -230,25 +230,25 @@ auto main( int argc, char** argv ) -> int {
             options.mProject = ReadManifestProject( executable );
         }
 
-        project.Deserialize( filesystem::Path{ options.mProject } );
-
         if ( !fs::is_directory( options.mResources / "Shaders" ) ) {
             MKT_THROW_RUNTIME_ERROR( "Engine Resources/Shaders directory is missing. Build the runtime staging target or use --resources." );
         }
+
+        // Engine resources use Resources/ relative to the working directory, "engine:/" in game
+        // files too. Other references in them are relative to the file.
+        if ( options.mResources.filename() != "Resources" ) {
+            MKT_THROW_RUNTIME_ERROR( "The resource directory must be named Resources." );
+        }
+
+        fs::current_path( fs::canonical( options.mResources ).parent_path() );
+
+        project.Deserialize( filesystem::Path{ options.mProject } );
 
         if ( !options.mPackageDirectory.empty() ) {
             runtime::PackageGame( project, executable, options.mResources, options.mPackageDirectory );
             std::cout << "Game packaged at " << options.mPackageDirectory << '\n';
             return 0;
         }
-
-        // Engine resources use Resources/ relative to the working directory.
-        // Game asset references are resolved relative to their scene files.
-        if ( options.mResources.filename() != "Resources" ) {
-            MKT_THROW_RUNTIME_ERROR( "The resource directory must be named Resources." );
-        }
-
-        fs::current_path( options.mResources.parent_path() );
 
         windows = eastl::make_unique<platform::WindowsService>( platform::WindowsServiceCreateInfo{} );
         windows->Initialize();

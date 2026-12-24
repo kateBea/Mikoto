@@ -24,13 +24,15 @@
 
 namespace mikoto::memory {
 
-    // Free-list allocator (base):
-    // Manages a list of free memory ranges and supports variable-size allocations.
-    // Free blocks are tracked externally and merged (coalesced) on free to reduce fragmentation.
-    // Allocation: depends on strategy (see derived classes)
-    // Free: O(N log N) (due to sort + coalescing)
-    // Reset: O(1)
-    // General-purpose allocator for reusable memory with varying allocation sizes.
+    /**
+     * Free-list allocator (base):
+     * Manages a list of free memory ranges and supports variable-size allocations.
+     * Free blocks are tracked externally and merged (coalesced) on free to reduce fragmentation.
+     * Allocation: depends on strategy (see derived classes)
+     * Free: O(N log N) (due to sort + coalescing)
+     * Reset: O(1)
+     * General-purpose allocator for reusable memory with varying allocation sizes.
+     */
     class FreeListAllocator : public IAllocator {
     public:
         explicit FreeListAllocator(core::usize sizeBytes);
@@ -41,6 +43,7 @@ namespace mikoto::memory {
         ~FreeListAllocator() override = default;
 
     protected:
+        /** A range nobody uses. */
         struct FreeRange {
             core::usize Offset{};
             core::usize Size{};
@@ -53,12 +56,14 @@ namespace mikoto::memory {
         eastl::vector<FreeRange> mFreeRanges{};
     };
 
-    // Free-list allocator (first-fit):
-    // Scans the free list and selects the first block large enough to satisfy the request.
-    // Faster allocation but more prone to fragmentation over time.
-    // Allocation: O(N)
-    // Free: O(N log N) (coalescing)
-    // Good trade-off between performance and simplicity.
+    /**
+     * Free-list allocator (first-fit):
+     * Scans the free list and selects the first block large enough to satisfy the request.
+     * Faster allocation but more prone to fragmentation over time.
+     * Allocation: O(N)
+     * Free: O(N log N) (coalescing)
+     * Good trade-off between performance and simplicity.
+     */
     class FreeListFirstFitAllocator final : public FreeListAllocator {
     public:
         explicit FreeListFirstFitAllocator(core::usize sizeBytes);
@@ -66,12 +71,14 @@ namespace mikoto::memory {
         auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> override;
     };
 
-    // Free-list allocator (best-fit):
-    // Scans the free list and selects the smallest block that fits the request,
-    // minimizing wasted space but increasing search cost.
-    // Allocation: O(N)
-    // Free: O(N log N) (coalescing)
-    // Reduces fragmentation compared to first-fit but can create many small unusable gaps.
+    /**
+     * Free-list allocator (best-fit):
+     * Scans the free list and selects the smallest block that fits the request,
+     * minimizing wasted space but increasing search cost.
+     * Allocation: O(N)
+     * Free: O(N log N) (coalescing)
+     * Reduces fragmentation compared to first-fit but can create many small unusable gaps.
+     */
     class FreeListBestFitAllocator final : public FreeListAllocator {
     public:
         explicit FreeListBestFitAllocator(core::usize sizeBytes);

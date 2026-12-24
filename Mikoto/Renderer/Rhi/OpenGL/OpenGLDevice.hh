@@ -34,6 +34,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/CrashReporter.hh>
 #include <Renderer/Rhi/CommandList.hh>
 
 namespace mikoto::renderer::opengl {
@@ -243,6 +244,9 @@ namespace mikoto::renderer::opengl {
         auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
 
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
+        auto WriteVideoPicture( rhi::IVideoSurface* picture, rhi::ITexture* luma, rhi::ITexture* chroma ) -> void override;
+        auto EncodeVideo( const rhi::VideoEncodeDescription& description ) -> void override;
+        auto ReadVideoPicture( rhi::IVideoEncoder* encoder, core::u32 slot ) -> void override;
 
         auto Open( const renderer::rhi::CommandListBeginDescription &desc ) -> void override;
 
@@ -303,6 +307,7 @@ namespace mikoto::renderer::opengl {
         auto BindShaderTable( rhi::IShaderTable* table ) -> void override;
         auto DispatchRays( const rhi::RayTracingDispatchDescription &desc ) -> void override;
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
+        auto DispatchIndirect( renderer::rhi::IBuffer *arguments, core::u32 offset ) -> void override;
 
         auto SetPushConstants( renderer::rhi::IPipelineLayout *pipelineLayout,
             const void *data, core::usize byteSize, renderer::rhi::ShaderFlags stageVisibility ) -> void override;
@@ -459,6 +464,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription &description, rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
 
         MKT_NODISCARD auto CreateVideoDecoder( const rhi::VideoDecoderDescription &description ) -> rhi::VideoDecoderHandle override;
+        MKT_NODISCARD auto CreateVideoEncoder( const rhi::VideoEncoderDescription &description ) -> rhi::VideoEncoderHandle override;
 
         MKT_NODISCARD auto CreateSampler( const renderer::rhi::SamplerCreateDescription &description ) -> renderer::rhi::SamplerHandle override;
 
@@ -512,6 +518,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetCrashDiagnostics() -> renderer::rhi::ICrashDiagnostics& override;
         MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
         MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
 
@@ -526,7 +533,15 @@ namespace mikoto::renderer::opengl {
         ~Device() override = default;
 
     private:
+        // [Internal usage]
+        auto MakeCurrent() -> void;
+        auto SetupDebugCallback() -> void;
+
+    private:
         renderer::rhi::GpuDeviceCreateInfo mInfo{};
+
+        // This API says nothing about a crash; the report has what the engine adds.
+        renderer::rhi::CrashReporter mCrashReporter;
         eastl::shared_ptr<DeviceState> mState{};
         eastl::vector<renderer::rhi::QueueHandle> mQueues{};
 

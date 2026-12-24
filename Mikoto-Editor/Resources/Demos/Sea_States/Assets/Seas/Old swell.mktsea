@@ -1,0 +1,13 @@
+SeaState: 1
+WindSpeed: 2.5
+Fetch: 15000
+Amplitude: 1
+Choppiness: 1.2
+SwellHeight: 4
+SwellPeriod: 12
+SwellDirection: 15
+SwellElongation: 0.95
+FoamThreshold: 0.72
+FoamGrowth: 6
+FoamDecay: 0.4
+Spray: 0.2

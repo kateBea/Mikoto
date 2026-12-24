@@ -15,6 +15,8 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Vulkan rendering backend
 - [x] Direct3D 12 rendering backend (feature parity and driver validation ongoing)
 - [x] Graphics API abstraction through the RHI
+- [x] Shader reflection for programs on the RHI: pipeline and input layouts made from compiled shaders, resources bound by name (Vulkan and D3D12)
+- [x] Compiled pipelines kept between starts (Vulkan and D3D12)
 - [x] Runtime shader compilation through Slang
 - [x] Bindless resource access and buffer device addressing on supported backends
 - [x] Frame graph with resource dependencies, barriers and transient resource management
@@ -40,10 +42,15 @@ the next priorities from longer-term candidates; release versions are not assign
 - [ ] Hi-Z occlusion culling
 - [ ] Automatic mesh LOD selection and generation
 - [x] Projected decals: boxes binned in the light clusters and applied to the surface before lighting (colour, normal, roughness, metallic, occlusion, emission), with sort order, decal layers, angle/depth/distance fades, `.mktdecal` assets, editor placement with box handles, runtime spawning from scripts, atlas frames and flipbooks, per-material decal response, terrain and transparent receivers, and the same decals in ray tracing and the path tracer; material decals (a surface material evaluated in decal space) through a compute DBuffer in raster; mesh decals blended over the surface beneath or drawn through the DBuffer; a decal cluster heatmap and binning statistics (EXPERIMENTAL)
-- [ ] Foliage and grass rendering with authoring tools
+- [x] Grass: blades or custom meshes generated on the GPU from the terrain patches in view, with a density budget, wind, per-layer placement and settings, a far look in the terrain's material, and grass in ray tracing
+- [ ] Foliage placement tools (trees, bushes, rocks)
 - [ ] Fur rendering
-- [ ] Water simulation (module scaffold only)
-- [ ] Ocean rendering
+- [x] Sea and lakes: an FFT ocean (JONSWAP, TMA and Phillips spectra, waves spread by wavelength, swell) with foam that grows on crests and fades behind them, light through thin crests, caustics from the waves, shore waves, ripples and wakes, and an underwater view with its own look per water
+- [x] Sea states: calm, breeze, rough and storm built in, `.mktsea` assets, and blending from one to another without a break in the waves; a Water panel with a wave profile and debug views, and wind and swell arrows in the viewport
+- [x] Rivers along splines: width, depth, speed and foam, falls as sheets of water, ends that turn into the lake or sea they meet, a bed carved into the terrain, and a flow baked from a shallow-water simulation around rocks and bends
+- [x] Dry areas that keep water out of a boat's hull or a room below the sea: surface, underwater view and buoyancy stop at them
+- [x] Water in ray tracing and the path tracer: infinite oceans and rivers with the same waves and foam as raster
+- [x] Script classes `Water` (surface, foam and current at a position, sea states) and `DryArea`; demos Sea States and River
 - [ ] Visibility buffer
 - [ ] General split-screen/camera compositing workflow
 - [ ] Complete OpenGL and Direct3D 11 backend parity (backend code exists)
@@ -51,16 +58,15 @@ the next priorities from longer-term candidates; release versions are not assign
 ## Terrain and landscape
 
 - [x] Terrain entities with configurable sections, component counts, vertex spacing, height scale and base elevation (EXPERIMENTAL)
-- [x] Heightmap terrain rendering with compute-generated vertices/indices, bilinear height sampling, device-local geometry buffers and vertex pulling; geometry regenerates when its inputs change
-- [x] Heightmap import through the shared image loader, including HDR and preserved 16-bit PNG data
-- [x] GPU generation of combined Perlin/fBm height textures with frequency, amplitude, persistence, lacunarity, octave, blend and offset controls; compute can consume the generated texture directly, with readback retained for preview, export and image retention
-- [x] Landscape panel with Create New, Import from File and Generated Noise tabs, Fit to Data, a heightmap/noise image-button preview and optional generated heightmap export to HDR
-- [x] Unlit height-based terrain colors with editable low/middle/high world properties and depth-tested grid/vertex debug views
-- [x] Serialized landscape configuration, imported heightmap references, generated noise settings and debug options
-- [ ] Terrain material shading and texture/layer blending
-- [ ] Terrain sculpting, painting, brushes and edit layers
-- [ ] Terrain LOD, streaming and chunk visibility culling
-- [ ] Terrain integration into object picking, shadow casting and ray-traced geometry
+- [x] Pure height field: one 16-bit or 32-bit height per point with a range per terrain, read by rendering, water, clouds, grass, ray tracing and collision; a GPU quadtree for level of detail and an adaptive virtual texture for the layers
+- [x] Landscape mode after Unreal's: Manage, Sculpt and Paint, with a viewport toolbar, rings that show the brush, and one undo step per stroke
+- [x] Sculpt tools: Sculpt, Smooth, Flatten, Ramp, Thermal and Hydro erosion, Noise, Visibility (holes), Mirror, Copy and Stamp; circle, alpha and pattern brushes with four falloffs, rotation, spacing and jitter, and twenty shipped masks
+- [x] Edit layers that can be hidden, faded, locked and reordered: sculpt layers, path layers that follow a spline (roads, river beds) and erosion layers
+- [x] Eight material layers: painted, or automatic by height and slope; height blending, triplanar mapping, and relief from the layers' height maps as real geometry close to the camera
+- [x] Import and export of 16-bit height maps (PNG and raw) and layer masks, Fit to Data, and generated noise; GPU generation of combined Perlin/fBm heights
+- [x] A landscape can be split into tiles that world partition loads by distance; brush strokes keep the tiles' edges together
+- [x] Terrain in picking, shadows, decals and ray tracing, with holes and cut-out materials open to rays
+- [x] Script classes `Terrain` (height, normal, layer, sculpting and painting while playing) and `Spline`; demo Terrain Workshop
 
 ## Lighting and shadows
 
@@ -135,12 +141,12 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Lua canvas events and widget access by stable ID
 - [x] Anchored/stretched layout and sprite sizing/blending options
 - [x] Scene text and screen-space text
-- [x] MSDF font rendering
-- [x] Slug text rendering through SlugHorn curve/band atlases and dedicated Slang shaders for world-space and screen-space text (EXPERIMENTAL; previous Slug shaders retained)
-- [x] Colour emoji with bundled Noto fallback and HarfBuzz shaping of supported emoji sequences (MSDF, Slug and canvas text)
-- [x] Text-component outline width/colour with scene serialization (MSDF and Slug)
-- [x] SlugHorn-backed Slug fills with curve-distance rounded outlines; existing layout, incremental glyph loading and colour-emoji fallback preserved. Canvas authoring, SVG and gradient features from SlugHorn are not integrated.
-- [x] File-driven Unicode/emoji debug layer with side-by-side MSDF/Slug comparison
+- [x] Text drawn from its curves with SlugHorn's Slug bands in one stream for world text, screen text, canvases and sprites: supersampled when small, gamma-corrected edges, screen lines on whole pixels
+- [x] Outline, shadow and glow for text and canvas text, in font sizes, with scene serialization, the Inspector and `Text` in C#, Lua and C++
+- [x] World text that casts shadows, and 3D letters with depth, bevels and front and side materials ( meshes shared by equal letters; path traced too ) (EXPERIMENTAL)
+- [x] `.mktfont` font assets: the weight of a variable font and fallback fonts for characters it lacks; GPOS kerning
+- [x] Colour emoji with bundled Noto fallback and HarfBuzz shaping of supported emoji sequences
+- [x] File-driven Unicode/emoji debug layer
 - [x] Unicode text utilities, glyph lookup and kerning
 - [x] Text alignment, size and colour controls
 - [x] JSON-based localization service with language selection and translation lookup
@@ -171,7 +177,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Assistant panel hosting coding agents ( Claude Code, Codex, Gemini CLI, OpenCode, Cursor or a custom command ) through the Agent Client Protocol, with streamed messages, tool calls, plans, permission prompts and chats kept per project
 - [ ] Multiple-entity selection
 - [ ] Select entities by clicking their viewport overlay icons
-- [ ] Replace Dear ImGui's backend renderers with a Mikoto-owned renderer through the RHI
+- [x] Dear ImGui drawn by the engine: one renderer on the frame graph for all four graphics APIs, text drawn from the font's curves on Vulkan and D3D12, custom drawings inside panels, and the interface's GPU time in Stats
 - [x] Translate the remaining editor UI using the existing localization system
 - [x] Complete undo/redo workflow (menu entries are placeholders)
 - [ ] Material browser panel with asset tracking (panel scaffold only)
@@ -191,23 +197,22 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Multiple glTF skeletons per model, mesh-to-rig skin bindings and independent character poses with synchronized clip playback
 - [x] GPU skinning cache with vertex-shader fallback
 - [x] Clip playback speed, looping and crossfades
-- [x] Single-layer animation controllers with states and transitions
+- [x] Animation graphs as files (`.mktanimgraph`) shared by characters: clips, blend spaces, additive poses, masked layers, nested state machines and rigs, steered by parameters
+- [x] Clip settings (`.mktclips`): events scripts hear (`OnAnimationEvent`), curves, root motion that moves the actor or its character controller
 - [x] Float, integer, boolean and trigger parameters with transition conditions
-- [x] Animation graph editor
+- [x] Animation Graph panel: live character, clips to drag in, parameters as controls, blend space plane, copy and paste, undo, running nodes lit up in Play
 - [x] Keyframe timeline for transforms and light colour/intensity
-- [x] Animation/controller serialization
-- [x] Aim and two-bone inverse kinematics
+- [x] Rigs (`.mktrig`) with a Rig panel: named goals and chains, solvers for limbs, looking, feet on uneven ground, body and long chains; a person's skeleton sets itself up. Goals follow actors from the Inspector or scripts
+- [x] Retargeting: a graph plays its clips on characters with another skeleton
+- [x] Demo Character Lab
 - [x] Skeleton/debug visualization
 - [ ] Complete bone/armature visualization in the editor, including per-rig visibility for split skeletons, beyond the existing skeleton debug view
 - [ ] Improve animation-to-mesh binding and animator-based playback/control workflows
 - [ ] Morph targets/blend shapes
-- [ ] Blend spaces, additive layers and animation masks
-- [ ] Complete root-motion workflow
-- [ ] Animation retargeting tools
 
 ## Scripting and input
 
-- [x] Lua scripting through sol2
+- [x] Lua scripting through Luau 0.751: optional types checked against the engine's API before Play, a time limit that ends endless loops, native code for scripts that ask for it (`--!native`), `.lua` and `.luau` files; demo Lua Lab
 - [x] C# scripting through .NET
 - [x] Shared scripting system with language-specific creation/loading services
 - [x] Native scene, entity and input bindings
@@ -249,7 +254,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [ ] Kinematic target-over-time movement (velocity controls exist; transform edits currently set poses directly)
 - [ ] Dedicated cylinder, tapered-shape and plane collider components
 - [ ] Compound collider authoring (multiple collider components do not combine into one body shape)
-- [ ] Height-field terrain colliders and cooking
+- [x] Height-field terrain colliders that follow sculpting and holes, updating only the region that changed
 - [ ] General collider hierarchies and full center-of-mass editing
 - [ ] Script collision/trigger callbacks, stay events and entity-pair contact aggregation
 - [ ] User-defined collision layers, collision matrices and collision-group authoring
@@ -261,14 +266,14 @@ the next priorities from longer-term candidates; release versions are not assign
 - [ ] Gear, rack-and-pinion, pulley and path constraints
 - [ ] Joint motors and drive-target APIs
 - [ ] Rigid-body and virtual character controllers with dedicated authoring workflows
-- [ ] Ragdoll construction, skeleton mapping and animation/physics blending
+- [x] Ragdolls from the rig: animated, powered (physics follows the animation, strength per body part) or limp, and getting up with the closest clip; script class `Ragdoll`
 - [ ] Arbitrary vehicle wheel layouts and per-wheel dimensions, suspension and alignment settings
 - [ ] Detailed engine, gearbox, clutch, differential and tire tuning, plus manual shifting
 - [ ] Motorcycle and tracked-vehicle integration
 - [ ] Soft-body simulation, mesh binding and constraint authoring
 - [ ] Cloth simulation and authoring workflow
 - [ ] Jolt GPU strand-hair simulation and rendering integration
-- [ ] Rigid-body buoyancy coupled to water surfaces (rendered waves do not make bodies float)
+- [x] Rigid-body buoyancy on the rendered waves, with a river's current
 - [ ] Wind simulation
 - [ ] Physics snapshots, deterministic replay and state restoration (current stepping uses bounded frame delta and collision substeps, without a fixed-tick accumulator)
 - [ ] End-to-end double-precision large-world physics (scene transforms and physics conversions currently use floats)
@@ -284,6 +289,13 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Audio source inspector with playback and spatial settings; live voice monitoring
 - [ ] Audio bus routing and effects editor
 - [ ] Audio occlusion, reverb zones and acoustic simulation
+
+## Video
+
+- [x] H.264 and AAC playback from MP4 files on meshes, with video materials (looks, colour, crop, emission or base colour)
+- [x] Camera captures on meshes, shown through the same video materials, with a script class ( `CameraCapture` )
+- [x] Recording to MP4 (H.264 and AAC) on Vulkan and Direct3D 12: the Game view's record button, the `Recorder` script class, path-traced sequences; demo Security Room
+- [ ] HEVC and AV1
 
 ## Assets
 
@@ -346,7 +358,8 @@ the next priorities from longer-term candidates; release versions are not assign
 - **Depth of field:** foreground/silhouette leakage has been reported. The effect remains experimental; a complete fix has not been verified.
 - **Barrier allocations:** local Vulkan barrier vectors can exceed their inline capacity and allocate. Disabling overflow is not a fix unless every batch is guaranteed to fit.
 - **Large scenes:** slot retirement and other per-entity CPU work still warrant profiling even after the geometry-cache and redundant-initialization improvements.
-- **Render to texture:** each component owns a complete renderer; capture frequency is capped by scene updates. The receiving surface uses its authored material during its own capture to prevent texture feedback. Inspector renderer-configuration options remain drafts.
+- **Camera captures:** each component owns a complete renderer, so a capture costs a whole view of the scene at its frame rate. A screen in its own picture shows the picture before. Inspector renderer-configuration options remain drafts.
+- **Video recording:** needs an H.264 encoder on the GPU ( `device_feature_video_encoding` ); without one only the EXR output of Sequence Render is available. H.264 is the only codec.
 - **Texture cache:** currently accepts single-level 2D KTX2 with supported formats and no supercompression. Unsupported HDR values/alpha use an uncompressed fallback; BC6H does not store alpha.
 - **Particles:** CPU simulation is the default; optional GPU compute simulation supports up to 256 emitters and 65,536 reserved particle slots per view. Switching backends or rebuilding the GPU frame graph restarts GPU particles; GPU live/dropped counts are not read back. Particles are raster-only, are not interleaved with transparent meshes and are not included in the existing bloom/DoF chain.
 - **Feature parity:** an RHI type, dependency or empty pass does not imply a complete feature on every backend. Experimental rendering paths still need scene/device coverage.

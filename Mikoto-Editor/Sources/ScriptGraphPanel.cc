@@ -151,7 +151,7 @@ namespace mikoto::editor {
     }
 
     auto ScriptGraphPanel::ApplyToSelected() -> void {
-        if ( !mState || !mState->mSelectedEntity || mState->mSandboxMode ) {
+        if ( !mState || !mState->mSelectedEntity || mState->mViewerMode ) {
             return;
         }
         Compile();
@@ -268,7 +268,7 @@ namespace mikoto::editor {
                 Compile();
             }
             ImGui::SameLine();
-            ImGui::BeginDisabled( !mState || !mState->mSelectedEntity || mState->mSandboxMode );
+            ImGui::BeginDisabled( !mState || !mState->mSelectedEntity || mState->mViewerMode );
             if ( ImGui::Button( "Apply to selected" ) ) {
                 ApplyToSelected();
             }
@@ -283,7 +283,7 @@ namespace mikoto::editor {
                 mFit = true;
             }
             ImGui::SameLine();
-            imgui::ToggleSwitch( "Generated code", mShowCodePreview );
+            imgui::widget::ToggleSwitch( "Generated code", mShowCodePreview );
             ImGui::TextDisabled( "%s%s", mPath.IsEmpty() ? "Untitled actor graph" : mPath.GetC_Str(), mDirty ? " *" : "" );
             ImGui::TextDisabled( "Drag a pin into empty space to add a compatible node. Right-click for all nodes." );
             if ( !mMessage.empty() ) {
@@ -545,7 +545,7 @@ namespace mikoto::editor {
                         }
 
                         if ( pin.mType == scripting::ScriptGraphValueType::eBool ) {
-                            edited |= imgui::ToggleSwitch( "##Value", pin.mBoolean );
+                            edited |= imgui::widget::ToggleSwitch( "##Value", pin.mBoolean );
                         }
 
                         if ( pin.mType == scripting::ScriptGraphValueType::eString ) {

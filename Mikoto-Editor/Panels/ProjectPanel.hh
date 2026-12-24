@@ -20,6 +20,7 @@
 namespace mikoto::editor {
     struct EditorState;
 
+    /** What the Project panel is made with. */
     struct ProjectPanelCreateInfo {
         EditorState* mState{};
 
@@ -27,6 +28,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The open project's name and folders. */
     class ProjectPanel final : public Panel {
     public:
         explicit ProjectPanel(const ProjectPanelCreateInfo& info);

@@ -648,6 +648,159 @@ namespace mikoto::renderer {
         return switches;
     }
 
+    /** The levels between the passes registered around each pass that keep their place. */
+    struct LevelBounds {
+        eastl::vector<core::i32> mLowest{};
+        eastl::vector<core::i32> mHighest{};
+    };
+
+    static auto GetLevelBounds( eastl::span<const core::i32> levels, const eastl::vector<bool> &keepsPlace ) -> LevelBounds {
+        const auto passCount{ core::as<core::u32>( levels.size() ) };
+        LevelBounds bounds{};
+        bounds.mLowest.resize( passCount );
+        bounds.mHighest.resize( passCount );
+
+        core::i32 bound{};
+
+        for ( core::u32 index{}; index < passCount; ++index ) {
+            bounds.mLowest[index] = bound;
+            bound = keepsPlace[index] ? levels[index] + 1 : bound;
+        }
+
+        bound = *eastl::max_element( levels.begin(), levels.end() );
+
+        for ( auto index{ passCount }; index-- > 0; ) {
+            bounds.mHighest[index] = bound;
+            bound = keepsPlace[index] ? levels[index] - 1 : bound;
+        }
+
+        return bounds;
+    }
+
+    /** First and last level a pass may take: after its producers and before its consumers. */
+    static auto GetSlack( core::u32 index, eastl::span<const core::i32> levels, const LevelBounds &bounds,
+        eastl::span<const eastl::vector<core::u32>> predecessors, eastl::span<const eastl::vector<core::u32>> successors ) -> eastl::pair<core::i32, core::i32> {
+        auto lowest{ bounds.mLowest[index] };
+        auto latest{ bounds.mHighest[index] };
+
+        for ( const auto producer: predecessors[index] ) {
+            lowest = eastl::max( lowest, levels[producer] + 1 );
+        }
+
+        for ( const auto consumer: successors[index] ) {
+            latest = eastl::min( latest, levels[consumer] - 1 );
+        }
+
+        return { lowest, latest };
+    }
+
+    /** A transient texture, and the passes that use it. */
+    struct TransientUse {
+        core::usize mSize{};
+        eastl::vector<core::u32> mPasses{};
+    };
+
+    /** Memory times the levels it is taken for, summed over the transients. */
+    static auto GetTransientArea( eastl::span<const core::i32> levels, eastl::span<const TransientUse> transients ) -> core::usize {
+        core::usize area{};
+
+        for ( const auto &transient: transients ) {
+            auto first{ levels[transient.mPasses.front()] };
+            auto last{ first };
+
+            for ( const auto pass: transient.mPasses ) {
+                first = eastl::min( first, levels[pass] );
+                last = eastl::max( last, levels[pass] );
+            }
+
+            area += transient.mSize * core::as<core::usize>( last - first + 1 );
+        }
+
+        return area;
+    }
+
+    /**
+     * Transient memory.
+     *
+     * As early as possible makes transients live long: the pass writing one moves up while a
+     * reader may have to stay late, and the memory stays taken in between. Transients can only
+     * share memory when they do not live at once, so a pass that uses some moves, within its
+     * slack, to the level where they take the least memory for the fewest levels. Walking
+     * backwards, a pass's consumers are already final, and a chain of transient passes closes up
+     * behind its end. Moves stay inside the existing levels, so the level count never grows.
+     * https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/
+     */
+    static auto MoveForTransientArea(
+        eastl::span<core::i32> levels,
+        eastl::span<const TransientUse> transients,
+        eastl::span<const eastl::vector<core::u32>> predecessors,
+        eastl::span<const eastl::vector<core::u32>> successors,
+        const eastl::vector<bool> &keepsPlace ) -> void {
+        const auto passCount{ core::as<core::u32>( levels.size() ) };
+
+        if ( passCount == 0 || transients.empty() ) {
+            return;
+        }
+
+        const auto bounds{ GetLevelBounds( levels, keepsPlace ) };
+        eastl::vector<eastl::vector<core::u32>> transientsOf( passCount );
+
+        for ( core::u32 index{}; index < transients.size(); ++index ) {
+            for ( const auto pass: transients[index].mPasses ) {
+                transientsOf[pass].push_back( index );
+            }
+        }
+
+        // A transient's levels without the pass being moved.
+        struct Extent {
+            core::usize mSize{};
+            core::i32 mFirst{ eastl::numeric_limits<core::i32>::max() };
+            core::i32 mLast{ eastl::numeric_limits<core::i32>::min() };
+        };
+
+        for ( auto index{ passCount }; index-- > 0; ) {
+            if ( keepsPlace[index] || transientsOf[index].empty() ) {
+                continue;
+            }
+
+            eastl::fixed_vector<Extent, 16> extents{};
+
+            for ( const auto transient: transientsOf[index] ) {
+                auto &extent{ extents.emplace_back( Extent{ .mSize = transients[transient].mSize } ) };
+
+                for ( const auto pass: transients[transient].mPasses ) {
+                    if ( pass != index ) {
+                        extent.mFirst = eastl::min( extent.mFirst, levels[pass] );
+                        extent.mLast = eastl::max( extent.mLast, levels[pass] );
+                    }
+                }
+            }
+
+            const auto areaAt{ [&extents]( core::i32 level ) {
+                core::usize area{};
+
+                for ( const auto &extent: extents ) {
+                    area += extent.mSize * core::as<core::usize>( eastl::max( extent.mLast, level ) - eastl::min( extent.mFirst, level ) + 1 );
+                }
+
+                return area;
+            } };
+
+            const auto [lowest, latest]{ GetSlack( index, levels, bounds, predecessors, successors ) };
+            auto best{ levels[index] };
+            auto smallest{ areaAt( best ) };
+
+            for ( auto level{ latest }; level >= lowest; --level ) {
+                if ( const auto area{ areaAt( level ) }; area < smallest ) {
+                    smallest = area;
+                    best = level;
+                }
+            }
+
+            levels[index] = best;
+        }
+    }
+
     /**
      * Homogeneous levels.
      *
@@ -680,22 +833,7 @@ namespace mikoto::renderer {
 
         const auto highest{ *eastl::max_element( levels.begin(), levels.end() ) };
 
-        // Passes that keep their place bound every pass registered around them.
-        eastl::vector<core::i32> floors( passCount );
-        eastl::vector<core::i32> ceilings( passCount );
-        core::i32 bound{};
-
-        for ( core::u32 index{}; index < passCount; ++index ) {
-            floors[index] = bound;
-            bound = keepsPlace[index] ? levels[index] + 1 : bound;
-        }
-
-        bound = highest;
-
-        for ( auto index{ passCount }; index-- > 0; ) {
-            ceilings[index] = bound;
-            bound = keepsPlace[index] ? levels[index] - 1 : bound;
-        }
+        const auto bounds{ GetLevelBounds( levels, keepsPlace ) };
 
         // How many passes of each workload every level holds.
         eastl::vector<eastl::array<core::u32, kWorkloadCount>> kinds( core::as<core::usize>( highest ) + 1 );
@@ -718,16 +856,7 @@ namespace mikoto::renderer {
                     continue;
                 }
 
-                core::i32 lowest{ floors[index] };
-                core::i32 latest{ ceilings[index] };
-
-                for ( const auto producer: predecessors[index] ) {
-                    lowest = eastl::max( lowest, levels[producer] + 1 );
-                }
-
-                for ( const auto consumer: successors[index] ) {
-                    latest = eastl::min( latest, levels[consumer] - 1 );
-                }
+                const auto [lowest, latest]{ GetSlack( index, levels, bounds, predecessors, successors ) };
 
                 core::i32 best{ current };
 
@@ -774,11 +903,8 @@ namespace mikoto::renderer {
      * the order was built from: a read follows the last writer, a write also follows the
      * readers since. Explicit dependencies are edges too.
      *
-     * As early as possible makes transients live long: the pass writing one moves up while a
-     * reader may have to stay late, and the memory stays taken in between. A backward walk
-     * then moves every pass that writes a transient to the latest level its successors allow,
-     * next to the first reader ( Daxa moves passes with slack the same way ). Walking backwards,
-     * the successors are already final, and a chain of transient passes closes up behind its end.
+     * Passes that use transients then move to where those take the least memory
+     * ( MoveForTransientArea ).
      *
      * Two kinds of pass act outside the declared uses and are handled with care. A pass that
      * binds a resource without declaring it counts as a reader, so it stays behind the writer
@@ -800,7 +926,6 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
 
         static constexpr core::i32 kNoPass{ -1 };
-        static constexpr core::i32 kNoCeiling{ eastl::numeric_limits<core::i32>::max() };
 
         struct Users {
             core::i32 mWriter{ kNoPass };
@@ -825,16 +950,35 @@ namespace mikoto::renderer {
         eastl::vector<core::i32> levels( passCount );
         eastl::vector<eastl::vector<core::u32>> successors( passCount );
         eastl::vector<bool> keepsPlace( passCount );
-        eastl::vector<bool> writesTransient( passCount );
         eastl::vector<bool> usesTransient( passCount );
         eastl::vector<eastl::vector<core::u32>> predecessors( passCount );
 
-        const auto isTransient{ [this]( FGResourceHandle handle ) {
+        // The transients in use, by storage: views of one texture share it.
+        eastl::vector<TransientUse> transients{};
+        ankerl::unordered_dense::map<FGResourceHandle, core::usize> transientIndices{};
+
+        const auto useTransient{ [&]( FGResourceHandle handle, core::u32 pass ) {
             if ( const auto storage{ mNodeControl->mTextureStorage.find( handle ) }; storage != mNodeControl->mTextureStorage.end() ) {
                 handle = storage->second;
             }
 
-            return mTransients->IsTransient( handle );
+            if ( !mTransients->IsTransient( handle ) ) {
+                return false;
+            }
+
+            const auto [entry, isNew]{ transientIndices.try_emplace( handle, transients.size() ) };
+
+            if ( isNew ) {
+                transients.push_back( TransientUse{ .mSize = mTransients->GetSize( handle ) } );
+            }
+
+            auto &passes{ transients[entry->second].mPasses };
+
+            if ( passes.empty() || passes.back() != pass ) {
+                passes.push_back( pass );
+            }
+
+            return true;
         } };
 
         // Lowest level a pass may take, set by the last pass that keeps its place.
@@ -895,9 +1039,8 @@ namespace mikoto::renderer {
                     }
                 }
 
-                const bool transient{ isTransient( handle ) };
+                const bool transient{ useTransient( handle, index ) };
 
-                writesTransient[index] = writesTransient[index] || ( isWrite && transient );
                 usesTransient[index] = usesTransient[index] || transient;
                 writes |= isWrite;
             } );
@@ -946,33 +1089,8 @@ namespace mikoto::renderer {
             indices.emplace( pass.mName, index );
         }
 
-        // Backwards: transient writers move down to just before their earliest successor. A pass
-        // that keeps its place bounds every earlier pass, which must stay before it.
-        core::i32 ceiling{ kNoCeiling };
-
-        for ( auto index{ passCount }; index-- > 0; ) {
-            if ( keepsPlace[index] ) {
-                ceiling = levels[index];
-                continue;
-            }
-
-            if ( !writesTransient[index] ) {
-                continue;
-            }
-
-            core::i32 latest{ ceiling };
-
-            for ( const auto successor: successors[index] ) {
-                latest = eastl::min( latest, levels[successor] );
-            }
-
-            // Nothing after it to move towards.
-            if ( latest == kNoCeiling ) {
-                continue;
-            }
-
-            levels[index] = eastl::max( levels[index], latest - 1 );
-        }
+        const auto earliestArea{ GetTransientArea( levels, transients ) };
+        MoveForTransientArea( levels, transients, predecessors, successors, keepsPlace );
 
         // Read before any name moves into the new order.
         eastl::vector<FGWorkload> workloads( passCount );
@@ -1011,7 +1129,9 @@ namespace mikoto::renderer {
         // Once per compiled graph: per-frame declarations may change the order every few frames
         // ( a realtime reflection probe filters in some frames and only collects faces in others ).
         if ( mReportsFrameOrder ) {
-            MKT_CORE_LOGGER_INFO( "Frame graph ordered {} passes into {} levels.", mFramePassOrder.size(), highest + 1 );
+            constexpr core::usize kMebibyte{ 1024 * 1024 };
+            MKT_CORE_LOGGER_INFO( "Frame graph ordered {} passes into {} levels; transients take {} MiB x levels ({} before moving passes).",
+                mFramePassOrder.size(), highest + 1, GetTransientArea( levels, transients ) / kMebibyte, earliestArea / kMebibyte );
             mReportsFrameOrder = false;
         }
     }
@@ -1110,7 +1230,7 @@ namespace mikoto::renderer {
                 uses[index].push_back( resolve( handle ) );
             }
 
-            const bool specialPass{ pass.mType == FGPassType::eVideo || pass.mType == FGPassType::eGeneric };
+            const bool specialPass{ IsVideoPass( pass.mType ) || pass.mType == FGPassType::eGeneric };
             const bool unknownEffects{ writes[index].empty() };
             const bool writesRoot{ eastl::any_of( writes[index].begin(), writes[index].end(), isRootWrite ) };
 

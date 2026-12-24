@@ -20,6 +20,7 @@
 #include <system_error>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
@@ -27,6 +28,7 @@
 
 #include <fmt/format.h>
 
+#include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>
 
 #include <Scene/Actor.hh>
@@ -78,6 +80,26 @@ namespace mikoto::editor {
         return missing;
     }
 
+    // Where a script's switch starts: it and the remove button end at the panel's right edge.
+    static auto GetSlotSwitchX() -> float {
+        const float width{ imgui::widget::GetToggleSwitchWidth() + ImGui::GetStyle().ItemSpacing.x + ImGui::GetFrameHeight() };
+        return ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width;
+    }
+
+    // A header that ends before @p endX, so a long name is cut there instead of running under the switch.
+    static auto DrawSlotHeader( const core::cstr title, const float endX ) -> bool {
+        const auto &style{ ImGui::GetStyle() };
+        auto *window{ ImGui::GetCurrentWindow() };
+        const float right{ window->WorkRect.Max.x };
+
+        // Headers reach half the window's padding past the work area.
+        window->WorkRect.Max.x = ImGui::GetCursorScreenPos().x + endX - ImGui::GetCursorPosX() - style.ItemSpacing.x - window->WindowPadding.x * 0.5f;
+        const bool isOpen{ ImGui::CollapsingHeader( title, ImGuiTreeNodeFlags_DefaultOpen ) };
+        window->WorkRect.Max.x = right;
+
+        return isOpen;
+    }
+
     auto BehaviourInspector::Draw( scene::Actor &actor, scene::World &world ) -> bool {
         auto &behaviours{ actor.GetComponent<scene::BehaviourComponent>() };
         auto &catalog{ ScriptClassCatalog::Get() };
@@ -99,22 +121,9 @@ namespace mikoto::editor {
             const auto *entry{ catalog.Find( slot.mLanguage, slot.mSource, slot.mClassName ) };
 
             ImGui::PushID( static_cast<int>( slot.mId ) );
-            bool enabled{ slot.mEnabled };
-
-            if ( imgui::ToggleSwitch( "##enabled", enabled ) ) {
-                behaviours.SetEnabled( slot.mId, enabled );
-
-                // In Play, OnEnable or OnDisable runs now, as a script's Enabled setter does.
-                if ( system ) {
-                    system->RefreshSlot( actorId, slot.mId );
-                }
-
-                changed = true;
-            }
-
-            ImGui::SameLine();
             const auto title{ fmt::format( "{} ({})###behaviour", BehaviourFieldsEditor::MakeLabel( className ).c_str(), scripting::GetScriptLanguageName( slot.mLanguage ).data() ) };
-            const bool open{ ImGui::CollapsingHeader( title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap ) };
+            const float switchX{ GetSlotSwitchX() };
+            const bool open{ DrawSlotHeader( title.c_str(), switchX ) };
 
             if ( ImGui::BeginPopupContextItem() ) {
                 if ( index > 0 && ImGui::MenuItem( MKT_LOC( "behaviour_move_up" ).c_str() ) ) {
@@ -131,6 +140,31 @@ namespace mikoto::editor {
 
                 ImGui::EndPopup();
             }
+
+            // On the right: whether it runs on this actor, and taking it off the actor.
+            ImGui::SameLine();
+            ImGui::SetCursorPosX( switchX );
+            bool enabled{ slot.mEnabled };
+
+            if ( imgui::widget::ToggleSwitch( "##enabled", enabled ) ) {
+                behaviours.SetEnabled( slot.mId, enabled );
+
+                // In Play, OnEnable or OnDisable runs now, as a script's Enabled setter does.
+                if ( system ) {
+                    system->RefreshSlot( actorId, slot.mId );
+                }
+
+                changed = true;
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "behaviour_enabled_help" ).c_str() );
+            ImGui::SameLine();
+
+            if ( imgui::widget::IconButton( "##remove", ICON_MD_CLOSE, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) ) {
+                removed = slot.mId;
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "behaviour_remove_help" ).c_str() );
 
             if ( open ) {
                 ImGui::TextDisabled( "%s", slot.mSource.GetC_Str() );
@@ -209,7 +243,7 @@ namespace mikoto::editor {
     // Where a class lives in its language's files: C# and C++ name the file after the class.
     static constexpr std::string_view kCSharpExtensions[]{ ".cs" };
     static constexpr std::string_view kNativeExtensions[]{ ".hh", ".h", ".hpp", ".cpp", ".cc" };
-    static constexpr std::string_view kLuaExtensions[]{ ".lua", ".mkscriptgraph" };
+    static constexpr std::string_view kLuaExtensions[]{ ".lua", ".luau", ".mkscriptgraph" };
 
     template<std::size_t Count>
     static auto HasExtension( const std::filesystem::path &path, const std::string_view ( &extensions )[Count] ) -> bool {

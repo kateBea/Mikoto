@@ -27,7 +27,7 @@ namespace mikoto::renderer {
         : mName{ name },
           mPassType{ type },
           mDefaultStage{ defaultStage },
-          mQueue{ type == FGPassType::eVideo ? rhi::QueueType::eVideoDecode : rhi::QueueType::eGraphics } {
+          mQueue{ GetDefaultQueue( type ) } {
     }
 
     auto FGTask::Raster( eastl::string_view name ) -> FGTask {
@@ -46,8 +46,12 @@ namespace mikoto::renderer {
         return FGTask{ name, FGPassType::eTransfer, FGPipelineStage::eCopy };
     }
 
-    auto FGTask::Video( eastl::string_view name ) -> FGTask {
-        return FGTask{ name, FGPassType::eVideo, FGPipelineStage::eVideoDecodeOutput };
+    auto FGTask::VideoDecode( eastl::string_view name ) -> FGTask {
+        return FGTask{ name, FGPassType::eVideoDecode, FGPipelineStage::eVideoDecodeOutput };
+    }
+
+    auto FGTask::VideoEncode( eastl::string_view name ) -> FGTask {
+        return FGTask{ name, FGPassType::eVideoEncode, FGPipelineStage::eVideoEncodeSource };
     }
 
     auto FGTask::General( eastl::string_view name ) -> FGTask {
@@ -216,6 +220,11 @@ namespace mikoto::renderer {
         return *this;
     }
 
+    auto FGTask::RunsWhen( WorkCondition condition ) -> FGTask & {
+        mRunsWhen = eastl::move( condition );
+        return *this;
+    }
+
     auto FGTask::RequirePassType( FGPassType contextType ) const -> void {
         if ( contextType != mPassType ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Task '{}' executes with a context that does not match its kind.", mName.c_str() ) );
@@ -240,6 +249,10 @@ namespace mikoto::renderer {
 
     auto FGTask::GetCallback() const -> const ExecuteCallback & {
         return mCallback;
+    }
+
+    auto FGTask::GetWorkCondition() const -> const WorkCondition & {
+        return mRunsWhen;
     }
 
     auto FGTask::IsKeptAlive() const -> bool {

@@ -17,9 +17,12 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 #include <EASTL/optional.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
@@ -35,6 +38,7 @@
 
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
+#include <Filesystem/SavedPath.hh>
 
 #include <Logging/Logger.hh>
 
@@ -54,6 +58,35 @@ namespace mikoto::scene {
 
     // Version of the actor document format ( scenes, prefabs and streamed cells ).
     static constexpr core::i32 kSceneDocumentVersion{ 5 };
+
+    // Every key that holds a file, written relative to the scene.
+    static constexpr eastl::array<eastl::string_view, 22> kAssetPathKeys{
+        "AnimationPath",
+        "BaseColorPath",
+        "ClipPath",
+        "DecalMaterialPath",
+        "DecalPath",
+        "EmissionPath",
+        "FlowPath",
+        "FontPath",
+        "GraphPath",
+        "GroomPath",
+        "HeightmapPath",
+        "MaterialPath",
+        "ModelPath",
+        "NormalPath",
+        "OrmPath",
+        "PrefabPath",
+        "RigPath",
+        "ScriptPath",
+        "SheetPath",
+        "SkeletonPath",
+        "TexturePath",
+        "VideoMaterialPath",
+    };
+
+    // A material kept in memory with a prefab, not a file.
+    static constexpr std::string_view kRetainedMaterialPrefix{ "@material:" };
 
     // One actor's record: its type, id and components, then its children's records.
     static auto SerializeActor( YAML::Emitter &emitter, const Actor *root, const World &world, ActorMaterialTable &materials, ActorMaterialFiles &materialFiles ) -> void {
@@ -111,35 +144,21 @@ namespace mikoto::scene {
             else if ( value.IsMap() ) {
                 for ( auto entry: value ) {
                     const auto key{ entry.first.as<std::string>() };
-                    const eastl::string_view name{ key.c_str() };
 
-                    if ( name == "MaterialPath" || name == "ModelPath" || name == "AnimationPath" ||
-                         name == "FontPath" || name == "ClipPath" || name == "ScriptPath" ||
-                         name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" || name == "GroomPath" ||
-                         name == "DecalPath" || name == "BaseColorPath" || name == "NormalPath" || name == "OrmPath" || name == "EmissionPath" ||
-                         name == "SheetPath" || name == "DecalMaterialPath" || name == "VideoMaterialPath" ) {
+                    if ( IsAssetPathKey( key.c_str() ) ) {
                         const auto text{ entry.second.as<std::string>( "" ) };
 
-                        if ( text.empty() || text.starts_with( "@material:" ) ) {
+                        if ( text.empty() || text.starts_with( kRetainedMaterialPrefix ) ) {
                             continue;
                         }
 
-                        auto path{ std::filesystem::u8path( text ) };
-
                         if ( relative ) {
-                            path = std::filesystem::absolute( path ).lexically_normal();
-                            const auto local{ path.lexically_relative( directory ) };
-
-                            if ( !local.empty() ) {
-                                path = local;
-                            }
+                            value[key] = filesystem::MakeSavedPath( std::filesystem::u8path( text ), directory );
                         }
-                        else if ( path.is_relative() ) {
-                            path = ( directory / path ).lexically_normal();
+                        else {
+                            const auto utf8{ filesystem::ResolveSavedPath( text, directory ).generic_u8string() };
+                            value[key] = std::string{ reinterpret_cast<const char *>( utf8.data() ), utf8.size() };
                         }
-
-                        const auto utf8{ path.generic_u8string() };
-                        value[key] = std::string{ reinterpret_cast<const char *>( utf8.data() ), utf8.size() };
                     }
                     else {
                         self( self, entry.second, depth + 1 );
@@ -149,6 +168,10 @@ namespace mikoto::scene {
         };
 
         visit( visit, node, 0 );
+    }
+
+    auto World::IsAssetPathKey( const eastl::string_view key ) -> bool {
+        return eastl::find( kAssetPathKeys.begin(), kAssetPathKeys.end(), key ) != kAssetPathKeys.end();
     }
 
     auto World::GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path {
@@ -968,8 +991,8 @@ namespace mikoto::scene {
                     if ( key == "MaterialPath" ) {
                         const auto text{ entry.second.as<std::string>() };
 
-                        if ( text.starts_with( "@material:" ) ) {
-                            const auto index{ std::stoull( text.substr( 10 ) ) };
+                        if ( text.starts_with( kRetainedMaterialPrefix ) ) {
+                            const auto index{ std::stoull( text.substr( kRetainedMaterialPrefix.size() ) ) };
 
                             if ( index >= mMaterials.size() ) {
                                 MKT_THROW_RUNTIME_ERROR( "Missing retained prefab material." );

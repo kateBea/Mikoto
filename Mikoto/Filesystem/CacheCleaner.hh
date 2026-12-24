@@ -23,6 +23,7 @@
 
 namespace mikoto::filesystem {
 
+    /** How many files a cache holds, and how large they are together. */
     struct CacheUsage {
         core::usize mFiles{};
         core::u64 mBytes{};

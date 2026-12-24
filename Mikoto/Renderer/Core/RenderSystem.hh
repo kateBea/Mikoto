@@ -33,24 +33,18 @@
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
 
-#include <ImGui/ImGuiService.hh>
-
-namespace mikoto::ui {
-    class RmlUiService;
-}// namespace mikoto::ui
-
 namespace mikoto::renderer {
 
     class PhysicsDebugRendererSimple;
 
+    /** Settings of the render system. */
     struct RenderSystemCreateInfo {
         platform::IWindow* mWindow{ nullptr };
-        renderer::rhi::RefreshRate mRefreshRate{ renderer::rhi::RefreshRate::eSync };
+        renderer::rhi::PresentMode mPresentMode{ renderer::rhi::PresentMode::eVSync };
         renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
-
-        bool mEnableImGui{ false };
     };
 
+    /** Owns the graphics device and what every renderer shares: shaders, uploads and presenting the frame. */
     class RenderSystem final : public core::SubsystemBase, public core::Singleton<RenderSystem> {
     public:
         explicit RenderSystem(const RenderSystemCreateInfo& options);
@@ -59,24 +53,22 @@ namespace mikoto::renderer {
         auto Initialize() -> void override;
         auto Update(float ts) -> void override;
 
-        // The render system allows for command batching, clients can batch commands alongside a fence
-        // to signal on completion to one of main device queues to minimize API calls to queue
-        // submission for tasks that do not need to be executed in parallel during the frame.
-        // Commands are all submitted after a call to SubmitFrame()
+        /**
+         * The render system allows for command batching, clients can batch commands alongside a fence
+         * to signal on completion to one of main device queues to minimize API calls to queue
+         * submission for tasks that do not need to be executed in parallel during the frame.
+         * Commands are all submitted after a call to SubmitFrame()
+         */
         auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void;
 
         auto SubmitFrame() -> void;
         auto PrepareFrame() -> void;
+
+        /** Shows the finished frame in the window. */
         auto PresentFrame() -> void;
 
-        // Must be called once per frame for now
+        /** Must be called once per frame for now */
         auto SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void;
-
-        /** Lays out and records game UI documents ( RmlUi ) for this frame. Call after the world
-         * updated and before views render; later calls in the same frame return at once, and a
-         * view's UI pass calls it too, for frames nobody did.
-         */
-        auto UpdateInterfaces() -> void;
 
         /** CPU preparation/update/recording time between PrepareFrame and PresentFrame.
          *  Excludes the context's frame-slot/acquire wait and presentation pacing.
@@ -84,6 +76,7 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetCpuFrameMilliseconds() const -> core::f64;
 
+        /** Null before Initialize and after Shutdown. */
         MKT_NODISCARD auto GetContext() -> RenderContext*;
         MKT_NODISCARD auto GetContext() const -> const RenderContext*;
 
@@ -93,7 +86,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetActiveGraphicsApi() const -> renderer::rhi::GraphicsAPI;
         MKT_NODISCARD auto IsApiActive( renderer::rhi::GraphicsAPI api ) const -> bool;
 
-        /** Shader modules for this device; frame graphs and contexts load through it. */
+        /** Shader modules for this device; frame graphs load through it. */
         MKT_NODISCARD auto GetShaderLibrary() -> ShaderLibrary*;
 
         /** Changes when shaders must be built again ( compiled materials changed ); renderers
@@ -104,8 +97,8 @@ namespace mikoto::renderer {
         /** Counts PrepareFrame calls: per-world work runs once per value ( WorldRenderGraph ). */
         MKT_NODISCARD auto GetFrameIndex() const -> core::u64 { return mFrameIndex; }
 
-        /** Game UI documents ( RmlUi ); null before Initialize. */
-        MKT_NODISCARD auto GetUiService() -> ui::RmlUiService*;
+        /** The scene a crash report names: the one drawn last. */
+        auto SetReportedScene( eastl::string_view name ) -> void;
 
         /** Line and triangle sink for physics debug drawing; null without Jolt's debug renderer. */
         MKT_NODISCARD auto GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple*;
@@ -118,25 +111,30 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto InitContext() -> void;
-        auto InitGuiService() -> void;
+
+        // What the devices once read from the settings themselves.
+        MKT_NODISCARD auto ReadPresentMethod() const -> PresentMethod;
+        MKT_NODISCARD auto ReadDeviceType() const -> rhi::GpuDeviceType;
+        MKT_NODISCARD auto ReadCrashDiagnostics() const -> rhi::CrashDiagnosticsLevel;
+        MKT_NODISCARD auto ReadValidationLevel() const -> rhi::ValidationLevel;
+        MKT_NODISCARD auto ReadRequestedFeatures() const -> rhi::GpuFeatureSupportFlags;
+
         auto UpdateCompiledMaterials() -> void;
 
     private:
         platform::IWindow* mWindow{ nullptr };
         renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
-        renderer::rhi::RefreshRate mRefreshRate{ renderer::rhi::RefreshRate::eSync };
+        renderer::rhi::PresentMode mPresentMode{ renderer::rhi::PresentMode::eVSync };
 
         eastl::unique_ptr<RenderContext> mContext{};
-        eastl::unique_ptr<imgui::ImGuiService> mImguiService{};
-        eastl::unique_ptr<ui::RmlUiService> mUiService{};
         mediaplayer::VideoBitstreamCache mVideoBitstreams{};
 
-        // Created before the context, whose presentation shaders compile through it.
         eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};
 
         // Compiled materials: the shapes last written, and when they last changed.
         std::atomic<core::u64> mShaderRevision{};
         core::u64 mFrameIndex{};
+        eastl::string mReportedScene{};
         core::u64 mCompiledShapesWritten{};
         core::u64 mCompiledShapesSeen{};
         std::chrono::steady_clock::time_point mCompiledShapesChanged{};
@@ -148,7 +146,6 @@ namespace mikoto::renderer {
         std::chrono::steady_clock::time_point mCpuFrameStart{};
 
         bool mCpuFrameActive{ false };
-        bool mEnableImGui{ false };
     };
 
 }

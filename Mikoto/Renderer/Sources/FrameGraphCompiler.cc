@@ -188,12 +188,8 @@ namespace mikoto::renderer {
 
             if ( build.mTarget->mType == FGResourceType::eTexture ) {
                 auto& texture{ eastl::any_cast<rhi::TextureCreateDescription&>( node.mDescription ) };
-
-                if ( !texture.mKeepInitializerResources ) {
-                    node.mInitializersReleased |= !texture.mImageHandle.IsEmpty() || !texture.mBufferSpan.IsEmpty();
-                    texture.mImageHandle.Reset();
-                    texture.mBufferSpan.Reset();
-                }
+                node.mInitializersReleased |= !texture.mInitialData.IsEmpty();
+                texture.mInitialData = {};
             }
             else if ( build.mTarget->mType == FGResourceType::eBuffer ) {
                 auto& buffer{ eastl::any_cast<rhi::BufferCreateDescription&>( node.mDescription ) };

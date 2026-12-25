@@ -50,7 +50,6 @@
 #include <Renderer/Grass/Grass.hh>
 #include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
-#include <Renderer/RayTracing/OpacityMicromapBaker.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Components/ScreenContent.hh>
@@ -402,6 +401,8 @@ namespace mikoto::renderer {
         for ( const auto &texture: inputs.mTextures ) {
             Hash( inputs.mHash, texture.GetPtr() );
         }
+
+        TakeOpacityMicromaps();
 
         if ( mSharedRay->mPackedScene.mInstances.empty() || inputs.mHash != mSharedRay->mPackedSceneHash ) {
             auto next{ PackScene( inputs ) };
@@ -1454,6 +1455,7 @@ namespace mikoto::renderer {
         // Shapes and micromaps no instance uses any more are dropped with the old caches.
         mSharedRay->mPackedMeshCache = eastl::move( cache );
         mSharedRay->mOpacityMicromaps = eastl::move( micromaps );
+        mSharedRay->mOpacityMicromapQueue.Submit();
     }
 
     auto RayTracingModule::AppendPackedShape( GeometryData &next, const CachedMeshGeometry &shape ) -> ShapeRange {
@@ -1527,47 +1529,63 @@ namespace mikoto::renderer {
         return hash ? hash : 1;
     }
 
-    auto RayTracingModule::CreateOpacityMicromap( const MeshInstance &instance ) -> rhi::OpacityMicromapHandle {
+    auto RayTracingModule::RequestOpacityMicromap( const MeshInstance &instance, const u64 key ) const -> void {
         const auto &mesh{ *instance.mMesh };
         const auto &source{ *instance.mMaterialSource };
-        const auto texture{ source.IsTextureUsed( material::MapType::eBaseColor ) ? source.GetTexture( material::MapType::eBaseColor ) : rhi::TextureHandle{} };
-        const auto image{ !texture.IsEmpty() ? texture->GetImage() : asset::ImageHandle{} };
+        const bool isTextured{ source.IsTextureUsed( material::MapType::eBaseColor ) };
+        const auto path{ isTextured ? source.GetTexturePath( material::MapType::eBaseColor ) : filesystem::Path{} };
 
-        // A texture whose pixels left the CPU cannot be baked; the surface traces as before.
-        if ( !texture.IsEmpty() && image.IsEmpty() ) {
-            return {};
+        // Only images in files can be read again. One that is still loading asks once more with its own key.
+        if ( isTextured && ( path.IsEmpty() || source.GetTexture( material::MapType::eBaseColor ).IsEmpty() ) ) {
+            return;
         }
 
         const auto bytes{ mesh.GetAttributes() };
         const auto &offsets{ mesh.GetOffsets() };
         const auto uvStream{ source.GetUvSet( material::MapType::eBaseColor ) == 0 ? MeshStream::UV0 : MeshStream::UV1 };
+        const auto indices{ mesh.GetIndices() };
         const u32 count{ mesh.GetVertexCount() };
-        eastl::vector<float2> uvs( count );
-        eastl::vector<float4> colors( count );
+
+        OpacityMicromapRequest request{
+            .mKey = key,
+            .mImagePath = path,
+            .mUvs = eastl::vector<float2>( count ),
+            .mColors = eastl::vector<float4>( count ),
+            .mIndices = eastl::vector<u32>( indices.begin(), indices.begin() + indices.size() / kTriangleIndexCount * kTriangleIndexCount ),
+            .mInputs = {
+                .mUvTransform = source.GetUvTransform(),
+                .mTextureTransform = source.GetTextureTransformRows( material::MapType::eBaseColor ),
+                .mOpacity = source.GetOpenPbr().mGeometry.mOpacity,
+                .mCutoff = source.GetAlphaCutoff(),
+                .mBlend = source.GetAlphaMode() == material::AlphaMode::eBlend,
+            },
+        };
 
         for ( u32 i{}; i < count; ++i ) {
-            std::memcpy( &uvs[i], bytes.data() + offsets[as<usize>( uvStream )] + i * sizeof( float2 ), sizeof( float2 ) );
-            std::memcpy( &colors[i], bytes.data() + offsets[as<usize>( MeshStream::Color )] + i * sizeof( float4 ), sizeof( float4 ) );
+            std::memcpy( &request.mUvs[i], bytes.data() + offsets[as<usize>( uvStream )] + i * sizeof( float2 ), sizeof( float2 ) );
+            std::memcpy( &request.mColors[i], bytes.data() + offsets[as<usize>( MeshStream::Color )] + i * sizeof( float4 ), sizeof( float4 ) );
         }
 
-        const auto indices{ mesh.GetIndices() };
-        auto baked{ BakeOpacityMicromap( OpacityMicromapInputs{
-            .mUvs = uvs,
-            .mColors = colors,
-            .mIndices = indices.first( indices.size() / kTriangleIndexCount * kTriangleIndexCount ),
-            .mImage = image.GetPtr(),
-            .mUvTransform = source.GetUvTransform(),
-            .mTextureTransform = source.GetTextureTransformRows( material::MapType::eBaseColor ),
-            .mOpacity = source.GetOpenPbr().mGeometry.mOpacity,
-            .mCutoff = source.GetAlphaCutoff(),
-            .mBlend = source.GetAlphaMode() == material::AlphaMode::eBlend,
-        } ) };
+        mSharedRay->mOpacityMicromapQueue.Add( eastl::move( request ) );
+    }
 
-        if ( !baked ) {
-            return {};
+    auto RayTracingModule::TakeOpacityMicromaps() const -> void {
+        bool isChanged{};
+
+        for ( auto &result: mSharedRay->mOpacityMicromapQueue.TakeResults() ) {
+            const auto found{ mSharedRay->mOpacityMicromaps.find( result.mKey ) };
+
+            // Its surface may be gone by now.
+            if ( result.mMicromap && found != mSharedRay->mOpacityMicromaps.end() ) {
+                found->second = RenderSystem::Get().GetGpuDevice()->CreateOpacityMicromap( *result.mMicromap );
+                isChanged = true;
+            }
         }
 
-        return RenderSystem::Get().GetGpuDevice()->CreateOpacityMicromap( *baked );
+        // Pack again, now with them.
+        if ( isChanged ) {
+            mSharedRay->mPackedSceneHash = {};
+        }
     }
 
     auto RayTracingModule::FindOpacityMicromap( const MeshInstance &instance, eastl::hash_map<u64, rhi::OpacityMicromapHandle> &used )
@@ -1590,7 +1608,16 @@ namespace mikoto::renderer {
         }
 
         const auto previous{ mSharedRay->mOpacityMicromaps.find( key ) };
-        auto micromap{ previous != mSharedRay->mOpacityMicromaps.end() ? previous->second : CreateOpacityMicromap( instance ) };
+        rhi::OpacityMicromapHandle micromap{};
+
+        // A new surface is traced without one until its bake is done.
+        if ( previous != mSharedRay->mOpacityMicromaps.end() ) {
+            micromap = previous->second;
+        }
+        else {
+            RequestOpacityMicromap( instance, key );
+        }
+
         used.emplace( key, micromap );
 
         return { micromap ? key : 0, micromap };

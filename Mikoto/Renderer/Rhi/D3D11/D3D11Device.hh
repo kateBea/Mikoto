@@ -36,6 +36,8 @@
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Pipeline.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/D3D11/D3D11QueryPool.hh>
+#include <Renderer/Rhi/SubmittedWork.hh>
 #include <Renderer/Rhi/CrashReporter.hh>
 #include <Renderer/Rhi/CommandList.hh>
 
@@ -153,11 +155,17 @@ namespace mikoto::renderer::d3d11 {
 
         auto GetType() const -> rhi::QueueType override;
         auto GetOpSupportFlags() const -> rhi::QueueOpSupportFlags override;
+        auto GetPendingSubmissionCount() const -> core::usize override;
+        MKT_NODISCARD auto GetTimestampCalibration() const -> rhi::TimestampCalibration override;
 
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo& submitInfo ) -> void override;
 
+        /** Lets go of the command lists and fences the graphics card is done with. */
         auto CollectGarbage( bool wait = false ) -> void;
         auto WaitForSubmission( core::u64 value ) -> void;
+
+        /** Copies a query's value; false while there is none. Never waits. */
+        MKT_NODISCARD auto ReadQuery( ID3D11Query *query, void *data, core::u32 size ) -> bool;
 
         MKT_NODISCARD auto GetCurrentTimeline() const -> core::u64;
 
@@ -166,10 +174,10 @@ namespace mikoto::renderer::d3d11 {
     private:
         // [Internal types]
 
-        // Native completion queries/syncs only. Submitted command lists
-        // and their resource references remain owned by the client.
+        // Native completion queries.
         struct CompletionMarker {
             Microsoft::WRL::ComPtr<ID3D11Query> mCompletion{};
+            Microsoft::WRL::ComPtr<ID3D11Query> mClock{};
             core::u64 mValue{};
         };
 
@@ -177,6 +185,8 @@ namespace mikoto::renderer::d3d11 {
         // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
+
+        auto UpdateCompletedValue( bool wait ) -> void;
 
     private:
         rhi::QueueType mType{ rhi::QueueType::eInvalid };
@@ -186,6 +196,8 @@ namespace mikoto::renderer::d3d11 {
         eastl::vector<CompletionMarker> mCompletionMarkers{};
         core::u64 mSubmissionValue{};
         std::atomic<core::u64> mCompletedValue{};
+        std::atomic<core::u64> mTimestampFrequency{};
+        rhi::SubmittedWork mSubmittedWork{};
 
         ID3D11DeviceContext* mDeviceContext{};
         ID3D11DeviceContext3* mDeviceContext3{};
@@ -309,13 +321,11 @@ namespace mikoto::renderer::d3d11 {
 
         // A query pool is one submission batch. Reset only after its completion
         // fence. Begin/End must use this same recording; Resolve precedes host reads.
-        auto Reset( rhi::IQueryPool *pool ) -> void override;
 
         auto EndQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
         auto BeginQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
 
         auto WriteTimestamp( rhi::IQueryPool *pool, core::u32 index ) -> void override;
-        auto Resolve( rhi::IQueryPool *pool, core::u32 first, core::u32 count ) -> void override;
 
         // Initial immutable build, including any unbuilt BLAS dependencies.
         auto Build( rhi::IAccelerationStructure *structure ) -> void override;

@@ -29,6 +29,7 @@
 #include <Material/SkyboxMaterial.hh>
 #include <Material/SurfaceMaterial.hh>
 
+#include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/ForwardPipeline.hh>
@@ -76,11 +77,6 @@ namespace mikoto::renderer {
     static auto IsInfoOverlayShown( const SceneViewOptions &view ) -> bool {
         return view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview );
     }
-
-    // The overlay's GPU pass list takes per-pass timestamps on one frame in this many. On some GPUs a
-    // timestamp keeps passes from overlapping, so sampling leaves that cost on one frame in 30, and
-    // the list still refreshes about twice a second at 60 fps.
-    static constexpr core::u32 kInfoOverlayPassTimingInterval{ 30 };
 
     static auto IsMeshletView( const FinalImageType type ) -> bool {
         return type == FinalImageType::eMeshlets || type == FinalImageType::eMeshletsIndexed;
@@ -132,7 +128,8 @@ namespace mikoto::renderer {
     }
 
     ForwardRenderer::ForwardRenderer( const SceneRendererCreateInfo &createInfo )
-        : mDevice{ createInfo.mDevice } {
+        : mDevice{ createInfo.mDevice },
+          mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( createInfo.mName ) } {
         auto settings{ mSettings };
         settings.mResolution = createInfo.mResolution;
         settings.mMultisampling = createInfo.mMultisampling;
@@ -232,7 +229,7 @@ namespace mikoto::renderer {
             .mReconstructionGuides = reconstructionGuides,
             .mMeshletView = IsMeshletView( settings.mView.mFinalImage ),
             .mSceneRadianceOutput = settings.mSceneRadianceOutput,
-            .mInfoOverlay = IsInfoOverlayShown( settings.mView ),
+            .mOverlays = IsInfoOverlayShown( settings.mView ) || settings.mView.mGpuOverlay != GpuOverlayDetail::eOff,
             .mEnvironment = requirements.mEnvironment,
             .mSubsurface = requirements.mSubsurface,
             .mFog = requirements.mFog,
@@ -335,6 +332,7 @@ namespace mikoto::renderer {
         state->mDebugPasses.SetMeshletDebugViewEnabled( key.mMeshletView, finalImage == FinalImageType::eMeshlets );
 
         state->mFrameGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
+        state->mFrameGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
         RegisterForwardPipeline( *state, mSettings, mDevice );
         return state;
     }
@@ -719,7 +717,7 @@ namespace mikoto::renderer {
 
         if ( camera ) {
             const auto [viewportWidth, viewportHeight]{ camera->GetViewPort() };
-            state.mDebugPasses.SetDisplayAspect( viewportHeight > 0.0f ? viewportWidth / viewportHeight : 0.0f );
+            state.mOverlayModule.SetDisplayAspect( viewportHeight > 0.0f ? viewportWidth / viewportHeight : 0.0f );
         }
         state.mCameraPass.SetCamera( camera );
         state.mRenderPrepass.SetCamera( camera );
@@ -843,10 +841,8 @@ namespace mikoto::renderer {
             { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth } );
 
         // Editor overlays.
-        const bool infoOverlay{ IsInfoOverlayShown( view ) };
-        state.mDebugPasses.SetInfoOverlayEnabled( infoOverlay );
-        state.mDebugPasses.SetInfoOverlayCorner( view.mInfoOverlayCorner );
-        graph.GetGpuProfiler().SetPassSampling( infoOverlay ? kInfoOverlayPassTimingInterval : 0u );
+        state.mOverlayModule.SetInfo( IsInfoOverlayShown( view ), view.mInfoOverlayCorner );
+        state.mOverlayModule.SetGpu( view.mGpuOverlay, view.mGpuOverlayCorner );
         state.mDebugOverlayModule.GetPhysicsSettings() = view.mPhysicsDebug;
         state.mDebugOverlayModule.GetSceneVolumeSettings() = view.mSceneVolumes;
 
@@ -1051,8 +1047,10 @@ namespace mikoto::renderer {
 
         // The path tracer's automatic sample budget fills the GPU frame time the profiler measured.
         if ( state.mPathTracing ) {
-            if ( const auto &timing{ state.mFrameGraph->GetGpuProfiler().GetSnapshot() }; timing.mHasTiming ) {
-                state.mPathTracing->GetRayTracingModule().SetMeasuredFrameTime( timing.mFrameMilliseconds, timing.mSubmission );
+            const auto &capture{ RenderSystem::Get()->GetContext()->GetGpuProfiler().GetCapture() };
+
+            if ( const auto *view{ capture.FindView( mGpuView ) } ) {
+                state.mPathTracing->GetRayTracingModule().SetMeasuredFrameTime( view->mMilliseconds, capture.mFrame );
             }
         }
 
@@ -1346,7 +1344,7 @@ namespace mikoto::renderer {
             return {};
         }
 
-        return mState->mDebugPasses.BuildInfoOverlay( *mState->mFrameGraph );
+        return mState->mOverlayModule.BuildInfoRows( *mState->mFrameGraph );
     }
 
     // ISceneCapture.
@@ -1385,7 +1383,7 @@ namespace mikoto::renderer {
         return mState->mFrameGraph ? mState->mFrameGraph->GetStatisticsManager().GetStatistics() : empty;
     }
 
-    auto ForwardRenderer::GetGpuProfiler() const -> GpuQueryProfiler * {
-        return mState->mFrameGraph ? MKT_ADDRESSOF( mState->mFrameGraph->GetGpuProfiler() ) : nullptr;
+    auto ForwardRenderer::GetGpuView() const -> core::u32 {
+        return mGpuView;
     }
 }// namespace mikoto::renderer

@@ -133,11 +133,8 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetDepth() const -> core::u32 override;
         MKT_NODISCARD auto GetHeight() const -> core::u32 override;
 
-        // Maybe move to assets these are asset properties
-        MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
 
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
 
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
@@ -164,8 +161,7 @@ namespace mikoto::renderer::d3d12 {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto InitInitialData2D( memory::BufferSpanHandle buffer ) -> void;
-        auto InitInitialDataCube( memory::BufferSpanHandle buffer ) -> void;
+        auto CopyInitialData( const rhi::TextureData &data ) -> void;
 
         MKT_NODISCARD auto NormalizeSubResources( rhi::TextureSubresourceSet subResources ) const -> rhi::TextureSubresourceSet;
 
@@ -175,8 +171,7 @@ namespace mikoto::renderer::d3d12 {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        asset::ImageHandle mImageData{};
-        memory::BufferSpanHandle mBufferSpan{};
+        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
@@ -196,7 +191,6 @@ namespace mikoto::renderer::d3d12 {
         // Placed (aliased) storage; empty for dedicated allocations.
         rhi::GpuMemoryBlockHandle mPlacementBlock{};
         core::usize mPlacementOffset{};
-        bool mKeepInitializerResources{ false };
 
         DeviceResources *mResources{};
 

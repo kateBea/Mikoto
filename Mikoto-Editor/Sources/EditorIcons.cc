@@ -400,14 +400,8 @@ namespace mikoto::editor {
         ClearTransparentPixels( *image );
         image = asset::GenerateImageMipChain( image );
 
-        return mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+        return mDevice->CreateTexture( asset::DescribeTexture( *image )
                 .SetName( path.GetFilename().data() )
-                .SetMipCount( image->mMipCount )
-                .SetWidth( image->mWidth )
-                .SetHeight( image->mHeight )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetFormat( asset::GetTextureFormat( image->mFormat ) )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetImageData( image ) );
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
     }
 }// namespace mikoto::editor

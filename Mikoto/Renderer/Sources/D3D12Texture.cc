@@ -124,8 +124,7 @@ namespace mikoto::renderer::d3d12 {
           mHeight{ desc.mHeight },
           mDepth{ desc.mDimension == rhi::TextureDimension::eTexture3D ? desc.mDepth : 1u },
           mMipCount{ desc.mMipCount },
-          mImageData{ desc.mImageHandle },
-          mBufferSpan{ desc.mBufferSpan },
+          mInitialData{ desc.mInitialData },
           mFormat{ desc.mFormat },
           mDimension{ desc.mDimension },
           mInitialLayout{ desc.mInitialLayout },
@@ -665,27 +664,9 @@ namespace mikoto::renderer::d3d12 {
         }
 
         // Fill initial contents
-        if ( !mImageData.IsEmpty() ) {
-            if ( mDimension == renderer::rhi::TextureDimension::eTexture2D ) {
-                InitInitialData2D( mImageData->mBufferSpan );
-            }
-            else if ( mDimension == renderer::rhi::TextureDimension::eTextureCube ) {
-                InitInitialDataCube( mImageData->mBufferSpan );
-            }
-        }
-
-        if ( !mBufferSpan.IsEmpty() ) {
-            if ( mDimension == renderer::rhi::TextureDimension::eTexture2D ) {
-                InitInitialData2D( mBufferSpan );
-            }
-            else if ( mDimension == renderer::rhi::TextureDimension::eTextureCube ) {
-                InitInitialDataCube( mBufferSpan );
-            }
-        }
-
-        if ( !mKeepInitializerResources ) {
-            mImageData.Reset();
-            mBufferSpan.Reset();
+        if ( !mInitialData.IsEmpty() ) {
+            CopyInitialData( mInitialData );
+            mInitialData = {};
         }
 
         mIsAllocated = true;
@@ -708,8 +689,10 @@ namespace mikoto::renderer::d3d12 {
         mIsAllocated = false;
     }
 
-    auto Texture::InitInitialData2D( memory::BufferSpanHandle buffer ) -> void {
+    auto Texture::CopyInitialData( const rhi::TextureData &data ) -> void {
         MKT_BEGIN_PROFILER();
+        rhi::ValidateTextureData( *this, data );
+
         core::u64 fenceValue{ 0 };
         renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
         renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
@@ -722,7 +705,7 @@ namespace mikoto::renderer::d3d12 {
             .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
             .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
             .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
-        cmd->Write( this, buffer->GetData(), buffer->GetSize() );
+        cmd->Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
         mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
         cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
             .SetTexture( this )
@@ -743,10 +726,6 @@ namespace mikoto::renderer::d3d12 {
                 .AddCommandList( cmd ) };
         mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( submitInfo );
         ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );// Host wait
-    }
-
-    auto Texture::InitInitialDataCube( memory::BufferSpanHandle buffer ) -> void {
-        InitInitialData2D( buffer );
     }
 
     auto Sampler::GetMinFilter() const -> rhi::SamplerFilter {
@@ -809,18 +788,6 @@ namespace mikoto::renderer::d3d12 {
 
     auto Texture::GetTextureUsage() const -> rhi::TextureUsageFlags {
         return mTextureUsage;
-    }
-
-    auto Texture::GetImage() const -> asset::ImageHandle {
-        return mImageData;
-    }
-
-    auto Texture::GetSizeBytes() const -> core::usize {
-        if ( mImageData && mImageData->mBufferSpan ) {
-            return mImageData->mBufferSpan->GetSize();
-        }
-
-        return mBufferSpan ? mBufferSpan->GetSize() : 0;
     }
 
     auto Texture::GetDimension() const -> rhi::TextureDimension {

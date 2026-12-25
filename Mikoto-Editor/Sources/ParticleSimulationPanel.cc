@@ -44,7 +44,7 @@
 
 #include <Panels/ParticleSimulationPanel.hh>
 
-#include <Renderer/Core/GpuQueryProfiler.hh>
+#include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Particles/ParticleEmitter.hh>
@@ -656,26 +656,25 @@ namespace mikoto::editor {
         }
 
         // GPU time covers the whole preview: GPU emitters share their kernels, so it is not per emitter.
-        auto *viewProfiler{ mRenderer ? GetGraphInspection( *mRenderer ).GetGpuProfiler() : nullptr };
-        auto *worldProfiler{ worldState ? worldState->GetRenderGraph().GetGpuProfiler() : nullptr };
+        auto &profiler{ renderer::RenderSystem::Get()->GetContext()->GetGpuProfiler() };
+        const auto &capture{ profiler.GetCapture() };
+        profiler.Request( renderer::GpuDetail::ePasses );
 
-        const auto sum{ []( renderer::GpuQueryProfiler *profiler, eastl::string_view prefix ) {
+        const auto sum{ [&capture]( const core::u32 view, const eastl::string_view prefix ) {
             core::f64 milliseconds{};
 
-            if ( profiler ) {
-                profiler->SetEnabled( true );
-
-                for ( const auto &pass: profiler->GetSnapshot().mPasses ) {
-                    if ( eastl::string_view{ pass.mName }.starts_with( prefix ) ) {
-                        milliseconds += pass.mMilliseconds;
-                    }
+            for ( const auto &scope: capture.mScopes ) {
+                if ( scope.mView == view && scope.mParent == renderer::GpuScope::kNoParent && scope.mName.starts_with( prefix ) ) {
+                    milliseconds += scope.mMilliseconds;
                 }
             }
 
             return milliseconds;
         } };
 
-        ImGui::Text( MKT_LOC( "particle_statistics_gpu_time" ).c_str(), sum( worldProfiler, kWorldPasses ), sum( viewProfiler, kViewPasses ) );
+        const auto worldTime{ worldState ? sum( worldState->GetRenderGraph().GetGpuView(), kWorldPasses ) : 0.0 };
+        const auto viewTime{ mRenderer ? sum( GetGraphInspection( *mRenderer ).GetGpuView(), kViewPasses ) : 0.0 };
+        ImGui::Text( MKT_LOC( "particle_statistics_gpu_time" ).c_str(), worldTime, viewTime );
         ImGui::TextDisabled( "%s", MKT_LOC( "particle_statistics_note" ).c_str() );
     }
 

@@ -393,13 +393,8 @@ namespace mikoto::editor {
 
         if ( image && mDevice ) {
             try {
-                mWaveform = mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
-                    .SetWidth( image->mWidth )
-                    .SetHeight( image->mHeight )
-                    .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
-                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                    .SetImageData( image ) );
+                mWaveform = mDevice->CreateTexture( asset::DescribeTexture( *image )
+                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
             } catch ( const std::exception& error ) {
                 mError = error.what();
             }

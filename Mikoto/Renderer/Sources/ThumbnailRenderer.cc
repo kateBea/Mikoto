@@ -37,6 +37,7 @@
 #include <Assets/Utility.hh>
 #include <Assets/ImageProcessing.hh>
 
+#include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/Renderer.hh>
@@ -116,6 +117,7 @@ namespace mikoto::renderer {
 
     auto ThumbnailRenderer::Initialize() -> void {
         // Compile shaders lazily when the first visible model requests a preview.
+        mGpuView = RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( "Previews" );
     }
 
     auto ThumbnailRenderer::Shutdown() -> void {
@@ -174,13 +176,8 @@ namespace mikoto::renderer {
         if ( image ) {
             // Upload caller-generated previews without lighting or post-processing.
             // Interactive edits must not invoke the project's import compressor.
-            mFlatPreview = mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
-                .SetWidth( width )
-                .SetHeight( height )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetImageData( image ) );
+            mFlatPreview = mDevice->CreateTexture( asset::DescribeTexture( *image )
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
 
             mCompletedImage = eastl::move( image );
             mCompleted = true;
@@ -244,6 +241,7 @@ namespace mikoto::renderer {
             preview->mSource = source;
             auto* shaders{ RenderSystem::Get().GetShaderLibrary() };
             preview->mGraph = FrameGraph::Create( mDevice, shaders );
+            preview->mGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
 
             // Use the scene's stage order, with the HDR image in place of scene geometry.
             auto& graph{ *preview->mGraph };
@@ -321,6 +319,7 @@ namespace mikoto::renderer {
                     mPasses = eastl::move( pending->mPasses );
                     mShaderLibrary = RenderSystem::Get().GetShaderLibrary();
                     mGraph = FrameGraph::Create( mDevice, mShaderLibrary );
+                    mGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
 
                     mPasses->RegisterUpload( *mGraph );
                     mPasses->RegisterShadows( *mGraph );
@@ -388,66 +387,6 @@ namespace mikoto::renderer {
         return mError;
     }
 
-    auto ThumbnailRenderer::GenerateThumbnail( renderer::FontHandle font, core::i32 width, core::i32 height ) -> rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
-
-        if ( font.IsEmpty() ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
-        }
-
-        // Drawn large, then scaled to the card.
-        static constexpr core::u32 kSampleSize{ 128 };
-        return GenerateThumbnail( asset::FontFactory::Get()->DrawSample( *font, kSampleSize ), width, height );
-    }
-
-    auto ThumbnailRenderer::GenerateThumbnail( rhi::TextureHandle original, const rhi::TextureSlice &slice ) -> rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
-
-        if ( original.IsEmpty() || slice.mMipLevel || slice.mArrayLayer || slice.z || slice.mDepth != 1 ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
-        }
-
-        const auto image{ original->GetImage() ? asset::DecompressImage( original->GetImage() ) : asset::ImageHandle{} };
-
-        if ( image.IsEmpty() || image->mBufferSpan.IsEmpty() || !slice.mWidth || !slice.mHeight ||
-             slice.x >= image->mWidth || slice.y >= image->mHeight ||
-             slice.mWidth > image->mWidth - slice.x || slice.mHeight > image->mHeight - slice.y ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
-        }
-
-        const core::usize stride{ image->mFormat == asset::ImageFormat::eRGBA32_FLOAT ? 16u : 4u };
-
-        if ( image->mBufferSpan->GetSize() < core::usize{ image->mWidth } * image->mHeight * stride ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
-        }
-
-        eastl::vector<core::ubyte> pixels( core::usize{ slice.mWidth } * slice.mHeight * stride );
-        const auto *source{ static_cast<const core::ubyte *>( image->mBufferSpan->GetData() ) };
-
-        for ( core::u32 y{}; y < slice.mHeight; ++y ) {
-            eastl::copy_n( source + ( core::usize{ y + slice.y } * image->mWidth + slice.x ) * stride,
-                slice.mWidth * stride, pixels.data() + core::usize{ y } * slice.mWidth * stride );
-        }
-
-        auto cropped{ asset::ImageHandle::New() };
-        cropped->mWidth = slice.mWidth;
-        cropped->mHeight = slice.mHeight;
-        cropped->mChannels = 4;
-        cropped->mFormat = image->mFormat;
-        cropped->mBufferSpan = memory::BufferSpanHandle::New( pixels.data(), pixels.size() );
-        return UploadPreview( RenderTexturePreview( cropped, 512, 512 ) );
-    }
-
-    auto ThumbnailRenderer::GenerateThumbnail( rhi::TextureHandle original, core::i32 width, core::i32 height ) -> rhi::TextureHandle {
-        MKT_BEGIN_PROFILER();
-
-        if ( original.IsEmpty() || width <= 0 || height <= 0 ) {
-            return renderer::rhi::TextureHandle::CreateEmpty();
-        }
-
-        return UploadPreview( RenderTexturePreview( original->GetImage(), width, height ) );
-    }
-
     auto ThumbnailRenderer::Create( const ThumbnailRendererCreateInfo &spec ) -> eastl::unique_ptr<ThumbnailRenderer> {
         MKT_BEGIN_PROFILER();
         return eastl::make_unique<ThumbnailRenderer>( spec );
@@ -461,15 +400,9 @@ namespace mikoto::renderer {
         }
 
         image = asset::PrepareImageForUpload( image, *mDevice );
-        return mDevice->CreateTexture( rhi::TextureCreateDescription{}
+        return mDevice->CreateTexture( asset::DescribeTexture( *image )
             .SetName( "Thumbnail preview" )
-            .SetMipCount( image->mMipCount )
-            .SetWidth( image->mWidth )
-            .SetHeight( image->mHeight )
-            .SetDimensions( rhi::TextureDimension::eTexture2D )
-            .SetFormat( asset::GetTextureFormat( image->mFormat ) )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetImageData( image ) );
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) );
     }
 
     auto ThumbnailRenderer::RenderAudioPreview( const filesystem::Path &path, core::u32 width, core::u32 height ) -> asset::ImageHandle {

@@ -334,8 +334,11 @@ namespace mikoto::asset {
             .SetDimensions( rhi::TextureDimension::eTexture2D )
             .SetMultisampling( rhi::Multisampling::eMsaaX1 )
             .SetFormat( format )
-            .SetUsage( rhi::TextureUsageFlagsBits::CopyDest | rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetBufferData( memory::BufferSpanHandle::New( texels.mPixels.data(), texels.mPixels.size() ) ) ) };
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetInitialData( rhi::TextureData{
+                .mBytes = memory::BufferSpanHandle::New( texels.mPixels.data(), texels.mPixels.size() ),
+                .mFormat = format,
+            } ) ) };
 
         if ( !texture ) {
             MKT_THROW_RUNTIME_ERROR( "A glyph texture could not be created." );

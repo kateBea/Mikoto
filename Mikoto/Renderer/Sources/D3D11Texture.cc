@@ -126,15 +126,13 @@ namespace mikoto::renderer::d3d11 {
           mHeight{ data.mHeight },
           mDepth{ data.mDimension == rhi::TextureDimension::eTexture3D ? data.mDepth : 1u },
           mMipCount{ data.mMipCount },
-          mImageData{ data.mImageHandle },
-          mBufferSpan{ data.mBufferSpan },
+          mInitialData{ data.mInitialData },
           mFormat{ data.mFormat },
           mDimension{ data.mDimension },
           mTextureUsage{ data.mUsage },
           mMultisampling{ data.mMultisampling },
           mInitialLayout{ data.mInitialLayout },
-          mSubResources{ data.mSubresourceSet },
-          mKeepInitializerResources{ data.mKeepInitializerResources } {
+          mSubResources{ data.mSubresourceSet } {
         mHeapType = data.mHeapType;
         mResourceType = data.mResourceType;
     }
@@ -240,13 +238,11 @@ namespace mikoto::renderer::d3d11 {
             textureDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         }
 
-        // Populate initial data. Of the sources needs to be empty
-        MKT_ASSERT( mImageData.IsEmpty() || mBufferSpan.IsEmpty(), "Cannot provide buffer data and image at the same time" );
-
         eastl::vector<D3D11_SUBRESOURCE_DATA> initialData{};
-        const auto bytes{ mImageData ? mImageData->mBufferSpan : mBufferSpan };
 
-        if ( bytes ) {
+        if ( !mInitialData.IsEmpty() ) {
+            rhi::ValidateTextureData( *this, mInitialData );
+            const auto &bytes{ mInitialData.mBytes };
             const auto regions{ rhi::GetTextureUploadRegions( *this, bytes->GetSize() ) };
             initialData.resize( mMipCount * textureDesc.ArraySize );
 
@@ -320,10 +316,7 @@ namespace mikoto::renderer::d3d11 {
             }
         }
 
-        if ( !mKeepInitializerResources ) {
-            mImageData.Reset();
-            mBufferSpan.Reset();
-        }
+        mInitialData = {};
     }
 
     auto Texture::Destroy() -> void {
@@ -390,18 +383,6 @@ namespace mikoto::renderer::d3d11 {
 
     auto Texture::GetTextureUsage() const -> rhi::TextureUsageFlags {
         return mTextureUsage;
-    }
-
-    auto Texture::GetImage() const -> asset::ImageHandle {
-        return mImageData;
-    }
-
-    auto Texture::GetSizeBytes() const -> core::usize {
-        if ( mImageData && mImageData->mBufferSpan ) {
-            return mImageData->mBufferSpan->GetSize();
-        }
-
-        return mBufferSpan ? mBufferSpan->GetSize() : 0;
     }
 
     auto Texture::GetDimension() const -> rhi::TextureDimension {

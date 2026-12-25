@@ -17,6 +17,7 @@
 #include <Core/Profiler.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderGraph.hh>
 
@@ -53,7 +54,16 @@ namespace mikoto::renderer {
             // Its passes write shared storages that only other graphs read: nothing may be culled.
             mGraph->SetPassCullingEnabled( false );
 
+            auto &profiler{ system->GetContext()->GetGpuProfiler() };
+
+            if ( mGpuView == GpuView::kNone ) {
+                mGpuView = profiler.AddView( "World" );
+            }
+
+            mGraph->SetGpuProfiler( profiler, mGpuView );
+
             for ( const auto &work: mWork ) {
+                mGraph->SetPassGroup( work.mName );
                 work.mRegistration( *mGraph );
             }
 
@@ -86,7 +96,7 @@ namespace mikoto::renderer {
         mExecutedFrame = frame;
     }
 
-    auto WorldRenderGraph::GetGpuProfiler() -> GpuQueryProfiler * {
-        return mGraph ? MKT_ADDRESSOF( mGraph->GetGpuProfiler() ) : nullptr;
+    auto WorldRenderGraph::GetGpuView() const -> core::u32 {
+        return mGpuView;
     }
 }// namespace mikoto::renderer

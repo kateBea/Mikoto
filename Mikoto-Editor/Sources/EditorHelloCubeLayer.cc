@@ -138,15 +138,8 @@ namespace mikoto::editor {
 
         // Optional. Get the bindings ready to pass in the resources to the GPU
         asset::ImageHandle image{ asset::ProcessImage2D( "Resources/Textures/texture.png" ) };
-        auto textureDbug{ renderer::rhi::TextureCreateDescription{}
-            .SetImageData( image )
-            .SetWidth( core::as<core::i32>( image->mWidth ) )
-            .SetHeight( core::as<core::i32>( image->mHeight ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
-        mSimpleTexture = mDevice->CreateTexture( textureDbug );
+        mSimpleTexture = mDevice->CreateTexture( asset::DescribeTexture( *image )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
 
         auto constantBufferDesc{ renderer::rhi::BufferCreateDescription{}
             .SetCpuAccessType( renderer::rhi::AccessType::eWrite )

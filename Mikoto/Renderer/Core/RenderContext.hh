@@ -30,10 +30,11 @@
 #include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
-#include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/SwapChain.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/CommandQueue.hh>
+
+#include <Renderer/Core/GpuProfiler.hh>
 
 namespace mikoto::platform {
     class IWindow;
@@ -109,6 +110,10 @@ namespace mikoto::renderer {
         /** GPU time of putting the picture in the window; zero until measured or when unsupported. */
         MKT_NODISCARD auto GetPresentMilliseconds() const -> core::f64;
 
+        /** Times everything recorded between PrepareFrame and SubmitFrame. */
+        MKT_NODISCARD auto GetGpuProfiler() -> GpuProfiler&;
+        MKT_NODISCARD auto GetGpuProfiler() const -> const GpuProfiler&;
+
         MKT_NODISCARD auto GetGpuDevice() -> rhi::IGpuDevice*;
         MKT_NODISCARD auto GetGpuDevice() const -> const rhi::IGpuDevice*;
 
@@ -124,10 +129,6 @@ namespace mikoto::renderer {
         // A resize can race the retry; the frame after tries again.
         static constexpr core::u32 kAcquireAttempts{ 2 };
 
-        static constexpr core::u32 kTimestampBegin{ 0 };
-        static constexpr core::u32 kTimestampEnd{ 1 };
-        static constexpr core::u32 kTimestampCount{ 2 };
-
     private:
         // [Internal types]
         // One recorded presentation, reused once its frame is done.
@@ -137,12 +138,6 @@ namespace mikoto::renderer {
             // The quad's textures and sampler, kept while the picture stays the same.
             rhi::TextureHandle mBoundTarget{};
             rhi::BindingTableHandle mBindings{};
-        };
-
-        struct Frame {
-            core::u64 mFenceValue{};
-            rhi::QueryPoolHandle mTimestamps{};
-            bool mIsTimed{ false };
         };
 
         // A window, and the picture put in it at the end of the frame.
@@ -156,19 +151,17 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
-        auto CreateFrameResources() -> void;
         auto CreateRenderResources() -> void;
         auto OpenWindow( WindowTarget& target, platform::IWindowSurface& window, rhi::PresentMode mode ) -> void;
 
-        auto ReadPresentTime( Frame& frame ) -> void;
-
         // Records the window's presentation and adds it to the submission.
-        auto SubmitWindow( WindowTarget& target, rhi::SubmitInfo& submission, Frame* timed ) -> void;
-        auto RecordPresent( WindowTarget& target, Recording& recording, Frame* timed ) -> void;
+        auto SubmitWindow( WindowTarget& target, rhi::SubmitInfo& submission ) -> void;
+        auto RecordPresent( WindowTarget& target, Recording& recording ) -> void;
         auto RecordQuad( const WindowTarget& target, Recording& recording, rhi::TextureHandle image ) -> void;
         auto RecordCopy( rhi::ICommandList& commands, rhi::TextureHandle picture, rhi::TextureHandle image ) -> void;
 
-        MKT_NODISCARD auto GetFrame() -> Frame&;
+        /** What the fence reached with this slot's last frame. */
+        MKT_NODISCARD auto GetFrameValue() -> core::u64&;
         MKT_NODISCARD auto AcquireImage( WindowTarget& target ) -> bool;
         MKT_NODISCARD static auto CanCopy( const rhi::ITexture& picture, const rhi::ITexture& image ) -> bool;
         MKT_NODISCARD auto CreateShader( rhi::ShaderType stage ) -> rhi::ShaderModuleHandle;
@@ -185,7 +178,7 @@ namespace mikoto::renderer {
         eastl::vector<eastl::unique_ptr<WindowTarget>> mWindows{};
 
         rhi::FenceHandle mFrameFence{};
-        eastl::array<Frame, kFramesInFlight> mFrames{};
+        eastl::array<core::u64, kFramesInFlight> mFrameValues{};
         core::u64 mSubmitted{};
 
         // Work collected from the frame graph, ImGui and the editor's layers.
@@ -193,7 +186,9 @@ namespace mikoto::renderer {
         eastl::vector<eastl::pair<rhi::QueueType, rhi::SubmitInfo>> mSubmissions{};
 
         PresentMethod mPresentMethod{ PresentMethod::eFullQuad };
-        core::f64 mPresentMilliseconds{};
+
+        eastl::unique_ptr<GpuProfiler> mGpuProfiler{};
+        core::u32 mPresentView{};
 
         // Full quad.
         rhi::SamplerHandle mSampler{};

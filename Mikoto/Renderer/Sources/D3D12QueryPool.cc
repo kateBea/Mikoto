@@ -12,14 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <cstring>
-#include <stdexcept>
-
-#include <EASTL/algorithm.h>
-
-#include <glm/gtx/compatibility.hpp>
-
 #include <Core/Exception.hh>
+#include <Core/Profiler.hh>
 
 #include <Renderer/Rhi/D3D12/D3D12QueryPool.hh>
 
@@ -29,95 +23,83 @@
 namespace mikoto::renderer::d3d12 {
     using namespace core;
     using namespace rhi;
-    QueryPool::QueryPool( const renderer::rhi::QueryPoolDescription& description )
+
+    static constexpr u32 kMaximumStream{ 3 };
+
+    /** How Direct3D calls a kind of query, and how many values it writes for one. */
+    struct NativeQuery {
+        D3D12_QUERY_HEAP_TYPE mHeap{};
+        D3D12_QUERY_TYPE mType{};
+        u32 mValueCount{ 1 };
+    };
+
+    MKT_NODISCARD static auto GetNativeQuery( const QueryPoolDescription& description ) -> NativeQuery {
+        switch ( description.mType ) {
+            case QueryType::eTimestamp:
+                return { D3D12_QUERY_HEAP_TYPE_TIMESTAMP, D3D12_QUERY_TYPE_TIMESTAMP };
+            case QueryType::eOcclusion:
+                return { D3D12_QUERY_HEAP_TYPE_OCCLUSION, description.mPreciseOcclusion ? D3D12_QUERY_TYPE_OCCLUSION : D3D12_QUERY_TYPE_BINARY_OCCLUSION };
+            case QueryType::eMeshShader:
+            case QueryType::ePipelineStatistics: {
+                // The second version adds the task and mesh shader counters behind the classic ones.
+                constexpr u32 kClassicCounters{ sizeof( D3D12_QUERY_DATA_PIPELINE_STATISTICS ) / sizeof( u64 ) };
+
+                if ( description.mStatisticsMask >> kClassicCounters ) {
+                    return { D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS1, D3D12_QUERY_TYPE_PIPELINE_STATISTICS1,
+                        sizeof( D3D12_QUERY_DATA_PIPELINE_STATISTICS1 ) / sizeof( u64 ) };
+                }
+
+                return { D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, kClassicCounters };
+            }
+            case QueryType::eTransformFeedback:
+                if ( description.mStream > kMaximumStream ) {
+                    MKT_THROW_RUNTIME_ERROR( "D3D12 stream output index must be in [0, 3]." );
+                }
+
+                return { D3D12_QUERY_HEAP_TYPE_SO_STATISTICS, static_cast<D3D12_QUERY_TYPE>( D3D12_QUERY_TYPE_SO_STATISTICS_STREAM0 + description.mStream ),
+                    sizeof( D3D12_QUERY_DATA_SO_STATISTICS ) / sizeof( u64 ) };
+            default:
+                MKT_THROW_RUNTIME_ERROR( "Unsupported D3D12 query type." );
+        }
+    }
+
+    QueryPool::QueryPool( const QueryPoolDescription& description )
         : mDescription{ description } {
     }
 
     auto QueryPool::Initialize() -> void {
-        mCapabilities = mDevice->GetQueryCapabilities( mDescription.mType, mDescription.mQueue );
+        MKT_BEGIN_PROFILER();
+        mDescription = ResolveQueryPool( mDescription, mDevice->GetQueryCapabilities( mDescription.mType, mDescription.mQueue ) );
 
-        if ( !mCapabilities.mSupported || !mDescription.mCount || mDescription.mCount > 65536 ) {
-            MKT_THROW_RUNTIME_ERROR( "Unsupported query pool type or invalid query count." );
-        }
+        const auto native{ GetNativeQuery( mDescription ) };
+        mType = native.mType;
+        mNativeValueCount = native.mValueCount;
 
-        if ( mDescription.mType == renderer::rhi::QueryType::eTimestamp &&
-             ( !mCapabilities.mTimestampValidBits || mCapabilities.mTimestampValidBits > 64 || mCapabilities.mTimestampPeriodNs <= 0 ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid timestamp counter precision or period." );
-        }
+        const D3D12_QUERY_HEAP_DESC heap{
+            .Type = native.mHeap,
+            .Count = mDescription.mCount,
+        };
 
-        if ( mDescription.mStatisticsMask & ~mCapabilities.mStatisticsMask ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool requests unavailable pipeline statistics." );
-        }
-
-        if ( !mDescription.mStatisticsMask ) {
-            mDescription.mStatisticsMask = mCapabilities.mStatisticsMask;
-        }
-
-        if ( mDescription.mPreciseOcclusion && !mCapabilities.mPreciseOcclusion ) {
-            MKT_THROW_RUNTIME_ERROR( "Precise occlusion queries are unavailable." );
-        }
-
-        D3D12_QUERY_HEAP_DESC heap{};
-        heap.Count = mDescription.mCount;
-        mStride = sizeof( core::u64 );
-
-        switch ( mDescription.mType ) {
-            case renderer::rhi::QueryType::eTimestamp:
-                heap.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
-                mType = D3D12_QUERY_TYPE_TIMESTAMP;
-                break;
-            case renderer::rhi::QueryType::eOcclusion:
-                heap.Type = D3D12_QUERY_HEAP_TYPE_OCCLUSION;
-                mType = mDescription.mPreciseOcclusion ? D3D12_QUERY_TYPE_OCCLUSION : D3D12_QUERY_TYPE_BINARY_OCCLUSION;
-                break;
-            case renderer::rhi::QueryType::ePipelineStatistics:
-                heap.Type = D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS;
-                mType = D3D12_QUERY_TYPE_PIPELINE_STATISTICS;
-                mStride = sizeof( D3D12_QUERY_DATA_PIPELINE_STATISTICS );
-                break;
-            case renderer::rhi::QueryType::eMeshShader:
-                heap.Type = D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS1;
-                mType = D3D12_QUERY_TYPE_PIPELINE_STATISTICS1;
-                mStride = sizeof( D3D12_QUERY_DATA_PIPELINE_STATISTICS1 );
-                break;
-            case renderer::rhi::QueryType::eTransformFeedback:
-                if ( mDescription.mStream > 3 ) {
-                    MKT_THROW_RUNTIME_ERROR( "D3D12 stream output index must be in [0, 3]." );
-                }
-
-                heap.Type = D3D12_QUERY_HEAP_TYPE_SO_STATISTICS;
-                mType = static_cast<D3D12_QUERY_TYPE>( D3D12_QUERY_TYPE_SO_STATISTICS_STREAM0 + mDescription.mStream );
-                mStride = sizeof( D3D12_QUERY_DATA_SO_STATISTICS );
-                break;
-            default:
-                MKT_THROW_RUNTIME_ERROR( "Unsupported D3D12 query type." );
-        }
-
-        Device* device{ core::checked_cast<Device*>( mDevice ) };
-
-        if ( FAILED( device->GetDevice()->CreateQueryHeap( &heap, IID_PPV_ARGS( &mHeap ) ) ) ) {
-            MKT_THROW_RUNTIME_ERROR( "D3D12 query heap creation failed." );
-        }
+        auto* device{ core::checked_cast<Device*>( mDevice )->GetDevice() };
+        ThrowIfFailed( device->CreateQueryHeap( &heap, IID_PPV_ARGS( &mHeap ) ) );
 
         D3D12_HEAP_PROPERTIES properties{};
         properties.Type = D3D12_HEAP_TYPE_READBACK;
         properties.CreationNodeMask = properties.VisibleNodeMask = 1;
+
         D3D12_RESOURCE_DESC1 buffer{};
         buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-        buffer.Width = core::u64{ mStride } * mDescription.mCount;
+        buffer.Width = u64{ mDescription.mCount } * mNativeValueCount * sizeof( u64 );
         buffer.Height = 1;
         buffer.DepthOrArraySize = buffer.MipLevels = 1;
         buffer.SampleDesc.Count = 1;
         buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
 
         Microsoft::WRL::ComPtr<ID3D12Device10> enhancedDevice{};
-        ThrowIfFailed( device->GetDevice()->QueryInterface( IID_PPV_ARGS( &enhancedDevice ) ) );
-        if ( FAILED( enhancedDevice->CreateCommittedResource3( &properties, D3D12_HEAP_FLAG_NONE, &buffer,
-                 D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, nullptr, 0, nullptr, IID_PPV_ARGS( &mReadback ) ) ) ) {
-            MKT_THROW_RUNTIME_ERROR( "D3D12 query readback buffer creation failed." );
-        }
+        ThrowIfFailed( device->QueryInterface( IID_PPV_ARGS( &enhancedDevice ) ) );
+        ThrowIfFailed( enhancedDevice->CreateCommittedResource3( &properties, D3D12_HEAP_FLAG_NONE, &buffer,
+            D3D12_BARRIER_LAYOUT_UNDEFINED, nullptr, nullptr, 0, nullptr, IID_PPV_ARGS( &mReadback ) ) );
 
-        mStates.resize( mDescription.mCount, SlotState::eNeedsReset );
         mIsAllocated = true;
     }
 
@@ -131,76 +113,55 @@ namespace mikoto::renderer::d3d12 {
         Destroy();
     }
 
-    auto QueryPool::ReadCompleted( core::u32 index, renderer::rhi::QueryResult& result ) -> bool {
-        if ( mStates[index] != SlotState::eResolved ) {
-            return false;
-        }
-
-        const core::usize offset{ core::usize{ index } * mStride };
-        D3D12_RANGE range{ offset, offset + mStride };
-        void* mapped{};
-
-        if ( FAILED( mReadback->Map( 0, &range, &mapped ) ) ) {
-            MKT_THROW_RUNTIME_ERROR( "D3D12 query readback mapping failed." );
-        }
-
-        eastl::array<core::u64, static_cast<core::usize>( renderer::rhi::PipelineStatistic::eCount )> values{};
-        const auto bytes{ eastl::min<core::usize>( mStride, sizeof( values ) ) };
-        std::memcpy( values.data(), static_cast<const core::ubyte*>( mapped ) + offset, bytes );
-        const D3D12_RANGE noWrites{ 0, 0 };
-        mReadback->Unmap( 0, &noWrites );
-
-        if ( mDescription.mType == renderer::rhi::QueryType::ePipelineStatistics || mDescription.mType == renderer::rhi::QueryType::eMeshShader ) {
-            result.mValidMask = mDescription.mStatisticsMask;
-        }
-        else {
-            result.mValidMask = mDescription.mType == renderer::rhi::QueryType::eTransformFeedback ? 3 : 1;
-        }
-
-        for ( core::u32 counter{}; counter < values.size(); ++counter ) {
-            if ( result.mValidMask & ( core::u64{ 1 } << counter ) ) {
-                result.mValues[counter] = values[counter];
-            }
-        }
-
-        return true;
+    auto QueryPool::Reset( const u32 first, const u32 count ) -> void {
+        // Direct3D writes over old values.
+        ValidateQueries( mDescription, first, count );
     }
 
-    auto QueryPool::GetDescription() const -> const renderer::rhi::QueryPoolDescription& {
+    auto QueryPool::RecordCopy( ID3D12GraphicsCommandList& commands, const u32 first, const u32 count ) const -> void {
+        commands.ResolveQueryData( mHeap.Get(), mType, first, count, mReadback.Get(), u64{ first } * mNativeValueCount * sizeof( u64 ) );
+    }
+
+    auto QueryPool::GetHeap() const -> ID3D12QueryHeap* {
+        return mHeap.Get();
+    }
+
+    auto QueryPool::GetNativeType() const -> D3D12_QUERY_TYPE {
+        return mType;
+    }
+
+    auto QueryPool::GetDescription() const -> const QueryPoolDescription& {
         return mDescription;
     }
 
-    auto QueryPool::GetCapabilities() const -> const renderer::rhi::QueryCapabilities& {
-        return mCapabilities;
-    }
+    auto QueryPool::Read( const u32 first, const eastl::span<u64> values ) const -> bool {
+        MKT_BEGIN_PROFILER();
+        const auto count{ static_cast<u32>( values.size() / GetValueCount( mDescription ) ) };
+        ValidateQueries( mDescription, first, count );
 
-    auto QueryPool::ValidateRange( core::u32 first, core::u32 count ) const -> void {
-        if ( !count || first >= mDescription.mCount || count > mDescription.mCount - first ) {
-            MKT_THROW_RUNTIME_ERROR( "GPU query range exceeds its pool." );
-        }
-    }
+        const D3D12_RANGE range{
+            .Begin = usize{ first } * mNativeValueCount * sizeof( u64 ),
+            .End = usize{ first + count } * mNativeValueCount * sizeof( u64 ),
+        };
 
-    auto QueryPool::TryGetResult( core::u32 index, const renderer::rhi::IFence& completion, core::u64 value, renderer::rhi::QueryResult& result ) -> bool {
-        ValidateRange( index, 1 );
-        result = {};
+        void* mapped{};
+        ThrowIfFailed( mReadback->Map( 0, &range, &mapped ) );
 
-        if ( completion.GetCompletionValue() < value ) {
-            return false;
-        }
+        const auto* source{ static_cast<const u64*>( mapped ) + usize{ first } * mNativeValueCount };
+        const bool isSelective{ mDescription.mType == QueryType::ePipelineStatistics || mDescription.mType == QueryType::eMeshShader };
+        auto* value{ values.data() };
 
-        return ReadCompleted( index, result );
-    }
-
-    auto QueryPool::GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 {
-        const core::u32 bits{ mCapabilities.mTimestampValidBits };
-
-        if ( mDescription.mType != renderer::rhi::QueryType::eTimestamp || !bits ) {
-            return 0;
+        for ( u32 query{}; query < count; ++query ) {
+            for ( u32 index{}; index < mNativeValueCount; ++index, ++source ) {
+                if ( !isSelective || mDescription.mStatisticsMask & ( u64{ 1 } << index ) ) {
+                    *value++ = *source;
+                }
+            }
         }
 
-        // Subtract integer ticks before conversion and mask counter wraparound.
-        const core::u64 mask{ bits == 64 ? ~core::u64{} : ( core::u64{ 1 } << bits ) - 1 };
-        return static_cast<core::f64>( ( end - begin ) & mask ) * mCapabilities.mTimestampPeriodNs * 1e-6;
+        constexpr D3D12_RANGE kNothingWritten{};
+        mReadback->Unmap( 0, &kNothingWritten );
+        return true;
     }
 }// namespace mikoto::renderer::d3d12
 #endif

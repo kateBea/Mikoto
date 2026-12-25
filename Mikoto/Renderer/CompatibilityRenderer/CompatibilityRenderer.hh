@@ -89,7 +89,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl& override;
         MKT_NODISCARD auto GetPassStatistics() const
             -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics>& override;
-        MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler* override;
+        MKT_NODISCARD auto GetGpuView() const -> core::u32 override;
 
         ~CompatibilityRenderer() override;
 
@@ -125,6 +125,7 @@ namespace mikoto::renderer {
 
     private:
         rhi::IGpuDevice *mDevice{};
+        core::u32 mGpuView{};
         eastl::unique_ptr<Passes> mPasses{};
 
         // The graph, what it draws into and the key it was built for.

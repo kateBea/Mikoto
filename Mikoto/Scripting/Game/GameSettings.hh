@@ -75,6 +75,14 @@ namespace mikoto::scripting {
         e2160p,
     };
 
+    /** What the overlay about the graphics card's work tells. */
+    enum class GameGpuOverlay : core::u8 {
+        eOff,
+        eTime,
+        eGroups,
+        ePasses,
+    };
+
     /** A window size a settings menu offers. */
     struct GameResolution {
         core::i32 mWidth{};
@@ -111,6 +119,8 @@ namespace mikoto::scripting {
 
         bool mBloom{ true };
         bool mRayTracedShadows{};
+
+        GameGpuOverlay mGpuOverlay{ GameGpuOverlay::eOff };
 
         core::f32 mMasterVolume{ 1.0f };
         eastl::vector<GameVolume> mVolumes{};

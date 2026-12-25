@@ -44,6 +44,7 @@ namespace mikoto::renderer::rhi {
     MKT_NODISCARD auto GetFormatInfo( Format format ) -> const FormatInfo&;
 
     class ITexture;
+    struct TextureData;
     struct TextureBarrierDescription;
 
     /** Builds a fine-grained barrier from caller-owned source and destination usages. */
@@ -66,9 +67,18 @@ namespace mikoto::renderer::rhi {
         core::usize mSize{};
     };
 
+    /** Returns a format without its sRGB curve; other formats come back as they are. */
+    MKT_NODISCARD auto GetLinearFormat( Format format ) -> Format;
+
+    /**
+     * Checks that a texture can start with these bytes: format, mips, layers and size.
+     * @throws std::invalid_argument Naming the texture and both values.
+     */
+    auto ValidateTextureData( const ITexture &texture, const TextureData &data ) -> void;
+
     /**
      * Returns packed layer-major, then mip-major upload regions.
-     * Accepts mip zero for every layer or a complete mip chain; rejects other byte counts.
+     * Accepts any number of mips counted from the largest; rejects other byte counts.
      * Row/slice pitches exclude backend staging alignment.
      */
     MKT_NODISCARD auto GetTextureUploadRegions( const ITexture &texture, core::usize byteSize ) -> eastl::vector<TextureUploadRegion>;

@@ -181,7 +181,9 @@ namespace mikoto::imgui {
     // =================================================
 
     ImGuiRenderer::ImGuiRenderer( const ImGuiRendererCreateInfo &createInfo )
-        : mWindow{ createInfo.mWindow }, mDevice{ createInfo.mDevice } {
+        : mWindow{ createInfo.mWindow },
+          mDevice{ createInfo.mDevice },
+          mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( "Interface" ) } {
         MKT_BEGIN_PROFILER();
 
         BuildGraph();
@@ -292,6 +294,8 @@ namespace mikoto::imgui {
         MKT_BEGIN_PROFILER();
         mGraph = FrameGraph::Create( mDevice, RenderSystem::Get()->GetShaderLibrary() );
         auto &graph{ *mGraph };
+        graph.SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
+        graph.SetPassGroup( "Interface" );
         const bool isBindless{ graph.IsBindless() };
 
         const auto describe{ []( const char *name, usize count, usize size, rhi::BufferUsageFlags usage ) {
@@ -370,7 +374,6 @@ namespace mikoto::imgui {
         } );
 
         graph.Compile();
-        graph.GetGpuProfiler().SetFrameTimingEnabled( true );
     }
 
     // =================================================
@@ -404,8 +407,7 @@ namespace mikoto::imgui {
     }
 
     auto ImGuiRenderer::GetGpuMilliseconds() const -> f64 {
-        const auto &timing{ mGraph->GetGpuProfiler().GetSnapshot() };
-        return timing.mHasTiming ? timing.mFrameMilliseconds : 0.0;
+        return RenderSystem::Get()->GetContext()->GetGpuProfiler().GetViewMilliseconds( mGpuView );
     }
 
     auto ImGuiRenderer::CreateTarget( u32 width, u32 height ) const -> rhi::TextureHandle {
@@ -436,8 +438,11 @@ namespace mikoto::imgui {
                         .SetDimensions( rhi::TextureDimension::eTexture2D )
                         .SetMultisampling( rhi::Multisampling::eMsaaX1 )
                         .SetFormat( rhi::Format::eRGBA8_UNORM )
-                        .SetUsage( rhi::TextureUsageFlagsBits::CopyDest | rhi::TextureUsageFlagsBits::ShaderResource )
-                        .SetBufferData( memory::BufferSpanHandle::New( static_cast<const ubyte *>( texture->GetPixels() ), static_cast<usize>( texture->GetSizeInBytes() ) ) ) );
+                        .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
+                        .SetInitialData( rhi::TextureData{
+                            .mBytes = memory::BufferSpanHandle::New( static_cast<const ubyte *>( texture->GetPixels() ), static_cast<usize>( texture->GetSizeInBytes() ) ),
+                            .mFormat = rhi::Format::eRGBA8_UNORM,
+                        } ) );
                     texture->SetTexID( kAtlasImage );
                     texture->SetStatus( ImTextureStatus_OK );
                     break;

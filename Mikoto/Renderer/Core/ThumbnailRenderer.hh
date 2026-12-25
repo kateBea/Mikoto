@@ -82,9 +82,6 @@ namespace mikoto::renderer {
          * to render the full texture when displayed icon will be very small
          */
         MKT_NODISCARD auto GenerateThumbnail( asset::ModelHandle model, core::i32 width, core::i32 height ) -> rhi::TextureHandle;
-        MKT_NODISCARD auto GenerateThumbnail( renderer::FontHandle model, core::i32 width, core::i32 height ) -> rhi::TextureHandle;
-        MKT_NODISCARD auto GenerateThumbnail( rhi::TextureHandle original, const rhi::TextureSlice& slice ) -> rhi::TextureHandle;
-        MKT_NODISCARD auto GenerateThumbnail( rhi::TextureHandle original, core::i32 width, core::i32 height ) -> rhi::TextureHandle;
 
         MKT_NODISCARD static auto RenderTexturePreview( const asset::ImageHandle& source, core::u32 width, core::u32 height ) -> asset::ImageHandle;
 
@@ -115,6 +112,7 @@ namespace mikoto::renderer {
 
     private:
         rhi::IGpuDevice* mDevice{};
+        core::u32 mGpuView{};
         ShaderLibrary* mShaderLibrary{};
 
         eastl::string mError{};

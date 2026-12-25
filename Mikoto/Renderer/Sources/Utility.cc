@@ -209,42 +209,88 @@ namespace mikoto::renderer::rhi {
         };
     }
 
+    MKT_NODISCARD static auto GetTextureLayerCount( const ITexture &texture ) -> core::u32 {
+        constexpr core::u32 kCubeFaceCount{ 6 };
+        return texture.GetDimension() == TextureDimension::eTextureCube ? kCubeFaceCount : 1u;
+    }
+
+    MKT_NODISCARD static auto DescribeTextureForError( const ITexture &texture ) -> std::string {
+        const auto name{ texture.GetDebugName() };
+
+        return std::format( "'{}' ({}x{}x{}, {}, {} mips)",
+            name.empty() ? std::string_view{ "<unnamed>" } : std::string_view{ name.data(), name.size() },
+            texture.GetWidth(), texture.GetHeight(), texture.GetDepth(),
+            GetFormatInfo( texture.GetFormat() ).mName, texture.GetMipLevelCount() );
+    }
+
+    auto GetLinearFormat( const Format format ) -> Format {
+        switch ( format ) {
+            case Format::eSRGBA8_UNORM:
+                return Format::eRGBA8_UNORM;
+            case Format::eSBGRA8_UNORM:
+                return Format::eBGRA8_UNORM;
+            case Format::eSBGRX8_UNORM:
+                return Format::eBGRX8_UNORM;
+            case Format::eBC1_UNORM_SRGB:
+                return Format::eBC1_UNORM;
+            case Format::eBC2_UNORM_SRGB:
+                return Format::eBC2_UNORM;
+            case Format::eBC3_UNORM_SRGB:
+                return Format::eBC3_UNORM;
+            case Format::eBC7_UNORM_SRGB:
+                return Format::eBC7_UNORM;
+            default:
+                return format;
+        }
+    }
+
+    auto ValidateTextureData( const ITexture &texture, const TextureData &data ) -> void {
+        if ( GetLinearFormat( data.mFormat ) != GetLinearFormat( texture.GetFormat() ) ) {
+            throw std::invalid_argument( std::format( "Texture {} cannot start with {} data: nothing is converted on the way.",
+                DescribeTextureForError( texture ), GetFormatInfo( data.mFormat ).mName ) );
+        }
+
+        const auto layerCount{ GetTextureLayerCount( texture ) };
+
+        if ( data.mLayerCount != layerCount || data.mMipCount == 0 || data.mMipCount > texture.GetMipLevelCount() ) {
+            throw std::invalid_argument( std::format( "Texture {} with {} layers cannot start with {} mips and {} layers.",
+                DescribeTextureForError( texture ), layerCount, data.mMipCount, data.mLayerCount ) );
+        }
+
+        const auto regions{ GetTextureUploadRegions( texture, data.mBytes->GetSize() ) };
+
+        if ( regions.size() != core::usize{ data.mMipCount } * layerCount ) {
+            throw std::invalid_argument( std::format( "Texture {} was promised {} mips, but {} bytes hold {}.",
+                DescribeTextureForError( texture ), data.mMipCount, data.mBytes->GetSize(), regions.size() / layerCount ) );
+        }
+    }
+
     auto GetTextureUploadRegions( const ITexture &texture, core::usize byteSize ) -> eastl::vector<TextureUploadRegion> {
         // Mip dimensions use shifts of a 32-bit base extent; larger indices are invalid.
         constexpr core::u32 kMaximumMipCount{ std::numeric_limits<core::u32>::digits };
-        constexpr core::u32 kCubeFaceCount{ 6 };
         const auto mipCount{ texture.GetMipLevelCount() };
+
         if ( mipCount == 0 || mipCount > kMaximumMipCount ) {
             throw std::invalid_argument( "Invalid mip count for a texture upload." );
         }
 
         const auto &format{ GetFormatInfo( texture.GetFormat() ) };
-        const auto layerCount{ texture.GetDimension() == TextureDimension::eTextureCube ? kCubeFaceCount : 1u };
-        const auto baseMip{ GetTextureMipUploadRegion( texture, format, 0 ) };
-        const auto baseSize{ baseMip.mSize * layerCount };
+        const auto layerCount{ GetTextureLayerCount( texture ) };
 
-        core::usize completeSize{ baseSize };
-        for ( core::u32 mipLevel{ 1 }; mipLevel < mipCount; ++mipLevel ) {
-            completeSize += GetTextureMipUploadRegion( texture, format, mipLevel ).mSize * layerCount;
+        // Every mip adds bytes, so the size says how many there are. The graphics card may make the rest.
+        core::u32 uploadMipCount{};
+        core::usize uploadSize{};
+
+        while ( uploadMipCount < mipCount && uploadSize < byteSize ) {
+            uploadSize += GetTextureMipUploadRegion( texture, format, uploadMipCount ).mSize * layerCount;
+            ++uploadMipCount;
         }
 
-        // Accept a complete chain or just mip zero for textures whose other levels
-        // will be generated on the GPU. Partial chains have no defined packed layout.
-        if ( byteSize != baseSize && byteSize != completeSize ) {
-            const auto debugName{ texture.GetDebugName() };
-            std::string_view name{ "<unnamed>" };
-            if ( !debugName.empty() ) {
-                name = { debugName.data(), debugName.size() };
-            }
-
-            throw std::invalid_argument( std::format(
-                "Texture upload '{}' ({}x{}x{}, {}, {} mips): received {} bytes; "
-                "expected {} for mip zero or {} for the complete mip chain.",
-                name, texture.GetWidth(), texture.GetHeight(), texture.GetDepth(), format.mName,
-                mipCount, byteSize, baseSize, completeSize ) );
+        if ( uploadMipCount == 0 || uploadSize != byteSize ) {
+            throw std::invalid_argument( std::format( "Texture {} cannot take {} bytes: its first {} mips need {}.",
+                DescribeTextureForError( texture ), byteSize, uploadMipCount, uploadSize ) );
         }
 
-        const auto uploadMipCount{ byteSize == completeSize ? mipCount : 1u };
         eastl::vector<TextureUploadRegion> regions{};
         regions.reserve( layerCount * uploadMipCount );
 

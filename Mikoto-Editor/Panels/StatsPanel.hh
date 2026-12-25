@@ -30,10 +30,6 @@
 
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 
-namespace mikoto::renderer {
-    class GpuQueryProfiler;
-}
-
 namespace mikoto::editor {
     struct EditorState;
 
@@ -75,6 +71,7 @@ namespace mikoto::editor {
             core::f64 availableRam{};
             core::f64 processRam{};
             core::f64 gpuHeapUsage{};
+            core::usize gpuSubmissions{};
             core::f64 uptime{};
 
             core::usize entities{};
@@ -121,9 +118,9 @@ namespace mikoto::editor {
         FrameSummary mCpuFrames{};
         FrameSummary mGpuFrames{};
 
-        // The profiler and submission last read.
-        const renderer::GpuQueryProfiler *mTimingProfiler{};
-        core::u64 mTimingSubmission{};
+        // The view and frame last read.
+        core::u32 mTimedView{};
+        core::u64 mTimedFrame{};
         core::f64 mLastGpuSampleTime{};
 
         core::f32 mElapsed{};

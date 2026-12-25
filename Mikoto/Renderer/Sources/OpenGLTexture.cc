@@ -36,8 +36,7 @@ namespace mikoto::renderer::opengl {
           mHeight{ desc.mHeight },
           mDepth{ desc.mDimension == rhi::TextureDimension::eTexture3D ? desc.mDepth : 1u },
           mMipCount{ desc.mMipCount },
-          mImageData{ desc.mImageHandle },
-          mBufferSpan{ desc.mBufferSpan },
+          mInitialData{ desc.mInitialData },
           mFormat{ desc.mFormat },
           mDimension{ desc.mDimension },
           mTextureUsage{ desc.mUsage },
@@ -46,8 +45,7 @@ namespace mikoto::renderer::opengl {
           mSubResources{ desc.mSubresourceSet },
           mState{ eastl::move( state ) },
           mName{ native },
-          mOwned{ native == 0 },
-          mKeepInitializers{ desc.mKeepInitializerResources } {
+          mOwned{ native == 0 } {
         mHeapType = desc.mHeapType;
         mResourceType = desc.mResourceType;
     }
@@ -152,18 +150,14 @@ namespace mikoto::renderer::opengl {
             glTextureParameteri( mName, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
             glTextureParameteri( mName, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
             glTextureParameteri( mName, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE );
-            const auto data{ mBufferSpan ? mBufferSpan : ( mImageData ? mImageData->mBufferSpan : memory::BufferSpanHandle{} ) };
 
-            if ( data ) {
-                Upload( data->GetData(), data->GetSize() );
+            if ( !mInitialData.IsEmpty() ) {
+                rhi::ValidateTextureData( *this, mInitialData );
+                Upload( mInitialData.mBytes->GetData(), mInitialData.mBytes->GetSize() );
             }
         }
 
-        if ( !mKeepInitializers ) {
-            mImageData.Reset();
-            mBufferSpan.Reset();
-        }
-
+        mInitialData = {};
         mIsAllocated = true;
     }
 
@@ -363,18 +357,6 @@ namespace mikoto::renderer::opengl {
 
     auto Texture::GetTextureUsage() const -> rhi::TextureUsageFlags {
         return mTextureUsage;
-    }
-
-    auto Texture::GetImage() const -> asset::ImageHandle {
-        return mImageData;
-    }
-
-    auto Texture::GetSizeBytes() const -> core::usize {
-        if ( mImageData && mImageData->mBufferSpan ) {
-            return mImageData->mBufferSpan->GetSize();
-        }
-
-        return mBufferSpan ? mBufferSpan->GetSize() : 0;
     }
 
     auto Texture::GetDimension() const -> rhi::TextureDimension {

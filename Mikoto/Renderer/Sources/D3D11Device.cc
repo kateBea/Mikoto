@@ -236,24 +236,24 @@ namespace mikoto::renderer::d3d11 {
         // This backend has no explicit queue-family ownership to transfer.
     }
 
-    auto CommandList::Reset( rhi::IQueryPool * ) -> void {
-        MKT_THROW_RUNTIME_ERROR( "Reset is unsupported by this backend." );
-    }
-
     auto CommandList::BeginQuery( rhi::IQueryPool *, core::u32 ) -> void {
-        MKT_THROW_RUNTIME_ERROR( "BeginQuery is unsupported by this backend." );
+        MKT_THROW_RUNTIME_ERROR( "The D3D11 backend only has timestamps." );
     }
 
     auto CommandList::EndQuery( rhi::IQueryPool *, core::u32 ) -> void {
-        MKT_THROW_RUNTIME_ERROR( "EndQuery is unsupported by this backend." );
+        MKT_THROW_RUNTIME_ERROR( "The D3D11 backend only has timestamps." );
     }
 
-    auto CommandList::WriteTimestamp( rhi::IQueryPool *, core::u32 ) -> void {
-        MKT_THROW_RUNTIME_ERROR( "WriteTimestamp is unsupported by this backend." );
-    }
+    auto CommandList::WriteTimestamp( rhi::IQueryPool *queryPool, const core::u32 index ) -> void {
+        const auto *pool{ core::checked_cast<QueryPool *>( queryPool ) };
+        rhi::ValidateQueries( pool->GetDescription(), index, 1 );
 
-    auto CommandList::Resolve( rhi::IQueryPool *, core::u32, core::u32 ) -> void {
-        MKT_THROW_RUNTIME_ERROR( "Resolve is unsupported by this backend." );
+        if ( !mRecording ) {
+            MKT_THROW_RUNTIME_ERROR( "Queries need a recording command list." );
+        }
+
+        RetainResource( pool );
+        mDeviceContextDeferred->End( pool->GetQuery( index ) );
     }
 
     auto CommandList::Build( rhi::IAccelerationStructure * ) -> void {
@@ -626,15 +626,27 @@ namespace mikoto::renderer::d3d11 {
 
         mCompletionMarkers.reserve( mCompletionMarkers.size() + 1 );
 
+        // Timestamps only mean something inside such a query, which also tells how long a tick is.
+        const D3D11_QUERY_DESC clock{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 };
+
+        if ( SUCCEEDED( core::checked_cast<Device *>( mDevice )->GetDevice()->CreateQuery( &clock, &pending.mClock ) ) ) {
+            mDeviceContext->Begin( pending.mClock.Get() );
+        }
+
         for ( auto command: submitInfo.mCommands ) {
             ID3D11CommandList *native{ command->GetNativeHandle( renderer::rhi::ObjectType::D3D11_CommandList ) };
             MKT_ASSERT( native, "Command list is null" );
             mDeviceContext->ExecuteCommandList( native, TRUE );
         }
 
+        if ( pending.mClock ) {
+            mDeviceContext->End( pending.mClock.Get() );
+        }
+
         mDeviceContext->End( pending.mCompletion.Get() );
         mSubmissionValue = pending.mValue;
         mCompletionMarkers.push_back( eastl::move( pending ) );
+        mSubmittedWork.Add( mSubmissionValue, submitInfo );
 
         for ( auto command: submitInfo.mCommands ) {
             core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, mSubmissionValue );
@@ -662,7 +674,12 @@ namespace mikoto::renderer::d3d11 {
         }
     }
 
-    auto Queue::CollectGarbage( bool wait ) -> void {
+    auto Queue::CollectGarbage( const bool wait ) -> void {
+        UpdateCompletedValue( wait );
+        mSubmittedWork.Collect( GetCurrentTimeline() );
+    }
+
+    auto Queue::UpdateCompletedValue( const bool wait ) -> void {
         std::lock_guard lock{ mSubmitMutex };
 
         if ( wait ) {
@@ -687,9 +704,33 @@ namespace mikoto::renderer::d3d11 {
                 break;
             }
 
+            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT clock{};
+
+            if ( it->mClock && mDeviceContext->GetData( it->mClock.Get(), &clock, sizeof( clock ), D3D11_ASYNC_GETDATA_DONOTFLUSH ) == S_OK && !clock.Disjoint ) {
+                mTimestampFrequency = clock.Frequency;
+            }
+
             mCompletedValue.store( it->mValue, std::memory_order_release );
             it = mCompletionMarkers.erase( it );
         }
+    }
+
+    auto Queue::ReadQuery( ID3D11Query *query, void *data, const core::u32 size ) -> bool {
+        std::lock_guard lock{ mSubmitMutex };
+        return mDeviceContext->GetData( query, data, size, D3D11_ASYNC_GETDATA_DONOTFLUSH ) == S_OK;
+    }
+
+    auto Queue::GetTimestampCalibration() const -> rhi::TimestampCalibration {
+        constexpr core::f64 kNanosecondsPerSecond{ 1e9 };
+        const auto frequency{ mTimestampFrequency.load() };
+
+        return rhi::TimestampCalibration{
+            .mTickNanoseconds = frequency ? kNanosecondsPerSecond / static_cast<core::f64>( frequency ) : 0.0,
+        };
+    }
+
+    auto Queue::GetPendingSubmissionCount() const -> core::usize {
+        return mSubmittedWork.GetCount();
     }
 
     Queue::~Queue() {
@@ -702,6 +743,7 @@ namespace mikoto::renderer::d3d11 {
 
     auto Queue::Destroy() -> void {
         MKT_BEGIN_PROFILER();
+        mSubmittedWork.Clear();
         mIsAllocated = false;
     }
 
@@ -1292,8 +1334,6 @@ namespace mikoto::renderer::d3d11 {
     auto CommandList::Destroy() -> void {
         MKT_BEGIN_PROFILER();
 
-        // The caller must wait for submitted work before releasing this list.
-        // Lifetime errors must not be hidden by a blocking destructor.
         core::checked_cast<Device *>( mDevice )->UnregisterCommandList( this );
         mCurrentRecordingContext.reset();
         mRecordingContexts.clear();
@@ -1669,11 +1709,27 @@ namespace mikoto::renderer::d3d11 {
     }
 
     auto Device::CreateQueryPool( const renderer::rhi::QueryPoolDescription &description ) -> renderer::rhi::QueryPoolHandle {
-        return renderer::rhi::QueryPoolHandle::CreateEmpty();
+        if ( !GetQueryCapabilities( description.mType, description.mQueue ).mSupported ) {
+            return renderer::rhi::QueryPoolHandle::CreateEmpty();
+        }
+
+        renderer::rhi::QueryPoolHandle queryPool{ core::Ref<QueryPool>::New( description ) };
+        queryPool->Initialize( this );
+
+        return queryPool;
     }
 
-    auto Device::GetQueryCapabilities( MKT_UNUSED_VAR renderer::rhi::QueryType type, MKT_UNUSED_VAR renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities {
-        return { .mReason = "GPU queries are not implemented by the D3D11 backend." };
+    auto Device::GetQueryCapabilities( const renderer::rhi::QueryType type, MKT_UNUSED_VAR renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities {
+        if ( type != renderer::rhi::QueryType::eTimestamp ) {
+            return { .mReason = "The D3D11 backend only has timestamps." };
+        }
+
+        // The length of a tick is only known once something was measured ( Queue::GetTimestampCalibration ).
+        return {
+            .mSupported = true,
+            .mReason = "",
+            .mTimestampValidBits = 64,
+        };
     }
 
     auto Device::GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes {

@@ -40,6 +40,7 @@ namespace mikoto::renderer {
     /** A pass as the graph stores it. */
     struct FrameGraphPass {
         eastl::string mName{};
+        eastl::string mGroup{}; /**< The step of the pipeline it belongs to, for GPU profiles. */
         eastl::string mDebugLabel{};
         std::source_location mSourceLocation{};
         FGPassType mType{ FGPassType::eGraphics };

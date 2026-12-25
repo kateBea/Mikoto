@@ -22,6 +22,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/CompatibilityRenderer/CompatibilityRenderer.hh>
@@ -54,7 +55,8 @@ namespace mikoto::renderer {
     };
 
     CompatibilityRenderer::CompatibilityRenderer( const SceneRendererCreateInfo &createInfo )
-        : mDevice{ createInfo.mDevice } {
+        : mDevice{ createInfo.mDevice },
+          mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( createInfo.mName ) } {
         mSettings.mResolution = createInfo.mResolution;
         mSettings.mMultisampling = createInfo.mMultisampling;
     }
@@ -103,6 +105,7 @@ namespace mikoto::renderer {
         mPasses->mSelection.Cancel();
 
         auto graph{ FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() ) };
+        graph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
 
         if ( graph->IsBindless() ) {
             MKT_CORE_LOGGER_WARN( "The compatibility renderer runs on a bindless device; it still binds fixed slots." );
@@ -421,7 +424,7 @@ namespace mikoto::renderer {
         return mGraph ? mGraph->GetStatisticsManager().GetStatistics() : empty;
     }
 
-    auto CompatibilityRenderer::GetGpuProfiler() const -> GpuQueryProfiler * {
-        return mGraph ? &mGraph->GetGpuProfiler() : nullptr;
+    auto CompatibilityRenderer::GetGpuView() const -> core::u32 {
+        return mGpuView;
     }
 }// namespace mikoto::renderer

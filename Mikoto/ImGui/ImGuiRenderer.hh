@@ -189,6 +189,7 @@ namespace mikoto::imgui {
     private:
         platform::IWindow *mWindow{};
         renderer::rhi::IGpuDevice *mDevice{};
+        core::u32 mGpuView{};
 
         eastl::unique_ptr<CurveFontLoader> mFonts{};
         eastl::unique_ptr<renderer::FrameGraph> mGraph{};

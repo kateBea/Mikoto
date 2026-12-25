@@ -175,14 +175,9 @@ namespace mikoto::editor {
                     return;
                 }
 
-                mContext.mTitleBarIcon = mContext.mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+                mContext.mTitleBarIcon = mContext.mDevice->CreateTexture( asset::DescribeTexture( *titleBarIconImage )
                     .SetName( "Editor title bar icon" )
-                    .SetImageData( titleBarIconImage )
-                    .SetWidth( titleBarIconImage->mWidth )
-                    .SetHeight( titleBarIconImage->mHeight )
-                    .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
+                    .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
             }
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_WARN( "Cannot load the editor logo '{}': {}", logo.c_str(), error.what() );

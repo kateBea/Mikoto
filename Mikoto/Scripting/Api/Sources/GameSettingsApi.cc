@@ -167,6 +167,14 @@ namespace mikoto::scripting::api {
         EditQuality( [&]( GameSettingsValues &values ) { values.mBloom = value; } );
     }
 
+    auto GameSettings::GetGpuOverlay() -> GpuOverlayDetail {
+        return Convert<GpuOverlayDetail>( Settings::Get().mGpuOverlay );
+    }
+
+    auto GameSettings::SetGpuOverlay( GpuOverlayDetail value ) -> void {
+        Edit( [&]( GameSettingsValues &values ) { values.mGpuOverlay = Convert<GameGpuOverlay>( value ); } );
+    }
+
     auto GameSettings::GetRayTracedShadows() -> bool {
         return Settings::Get().mRayTracedShadows;
     }

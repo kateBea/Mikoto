@@ -19,6 +19,7 @@
 
 #include <EASTL/array.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/fixed_vector.h>
 #include <EASTL/sort.h>
 
 #include <glm/glm.hpp>
@@ -38,7 +39,7 @@
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Passes/CrashTest.hh>
-#include <Renderer/Core/GpuQueryProfiler.hh>
+#include <Renderer/Core/RenderContext.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiService.hh>
@@ -152,6 +153,23 @@ namespace mikoto::editor {
             string::Format( "{:.1f} MiB", bytes / bytesPerMiB );
     }
 
+    // Several types may share one queue.
+    static auto CountPendingSubmissions( rhi::IGpuDevice& device ) -> core::usize {
+        eastl::fixed_vector<const rhi::IQueue*, 3> queues{};
+        core::usize count{};
+
+        for ( const auto type: { rhi::QueueType::eGraphics, rhi::QueueType::eCompute, rhi::QueueType::eTransfer } ) {
+            const auto* queue{ device.GetQueue( type ) };
+
+            if ( queue && eastl::find( queues.begin(), queues.end(), queue ) == queues.end() ) {
+                queues.push_back( queue );
+                count += queue->GetPendingSubmissionCount();
+            }
+        }
+
+        return count;
+    }
+
     StatsPanel::StatsPanel( const StatsPanelCreateInfo& info )
         : Panel{ "Stats", "Panel", info.mGroup, info.mIsToggleable },
           mState{ info.mState } {
@@ -161,32 +179,36 @@ namespace mikoto::editor {
 
     auto StatsPanel::CaptureFrameTimings() -> void {
         const auto *system{ RenderSystem::GetPtr() };
-        if ( system ) {
-            ( void )mCpuHistory.Push( core::as<core::f32>( system->GetCpuFrameMilliseconds() / 1000.0 ) );
+
+        if ( !system ) {
+            return;
         }
-        // Stats describes the Scene renderer, matching the resolution/entity
-        // information below. The separate Game view has its own GPU Stats view.
-        const auto *profiler{ mState && mState->mEditorRenderer ? GetGraphInspection( *mState->mEditorRenderer ).GetGpuProfiler() : nullptr };
-        if ( profiler != mTimingProfiler || ( profiler && profiler->GetSnapshot().mSubmission < mTimingSubmission ) ) {
+
+        ( void )mCpuHistory.Push( core::as<core::f32>( system->GetCpuFrameMilliseconds() / 1000.0 ) );
+
+        // The Scene view's share of the frame, matching the resolution and entities below.
+        const auto view{ mState && mState->mEditorRenderer ? GetGraphInspection( *mState->mEditorRenderer ).GetGpuView() : renderer::GpuView::kNone };
+
+        if ( view != mTimedView ) {
             mGpuHistory.Clear();
-            mTimingSubmission = 0;
-            mLastGpuSampleTime = 0;
-            mTimingProfiler = profiler;
+            mTimedView = view;
         }
-        if ( profiler ) {
-            const auto &snapshot{ profiler->GetSnapshot() };
-            if ( snapshot.mSubmission != mTimingSubmission ) {
-                mTimingSubmission = snapshot.mSubmission;
-                if ( snapshot.mHasTiming && mGpuHistory.Push( core::as<core::f32>( snapshot.mFrameMilliseconds / 1000.0 ) ) ) {
-                    mLastGpuSampleTime = core::TimeService::Get()->GetTime();
-                }
+
+        if ( const auto &profiler{ system->GetContext()->GetGpuProfiler() }; profiler.GetCaptureCount() != 0 && profiler.GetCapture().mFrame != mTimedFrame ) {
+            mTimedFrame = profiler.GetCapture().mFrame;
+
+            if ( const auto milliseconds{ profiler.GetViewMilliseconds( view ) }; milliseconds > 0.0 && mGpuHistory.Push( core::as<core::f32>( milliseconds / 1000.0 ) ) ) {
+                mLastGpuSampleTime = core::TimeService::Get()->GetTime();
             }
         }
+
         // Never label a stopped or replaced view with an old bottleneck result.
         constexpr core::f64 kGpuSampleTimeoutSeconds{ 2.0 };
+
         if ( mGpuHistory.Count() && core::TimeService::Get()->GetTime() - mLastGpuSampleTime > kGpuSampleTimeoutSeconds ) {
             mGpuHistory.Clear();
         }
+
         mCpuFrames = mCpuHistory.Summarize();
         mGpuFrames = mGpuHistory.Summarize();
     }
@@ -221,6 +243,7 @@ namespace mikoto::editor {
         if ( auto* device{ RenderSystem::Get()->GetGpuDevice() } ) {
             mSnapshot.gpu = device->GetDeviceName();
             mSnapshot.gpuHeapUsage = static_cast<double>( device->GetMemoryUsage() );
+            mSnapshot.gpuSubmissions = CountPendingSubmissions( *device );
 
             const auto process{ device->GetProcessMemoryUsage() };
             mSnapshot.processGpuMemoryAvailable = process.mAvailable;
@@ -520,6 +543,7 @@ namespace mikoto::editor {
             Row( MKT_LOC( "stats_process_gpu_shared_ram" ).c_str(), mSnapshot.processGpuMemoryAvailable ? Memory( mSnapshot.processSharedGpuRam ).c_str() : unavailable.c_str() );
             Row( MKT_LOC( "stats_gpu_usage_backend_estimate" ).c_str(), mSnapshot.gpu.empty() ? unavailable.c_str() : Memory( mSnapshot.gpuHeapUsage ).c_str(),
                 MKT_LOC( "stats_backend_dependent_heap_accounting_this_is_not_the_process_vram" ).c_str() );
+            Row( MKT_LOC( "stats_gpu_submissions" ).c_str(), string::Format( "{}", mSnapshot.gpuSubmissions ).c_str(), MKT_LOC( "stats_gpu_submissions_help" ).c_str() );
             ImGui::EndTable();
         }
 

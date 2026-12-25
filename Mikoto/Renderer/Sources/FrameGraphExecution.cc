@@ -499,14 +499,13 @@ namespace mikoto::renderer {
 #if defined( MIKOTO_ENABLE_TRACY )
                 commands.CollectGpuProfile();
 #endif
-                mGpuProfiler->BeginFrame( commands, mFence );
+                if ( mGpuProfiler ) {
+                    mGpuProfiler->BeginView( commands, mGpuView );
+                }
 
                 // Every access history restarts before anything records, on any queue.
                 ResetTransientHistories();
             }
-
-            // Pipeline-statistics queries cannot span command lists: one range per graphics list.
-            mGpuProfiler->BeginStatistics( commands );
 
             BindResources( commands );
 
@@ -522,7 +521,7 @@ namespace mikoto::renderer {
 
                 const auto owner{ mSchedule.mBatchOfPass[index] };
                 const bool onGraphics{ owner == core::as<core::i32>( batchIndex ) };
-                const auto workload{ RecordPass( index, mSchedule.mBatches[owner], onGraphics ) };
+                const auto workload{ RecordPass( index, mSchedule.mBatches[owner] ) };
 
                 if ( onGraphics && workload != FGWorkload::eNone ) {
                     mWorkloadSwitchCount += previous != FGWorkload::eNone && workload != previous ? 1u : 0u;
@@ -539,17 +538,15 @@ namespace mikoto::renderer {
                 }
             }
 
-            mGpuProfiler->EndStatistics( commands );
-
-            if ( isLast ) {
-                mGpuProfiler->EndFrame( commands );
+            if ( isLast && mGpuProfiler ) {
+                mGpuProfiler->EndView( commands );
             }
 
             commands.Close();
         }
     }
 
-    auto FrameGraph::RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> FGWorkload {
+    auto FrameGraph::RecordPass( core::u32 index, const FGBatch &batch ) -> FGWorkload {
         auto &pass{ *mFramePasses[index] };
         rhi::CommandListHandle list{ batch.mCommands };
         auto &commands{ *list };
@@ -557,13 +554,13 @@ namespace mikoto::renderer {
         pass.mCommandList = list;
 
         // Built per execution: the pass's contexts are views over it.
-        FGPassRecording recording{ pass, *mNodeControl, *mResourceManager, mDevice, mDescriptorAllocator.get(), mPipelineLayout.GetPtr(), commands };
+        FGPassRecording recording{ pass, *mNodeControl, *mResourceManager, mDevice, mDescriptorAllocator.get(), mPipelineLayout.GetPtr(), commands, mGpuProfiler };
 
 #if defined( MIKOTO_ENABLE_TRACY )
         // Attribute CPU command recording to the pass declaration. GPU zones belong to
         // the first graphics batch's list, where the Tracy context collects them.
         // https://github.com/wolfpld/tracy/blob/v0.14.1/public/client/TracyScoped.hpp
-        const bool tracyZone{ profile && batch.mCommands.GetPtr() == mSchedule.mBatches.front().mCommands.GetPtr() };
+        const bool tracyZone{ batch.mCommands.GetPtr() == mSchedule.mBatches.front().mCommands.GetPtr() };
         const eastl::string_view file{ pass.mSourceLocation.file_name() };
         const eastl::string_view function{ pass.mSourceLocation.function_name() };
         const tracy::ScopedZone cpuZone{ pass.mSourceLocation.line(), file.data(), file.size(),
@@ -579,8 +576,8 @@ namespace mikoto::renderer {
         }
 #endif
 
-        if ( profile ) {
-            mGpuProfiler->BeginPass( commands, pass.mName );
+        if ( mGpuProfiler ) {
+            mGpuProfiler->BeginScope( commands, pass.mName, pass.mGroup );
         }
 
         // The pass's statistics include the barriers it records: those of its whole
@@ -593,8 +590,10 @@ namespace mikoto::renderer {
         pass.mExecuteCallback( recording, mBlackboard );
         recording.RestoreTargets();
 
-        if ( profile ) {
-            mGpuProfiler->EndPass( commands );
+        const auto work{ commands.GetStatistics() - baseline };
+
+        if ( mGpuProfiler ) {
+            mGpuProfiler->EndScope( commands, work );
         }
 
 #if defined( MIKOTO_ENABLE_TRACY )
@@ -607,7 +606,7 @@ namespace mikoto::renderer {
         auto &statistics{ *mStatisticsManager->GetNode( pass.mName ) };
 
         statistics.mLastExecutionTime = elapsed;
-        statistics.mCommands = commands.GetStatistics() - baseline;
+        statistics.mCommands = work;
         statistics.mDrawCallCount = core::as<core::u32>( statistics.mCommands.mDrawCallCount );
         statistics.mDispatchCallCount = core::as<core::u32>( statistics.mCommands.mDispatchCallCount );
 
@@ -788,8 +787,6 @@ namespace mikoto::renderer {
         for ( auto &resource: mResourceManager->GetReplacedResources() ) {
             mRetiredResources.push_back( { eastl::move( resource ), submissionFenceValue } );
         }
-
-        mGpuProfiler->Submitted( submissionFenceValue );
 
         ProcessReadbackTasks( submissionFenceValue );
     }

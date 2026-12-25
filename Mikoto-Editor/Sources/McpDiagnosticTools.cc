@@ -21,13 +21,15 @@
 
 #include <Engine/RuntimeConsole.hh>
 
-#include <Renderer/Core/GpuQueryProfiler.hh>
+#include <Renderer/Core/GpuProfileSummary.hh>
+#include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/SceneRenderer.hh>
 
 #include <Scene/World.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/GpuProfileFile.hh>
 #include <Application/RendererTools.hh>
 
 #include <Layers/EditorContext.hh>
@@ -38,7 +40,7 @@ namespace mikoto::editor::mcp {
 
     static constexpr core::i64 kDefaultLogLines{ 100 };
     static constexpr core::i64 kMaxLogLines{ 1000 };
-    static constexpr core::i64 kDefaultPassCount{ 15 };
+    static constexpr core::i64 kDefaultProfileFrames{ 64 };
 
     // Severity, most severe first; read_console keeps a level and everything above it.
     static auto GetSeverity( const engine::ConsoleLogLevel level ) -> core::i32 {
@@ -141,11 +143,9 @@ namespace mikoto::editor::mcp {
         catalog.Register( Tool{
             .mName = "get_stats",
             .mTitle = "Performance statistics",
-            .mDescription = "CPU and GPU frame times of the scene view, its slowest render passes, GPU memory and the scene's actor count.",
+            .mDescription = "CPU and GPU frame times of the scene view, GPU memory and the scene's actor count. get_gpu_profile has the passes.",
             .mGroup = "Diagnostics",
-            .mInputSchema = SchemaBuilder{}
-                                .Integer( "passes", "How many of the slowest passes to list ( default 15 )." )
-                                .Build(),
+            .mInputSchema = SchemaBuilder{}.Build(),
             .mHandler = [&context]( ToolCall& call ) {
                 const auto* system{ renderer::RenderSystem::GetPtr() };
                 nlohmann::json stats{};
@@ -159,31 +159,14 @@ namespace mikoto::editor::mcp {
                 }
 
                 const auto* renderer{ context.mEditorState ? context.mEditorState->mEditorRenderer : nullptr };
-                const auto* profiler{ renderer ? GetGraphInspection( *renderer ).GetGpuProfiler() : nullptr };
+                const auto view{ renderer ? GetGraphInspection( *renderer ).GetGpuView() : renderer::GpuView::kNone };
 
-                if ( profiler && profiler->GetSnapshot().mHasTiming ) {
-                    const auto& snapshot{ profiler->GetSnapshot() };
-                    eastl::vector<const renderer::GpuPassTiming*> passes{};
-
-                    for ( const auto& pass: snapshot.mPasses ) {
-                        passes.push_back( &pass );
-                    }
-
-                    eastl::sort( passes.begin(), passes.end(), []( const auto* left, const auto* right ) { return left->mMilliseconds > right->mMilliseconds; } );
-
-                    const auto count{ std::min<core::usize>( passes.size(), static_cast<core::usize>( std::max<core::i64>( 0, call.Get<core::i64>( "passes", kDefaultPassCount ) ) ) ) };
-                    nlohmann::json slowest = nlohmann::json::array();
-
-                    for ( core::usize index{}; index < count; ++index ) {
-                        slowest.push_back( { { "pass", std::string{ passes[index]->mName.c_str() } }, { "ms", passes[index]->mMilliseconds } } );
-                    }
-
-                    stats["gpuFrameMs"] = snapshot.mFrameMilliseconds;
-                    stats["slowestPasses"] = std::move( slowest );
+                if ( system && system->GetContext()->GetGpuProfiler().GetViewMilliseconds( view ) > 0.0 ) {
+                    stats["gpuFrameMs"] = system->GetContext()->GetGpuProfiler().GetViewMilliseconds( view );
                 }
                 else {
                     stats["gpuFrameMs"] = nullptr;
-                    stats["note"] = "GPU timings appear while the Scene view renders with the profiler on.";
+                    stats["note"] = "GPU times appear while the Scene view is drawn.";
                 }
 
                 if ( const auto* world{ context.mEditorState ? context.mEditorState->mActiveScene : nullptr } ) {
@@ -191,6 +174,52 @@ namespace mikoto::editor::mcp {
                 }
 
                 call.Finish( ToolResult::Json( std::move( stats ) ) );
+            },
+        } );
+
+        // Passes are only timed while somebody asks for them, so the call waits for its frames.
+        catalog.Register( Tool{
+            .mName = "get_gpu_profile",
+            .mTitle = "GPU profile",
+            .mDescription = "What a frame costs on the graphics card: every group and pass with the median, slow ( 95 % ) and worst time over several frames, by queue. "
+                            "Passes are timed from the first call on; when frameCount is lower than asked for, call it again.",
+            .mGroup = "Diagnostics",
+            .mInputSchema = SchemaBuilder{}
+                                .Integer( "frames", "How many of the newest frames to sum up ( default 64, at most 300 )." )
+                                .String( "view", "Only this view: its name in \"views\", for example \"Scene view\". All of them when it is left out." )
+                                .Build(),
+            .mHandler = []( ToolCall& call ) {
+                auto* system{ renderer::RenderSystem::GetPtr() };
+
+                if ( !system ) {
+                    call.Finish( ToolResult::Error( "Nothing is rendered." ) );
+                    return;
+                }
+
+                auto& profiler{ system->GetContext()->GetGpuProfiler() };
+                profiler.Request( renderer::GpuDetail::ePasses );
+
+                const auto frames{ std::clamp<core::i64>( call.Get<core::i64>( "frames", kDefaultProfileFrames ), 1, renderer::GpuProfiler::kHistoryFrames ) };
+                const auto wanted{ call.Get<std::string>( "view", {} ) };
+                auto view{ renderer::GpuView::kNone };
+                auto views = nlohmann::json::array();
+
+                if ( profiler.GetCaptureCount() != 0 ) {
+                    for ( const auto& candidate: profiler.GetCapture().mViews ) {
+                        const std::string name{ candidate.mName.data(), candidate.mName.size() };
+                        view = name == wanted ? candidate.mID : view;
+                        views.push_back( { { "name", name }, { "ms", candidate.mMilliseconds } } );
+                    }
+                }
+
+                if ( !wanted.empty() && view == renderer::GpuView::kNone ) {
+                    call.Finish( ToolResult::Error( "No view of that name was drawn in the last frame." ) );
+                    return;
+                }
+
+                auto profile = DescribeGpuProfile( renderer::SummarizeGpuProfile( renderer::GetNewestGpuCaptures( profiler, static_cast<core::u32>( frames ) ), view ) );
+                profile["views"] = std::move( views );
+                call.Finish( ToolResult::Json( std::move( profile ) ) );
             },
         } );
     }

@@ -96,14 +96,8 @@ namespace mikoto::renderer {
 
         auto *device{ RenderSystem::Get().GetGpuDevice() };
         image = asset::PrepareImageForUpload( image, *device );
-        return device->CreateTexture( rhi::TextureCreateDescription{}
+        return device->CreateTexture( asset::DescribeTexture( *image )
             .SetName( "ReflectionProbe_Atlas" )
-            .SetImageData( image )
-            .SetMipCount( image->mMipCount )
-            .SetWidth( image->mWidth )
-            .SetHeight( image->mHeight )
-            .SetDimensions( rhi::TextureDimension::eTexture2D )
-            .SetFormat( asset::GetTextureFormat( image->mFormat ) )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource ) );
     }
 }// namespace mikoto::renderer

@@ -41,6 +41,7 @@
 #include <Renderer/Core/SparseBufferUpload.hh>
 #include <Renderer/Denoising/Denoiser.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
+#include <Renderer/ForwardRenderer/Passes/OverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
@@ -109,8 +110,12 @@ namespace mikoto::renderer {
         /** Armatures and the overlays below; off for game views and previews. */
         bool mEditorOverlays{};
         bool mInfoOverlay{}; /**< rebuilds the graph: its passes exist only while it is shown */
-        InfoOverlayCorner mInfoOverlayCorner{ InfoOverlayCorner::eBottomRight };
+        OverlayCorner mInfoOverlayCorner{ OverlayCorner::eBottomRight };
         bool mInfiniteGrid{};
+
+        /** What the frame costs on the graphics card; in any view, built games included. Rebuilds the graph when it is shown or hidden. */
+        GpuOverlayDetail mGpuOverlay{ GpuOverlayDetail::eOff };
+        OverlayCorner mGpuOverlayCorner{ OverlayCorner::eBottomLeft };
 
         /** Mesh edges drawn over the shaded image. */
         bool mWireframeOverlay{};
@@ -348,8 +353,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD virtual auto GetPassStatistics() const
             -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & = 0;
 
-        /** The graph's GPU query profiler, or null when there is no graph. */
-        MKT_NODISCARD virtual auto GetGpuProfiler() const -> GpuQueryProfiler * = 0;
+        /** The renderer's view in GPU profiles ( GpuView::mID ). */
+        MKT_NODISCARD virtual auto GetGpuView() const -> core::u32 = 0;
 
         virtual ~IGraphInspection() = default;
     };

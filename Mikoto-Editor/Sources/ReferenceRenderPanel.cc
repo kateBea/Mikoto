@@ -438,15 +438,9 @@ namespace mikoto::editor {
             image->mBufferSpan = memory::BufferSpanHandle::New( comparison.mErrorMap.data(), comparison.mErrorMap.size() );
             image = asset::PrepareImageForUpload( image, *mDevice );
 
-            mErrorMap = mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+            mErrorMap = mDevice->CreateTexture( asset::DescribeTexture( *image )
                 .SetName( "Reference FLIP error" )
-                .SetMipCount( image->mMipCount )
-                .SetWidth( image->mWidth )
-                .SetHeight( image->mHeight )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetFormat( asset::GetTextureFormat( image->mFormat ) )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetImageData( image ) );
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
 
             comparison.mErrorMap.clear();
             mComparison = eastl::move( comparison );

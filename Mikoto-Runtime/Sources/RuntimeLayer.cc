@@ -90,7 +90,7 @@ namespace mikoto::runtime {
 
         const auto& settings{ mProject->GetSceneRendererSettings() };
         mRenderer = ISceneRenderer::Create()
-            .SetName( "GameRenderer" )
+            .SetName( "Game view" )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
             .SetRenderResolution( settings.mResolution )
             .SetMultisampling( settings.mMultisampling )

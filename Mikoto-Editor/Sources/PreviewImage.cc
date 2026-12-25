@@ -41,14 +41,9 @@ namespace mikoto::editor {
             }
 
             // The same raw upload as the editor's title bar logo ( EditorLayer::InitTitleBar ).
-            return device->CreateTexture( TextureCreateDescription{}
+            return device->CreateTexture( asset::DescribeTexture( *image )
                 .SetName( name )
-                .SetImageData( image )
-                .SetWidth( image->mWidth )
-                .SetHeight( image->mHeight )
-                .SetDimensions( TextureDimension::eTexture2D )
-                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopyDest )
-                .SetFormat( Format::eRGBA8_UNORM ) );
+                .SetUsage( TextureUsageFlagsBits::ShaderResource ) );
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_WARN( "Cannot load the preview '{}': {}", path.GetC_Str(), error.what() );
             return {};

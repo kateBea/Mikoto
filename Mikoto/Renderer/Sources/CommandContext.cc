@@ -130,8 +130,13 @@ namespace mikoto::renderer {
     // =================================================
 
     FGPassRecording::FGPassRecording( FrameGraphPass &pass, const FGNodeControl &control, FGResourceManager &resources, rhi::IGpuDevice *device,
-        FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands )
-        : mPass{ pass }, mControl{ control }, mResources{ resources }, mDevice{ device }, mDescriptors{ descriptors }, mLayout{ layout }, mCommands{ commands } {
+        FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands,
+        GpuProfiler *profiler )
+        : mPass{ pass }, mControl{ control }, mResources{ resources }, mDevice{ device }, mDescriptors{ descriptors }, mLayout{ layout }, mCommands{ commands }, mGpuProfiler{ profiler } {
+    }
+
+    auto FGPassRecording::GetGpuProfiler() const -> GpuProfiler * {
+        return mGpuProfiler;
     }
 
     auto FGPassRecording::GetPass() -> FrameGraphPass & {
@@ -445,9 +450,17 @@ namespace mikoto::renderer {
 
     auto PassContext::BeginDebugLabel( const eastl::string_view name ) -> void {
         mRecording.GetCommands().BeginDebugLabel( name, rhi::kColorTransparent );
+
+        if ( auto *profiler{ mRecording.GetGpuProfiler() } ) {
+            profiler->BeginScope( mRecording.GetCommands(), name );
+        }
     }
 
     auto PassContext::EndDebugLabel() -> void {
+        if ( auto *profiler{ mRecording.GetGpuProfiler() } ) {
+            profiler->EndScope( mRecording.GetCommands() );
+        }
+
         mRecording.GetCommands().EndDebugLabel();
     }
 

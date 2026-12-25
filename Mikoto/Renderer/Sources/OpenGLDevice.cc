@@ -860,7 +860,7 @@ namespace mikoto::renderer::opengl {
 
     auto Device::GetQueryCapabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities {
         mState->RequireOwner();
-        return QueryPool::Capabilities( type, queue );
+        return QueryPool::GetCapabilities( type, queue );
     }
 
     auto Device::CreateQueryPool( const renderer::rhi::QueryPoolDescription &desc ) -> renderer::rhi::QueryPoolHandle {
@@ -1412,6 +1412,8 @@ namespace mikoto::renderer::opengl {
     }
 
     auto Queue::Destroy() -> void {
+        mSubmittedWork.Clear();
+
         auto submissions{ eastl::move( mCompletionMarkers ) };
         mState->Retire( [submissions = eastl::move( submissions )] {
             for ( const auto& submission: submissions ) {
@@ -1419,6 +1421,19 @@ namespace mikoto::renderer::opengl {
             }
         } );
         mIsAllocated = false;
+    }
+
+    auto Queue::GetTimestampCalibration() const -> rhi::TimestampCalibration {
+        const auto capabilities{ QueryPool::GetCapabilities( rhi::QueryType::eTimestamp, mType ) };
+
+        return rhi::TimestampCalibration{
+            .mTickNanoseconds = capabilities.mTimestampPeriodNs,
+            .mValidMask = capabilities.mTimestampValidBits < 64 ? ( core::u64{ 1 } << capabilities.mTimestampValidBits ) - 1 : ~core::u64{},
+        };
+    }
+
+    auto Queue::GetPendingSubmissionCount() const -> core::usize {
+        return mSubmittedWork.GetCount();
     }
 
     auto Queue::GetCurrentTimeline() const -> core::u64 {
@@ -1461,6 +1476,8 @@ namespace mikoto::renderer::opengl {
             mCompletedValue.store( it->mValue, std::memory_order_release );
             it = mCompletionMarkers.erase( it );
         }
+
+        mSubmittedWork.Collect( GetCurrentTimeline() );
     }
 
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo &info ) -> void {
@@ -1518,6 +1535,7 @@ namespace mikoto::renderer::opengl {
 
         mSubmissionValue = pending.mValue;
         mCompletionMarkers.push_back( eastl::move( pending ) );
+        mSubmittedWork.Add( mSubmissionValue, info );
 
         for ( auto command: info.mCommands ) {
             core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, mSubmissionValue );
@@ -1585,8 +1603,7 @@ namespace mikoto::renderer::opengl {
         const auto vao{ eastl::exchange( mVertexArray, 0 ) };
         const auto push{ eastl::exchange( mPushBuffer, 0 ) };
 
-        // The caller has completed submitted work before destruction. Only
-        // native GL deletion needs the context thread; no recording survives here.
+        // Only native GL deletion needs the context thread; no recording survives here.
         mCommands.clear();
         mCurrentRecordingContext.reset();
         mRecordingContexts.clear();
@@ -2446,124 +2463,32 @@ namespace mikoto::renderer::opengl {
         return mQueueType;
     }
 
-    auto CommandList::Reset( rhi::IQueryPool *queryPool ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
-
-        if ( pool.mActive != ~0u ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot reset an active query pool." );
-        }
-
-        // GL query objects are reused by the next Begin/QueryCounter. The caller
-        // must obey IQueryPool's completion-fence rule before resetting a pool.
-        dynamic_cast<CommandList &>( commands ).Record( [keep = core::Ref<QueryPool>{ &pool }] {
+    auto CommandList::BeginQuery( rhi::IQueryPool *queryPool, const core::u32 index ) -> void {
+        Record( [pool = GetQueryPool( queryPool, index ), index] {
+            pool->Begin( index );
         } );
-        eastl::fill( pool.mSlots.begin(), pool.mSlots.end(), QueryPool::SlotState::eReady );
     }
 
-    auto CommandList::BeginQuery( rhi::IQueryPool *queryPool, core::u32 index ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
-
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mDescription.mType == renderer::rhi::QueryType::eTimestamp || pool.mSlots[index] != QueryPool::SlotState::eReady || pool.mActive != ~0u ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid query begin or overlapping query range." );
-        }
-
-        dynamic_cast<CommandList &>( commands ).Record( [keep = core::Ref<QueryPool>{ &pool }, index] {
-            for ( core::u32 i{}; i < keep->mTargets.size(); ++i ) {
-                const auto target{ keep->mTargets[i] };
-                const auto stream{ keep->mDescription.mType == renderer::rhi::QueryType::eTransformFeedback ? keep->mDescription.mStream : 0 };
-                GLint active{};
-                glGetQueryIndexediv( target, stream, GL_CURRENT_QUERY, &active );
-
-                if ( active ) {
-                    MKT_THROW_RUNTIME_ERROR( "Another OpenGL query of this type is already active." );
-                }
-            }
-
-            for ( core::u32 i{}; i < keep->mTargets.size(); ++i ) {
-                const auto stream{ keep->mDescription.mType == renderer::rhi::QueryType::eTransformFeedback ? keep->mDescription.mStream : 0 };
-                glBeginQueryIndexed( keep->mTargets[i], stream, keep->mQueries[index * keep->mTargets.size() + i] );
-            }
+    auto CommandList::EndQuery( rhi::IQueryPool *queryPool, const core::u32 index ) -> void {
+        Record( [pool = GetQueryPool( queryPool, index ), index] {
+            pool->End( index );
         } );
-        pool.mSlots[index] = QueryPool::SlotState::eActive;
-        pool.mActive = index;
-        pool.mActiveCommands = &commands;
     }
 
-    auto CommandList::EndQuery( rhi::IQueryPool *queryPool, core::u32 index ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
-
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mActive != index || pool.mSlots[index] != QueryPool::SlotState::eActive || pool.mActiveCommands != &commands ) {
-            MKT_THROW_RUNTIME_ERROR( "Query end does not match its begin." );
-        }
-
-        dynamic_cast<CommandList &>( commands ).Record( [keep = core::Ref<QueryPool>{ &pool }] {
-            for ( const auto target: keep->mTargets ) {
-                glEndQueryIndexed( target, keep->mDescription.mType == renderer::rhi::QueryType::eTransformFeedback ? keep->mDescription.mStream : 0 );
-            }
+    auto CommandList::WriteTimestamp( rhi::IQueryPool *queryPool, const core::u32 index ) -> void {
+        Record( [pool = GetQueryPool( queryPool, index ), index] {
+            pool->WriteTimestamp( index );
         } );
-        pool.mSlots[index] = QueryPool::SlotState::eEnded;
-        pool.mActive = ~0u;
-        pool.mActiveCommands = nullptr;
     }
 
-    auto CommandList::WriteTimestamp( rhi::IQueryPool *queryPool, core::u32 index ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
+    auto CommandList::GetQueryPool( rhi::IQueryPool *queryPool, const core::u32 index ) const -> core::Ref<QueryPool> {
+        auto *pool{ core::checked_cast<QueryPool *>( queryPool ) };
 
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mDescription.mType != renderer::rhi::QueryType::eTimestamp || pool.mSlots[index] != QueryPool::SlotState::eReady ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid timestamp query write." );
+        if ( !mRecording ) {
+            MKT_THROW_RUNTIME_ERROR( "Queries need a recording command list." );
         }
 
-        dynamic_cast<CommandList &>( commands ).Record( [keep = core::Ref<QueryPool>{ &pool }, index] {
-            glQueryCounter( keep->mQueries[index], GL_TIMESTAMP );
-        } );
-        pool.mSlots[index] = QueryPool::SlotState::eEnded;
-    }
-
-    auto CommandList::Resolve( rhi::IQueryPool *queryPool, core::u32 first, core::u32 count ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
-
-        pool.ValidateRange( first, count );
-
-        for ( core::u32 i{ first }; i < first + count; ++i ) {
-
-            if ( pool.mSlots[i] != QueryPool::SlotState::eEnded ) {
-                MKT_THROW_RUNTIME_ERROR( "Resolve requires completed query ranges." );
-            }
-        }
-
-        dynamic_cast<CommandList &>( commands ).Record( [keep = core::Ref<QueryPool>{ &pool }] {
-        } );
-        eastl::fill( pool.mSlots.begin() + first, pool.mSlots.begin() + first + count, QueryPool::SlotState::eResolved );
-    }
-
-    auto CommandList::ValidateQueryPool( rhi::IQueryPool *queryPool ) const -> QueryPool & {
-        auto *nativePool{ dynamic_cast<QueryPool *>( queryPool ) };
-
-        if ( !nativePool ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool belongs to a different backend or is null." );
-        }
-
-        auto &pool{ *nativePool };
-
-        if ( !pool.IsReady() || this->mState != pool.mState || !this->mRecording ) {
-            MKT_THROW_RUNTIME_ERROR( "Queries require an initialized pool and a recording command list from the same OpenGL device." );
-        }
-
-        if ( GetQueueType() != pool.mDescription.mQueue ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool and command list use different queue types." );
-        }
-
-        return pool;
+        rhi::ValidateQueries( pool->GetDescription(), index, 1 );
+        return core::Ref<QueryPool>{ pool };
     }
 }// namespace mikoto::renderer::opengl

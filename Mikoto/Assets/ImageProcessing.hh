@@ -163,6 +163,22 @@ namespace mikoto::asset {
 
 
     /**
+     * An image's pixels, as a graphics card takes them. The bytes are shared, not copied.
+     * @param image Image with its CPU-owned pixels.
+     * @returns The bytes and what they are.
+     */
+    MKT_NODISCARD auto GetTextureData( const Image& image ) -> renderer::rhi::TextureData;
+
+
+    /**
+     * A 2D texture with an image's size, mips, format and pixels. Callers add its name and usage.
+     * @param image Image with its CPU-owned pixels.
+     * @returns Description to create the texture from.
+     */
+    MKT_NODISCARD auto DescribeTexture( const Image& image ) -> renderer::rhi::TextureCreateDescription;
+
+
+    /**
      * HDR retains floating-point samples. preserve16Bit promotes 16-bit LDR data
      * to linear RGBA32F without gamma conversion, for numerical textures such as heightmaps.
      * @param file Retained file supplying encoded or serialized data.

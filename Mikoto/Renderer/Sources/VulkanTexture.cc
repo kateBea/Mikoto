@@ -190,15 +190,13 @@ namespace mikoto::renderer::vulkan {
           mHeight{ data.mHeight },
           mDepth{ data.mDimension == rhi::TextureDimension::eTexture3D ? data.mDepth : 1u },
           mMipCount{ data.mMipCount },
-          mImageData{ data.mImageHandle },
-          mBufferSpan{ data.mBufferSpan },
+          mInitialData{ data.mInitialData },
           mFormat{ data.mFormat },
           mDimension{ data.mDimension },
           mInitialLayout{ data.mInitialLayout },
           mSubResources{ data.mSubresourceSet },
           mMultisampling{ data.mMultisampling },
-          mTextureUsage{ data.mUsage },
-          mKeepInitializerResources{ data.mKeepInitializerResources } {
+          mTextureUsage{ data.mUsage } {
         MKT_BEGIN_PROFILER();
 
         mHeapType = data.mHeapType;
@@ -245,8 +243,9 @@ namespace mikoto::renderer::vulkan {
         mIsAllocated = false;
     }
 
-    auto Texture::CopyInitialData( memory::BufferSpanHandle buffer ) -> void {
+    auto Texture::CopyInitialData( const rhi::TextureData &data ) -> void {
         MKT_BEGIN_PROFILER();
+        rhi::ValidateTextureData( *this, data );
 
         core::u64 fenceValue{ 0 };
         renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
@@ -260,7 +259,7 @@ namespace mikoto::renderer::vulkan {
             .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
             .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
             .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
-        cmd->Write( this, buffer->GetData(), buffer->GetSize() );
+        cmd->Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
         if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
             mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
         }
@@ -432,11 +431,9 @@ namespace mikoto::renderer::vulkan {
 
             allocator->SetAllocationName( mImageAllocation.mAllocation, mDebugName.c_str() );
 
-            if ( !mImageData.IsEmpty() ) {
-                CopyInitialData( mImageData->mBufferSpan );
-            }
-            else if ( !mBufferSpan.IsEmpty() ) {
-                CopyInitialData( mBufferSpan );
+            if ( !mInitialData.IsEmpty() ) {
+                CopyInitialData( mInitialData );
+                mInitialData = {};
             }
             else if ( mInitialLayout != rhi::TextureLayoutBits::Unknown ) {
                 // Just transition state if needed, otherwise leave in undefined because that is
@@ -462,11 +459,6 @@ namespace mikoto::renderer::vulkan {
                         .AddCommandList( cmd ) };
                 mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( submitInfo );
                 ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );
-            }
-
-            if ( !mKeepInitializerResources ) {
-                mImageData.Reset();
-                mBufferSpan.Reset();
             }
 
             // Depth textures can be sampled or copied without depth-target usage.
@@ -582,18 +574,6 @@ namespace mikoto::renderer::vulkan {
 
     auto Texture::GetTextureUsage() const -> rhi::TextureUsageFlags {
         return mTextureUsage;
-    }
-
-    auto Texture::GetImage() const -> asset::ImageHandle {
-        return mImageData;
-    }
-
-    auto Texture::GetSizeBytes() const -> core::usize {
-        if ( mImageData && mImageData->mBufferSpan ) {
-            return mImageData->mBufferSpan->GetSize();
-        }
-
-        return mBufferSpan ? mBufferSpan->GetSize() : 0;
     }
 
     auto Texture::GetDimension() const -> rhi::TextureDimension {

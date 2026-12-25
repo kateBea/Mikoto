@@ -15,25 +15,28 @@
 #ifndef MIKOTO_RENDERER_RHI_QUERY_POOL_HH
 #define MIKOTO_RENDERER_RHI_QUERY_POOL_HH
 
-#include <EASTL/array.h>
+#include <EASTL/span.h>
 
-#include <Renderer/Rhi/Fence.hh>
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
 #include <Renderer/Rhi/DeviceObject.hh>
-#include <Renderer/Rhi/CommandList.hh>
+#include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer::rhi {
-    /** What a query measures. */
+
+    /** What a query measures. Not every API has every kind: GetQueryCapabilities says so, and why. */
     enum class QueryType : core::u32 {
-        eTimestamp,
-        eOcclusion,
-        ePipelineStatistics,
-        eTransformFeedback,
-        eMeshShader,
-        eResultStatus,
-        eVideoEncodeFeedback,
-        ePerformance,
-        eIntelPerformance,
-        eElapsedTimer,
+        eTimestamp,           /**< When the graphics card got here. One value in ticks. Every API. */
+        eOcclusion,           /**< Samples that passed the depth and stencil tests. Vulkan, Direct3D 12 and OpenGL. */
+        ePipelineStatistics,  /**< The counters of PipelineStatistic. Vulkan, Direct3D 12 and OpenGL. */
+        eTransformFeedback,   /**< Primitives written to a stream output buffer, and those it had needed. Direct3D 12 and OpenGL. */
+        eMeshShader,          /**< Task and mesh shader counters. Direct3D 12; ePipelineStatistics has them too, there and on Vulkan. */
+        eResultStatus,        /**< Whether a video operation worked. Part of Vulkan's video queues, not exposed. */
+        eVideoEncodeFeedback, /**< Where an encoded picture ended up. Used inside the Vulkan encoder, not exposed. */
+        ePerformance,         /**< Hardware counters, VK_KHR_performance_query. Not exposed. */
+        eIntelPerformance,    /**< Hardware counters, VK_INTEL_performance_query. Not exposed. */
+        eElapsedTimer,        /**< The time between begin and end. One value in ticks. OpenGL. */
         eCount
     };
 
@@ -72,88 +75,63 @@ namespace mikoto::renderer::rhi {
         QueueType mQueue{ QueueType::eGraphics };
         core::u32 mCount{ 2 };
 
-        /** Zero requests every supported statistic, otherwise select explicit bits. */
+        /** Bits of PipelineStatistic. Zero asks for every supported one. */
         core::u64 mStatisticsMask{};
 
         /** False returns binary visibility; true returns samples passing depth/stencil. */
         bool mPreciseOcclusion{};
         core::u32 mStream{};
-
     };
 
-    /** The values of one query. */
-    struct QueryResult {
-        /**
-         * Timestamps/occlusion/elapsed timers use element 0. Stream output uses written/needed
-         * in 0/1. Pipeline statistics use PipelineStatistic indices.
-         */
-        eastl::array<core::u64, static_cast<core::usize>( PipelineStatistic::eCount )> mValues{};
-        core::u64 mValidMask{};
+    /** The same moment on a queue's clock and on the CPU's, to put timestamps of any queue on one time line. */
+    struct TimestampCalibration {
+        core::u64 mGpuTicks{};
+        core::f64 mCpuNanoseconds{};
+
+        core::f64 mTickNanoseconds{}; /**< Zero while the clock isn't known. */
+        core::u64 mValidMask{ ~core::u64{} };
+
+        MKT_NODISCARD auto IsValid() const -> bool;
+
+        /** When a timestamp was taken, on the CPU's clock. */
+        MKT_NODISCARD auto GetNanoseconds( core::u64 ticks ) const -> core::f64;
     };
 
-    /** Measures time, visible samples or pipeline statistics on the graphics card. Results arrive some frames later. */
+    /**
+     * Slots the graphics card writes measurements into.
+     *
+     * Reset slots, write them with a command list, and read them once its submission is done.
+     */
     class IQueryPool : public DeviceObject {
     public:
+        /** Makes slots writable again. The graphics card has to be done with them. */
+        virtual auto Reset( core::u32 first, core::u32 count ) -> void = 0;
+
         /**
-         * Returns the immutable description used to create this pool.
-         * @returns Query type, queue family, slot count, and type-specific options.
+         * Copies the values of queries, one query after another. Never waits.
+         * @param first First query to read.
+         * @param values Room for GetValueCount values per query. Counters come in the order of PipelineStatistic.
+         * @returns False while one of the queries isn't written yet.
+         * @pre The submissions that wrote the queries are done.
          */
+        MKT_NODISCARD virtual auto Read( core::u32 first, eastl::span<core::u64> values ) const -> bool = 0;
+
+        /** The description it was made from, with the statistics it really has. */
         MKT_NODISCARD virtual auto GetDescription() const -> const QueryPoolDescription& = 0;
 
-        /**
-         * Returns capabilities reported by the active graphics backend.
-         * @returns Support status, timestamp conversion data, and statistic limits.
-         * @note A pool can be created while unsupported; callers should inspect
-         *       this value before recording commands.
-         */
-        MKT_NODISCARD virtual auto GetCapabilities() const -> const QueryCapabilities& = 0;
-
-        /**
-         * Attempts to read one resolved query result without waiting.
-         *
-         * @param index Zero-based slot to read.
-         * @param completion Fence from the submission containing Resolve().
-         * @param value Completion value that must have been reached.
-         * @param result Destination for the result when it is ready.
-         * @returns True when the fence and query data are complete; false otherwise.
-         * @pre The slot was resolved through the command-list interface.
-         * @note This method never blocks and leaves @p result unchanged when false.
-         */
-        MKT_NODISCARD virtual auto TryGetResult( core::u32 index, const IFence& completion, core::u64 value, QueryResult& result ) -> bool = 0;
-
-        /**
-         * Converts two timestamp values to milliseconds.
-         *
-         * @param begin Beginning timestamp. Pass zero when using an absolute end value.
-         * @param end Ending timestamp.
-         * @returns Elapsed duration in milliseconds using the pool's timestamp period.
-         * @pre The pool describes a timestamp or elapsed-timer query and timestamps
-         *      came from the same device and calibration domain.
-         * @note Handles backend timestamp wrap according to the reported valid-bit width.
-         */
-        MKT_NODISCARD virtual auto GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 = 0;
-
         ~IQueryPool() override = default;
-
-    protected:
-        /**
-         * Validates a contiguous slot range for a recording operation.
-         * @param first First zero-based slot.
-         * @param count Number of consecutive slots.
-         * @throws core::RuntimeException If the range is empty or exceeds capacity.
-         */
-        virtual auto ValidateRange( core::u32 first, core::u32 count ) const -> void = 0;
-
-        /**
-         * Reads a result after the submission completion fence has passed.
-         * @param index Zero-based slot to read.
-         * @param result Destination for backend data.
-         * @returns True when the backend result is available without waiting.
-         */
-        MKT_NODISCARD virtual auto ReadCompleted( core::u32 index, QueryResult& result ) -> bool = 0;
     };
 
     using QueryPoolHandle = core::Ref<IQueryPool>;
+
+    /** How many values one query of a pool has. */
+    MKT_NODISCARD auto GetValueCount( const QueryPoolDescription& description ) -> core::u32;
+
+    /** Checks a description against the device, and fills in what it leaves open. Throws when it cannot be met. */
+    MKT_NODISCARD auto ResolveQueryPool( QueryPoolDescription description, const QueryCapabilities& capabilities ) -> QueryPoolDescription;
+
+    /** Checks that queries exist. Throws otherwise. */
+    auto ValidateQueries( const QueryPoolDescription& description, core::u32 first, core::u32 count ) -> void;
 
 }// namespace mikoto::renderer::rhi
 

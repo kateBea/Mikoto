@@ -44,7 +44,6 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto GetWidth() const -> core::u32;
         MKT_NODISCARD auto GetHeight() const -> core::u32;
-        MKT_NODISCARD auto GetImage() const -> asset::ImageHandle;
 
         MKT_NODISCARD auto GetFormat() const -> renderer::rhi::Format;
         MKT_NODISCARD auto GetSampleCount() const -> renderer::rhi::Multisampling;
@@ -53,7 +52,6 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::rhi::ITexture>;
 
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize;
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;

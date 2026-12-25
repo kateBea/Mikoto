@@ -51,6 +51,7 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/SubmittedWork.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Rhi/CommandList.hh>
 
@@ -312,13 +313,11 @@ namespace mikoto::renderer::vulkan {
         auto EndGpuProfileZone() -> void override;
         auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
 
-        auto Reset( rhi::IQueryPool* pool ) -> void override;
         auto EndQuery( rhi::IQueryPool* pool, core::u32 index ) -> void override;
         auto BeginQuery( rhi::IQueryPool* pool, core::u32 index ) -> void override;
 
         auto WriteTimestamp( rhi::IQueryPool* pool, core::u32 index ) -> void override;
 
-        auto Resolve( rhi::IQueryPool* pool, core::u32 first, core::u32 count ) -> void override;
 
         auto Build( rhi::IAccelerationStructure* structure ) -> void override;
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
@@ -367,7 +366,8 @@ namespace mikoto::renderer::vulkan {
         auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
         auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
 
-        auto ValidateQueryPool( rhi::IQueryPool* pool ) const -> QueryPool&;
+        /** Checks a query for this recording, and keeps its pool alive. */
+        auto GetQueryPool( rhi::IQueryPool* pool, core::u32 index ) -> const QueryPool&;
 
         auto Destroy() -> void override;
         auto Initialize() -> void override;
@@ -435,10 +435,14 @@ namespace mikoto::renderer::vulkan {
         auto AllocateCmdList( rhi::QueueType type ) -> renderer::rhi::CommandListHandle;
 
         auto WaitIdle() -> void;
+
+        /** Lets go of the command lists and fences the graphics card is done with. */
         auto CollectGarbage() -> void;
 
         MKT_NODISCARD auto GetType() const -> rhi::QueueType override;
         MKT_NODISCARD auto GetOpSupportFlags() const -> rhi::QueueOpSupportFlags override;
+        MKT_NODISCARD auto GetPendingSubmissionCount() const -> core::usize override;
+        MKT_NODISCARD auto GetTimestampCalibration() const -> rhi::TimestampCalibration override;
 
         MKT_NODISCARD auto GetCurrentTimeline() -> core::u64;
 
@@ -485,6 +489,7 @@ namespace mikoto::renderer::vulkan {
         rhi::FenceHandle mTimelineSemaphore{};
 
         std::mutex mSubmissionMutex{};
+        rhi::SubmittedWork mSubmittedWork{};
 
         // For debug
         eastl::string mSubmissionLabel{};

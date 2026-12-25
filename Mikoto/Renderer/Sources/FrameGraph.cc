@@ -154,7 +154,6 @@ namespace mikoto::renderer {
         mRecorder = eastl::make_unique<FGTaskRecorder>( mDevice );
 
         mStatisticsManager = eastl::make_unique<FGStatisticsManager>();
-        mGpuProfiler = eastl::make_unique<GpuQueryProfiler>( mDevice );
 
         mScheduler = eastl::make_unique<FGScheduler>( mDevice );
         mGraphCompiler = eastl::make_unique<FGCompiler>( mDevice );
@@ -461,6 +460,7 @@ namespace mikoto::renderer {
 
         FrameGraphPass &node{ mNodeControl->mNodes[key] = FrameGraphPass{
                                   .mName{ key },
+                                  .mGroup{ mPassGroup },
                                   .mDebugLabel{ string::Format( "Pass: {}", key.c_str() ) },
                                   .mSourceLocation = source,
                                   .mType = type,
@@ -605,8 +605,21 @@ namespace mikoto::renderer {
         return *mStatisticsManager;
     }
 
-    auto FrameGraph::GetGpuProfiler() -> GpuQueryProfiler & {
-        return *mGpuProfiler;
+    auto FrameGraph::SetPassGroup( const eastl::string_view group ) -> void {
+        mPassGroup = group;
+    }
+
+    auto FrameGraph::SetGpuProfiler( GpuProfiler &profiler, const core::u32 view ) -> void {
+        mGpuProfiler = MKT_ADDRESSOF( profiler );
+        mGpuView = view;
+    }
+
+    auto FrameGraph::GetGpuView() const -> core::u32 {
+        return mGpuView;
+    }
+
+    auto FrameGraph::GetGpuProfiler() const -> GpuProfiler * {
+        return mGpuProfiler;
     }
 
     auto FrameGraph::GetDescriptorTable() const -> rhi::DescriptorTableHandle {

@@ -257,8 +257,6 @@ namespace mikoto::asset {
                         entry->BumpRevision();
                         if constexpr ( requires( const T& value ) { value.GetResidentMemoryUsage(); } ) {
                             entry->mMemory = result ? result->GetResidentMemoryUsage() : AssetMemoryUsage{};
-                        } else if constexpr ( requires( const T& value ) { value.GetStorageSizeBytes(); } ) {
-                            entry->mMemory = { result ? result->GetSizeBytes() : 0, result ? result->GetStorageSizeBytes() : 0 };
                         }
                         entry->mState = result ? LoadState::eReady : LoadState::eFailed;
                     }

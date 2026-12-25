@@ -152,7 +152,7 @@ namespace mikoto::scene {
         }
 
         auto view{ renderer::ISceneRenderer::Create()
-            .SetName( "ReflectionProbeCapture" )
+            .SetName( "Reflection probe" )
             .SetDevice( device )
             .SetRenderResolution( kCaptureResolutions[index] )
             .Build() };

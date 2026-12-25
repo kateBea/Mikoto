@@ -24,10 +24,11 @@
 #include <Core/Blackboard.hh>
 #include <Core/Core.hh>
 
+#include <Renderer/Core/GpuProfiler.hh>
+
 namespace mikoto::renderer {
     class FrameGraph;
     class FGResourcePreparationContext;
-    class GpuQueryProfiler;
 
     /** A world's own frame graph: work done once per frame for the world, before
      * any of its views. The first view that prepares in a frame prepares it, and the first view
@@ -57,8 +58,8 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto HasWork( eastl::string_view name ) const -> bool;
 
-        /** The graph's GPU timings ( for editor statistics ), or null before the first build. */
-        MKT_NODISCARD auto GetGpuProfiler() -> GpuQueryProfiler *;
+        /** The graph's view in GPU profiles ( GpuView::mID ). */
+        MKT_NODISCARD auto GetGpuView() const -> core::u32;
 
         ~WorldRenderGraph();
 
@@ -73,6 +74,7 @@ namespace mikoto::renderer {
     private:
         eastl::vector<Work> mWork{};
         eastl::unique_ptr<FrameGraph> mGraph{};
+        core::u32 mGpuView{ GpuView::kNone };
         bool mRebuild{};
         core::u64 mPreparedFrame{ ~core::u64{} };
         core::u64 mExecutedFrame{ ~core::u64{} };

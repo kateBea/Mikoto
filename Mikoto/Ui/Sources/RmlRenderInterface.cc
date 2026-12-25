@@ -292,9 +292,12 @@ namespace mikoto::ui {
                 .SetHeight( static_cast<u32>( dimensions.y ) )
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
                 .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetBufferData( memory::BufferSpanHandle::New( source.data(), source.size() ) )
-                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) ) };
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+                .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
+                .SetInitialData( renderer::rhi::TextureData{
+                    .mBytes = memory::BufferSpanHandle::New( source.data(), source.size() ),
+                    .mFormat = renderer::rhi::Format::eRGBA8_UNORM,
+                } ) ) };
 
         if ( !texture ) {
             return {};
@@ -560,9 +563,12 @@ namespace mikoto::ui {
                 .SetHeight( size.y )
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
                 .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetBufferData( memory::BufferSpanHandle::New( transparent.data(), transparent.size() ) )
-                .SetFormat( renderer::rhi::Format::eBGRA8_UNORM ) ) };
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+                .SetFormat( renderer::rhi::Format::eBGRA8_UNORM )
+                .SetInitialData( renderer::rhi::TextureData{
+                    .mBytes = memory::BufferSpanHandle::New( transparent.data(), transparent.size() ),
+                    .mFormat = renderer::rhi::Format::eBGRA8_UNORM,
+                } ) ) };
 
         if ( !texture ) {
             return {};

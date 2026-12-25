@@ -96,7 +96,6 @@ namespace mikoto::renderer::vulkan {
         // Native creation parameters, available before the image exists.
         MKT_NODISCARD auto GetImageCreateInfo() const -> VkImageCreateInfo;
 
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
         MKT_NODISCARD auto GetWidth() const -> core::u32 override;
@@ -107,7 +106,6 @@ namespace mikoto::renderer::vulkan {
 
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
 
-        MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
 
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
         MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
@@ -127,7 +125,7 @@ namespace mikoto::renderer::vulkan {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto CopyInitialData( memory::BufferSpanHandle buffer ) -> void;
+        auto CopyInitialData( const rhi::TextureData &data ) -> void;
 
     private:
         core::u32 mWidth{};
@@ -135,8 +133,7 @@ namespace mikoto::renderer::vulkan {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        asset::ImageHandle mImageData{};
-        memory::BufferSpanHandle mBufferSpan{};
+        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
@@ -164,7 +161,6 @@ namespace mikoto::renderer::vulkan {
         VkImageViewCreateInfo mImageViewCreateInfo{};
 
         bool mIsImageExternal{ false };
-        bool mKeepInitializerResources{ false };
         core::Ref<core::Resource> mExternalOwner{};
     };
 }// namespace mikoto::renderer::vulkan

@@ -15,8 +15,6 @@
 #ifndef MIKOTO_RENDERER_RHI_VULKAN_VULKAN_QUERY_POOL_HH
 #define MIKOTO_RENDERER_RHI_VULKAN_VULKAN_QUERY_POOL_HH
 
-#include <EASTL/vector.h>
-
 #include <volk.h>
 
 #include <Core/Core.hh>
@@ -26,55 +24,30 @@
 
 namespace mikoto::renderer::vulkan {
 
+    /** Queries of one kind. Reset and read from the CPU. */
     class QueryPool final : public rhi::IQueryPool {
     public:
-        QueryPool( const rhi::QueryPoolDescription& description );
+        explicit QueryPool( const rhi::QueryPoolDescription& description );
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+        auto Reset( core::u32 first, core::u32 count ) -> void override;
 
-        MKT_NODISCARD auto GetCapabilities() const -> const rhi::QueryCapabilities& override;
+        MKT_NODISCARD auto GetPool() const -> VkQueryPool;
         MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription& override;
-        MKT_NODISCARD auto GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 override;
-        MKT_NODISCARD auto TryGetResult( core::u32 index, const rhi::IFence& completion, core::u64 value, rhi::QueryResult& result ) -> bool override;
+        MKT_NODISCARD auto Read( core::u32 first, eastl::span<core::u64> values ) const -> bool override;
 
         ~QueryPool() override;
-
-    private:
-        // [Internal types]
-        friend class CommandList;
-
-        // CPU recording state, separate from completion of the GPU submission.
-        enum class SlotState : core::ubyte {
-            eNeedsReset,
-            eReady,
-            eActive,
-            eEnded,
-            eResolved
-        };
 
     private:
         // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto ValidateRange( core::u32 first, core::u32 count ) const -> void override;
-        auto ReadCompleted( core::u32 index, rhi::QueryResult& result ) -> bool override;
-
     private:
         VkQueryPool mPool{};
-
-        core::u32 mActive{ ~0u };
-        eastl::vector<SlotState> mStates{};
-
-        const rhi::ICommandList* mActiveCommands{};
-
         rhi::QueryPoolDescription mDescription{};
-        rhi::QueryCapabilities mCapabilities{};
     };
 }// namespace mikoto::renderer::vulkan
 
 #endif// MIKOTO_RENDERER_RHI_VULKAN_VULKAN_QUERY_POOL_HH
-

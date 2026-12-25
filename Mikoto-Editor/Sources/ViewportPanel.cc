@@ -576,6 +576,8 @@ namespace mikoto::editor {
         EditRendererSettings( *mEditorState->mEditorRenderer, [this]( renderer::SceneRenderSettings &settings ) {
             settings.mView.mInfoOverlay = mEditorState->mShowRendererInfo;
             settings.mView.mInfoOverlayCorner = mEditorState->mRendererInfoCorner;
+            settings.mView.mGpuOverlay = mEditorState->mGpuOverlay;
+            settings.mView.mGpuOverlayCorner = mEditorState->mGpuOverlayCorner;
         } );
 
         if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
@@ -4501,6 +4503,16 @@ namespace mikoto::editor {
             ( void )ViewSettingsSwitch( "viewport_show_audio_listener_names", view.mShowAudioListenerNames );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_audio_listener_names_help" ).c_str() );
             ( void )ViewSettingsSwitch( "viewport_renderer_info", mEditorState->mShowRendererInfo );
+
+            // The options follow GpuOverlayDetail.
+            int gpuOverlay{ static_cast<int>( mEditorState->mGpuOverlay ) };
+            ViewSettingsProperty( MKT_LOC( "viewport_gpu_overlay" ).c_str() );
+
+            if ( ImGui::Combo( "##GpuOverlay", &gpuOverlay, MKT_LOC( "viewport_gpu_overlay_options" ).c_str() ) ) {
+                mEditorState->mGpuOverlay = static_cast<renderer::GpuOverlayDetail>( gpuOverlay );
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_gpu_overlay_help" ).c_str() );
             ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
             DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
 

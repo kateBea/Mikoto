@@ -61,16 +61,8 @@ namespace mikoto::asset {
         return mResource->GetTextureUsage();
     }
 
-    auto Texture::GetImage() const -> asset::ImageHandle {
-        return mResource->GetImage();
-    }
-
     auto Texture::GetSourcePath() const -> const filesystem::Path& {
         return mReference.GetPath();
-    }
-
-    auto Texture::GetSizeBytes() const -> core::usize {
-        return mResource->GetSizeBytes();
     }
 
     auto Texture::GetDimension() const -> renderer::rhi::TextureDimension {
@@ -94,6 +86,6 @@ namespace mikoto::asset {
     }
 
     auto Texture::GetResidentMemoryUsage() const -> AssetMemoryUsage {
-        return { sizeof( *this ) + mResource->GetSizeBytes(), mResource->GetStorageSizeBytes() };
+        return { sizeof( *this ), mResource->GetStorageSizeBytes() };
     }
 }// namespace mikoto::asset

@@ -236,6 +236,7 @@ namespace mikoto::scripting {
                 values.mHeight = window["Height"].as<core::i32>( values.mHeight );
                 values.mVSync = window["VSync"].as<bool>( values.mVSync );
                 values.mFrameCap = window["FrameCap"].as<core::i32>( values.mFrameCap );
+                values.mGpuOverlay = static_cast<GameGpuOverlay>( std::clamp( window["GpuOverlay"].as<core::i32>( 0 ), 0, static_cast<core::i32>( GameGpuOverlay::ePasses ) ) );
 
                 // The file holds only what the player changed; the rest follows the project.
                 const auto readQuality = [&quality]<typename Value>( core::cstr key, Value fallback, Value highest ) -> Value {
@@ -290,6 +291,7 @@ namespace mikoto::scripting {
         out << YAML::Key << "Height" << YAML::Value << sValues.mHeight;
         out << YAML::Key << "VSync" << YAML::Value << sValues.mVSync;
         out << YAML::Key << "FrameCap" << YAML::Value << sValues.mFrameCap;
+        out << YAML::Key << "GpuOverlay" << YAML::Value << static_cast<core::i32>( sValues.mGpuOverlay );
         out << YAML::EndMap;
         out << YAML::Key << "Quality" << YAML::Value << YAML::BeginMap;
 
@@ -391,6 +393,10 @@ namespace mikoto::scripting {
 
         if ( sValues.mRayTracedShadows != sDefaults.mRayTracedShadows ) {
             settings.mRayTracing.mShadowsEnabled = sValues.mRayTracedShadows && IsRayTracingSupported();
+        }
+
+        if ( sValues.mGpuOverlay != sDefaults.mGpuOverlay ) {
+            settings.mView.mGpuOverlay = static_cast<renderer::GpuOverlayDetail>( sValues.mGpuOverlay );
         }
 
         settings.Sanitize();

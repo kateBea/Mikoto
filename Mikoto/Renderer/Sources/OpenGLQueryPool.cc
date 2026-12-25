@@ -12,21 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <utility>
 #include <iterator>
 
 #include <EASTL/utility.h>
 
-#include <glm/gtx/compatibility.hpp>
-
 #include <Core/Exception.hh>
+#include <Core/Profiler.hh>
 
 #include <Renderer/Rhi/OpenGL/OpenGLHelpers.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLQueryPool.hh>
 
 namespace mikoto::renderer::opengl {
 
-    static constexpr GLenum kStatistics[]{ GL_VERTICES_SUBMITTED_ARB,
+    // By PipelineStatistic.
+    static constexpr GLenum kStatistics[]{
+        GL_VERTICES_SUBMITTED_ARB,
         GL_PRIMITIVES_SUBMITTED_ARB,
         GL_VERTEX_SHADER_INVOCATIONS_ARB,
         GL_GEOMETRY_SHADER_INVOCATIONS,
@@ -36,33 +36,34 @@ namespace mikoto::renderer::opengl {
         GL_FRAGMENT_SHADER_INVOCATIONS_ARB,
         GL_TESS_CONTROL_SHADER_PATCHES_ARB,
         GL_TESS_EVALUATION_SHADER_INVOCATIONS_ARB,
-        GL_COMPUTE_SHADER_INVOCATIONS_ARB };
+        GL_COMPUTE_SHADER_INVOCATIONS_ARB,
+    };
 
-    auto QueryPool::Capabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) -> renderer::rhi::QueryCapabilities {
-        renderer::rhi::QueryCapabilities result{};
+    auto QueryPool::GetCapabilities( rhi::QueryType type, rhi::QueueType queue ) -> rhi::QueryCapabilities {
+        rhi::QueryCapabilities result{};
 
-        if ( queue != renderer::rhi::QueueType::eGraphics && queue != renderer::rhi::QueueType::eCompute && queue != renderer::rhi::QueueType::eTransfer ) {
+        if ( queue != rhi::QueueType::eGraphics && queue != rhi::QueueType::eCompute && queue != rhi::QueueType::eTransfer ) {
             result.mReason = "No OpenGL query support on this queue.";
             return result;
         }
 
-        if ( type == renderer::rhi::QueryType::eTimestamp || type == renderer::rhi::QueryType::eElapsedTimer ) {
+        if ( type == rhi::QueryType::eTimestamp || type == rhi::QueryType::eElapsedTimer ) {
             GLint bits{};
-            glGetQueryiv( type == renderer::rhi::QueryType::eTimestamp ? GL_TIMESTAMP : GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits );
+            glGetQueryiv( type == rhi::QueryType::eTimestamp ? GL_TIMESTAMP : GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits );
             result.mSupported = bits > 0;
             result.mTimestampPeriodNs = 1.0;
             result.mTimestampValidBits = bits;
         }
-        else if ( type == renderer::rhi::QueryType::eOcclusion && queue == renderer::rhi::QueueType::eGraphics ) {
+        else if ( type == rhi::QueryType::eOcclusion && queue == rhi::QueueType::eGraphics ) {
             result.mSupported = true;
             result.mPreciseOcclusion = true;
         }
-        else if ( type == renderer::rhi::QueryType::ePipelineStatistics && queue != renderer::rhi::QueueType::eTransfer &&
+        else if ( type == rhi::QueryType::ePipelineStatistics && queue != rhi::QueueType::eTransfer &&
                   ( GLAD_GL_VERSION_4_6 || GLAD_GL_ARB_pipeline_statistics_query ) ) {
 
             for ( core::u32 i{}; i < std::size( kStatistics ); ++i ) {
 
-                if ( queue == renderer::rhi::QueueType::eCompute && i != static_cast<core::u32>( renderer::rhi::PipelineStatistic::eComputeInvocations ) ) {
+                if ( queue == rhi::QueueType::eCompute && i != static_cast<core::u32>( rhi::PipelineStatistic::eComputeInvocations ) ) {
                     continue;
                 }
 
@@ -76,7 +77,7 @@ namespace mikoto::renderer::opengl {
 
             result.mSupported = result.mStatisticsMask != 0;
         }
-        else if ( type == renderer::rhi::QueryType::eTransformFeedback && queue == renderer::rhi::QueueType::eGraphics ) {
+        else if ( type == rhi::QueryType::eTransformFeedback && queue == rhi::QueueType::eGraphics ) {
             result.mSupported = true;
         }
 
@@ -90,8 +91,9 @@ namespace mikoto::renderer::opengl {
         return result;
     }
 
-    QueryPool::QueryPool( const renderer::rhi::QueryPoolDescription &desc, eastl::shared_ptr<DeviceState> state )
-        : mState{ eastl::move( state ) }, mDescription{ desc } {
+    QueryPool::QueryPool( const rhi::QueryPoolDescription &description, eastl::shared_ptr<DeviceState> state )
+        : mState{ eastl::move( state ) },
+          mDescription{ description } {
     }
 
     QueryPool::~QueryPool() {
@@ -99,72 +101,53 @@ namespace mikoto::renderer::opengl {
     }
 
     auto QueryPool::Initialize() -> void {
-        mCapabilities = mDevice->GetQueryCapabilities( mDescription.mType, mDescription.mQueue );
-
-        if ( !mCapabilities.mSupported || !mDescription.mCount || mDescription.mCount > 65536 ) {
-            MKT_THROW_RUNTIME_ERROR( "Unsupported query pool type or invalid query count." );
-        }
-
-        if ( ( mDescription.mType == renderer::rhi::QueryType::eTimestamp || mDescription.mType == renderer::rhi::QueryType::eElapsedTimer ) &&
-             ( !mCapabilities.mTimestampValidBits || mCapabilities.mTimestampValidBits > 64 || mCapabilities.mTimestampPeriodNs <= 0 ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid timestamp counter precision or period." );
-        }
-
-        if ( mDescription.mStatisticsMask & ~mCapabilities.mStatisticsMask ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool requests unavailable pipeline statistics." );
-        }
-
-        if ( !mDescription.mStatisticsMask ) {
-            mDescription.mStatisticsMask = mCapabilities.mStatisticsMask;
-        }
-
-        if ( mDescription.mPreciseOcclusion && !mCapabilities.mPreciseOcclusion ) {
-            MKT_THROW_RUNTIME_ERROR( "Precise occlusion queries are unavailable." );
-        }
-
+        MKT_BEGIN_PROFILER();
+        mDescription = rhi::ResolveQueryPool( mDescription, mDevice->GetQueryCapabilities( mDescription.mType, mDescription.mQueue ) );
         mState->RequireOwner();
-
-        if ( mDescription.mType == renderer::rhi::QueryType::ePipelineStatistics ) {
-
-            for ( core::u32 i{}; i < std::size( kStatistics ); ++i ) {
-
-                if ( mDescription.mStatisticsMask & ( core::u64{ 1 } << i ) ) {
-                    mTargets.push_back( kStatistics[i] );
-                    mResultIndices.push_back( i );
-                }
-            }
-        }
-        else if ( mDescription.mType == renderer::rhi::QueryType::eTransformFeedback ) {
-            GLint streams{};
-            glGetIntegerv( GL_MAX_VERTEX_STREAMS, &streams );
-
-            if ( mDescription.mStream >= static_cast<core::u32>( streams ) ) {
-                MKT_THROW_RUNTIME_ERROR( "Transform feedback stream is invalid." );
-            }
-
-            mTargets = { GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, GL_PRIMITIVES_GENERATED };
-            mResultIndices = { 0, 1 };
-        }
-        else {
-            mTargets.push_back( mDescription.mType == renderer::rhi::QueryType::eTimestamp      ? GL_TIMESTAMP
-                                : mDescription.mType == renderer::rhi::QueryType::eElapsedTimer ? GL_TIME_ELAPSED
-                                : mDescription.mPreciseOcclusion                                ? GL_SAMPLES_PASSED
-                                                                                                : GL_ANY_SAMPLES_PASSED );
-            mResultIndices.push_back( 0 );
-        }
+        SelectTargets();
 
         mQueries.resize( mDescription.mCount * mTargets.size() );
 
-        for ( core::u32 slot{}; slot < mDescription.mCount; ++slot ) {
-
-            for ( core::u32 i{}; i < mTargets.size(); ++i ) {
-                glCreateQueries( mTargets[i], 1, &mQueries[slot * mTargets.size() + i] );
-            }
+        for ( core::usize query{}; query < mQueries.size(); ++query ) {
+            glCreateQueries( mTargets[query % mTargets.size()], 1, &mQueries[query] );
         }
 
-        mSlots.resize( mDescription.mCount, SlotState::eNeedsReset );
         CheckError( "query pool creation" );
         mIsAllocated = true;
+    }
+
+    auto QueryPool::SelectTargets() -> void {
+        switch ( mDescription.mType ) {
+            case rhi::QueryType::eTimestamp:
+                mTargets = { GL_TIMESTAMP };
+                break;
+            case rhi::QueryType::eElapsedTimer:
+                mTargets = { GL_TIME_ELAPSED };
+                break;
+            case rhi::QueryType::eOcclusion:
+                mTargets = { static_cast<GLenum>( mDescription.mPreciseOcclusion ? GL_SAMPLES_PASSED : GL_ANY_SAMPLES_PASSED ) };
+                break;
+            case rhi::QueryType::ePipelineStatistics:
+                for ( core::u32 counter{}; counter < std::size( kStatistics ); ++counter ) {
+                    if ( mDescription.mStatisticsMask & ( core::u64{ 1 } << counter ) ) {
+                        mTargets.push_back( kStatistics[counter] );
+                    }
+                }
+                break;
+            case rhi::QueryType::eTransformFeedback: {
+                GLint streams{};
+                glGetIntegerv( GL_MAX_VERTEX_STREAMS, &streams );
+
+                if ( mDescription.mStream >= static_cast<core::u32>( streams ) ) {
+                    MKT_THROW_RUNTIME_ERROR( "Transform feedback stream is invalid." );
+                }
+
+                mTargets = { GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, GL_PRIMITIVES_GENERATED };
+                break;
+            }
+            default:
+                MKT_THROW_RUNTIME_ERROR( "Unsupported OpenGL query type." );
+        }
     }
 
     auto QueryPool::Destroy() -> void {
@@ -177,67 +160,50 @@ namespace mikoto::renderer::opengl {
         mIsAllocated = false;
     }
 
-    auto QueryPool::ReadCompleted( core::u32 index, renderer::rhi::QueryResult &result ) -> bool {
-        mState->RequireOwner();
-
-        if ( mSlots[index] != SlotState::eResolved ) {
-            return false;
-        }
-
-        for ( core::u32 i{}; i < mTargets.size(); ++i ) {
-            GLuint available{};
-            glGetQueryObjectuiv( mQueries[index * mTargets.size() + i], GL_QUERY_RESULT_AVAILABLE, &available );
-
-            if ( !available ) {
-                return false;
-            }
-        }
-
-        for ( core::u32 i{}; i < mTargets.size(); ++i ) {
-            GLuint64 value{};
-            glGetQueryObjectui64v( mQueries[index * mTargets.size() + i], GL_QUERY_RESULT, &value );
-            result.mValues[mResultIndices[i]] = value;
-            result.mValidMask |= core::u64{ 1 } << mResultIndices[i];
-        }
-
-        return true;
+    auto QueryPool::Reset( const core::u32 first, const core::u32 count ) -> void {
+        // Beginning a query again discards its old value.
+        rhi::ValidateQueries( mDescription, first, count );
     }
 
-    auto QueryPool::GetDescription() const -> const renderer::rhi::QueryPoolDescription & {
+    auto QueryPool::Begin( const core::u32 index ) const -> void {
+        for ( core::usize target{}; target < mTargets.size(); ++target ) {
+            glBeginQueryIndexed( mTargets[target], mDescription.mStream, mQueries[index * mTargets.size() + target] );
+        }
+    }
+
+    auto QueryPool::End( MKT_UNUSED_VAR const core::u32 index ) const -> void {
+        for ( const auto target: mTargets ) {
+            glEndQueryIndexed( target, mDescription.mStream );
+        }
+    }
+
+    auto QueryPool::WriteTimestamp( const core::u32 index ) const -> void {
+        glQueryCounter( mQueries[index], GL_TIMESTAMP );
+    }
+
+    auto QueryPool::GetDescription() const -> const rhi::QueryPoolDescription & {
         return mDescription;
     }
 
-    auto QueryPool::GetCapabilities() const -> const renderer::rhi::QueryCapabilities & {
-        return mCapabilities;
-    }
-
-    auto QueryPool::ValidateRange( core::u32 first, core::u32 count ) const -> void {
-        if ( !count || first >= mDescription.mCount || count > mDescription.mCount - first ) {
-            MKT_THROW_RUNTIME_ERROR( "GPU query range exceeds its pool." );
-        }
-    }
-
-    auto QueryPool::TryGetResult( core::u32 index, const renderer::rhi::IFence &completion, core::u64 value, renderer::rhi::QueryResult &result ) -> bool {
-        ValidateRange( index, 1 );
-        result = {};
+    auto QueryPool::Read( const core::u32 first, const eastl::span<core::u64> values ) const -> bool {
+        MKT_BEGIN_PROFILER();
         mState->RequireOwner();
+        rhi::ValidateQueries( mDescription, first, static_cast<core::u32>( values.size() / mTargets.size() ) );
+        const auto *queries{ mQueries.data() + first * mTargets.size() };
 
-        if ( completion.GetCompletionValue() < value ) {
-            return false;
+        for ( core::usize index{}; index < values.size(); ++index ) {
+            GLuint isAvailable{};
+            glGetQueryObjectuiv( queries[index], GL_QUERY_RESULT_AVAILABLE, &isAvailable );
+
+            if ( !isAvailable ) {
+                return false;
+            }
+
+            GLuint64 value{};
+            glGetQueryObjectui64v( queries[index], GL_QUERY_RESULT, &value );
+            values[index] = value;
         }
 
-        return ReadCompleted( index, result );
-    }
-
-    auto QueryPool::GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 {
-        const core::u32 bits{ mCapabilities.mTimestampValidBits };
-
-        if ( ( mDescription.mType != renderer::rhi::QueryType::eTimestamp && mDescription.mType != renderer::rhi::QueryType::eElapsedTimer ) || !bits ) {
-            return 0;
-        }
-
-        // Subtract integer ticks before conversion and mask counter wraparound.
-        const core::u64 mask{ bits == 64 ? ~core::u64{} : ( core::u64{ 1 } << bits ) - 1 };
-        return static_cast<core::f64>( ( end - begin ) & mask ) * mCapabilities.mTimestampPeriodNs * 1e-6;
+        return true;
     }
 }// namespace mikoto::renderer::opengl

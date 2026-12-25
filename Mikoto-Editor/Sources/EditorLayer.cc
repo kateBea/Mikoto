@@ -85,7 +85,7 @@
 #include <Panels/ReferenceRenderPanel.hh>
 #include <Panels/SequenceRenderPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
-#include <Panels/GPUStatsPanel.hh>
+#include <Panels/GpuProfilerPanel.hh>
 #include <Panels/HierarchyPanel.hh>
 #include <Panels/InspectorPanel.hh>
 #include <Panels/LandscapePanel.hh>
@@ -765,7 +765,7 @@ namespace mikoto::editor {
 
         // Editor renderer
         mContext.mEditorRenderer = ISceneRenderer::Create()
-            .SetName( "MainSceneRenderer" )
+            .SetName( "Scene view" )
             .SetRenderResolution( mContext.mEditorState->mResolution )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
             .Build();
@@ -777,7 +777,7 @@ namespace mikoto::editor {
         // Game renderer
         const auto settings{ mContext.mEditorRenderer->GetSettings() };
         mContext.mGameRenderer = ISceneRenderer::Create()
-            .SetName( "GameSceneRenderer" )
+            .SetName( "Game view" )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
             .SetRenderResolution( settings.mResolution )
             .SetMultisampling( settings.mMultisampling )
@@ -880,8 +880,7 @@ namespace mikoto::editor {
             .mGroup = "Diagnostics",
             .mIsToggleable = true } );
 
-        mContext.mPanelRegistry.Register<GPUStatsPanel>( GPUStatsPanelCreateInfo{
-            .mState = mContext.mEditorState.get(),
+        mContext.mPanelRegistry.Register<GpuProfilerPanel>( GpuProfilerPanelCreateInfo{
             .mGpuDevice = mContext.mDevice,
             .mGroup = "Diagnostics",
             .mIsToggleable = true } );
@@ -1176,9 +1175,13 @@ namespace mikoto::editor {
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_7, platform::ModKey::eControl, [this]() {
             mContext.mPanelRegistry.Get<StatsPanel>()->SetVisible( true );
-            mContext.mPanelRegistry.Get<GPUStatsPanel>()->SetVisible( true );
         },
             "editor_layer_stats" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_Comma, platform::ModKey::eControl | platform::ModKey::eShift, [this]() {
+            mContext.mPanelRegistry.Get<GpuProfilerPanel>()->SetVisible( true );
+        },
+            "gpu_profiler_title" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_1, platform::ModKey::eControl, [this]() {
             MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + 1 (Translation Guizmo)" );

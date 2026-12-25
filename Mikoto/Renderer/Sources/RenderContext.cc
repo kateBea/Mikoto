@@ -175,7 +175,10 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         }
 
         mDevice->Initialize();
-        CreateFrameResources();
+        mFrameFence = mDevice->CreateFence( mSubmitted );
+
+        mGpuProfiler = eastl::make_unique<GpuProfiler>( *mDevice, kFramesInFlight );
+        mPresentView = mGpuProfiler->AddView( "Present" );
 
         if ( mCreateInfo.mWindow ) {
             OpenWindow( mMainWindow, *mCreateInfo.mWindow, mCreateInfo.mPresentMode );
@@ -196,7 +199,8 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
 
         // Everything the device made goes before the device.
         mSubmissions.clear();
-        mFrames = {};
+        mFrameValues = {};
+        mGpuProfiler.reset();
         mWindows.clear();
         mMainWindow = {};
 
@@ -213,21 +217,6 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         mDevice.reset();
 
         mIsInitialized = false;
-    }
-
-    auto RenderContext::CreateFrameResources() -> void {
-        MKT_BEGIN_PROFILER();
-
-        mFrameFence = mDevice->CreateFence( mSubmitted );
-        const bool timed{ mDevice->GetQueryCapabilities( QueryType::eTimestamp, QueueType::eGraphics ).mSupported };
-
-        if ( !timed ) {
-            return;
-        }
-
-        for ( auto& frame: mFrames ) {
-            frame.mTimestamps = mDevice->CreateQueryPool( { .mType = QueryType::eTimestamp, .mCount = kTimestampCount } );
-        }
     }
 
     auto RenderContext::OpenWindow( WindowTarget& target, platform::IWindowSurface& window, PresentMode mode ) -> void {
@@ -318,21 +307,20 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         mPipeline->SetDebugName( "Present, full quad" );
     }
     
-    auto RenderContext::GetFrame() -> Frame& {
-        return mFrames[mSubmitted % kFramesInFlight];
+    auto RenderContext::GetFrameValue() -> core::u64& {
+        return mFrameValues[mSubmitted % kFramesInFlight];
     }
 
     auto RenderContext::PrepareFrame() -> void {
         MKT_BEGIN_PROFILER();
-        auto& frame{ GetFrame() };
 
         // The CPU side: this slot's last frame has to be done before it is recorded again.
-        if ( !mFrameFence->Wait( frame.mFenceValue, kForever ) ) {
+        if ( !mFrameFence->Wait( GetFrameValue(), kForever ) ) {
             MKT_THROW_RUNTIME_ERROR( "Waiting for a finished frame failed." );
         }
 
-        ReadPresentTime( frame );
         mDevice->RunGarbageCollection();
+        mGpuProfiler->BeginFrame( mSubmitted );
         mMainWindow.mImageReady = AcquireImage( mMainWindow );
     }
 
@@ -393,14 +381,13 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         }
 
         // The engine keeps working while minimized, so the frame is signaled with or without an image.
-        auto& frame{ GetFrame() };
-        frame.mFenceValue = mSubmitted + 1;
+        GetFrameValue() = mSubmitted + 1;
 
         SubmitInfo last{};
-        last.AddSignal( mFrameFence, frame.mFenceValue );
+        last.AddSignal( mFrameFence, GetFrameValue() );
 
         if ( mMainWindow.mImageReady ) {
-            SubmitWindow( mMainWindow, last, &frame );
+            SubmitWindow( mMainWindow, last );
         }
 
         // The other windows don't pace the frame, so their images are asked for only now.
@@ -408,16 +395,17 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
             window->mImageReady = window->mPicture && AcquireImage( *window );
 
             if ( window->mImageReady ) {
-                SubmitWindow( *window, last, nullptr );
+                SubmitWindow( *window, last );
             }
         }
 
         graphics->ExecuteCommandLists( last );
+        mGpuProfiler->EndFrame();
     }
 
-    auto RenderContext::SubmitWindow( WindowTarget& target, SubmitInfo& submission, Frame* timed ) -> void {
+    auto RenderContext::SubmitWindow( WindowTarget& target, SubmitInfo& submission ) -> void {
         auto& recording{ target.mRecordings[mSubmitted % kFramesInFlight] };
-        RecordPresent( target, recording, timed );
+        RecordPresent( target, recording );
         submission.AddCommandList( recording.mCommands )
             .AddAcquireWait( target.mSwapChain )
             .AddPresentSignal( target.mSwapChain );
@@ -443,19 +431,15 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         ++mSubmitted;
     }
 
-    auto RenderContext::RecordPresent( WindowTarget& target, Recording& recording, Frame* timed ) -> void {
+    auto RenderContext::RecordPresent( WindowTarget& target, Recording& recording ) -> void {
         MKT_BEGIN_PROFILER();
         auto& commands{ *recording.mCommands };
         auto image{ target.mSwapChain->GetCurrentBackBuffer() };
         const bool copies{ mPresentMethod == PresentMethod::eCopy && target.mPicture && CanCopy( *target.mPicture, *image ) };
-        auto* timestamps{ timed ? timed->mTimestamps.GetPtr() : nullptr };
 
         commands.Open( { .mScopeName = copies ? "Present, copy" : "Present, full quad" } );
 
-        if ( timestamps ) {
-            commands.Reset( timestamps );
-            commands.WriteTimestamp( timestamps, kTimestampBegin );
-        }
+        mGpuProfiler->BeginView( commands, mPresentView );
 
         if ( !target.mPicture ) {
             // Nothing drawn yet: an acquired image still has to be presented.
@@ -470,12 +454,7 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
             RecordQuad( target, recording, image );
         }
 
-        if ( timestamps ) {
-            commands.WriteTimestamp( timestamps, kTimestampEnd );
-            commands.Resolve( timestamps, kTimestampBegin, kTimestampCount );
-            timed->mIsTimed = true;
-        }
-
+        mGpuProfiler->EndView( commands );
         commands.Close();
     }
 
@@ -546,22 +525,6 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         return picture.GetFormat() == image.GetFormat() && picture.GetSampleCount() == image.GetSampleCount();
     }
 
-    auto RenderContext::ReadPresentTime( Frame& frame ) -> void {
-        if ( !frame.mIsTimed ) {
-            return;
-        }
-
-        QueryResult begin{};
-        QueryResult end{};
-        frame.mIsTimed = false;
-
-        if ( frame.mTimestamps->TryGetResult( kTimestampBegin, *mFrameFence, frame.mFenceValue, begin ) &&
-             frame.mTimestamps->TryGetResult( kTimestampEnd, *mFrameFence, frame.mFenceValue, end ) &&
-             end.mValues[0] >= begin.mValues[0] ) {
-            mPresentMilliseconds = frame.mTimestamps->GetElapsedMilliseconds( begin.mValues[0], end.mValues[0] );
-        }
-    }
-
     auto RenderContext::SetPresentTarget( TextureHandle texture ) -> void {
         mMainWindow.mPicture = eastl::move( texture );
     }
@@ -594,7 +557,15 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     }
 
     auto RenderContext::GetPresentMilliseconds() const -> core::f64 {
-        return mPresentMilliseconds;
+        return mGpuProfiler->GetViewMilliseconds( mPresentView );
+    }
+
+    auto RenderContext::GetGpuProfiler() -> GpuProfiler& {
+        return *mGpuProfiler;
+    }
+
+    auto RenderContext::GetGpuProfiler() const -> const GpuProfiler& {
+        return *mGpuProfiler;
     }
 
     auto RenderContext::GetGpuDevice() -> IGpuDevice* {

@@ -34,6 +34,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/SubmittedWork.hh>
 #include <Renderer/Rhi/CrashReporter.hh>
 #include <Renderer/Rhi/CommandList.hh>
 
@@ -168,12 +169,16 @@ namespace mikoto::renderer::opengl {
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo &info ) -> void override;
 
         // OpenGL specifics
+
+        /** Lets go of the command lists and fences the graphics card is done with. */
         auto CollectGarbage() -> void;
 
         auto WaitForSubmission( core::u64 value ) -> void;
 
         MKT_NODISCARD auto GetType() const -> rhi::QueueType override;
         MKT_NODISCARD auto GetOpSupportFlags() const -> rhi::QueueOpSupportFlags override;
+        MKT_NODISCARD auto GetPendingSubmissionCount() const -> core::usize override;
+        MKT_NODISCARD auto GetTimestampCalibration() const -> rhi::TimestampCalibration override;
 
         MKT_NODISCARD auto GetCurrentTimeline() const -> core::u64;
 
@@ -182,8 +187,7 @@ namespace mikoto::renderer::opengl {
     private:
         // [Internal types]
 
-        // Native completion queries/syncs only. Submitted command lists
-        // and their resource references remain owned by the client.
+        // Native completion syncs.
         struct CompletionMarker {
             GLsync mCompletion{};
             core::u64 mValue{};
@@ -203,6 +207,7 @@ namespace mikoto::renderer::opengl {
         eastl::vector<CompletionMarker> mCompletionMarkers{};
         core::u64 mSubmissionValue{};
         std::atomic<core::u64> mCompletedValue{};
+        rhi::SubmittedWork mSubmittedWork{};
     };
 
     struct RecordedTextureUsage {
@@ -318,13 +323,11 @@ namespace mikoto::renderer::opengl {
 
         // A query pool is one submission batch. Reset only after its completion
         // fence. Begin/End must use this same recording; Resolve precedes host reads.
-        auto Reset( rhi::IQueryPool *pool ) -> void override;
 
         auto EndQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
         auto BeginQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
 
         auto WriteTimestamp( rhi::IQueryPool *pool, core::u32 index ) -> void override;
-        auto Resolve( rhi::IQueryPool *pool, core::u32 first, core::u32 count ) -> void override;
 
         // Initial immutable build, including any unbuilt BLAS dependencies.
         auto Build( rhi::IAccelerationStructure *structure ) -> void override;
@@ -365,7 +368,7 @@ namespace mikoto::renderer::opengl {
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto ValidateQueryPool( rhi::IQueryPool *pool ) const -> QueryPool &;
+        MKT_NODISCARD auto GetQueryPool( rhi::IQueryPool *pool, core::u32 index ) const -> core::Ref<QueryPool>;
 
         MKT_NODISCARD auto GetRecordingContext() -> RecordingContext&;
         MKT_NODISCARD auto GetRecordingContext() const -> const RecordingContext&;

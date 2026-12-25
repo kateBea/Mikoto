@@ -63,7 +63,7 @@
 #include <Renderer/Core/FrameGraphTaskRecorder.hh>
 #include <Renderer/Core/FrameGraphTransients.hh>
 #include <Renderer/Core/FrameGraphTypes.hh>
-#include <Renderer/Core/GpuQueryProfiler.hh>
+#include <Renderer/Core/GpuProfiler.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/Descriptor.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -296,6 +296,12 @@ namespace mikoto::renderer {
 
         auto SetPassKeepAlive( eastl::string_view passName, bool keepAlive ) -> void;
 
+        /** The step of the pipeline that the passes added from now on belong to. */
+        auto SetPassGroup( eastl::string_view group ) -> void;
+
+        /** Has the graph's work timed, as one view of the profiler. Without it nothing is. */
+        auto SetGpuProfiler( GpuProfiler &profiler, core::u32 view ) -> void;
+
         auto SetAsyncComputeEnabled( bool enabled ) -> void;
         auto SetPassReorderingEnabled( bool enabled ) -> void;
         auto SetBarrierGroupingEnabled( bool enabled ) -> void;
@@ -339,7 +345,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetCulledPassCount() const -> core::u32;
 
         MKT_NODISCARD auto GetNodeControl() -> FGNodeControl &;
-        MKT_NODISCARD auto GetGpuProfiler() -> GpuQueryProfiler &;
+        /** The graph's view in GPU profiles ( GpuView::mID ). */
+        MKT_NODISCARD auto GetGpuView() const -> core::u32;
+        MKT_NODISCARD auto GetGpuProfiler() const -> GpuProfiler *;
         MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics;
         MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl &;
         MKT_NODISCARD auto GetStatisticsManager() const -> const FGStatisticsManager &;
@@ -486,7 +494,7 @@ namespace mikoto::renderer {
         auto RecordBatches() -> void;
 
         /** Records one pass; returns the kind of work it recorded ( FGWorkload ). */
-        auto RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> FGWorkload;
+        auto RecordPass( core::u32 index, const FGBatch &batch ) -> FGWorkload;
 
         auto BindResources( rhi::ICommandList &commands ) -> void;
         auto EnterBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
@@ -558,7 +566,9 @@ namespace mikoto::renderer {
         core::f64 mSubmitMilliseconds{};
         bool mRecordedThisFrame{};
 
-        eastl::unique_ptr<GpuQueryProfiler> mGpuProfiler{};
+        GpuProfiler *mGpuProfiler{};
+        core::u32 mGpuView{};
+        eastl::string mPassGroup{};
         eastl::unique_ptr<FGStatisticsManager> mStatisticsManager{};
 
         eastl::vector<ReadbackTask> mReadbackTasks{};

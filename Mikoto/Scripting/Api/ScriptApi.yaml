@@ -137,6 +137,11 @@ types:
     doc: How the game's window shows ( GameSettings.WindowMode ).
     values: [ Windowed, Fullscreen, Borderless ]
 
+  - name: GpuOverlayDetail
+    kind: enum
+    doc: How much the overlay about the graphics card's work tells ( GameSettings.GpuOverlay ).
+    values: [ Off, Time, Groups, Passes ]
+
   - name: CanvasElementType
     kind: enum
     doc: A canvas element's kind ( Canvas.AddElement ). Dropdown and List choose from options, the text's lines.
@@ -399,6 +404,9 @@ types:
       - property: RayTracedShadows
         type: bool
         doc: Whether shadows are ray traced; only where IsRayTracingSupported.
+      - property: GpuOverlay
+        type: GpuOverlayDetail
+        doc: "Shows over the game what each frame costs on the graphics card: the time against its budget, the steps, or also their costliest passes. Off until a game or its settings menu turns it on."
       - property: IsRayTracingSupported
         type: bool
         readonly: true

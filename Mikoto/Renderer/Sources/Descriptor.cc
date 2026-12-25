@@ -219,33 +219,12 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
-    auto TextureCreateDescription::SetImageData( asset::ImageHandle image ) -> TextureCreateDescription & {
+    auto TextureCreateDescription::SetInitialData( TextureData data ) -> TextureCreateDescription & {
         MKT_BEGIN_PROFILER();
-        mImageHandle = eastl::move( image );
+        mInitialData = eastl::move( data );
+        mMipCount = eastl::max( mMipCount, mInitialData.mMipCount );
 
-        // Image initializers include every stored mip. Older callers allocate
-        // only the default single level; retain the image's levels there too.
-        // Preserve extra levels requested for later GPU mip generation.
-        if ( mImageHandle && mMipCount < mImageHandle->mMipCount ) {
-            mMipCount = mImageHandle->mMipCount;
-        }
-
-        // If you specify initial data it means you to copy it to this
-        // resource which means it must support being a copy Dest resource
-        SetUsage( TextureUsageFlagsBits::CopyDest );
-
-        return *this;
-    }
-
-    auto TextureCreateDescription::SetBufferData( memory::BufferSpanHandle buffer ) -> TextureCreateDescription & {
-        MKT_BEGIN_PROFILER();
-        mBufferSpan = eastl::move( buffer );
-
-        // If you specify initial data it means you to copy it to this
-        // resource which means it must support being a copy Dest resource
-        SetUsage( TextureUsageFlagsBits::CopyDest );
-
-        return *this;
+        return SetUsage( TextureUsageFlagsBits::CopyDest );
     }
 
     auto TextureCreateDescription::SetHeapType( HeapType heapType ) -> TextureCreateDescription & {

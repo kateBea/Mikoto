@@ -232,7 +232,10 @@ namespace mikoto::renderer {
             .SetDimensions( rhi::TextureDimension::eTexture2D )
             .SetMultisampling( rhi::Multisampling::eMsaaX1 )
             .SetFormat( rhi::Format::eR32_FLOAT )
-            .SetUsage( rhi::TextureUsageFlagsBits::CopyDest | rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetBufferData( memory::BufferSpanHandle::New( profile.mValues.data(), profile.mValues.size() * sizeof( f32 ) ) ) );
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
+            .SetInitialData( rhi::TextureData{
+                .mBytes = memory::BufferSpanHandle::New( profile.mValues.data(), profile.mValues.size() * sizeof( f32 ) ),
+                .mFormat = rhi::Format::eR32_FLOAT,
+            } ) );
     }
 }// namespace mikoto::renderer

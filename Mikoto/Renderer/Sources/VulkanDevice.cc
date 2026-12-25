@@ -505,6 +505,11 @@ namespace mikoto::renderer::vulkan {
             }
         }
 
+        // The last command lists give their upload memory and descriptors back while those exist.
+        for ( auto &queue: mQueues | std::ranges::views::values ) {
+            queue->CollectGarbage();
+        }
+
         mCrashReporter.WaitForReport();
         DestroyDummyResources();
 
@@ -1407,6 +1412,15 @@ namespace mikoto::renderer::vulkan {
             mFaultBinaryEnabled = faultFeatures.deviceFaultVendorBinary == VK_TRUE;
         }
 
+        // Timestamps of different submissions may only be compared with it.
+        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp2.html
+        for ( const auto *extension: { VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME } ) {
+            if ( mPhysicalDevice->IsExtensionAvailable( extension ) ) {
+                mExtensions.emplace_back( extension );
+                break;
+            }
+        }
+
         // One layout for everything: with the extension the driver promises it costs nothing.
         // https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_unified_image_layouts.html
         VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR layoutFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR, .unifiedImageLayouts = VK_TRUE };
@@ -1539,6 +1553,7 @@ namespace mikoto::renderer::vulkan {
         mEnabled12Features.runtimeDescriptorArray = VK_TRUE;
         mEnabled12Features.scalarBlockLayout = VK_TRUE;
         mEnabled12Features.timelineSemaphore = VK_TRUE;
+        mEnabled12Features.hostQueryReset = VK_TRUE;
 
         // --- Vulkan 1.1 Features
         mEnabled11Features = initializers::PhysicalDeviceVulkan11Features();
@@ -1930,7 +1945,7 @@ namespace mikoto::renderer::vulkan {
         if ( !device.mFeatures.shaderInt64 || !device.mFeatures.sampleRateShading ||
              !device.mFeatures.multiDrawIndirect || !device.mFeatures.drawIndirectFirstInstance ||
              !device.mFeatures11.shaderDrawParameters || !device.mFeatures12.bufferDeviceAddress ||
-             !device.mFeatures12.scalarBlockLayout || !device.mFeatures12.timelineSemaphore ||
+             !device.mFeatures12.scalarBlockLayout || !device.mFeatures12.timelineSemaphore || !device.mFeatures12.hostQueryReset ||
              !device.mFeatures13.synchronization2 || !device.mFeatures13.dynamicRendering ||
              !device.mFeatures13.shaderDemoteToHelperInvocation ||
              !( supported & GpuFeatureSupportFlagsBits::BindlessDescriptorTables ) ) {
@@ -3769,102 +3784,28 @@ namespace mikoto::renderer::vulkan {
         return renderer::rhi::Object( mCurrentCommandBuffer );
     }
 
-    auto CommandList::Reset( rhi::IQueryPool *queryPool ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
-
-        if ( pool.mActive != ~0u || static_cast<CommandList &>( commands ).mIsRenderScopeActive ) {
-            MKT_THROW_RUNTIME_ERROR( "Query reset requires no active query or render pass." );
-        }
-
-        vkCmdResetQueryPool( ( RetainResource( &pool ), mCurrentCommandBuffer ), pool.mPool, 0, pool.mDescription.mCount );
-        eastl::fill( pool.mStates.begin(), pool.mStates.end(), QueryPool::SlotState::eReady );
+    auto CommandList::BeginQuery( rhi::IQueryPool *queryPool, const core::u32 index ) -> void {
+        const auto &pool{ GetQueryPool( queryPool, index ) };
+        vkCmdBeginQuery( mCurrentCommandBuffer, pool.GetPool(), index, pool.GetDescription().mPreciseOcclusion ? VK_QUERY_CONTROL_PRECISE_BIT : 0 );
     }
 
-    auto CommandList::BeginQuery( rhi::IQueryPool *queryPool, core::u32 index ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
-
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mDescription.mType == renderer::rhi::QueryType::eTimestamp || pool.mStates[index] != QueryPool::SlotState::eReady || pool.mActive != ~0u ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid Vulkan query begin." );
-        }
-
-        vkCmdBeginQuery( ( RetainResource( &pool ), mCurrentCommandBuffer ), pool.mPool, index, pool.mDescription.mPreciseOcclusion ? VK_QUERY_CONTROL_PRECISE_BIT : 0 );
-        pool.mStates[index] = QueryPool::SlotState::eActive;
-        pool.mActive = index;
-        pool.mActiveCommands = &commands;
+    auto CommandList::EndQuery( rhi::IQueryPool *queryPool, const core::u32 index ) -> void {
+        vkCmdEndQuery( mCurrentCommandBuffer, GetQueryPool( queryPool, index ).GetPool(), index );
     }
 
-    auto CommandList::EndQuery( rhi::IQueryPool *queryPool, core::u32 index ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        auto &commands{ *this };
-
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mStates[index] != QueryPool::SlotState::eActive || pool.mActive != index || pool.mActiveCommands != &commands ) {
-            MKT_THROW_RUNTIME_ERROR( "Vulkan query end has no matching begin." );
-        }
-
-        vkCmdEndQuery( ( RetainResource( &pool ), mCurrentCommandBuffer ), pool.mPool, index );
-        pool.mStates[index] = QueryPool::SlotState::eEnded;
-        pool.mActive = ~0u;
-        pool.mActiveCommands = nullptr;
+    auto CommandList::WriteTimestamp( rhi::IQueryPool *queryPool, const core::u32 index ) -> void {
+        vkCmdWriteTimestamp2( mCurrentCommandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, GetQueryPool( queryPool, index ).GetPool(), index );
     }
 
-    auto CommandList::WriteTimestamp( rhi::IQueryPool *queryPool, core::u32 index ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto CommandList::GetQueryPool( rhi::IQueryPool *queryPool, const core::u32 index ) -> const QueryPool & {
+        const auto &pool{ *core::checked_cast<QueryPool *>( queryPool ) };
 
-        auto &pool{ ValidateQueryPool( queryPool ) };
+        if ( !mRecording || mQueue != mDevice->GetQueue( pool.GetDescription().mQueue ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Queries need a recording command list of their pool's queue." );
+        }
 
+        ValidateQueries( pool.GetDescription(), index, 1 );
         RetainResource( &pool );
-
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mDescription.mType != renderer::rhi::QueryType::eTimestamp || pool.mStates[index] != QueryPool::SlotState::eReady ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid Vulkan timestamp query." );
-        }
-
-        vkCmdWriteTimestamp2( mCurrentCommandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, pool.mPool, index );
-        pool.mStates[index] = QueryPool::SlotState::eEnded;
-    }
-
-    auto CommandList::Resolve( rhi::IQueryPool *queryPool, core::u32 first, core::u32 count ) -> void {
-        auto &pool{ ValidateQueryPool( queryPool ) };
-        RetainResource( &pool );
-
-        pool.ValidateRange( first, count );
-
-        for ( core::u32 index{ first }; index < first + count; ++index ) {
-            if ( pool.mStates[index] != QueryPool::SlotState::eEnded ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot resolve an unwritten Vulkan query." );
-            }
-        }
-
-        eastl::fill( pool.mStates.begin() + first, pool.mStates.begin() + first + count, QueryPool::SlotState::eResolved );
-
-        // Vulkan exposes host reads directly; the common interface still
-        // requires Resolve so the D3D12 readback path has the same lifecycle.
-    }
-
-    auto CommandList::ValidateQueryPool( rhi::IQueryPool *queryPool ) const -> QueryPool & {
-        auto *nativePool{ dynamic_cast<QueryPool *>( queryPool ) };
-
-        if ( !nativePool ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool belongs to a different backend or is null." );
-        }
-
-        auto &pool{ *nativePool };
-
-        if ( !pool.IsReady() || this->mDevice != pool.mDevice || !this->mRecording ) {
-            MKT_THROW_RUNTIME_ERROR( "Queries require an initialized pool and a recording command list from the same Vulkan device." );
-        }
-
-        if ( GetQueueType() != pool.mDescription.mQueue ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool and command list use different queue types." );
-        }
-
         return pool;
     }
 
@@ -4193,6 +4134,7 @@ namespace mikoto::renderer::vulkan {
 #if defined( MIKOTO_ENABLE_TRACY )
         mGpuProfiler.reset();
 #endif
+        mSubmittedWork.Clear();
         mTimelineSemaphore.Reset();
 
         mIsAllocated = false;
@@ -4208,6 +4150,7 @@ namespace mikoto::renderer::vulkan {
     
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo &submitInfo ) -> void {
         MKT_BEGIN_PROFILER();
+        CollectGarbage();
 
         std::lock_guard lock{ mSubmissionMutex };
 
@@ -4327,7 +4270,9 @@ namespace mikoto::renderer::vulkan {
             core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueueSubmit2" );
             MKT_VK_CHECK( result );
 
-            // Failed submissions never own a command list or its staging allocations.
+            // Only what the driver accepted is held.
+            mSubmittedWork.Add( mTimelineValue, submitInfo );
+
             for ( auto command: submitInfo.mCommands ) {
                 core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, mTimelineValue );
             }
@@ -4344,6 +4289,21 @@ namespace mikoto::renderer::vulkan {
 
     auto Queue::GetOpSupportFlags() const -> rhi::QueueOpSupportFlags {
         return mOpSupportFlags;
+    }
+
+    auto Queue::GetTimestampCalibration() const -> rhi::TimestampCalibration {
+        // All queues of a device stamp with the same clock, so their ticks can be compared as they are.
+        // https://docs.vulkan.org/spec/latest/chapters/queries.html#queries-timestamps
+        const auto capabilities{ mDevice->GetQueryCapabilities( QueryType::eTimestamp, mType ) };
+
+        return rhi::TimestampCalibration{
+            .mTickNanoseconds = capabilities.mTimestampPeriodNs,
+            .mValidMask = capabilities.mTimestampValidBits < 64 ? ( core::u64{ 1 } << capabilities.mTimestampValidBits ) - 1 : ~core::u64{},
+        };
+    }
+
+    auto Queue::GetPendingSubmissionCount() const -> core::usize {
+        return mSubmittedWork.GetCount();
     }
 
     auto DescriptorTable::GetBindingLayout() const -> rhi::BindingLayoutHandle {
@@ -4395,7 +4355,13 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Queue::CollectGarbage() -> void {
-        // Empty
+        // A lost device finishes nothing, and Vulkan lets go of its pending work.
+        if ( core::checked_cast<Device *>( mDevice )->IsDeviceLost() ) {
+            mSubmittedWork.Clear();
+        }
+        else {
+            mSubmittedWork.Collect( GetCurrentTimeline() );
+        }
     }
 
     auto Queue::GetCurrentTimeline() -> core::u64 {

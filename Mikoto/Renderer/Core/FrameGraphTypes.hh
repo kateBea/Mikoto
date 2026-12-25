@@ -43,7 +43,7 @@
 #include <Memory/FreeListAllocator.hh>
 #include <Memory/MemoryArena.hh>
 
-#include <Renderer/Core/GpuQueryProfiler.hh>
+#include <Renderer/Core/GpuProfiler.hh>
 #include <Renderer/Rhi/Descriptor.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Pipeline.hh>

@@ -20,14 +20,13 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/fixed_vector.h>
+#include <EASTL/fixed_hash_map.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Resource.hh>
 
 #include <Memory/BufferSpan.hh>
-
-#include <Assets/Image.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Shader.hh>

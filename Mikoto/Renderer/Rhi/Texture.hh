@@ -19,8 +19,6 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
-#include <Assets/Image.hh>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -33,7 +31,24 @@
 namespace mikoto::renderer::rhi {
 
     /**
-     * Creation parameters for an RHI texture and its optional CPU initializer.
+     * The bytes a texture starts with, and what they are.
+     *
+     * Rows without gaps: for each layer all its mips, the largest first.
+     */
+    struct TextureData {
+        memory::BufferSpanHandle mBytes{};
+
+        Format mFormat{ Format::eUnknown }; /**< What one pixel, or one compressed block, is. */
+        core::u32 mMipCount{ 1 };           /**< Counted from the largest. */
+        core::u32 mLayerCount{ 1 };         /**< Six for a cube. */
+
+        MKT_NODISCARD auto IsEmpty() const -> bool {
+            return mBytes.IsEmpty();
+        }
+    };
+
+    /**
+     * Creation parameters for an RHI texture and the bytes it may start with.
      */
     struct TextureCreateDescription {
         eastl::string mName{};
@@ -43,19 +58,7 @@ namespace mikoto::renderer::rhi {
         core::u32 mDepth{ 1 }; /**< Voxel depth for Texture3D; other dimensions retain one. */
         core::u32 mMipCount{ 1 };
 
-        bool mKeepInitializerResources{ false };
-
-        /**
-         * Only one of these can be used, this is provided so we can
-         * initialize a GPU texture from an Image or a buffer of raw bytes from CPU side
-         */
-        asset::ImageHandle mImageHandle{};
-
-        /**
-         * Can init texture from a buffer as well, example usages are noise texture
-         * from SSAO
-         */
-        memory::BufferSpanHandle mBufferSpan{};
+        TextureData mInitialData{};
 
         TextureSubresourceSet mSubresourceSet{};
 
@@ -90,15 +93,11 @@ namespace mikoto::renderer::rhi {
         auto SetMipCount( core::u32 count ) -> TextureCreateDescription &;
 
         /**
-         * Uses @p image as initialization data and enables copy-destination usage.
-         * Allocates at least the image's stored mip count, preserving larger explicit allocations.
+         * Fills the texture when it is created, which makes it a copy destination.
+         * The format has to be the texture's own or its sRGB twin: nothing is converted.
+         * The texture gets at least the mips of @p data; it may have more, for the graphics card to make.
          */
-        auto SetImageData( asset::ImageHandle image ) -> TextureCreateDescription &;
-
-        /**
-         * Uses @p buffer as initialization data and enables copy-destination usage.
-         */
-        auto SetBufferData( memory::BufferSpanHandle buffer ) -> TextureCreateDescription &;
+        auto SetInitialData( TextureData data ) -> TextureCreateDescription &;
 
         auto SetHeapType( HeapType heapType ) -> TextureCreateDescription &;
 
@@ -213,9 +212,6 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Backend-independent interface for a GPU texture.
-     *
-     * The texture may retain either an image initializer or a raw buffer
-     * initializer, depending on how its creation description was populated.
      */
     class ITexture : public DeviceObject {
     public:
@@ -244,16 +240,6 @@ namespace mikoto::renderer::rhi {
          * Returns the declared texture usages.
          */
         MKT_NODISCARD virtual auto GetTextureUsage() const -> TextureUsageFlags = 0;
-
-        /**
-         * Returns the retained image initializer, if any.
-         */
-        MKT_NODISCARD virtual auto GetImage() const -> asset::ImageHandle = 0;
-
-        /**
-         * Returns the retained initializer byte count, or zero when no initializer was retained.
-         */
-        MKT_NODISCARD virtual auto GetSizeBytes() const -> core::usize = 0;
 
         /**
          * Returns the texture dimensionality.

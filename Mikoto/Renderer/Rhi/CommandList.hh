@@ -426,8 +426,8 @@ namespace mikoto::renderer::rhi {
      * Resource use is explicit: record SetBarrier before the operation it protects.
      * The recording retains referenced resources and caches these fine-grained uses;
      * it does not infer layouts from binding a resource or mutate DeviceObject.
-     * The caller owns this command list through GPU completion. Destruction
-     * releases its recordings without waiting; submission does not extend its lifetime.
+     * The queue keeps a submitted command list until the graphics card is done with it,
+     * so the caller may let go of it right after submitting.
      */
     class ICommandList : public DeviceObject {
     public:
@@ -875,28 +875,13 @@ namespace mikoto::renderer::rhi {
         virtual auto EndGpuProfileZone() -> void = 0;
 
         /**
-         * Prepares all slots in a query pool for a new submission batch.
-         *
-         * Resets the pool's recording state and records a native reset where required.
-         * This does not reset the command list or wait for earlier GPU work.
-         *
-         * @param pool Initialized pool owned by the same device and compatible queue.
-         * @pre This command list is recording. No query in the pool is active.
-         * @pre The completion fence for the pool's previous batch has completed.
-         *      Use separate pools for submissions that may overlap in flight.
-         * @note Record outside a render pass for portability across backends.
-         */
-        virtual auto Reset( IQueryPool* pool ) -> void = 0;
-
-        /**
          * Begins a range query at the specified pool slot.
          *
-         * @param pool Initialized non-timestamp pool for this device and queue.
-         * @param index Zero-based slot index, less than the pool's capacity.
-         * @pre This command list is recording and the slot has been reset.
-         *      The pool must not already contain an active range query.
-         * @note Match with EndQuery() on this same command list and slot.
-         *       Record occlusion queries around draws in the relevant render pass.
+         * @param pool Non-timestamp pool of this device and queue.
+         * @param index Slot to write, reset since it was last used.
+         * @pre This command list is recording, and no other query of the pool's type is active.
+         * @note Match with EndQuery() on this same command list and slot, both outside
+         *       a render pass or both inside the same one.
          * @see WriteTimestamp()
          */
         virtual auto BeginQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
@@ -906,40 +891,19 @@ namespace mikoto::renderer::rhi {
          *
          * @param pool Pool passed to the matching BeginQuery().
          * @param index Slot passed to the matching BeginQuery().
-         * @pre This command list is recording and owns the matching active query.
-         * @note Ending a query does not make its result immediately readable.
-         *       Resolve the slot and wait for the submission's completion fence.
+         * @note IQueryPool::Read() has the values once the submission is done.
          */
         virtual auto EndQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
 
         /**
-         * Records a GPU timestamp into a reset slot.
+         * Records when the graphics card is done with everything before.
          *
-         * @param pool Initialized timestamp pool for this device and queue.
-         * @param index Zero-based slot index, less than the pool's capacity.
-         * @pre This command list is recording and the slot has been reset.
-         * @note Timestamp queries do not use BeginQuery()/EndQuery(). Values use
-         *       backend-specific units; use IQueryPool::GetElapsedMilliseconds()
-         *       to convert a pair of results into a duration.
+         * @param pool Timestamp pool of this device and queue.
+         * @param index Slot to write, reset since it was last used.
+         * @note IQueryPool::Read() has the value once the submission is done, in ticks of the
+         *       queue's clock; IQueue::GetTimestampCalibration() turns them into time.
          */
         virtual auto WriteTimestamp( IQueryPool* pool, core::u32 index ) -> void = 0;
-
-        /**
-         * Prepares a completed query range for host readback.
-         *
-         * Records a result copy where the backend requires one, or marks the
-         * range for direct host retrieval. This method neither waits nor returns
-         * result values. Unlike the texture overload, it does not resolve MSAA.
-         *
-         * @param pool Initialized pool for this device and queue.
-         * @param first Zero-based index of the first slot to resolve.
-         * @param count Number of consecutive slots; the range must fit the pool.
-         * @pre This command list is recording. Every slot in the range has been
-         *      ended with EndQuery() or written with WriteTimestamp().
-         * @note Record outside a render pass for portability. After submission,
-         *       pass a fence/value covering this resolve to IQueryPool::TryGetResult().
-         */
-        virtual auto Resolve( IQueryPool* pool, core::u32 first, core::u32 count ) -> void = 0;
 
         /**
          * Records an initial immutable acceleration-structure build.

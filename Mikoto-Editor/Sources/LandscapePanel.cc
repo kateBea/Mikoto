@@ -134,21 +134,18 @@ namespace mikoto::editor {
                 }
             }
 
-            auto image{ asset::ImageHandle::New() };
-            image->mWidth = width;
-            image->mHeight = height;
-            image->mChannels = 4;
-            image->mFormat = asset::ImageFormat::eRGBA8_UINT;
-            image->mBufferSpan = memory::BufferSpanHandle::New( pixels.data(), pixels.size() );
             mHeightmapPreview = renderer::RenderSystem::Get()->GetGpuDevice()->CreateTexture(
                 renderer::rhi::TextureCreateDescription{}
                     .SetName( "Landscape_HeightmapPreview" )
-                    .SetImageData( image )
                     .SetWidth( width )
                     .SetHeight( height )
                     .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
                     .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) );
+                    .SetFormat( renderer::rhi::Format::eRGBA8_UNORM )
+                    .SetInitialData( renderer::rhi::TextureData{
+                        .mBytes = memory::BufferSpanHandle::New( pixels.data(), pixels.size() ),
+                        .mFormat = renderer::rhi::Format::eRGBA8_UNORM,
+                    } ) );
         } catch ( const std::exception &error ) {
             mPreviewError = error.what();
         }

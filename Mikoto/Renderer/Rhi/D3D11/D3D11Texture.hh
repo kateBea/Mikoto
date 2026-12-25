@@ -15,8 +15,6 @@
 #ifndef MIKOTO_RENDERER_RHI_D3D11_D3D11_TEXTURE_HH
 #define MIKOTO_RENDERER_RHI_D3D11_D3D11_TEXTURE_HH
 
-#include <Assets/Image.hh>
-
 #include <Core/Core.hh>
 #include <Core/Platform.hh>
 #include <Core/Types.hh>
@@ -97,9 +95,7 @@ namespace mikoto::renderer::d3d11 {
 
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
 
-        MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
 
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
         MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
 
@@ -121,8 +117,7 @@ namespace mikoto::renderer::d3d11 {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        asset::ImageHandle mImageData{};
-        memory::BufferSpanHandle mBufferSpan{};
+        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
@@ -137,7 +132,6 @@ namespace mikoto::renderer::d3d11 {
         Microsoft::WRL::ComPtr<ID3D11DepthStencilView> mDepthStencilTargetView{};
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> mShaderResourceView{};
 
-        bool mKeepInitializerResources{ false };
     };
 }// namespace mikoto::renderer::d3d11
 

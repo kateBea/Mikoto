@@ -38,7 +38,8 @@ namespace mikoto::renderer {
     // scheduler decides per frame ( SceneRenderSettings::mAsyncComputeEnabled ).
     static constexpr eastl::string_view kAsyncComputePassPrefixes[]{
         "GTAO_",
-        "SSAO",
+        "Ssao_",
+        "Cortao_",
         "ShadowMaps_",
         "WaterSimulation_Coast_",
         "WaterSimulation_Wake",
@@ -60,6 +61,12 @@ namespace mikoto::renderer {
     };
 
     using PipelineStep = auto ( * )( PipelineContext & ) -> void;
+
+    /** A step and what GPU profiles call it. Several steps may share a name. */
+    struct PipelineStage {
+        eastl::string_view mGroup{};
+        PipelineStep mRegister{};
+    };
 
     // Steps. Each registers a group of passes that always appear together, in this order.
 
@@ -612,9 +619,9 @@ namespace mikoto::renderer {
         context.mState.mCaptureModule.RegisterCapture( context.mGraph );
     }
 
-    static auto RegisterInfoOverlay( PipelineContext &context ) -> void {
-        if ( context.mKey.mInfoOverlay ) {
-            context.mState.mDebugPasses.RegisterInfoOverlayPass( context.mGraph );
+    static auto RegisterOverlays( PipelineContext &context ) -> void {
+        if ( context.mKey.mOverlays ) {
+            context.mState.mOverlayModule.RegisterPasses( context.mGraph );
         }
     }
 
@@ -628,121 +635,121 @@ namespace mikoto::renderer {
 
     // The raster pipeline, in registration order. Passes writing the same target run in
     // this order, so it changes only together with a GPU check.
-    static constexpr PipelineStep kRasterPipeline[]{
-        RegisterVideoDecode,
-        RegisterVolumeUpload,
-        RegisterProceduralNoise,
-        RegisterTerrainGeneration,
-        RegisterCloudModel,
-        RegisterGraphTests,
-        RegisterHairPreparation,
-        RegisterTransparencyResources,
-        RegisterDecalResources,
-        RegisterReflectionProbeResources,
-        RegisterCamera,
-        RegisterSceneGeometry,
-        RegisterDepthPrepass,
-        RegisterOcclusionCulling,
-        RegisterGBuffer,
-        RegisterTerrainSurface,
-        RegisterDecalBuffer,
-        RegisterShadows,
-        RegisterCloudLighting,
-        RegisterFeatureSimulation,
-        RegisterAmbientOcclusion,
-        RegisterAtmosphereLuts,
-        RegisterAerialPerspective,
-        RegisterRayTracedLighting,
-        RegisterSkyboxUpload,
-        RegisterBrdfLut,
-        RegisterOpenPbrTables,
-        RegisterSkyboxFiltering,
-        RegisterSkyboxRender,
-        RegisterReflectionTargets,
-        RegisterShading,
-        RegisterSubsurface,
-        RegisterRasterContours,
-        RegisterMultisampledTransparency,
-        RegisterResolve,
-        RegisterTransparencyGrid,
-        RegisterTerrainColor,
-        RegisterWireframe,
-        RegisterAtmosphereComposite,
-        RegisterFog,
-        RegisterCloudView,
-        RegisterReflections,
-        RegisterWaterAndWorldText,
-        RegisterTransparency,
-        RegisterFeatureRender,
-        RegisterDepthOfField,
-        RegisterAfterDepthOfField,
-        RegisterRasterReferenceCapture,
-        RegisterColorGradient,
-        RegisterRasterHdrEffects,
-        RegisterTonemap,
-        RegisterInfiniteGrid,
-        RegisterDisplayEffects,
-        RegisterDisplayPostProcess,
-        RegisterImageBlit,
-        RegisterPresentation,
-        RegisterSelection,
-        RegisterOutlines,
-        RegisterDebugOverlays,
-        RegisterGui,
-        RegisterVideoMaterials,
-        RegisterCapture,
-        RegisterInfoOverlay,
-        RegisterPresentationTransition,
+    static constexpr PipelineStage kRasterPipeline[]{
+        { "Video", RegisterVideoDecode },
+        { "Fog", RegisterVolumeUpload },
+        { "Lookup tables", RegisterProceduralNoise },
+        { "Terrain", RegisterTerrainGeneration },
+        { "Clouds", RegisterCloudModel },
+        { "Tests", RegisterGraphTests },
+        { "Hair", RegisterHairPreparation },
+        { "Transparency", RegisterTransparencyResources },
+        { "Decals", RegisterDecalResources },
+        { "Reflection probes", RegisterReflectionProbeResources },
+        { "Setup", RegisterCamera },
+        { "Geometry", RegisterSceneGeometry },
+        { "Geometry", RegisterDepthPrepass },
+        { "Geometry", RegisterOcclusionCulling },
+        { "Geometry", RegisterGBuffer },
+        { "Terrain", RegisterTerrainSurface },
+        { "Decals", RegisterDecalBuffer },
+        { "Shadows", RegisterShadows },
+        { "Clouds", RegisterCloudLighting },
+        { "Effects", RegisterFeatureSimulation },
+        { "Ambient occlusion", RegisterAmbientOcclusion },
+        { "Atmosphere", RegisterAtmosphereLuts },
+        { "Atmosphere", RegisterAerialPerspective },
+        { "Ray tracing", RegisterRayTracedLighting },
+        { "Sky light", RegisterSkyboxUpload },
+        { "Lookup tables", RegisterBrdfLut },
+        { "Lookup tables", RegisterOpenPbrTables },
+        { "Sky light", RegisterSkyboxFiltering },
+        { "Sky light", RegisterSkyboxRender },
+        { "Reflections", RegisterReflectionTargets },
+        { "Shading", RegisterShading },
+        { "Shading", RegisterSubsurface },
+        { "Shading", RegisterRasterContours },
+        { "Transparency", RegisterMultisampledTransparency },
+        { "Shading", RegisterResolve },
+        { "Transparency", RegisterTransparencyGrid },
+        { "Terrain", RegisterTerrainColor },
+        { "Debug views", RegisterWireframe },
+        { "Atmosphere", RegisterAtmosphereComposite },
+        { "Fog", RegisterFog },
+        { "Clouds", RegisterCloudView },
+        { "Reflections", RegisterReflections },
+        { "Water", RegisterWaterAndWorldText },
+        { "Transparency", RegisterTransparency },
+        { "Effects", RegisterFeatureRender },
+        { "Depth of field", RegisterDepthOfField },
+        { "Depth of field", RegisterAfterDepthOfField },
+        { "Capture", RegisterRasterReferenceCapture },
+        { "Post processing", RegisterColorGradient },
+        { "Post processing", RegisterRasterHdrEffects },
+        { "Post processing", RegisterTonemap },
+        { "Debug views", RegisterInfiniteGrid },
+        { "Post processing", RegisterDisplayEffects },
+        { "Post processing", RegisterDisplayPostProcess },
+        { "Output", RegisterImageBlit },
+        { "Output", RegisterPresentation },
+        { "Selection", RegisterSelection },
+        { "Selection", RegisterOutlines },
+        { "Debug views", RegisterDebugOverlays },
+        { "Interface", RegisterGui },
+        { "Video", RegisterVideoMaterials },
+        { "Capture", RegisterCapture },
+        { "Overlays", RegisterOverlays },
+        { "Output", RegisterPresentationTransition },
     };
 
     // The path-tracing pipeline: the same steps, with the lighting stage traced. Geometry
     // and depth stay at viewport resolution for picking, diagnostics and the raster-lit
     // terrain, grass and water, which use the same lights, shadows and sky.
-    static constexpr PipelineStep kPathTracingPipeline[]{
-        RegisterVideoDecode,
-        RegisterVolumeUpload,
-        RegisterProceduralNoise,
-        RegisterHairPreparation,
-        RegisterDecalResources,
-        RegisterCamera,
-        RegisterSceneGeometry,
-        RegisterDepthPrepass,
-        RegisterGBuffer,
-        RegisterTerrainGeneration,
-        RegisterCloudModel,
-        RegisterTerrainSurface,
-        RegisterAtmosphereLuts,
-        RegisterBrdfLut,
-        RegisterOpenPbrTables,
-        RegisterSkyboxUpload,
-        RegisterSkyboxFiltering,
-        RegisterShadows,
-        RegisterCloudLighting,
-        RegisterFeatureSimulation,
-        RegisterWaterSimulation,
-        RegisterPathTracing,
-        RegisterReferenceCapture,
-        RegisterPathComposite,
-        RegisterPathTracedContours,
-        RegisterWorldText,
-        RegisterWaterHistory,
-        RegisterFeatureRender,
-        RegisterWireframe,
-        RegisterPathTracedHdrEffects,
-        RegisterTonemap,
-        RegisterInfiniteGrid,
-        RegisterDisplayEffects,
-        RegisterDisplayPostProcess,
-        PublishPathTracedOutput,
-        RegisterPresentation,
-        RegisterSelection,
-        RegisterOutlines,
-        RegisterGui,
-        RegisterDebugOverlays,
-        RegisterVideoMaterials,
-        RegisterCapture,
-        RegisterInfoOverlay,
-        RegisterPresentationTransition,
+    static constexpr PipelineStage kPathTracingPipeline[]{
+        { "Video", RegisterVideoDecode },
+        { "Fog", RegisterVolumeUpload },
+        { "Lookup tables", RegisterProceduralNoise },
+        { "Hair", RegisterHairPreparation },
+        { "Decals", RegisterDecalResources },
+        { "Setup", RegisterCamera },
+        { "Geometry", RegisterSceneGeometry },
+        { "Geometry", RegisterDepthPrepass },
+        { "Geometry", RegisterGBuffer },
+        { "Terrain", RegisterTerrainGeneration },
+        { "Clouds", RegisterCloudModel },
+        { "Terrain", RegisterTerrainSurface },
+        { "Atmosphere", RegisterAtmosphereLuts },
+        { "Lookup tables", RegisterBrdfLut },
+        { "Lookup tables", RegisterOpenPbrTables },
+        { "Sky light", RegisterSkyboxUpload },
+        { "Sky light", RegisterSkyboxFiltering },
+        { "Shadows", RegisterShadows },
+        { "Clouds", RegisterCloudLighting },
+        { "Effects", RegisterFeatureSimulation },
+        { "Water", RegisterWaterSimulation },
+        { "Path tracing", RegisterPathTracing },
+        { "Capture", RegisterReferenceCapture },
+        { "Path tracing", RegisterPathComposite },
+        { "Shading", RegisterPathTracedContours },
+        { "Interface", RegisterWorldText },
+        { "Water", RegisterWaterHistory },
+        { "Effects", RegisterFeatureRender },
+        { "Debug views", RegisterWireframe },
+        { "Post processing", RegisterPathTracedHdrEffects },
+        { "Post processing", RegisterTonemap },
+        { "Debug views", RegisterInfiniteGrid },
+        { "Post processing", RegisterDisplayEffects },
+        { "Post processing", RegisterDisplayPostProcess },
+        { "Path tracing", PublishPathTracedOutput },
+        { "Output", RegisterPresentation },
+        { "Selection", RegisterSelection },
+        { "Selection", RegisterOutlines },
+        { "Interface", RegisterGui },
+        { "Debug views", RegisterDebugOverlays },
+        { "Video", RegisterVideoMaterials },
+        { "Capture", RegisterCapture },
+        { "Overlays", RegisterOverlays },
+        { "Output", RegisterPresentationTransition },
     };
 
     static auto IsAsyncComputeCandidate( const FrameGraphPass &pass ) -> bool {
@@ -797,12 +804,13 @@ namespace mikoto::renderer {
             .mDevice = device,
         };
 
-        const eastl::span<const PipelineStep> steps{ state.mKey.mPathTracing
-            ? eastl::span<const PipelineStep>{ kPathTracingPipeline }
-            : eastl::span<const PipelineStep>{ kRasterPipeline } };
+        const eastl::span<const PipelineStage> stages{ state.mKey.mPathTracing
+            ? eastl::span<const PipelineStage>{ kPathTracingPipeline }
+            : eastl::span<const PipelineStage>{ kRasterPipeline } };
 
-        for ( const auto step: steps ) {
-            step( context );
+        for ( const auto &stage: stages ) {
+            context.mGraph.SetPassGroup( stage.mGroup );
+            stage.mRegister( context );
         }
 
         MarkGraphOutputs( context.mGraph );

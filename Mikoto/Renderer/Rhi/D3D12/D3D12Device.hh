@@ -36,6 +36,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Rhi/SubmittedWork.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
@@ -511,10 +512,15 @@ namespace mikoto::renderer::d3d12 {
 
         auto GetType() const -> rhi::QueueType override;
         auto GetOpSupportFlags() const -> rhi::QueueOpSupportFlags override;
+        auto GetPendingSubmissionCount() const -> core::usize override;
+        MKT_NODISCARD auto GetTimestampCalibration() const -> rhi::TimestampCalibration override;
 
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo& submitInfo ) -> void override;
 
         auto WaitIdle() -> void;
+
+        /** Lets go of the command lists and fences the graphics card is done with. */
+        auto CollectGarbage() -> void;
         auto WaitForSubmission( core::u64 value ) -> void;
         auto Signal(Fence* fence, core::u64 value) -> void;
 
@@ -549,6 +555,7 @@ namespace mikoto::renderer::d3d12 {
         std::mutex mSubmissionMutex{};
         rhi::FenceHandle mFence{};
         core::u64 mFenceValue{};
+        rhi::SubmittedWork mSubmittedWork{};
 
         Microsoft::WRL::ComPtr<ID3D12CommandQueue> mQueue{};
 
@@ -610,6 +617,9 @@ namespace mikoto::renderer::d3d12 {
 
         // Suballocations that I'm currently using
         eastl::fixed_vector<GpuUploadAllocation*, 10> mInFlightSubAllocations{};
+
+        // Written queries, whose values are copied when the recording closes.
+        eastl::vector<eastl::pair<const QueryPool*, core::u32>> mQueries{};
     };
 
     // https://devblogs.microsoft.com/directx/a-look-inside-d3d12-resource-state-barriers/
@@ -703,11 +713,9 @@ namespace mikoto::renderer::d3d12 {
 
         // A query pool is one submission batch. Reset only after its completion
         // fence. Begin/End must use this same recording; Resolve precedes host reads.
-        auto Reset( rhi::IQueryPool* pool ) -> void override;
         auto BeginQuery( rhi::IQueryPool* pool, core::u32 index ) -> void override;
         auto EndQuery( rhi::IQueryPool* pool, core::u32 index ) -> void override;
         auto WriteTimestamp( rhi::IQueryPool* pool, core::u32 index ) -> void override;
-        auto Resolve( rhi::IQueryPool* pool, core::u32 first, core::u32 count ) -> void override;
 
         // Initial immutable build, including any unbuilt BLAS dependencies.
         auto Build( rhi::IAccelerationStructure* structure ) -> void override;
@@ -768,7 +776,11 @@ namespace mikoto::renderer::d3d12 {
         /** Throws when a native list closed with an invalid call in it. */
         auto CheckRecording( HRESULT result ) const -> void;
 
-        auto ValidateQueryPool( rhi::IQueryPool* pool ) const -> QueryPool&;
+        /** Checks a query for this recording, and keeps its pool alive. */
+        auto GetQueryPool( rhi::IQueryPool* pool, core::u32 index ) -> const QueryPool&;
+
+        /** Brings the values of this recording's queries to where the CPU reads them. */
+        auto CopyQueries() -> void;
 
         auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
         auto PrepareRayTracing( rhi::DeviceObject& resource ) -> ID3D12GraphicsCommandList7*;

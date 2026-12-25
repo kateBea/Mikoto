@@ -105,7 +105,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> override;
 
         /** IGraphInspection */
-        MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler * override;
+        MKT_NODISCARD auto GetGpuView() const -> core::u32 override;
         MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl & override;
         MKT_NODISCARD auto GetPassStatistics() const -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & override;
 
@@ -180,6 +180,7 @@ namespace mikoto::renderer {
 
     private:
         rhi::IGpuDevice *mDevice{};
+        core::u32 mGpuView{};
         SceneRenderSettings mSettings{};
 
         // A requested capture, armed on the next rendered frame.

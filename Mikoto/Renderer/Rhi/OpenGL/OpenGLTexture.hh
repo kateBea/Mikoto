@@ -76,7 +76,6 @@ namespace mikoto::renderer::opengl {
 
         auto Attach( GLuint framebuffer, GLenum attachment, const renderer::rhi::TextureSubresourceSet &subresources ) const -> void;
 
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
         MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
@@ -87,7 +86,6 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetHeight() const -> core::u32 override;
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
 
-        MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
 
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
         MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
@@ -119,8 +117,7 @@ namespace mikoto::renderer::opengl {
         core::u32 mDepth{ 1 };
         core::u32 mMipCount{ 1 };
 
-        asset::ImageHandle mImageData{};
-        memory::BufferSpanHandle mBufferSpan{};
+        rhi::TextureData mInitialData{};
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
         rhi::TextureDimension mDimension{ rhi::TextureDimension::eInvalid };
@@ -142,7 +139,6 @@ namespace mikoto::renderer::opengl {
         core::usize mAllocationBytes{};
 
         bool mOwned{ true };
-        bool mKeepInitializers{};
 
         mutable eastl::vector<View> mViews{};
     };

@@ -400,6 +400,24 @@ namespace mikoto::asset {
         }
     }
 
+    auto GetTextureData( const Image& image ) -> renderer::rhi::TextureData {
+        return renderer::rhi::TextureData{
+            .mBytes = image.mBufferSpan,
+            .mFormat = GetTextureFormat( image.mFormat ),
+            .mMipCount = image.mMipCount,
+        };
+    }
+
+    auto DescribeTexture( const Image& image ) -> renderer::rhi::TextureCreateDescription {
+        return renderer::rhi::TextureCreateDescription{}
+            .SetWidth( image.mWidth )
+            .SetHeight( image.mHeight )
+            .SetMipCount( image.mMipCount )
+            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
+            .SetFormat( GetTextureFormat( image.mFormat ) )
+            .SetInitialData( GetTextureData( image ) );
+    }
+
     // Apply existing codecs to each level independently; storage stays mip-major.
     static auto ConvertMipChain( const ImageHandle &image, ImageHandle ( *convert )( const ImageHandle & ) ) -> ImageHandle {
         auto result{ ImageHandle::New() };

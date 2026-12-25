@@ -15,8 +15,6 @@
 #ifndef MIKOTO_ASSETS_MODEL_UPLOAD_BATCH_HH
 #define MIKOTO_ASSETS_MODEL_UPLOAD_BATCH_HH
 
-#include <EASTL/deque.h>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -24,10 +22,10 @@
 
 namespace mikoto::asset {
 
-    /** Records model uploads on one owner thread with bounded in-flight staging.
-     * Submitted command lists and destination handles outlive their completion fences,
-     * including when import unwinds. Finish establishes visibility on the graphics queue
-     * before the factory publishes its model. One oversized resource is allowed per batch.
+    /**
+     * Records model uploads on one owner thread with bounded in-flight staging.
+     * Finish establishes visibility on the graphics queue before the factory publishes
+     * its model. One oversized resource is allowed per batch.
      */
     class ModelUploadBatch final : public core::INonCopyable {
     public:
@@ -39,35 +37,27 @@ namespace mikoto::asset {
             const void* data, core::usize size,
             const renderer::rhi::ResourceUsage& usage ) -> void;
 
-        /** Submits what is left and waits until the graphics card has all of it. */
-        auto Finish() -> void;
+        /** The same for a new texture, which can then be sampled. */
         auto Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void;
 
-        ~ModelUploadBatch();
+        /** Submits what is left and waits until the graphics card has all of it. */
+        auto Finish() -> void;
 
-    private:
-        // [Internal types]
-        struct Batch {
-            renderer::rhi::CommandListHandle mCommand{};
-            eastl::vector<renderer::rhi::BufferHandle> mBuffers{};
-            eastl::vector<renderer::rhi::TextureHandle> mTextures{};
-            core::u64 mCompletion{};
-        };
+        ~ModelUploadBatch() = default;
 
     private:
         // [Internal usage]
         auto Submit() -> void;
-        auto RetireOldest() -> void;
         auto Prepare( core::usize size ) -> void;
+        auto Wait( core::u64 submission ) -> void;
 
     private:
         renderer::rhi::IGpuDevice* mDevice;
         renderer::rhi::FenceHandle mFence{};
 
-        Batch mRecording{};
+        renderer::rhi::CommandListHandle mRecording{};
         core::usize mBytes{};
-        core::u64 mSubmitted{};
-        eastl::deque<Batch> mPending{};
+        core::u64 mSubmitted{}; /**< What the fence reaches with the newest batch. */
     };
 }// namespace mikoto::asset
 

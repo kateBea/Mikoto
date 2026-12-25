@@ -76,7 +76,7 @@
 #include <Panels/AudioMixerPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/HistoryPanel.hh>
-#include <Panels/GPUStatsPanel.hh>
+#include <Panels/GpuProfilerPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/RendererPanel.hh>
 #include <Panels/ScriptGraphPanel.hh>
@@ -610,7 +610,10 @@ namespace mikoto::editor {
 
             if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_profiler", "Profiler" ).c_str(), "Ctrl+7" ) ) {
                 mContext.mPanelRegistry.Get<StatsPanel>()->SetVisible( true );
-                mContext.mPanelRegistry.Get<GPUStatsPanel>()->SetVisible( true );
+            }
+
+            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "gpu_profiler_title", "GPU Profiler" ).c_str(), "Ctrl+Shift+," ) ) {
+                mContext.mPanelRegistry.Get<GpuProfilerPanel>()->SetVisible( true );
             }
 
             if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_console", "Console" ).c_str(), "Ctrl+Shift+C" ) ) {

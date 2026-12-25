@@ -28,6 +28,7 @@
 #include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
+#include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/SwapChain.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/DeviceObject.hh>
@@ -44,7 +45,7 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Batch of command lists and queue-level fence waits/signals.
-     * These handles own the submission payload, not the queued GPU execution.
+     * The queue takes its own references to the command lists and fences.
      */
     struct SubmitInfo {
         eastl::fixed_vector<CommandListHandle, 5> mCommands{};
@@ -101,9 +102,8 @@ namespace mikoto::renderer::rhi {
 
         /**
          * Submits command lists and their GPU-side fence dependencies.
-         * The queue does not retain command lists or caller fences after this call.
-         * Keep them alive until a completion fence has signaled; a local upload
-         * must wait before its command list and fence leave scope.
+         * The queue keeps the command lists and fences until the graphics card is done with
+         * them, so the caller may let go of its own right after this call.
          */
         virtual auto ExecuteCommandLists( const SubmitInfo& submitInfo ) -> void = 0;
 
@@ -116,6 +116,16 @@ namespace mikoto::renderer::rhi {
          * Returns the operations supported by this queue.
          */
         MKT_NODISCARD virtual auto GetOpSupportFlags() const -> QueueOpSupportFlags = 0;
+
+        /**
+         * Returns how many submissions the graphics card has not finished, as far as the queue knows.
+         */
+        MKT_NODISCARD virtual auto GetPendingSubmissionCount() const -> core::usize = 0;
+
+        /**
+         * Reads the queue's clock next to the CPU's. Invalid where the clock isn't known, or not yet.
+         */
+        MKT_NODISCARD virtual auto GetTimestampCalibration() const -> TimestampCalibration = 0;
 
         /**
          * Destroys the queue.

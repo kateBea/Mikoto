@@ -40,6 +40,7 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/RayTracing/LightTree.hh>
+#include <Renderer/RayTracing/OpacityMicromapQueue.hh>
 #include <Renderer/RayTracing/PathShaderSpecialization.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
@@ -226,10 +227,11 @@ namespace mikoto::renderer {
         GeometryData mPackedScene{};
         eastl::hash_map<core::u64, CachedMeshGeometry> mPackedMeshCache{};
         /**
-         * Alpha-tested instances' micromaps by GetOpacityMicromapKey; an empty handle where baking
-         * found nothing to drop, so it is not baked again.
+         * Alpha-tested instances' micromaps by GetOpacityMicromapKey; an empty handle while the bake
+         * runs, and where it found nothing to drop, so it is not baked again.
          */
         eastl::hash_map<core::u64, rhi::OpacityMicromapHandle> mOpacityMicromaps{};
+        OpacityMicromapQueue mOpacityMicromapQueue{};
 
         // What each step was last done for.
         core::u64 mPackedSceneHash{};
@@ -718,7 +720,9 @@ namespace mikoto::renderer {
         // Opacity micromaps ( RayTracingScene.cc ): what identifies an instance's coverage ( zero when
         // it is not alpha-tested on the CPU's terms ), its baked micromap, and the cached lookup.
         static auto GetOpacityMicromapKey( const MeshInstance &instance ) -> core::u64;
-        static auto CreateOpacityMicromap( const MeshInstance &instance ) -> rhi::OpacityMicromapHandle;
+        /** Puts finished bakes in place of the empty handles, and has the scene packed again. */
+        auto TakeOpacityMicromaps() const -> void;
+        auto RequestOpacityMicromap( const MeshInstance &instance, core::u64 key ) const -> void;
         static auto AppendRectangleEmitters( GeometryData &next, const SceneInputs &inputs,
             eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
 

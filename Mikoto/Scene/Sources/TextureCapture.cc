@@ -64,7 +64,7 @@ namespace mikoto::scene {
 
         if ( !mRenderer ) {
             mRenderer = ISceneRenderer::Create()
-                                    .SetName( "TextureRenderer" )
+                                    .SetName( "Camera texture" )
                                     .SetDevice( device )
                                     .SetRenderResolution( component.GetResolution() )
                                     .Build();

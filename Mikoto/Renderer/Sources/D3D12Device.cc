@@ -1538,6 +1538,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo& submitInfo ) -> void {
         MKT_BEGIN_PROFILER();
+        CollectGarbage();
 
         std::lock_guard lock{ mSubmissionMutex };
         eastl::fixed_vector<ID3D12CommandList*, 25> commands{};
@@ -1573,8 +1574,8 @@ namespace mikoto::renderer::d3d12 {
         ID3D12Fence* timeline{ *core::checked_cast<Fence*>( mFence.GetPtr() ) };
         ThrowIfFailed( mQueue->Signal( timeline, submission ) );
 
-        // Publish completion IDs into caller-owned recordings. The queue keeps
-        // only its own timeline fence; the client owns commands and caller fences.
+        mSubmittedWork.Add( submission, submitInfo );
+
         for ( auto handle: submitInfo.mCommands ) {
             core::checked_cast<CommandList*>( handle.GetPtr() )->MarkExecuted( this, submission );
         }
@@ -1600,6 +1601,37 @@ namespace mikoto::renderer::d3d12 {
         }
 
         WaitForSubmission( value );
+        CollectGarbage();
+    }
+
+    auto Queue::CollectGarbage() -> void {
+        // A removed device reports every value as reached, so a lost one is let go of as well.
+        mSubmittedWork.Collect( GetCurrentTimeline() );
+    }
+
+    auto Queue::GetTimestampCalibration() const -> rhi::TimestampCalibration {
+        // Every queue has a clock of its own. The CPU's counter is what they have in common.
+        core::u64 frequency{};
+        core::u64 gpuTicks{};
+        core::u64 cpuTicks{};
+        LARGE_INTEGER cpuFrequency{};
+
+        if ( FAILED( mQueue->GetTimestampFrequency( &frequency ) ) || !frequency ||
+             FAILED( mQueue->GetClockCalibration( &gpuTicks, &cpuTicks ) ) || !QueryPerformanceFrequency( &cpuFrequency ) ) {
+            return {};
+        }
+
+        constexpr core::f64 kNanosecondsPerSecond{ 1e9 };
+
+        return rhi::TimestampCalibration{
+            .mGpuTicks = gpuTicks,
+            .mCpuNanoseconds = static_cast<core::f64>( cpuTicks ) * ( kNanosecondsPerSecond / static_cast<core::f64>( cpuFrequency.QuadPart ) ),
+            .mTickNanoseconds = kNanosecondsPerSecond / static_cast<core::f64>( frequency ),
+        };
+    }
+
+    auto Queue::GetPendingSubmissionCount() const -> core::usize {
+        return mSubmittedWork.GetCount();
     }
 
     auto Queue::WaitForSubmission( core::u64 value ) -> void {
@@ -1799,6 +1831,7 @@ namespace mikoto::renderer::d3d12 {
 #if defined( MIKOTO_ENABLE_TRACY )
         EndGpuProfileZone();
 #endif
+        CopyQueries();
         CommitBarriers();
         EndDebugLabel();
 
@@ -3293,101 +3326,52 @@ namespace mikoto::renderer::d3d12 {
         return renderer::rhi::ICommandList::GetNativeHandle( type );
     }
 
-    auto CommandList::Reset( rhi::IQueryPool* queryPool ) -> void {
-        auto& pool{ ValidateQueryPool( queryPool ) };
-        auto& commands{ *this };
-
-        if ( pool.mActive != ~0u ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot reset an active query pool." );
-        }
-
-        ( RetainResource( &pool ), mCurrentRecordingContext->mCommandList.Get() );
-        // D3D12 overwrites queries; there is no reset command. The caller must
-        // still wait for the old submission before reusing heap/readback slots.
-        eastl::fill( pool.mStates.begin(), pool.mStates.end(), QueryPool::SlotState::eReady );
+    auto CommandList::BeginQuery( rhi::IQueryPool* queryPool, const core::u32 index ) -> void {
+        const auto& pool{ GetQueryPool( queryPool, index ) };
+        mCurrentRecordingContext->mCommandList->BeginQuery( pool.GetHeap(), pool.GetNativeType(), index );
     }
 
-    auto CommandList::BeginQuery( rhi::IQueryPool* queryPool, core::u32 index ) -> void {
-        auto& pool{ ValidateQueryPool( queryPool ) };
-        auto& commands{ *this };
-
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mDescription.mType == renderer::rhi::QueryType::eTimestamp || pool.mStates[index] != QueryPool::SlotState::eReady || pool.mActive != ~0u ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid D3D12 query begin." );
-        }
-
-        ( RetainResource( &pool ), mCurrentRecordingContext->mCommandList.Get() )->BeginQuery( pool.mHeap.Get(), pool.mType, index );
-        pool.mStates[index] = QueryPool::SlotState::eActive;
-        pool.mActive = index;
-        pool.mActiveCommands = &commands;
+    auto CommandList::EndQuery( rhi::IQueryPool* queryPool, const core::u32 index ) -> void {
+        const auto& pool{ GetQueryPool( queryPool, index ) };
+        mCurrentRecordingContext->mCommandList->EndQuery( pool.GetHeap(), pool.GetNativeType(), index );
+        mCurrentRecordingContext->mQueries.emplace_back( &pool, index );
     }
 
-    auto CommandList::EndQuery( rhi::IQueryPool* queryPool, core::u32 index ) -> void {
-        auto& pool{ ValidateQueryPool( queryPool ) };
-        auto& commands{ *this };
-
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mStates[index] != QueryPool::SlotState::eActive || pool.mActive != index || pool.mActiveCommands != &commands ) {
-            MKT_THROW_RUNTIME_ERROR( "D3D12 query end has no matching begin." );
-        }
-
-        ( RetainResource( &pool ), mCurrentRecordingContext->mCommandList.Get() )->EndQuery( pool.mHeap.Get(), pool.mType, index );
-        pool.mStates[index] = QueryPool::SlotState::eEnded;
-        pool.mActive = ~0u;
-        pool.mActiveCommands = nullptr;
+    auto CommandList::WriteTimestamp( rhi::IQueryPool* queryPool, const core::u32 index ) -> void {
+        // A timestamp is a query with an end only.
+        EndQuery( queryPool, index );
     }
 
-    auto CommandList::WriteTimestamp( rhi::IQueryPool* queryPool, core::u32 index ) -> void {
-        auto& pool{ ValidateQueryPool( queryPool ) };
-        auto& commands{ *this };
+    auto CommandList::GetQueryPool( rhi::IQueryPool* queryPool, const core::u32 index ) -> const QueryPool& {
+        const auto& pool{ *core::checked_cast<QueryPool*>( queryPool ) };
 
-        pool.ValidateRange( index, 1 );
-
-        if ( pool.mDescription.mType != renderer::rhi::QueryType::eTimestamp || pool.mStates[index] != QueryPool::SlotState::eReady ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid D3D12 timestamp query." );
+        // Logical compute may be the graphics queue in this backend.
+        if ( !mRecording || mQueue != mDevice->GetQueue( pool.GetDescription().mQueue ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Queries need a recording command list of their pool's queue." );
         }
 
-        ( RetainResource( &pool ), mCurrentRecordingContext->mCommandList.Get() )->EndQuery( pool.mHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, index );
-        pool.mStates[index] = QueryPool::SlotState::eEnded;
-    }
-
-    auto CommandList::Resolve( rhi::IQueryPool* queryPool, core::u32 first, core::u32 count ) -> void {
-        auto& pool{ ValidateQueryPool( queryPool ) };
-        auto& commands{ *this };
-
-        pool.ValidateRange( first, count );
-
-        for ( core::u32 index{ first }; index < first + count; ++index ) {
-            if ( pool.mStates[index] != QueryPool::SlotState::eEnded ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot resolve an unwritten D3D12 query." );
-            }
-        }
-
-        ( RetainResource( &pool ), mCurrentRecordingContext->mCommandList.Get() )->ResolveQueryData( pool.mHeap.Get(), pool.mType, first, count, pool.mReadback.Get(), core::u64{ first } * pool.mStride );
-        eastl::fill( pool.mStates.begin() + first, pool.mStates.begin() + first + count, QueryPool::SlotState::eResolved );
-    }
-
-    auto CommandList::ValidateQueryPool( rhi::IQueryPool* queryPool ) const -> QueryPool& {
-        auto* nativePool{ dynamic_cast<QueryPool*>( queryPool ) };
-
-        if ( !nativePool ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool belongs to a different backend or is null." );
-        }
-
-        auto& pool{ *nativePool };
-
-        if ( !pool.IsReady() || mDevice != pool.mDevice || !mRecording ) {
-            MKT_THROW_RUNTIME_ERROR( "Queries require an initialized pool and a recording command list from the same D3D12 device." );
-        }
-
-        // Logical compute currently aliases the graphics queue in this backend.
-        if ( this->mQueue != pool.mDevice->GetQueue( pool.mDescription.mQueue ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Query pool and command list use different queue types." );
-        }
-
+        ValidateQueries( pool.GetDescription(), index, 1 );
+        RetainResource( &pool );
         return pool;
+    }
+
+    auto CommandList::CopyQueries() -> void {
+        auto& queries{ mCurrentRecordingContext->mQueries };
+
+        // Neighbors go in one copy.
+        for ( core::usize first{}; first < queries.size(); ) {
+            const auto [pool, index]{ queries[first] };
+            core::u32 count{ 1 };
+
+            while ( first + count < queries.size() && queries[first + count] == eastl::make_pair( pool, index + count ) ) {
+                ++count;
+            }
+
+            pool->RecordCopy( *mCurrentRecordingContext->mCommandList.Get(), index, count );
+            first += count;
+        }
+
+        queries.clear();
     }
 
 #if defined( MIKOTO_ENABLE_TRACY )
@@ -3577,8 +3561,7 @@ namespace mikoto::renderer::d3d12 {
 #endif
         core::checked_cast<Device*>( mDevice )->UnregisterCommandList( this );
 
-        // The client must finish every submitted recording before releasing
-        // this object. Destruction does not insert a hidden queue wait.
+        // The queue held the list until its last recording was done.
         for ( auto& context: mRecordingContext ) {
             for ( auto* allocation: context.mInFlightSubAllocations ) {
                 allocation->mInUse.clear();
@@ -4695,8 +4678,11 @@ namespace mikoto::renderer::d3d12 {
             }
         }
         else if ( type == renderer::rhi::QueryType::ePipelineStatistics && queue == renderer::rhi::QueueType::eGraphics ) {
+            // The task and mesh shader counters come with them where the device has any.
+            const auto counters{ IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries ) && IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries )
+                ? renderer::rhi::PipelineStatistic::eCount : renderer::rhi::PipelineStatistic::eTaskInvocations };
             result.mSupported = true;
-            result.mStatisticsMask = ( core::u64{ 1 } << 11 ) - 1;
+            result.mStatisticsMask = ( core::u64{ 1 } << static_cast<core::u32>( counters ) ) - 1;
         }
         else if ( queue == renderer::rhi::QueueType::eGraphics && ( type == renderer::rhi::QueryType::eOcclusion || type == renderer::rhi::QueryType::eTransformFeedback ) ) {
             result.mSupported = true;
@@ -5066,6 +5052,10 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::RunGarbageCollection() -> void {
         MKT_BEGIN_PROFILER();
+
+        for ( auto& queue: mQueues | std::views::values ) {
+            queue->CollectGarbage();
+        }
 
         mUploadManager->ReclaimMemory();
     }

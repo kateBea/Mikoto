@@ -245,16 +245,9 @@ namespace mikoto::renderer {
     auto FrameGraph::ImportTexture( const filesystem::Path &path ) -> FGTextureHandle {
         MKT_BEGIN_PROFILER();
         asset::ImageHandle image{ asset::ProcessImage2D( path ) };
-        auto textureDesc{ renderer::rhi::TextureCreateDescription{}
+        auto textureDesc{ asset::DescribeTexture( *image )
                 .SetName( path.GetPath() )
-                .SetImageData( image )
-                .SetMipCount( image->mMipCount )
-                .SetWidth( core::as<core::i32>( image->mWidth ) )
-                .SetHeight( core::as<core::i32>( image->mHeight ) )
-                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-                .SetFormat( asset::GetTextureFormat( image->mFormat ) ) };
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) };
 
         auto &resource{ mResourceManager->Allocate( FGResourceType::eTexture ) };
 
@@ -507,7 +500,7 @@ namespace mikoto::renderer {
             case FGResourceType::eTexture: {
                 auto texture{ eastl::any_cast<const rhi::TextureCreateDescription &>( description ) };
 
-                if ( !texture.mImageHandle && !texture.mBufferSpan ) {
+                if ( texture.mInitialData.IsEmpty() ) {
                     const auto &source{ node.mSourcePath };
 
                     if ( !source.IsEmpty() ) {
@@ -520,7 +513,7 @@ namespace mikoto::renderer {
                                 source.GetPath() ) );
                         }
 
-                        texture.SetImageData( eastl::move( image ) );
+                        texture.SetInitialData( asset::GetTextureData( *image ) );
                     }
                     else if ( node.mInitializersReleased ) {
                         MKT_THROW_RUNTIME_ERROR( string::Format(

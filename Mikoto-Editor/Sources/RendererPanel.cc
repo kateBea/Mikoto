@@ -547,11 +547,26 @@ namespace mikoto::editor {
                 RendererControlRow( MKT_LOC( "renderer_statistics_overlay" ).c_str() );
                 imgui::widget::ToggleSwitch( "##renderer_statistics_overlay", mEditorState->mShowRendererInfo );
 
-                // Combo items follow InfoOverlayCorner.
+                // Combo items follow OverlayCorner.
                 RendererControlRow( MKT_LOC( "renderer_statistics_corner" ).c_str() );
                 auto corner{ core::as<int>( mEditorState->mRendererInfoCorner ) };
                 if ( ImGui::Combo( "##renderer_statistics_corner", &corner, MKT_LOC( "renderer_statistics_corners" ).c_str() ) ) {
-                    mEditorState->mRendererInfoCorner = core::as<renderer::InfoOverlayCorner>( corner );
+                    mEditorState->mRendererInfoCorner = core::as<renderer::OverlayCorner>( corner );
+                }
+
+                // And these GpuOverlayDetail.
+                RendererControlRow( MKT_LOC( "viewport_gpu_overlay" ).c_str() );
+                auto gpuOverlay{ core::as<int>( mEditorState->mGpuOverlay ) };
+                if ( ImGui::Combo( "##gpu_overlay", &gpuOverlay, MKT_LOC( "viewport_gpu_overlay_options" ).c_str() ) ) {
+                    mEditorState->mGpuOverlay = core::as<renderer::GpuOverlayDetail>( gpuOverlay );
+                }
+
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_gpu_overlay_help" ).c_str() );
+
+                RendererControlRow( MKT_LOC( "renderer_gpu_overlay_corner" ).c_str() );
+                auto gpuCorner{ core::as<int>( mEditorState->mGpuOverlayCorner ) };
+                if ( ImGui::Combo( "##gpu_overlay_corner", &gpuCorner, MKT_LOC( "renderer_statistics_corners" ).c_str() ) ) {
+                    mEditorState->mGpuOverlayCorner = core::as<renderer::OverlayCorner>( gpuCorner );
                 }
 
                 ImGui::EndTable();

@@ -724,15 +724,8 @@ namespace mikoto::asset {
             return renderer::rhi::TextureHandle::CreateEmpty();
         }
 
-        auto textureDescription{ renderer::rhi::TextureCreateDescription{}
-            .SetImageData( image )
-            .SetMipCount( image->mMipCount )
-            .SetWidth( core::as<core::i32>( image->mWidth ) )
-            .SetHeight( core::as<core::i32>( image->mHeight ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
-            .SetFormat( GetTextureFormat( image->mFormat ) ) };
+        const auto textureDescription{ DescribeTexture( *image )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) };
 
         renderer::rhi::TextureHandle texture{ mGpuDevice->CreateTexture( textureDescription ) };
 

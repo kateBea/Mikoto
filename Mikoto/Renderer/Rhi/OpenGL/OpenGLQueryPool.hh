@@ -15,59 +15,46 @@
 #ifndef MIKOTO_RENDERER_RHI_OPENGL_OPENGL_QUERY_POOL_HH
 #define MIKOTO_RENDERER_RHI_OPENGL_OPENGL_QUERY_POOL_HH
 
+#include <EASTL/vector.h>
+
 #include <Renderer/Rhi/OpenGL/OpenGLDevice.hh>
+#include <Renderer/Rhi/QueryPool.hh>
 
 namespace mikoto::renderer::opengl {
 
-    class QueryPool final : public renderer::rhi::IQueryPool {
+    /** Queries of one kind. OpenGL counts one thing per query object, so a query with several values has several. */
+    class QueryPool final : public rhi::IQueryPool {
     public:
-        QueryPool( const renderer::rhi::QueryPoolDescription &desc, eastl::shared_ptr<DeviceState> state );
+        explicit QueryPool( const rhi::QueryPoolDescription &description, eastl::shared_ptr<DeviceState> state );
 
-        MKT_NODISCARD auto GetCapabilities() const -> const rhi::QueryCapabilities & override;
+        auto Reset( core::u32 first, core::u32 count ) -> void override;
+
+        // On the context's thread, while a command list plays back.
+        auto End( core::u32 index ) const -> void;
+        auto Begin( core::u32 index ) const -> void;
+        auto WriteTimestamp( core::u32 index ) const -> void;
+
         MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription & override;
-        MKT_NODISCARD auto GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 override;
+        MKT_NODISCARD auto Read( core::u32 first, eastl::span<core::u64> values ) const -> bool override;
 
-        MKT_NODISCARD auto TryGetResult( core::u32 index, const rhi::IFence &completion, core::u64 value, rhi::QueryResult &result ) -> bool override;
-
-        static auto Capabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) -> renderer::rhi::QueryCapabilities;
+        MKT_NODISCARD static auto GetCapabilities( rhi::QueryType type, rhi::QueueType queue ) -> rhi::QueryCapabilities;
 
         ~QueryPool() override;
-
-    private:
-        // [Internal types]
-        friend class CommandList;
-
-        // CPU recording state, separate from completion of the GPU submission.
-        enum class SlotState : core::ubyte {
-            eNeedsReset,
-            eReady,
-            eActive,
-            eEnded,
-            eResolved
-        };
 
     private:
         // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto ReadCompleted( core::u32 index, renderer::rhi::QueryResult &result ) -> bool override;
-
-        auto ValidateRange( core::u32 first, core::u32 count ) const -> void override;
+        auto SelectTargets() -> void;
 
     private:
         eastl::shared_ptr<DeviceState> mState{};
 
-        eastl::vector<GLuint> mQueries{};
-        eastl::vector<GLenum> mTargets{};
-        eastl::vector<core::u32> mResultIndices{};
-        eastl::vector<SlotState> mSlots{};
-
-        core::u32 mActive{ ~0u };
-        const rhi::ICommandList *mActiveCommands{};
+        eastl::vector<GLenum> mTargets{}; /**< What each value of a query counts. */
+        eastl::vector<GLuint> mQueries{}; /**< One per target, for one query after another. */
 
         rhi::QueryPoolDescription mDescription{};
-        rhi::QueryCapabilities mCapabilities{};
     };
 }// namespace mikoto::renderer::opengl
 

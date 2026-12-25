@@ -62,7 +62,8 @@ namespace mikoto::renderer {
          * bindless tables pass neither and bind fixed slots per draw (SetBinding).
          */
         FGPassRecording( FrameGraphPass &pass, const FGNodeControl &control, FGResourceManager &resources, rhi::IGpuDevice *device,
-            FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands );
+            FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands,
+            GpuProfiler *profiler );
 
         auto NoteLookUp( FGResourceHandle handle ) -> void;
 
@@ -111,6 +112,9 @@ namespace mikoto::renderer {
         /** Everything a draw or dispatch needs bound: parameters, then fixed slots. */
         auto PrepareWork() -> void;
 
+        /** Null when the graph isn't timed. */
+        MKT_NODISCARD auto GetGpuProfiler() const -> GpuProfiler *;
+
         MKT_NODISCARD auto IsBindless() const -> bool;
         MKT_NODISCARD auto GetPass() -> FrameGraphPass &;
         MKT_NODISCARD auto GetDevice() -> rhi::IGpuDevice &;
@@ -146,6 +150,7 @@ namespace mikoto::renderer {
 
         rhi::IPipelineLayout *mLayout{};
         rhi::ICommandList &mCommands;
+        GpuProfiler *mGpuProfiler{};
 
         // Where each switchable target that was used stands.
         eastl::fixed_vector<eastl::pair<FGTextureHandle, FGTargetUse>, kMaxSwitchableTargets> mTargetUses{};

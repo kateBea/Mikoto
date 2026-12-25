@@ -74,7 +74,7 @@ namespace mikoto::editor {
             return mStatistics;
         }
 
-        auto GetGpuProfiler() const -> renderer::GpuQueryProfiler * override { return nullptr; }
+        auto GetGpuView() const -> core::u32 override { return renderer::GpuView::kNone; }
 
     private:
         renderer::FGNodeControl mNodes{};

@@ -112,7 +112,7 @@ namespace mikoto::editor {
             { "Renderer", "renderer_title" },
             { "Lighting", "lighting_title" },
             { "Stats", "stats_title" },
-            { "GPU Stats", "gpu_stats_title" },
+            { "GPU Profiler", "gpu_profiler_title" },
             { "Instrumentation", "instrumentation_title" },
             { "Compiler Status", "compiler_status_title" },
             { "Console", "runtime_console_title" },

@@ -35,6 +35,7 @@
 #include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
+#include <Renderer/ForwardRenderer/Passes/OverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
@@ -136,7 +137,7 @@ namespace mikoto::renderer {
         // Views and overlays.
         bool mMeshletView{};
         bool mSceneRadianceOutput{}; /**< capture views: the final image is HDR radiance */
-        bool mInfoOverlay{}; /**< the statistics overlay's passes ( DebugModule ) */
+        bool mOverlays{}; /**< the text panels' passes ( OverlayModule ) */
 
         // Scene requirements.
         bool mEnvironment{};
@@ -273,6 +274,7 @@ namespace mikoto::renderer {
         /** Whether each pass the armature-only view hid was alive before, by name. */
         eastl::hash_map<eastl::string, bool> mArmatureHiddenPasses{};
         DebugModule mDebugPasses{ mTargetResolution };
+        OverlayModule mOverlayModule{ mTargetResolution };
         MaterialModule mMaterialModule{ mTargetResolution };
         DebugOverlayModule mDebugOverlayModule{ mTargetResolution };
 

@@ -368,7 +368,11 @@ namespace mikoto::editor {
          * settings, Renderer panel > Renderer statistics ).
          */
         bool mShowRendererInfo{};
-        renderer::InfoOverlayCorner mRendererInfoCorner{ renderer::InfoOverlayCorner::eBottomRight };
+        renderer::OverlayCorner mRendererInfoCorner{ renderer::OverlayCorner::eBottomRight };
+
+        /** The GPU overlay, in the same places. */
+        renderer::GpuOverlayDetail mGpuOverlay{ renderer::GpuOverlayDetail::eOff };
+        renderer::OverlayCorner mGpuOverlayCorner{ renderer::OverlayCorner::eBottomLeft };
 
         /** Maximized viewports stay within the editor chrome and keep their docked windows intact. */
         ScreenPresentTarget mScreenPresentTarget{ ScreenPresentTarget::ePanels };

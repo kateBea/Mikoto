@@ -28,7 +28,6 @@
 // Keep transport helpers eligible for inlining. Large out-parameter records
 // made the forced-noinline path measurably slower on the GPU.
 // https://developer.nvidia.com/blog/best-practices-for-using-nvidia-rtx-ray-tracing-updated/
-#include "PathTracing_AmbientOcclusion.slang"
 #include "../pbrt/BSDF.slang"
 #include "PathTracing_Camera.slang"
 #include "PathTracing_Environment.slang"
@@ -78,6 +77,8 @@ ViewEffectsRecord GetViewEffects() {
     return LoadBufferValue<ViewEffectsRecord>( Parameters.mViewEffects, 0 );
 }
 
+#include "PathTracing_Hybrid.slang"
+
 // The sampler of one camera path. globalSample counts this pixel's samples: accumulated samples
 // for progressive path tracing ( one ZSobol sequence that restarts with accumulation ), or frame x
 // samples per frame for the denoised and hybrid modes. The sequence has kPathSequenceLength samples;
@@ -105,3 +106,4 @@ uint GetFrameSampleBase() {
     return Parameters.mFrame.x * max( Parameters.mFrame.y, 1u );
 }
 
+#include "PathTracing_AmbientOcclusion.slang"

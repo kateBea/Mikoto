@@ -37,3 +37,21 @@ else()
 
     target_link_libraries(Mikoto PUBLIC RmlUi::RmlUi)
 endif()
+
+# MD4C reads Markdown ( Ui/Markdown.hh ). It's one C file, compiled here; the Tracy viewer uses it, too.
+# https://github.com/mity/md4c
+FetchContent_Declare(mikoto_md4c
+    URL https://codeload.github.com/mity/md4c/zip/65c6c9d72cebd9a731aaa5597414ce04d9ea5de3
+    URL_HASH SHA256=7ccfe8e2df97c0135fed033c2db3119c67048b9eb720ea4e4c48a4a878695d07
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    # A folder without a CMakeLists.txt: only the file below is built.
+    SOURCE_SUBDIR src/include)
+FetchContent_MakeAvailable(mikoto_md4c)
+
+add_library(MikotoMarkdown STATIC "${mikoto_md4c_SOURCE_DIR}/src/md4c.c")
+target_include_directories(MikotoMarkdown PUBLIC "${mikoto_md4c_SOURCE_DIR}/src")
+# The texts are UTF-8.
+target_compile_definitions(MikotoMarkdown PRIVATE MD4C_USE_UTF8)
+set_target_properties(MikotoMarkdown PROPERTIES POSITION_INDEPENDENT_CODE ON FOLDER Dependencies)
+
+target_link_libraries(Mikoto PRIVATE MikotoMarkdown)

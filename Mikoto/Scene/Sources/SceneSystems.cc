@@ -29,7 +29,10 @@
 #include <Scene/Component.hh>
 #include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Components/TextureCapture.hh>
+#include <Scene/Systems/ProbeVolumeSystem.hh>
 #include <Scene/Systems/ReflectionProbeSystem.hh>
+#include <Scene/Systems/SmokeSystem.hh>
+#include <Scene/Systems/WeatherSystem.hh>
 #include <Particles/Particles.hh>
 
 #include <Scene/Systems/CameraShakeSystem.hh>
@@ -52,6 +55,9 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kGroomSystemName{ "Scene.Grooms" };
     static constexpr eastl::string_view kCaptureSystemName{ "Scene.Captures" };
     static constexpr eastl::string_view kReflectionProbeSystemName{ "Scene.ReflectionProbes" };
+    static constexpr eastl::string_view kProbeVolumeSystemName{ "Scene.ProbeVolumes" };
+    static constexpr eastl::string_view kSmokeSystemName{ "Scene.Smoke" };
+    static constexpr eastl::string_view kWeatherSystemName{ "Scene.Weather" };
     static constexpr eastl::string_view kAnimatorSystemName{ "Scene.Animators" };
     static constexpr eastl::string_view kSpringArmSystemName{ "Scene.SpringArms" };
     static constexpr eastl::string_view kCameraShakeSystemName{ "Scene.CameraShakes" };
@@ -449,6 +455,9 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kGroomSystemName, [] { return eastl::make_unique<GroomSystem>(); } );
         WorldSystemRegistry::Register( kCaptureSystemName, [] { return eastl::make_unique<CaptureSystem>(); } );
         WorldSystemRegistry::Register( kReflectionProbeSystemName, [] { return eastl::make_unique<ReflectionProbeSystem>(); } );
+        WorldSystemRegistry::Register( kProbeVolumeSystemName, [] { return eastl::make_unique<ProbeVolumeSystem>(); } );
+        WorldSystemRegistry::Register( kSmokeSystemName, [] { return eastl::make_unique<SmokeSystem>(); } );
+        WorldSystemRegistry::Register( kWeatherSystemName, [] { return eastl::make_unique<WeatherSystem>(); } );
         WorldSystemRegistry::Register( kAnimatorSystemName, [] { return eastl::make_unique<AnimatorSystem>(); } );
         WorldSystemRegistry::Register( kSpringArmSystemName, [] { return eastl::make_unique<SpringArmSystem>(); } );
         // After the spring arms: shakes fade with the distance from the camera they placed.
@@ -458,7 +467,7 @@ namespace mikoto::scene {
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kAnimatorSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName, kTextMeshSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kAnimatorSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kProbeVolumeSystemName, kSmokeSystemName, kWeatherSystemName, kSpringArmSystemName, kCameraShakeSystemName, kTextMeshSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
 

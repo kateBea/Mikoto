@@ -7,20 +7,20 @@ Material:
   OpenPBR:
     Base:
       Weight: 1.0
-      Color: [0.025, 0.16, 0.19]
+      Color: [0.032, 0.21, 0.25]
       DiffuseRoughness: 0.0
       Metalness: 0.0
     Specular:
       Weight: 1.0
       Color: [1.0, 1.0, 1.0]
-      Roughness: 0.1
+      Roughness: 0.14
       RoughnessAnisotropy: 0.0
       AnisotropyRotation: 0.0
       IOR: 1.333
     Transmission:
       Weight: 1.0
-      Color: [0.18, 0.62, 0.75]
-      Depth: 20.0
+      Color: [0.1, 0.5, 0.65]
+      Depth: 9.0
       Scatter: [0.0, 0.0, 0.0]
       ScatterAnisotropy: 0.0
       DispersionScale: 0.0

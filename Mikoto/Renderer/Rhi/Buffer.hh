@@ -26,7 +26,7 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
-#include <Renderer/Rhi/DeviceObject.hh>
+#include <Renderer/Rhi/ShaderResource.hh>
 
 namespace mikoto::renderer::rhi {
 
@@ -125,11 +125,11 @@ namespace mikoto::renderer::rhi {
      * Implementations expose an optional GPU virtual address and retain the
      * metadata supplied through @ref BufferCreateDescription.
      */
-    class IBuffer : public DeviceObject {
+    class IBuffer : public ShaderResource {
     public:
         static constexpr DeviceAddress kNullDeviceAddress{ 0 };
 
-        using DeviceObject::Initialize;
+        using ShaderResource::Initialize;
 
         /**
          * Returns the GPU virtual address, or kNullDeviceAddress when unavailable.

@@ -40,14 +40,14 @@ void main( uint3 group : SV_GroupID, uint lane : SV_GroupIndex ) {
 
     if ( jobIndex < header.mJobCount ) {
         GeometryMeshletJob job = LoadBufferValue<GeometryMeshletJob>( parameters.mInstances, kGeometryJobHeaderBytes + jobIndex * sizeof( GeometryMeshletJob ) );
-        GeometryInstance instance = LoadGeometryInstance( LoadGeometryScene( parameters.mScene ), job.mInstance );
+        GeometryInstance instance = LoadGeometryEntry( LoadGeometryScene( parameters.mScene ), job.mInstance );
         uint meshlet = job.mFirstMeshlet + lane;
 
         if ( lane == 0 ) {
-            sPayload.mSlot = job.mInstance;
+            sPayload.mInstance = job.mInstance;
         }
 
-        if ( meshlet < instance.mMeshletCount && IsGeometryMeshletVisible( instance, LoadGeometryMeshlet( instance, meshlet ), header ) ) {
+        if ( meshlet < instance.mMeshletEnd && IsGeometryMeshletVisible( instance, LoadGeometryMeshlet( instance, meshlet ), header ) ) {
             uint destination;
             InterlockedAdd( sVisibleCount, 1, destination );
             sPayload.mMeshlets[destination] = meshlet;

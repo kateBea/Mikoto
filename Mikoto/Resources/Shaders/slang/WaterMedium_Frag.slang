@@ -16,8 +16,8 @@
 // caustic illumination modify the scene where the camera ray passes through water.
 
 #include "base/Camera_Helpers.slang"
-#include "base/Clouds_Shadow.slang"
-#include "base/LightInfo.slang"
+#include "base/FogShadow.slang"
+#include "base/SceneLights.slang"
 #include "base/WaterDry_Helpers.slang"
 #include "base/WaterMedium_Helpers.slang"
 
@@ -37,14 +37,12 @@ static const float2 kWaterMediumCausticRange = float2( -.6, 2.0 );
 struct Parameters {
     Pointer mCamera;
     Pointer mSurfaces;
-    Pointer mLights;
     Pointer mShadows;
     uint mSource;
     uint mDepth;
     uint mOpaqueDepth;
     uint mSampler;
     uint mSurfaceCount;
-    uint mLightCount;
     uint mShadowCount;
 };
 
@@ -163,18 +161,15 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     float3 segmentIntegral = WaterSegmentIntegral( extinction, segment );
     float3 transmittance = 1;
     float3 radiance = 0;
-    BufferReference<LightInfo> lights = ( BufferReference<LightInfo> )parameters.mLights;
     for ( uint step = 0; step < kWaterMediumIntegrationSteps; ++step ) {
         float3 position = lens + direction * ( ( step + .5 ) * segment );
         float3 lighting = 0;
-        for ( uint i = 0; i < parameters.mLightCount; ++i ) {
-            LightInfo light = lights[i];
-            if ( light.mActiveLightType != LIGHT_TYPE_DIRECTIONAL ) {
-                continue;
-            }
+        LightIterator suns = GetSuns( camera );
+        LightInfo light;
+        while ( GetNextLight( suns, position, light ) ) {
             float3 incoming = normalize( -light.mDirection.xyz );
             float3 visibility = MediumGeometryVisibility( light, position, camera, parameters.mShadows, parameters.mShadowCount ) *
-                                CloudSurfaceShadow( camera.mClouds, position, incoming );
+                                GetSunTransmittance( camera, position, incoming );
             lighting += light.mDiffuse.rgb * light.mIntensity * visibility * WaterSunTransmittance( surface, position, incoming ) *
                         VolumePhaseHG( dot( -direction, WaterLightDirection( surface, incoming ) ), surface.mScattering.w );
         }
@@ -184,14 +179,12 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     float opaqueDepth = textures[parameters.mOpaqueDepth].Load( int3( pixel, 0 ) ).r;
     if ( opaqueDepth < .9999999 && abs( opaqueDepth - rawDepth ) < 1e-6 && WaterContains( surface, endpoint ) ) {
         float3 caustic = 0;
-        for ( uint i = 0; i < parameters.mLightCount; ++i ) {
-            LightInfo light = lights[i];
-            if ( light.mActiveLightType != LIGHT_TYPE_DIRECTIONAL ) {
-                continue;
-            }
+        LightIterator suns = GetSuns( camera );
+        LightInfo light;
+        while ( GetNextLight( suns, endpoint, light ) ) {
             float3 incoming = normalize( -light.mDirection.xyz );
             float3 visibility = MediumGeometryVisibility( light, endpoint, camera, parameters.mShadows, parameters.mShadowCount ) *
-                                CloudSurfaceShadow( camera.mClouds, endpoint, incoming );
+                                GetSunTransmittance( camera, endpoint, incoming );
             caustic += light.mDiffuse.rgb * light.mIntensity * visibility * WaterSunTransmittance( surface, endpoint, incoming ) *
                        WaterCausticPattern( surface, endpoint, incoming );
         }

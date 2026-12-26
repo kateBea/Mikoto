@@ -8,6 +8,62 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 90,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -138,166 +194,6 @@
     },
     {
       "Type": 5,
-      "ID": 4,
-      "TagComponent": {
-        "Name": "Intro / black wall",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -18,
-          1.9,
-          -4.2
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          2.6,
-          1.7,
-          0.08
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 1
-      },
-      "BoxColliderComponent": {
-        "HalfExtents": [
-          1,
-          1,
-          1
-        ],
-        "Offset": [
-          0,
-          0,
-          0
-        ],
-        "Trigger": false
-      },
-      "RigidBodyComponent": {
-        "BodyType": 0,
-        "Mass": 1,
-        "UseGravity": false,
-        "Friction": 0.8,
-        "Restitution": 0
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 5,
-      "TagComponent": {
-        "Name": "Intro / heading",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -20.3,
-          3.3,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "ORDER-INDEPENDENT TRANSPARENCY",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
-        "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.25,
-        "Alignment": 0,
-        "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 6,
-      "TagComponent": {
-        "Name": "Intro / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -20.3,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "AVBOIT ( Drobot, SIGGRAPH 2025 ). Every blended mesh,\nparticle and hair strand adds its extinction -ln( 1 - alpha ) to a\ncamera-space voxel grid with logarithmic slices. The grid is\nintegrated towards the camera, and each fragment is weighted by\nthe transmittance in front of it: no sorting, any draw order.\n\nThis project starts in Order independent. Compare it with Sorted:\nRenderer panel > Transparency > Method. Debug views show the\noccupied slices and the transmittance.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 5,
       "ID": 7,
       "TagComponent": {
         "Name": "Crossing / black wall",
@@ -305,8 +201,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          1.9,
+          -12.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -315,8 +211,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.3524,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -359,9 +255,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -14.299999999999999,
+          -12.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -377,74 +273,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  ·  PANES THAT CROSS",
+        "Contents": "Panes that cross",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 9,
-      "TagComponent": {
-        "Name": "Crossing / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -14.299999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Three coloured panes cut through each other. Sorting draws whole\nobjects back to front, so one pane is always wrong where they\nintersect, and the order flips as you walk around them.\n\nWith the grid, each pixel blends by depth inside the cell, so the\ncrossing lines stay put from every side. Walk around the stand.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -621,8 +464,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -6,
-          1.9,
+          -6.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -631,8 +474,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.4356,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -675,9 +518,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -8.299999999999999,
+          -6.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -693,74 +536,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  ·  GLASS INSIDE GLASS",
+        "Contents": "Glass inside glass",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 16,
-      "TagComponent": {
-        "Name": "Nested / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.299999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "A clear box holds an amber sphere, which holds a violet cube.\nEvery surface is seen through the ones around it: objects sorted\nby their centres cannot order surfaces that share one.\n\nColour stays separate per channel ( Transparency > Coloured ):\nturn it off to see the single-channel fallback.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -937,8 +727,8 @@
       },
       "TransformComponent": {
         "Position": [
-          0,
-          1.9,
+          0.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -947,8 +737,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.6189,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -991,9 +781,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -2.3000000000000003,
+          0.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -1009,74 +799,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  ·  SMOKE THROUGH GLASS",
+        "Contents": "Smoke through glass",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 23,
-      "TagComponent": {
-        "Name": "Smoke / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.3000000000000003,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "GPU-simulated smoke rises through a horizontal glass shelf and\nbetween tinted panes. Particles splat into the same grid as the\nmeshes, so the shelf hides the smoke above it only where it is\nin front, never by a whole-object decision.\n\nAdditive sparks draw after the resolve, dimmed by the\ntransmittance in front of them.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1728,7 +1465,7 @@
       "TransformComponent": {
         "Position": [
           3.2,
-          1.9,
+          3.391,
           -8.5
         ],
         "Rotation": [
@@ -1737,8 +1474,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.0768,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1781,9 +1518,9 @@
       },
       "TransformComponent": {
         "Position": [
-          3.3000000000000003,
+          3.31,
           3.3,
-          -6.2
+          -8.5
         ],
         "Rotation": [
           0,
@@ -1799,74 +1536,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  ·  NEAR AND FAR",
+        "Contents": "Near and far",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 32,
-      "TagComponent": {
-        "Name": "Distance / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          3.3000000000000003,
-          2.9,
-          -6.2
-        ],
-        "Rotation": [
-          0,
-          90,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Look down the row: eight panes from 2 to 56 m. Slices are\nspaced logarithmically, so near panes get thin slices and far\nones share wider ones; only occupied slices are integrated.\n\nTransparency > Maximum distance ends the grid; beyond it\nblended surfaces fall back to the far slice. Fewer slices\n( Slices ) merge neighbouring panes earlier.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2159,8 +1843,8 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          1.9,
+          12.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -2169,8 +1853,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.1184,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2213,9 +1897,9 @@
       },
       "TransformComponent": {
         "Position": [
-          9.700000000000001,
+          12.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -2231,74 +1915,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "5  ·  STAINED GLASS",
+        "Contents": "Stained glass",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 43,
-      "TagComponent": {
-        "Name": "Stained / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.700000000000001,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Twelve coloured panes in a frame, in front of a white board.\nLight through two panes multiplies their colours; the board\nbehind takes the product of every pane in front of it.\n\nDebug view > Transmittance shows the integrated grid: white is\nclear, colours are what survives through the stack.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2781,8 +2412,8 @@
       },
       "TransformComponent": {
         "Position": [
-          18,
-          1.9,
+          18.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -2791,8 +2422,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.7021,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2835,9 +2466,9 @@
       },
       "TransformComponent": {
         "Position": [
-          15.700000000000001,
+          18.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -2853,74 +2484,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "6  ·  HAIR, SMOKE AND GLASS",
+        "Contents": "Hair, smoke and glass",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 59,
-      "TagComponent": {
-        "Name": "Hair / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          15.700000000000001,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Strand hair is a client of the same grid: its coverage is its\nopacity. A smoked pane stands in front of the head and a smoke\nplume rises behind it, and each layer stays in its own place.\n\nBefore this grid, hair had its own weighted blend, which could\nnot order itself against glass or particles.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3287,66 +2865,6 @@
       }
     },
     {
-      "Type": 4,
-      "ID": 65,
-      "TagComponent": {
-        "Name": "Screen controls",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0,
-          0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "ORDER-INDEPENDENT TRANSPARENCY   |   WASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset   |   Renderer panel > Transparency",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": false,
-        "Size": 18,
-        "WorldSize": 1,
-        "ScreenSize": 18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.25,
-        "Alignment": 0,
-        "Color": [
-          0.04,
-          0.04,
-          0.05,
-          1
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "BackgroundColor": [
-          0.72,
-          0.73,
-          0.75,
-          0.55
-        ],
-        "BackgroundPadding": 10
-      }
-    },
-    {
       "Type": 6,
       "ID": 66,
       "TagComponent": {
@@ -3391,8 +2909,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         },
@@ -3564,12 +3080,674 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 71,
+      "TagComponent": {
+        "Name": "Crossing / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.2024,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
       }
+    },
+    {
+      "Type": 5,
+      "ID": 72,
+      "TagComponent": {
+        "Name": "Crossing / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.7976,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 73,
+      "TagComponent": {
+        "Name": "Nested / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.2856,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 74,
+      "TagComponent": {
+        "Name": "Nested / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.7144,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 75,
+      "TagComponent": {
+        "Name": "Smoke / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.4689,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 76,
+      "TagComponent": {
+        "Name": "Smoke / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.4689,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 77,
+      "TagComponent": {
+        "Name": "Distance / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.18,
+          1.5455,
+          -7.5732
+        ],
+        "Rotation": [
+          0,
+          90,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 78,
+      "TagComponent": {
+        "Name": "Distance / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.18,
+          1.5455,
+          -9.4268
+        ],
+        "Rotation": [
+          0,
+          90,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 79,
+      "TagComponent": {
+        "Name": "Stained / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.0316,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 80,
+      "TagComponent": {
+        "Name": "Stained / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.9684,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 81,
+      "TagComponent": {
+        "Name": "Hair / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          16.4479,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 82,
+      "TagComponent": {
+        "Name": "Hair / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          19.5521,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 83,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 84,
+          "TagComponent": {
+            "Name": "Station / Panes that cross",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Panes that cross\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 85,
+          "TagComponent": {
+            "Name": "Station / Glass inside glass",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -6.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Glass inside glass\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 86,
+          "TagComponent": {
+            "Name": "Station / Smoke through glass",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Smoke through glass\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 87,
+          "TagComponent": {
+            "Name": "Station / Near and far",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              6.7,
+              0.0,
+              -8.5
+            ],
+            "Rotation": [
+              0,
+              90.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Near and far\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 88,
+          "TagComponent": {
+            "Name": "Station / Stained glass",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Stained glass\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 89,
+          "TagComponent": {
+            "Name": "Station / Hair, smoke and glass",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Hair, smoke and glass\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

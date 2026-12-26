@@ -25,7 +25,6 @@ namespace mikoto::renderer {
     struct alignas( 16 ) CompatibilityToneMapParameters {
         core::float4 mClearColor{};
         core::f32 mExposure{};
-        core::f32 mGamma{};
         core::i32 mToneMapper{};
         core::u32 mOutputForPreview{};
     };
@@ -69,7 +68,6 @@ namespace mikoto::renderer {
                 context.BindConstants( kFullscreenParameterSlot, CompatibilityToneMapParameters{
                     .mClearColor = { clear.mR, clear.mG, clear.mB, clear.mA },
                     .mExposure = mSettings.mExposure,
-                    .mGamma = mSettings.mGamma,
                     .mToneMapper = mSettings.mToneMapper,
                     .mOutputForPreview = mSettings.mOutputForPreview ? 1u : 0u,
                 } );

@@ -1,0 +1,26 @@
+{
+  "Version": 1,
+  "Type": "VolumeMaterial",
+  "Name": "Ground fog",
+  "Material": {
+    "DensityModel": 1,
+    "Absorption": [
+      0,
+      0,
+      0
+    ],
+    "Scattering": [
+      0.28,
+      0.28,
+      0.28
+    ],
+    "Anisotropy": 0.2,
+    "Density": 1,
+    "HeightFalloff": 1.6,
+    "NoiseScale": 0.06,
+    "ErosionScale": 0.3,
+    "Erosion": 0.12,
+    "Coverage": 0.82,
+    "Octaves": 5
+  }
+}

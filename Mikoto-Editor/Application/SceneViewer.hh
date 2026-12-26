@@ -62,10 +62,11 @@ namespace mikoto::editor {
     struct SceneViewerSettings {
         ViewerRenderer mRenderer{ ViewerRenderer::eRaster };
         renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
-        renderer::rhi::Multisampling mMultisampling{ renderer::rhi::Multisampling::eMsaaX1 };
+        renderer::AntiAliasing mAntiAliasing{ renderer::AntiAliasing::eTemporal };
+        renderer::rhi::Multisampling mMultisampling{ renderer::rhi::Multisampling::eMsaaX4 };
 
         /** Compressed textures take longer to load the first time and less memory after. */
-        bool mCompressTextures{};
+        bool mCompressTextures{ true };
 
         ViewerEnvironment mEnvironment{ ViewerEnvironment::eAtmosphere };
         filesystem::Path mEnvironmentImage{};

@@ -31,6 +31,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Core/CameraFocus.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Core/WorldViewState.hh>
@@ -93,6 +94,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics override;
         MKT_NODISCARD auto GetShadowDiagnostics() const -> const ShadowDiagnostics & override;
         MKT_NODISCARD auto GetDecalDiagnostics() const -> DecalDiagnostics override;
+        MKT_NODISCARD auto GetLightGridStatistics() const -> ClusterListStatistics override;
+        MKT_NODISCARD auto GetSurfaceStatistics() const -> SurfaceStatistics override;
         MKT_NODISCARD auto GetSharedMaterialCount() const -> core::usize override;
         MKT_NODISCARD auto GetPhysicsDebugLineCount() const -> core::u32 override;
         MKT_NODISCARD auto GetDroppedPhysicsDebugLineCount() const -> core::usize override;
@@ -103,6 +106,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetRenderStateError() const -> const eastl::string & override;
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
         MKT_NODISCARD auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> override;
+        MKT_NODISCARD auto GetMeteredEv() const -> eastl::optional<core::f32> override;
 
         /** IGraphInspection */
         MKT_NODISCARD auto GetGpuView() const -> core::u32 override;
@@ -119,11 +123,15 @@ namespace mikoto::renderer {
 
             // Volumes.
             bool mFog{};
+            bool mWeather{};
+            bool mSmoke{};
+            bool mHaze{};
             core::u32 mCloudVolumes{};
             bool mCloudLighting{};// Light caches and shadow maps: raster views, or grass under path tracing.
 
             core::u32 mWaterRefractionPlanes{};
             bool mTerrainVirtualTexture{};
+            bool mProbeBake{}; // a probe volume is being baked
 
             bool mGameUiLayers{};
         };
@@ -137,7 +145,6 @@ namespace mikoto::renderer {
         struct MaterialRequirementBinding {
             entt::entity mEntity{ entt::null };
             const material::IMaterial *mSource{};
-            core::u64 mLastSeen{};
         };
 
         struct MaterialRequirement {
@@ -156,8 +163,10 @@ namespace mikoto::renderer {
 
         // Frame preparation.
         auto BindView() -> void;
+        auto BindFilmShift() -> void;
         auto ApplyViewOptions() -> void;
         auto SetSkyboxMaterial( material::MaterialHandle material ) -> void;
+        auto PrepareAir( core::f32 environmentScale ) -> void;
         auto PrepareSurfaceEnvironmentFrame( bool atmosphereChanged ) -> void;
         auto ApplyFrameSettings( const SceneEnvironment &environment ) -> void;
         auto PrepareRasterFrame( const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void;
@@ -166,6 +175,8 @@ namespace mikoto::renderer {
         // Graph state.
         MKT_NODISCARD auto HasRayTracingPipelines() const -> bool;
         MKT_NODISCARD auto HasRayQueries() const -> bool;
+        MKT_NODISCARD auto CanDrawClusters() const -> bool;
+        MKT_NODISCARD auto CanComputeClusters() const -> bool;
         MKT_NODISCARD auto GetRequestedTraceDimensions() const -> eastl::optional<core::uint2>;
         MKT_NODISCARD auto UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool;
         MKT_NODISCARD auto CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState>;
@@ -189,6 +200,7 @@ namespace mikoto::renderer {
 
         ViewInputs mInputs{};
         SceneEnvironment mEnvironment{};
+        CameraFocusTracker mFocus{};
         const scene::World *mLastRenderedScene{};
 
         eastl::shared_ptr<WorldViewState> mState{};
@@ -203,7 +215,6 @@ namespace mikoto::renderer {
         core::u64 mOriginRevision{};// The world origin this view's histories were built in.
 
         // Material scan for the subsurface requirement.
-        core::u64 mRequirementFrame{};
         const scene::World *mRequirementScene{};
         eastl::shared_ptr<SceneGeometryCache> mRequirementCache{};
         core::RevisionTracked::Revision mRequirementChangesRevision{};

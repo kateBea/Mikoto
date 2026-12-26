@@ -53,6 +53,54 @@
   },
   "Objects": [
     {
+      "Type": 0,
+      "ID": 18016,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 6,
       "TagComponent": {
@@ -97,8 +145,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         },
@@ -435,12 +481,6 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/WaterCharacter.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"StartControlled\":true,\"SelectionOrder\":0}"
-      },
       "WaterInteractorComponent": {
         "Radius": 0.85,
         "Strength": 1.2,
@@ -451,7 +491,17 @@
           0
         ],
         "Enabled": true
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"StartControlled\":true,\"SelectionOrder\":0}"
+        }
+      ]
     },
     {
       "ID": 10001,
@@ -1430,11 +1480,16 @@
         ],
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/WaterBuoy.cs",
-        "ClassName": "WaterBuoy"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "WaterBuoy",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
     },
     {
       "ID": 7000,
@@ -1481,8 +1536,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         },
@@ -1531,278 +1584,6 @@
       }
     },
     {
-      "ID": 10014,
-      "Type": 5,
-      "TagComponent": {
-        "Name": "WATER LAB / CONTROLS / board",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -22,
-          3.1,
-          13
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          12,
-          4.5,
-          0.18
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 8
-      }
-    },
-    {
-      "ID": 10015,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "WATER LAB / CONTROLS",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -22,
-          4.8,
-          13.13
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "WATER LAB / CONTROLS",
-        "Color": [
-          0.55,
-          1,
-          0.65,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.022,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.26,
-        "WorldSize": 0.26,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.35,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 10016,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "WATER LAB / CONTROLS / body",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -22,
-          3.9,
-          13.14
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Press Play for character and buoy.\nWASD move / Shift run / Space jump\nRMB orbit / Wheel zoom / F foot IK / R reset\nWade down the ramp to create ripples.\nT toggles automatic buoy movement.\nManual buoy: IJKL move / U up / O down.",
-        "Color": [
-          1,
-          1,
-          1,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.022,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.205,
-        "WorldSize": 0.205,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.35,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 10017,
-      "Type": 5,
-      "TagComponent": {
-        "Name": "WHAT TO TEST / board",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          22,
-          3.1,
-          13
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          12,
-          4.5,
-          0.18
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 8
-      }
-    },
-    {
-      "ID": 10018,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "WHAT TO TEST",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          22,
-          4.8,
-          13.13
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "WHAT TO TEST",
-        "Color": [
-          0.55,
-          1,
-          0.65,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.022,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.26,
-        "WorldSize": 0.26,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.35,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 10019,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "WHAT TO TEST / body",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          22,
-          3.9,
-          13.14
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Centre: FFT + contacts + advected foam\nLeft: sine / Right: Gerstner\nRight beach: shallow shelf + tidal channels\nOcean beyond: cascades and distant glints\nAuthoring textures: optional mask + detail normal",
-        "Color": [
-          1,
-          1,
-          1,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.022,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.205,
-        "WorldSize": 0.205,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.35,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
       "ID": 10020,
       "Type": 4,
       "TagComponent": {
@@ -1829,7 +1610,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "LIVE SECOND VIEW / SAME FFT",
+        "Contents": "The second camera",
         "Color": [
           1,
           0.55,
@@ -1847,57 +1628,6 @@
         "IsWorldText": true,
         "Size": 0.19,
         "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.35,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 10021,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "CHECKS",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          1.25,
-          18.2
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Select water > Coast and underwater: ripple / foam controls\nScreen-space optics: compare distant reflection filtering ON/OFF\nAuthoring textures: replace or clear the Keith333 maps\nSelect buoy > Water interactor: radius / strength / foam\nStats: extra view should add zero FFT dispatches at unchanged simulation time\nBeach: walk east along the shelf; watch waves shrink toward dry sand.",
-        "Color": [
-          1,
-          1,
-          1,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.022,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.17,
-        "WorldSize": 0.17,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.35,
@@ -2141,6 +1871,372 @@
       "MaterialComponent": {
         "Reference": 11
       }
+    },
+    {
+      "ID": 18007,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / The middle pool",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          1.1,
+          6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "The middle pool",
+        "Color": [
+          0.92,
+          0.93,
+          0.95,
+          1.0
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.0,
+        "Alignment": 1,
+        "IsWorldText": true,
+        "Size": 0.35,
+        "WorldSize": 0.35,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 18008,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Sine waves",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.0,
+          1.3,
+          11.4
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Sine waves",
+        "Color": [
+          0.92,
+          0.93,
+          0.95,
+          1.0
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.0,
+        "Alignment": 1,
+        "IsWorldText": true,
+        "Size": 0.35,
+        "WorldSize": 0.35,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "ID": 18009,
+      "Type": 4,
+      "TagComponent": {
+        "Name": "Label / Gerstner waves",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44.0,
+          1.3,
+          11.4
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Gerstner waves",
+        "Color": [
+          0.92,
+          0.93,
+          0.95,
+          1.0
+        ],
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "OutlineWidth": 0.0,
+        "Alignment": 1,
+        "IsWorldText": true,
+        "Size": 0.35,
+        "WorldSize": 0.35,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "LineSpacing": 1.35,
+        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 18010,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 18011,
+          "TagComponent": {
+            "Name": "Station / The middle pool",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -2.0,
+              -2.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The middle pool\",\"Order\":1,\"Size\":[30.0,8.0,26.0],\"Stand\":[0.0,2.3,11.0],\"Target\":[0.0,2.0,-6.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 18012,
+          "TagComponent": {
+            "Name": "Station / Sine waves",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -44.0,
+              -2.0,
+              16.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Sine waves\",\"Order\":2,\"Size\":[26.0,8.0,26.0],\"Stand\":[0.0,2.3,-8.0],\"Target\":[0.0,1.7,2.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 18013,
+          "TagComponent": {
+            "Name": "Station / Gerstner waves",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              44.0,
+              -2.0,
+              16.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Gerstner waves\",\"Order\":3,\"Size\":[26.0,8.0,26.0],\"Stand\":[0.0,2.3,-8.0],\"Target\":[0.0,1.7,2.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 18014,
+          "TagComponent": {
+            "Name": "Station / The beach",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              32.0,
+              -2.0,
+              -18.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The beach\",\"Order\":4,\"Size\":[34.0,9.0,40.0],\"Stand\":[4.0,3.6,7.0],\"Target\":[-12.0,2.0,-6.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 18015,
+          "TagComponent": {
+            "Name": "Station / The second camera",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -2.0,
+              23.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The second camera\",\"Order\":5,\"Size\":[20.0,8.0,14.0],\"Stand\":[0.0,2.0,2.0],\"Target\":[0.0,5.2,-4.8]}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

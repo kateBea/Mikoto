@@ -68,7 +68,7 @@ namespace mikoto::renderer::vulkan {
         mCreateInfo.addressModeW = GetSamplerWrap( mWrapW );
 
         mCreateInfo.maxAnisotropy = desc.mMaxAnisotropy;
-        mCreateInfo.mipLodBias = 0.0f;
+        mCreateInfo.mipLodBias = desc.mMipBias;
         mCreateInfo.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
         mCreateInfo.minLod = 0.0f;
         mCreateInfo.maxLod = mMipLevels;
@@ -215,6 +215,7 @@ namespace mikoto::renderer::vulkan {
         mAspectFlags = mImageViewCreateInfo.subresourceRange.aspectMask;
         mExternalOwner = info.mOwner;
         mIsImageExternal = true;
+        mIsDestroyedAtOnce = info.mIsSwapChainImage;
 
         mImageAllocation.mImage = mImageViewCreateInfo.image;
         mDebugName = "Mikoto Swap chain Texture";
@@ -247,41 +248,27 @@ namespace mikoto::renderer::vulkan {
         MKT_BEGIN_PROFILER();
         rhi::ValidateTextureData( *this, data );
 
-        core::u64 fenceValue{ 0 };
-        renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-        renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
-        cmd->Open( { .mScopeName = string::Format( "Texture upload: {}", mDebugName ) } );
-
-        // A newly allocated image has no contents to preserve. Upload first,
-        // then publish the initialized sampled layout to future graph imports.
-        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-            .SetTexture( this )
-            .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
-            .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-            .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
-        cmd->Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
-        if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
-            mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
-        }
-        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-            .SetTexture( this )
-            .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
-            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-            .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
-            .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
-            .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
-            .SetAfterLayout( mInitialLayout ) ) );
-
-        cmd->Close();
-
-        // Signal fenceValue on one fence on completion of these
-        // commands, then we wait for that completion this blocks the caller
-        // but client should ideally offload this task to worker threads
-        const auto submitInfo{ renderer::rhi::SubmitInfo{}
-                .AddSignal( fence, fenceValue )
-                .AddCommandList( cmd ) };
-        mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( submitInfo );
-        ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );// Host wait
+        core::checked_cast<Device *>( mDevice )->GetUploads().Submit( rhi::QueueType::eGraphics, string::Format( "Texture upload: {}", mDebugName ), data.mBytes->GetSize(), [&]( rhi::ICommandList &commands ) {
+            // A newly allocated image has no contents to preserve. Upload first,
+            // then publish the initialized sampled layout to future graph imports.
+            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+                .SetTexture( this )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+                .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
+            commands.Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
+            if ( mInitialLayout == rhi::TextureLayoutBits::Unknown ) {
+                mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
+            }
+            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+                .SetTexture( this )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+                .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
+                .SetAfterLayout( mInitialLayout ) ) );
+        } );
     }
 
     auto Texture::SetDebugName( eastl::string_view name ) -> void {
@@ -438,27 +425,13 @@ namespace mikoto::renderer::vulkan {
             else if ( mInitialLayout != rhi::TextureLayoutBits::Unknown ) {
                 // Just transition state if needed, otherwise leave in undefined because that is
                 // the state in which resources are created
-                core::u64 fenceValue{ 0 };
-                renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-                renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
-
-                cmd->Open( { .mScopeName = string::Format( "Buffer Transition: {}", mDebugName ) } );
-                cmd->SetBarrier( rhi::BarrierDescription{}
-                    .AddTexture( rhi::TextureBarrierDescription{}
-                    .SetTexture( this )
-                    .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
-                    .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
-                    .SetAfterLayout( mInitialLayout ) ) );
-                cmd->Close();
-
-                // Signal fenceValue on one fence on completion of these
-                // commands, then we wait for that completion this blocks the caller
-                // but client should ideally offload this task to worker threads
-                const auto submitInfo{ renderer::rhi::SubmitInfo{}
-                        .AddSignal( fence, fenceValue )
-                        .AddCommandList( cmd ) };
-                mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( submitInfo );
-                ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );
+                core::checked_cast<Device *>( mDevice )->GetUploads().Submit( rhi::QueueType::eGraphics, string::Format( "Texture layout: {}", mDebugName ), 0, [&]( rhi::ICommandList &commands ) {
+                    commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+                        .SetTexture( this )
+                        .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
+                        .SetAfterAccess( rhi::BarrierAccessFlagsBits::MemoryRead )
+                        .SetAfterLayout( mInitialLayout ) ) );
+                } );
             }
 
             // Depth textures can be sampled or copied without depth-target usage.

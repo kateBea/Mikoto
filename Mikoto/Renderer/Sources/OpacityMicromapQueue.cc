@@ -22,6 +22,7 @@
 #include <Logging/Logger.hh>
 
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 
 #include <Threading/TaskService.hh>
 

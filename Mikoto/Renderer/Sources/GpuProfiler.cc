@@ -31,6 +31,8 @@ namespace mikoto::renderer {
     static constexpr u32 kMaximumStamps{ 2048 };  /**< Per queue: a thousand passes. */
     static constexpr u32 kMaximumCounted{ 1024 }; /**< Passes with counters. */
     static constexpr u64 kRequestFrames{ 8 };     /**< A panel that draws at a lower rate keeps its passes. */
+    static constexpr u64 kClockFrames{ 15 };      /**< Between two readings of the clocks. */
+    static constexpr f64 kShortestWait{ 0.02 };   /**< Milliseconds. Shorter gaps are the work between two passes. */
 
     using GpuSpan = eastl::pair<f64, f64>;
 
@@ -67,6 +69,39 @@ namespace mikoto::renderer {
         }
 
         return overlap;
+    }
+
+    // What the graphics queue waited for: the compute pass that ended last before it went on.
+    MKT_NODISCARD static auto FindAwaited( const GpuFrameCapture &capture, const f64 begin, const f64 end ) -> u32 {
+        u32 awaited{ GpuScope::kNoParent };
+        f64 latest{ begin };
+
+        for ( u32 index{}; index < capture.mScopes.size(); ++index ) {
+            const auto &scope{ capture.mScopes[index] };
+            const auto done{ scope.mBegin + scope.mMilliseconds };
+
+            if ( scope.mQueue == GpuQueue::eCompute && scope.mParent == GpuScope::kNoParent && done > latest && done <= end + kShortestWait ) {
+                latest = done;
+                awaited = index;
+            }
+        }
+
+        return awaited;
+    }
+
+    // Everything before it is done, on the graphics card too, before anything after it begins.
+    static auto WaitForWork( rhi::ICommandList &commands ) -> void {
+        using Stages = rhi::PipelineStageFlagsBits;
+        using Accesses = rhi::BarrierAccessFlagsBits;
+
+        rhi::BarrierDescription barrier{};
+        barrier.mMemory.push_back( {
+            .mStageBefore = Stages::AllCommands,
+            .mAccessBefore = Accesses::MemoryWrite,
+            .mStageAfter = Stages::AllCommands,
+            .mAccessAfter = Accesses::MemoryRead | Accesses::MemoryWrite,
+        } );
+        commands.SetBarrier( barrier );
     }
 
     auto KeepGpuName( const eastl::string_view name ) -> eastl::string_view {
@@ -122,6 +157,23 @@ namespace mikoto::renderer {
             capture.mOverlap += GetOverlap( span, graphics );
         }
 
+        capture.mWaits.clear();
+        capture.mWaiting = 0.0;
+
+        for ( usize index{ 1 }; index < graphics.size(); ++index ) {
+            const auto begin{ graphics[index - 1].second };
+            const auto end{ graphics[index].first };
+
+            if ( end - begin > kShortestWait ) {
+                capture.mWaits.push_back( {
+                    .mBegin = begin,
+                    .mMilliseconds = end - begin,
+                    .mFor = FindAwaited( capture, begin, end ),
+                } );
+                capture.mWaiting += end - begin;
+            }
+        }
+
         for ( auto &scope: capture.mScopes ) {
             scope.mShared = GetOverlap( { scope.mBegin, scope.mBegin + scope.mMilliseconds }, scope.mQueue == GpuQueue::eGraphics ? compute : graphics );
         }
@@ -167,7 +219,12 @@ namespace mikoto::renderer {
         slot.mScopes.clear();
         slot.mIsSubmitted = false;
         slot.mHasCounters = IsRequested( GpuDetail::eCounters );
-        slot.mHasPasses = slot.mHasCounters || IsRequested( GpuDetail::ePasses );
+        slot.mIsAlone = IsRequested( GpuDetail::eAlone );
+        slot.mHasPasses = slot.mHasCounters || slot.mIsAlone || IsRequested( GpuDetail::ePasses );
+
+        if ( slot.mHasPasses && mFrame % kClockFrames == 0 ) {
+            mClocks = mDevice->GetClocks();
+        }
 
         mOpenScopes.clear();
         mOpenView = kNothing;
@@ -206,13 +263,17 @@ namespace mikoto::renderer {
         }
     }
 
-    auto GpuProfiler::BeginScope( rhi::ICommandList &commands, const eastl::string_view name, const eastl::string_view group ) -> void {
+    auto GpuProfiler::BeginScope( rhi::ICommandList &commands, const eastl::string_view name, const eastl::string_view group, const uint2 &size ) -> void {
         if ( !mRecording || !mRecording->mHasPasses || mOpenView == kNothing ) {
             return;
         }
 
         const u32 parent{ mOpenScopes.empty() ? GpuScope::kNoParent : mOpenScopes.back() };
         const bool isPass{ parent == GpuScope::kNoParent };
+
+        if ( isPass && mRecording->mIsAlone ) {
+            WaitForWork( commands );
+        }
 
         ScopeRecord record{
             .mName = KeepGpuName( name ),
@@ -221,6 +282,7 @@ namespace mikoto::renderer {
             .mParent = parent,
             .mQueue = commands.GetQueueType() == rhi::QueueType::eCompute ? GpuQueue::eCompute : GpuQueue::eGraphics,
             .mBegin = Stamp( commands ),
+            .mSize = size,
         };
 
         // A query of this kind can't lie in another one, so only passes have counters.
@@ -333,6 +395,8 @@ namespace mikoto::renderer {
         capture.mFrame = slot.mFrame;
         capture.mMilliseconds = last - first;
         capture.mHasPasses = slot.mHasPasses;
+        capture.mIsAlone = slot.mIsAlone;
+        capture.mClocks = mClocks;
         capture.mViews.clear();
         capture.mScopes.clear();
         capture.mCounters.clear();
@@ -360,6 +424,7 @@ namespace mikoto::renderer {
                 .mView = record.mView,
                 .mParent = record.mParent,
                 .mQueue = record.mQueue,
+                .mSize = record.mSize,
                 .mCommands = record.mCommands,
             } ) };
             place( scope, record.mQueue, record.mBegin, record.mEnd );
@@ -412,6 +477,14 @@ namespace mikoto::renderer {
 
     auto GpuProfiler::IsSupported() const -> bool {
         return mIsSupported;
+    }
+
+    auto GpuProfiler::IsMeasuringPasses() const -> bool {
+        return mRecording && mRecording->mHasPasses;
+    }
+
+    auto GpuProfiler::IsMeasuringAlone() const -> bool {
+        return mRecording && mRecording->mIsAlone;
     }
 
     auto GpuProfiler::GetCaptureCount() const -> u32 {

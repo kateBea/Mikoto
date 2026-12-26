@@ -433,6 +433,169 @@ namespace mikoto::scene {
         return probe;
     }
 
+    static auto SerializeComponent( const ProbeVolumeComponent &volume, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Size" << YAML::Value;
+        EmitFloats( emitter, { volume.mSize.x, volume.mSize.y, volume.mSize.z } );
+        emitter << YAML::Key << "Spacing" << YAML::Value << volume.mSpacing;
+        emitter << YAML::Key << "Levels" << YAML::Value << volume.mLevels;
+        emitter << YAML::Key << "BlendDistance" << YAML::Value << volume.mBlendDistance;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeProbeVolume( const YAML::Node &node ) -> ProbeVolumeComponent {
+        ProbeVolumeComponent volume{};
+        ReadDecalFloats( node["Size"], 3, &volume.mSize.x );
+        volume.mSpacing = node["Spacing"].as<core::f32>( volume.mSpacing );
+        volume.mLevels = node["Levels"].as<core::u32>( volume.mLevels );
+        volume.mBlendDistance = node["BlendDistance"].as<core::f32>( volume.mBlendDistance );
+        volume.Sanitize();
+        return volume;
+    }
+
+    static auto SerializeComponent( const SmokeComponent &smoke, YAML::Emitter &emitter ) -> void {
+        const auto emitVector{ [&emitter]( const char *key, const core::float3 &value ) {
+            emitter << YAML::Key << key << YAML::Value;
+            EmitFloats( emitter, { value.x, value.y, value.z } );
+        } };
+
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Mode" << YAML::Value << static_cast<core::u32>( smoke.mMode );
+        emitVector( "Color", smoke.mLook.mColor );
+        emitter << YAML::Key << "Density" << YAML::Value << smoke.mLook.mDensity;
+        emitter << YAML::Key << "Anisotropy" << YAML::Value << smoke.mLook.mAnisotropy;
+        emitter << YAML::Key << "Fire" << YAML::Value << smoke.mLook.mFire;
+        emitter << YAML::Key << "CastsShadows" << YAML::Value << smoke.mLook.mCastsShadows;
+        emitter << YAML::Key << "ReceivesShadows" << YAML::Value << smoke.mLook.mReceivesShadows;
+        emitVector( "Size", smoke.mSize );
+        emitter << YAML::Key << "VoxelSize" << YAML::Value << smoke.mVoxelSize;
+        emitter << YAML::Key << "Lift" << YAML::Value << smoke.mMotion.mLift;
+        emitter << YAML::Key << "Swirl" << YAML::Value << smoke.mMotion.mSwirl;
+        emitter << YAML::Key << "Turbulence" << YAML::Value << smoke.mMotion.mTurbulence;
+        emitter << YAML::Key << "Wind" << YAML::Value << smoke.mMotion.mWind;
+        emitter << YAML::Key << "Cooling" << YAML::Value << smoke.mMotion.mCooling;
+        emitter << YAML::Key << "Fading" << YAML::Value << smoke.mMotion.mFading;
+        emitter << YAML::Key << "Iterations" << YAML::Value << smoke.mMotion.mIterations;
+        emitter << YAML::Key << "Sources" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &source: smoke.mSources ) {
+            emitter << YAML::BeginMap;
+            emitVector( "Position", source.mPosition );
+            emitter << YAML::Key << "Radius" << YAML::Value << source.mRadius;
+            emitVector( "Velocity", source.mVelocity );
+            emitter << YAML::Key << "Spread" << YAML::Value << source.mSpread;
+            emitter << YAML::Key << "Density" << YAML::Value << source.mDensity;
+            emitter << YAML::Key << "Heat" << YAML::Value << source.mHeat;
+            emitter << YAML::Key << "Unevenness" << YAML::Value << source.mUnevenness;
+            emitter << YAML::EndMap;
+        }
+
+        emitter << YAML::EndSeq;
+        emitter << YAML::Key << "ClipPath" << YAML::Value << smoke.mClip.GetC_Str();
+        emitter << YAML::Key << "Speed" << YAML::Value << smoke.mSpeed;
+        emitter << YAML::Key << "Loops" << YAML::Value << smoke.mIsLooping;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeSmoke( const YAML::Node &node ) -> SmokeComponent {
+        const auto read{ []( const YAML::Node &from, const char *key, auto &value ) {
+            if ( from[key] ) {
+                value = from[key].as<std::remove_cvref_t<decltype( value )>>();
+            }
+        } };
+
+        SmokeComponent smoke{};
+        smoke.mMode = node["Mode"].as<core::u32>( 0 ) == static_cast<core::u32>( SmokeMode::eClip ) ? SmokeMode::eClip : SmokeMode::eSimulated;
+        ReadDecalFloats( node["Color"], 3, &smoke.mLook.mColor.x );
+        read( node, "Density", smoke.mLook.mDensity );
+        read( node, "Anisotropy", smoke.mLook.mAnisotropy );
+        read( node, "Fire", smoke.mLook.mFire );
+        read( node, "CastsShadows", smoke.mLook.mCastsShadows );
+        read( node, "ReceivesShadows", smoke.mLook.mReceivesShadows );
+        ReadDecalFloats( node["Size"], 3, &smoke.mSize.x );
+        read( node, "VoxelSize", smoke.mVoxelSize );
+        read( node, "Lift", smoke.mMotion.mLift );
+        read( node, "Swirl", smoke.mMotion.mSwirl );
+        read( node, "Turbulence", smoke.mMotion.mTurbulence );
+        read( node, "Wind", smoke.mMotion.mWind );
+        read( node, "Cooling", smoke.mMotion.mCooling );
+        read( node, "Fading", smoke.mMotion.mFading );
+        read( node, "Iterations", smoke.mMotion.mIterations );
+
+        if ( const auto sources{ node["Sources"] }; sources && sources.IsSequence() ) {
+            smoke.mSources.clear();
+
+            for ( const auto &entry: sources ) {
+                auto &source{ smoke.mSources.push_back() };
+                ReadDecalFloats( entry["Position"], 3, &source.mPosition.x );
+                read( entry, "Radius", source.mRadius );
+                ReadDecalFloats( entry["Velocity"], 3, &source.mVelocity.x );
+                read( entry, "Spread", source.mSpread );
+                read( entry, "Density", source.mDensity );
+                read( entry, "Heat", source.mHeat );
+                read( entry, "Unevenness", source.mUnevenness );
+            }
+        }
+
+        smoke.mClip = filesystem::Path{ node["ClipPath"].as<std::string>( "" ).c_str() };
+        read( node, "Speed", smoke.mSpeed );
+        read( node, "Loops", smoke.mIsLooping );
+        smoke.Sanitize();
+        return smoke;
+    }
+
+    static auto SerializeComponent( const WeatherComponent &weather, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "IsEverywhere" << YAML::Value << weather.mIsEverywhere;
+        emitter << YAML::Key << "Size" << YAML::Value;
+        EmitFloats( emitter, { weather.mSize.x, weather.mSize.y, weather.mSize.z } );
+        emitter << YAML::Key << "BlendDistance" << YAML::Value << weather.mBlendDistance;
+        emitter << YAML::Key << "Priority" << YAML::Value << weather.mPriority;
+        emitter << YAML::Key << "Precipitation" << YAML::Value << weather.mState.mPrecipitation;
+        emitter << YAML::Key << "Temperature" << YAML::Value << weather.mState.mTemperature;
+        emitter << YAML::Key << "Visibility" << YAML::Value << weather.mState.mVisibility;
+        emitter << YAML::Key << "LightningPerMinute" << YAML::Value << weather.mState.mLightningPerMinute;
+        emitter << YAML::Key << "CloudCoverage" << YAML::Value << weather.mState.mCloudCoverage;
+        emitter << YAML::Key << "FogColor" << YAML::Value;
+        EmitFloats( emitter, { weather.mState.mFogColor.x, weather.mState.mFogColor.y, weather.mState.mFogColor.z } );
+        emitter << YAML::Key << "Wetness" << YAML::Value << weather.mGround.mWetness;
+        emitter << YAML::Key << "Puddles" << YAML::Value << weather.mGround.mPuddles;
+        emitter << YAML::Key << "SnowDepth" << YAML::Value << weather.mGround.mSnowDepth;
+        emitter << YAML::Key << "ChangesGround" << YAML::Value << weather.mChangesGround;
+        emitter << YAML::Key << "GroundSpeed" << YAML::Value << weather.mGroundSpeed;
+        emitter << YAML::Key << "DryingMinutes" << YAML::Value << weather.mDryingMinutes;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeWeather( const YAML::Node &node ) -> WeatherComponent {
+        WeatherComponent weather{};
+        const auto read{ [&node]( const char *key, auto &value ) {
+            if ( node[key] ) {
+                value = node[key].as<std::remove_cvref_t<decltype( value )>>();
+            }
+        } };
+
+        read( "IsEverywhere", weather.mIsEverywhere );
+        ReadDecalFloats( node["Size"], 3, &weather.mSize.x );
+        read( "BlendDistance", weather.mBlendDistance );
+        read( "Priority", weather.mPriority );
+        read( "Precipitation", weather.mState.mPrecipitation );
+        read( "Temperature", weather.mState.mTemperature );
+        read( "Visibility", weather.mState.mVisibility );
+        read( "LightningPerMinute", weather.mState.mLightningPerMinute );
+        read( "CloudCoverage", weather.mState.mCloudCoverage );
+        ReadDecalFloats( node["FogColor"], 3, &weather.mState.mFogColor.x );
+        read( "Wetness", weather.mGround.mWetness );
+        read( "Puddles", weather.mGround.mPuddles );
+        read( "SnowDepth", weather.mGround.mSnowDepth );
+        read( "ChangesGround", weather.mChangesGround );
+        read( "GroundSpeed", weather.mGroundSpeed );
+        read( "DryingMinutes", weather.mDryingMinutes );
+        weather.Sanitize();
+        weather.mLiveGround = weather.mGround;
+        return weather;
+    }
+
     static auto SerializeComponent( const OutlineComponent &outline, YAML::Emitter &emitter ) -> void {
         emitter << YAML::BeginMap;
         emitter << YAML::Key << "Enabled" << YAML::Value << outline.mEnabled;
@@ -846,6 +1009,42 @@ namespace mikoto::scene {
                 return InstallComponent( DeserializeReflectionProbe( reader.mNode ) );
             },
             .mCopy = &CopyComponent<ReflectionProbeComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "ProbeVolumeComponent",
+            .mHas = &HasComponentToWrite<ProbeVolumeComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<ProbeVolumeComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeProbeVolume( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<ProbeVolumeComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "SmokeComponent",
+            .mHas = &HasComponentToWrite<SmokeComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<SmokeComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeSmoke( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<SmokeComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "WeatherComponent",
+            .mHas = &HasComponentToWrite<WeatherComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<WeatherComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeWeather( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<WeatherComponent>,
         } );
 
         serializers.Add( {

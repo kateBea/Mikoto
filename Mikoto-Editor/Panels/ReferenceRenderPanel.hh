@@ -34,6 +34,7 @@
 
 #include <Scene/SceneCamera.hh>
 
+#include <Application/DenoiserBenchmark.hh>
 #include <Application/ImageComparison.hh>
 
 #include <Panels/Panel.hh>
@@ -58,7 +59,8 @@ namespace mikoto::editor {
      * render is compared with HDR-FLIP and relative MSE; relative MSE is also sampled at every
      * power-of-two sample count, so the convergence plot shows whether the error falls as 1 / N.
      * Compare raster renders the same view with raster once its temporal filters have settled,
-     * and compares that with the golden ( raster approximates the path tracer ).
+     * and compares that with the golden ( raster approximates the path tracer ). Compare denoisers
+     * measures each of them against the golden ( DenoiserBenchmark ).
      */
     class ReferenceRenderPanel final : public Panel {
     public:
@@ -72,7 +74,7 @@ namespace mikoto::editor {
         // [Internal types]
         enum class Phase : core::u32 { eIdle, eRendering, eComparing, eDone };
         enum class CaptureKind : core::u32 { eNone, eCheckpoint, eFinal };
-        enum class RenderMode : core::u32 { ePathTraced, eRaster };
+        enum class RenderMode : core::u32 { ePathTraced, eRaster, eDenoisers };
 
         // How a golden was rendered, kept in its EXR header.
         struct GoldenInfo {
@@ -126,6 +128,7 @@ namespace mikoto::editor {
         Phase mPhase{ Phase::eIdle };
         RenderMode mMode{ RenderMode::ePathTraced };
         core::u32 mRasterFrames{};
+        DenoiserBenchmark mBenchmark{};
         CaptureKind mCapture{ CaptureKind::eNone };
         core::u32 mCaptureSamples{};
         core::u32 mNextCheckpoint{};

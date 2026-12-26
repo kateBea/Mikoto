@@ -50,7 +50,6 @@ struct WaterSurface {
     float4 mCoastPrevious;// Previous origin XZ, simulation delta, reset flag.
     float4 mCoastSettings;// Foam lifetime in seconds, full wave depth in metres.
     uint4 mCoastRange;    // First sample, side length.
-    uint4 mAirResources;  // Aerial radiance, transmittance, sampler, reserved.
     float2 mScreenSpace;  // Trace distance/thickness in metres.
     uint2 mRefractionTextures; // Clipped background color/depth SRVs, or invalid.
     Pointer mInteractors;
@@ -94,9 +93,7 @@ struct WaterParameters {
     Pointer mCamera;
     Pointer mSurfaces;
     Pointer mWaves;
-    Pointer mLights;
     uint mSurface;
-    uint mLightCount;
     uint mEnvironment;
     uint mIrradiance;
     uint mBrdf;

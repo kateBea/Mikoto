@@ -52,6 +52,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/SubmittedWork.hh>
+#include <Renderer/Rhi/ResourceUploads.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Rhi/CommandList.hh>
 
@@ -65,6 +66,10 @@
 #include <Renderer/Rhi/Vulkan/VulkanSwapchain.hh>
 #include <Renderer/Rhi/Vulkan/VulkanQueryPool.hh>
 #include <Renderer/Rhi/CrashReporter.hh>
+#include <Renderer/Rhi/DescriptorHeap.hh>
+#include <Renderer/Rhi/IndexPool.hh>
+#include <Renderer/Rhi/RecordedUsages.hh>
+#include <Renderer/Rhi/ResourceLifetimes.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 
 namespace mikoto::renderer::vulkan {
@@ -182,36 +187,6 @@ namespace mikoto::renderer::vulkan {
         ankerl::unordered_dense::map<rhi::IBuffer*, eastl::fixed_vector<eastl::unique_ptr<GpuUploadAllocation>, kMaxSubAllocations>> mSubAllocations{};
     };
 
-    struct RecordedTextureUsage {
-        rhi::TextureSubresourceSet mSubresources{};
-        rhi::ResourceUsage mUsage{};
-    };
-
-    struct RecordedResource {
-        rhi::DeviceObjectHandle mResource{};
-        eastl::optional<rhi::ResourceUsage> mUsage{};
-        eastl::vector<RecordedTextureUsage> mTextureUsages{};
-    };
-
-    /** References and fine-grained uses owned by one command-buffer recording. */
-    class CommandListResources {
-    public:
-        auto Clear() -> void;
-        auto Reserve( core::usize count ) -> void;
-        auto Retain( const rhi::DeviceObject* resource ) -> void;
-        auto Record( const rhi::BarrierDescription& barriers ) -> void;
-
-        /** Returns only usage recorded here; first imports need an explicit source scope. */
-        MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
-
-        /** Returns a covering texture use, or no value for unknown/mixed subresources. */
-        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage>;
-        MKT_NODISCARD auto GetSize() const -> core::usize;
-
-    private:
-        ankerl::unordered_dense::map<const rhi::DeviceObject*, RecordedResource> mResources{};
-    };
-
     struct RecordingContext {
         rhi::CommandListStatistics mStatistics{};
 
@@ -223,10 +198,9 @@ namespace mikoto::renderer::vulkan {
         eastl::shared_ptr<tracy::VkCtx> mGpuProfiler{};
 #endif
 
-        // Resources that I'm currently using,
-        // I keep a strong reference to them to avoid
-        // destroying them while this command buffer is still being executed
-        CommandListResources mResources{};
+        // Its number in the device's ResourceLifetimes; zero once it ended.
+        core::u64 mNumber{};
+        rhi::RecordedUsages mUsages{};
 
         // Suballocations that I'm currently using
         eastl::fixed_vector<GpuUploadAllocation*, 10> mInFlightSubAllocations{};
@@ -319,16 +293,20 @@ namespace mikoto::renderer::vulkan {
         auto WriteTimestamp( rhi::IQueryPool* pool, core::u32 index ) -> void override;
 
 
-        auto Build( rhi::IAccelerationStructure* structure ) -> void override;
+        auto Build( eastl::span<const rhi::AccelStructureBuild> builds ) -> void override;
+        auto Compact( rhi::IAccelerationStructure *source, rhi::IAccelerationStructure *destination ) -> void override;
+        auto WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure *const> structures, rhi::IQueryPool *pool, core::u32 first ) -> void override;
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
         auto WriteVideoPicture( rhi::IVideoSurface* picture, rhi::ITexture* luma, rhi::ITexture* chroma ) -> void override;
         auto EncodeVideo( const rhi::VideoEncodeDescription& description ) -> void override;
         auto ReadVideoPicture( rhi::IVideoEncoder* encoder, core::u32 slot ) -> void override;
 
-        auto ReleaseCompletedResources() -> void;
-        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
+        auto ReleaseCompletedResources() -> void override;
         auto ValidateSubmission( const rhi::IQueue* queue ) const -> void;
         auto MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void;
+
+        /** The last recording's number in the device's ResourceLifetimes. */
+        MKT_NODISCARD auto GetRecording() const -> core::u64;
 
         MKT_NODISCARD auto GetCrashMarkers() const -> eastl::span<const rhi::CrashLog::Marker>;
 
@@ -363,10 +341,14 @@ namespace mikoto::renderer::vulkan {
     private:
         // [Internal usage]
         auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
+        /** Builds that share a scratch buffer, between two barriers. */
+        auto BuildTogether( eastl::span<const rhi::AccelStructureBuild> builds ) -> void;
+        /** Orders builds, copies and size queries of acceleration structures with everything around them. */
+        auto SetAccelStructureBarrier() -> void;
         auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
         auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
 
-        /** Checks a query for this recording, and keeps its pool alive. */
+        /** Checks a query for this recording. */
         auto GetQueryPool( rhi::IQueryPool* pool, core::u32 index ) -> const QueryPool&;
 
         auto Destroy() -> void override;
@@ -374,6 +356,9 @@ namespace mikoto::renderer::vulkan {
 
         auto ClearState() -> void;
         auto ClearState( RecordingContext& context ) -> void;
+
+        /** Every command that names an object asks: is this recording, and does somebody still hold the object? */
+        auto CheckUse( const rhi::DeviceObject* resource ) const -> void;
 
         // Where the GPU leaves off when it crashes.
         auto SetCheckpoint( rhi::CrashLog::Marker marker ) -> void;
@@ -387,7 +372,7 @@ namespace mikoto::renderer::vulkan {
 #endif
 
         core::u32 mQueueFamilyIndex{};
-        // Retained by the recording's resource list; cleared on Open and non-ray binds.
+        // Cleared on Open and non-ray binds.
         rhi::RayTracingPipeline* mBoundRayTracingPipeline{};
         rhi::IShaderTable* mBoundShaderTable{};
 
@@ -635,11 +620,10 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit DescriptorTable( rhi::BindingLayoutHandle setLayout );
 
-        auto ReleaseIndex( rhi::DescriptorTableIndex index, rhi::ResourceType type, core::u32 slot ) -> void override;
-
         auto SetDebugName( eastl::string_view name ) -> void override;
 
-        auto FreeIndex( core::u32 slot, rhi::DescriptorTableIndex index ) const -> void;
+        auto FreeIndex( core::u32 slot, rhi::DescriptorTableIndex index ) -> void;
+        MKT_NODISCARD auto AllocateIndex( core::u32 slot ) -> rhi::DescriptorTableIndex;
 
         MKT_NODISCARD auto GetBindingLayout() const -> rhi::BindingLayoutHandle override;
 
@@ -648,13 +632,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
-        MKT_NODISCARD auto AllocateNextIndex( core::u32 slot ) const -> rhi::DescriptorTableIndex;
-
         ~DescriptorTable() override;
-
-    private:
-        friend class CommandList;
-        friend class Device;
 
     private:
         // [Internal usage]
@@ -662,20 +640,12 @@ namespace mikoto::renderer::vulkan {
         auto Initialize() -> void override;
 
     private:
+        // A pool of its own, as large as the layout says.
+        VkDescriptorPool mDescriptorPool{};
         VkDescriptorSet mDescriptorSet{};
-        VkDescriptorSetAllocateInfo mCreateInfo{};
 
-        DescriptorAllocatorHandle mDescriptorAllocatorHandle{};
-
-        mutable std::mutex mDescriptorMutex{};
-
-        mutable ankerl::unordered_dense::map<core::usize,
-        ankerl::unordered_dense::set<renderer::rhi::DescriptorTableIndex>>
-            mDescriptorTableItemIndices{};
-
-        mutable ankerl::unordered_dense::map<core::u64, rhi::DeviceObjectHandle> mResources{};
-
-        ankerl::unordered_dense::map<core::usize, core::usize> mSlotSize{};
+        std::mutex mIndicesMutex{};
+        ankerl::unordered_dense::map<core::u32, rhi::IndexPool> mIndices{};// by slot
 
         rhi::BindingLayoutHandle mBindingLayout{};
     };
@@ -802,20 +772,16 @@ namespace mikoto::renderer::vulkan {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        auto UpdateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingTableHandle table ) -> void override;
+        auto WaitIdle() -> void override;
 
         auto UnMap( rhi::IBuffer* buffer ) -> void override;
+        
+        auto UpdateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingTableHandle table ) -> void override;
 
         auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
-        auto WaitIdle() -> void override;
-
+        auto Retire( const rhi::DeviceObject& object ) -> void override;
         auto RunGarbageCollection() -> void override;
-
-        // Native failure observation stays in the backend. This only reports
-        // device loss; callers preserve success/timeout/out-of-date/error handling.
-        auto ReportDeviceFault( VkResult result, eastl::string_view operation,
-            const std::source_location &location = std::source_location::current() ) noexcept -> void;
 
         auto SetDebugName( VkObjectType objectType, core::u64 handle, eastl::string_view name ) -> void;
 
@@ -830,8 +796,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto SupportsPlacedResources() const -> bool override;
         MKT_NODISCARD auto CreateMemoryBlock( const rhi::GpuMemoryBlockDescription& description ) -> rhi::GpuMemoryBlockHandle override;
         MKT_NODISCARD auto GetMemoryRequirements( const rhi::TextureCreateDescription& description ) const -> rhi::GpuMemoryRequirements override;
-        MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription& description,
-            rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
+        MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription& description, rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
 
         MKT_NODISCARD auto CreateDenoiser( const rhi::DenoiserDescription &description ) -> rhi::DenoiserHandle override;
         MKT_NODISCARD auto CreateSampler( const rhi::SamplerCreateDescription& description ) -> rhi::SamplerHandle override;
@@ -869,9 +834,9 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto CreateDescriptorTableLayout( const rhi::DescriptorTableLayoutDescription& desc ) -> rhi::BindingLayoutHandle override;
 
         MKT_NODISCARD auto CreateDescriptorTable( rhi::BindingLayoutHandle layout ) -> rhi::DescriptorTableHandle override;
-        MKT_NODISCARD auto ResizeDescriptorTable( rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool override;
-
         MKT_NODISCARD auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, const rhi::BindingTableItem& item ) -> rhi::DescriptorTableIndex override;
+        auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, rhi::DescriptorTableIndex index, const rhi::BindingTableItem& item ) -> void override;
+        MKT_NODISCARD auto GetDescriptorHeap() -> rhi::DescriptorHeap* override;
 
         MKT_NODISCARD auto CreateQueryPool( const rhi::QueryPoolDescription& description ) -> rhi::QueryPoolHandle override;
         MKT_NODISCARD auto GetQueryCapabilities( rhi::QueryType type, rhi::QueueType queue ) const -> rhi::QueryCapabilities override;
@@ -901,7 +866,11 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetClocks() const -> rhi::GpuClocks override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> rhi::ICrashDiagnostics& override;
+        MKT_NODISCARD auto GetUploads() -> rhi::ResourceUploads&;
+        MKT_NODISCARD auto GetLifetimes() -> rhi::ResourceLifetimes&;
+        MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
         MKT_NODISCARD auto GetCrashReporter() -> rhi::CrashReporter&;
 
         // VK_NV_device_diagnostic_checkpoints is on.
@@ -910,6 +879,11 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto IsDeviceLost() const noexcept -> bool;
 
         // Vulkan specifics ================================================
+        
+        // Native failure observation stays in the backend. This only reports
+        // device loss; callers preserve success/timeout/out-of-date/error handling.
+        auto ReportDeviceFault( VkResult result, eastl::string_view operation, const std::source_location &location = std::source_location::current() ) noexcept -> void;
+
         MKT_NODISCARD auto CreateTexture( const ExternalTextureDescription& info ) -> rhi::TextureHandle;
         MKT_NODISCARD auto CreateBinarySemaphore() -> BinarySemaphoreHandle;
 
@@ -918,6 +892,9 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetDummySampler() -> Sampler*;
         MKT_NODISCARD auto GetDummyPipelineLayout() -> PipelineLayout*;
         MKT_NODISCARD auto GetLayoutForEmptySet() -> VkDescriptorSetLayout;
+
+        /** How many descriptors of a kind one bindless table may have. */
+        MKT_NODISCARD auto GetBindlessCapacity( rhi::ResourceType type ) const -> core::u32;
 
         MKT_NODISCARD auto GetUploadManager() -> GpuUploadManager*;
         MKT_NODISCARD auto GetDescriptorAllocator() -> DescriptorAllocatorHandle;
@@ -973,6 +950,7 @@ namespace mikoto::renderer::vulkan {
         eastl::string mVendorID{};
         eastl::string mDeviceName{};
         eastl::string mDriverVersion{};
+        rhi::AdapterClocks mClocks{};
 
         rhi::GraphicsAPI mApi{};
         rhi::ValidationLevel mValidation{ rhi::ValidationLevel::eOff };
@@ -998,6 +976,9 @@ namespace mikoto::renderer::vulkan {
 
         eastl::unique_ptr<rhi::IGpuAllocator> mGpuAllocator{};
         eastl::unique_ptr<GpuUploadManager> mUploadManager{};
+        rhi::ResourceUploads mUploads{ *this };
+        rhi::ResourceLifetimes mLifetimes{};
+        rhi::DescriptorHeap mDescriptorHeap{ *this };
 
         VkPipelineCache mPipelineCache{};
         filesystem::Path mPipelineCachePath{};

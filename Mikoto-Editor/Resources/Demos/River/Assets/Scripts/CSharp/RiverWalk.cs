@@ -19,8 +19,6 @@ using Mikoto;
 /// </summary>
 public sealed class RiverWalk : Behaviour
 {
-    public Key DropKey = Key.F;
-
     [Tooltip("The floats are called this and a number.")]
     public string FloatName = "Float";
     public int FloatCount = 8;
@@ -28,36 +26,16 @@ public sealed class RiverWalk : Behaviour
     [Tooltip("Metres in front of the player, and above the ground.")]
     public Vector2 DropOffset = new(2.5f, 1.8f);
 
-    public string HudName = "River HUD";
-
-    // The surface must be this near to count as "here", and the text changes this often.
+    // The surface must be this near to count as "here".
     private const float Reach = 6f;
-    private const float RefreshSeconds = 0.2f;
 
-    private Canvas? _hud;
     private int _next;
-    private float _sinceRefresh;
 
-    private void Start()
+    private void Awake() => Demo.AddControls(panel =>
     {
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
-    }
-
-    private void Update()
-    {
-        if (Input.GetKeyDown(DropKey))
-        {
-            Drop();
-        }
-
-        _sinceRefresh += Time.DeltaTime;
-
-        if (_sinceRefresh >= RefreshSeconds)
-        {
-            _sinceRefresh = 0f;
-            _hud?.SetText("Water", Describe());
-        }
-    }
+        panel.Button("Drop a float", Drop, Key.G);
+        panel.Readout("Water", Describe);
+    });
 
     private string Describe()
     {
@@ -65,10 +43,10 @@ public sealed class RiverWalk : Behaviour
 
         if (!Water.Sample(ahead, out WaterSample water) || Mathf.Abs(water.Point.Y - ahead.Y) > Reach)
         {
-            return "Water: walk up to it, or into it";
+            return "walk up to it, or into it";
         }
 
-        return $"Water: {water.Flow.Magnitude:0.0} m/s, foam {water.Foam * 100f:0} %, {Mathf.Max(water.Point.Y - Terrain.GetHeight(ahead), 0f):0.0} m deep";
+        return $"{water.Flow.Magnitude:0.0} m/s, foam {water.Foam * 100f:0} %, {Mathf.Max(water.Point.Y - Terrain.GetHeight(ahead), 0f):0.0} m deep";
     }
 
     private void Drop()

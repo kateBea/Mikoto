@@ -31,9 +31,33 @@ enum class RasterAreaShape : uint {
     eTube = 3
 };
 
+// What decides whether a light reaches a point: the part every light of a list is read for.
+struct LightReach {
+    float4 mPosition; // w an area light's RasterAreaShape
+    float4 mDirection;// w marks the directional light used as the atmospheric sun, and area lights with two sides
+    float mCutOff;
+    float mOuterCutOff;
+    float mRadius;
+    int mActiveLightType;
+};
+
+// The rest, read for the lights that do.
+struct LightDetails {
+    float4 mDiffuse;
+    float4 mAreaAxisX;
+    float4 mAreaAxisY;
+    uint4 mAreaEmission;
+    float4 mAreaEmissionUv;
+    float mIntensity;
+    int mShadowIndex;
+    uint mShadowSlot;
+    float mPadding;
+};
+
+// A whole light, for shading.
 struct LightInfo {
     float4 mPosition;
-    float4 mDirection;// w marks the directional light used as the atmospheric sun.
+    float4 mDirection;
     float4 mDiffuse;  // Linear color; light with color × mIntensity.
 
     float mCutOff;
@@ -58,3 +82,34 @@ struct LightInfo {
     uint4 mAreaEmission;   // Texture, sampler, manual sRGB decode, mip count. Invalid texture = flat colour.
     float4 mAreaEmissionUv;// Source material's UV scale and offset.
 };
+
+LightInfo CombineLight( LightReach reach, LightDetails details ) {
+    LightInfo light;
+    light.mPosition = reach.mPosition;
+    light.mDirection = reach.mDirection;
+    light.mDiffuse = details.mDiffuse;
+    light.mCutOff = reach.mCutOff;
+    light.mOuterCutOff = reach.mOuterCutOff;
+    light.mIntensity = details.mIntensity;
+    light.mRadius = reach.mRadius;
+    light.mActiveLightType = reach.mActiveLightType;
+    light.mShadowIndex = details.mShadowIndex;
+    light.mShadowSlot = details.mShadowSlot;
+    light.mPadding = details.mPadding;
+    light.mAreaAxisX = details.mAreaAxisX;
+    light.mAreaAxisY = details.mAreaAxisY;
+    light.mAreaEmission = details.mAreaEmission;
+    light.mAreaEmissionUv = details.mAreaEmissionUv;
+    return light;
+}
+
+LightReach GetLightReach( LightInfo light ) {
+    LightReach reach;
+    reach.mPosition = light.mPosition;
+    reach.mDirection = light.mDirection;
+    reach.mCutOff = light.mCutOff;
+    reach.mOuterCutOff = light.mOuterCutOff;
+    reach.mRadius = light.mRadius;
+    reach.mActiveLightType = light.mActiveLightType;
+    return reach;
+}

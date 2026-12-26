@@ -32,8 +32,8 @@ auto Countdown::Run() -> Coroutine {
         co_await WaitForSeconds{ kStepSeconds };
     }
 
-    Show( "C++: Go!\nhold H" );
-    co_await WaitUntil{ [] { return Input::GetKey( Key::eH ); } };
+    Show( "C++: Go!\nhold K" );
+    co_await WaitUntil{ [] { return Input::GetKey( Key::eK ); } };
     Show( "C++: done\n( co_await )" );
 }
 

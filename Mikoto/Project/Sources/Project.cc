@@ -254,16 +254,26 @@ namespace mikoto::project {
         out << YAML::Key << "Renderer" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Version" << YAML::Value << 1;
         out << YAML::Key << "Resolution" << YAML::Value << static_cast<unsigned>( settings.mResolution );
+        out << YAML::Key << "ShadingPath" << YAML::Value << static_cast<unsigned>( settings.mShadingPath );
+        out << YAML::Key << "AntiAliasing" << YAML::Value << static_cast<unsigned>( settings.mAntiAliasing );
+        out << YAML::Key << "TemporalQuality" << YAML::Value << static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality );
+        out << YAML::Key << "TemporalSharpness" << YAML::Value << settings.mTemporalAntiAliasing.mSharpness;
         out << YAML::Key << "Samples" << YAML::Value << ( 1u << static_cast<unsigned>( settings.mMultisampling ) );
         out << YAML::Key << "ShadowQuality" << YAML::Value << static_cast<unsigned>( settings.mShadowQuality );
+        out << YAML::Key << "ShadowMethod" << YAML::Value << static_cast<unsigned>( settings.mShadowMethod );
         out << YAML::Key << "ShadowDistance" << YAML::Value << settings.mShadowDistance;
+        out << YAML::Key << "LodError" << YAML::Value << settings.mLodError;
+        out << YAML::Key << "VirtualGeometry" << YAML::Value << settings.mVirtualGeometryEnabled;
+        out << YAML::Key << "PlantClusters" << YAML::Value << settings.mPlantClustersEnabled;
+        out << YAML::Key << "ComputeClusters" << YAML::Value << settings.mComputeClustersEnabled;
+        out << YAML::Key << "ClusterMemoryShare" << YAML::Value << settings.mClusterMemoryShare;
         out << YAML::Key << "CascadedShadows" << YAML::Value << settings.mCascadedShadowsEnabled;
-        out << YAML::Key << "SoftShadows" << YAML::Value << settings.mSoftShadowsEnabled;
         // Persist tracing modes beside the sampling budgets they control.
         out << YAML::Key << "PathTracing" << YAML::Value << settings.mRayTracing.mPathTracingEnabled;
         out << YAML::Key << "RayTracedShadows" << YAML::Value << settings.mRayTracing.mShadowsEnabled;
         out << YAML::Key << "RayTracedReflections" << YAML::Value << settings.mRayTracing.mReflectionsEnabled;
-        out << YAML::Key << "RayTracedGlobalIllumination" << YAML::Value << settings.mRayTracing.mGlobalIlluminationEnabled;
+        out << YAML::Key << "IndirectLighting" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mIndirectLighting );
+        out << YAML::Key << "IndirectQuality" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mIndirectQuality );
         out << YAML::Key << "RayTracedAmbientOcclusion" << YAML::Value << settings.mRayTracing.mAmbientOcclusionEnabled;
         out << YAML::Key << "AoCosineSampling" << YAML::Value << settings.mRayTracing.mUseCosineWeightedAoSampling;
         out << YAML::Key << "AoSamplesPerFrame" << YAML::Value << settings.mRayTracing.mAoSamplesPerFrame;
@@ -301,13 +311,12 @@ namespace mikoto::project {
         out << YAML::Key << "OidnQuality" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mOidnQuality );
         out << YAML::Key << "DlssInputResolution" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution );
         out << YAML::Key << "DlssPreset" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mDlssPreset );
-        out << YAML::Key << "DlssClearGlass" << YAML::Value << settings.mDenoiser.mDlssClearGlass;
+        out << YAML::Key << "ClearSurfaces" << YAML::Value << settings.mDenoiser.mFollowsClearSurfaces;
         out << YAML::Key << "HandOffSamples" << YAML::Value << settings.mDenoiser.mHandOffSamples;
         out << YAML::Key << "HistoryFrames" << YAML::Value << settings.mDenoiser.mHistoryFrames;
         out << YAML::Key << "FastHistoryFrames" << YAML::Value << settings.mDenoiser.mFastHistoryFrames;
         out << YAML::Key << "AtrousIterations" << YAML::Value << settings.mDenoiser.mAtrousIterations;
         out << YAML::Key << "DisocclusionThreshold" << YAML::Value << settings.mDenoiser.mDisocclusionThreshold;
-        out << YAML::Key << "SplitScreen" << YAML::Value << settings.mDenoiser.mSplitScreen;
         out << YAML::Key << "AdaptiveSampling" << YAML::Value << settings.mDenoiser.mAdaptiveSampling;
         out << YAML::Key << "ResponsiveHistory" << YAML::Value << settings.mDenoiser.mResponsiveHistory;
         out << YAML::Key << "AntiFirefly" << YAML::Value << settings.mDenoiser.mAntiFirefly;
@@ -380,6 +389,7 @@ namespace mikoto::project {
 
         // Persist display effects independently of the lighting technique.
         WriteAmbientOcclusion( out, settings.mAmbientOcclusion );
+        out << YAML::Key << "FogQuality" << YAML::Value << static_cast<unsigned>( settings.mFogQuality );
         out << YAML::Key << "DepthOfFieldQuality" << YAML::Value << static_cast<unsigned>( settings.mDepthOfFieldQuality );
         out << YAML::Key << "BloomEnabled" << YAML::Value << settings.mBloom.mEnabled;
         out << YAML::Key << "BloomThreshold" << YAML::Value << settings.mBloom.mThreshold;
@@ -407,10 +417,16 @@ namespace mikoto::project {
         }
 
         settings.mResolution = static_cast<renderer::rhi::RenderResolution>( node["Resolution"].as<unsigned>( 1 ) );
+        settings.mShadingPath = static_cast<renderer::ShadingPath>( node["ShadingPath"].as<unsigned>( static_cast<unsigned>( settings.mShadingPath ) ) );
         settings.mShadowQuality = static_cast<renderer::ShadowMapQuality>( node["ShadowQuality"].as<unsigned>( static_cast<unsigned>( settings.mShadowQuality ) ) );
+        settings.mShadowMethod = static_cast<renderer::ShadowMethod>( node["ShadowMethod"].as<unsigned>( static_cast<unsigned>( settings.mShadowMethod ) ) );
         settings.mShadowDistance = node["ShadowDistance"].as<float>( settings.mShadowDistance );
+        settings.mLodError = node["LodError"].as<float>( settings.mLodError );
+        settings.mVirtualGeometryEnabled = node["VirtualGeometry"].as<bool>( settings.mVirtualGeometryEnabled );
+        settings.mPlantClustersEnabled = node["PlantClusters"].as<bool>( settings.mPlantClustersEnabled );
+        settings.mComputeClustersEnabled = node["ComputeClusters"].as<bool>( settings.mComputeClustersEnabled );
+        settings.mClusterMemoryShare = node["ClusterMemoryShare"].as<float>( settings.mClusterMemoryShare );
         settings.mCascadedShadowsEnabled = node["CascadedShadows"].as<bool>( settings.mCascadedShadowsEnabled );
-        settings.mSoftShadowsEnabled = node["SoftShadows"].as<bool>( settings.mSoftShadowsEnabled );
         const auto samples{ node["Samples"].as<unsigned>( 1 ) };
 
         for ( unsigned index{}; index <= core::as<unsigned>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
@@ -420,11 +436,24 @@ namespace mikoto::project {
             }
         }
 
+        // A project from before there was a choice looks as it did: MSAA, or nothing.
+        const auto formerChoice{ samples > 1 ? renderer::AntiAliasing::eMsaa : renderer::AntiAliasing::eNone };
+        settings.mAntiAliasing = static_cast<renderer::AntiAliasing>( node["AntiAliasing"].as<unsigned>( static_cast<unsigned>( formerChoice ) ) );
+        settings.mTemporalAntiAliasing.mQuality = static_cast<renderer::TemporalQuality>(
+            node["TemporalQuality"].as<unsigned>( static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality ) ) );
+        settings.mTemporalAntiAliasing.mSharpness = node["TemporalSharpness"].as<core::f32>( settings.mTemporalAntiAliasing.mSharpness );
+
         // Missing keys retain current defaults so older projects keep valid tracing budgets.
         settings.mRayTracing.mPathTracingEnabled = node["PathTracing"].as<bool>( settings.mRayTracing.mPathTracingEnabled );
         settings.mRayTracing.mShadowsEnabled = node["RayTracedShadows"].as<bool>( settings.mRayTracing.mShadowsEnabled );
         settings.mRayTracing.mReflectionsEnabled = node["RayTracedReflections"].as<bool>( settings.mRayTracing.mReflectionsEnabled );
-        settings.mRayTracing.mGlobalIlluminationEnabled = node["RayTracedGlobalIllumination"].as<bool>( settings.mRayTracing.mGlobalIlluminationEnabled );
+        // Older projects have a switch for ray-traced global illumination and one for half resolution.
+        const auto indirectLighting{ node["RayTracedGlobalIllumination"].as<bool>( false ) ? renderer::IndirectLighting::eRayTraced : settings.mRayTracing.mIndirectLighting };
+        const auto indirectQuality{ node["RayGiHalfResolution"].as<bool>( true ) ? settings.mRayTracing.mIndirectQuality : renderer::IndirectLightingQuality::eBest };
+        settings.mRayTracing.mIndirectLighting = static_cast<renderer::IndirectLighting>( glm::min(
+            node["IndirectLighting"].as<core::u32>( static_cast<core::u32>( indirectLighting ) ), static_cast<core::u32>( renderer::IndirectLighting::eRayTraced ) ) );
+        settings.mRayTracing.mIndirectQuality = static_cast<renderer::IndirectLightingQuality>( glm::min(
+            node["IndirectQuality"].as<core::u32>( static_cast<core::u32>( indirectQuality ) ), static_cast<core::u32>( renderer::IndirectLightingQuality::eBest ) ) );
         settings.mRayTracing.mAmbientOcclusionEnabled = node["RayTracedAmbientOcclusion"].as<bool>( settings.mRayTracing.mAmbientOcclusionEnabled );
         settings.mRayTracing.mUseCosineWeightedAoSampling = node["AoCosineSampling"].as<bool>( settings.mRayTracing.mUseCosineWeightedAoSampling );
         settings.mRayTracing.mAoSamplesPerFrame = node["AoSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mAoSamplesPerFrame );
@@ -466,14 +495,13 @@ namespace mikoto::project {
             settings.mDenoiser.mOidnQuality = static_cast<renderer::OidnQuality>( denoiser["OidnQuality"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mOidnQuality ) ) );
             settings.mDenoiser.mDlssInputResolution = static_cast<renderer::DlssInputResolution>( denoiser["DlssInputResolution"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution ) ) );
             settings.mDenoiser.mDlssPreset = static_cast<renderer::rhi::RayReconstructionPreset>( denoiser["DlssPreset"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssPreset ) ) );
-            settings.mDenoiser.mDlssClearGlass = denoiser["DlssClearGlass"].as<bool>( settings.mDenoiser.mDlssClearGlass );
+            settings.mDenoiser.mFollowsClearSurfaces = denoiser["ClearSurfaces"].as<bool>( settings.mDenoiser.mFollowsClearSurfaces );
             settings.mDenoiser.mHandOffSamples = denoiser["HandOffSamples"].as<unsigned>( settings.mDenoiser.mHandOffSamples );
             settings.mDenoiser.mType = static_cast<renderer::DenoiserType>( denoiser["Type"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mType ) ) );
             settings.mDenoiser.mHistoryFrames = denoiser["HistoryFrames"].as<unsigned>( settings.mDenoiser.mHistoryFrames );
             settings.mDenoiser.mFastHistoryFrames = denoiser["FastHistoryFrames"].as<unsigned>( settings.mDenoiser.mFastHistoryFrames );
             settings.mDenoiser.mAtrousIterations = denoiser["AtrousIterations"].as<unsigned>( settings.mDenoiser.mAtrousIterations );
             settings.mDenoiser.mDisocclusionThreshold = denoiser["DisocclusionThreshold"].as<float>( settings.mDenoiser.mDisocclusionThreshold );
-            settings.mDenoiser.mSplitScreen = denoiser["SplitScreen"].as<float>( settings.mDenoiser.mSplitScreen );
             settings.mDenoiser.mAdaptiveSampling = denoiser["AdaptiveSampling"].as<bool>( settings.mDenoiser.mAdaptiveSampling );
             settings.mDenoiser.mResponsiveHistory = denoiser["ResponsiveHistory"].as<bool>( settings.mDenoiser.mResponsiveHistory );
             settings.mDenoiser.mAntiFirefly = denoiser["AntiFirefly"].as<bool>( settings.mDenoiser.mAntiFirefly );
@@ -559,6 +587,7 @@ namespace mikoto::project {
         }
 
         ReadAmbientOcclusion( node, settings.mAmbientOcclusion );
+        settings.mFogQuality = static_cast<renderer::FogQuality>( node["FogQuality"].as<unsigned>( static_cast<unsigned>( settings.mFogQuality ) ) );
         settings.mDepthOfFieldQuality = static_cast<renderer::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mDepthOfFieldQuality ) ) );
         settings.mBloom.mEnabled = node["BloomEnabled"].as<bool>( settings.mBloom.mEnabled );
         settings.mBloom.mThreshold = node["BloomThreshold"].as<float>( settings.mBloom.mThreshold );
@@ -808,7 +837,7 @@ namespace mikoto::project {
             MKT_THROW_RUNTIME_ERROR( "The project's asset path cannot be empty." );
         }
 
-        loaded.mCompressTextures = document["CompressTextures"] ? document["CompressTextures"].as<bool>() : false;
+        loaded.mCompressTextures = document["CompressTextures"].as<bool>( true );
         loaded.mIsAutoSaveEnabled = document["AutoSave"].as<bool>( false );
         loaded.SetAutoSaveInterval( document["AutoSaveIntervalMs"].as<core::f32>( 2000 ) );
         loaded.SetPhysicsStepRate( document["PhysicsStepRate"].as<core::u32>( physics::kDefaultFixedStepRate ) );
@@ -1143,10 +1172,10 @@ namespace mikoto::project {
         // Compare the fields written by WriteRendererSettings, excluding transient
         // renderer diagnostics. Reapplying unchanged settings must not dirty a project.
         const auto persistentFields{ []( const renderer::SceneRenderSettings &value ) {
-            return std::tie( value.mResolution, value.mMultisampling, value.mShadowQuality,
-                value.mShadowDistance, value.mCascadedShadowsEnabled, value.mSoftShadowsEnabled, value.mRayTracing.mPathTracingEnabled,
+            return std::tie( value.mResolution, value.mShadingPath, value.mAntiAliasing, value.mTemporalAntiAliasing, value.mMultisampling, value.mShadowQuality,
+                value.mShadowMethod, value.mShadowDistance, value.mLodError, value.mVirtualGeometryEnabled, value.mPlantClustersEnabled, value.mComputeClustersEnabled, value.mClusterMemoryShare, value.mCascadedShadowsEnabled, value.mRayTracing.mPathTracingEnabled,
                 value.mRayTracing.mShadowsEnabled, value.mRayTracing.mReflectionsEnabled,
-                value.mRayTracing.mGlobalIlluminationEnabled, value.mRayTracing.mAmbientOcclusionEnabled,
+                value.mRayTracing.mIndirectLighting, value.mRayTracing.mIndirectQuality, value.mRayTracing.mAmbientOcclusionEnabled,
                 value.mRayTracing.mUseCosineWeightedAoSampling, value.mRayTracing.mAoSamplesPerFrame, value.mRayTracing.mAoMaxDistance,
                 value.mRayTracing.mShadowSamplesPerFrame, value.mRayTracing.mReflectionMaxBounces,
                 value.mRayTracing.mRayGiSamplesPerFrame,
@@ -1159,7 +1188,7 @@ namespace mikoto::project {
                 value.mRayTracing.mRestirIndirectMode, value.mRayTracing.mRadianceCacheEnabled,
                 value.mRayTracing.mPathGuidingEnabled,
                 value.mDisplay.mEncoding, value.mDisplay.mPaperWhite, value.mDisplay.mPeak,
-                value.mAmbientOcclusion, value.mDepthOfFieldQuality,
+                value.mAmbientOcclusion, value.mFogQuality, value.mDepthOfFieldQuality,
                 value.mBloom.mEnabled, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,
                 value.mChromaticAberration.mIntensity, value.mChromaticAberration.mStartOffset,
@@ -1167,11 +1196,11 @@ namespace mikoto::project {
                 value.mVisualizeFrustum, value.mScreenSpaceReflections, value.mClouds, value.mInfiniteGrid,
                 value.mTransparency.mMethod, value.mTransparency.mCellSize, value.mTransparency.mSlices,
                 value.mTransparency.mMaxDistance, value.mTransparency.mColored,
-                value.mDenoiser.mDlssInputResolution, value.mDenoiser.mDlssPreset, value.mDenoiser.mDlssClearGlass,
+                value.mDenoiser.mDlssInputResolution, value.mDenoiser.mDlssPreset, value.mDenoiser.mFollowsClearSurfaces,
                 value.mDenoiser.mHandOffSamples,
                 value.mDenoiser.mEnabled, value.mDenoiser.mBackend, value.mDenoiser.mOidnQuality, value.mDenoiser.mType, value.mDenoiser.mHistoryFrames,
                 value.mDenoiser.mFastHistoryFrames, value.mDenoiser.mAtrousIterations,
-                value.mDenoiser.mDisocclusionThreshold, value.mDenoiser.mSplitScreen,
+                value.mDenoiser.mDisocclusionThreshold,
                 value.mDenoiser.mAntiFirefly,
                 value.mDenoiser.mAdaptiveSampling, value.mDenoiser.mResponsiveHistory );
         } };

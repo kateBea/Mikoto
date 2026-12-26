@@ -330,14 +330,16 @@ namespace mikoto::renderer::opengl {
         auto WriteTimestamp( rhi::IQueryPool *pool, core::u32 index ) -> void override;
 
         // Initial immutable build, including any unbuilt BLAS dependencies.
-        auto Build( rhi::IAccelerationStructure *structure ) -> void override;
+        auto Build( eastl::span<const rhi::AccelStructureBuild> builds ) -> void override;
+        auto Compact( rhi::IAccelerationStructure *source, rhi::IAccelerationStructure *destination ) -> void override;
+        auto WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure *const> structures, rhi::IQueryPool *pool, core::u32 first ) -> void override;
         auto GetQueueType() const -> rhi::QueueType override;
 
         auto Record( eastl::function<void()> command ) -> void;
 
         auto Execute() -> void;
 
-        auto ReleaseCompletedResources() -> void;
+        auto ReleaseCompletedResources() -> void override;
         auto ValidateSubmission( const Queue* queue ) const -> void;
         auto MarkExecuted( Queue* queue, core::u64 submission ) -> void;
 
@@ -449,6 +451,7 @@ namespace mikoto::renderer::opengl {
 
         auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
+        auto Retire( const rhi::DeviceObject &object ) -> void override;
         auto RunGarbageCollection() -> void override;
 
         auto WaitIdle() -> void override;
@@ -500,9 +503,10 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto CreateBindingTable( const renderer::rhi::BindingTableDescription &desc, renderer::rhi::BindingLayoutHandle layout ) -> renderer::rhi::BindingTableHandle override;
 
         MKT_NODISCARD auto CreateDescriptorTable( renderer::rhi::BindingLayoutHandle layout ) -> renderer::rhi::DescriptorTableHandle override;
-        MKT_NODISCARD auto ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool override;
         MKT_NODISCARD auto CreateDescriptorTableLayout( const renderer::rhi::DescriptorTableLayoutDescription &desc ) -> renderer::rhi::BindingLayoutHandle override;
         MKT_NODISCARD auto WriteDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, const renderer::rhi::BindingTableItem &item ) -> renderer::rhi::DescriptorTableIndex override;
+        auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, rhi::DescriptorTableIndex index, const rhi::BindingTableItem &item ) -> void override;
+        MKT_NODISCARD auto GetDescriptorHeap() -> rhi::DescriptorHeap * override;
 
         MKT_NODISCARD auto CreateSwapChain( const renderer::rhi::SwapChainDescription &description ) -> renderer::rhi::SwapChainHandle override;
 
@@ -521,6 +525,8 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetClocks() const -> rhi::GpuClocks override;
+        MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> renderer::rhi::ICrashDiagnostics& override;
         MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
         MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;

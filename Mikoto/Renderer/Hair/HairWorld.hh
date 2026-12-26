@@ -24,7 +24,8 @@
 //      wind drag, then global-shape, local-shape, follow-the-leader length ( Mueller et al.
 //      2012 ) and sphere collision constraints.
 //   3. HairFollow_Comp: every other strand takes its guide's displacement from the pose.
-//   4. HairDensity_Comp: each groom's projected strand area splatted into a grid, which the
+//   4. HairLook_Comp: each point's color and roughness, when its material changed.
+//   5. HairDensity_Comp: each groom's projected strand area splatted into a grid, which the
 //      raster shading marches toward the light for self-shadowing.
 // =================================================
 
@@ -37,13 +38,20 @@
 
 #include <entt/entt.hpp>
 
+#include <Assets/AssetMaterial.hh>
+#include <Assets/AssetRegistryService.hh>
 #include <Assets/Groom.hh>
+#include <Assets/GroomCards.hh>
 
 #include <Core/Blackboard.hh>
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Material/SurfaceMaterial.hh>
+
 #include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Core/MaterialGraphPayload.hh>
+#include <Renderer/Core/MeshMaterialInfo.hh>
 #include <Renderer/Hair/HairTypes.hh>
 
 namespace mikoto::asset {
@@ -58,6 +66,7 @@ namespace mikoto::scene {
 namespace mikoto::renderer {
     class FrameGraph;
     class FGResourcePreparationContext;
+    class TransferContext;
 
     /** The simulation's buffers. */
     enum class HairStorage : core::u32 {
@@ -69,10 +78,21 @@ namespace mikoto::renderer {
         eGrooms,   /**< HairGroomRecord per groom */
         eFrames,   /**< float4x4 per skinned guide root */
         eDensity,  /**< per groom kHairDensityWords u32: its measured box, then its density cells */
+        ePreviousFrame, /**< float4 per point: where it was when the last frame ended */
+        eLooks,    /**< uint2 per point: color and roughness ( HairLook in base/Hair_Types.slang ) */
+        eMaterials, /**< the grooms' materials and their graphs */
+        eCards,    /**< HairCardRecord per card */
+        eCardRest, /**< two float4 per point of a card: groom-space position and half width, the way across */
+        eCardPositions, /**< float4 per point: world position, half width */
+        eCardSides, /**< float4 per point: the way across, in the world */
+        eCardLooks, /**< uint2 per point */
         eCount
     };
 
     inline constexpr core::u32 kHairStorageCount{ static_cast<core::u32>( HairStorage::eCount ) };
+    inline constexpr eastl::array<core::cstr, kHairStorageCount> kHairStorageNames{ "Hair_Rest", "Hair_Positions", "Hair_Previous", "Hair_Strands",
+        "Hair_Guides", "Hair_Grooms", "Hair_Frames", "Hair_Density", "Hair_PreviousFrame", "Hair_Looks", "Hair_Materials",
+        "Hair_Cards", "Hair_CardRest", "Hair_CardPositions", "Hair_CardSides", "Hair_CardLooks" };
 
     /** A groom's fibre optics, from its appearance. */
     struct HairOptics {
@@ -92,6 +112,9 @@ namespace mikoto::renderer {
         FGPipelineHandle mSimulatePipeline{};
         FGPipelineHandle mFollowPipeline{};
         FGPipelineHandle mDensityPipeline{};
+        FGPipelineHandle mLookPipeline{};
+        FGPipelineHandle mCardPipeline{};
+        FGSamplerHandle mSampler{};
 
         MKT_NODISCARD auto Get( HairStorage storage ) const -> FGBufferHandle {
             return mBuffers[static_cast<core::u32>( storage )];
@@ -128,11 +151,21 @@ namespace mikoto::renderer {
             core::f32 mStrandPixels{};     /**< LOD: projected width below which strands are dropped, 0 for no LOD */
             core::f32 mMinimumFraction{ 1.0f };
 
+            // Cards, once there are any.
+            asset::GroomCardsHandle mCards{};
+            core::u32 mFirstCard{};
+            core::u32 mFirstCardPoint{};
+            core::f32 mCardScreenSize{};   /**< the height on screen below which they take over, as a share of it */
+            core::f32 mHeight{};           /**< the groom's longest side in the world, without its reach */
+
             // For ray tracing.
             core::float4 mTraceMaterial{}; /**< eta, beta_m, beta_n, alpha for the traced material */
             core::float3 mAbsorption{};    /**< sigma_a */
             core::float3 mColor{};         /**< the raster colour, exp( -4 sigma_a ) */
 
+            bool mHasMaterial{};           /**< its points have looks of their own ( HairStorage::eLooks ) */
+            core::u32 mLookRevision{};     /**< grows whenever its points are worked out again */
+            bool mIsReset{};               /**< it started anew this frame: it has no motion */
             bool mMoving{ true };          /**< its strands may have moved this frame ( traced strips are rewritten ) */
         };
 
@@ -166,6 +199,13 @@ namespace mikoto::renderer {
             bool mSkinned{};
         };
 
+        // The material of a groom, by its record's index.
+        struct Material {
+            filesystem::Path mPath{};
+            asset::AssetHandle<asset::Material> mAsset{};
+            material::SurfaceMaterialHandle mSource{};
+        };
+
         // A body capsule in the mesh's rest space, carried by one skinning joint.
         struct Capsule {
             core::u32 mJoint{};// palette index
@@ -184,6 +224,14 @@ namespace mikoto::renderer {
         /** Fits a capsule to the skin each joint carries and keeps those the groom can reach. */
         auto BuildCapsules( Groom &groom, const asset::MeshNode &mesh ) -> void;
 
+        /** Gathers the grooms' cards after any of them changed. */
+        auto BuildCards() -> void;
+
+        /** The material a groom names, once it is loaded; nothing for any other kind. */
+        auto FollowMaterial( core::u32 groom, const filesystem::Path &path ) -> const material::SurfaceMaterial *;
+        /** Uploads the materials, and finds the grooms whose points need another look. */
+        auto UploadMaterials( TransferContext &context, const HairWorldInfo &info ) -> void;
+
     private:
         const scene::World *mWorld{};
         eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kHairStorageCount> mStorages{};
@@ -196,6 +244,11 @@ namespace mikoto::renderer {
         eastl::vector<core::float4> mRest{};
         eastl::vector<HairStrandRecord> mStrands{};
         eastl::vector<core::u32> mGuides{};
+
+        // Cards of all grooms.
+        eastl::vector<HairCardRecord> mCards{};
+        eastl::vector<core::float4> mCardRest{};
+        bool mUploadCards{};
 
         // Skinned grooms.
         eastl::vector<RootBinding> mBindings{};      // per skinned frame
@@ -211,6 +264,14 @@ namespace mikoto::renderer {
         // This frame.
         eastl::vector<HairGroomRecord> mRecords{};
         eastl::vector<core::float4x4> mFrames{};
+
+        // What the strands look like.
+        eastl::vector<Material> mMaterials{};
+        eastl::vector<MeshMaterialInfo> mMaterialRows{};
+        eastl::vector<MeshMaterialInfo> mUploadedRows{};
+        MaterialGraphPayload mGraphPayload{};
+        eastl::vector<core::u64> mLookInputs{}; // per groom: what its points were worked out from
+        eastl::vector<bool> mIsLookDirty{};
 
         core::u32 mDensityGrooms{};
         core::f32 mPreviousStep{};

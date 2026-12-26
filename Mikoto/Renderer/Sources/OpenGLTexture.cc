@@ -408,6 +408,7 @@ namespace mikoto::renderer::opengl {
         glSamplerParameteri( mName, GL_TEXTURE_WRAP_T, opengl::GetSamplerWrap( mDesc.mWrapV ) );
         glSamplerParameteri( mName, GL_TEXTURE_WRAP_R, opengl::GetSamplerWrap( mDesc.mWrapW ) );
         glSamplerParameterf( mName, GL_TEXTURE_MIN_LOD, 0 );
+        glSamplerParameterf( mName, GL_TEXTURE_LOD_BIAS, mDesc.mMipBias );
         glSamplerParameterf( mName, GL_TEXTURE_MAX_LOD, glm::max( 0.0f, mDesc.mMipLevels - 1.0f ) );
         if ( mDesc.mMaxAnisotropy > 1 && mDesc.mMinFilter == rhi::SamplerFilter::eLinear && mDesc.mMagFilter == rhi::SamplerFilter::eLinear ) {
             GLint extensions{};

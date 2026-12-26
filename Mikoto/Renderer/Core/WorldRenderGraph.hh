@@ -42,7 +42,8 @@ namespace mikoto::renderer {
         using Registration = eastl::function<void( FrameGraph & )>;
         using Preparation = eastl::function<void( FGResourcePreparationContext &, core::Blackboard & )>;
 
-        WorldRenderGraph();
+        /** @param name What GPU profiles call it. */
+        explicit WorldRenderGraph( core::cstr name = "World" );
 
         /** Adds named work once; new work rebuilds the graph at the next Prepare. */
         auto AddWork( eastl::string_view name, Registration registration, Preparation preparation ) -> void;
@@ -74,6 +75,7 @@ namespace mikoto::renderer {
     private:
         eastl::vector<Work> mWork{};
         eastl::unique_ptr<FrameGraph> mGraph{};
+        core::cstr mName{};
         core::u32 mGpuView{ GpuView::kNone };
         bool mRebuild{};
         core::u64 mPreparedFrame{ ~core::u64{} };

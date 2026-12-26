@@ -31,6 +31,7 @@
 #include <Animation/SkinningPalette.hh>
 #include <Animation/Utility.hh>
 
+#include <Application/DenoiserWidgets.hh>
 #include <Application/EditorPaths.hh>
 #include <Application/ModelImport.hh>
 #include <Application/PropertyWidgets.hh>
@@ -78,6 +79,9 @@
 #include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/RayCast.hh>
 
+#include <Assets/SmokeClip.hh>
+#include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/Smoke/SmokeWorld.hh>
 #include <Renderer/Core/AudioListenerView.hh>
 #include <Renderer/Core/RenderSystem.hh>
 
@@ -551,6 +555,11 @@ namespace mikoto::editor {
             DrawSceneButtonsOverlay();
         }
 
+        if ( auto *renderer{ mEditorState->mEditorRenderer }; renderer && IsDisplayTextureValid() ) {
+            mPickingBlockedByOverlay |= DrawDenoiserComparisonLine( *renderer, { mViewport.mX, mViewport.mY },
+                { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight } );
+        }
+
         DrawToolbars();
 
         // Hovering the toolbar or an overlay must not start viewport input.
@@ -618,7 +627,7 @@ namespace mikoto::editor {
         BlankSpacePopupMenu();
 
         // Placing a decal or dragging a handle takes the click before selection does.
-        if ( !UpdateDecalPlacement() && !UpdateBoxHandles() && !UpdatePath() && !UpdateWaterArrows() ) {
+        if ( !UpdateDecalPlacement() && !UpdateFocusPick() && !UpdateBoxHandles() && !UpdatePath() && !UpdateWaterArrows() ) {
             UpdateCursorTool();
         }
 
@@ -1077,7 +1086,7 @@ namespace mikoto::editor {
         return true;
     }
 
-    // The selected probes' influence and proxy volumes, and their capture points.
+    // The selected probes' influence and proxy volumes, and their capture points; and the boxes of baked light and fog.
     auto ViewportPanel::DrawReflectionProbeVolumes() -> void {
         auto *scene{ mEditorState->mActiveScene };
         const auto *camera{ mEditorState->mActiveCamera };
@@ -1133,6 +1142,30 @@ namespace mikoto::editor {
 
         for ( const auto id: mEditorState->mSelectedEntityIDs ) {
             const auto *actor{ scene->FindByID( id ) };
+
+            if ( actor && actor->HasComponent<scene::ProbeVolumeComponent>() ) {
+                drawVolume( actor->GetComponent<scene::TransformComponent>().GetWorldTransform(), false,
+                    actor->GetComponent<scene::ProbeVolumeComponent>().mSize, 0.0f, imgui::GetColorU32( imgui::ThemeColor::eProbe ) );
+            }
+
+            if ( actor && actor->HasComponent<scene::FogComponent>() && actor->GetComponent<scene::FogComponent>().GetShape() != scene::FogShape::eGlobal ) {
+                drawVolume( actor->GetComponent<scene::TransformComponent>().GetWorldTransform(), false,
+                    actor->GetComponent<scene::FogComponent>().GetDimensions(), 0.0f, imgui::GetColorU32( imgui::ThemeColor::eVolume ) );
+            }
+
+            if ( actor && actor->HasComponent<scene::WeatherComponent>() && !actor->GetComponent<scene::WeatherComponent>().mIsEverywhere ) {
+                drawVolume( actor->GetComponent<scene::TransformComponent>().GetWorldTransform(), false,
+                    actor->GetComponent<scene::WeatherComponent>().mSize, 0.0f, imgui::GetColorU32( imgui::ThemeColor::eVolume ) );
+            }
+
+            // A clip's box comes from its file.
+            if ( actor && actor->HasComponent<scene::SmokeComponent>() ) {
+                const auto *smokes{ scene->GetRenderState()->FindExtension<renderer::SmokeWorld>() };
+                const auto *volume{ smokes ? smokes->Find( id ) : nullptr };
+                const auto size{ volume && volume->GetBytes() != 0 ? core::float3{ volume->GetBricks() * asset::kSmokeBrickSide } * volume->GetVoxelSize()
+                                                                  : actor->GetComponent<scene::SmokeComponent>().mSize };
+                drawVolume( actor->GetComponent<scene::TransformComponent>().GetWorldTransform(), false, size, 0.0f, imgui::GetColorU32( imgui::ThemeColor::eVolume ) );
+            }
 
             if ( !actor || !actor->HasComponent<scene::ReflectionProbeComponent>() ) {
                 continue;
@@ -1224,6 +1257,42 @@ namespace mikoto::editor {
             };
         }
 
+        if ( actor->HasComponent<scene::FogComponent>() && actor->GetComponent<scene::FogComponent>().GetShape() != scene::FogShape::eGlobal ) {
+            return BoxHandles{
+                .mActor = actor,
+                .mVolume = HandleVolume::eFog,
+                .mWorld = world,
+                .mSize = actor->GetComponent<scene::FogComponent>().GetDimensions(),
+            };
+        }
+
+        if ( actor->HasComponent<scene::SmokeComponent>() && actor->GetComponent<scene::SmokeComponent>().mMode == scene::SmokeMode::eSimulated ) {
+            return BoxHandles{
+                .mActor = actor,
+                .mVolume = HandleVolume::eSmoke,
+                .mWorld = world,
+                .mSize = actor->GetComponent<scene::SmokeComponent>().mSize,
+            };
+        }
+
+        if ( actor->HasComponent<scene::WeatherComponent>() && !actor->GetComponent<scene::WeatherComponent>().mIsEverywhere ) {
+            return BoxHandles{
+                .mActor = actor,
+                .mVolume = HandleVolume::eWeather,
+                .mWorld = world,
+                .mSize = actor->GetComponent<scene::WeatherComponent>().mSize,
+            };
+        }
+
+        if ( actor->HasComponent<scene::ProbeVolumeComponent>() ) {
+            return BoxHandles{
+                .mActor = actor,
+                .mVolume = HandleVolume::eProbeVolume,
+                .mWorld = world,
+                .mSize = actor->GetComponent<scene::ProbeVolumeComponent>().mSize,
+            };
+        }
+
         if ( !actor->HasComponent<scene::ReflectionProbeComponent>() ) {
             return eastl::nullopt;
         }
@@ -1281,7 +1350,7 @@ namespace mikoto::editor {
             return;
         }
 
-        const auto color{ handles->mVolume == HandleVolume::eDecal ? imgui::GetColorU32( imgui::ThemeColor::eVolume ) :
+        const auto color{ handles->mVolume == HandleVolume::eDecal || handles->mVolume == HandleVolume::eFog ? imgui::GetColorU32( imgui::ThemeColor::eVolume ) :
                           handles->mVolume == HandleVolume::eProbeProxy ? imgui::GetColorU32( imgui::ThemeColor::eProbeProxy ) : imgui::GetColorU32( imgui::ThemeColor::eProbe ) };
         const auto active{ mBoxHandleDrag.mFace >= 0 ? mBoxHandleDrag.mFace : mBoxHandleHovered };
         auto *draw{ ImGui::GetWindowDrawList() };
@@ -1368,7 +1437,7 @@ namespace mikoto::editor {
             const auto id{ static_cast<core::u64>( actor.GetComponent<scene::TagComponent>().GetGuid() ) };
             drag = BoxHandleDrag{ .mActor = id, .mFace = mBoxHandleHovered, .mGrab = grab, .mStart = *handles };
 
-            if ( handles->mVolume != HandleVolume::eDecal ) {
+            if ( handles->mVolume == HandleVolume::eProbeInfluence || handles->mVolume == HandleVolume::eProbeProxy ) {
                 drag.mCapture = handles->mActor->GetComponent<scene::TransformComponent>().GetWorldTransform() *
                                 core::float4{ actor.GetComponent<scene::ReflectionProbeComponent>().mCaptureOffset, 1.0f };
             }
@@ -1436,6 +1505,32 @@ namespace mikoto::editor {
 
         if ( start.mVolume == HandleVolume::eDecal ) {
             actor.GetComponent<scene::DecalComponent>().mSize = size;
+            return true;
+        }
+
+        if ( start.mVolume == HandleVolume::eFog ) {
+            actor.GetComponent<scene::FogComponent>().SetDimensions( size );
+            return true;
+        }
+
+        if ( start.mVolume == HandleVolume::eSmoke ) {
+            auto &smoke{ actor.GetComponent<scene::SmokeComponent>() };
+            smoke.mSize = size;
+            smoke.Sanitize();
+            return true;
+        }
+
+        if ( start.mVolume == HandleVolume::eWeather ) {
+            auto &weather{ actor.GetComponent<scene::WeatherComponent>() };
+            weather.mSize = size;
+            weather.Sanitize();
+            return true;
+        }
+
+        if ( start.mVolume == HandleVolume::eProbeVolume ) {
+            auto &volume{ actor.GetComponent<scene::ProbeVolumeComponent>() };
+            volume.mSize = size;
+            volume.Sanitize();
             return true;
         }
 
@@ -1917,6 +2012,80 @@ namespace mikoto::editor {
         if ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && GetCursorRay( origin, direction ) ) {
             if ( const auto hit{ PickSurface( *scene, origin, direction, glm::length( direction ) ) } ) {
                 PlaceDecal( *actor, *hit );
+                id = 0;
+            }
+        }
+
+        return true;
+    }
+
+    // Puts a point of a surface in a camera's focus, in the way the camera focuses.
+    static auto FocusOn( scene::World &world, scene::Actor &actor, const SurfaceHit &hit ) -> void {
+        auto &camera{ actor.GetComponent<scene::CameraComponent>().GetCamera() };
+        auto settings{ camera.GetDepthOfFieldSettings() };
+        auto &focus{ settings.mFocus };
+
+        const auto pose{ scene::Camera::ExtractRenderPose( actor.GetComponent<scene::TransformComponent>().GetWorldTransform() ) };
+        const auto point{ glm::inverse( pose ) * core::float4{ hit.mPosition, 1.0f } };
+
+        switch ( focus.mMode ) {
+            case scene::CameraFocusMode::eActor:
+                if ( const auto *target{ world.FindByHandle( hit.mEntity ) } ) {
+                    const auto place{ target->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+                    focus.mActor = target->GetComponent<scene::TagComponent>().GetGuid();
+                    focus.mJoint.clear();
+                    focus.mOffset = glm::inverse( place ) * core::float4{ hit.mPosition, 1.0f };
+                }
+                break;
+            case scene::CameraFocusMode::eScreen:
+                if ( const auto clip{ camera.GetProjection() * point }; clip.w > 0.0f ) {
+                    focus.mScreenPoint = core::float2{ clip.x, -clip.y } / clip.w * 0.5f + 0.5f;
+                }
+                break;
+            default:
+                // The view looks along -Z. A point behind the camera can't be in focus.
+                if ( point.z < 0.0f ) {
+                    settings.mFocusDistance = -point.z;
+                }
+                break;
+        }
+
+        camera.SetDepthOfFieldSettings( settings );
+    }
+
+    // The Inspector's pipette beside a camera's focus: the next click on a surface is in focus.
+    // True while it waits, so the click does not also select.
+    auto ViewportPanel::UpdateFocusPick() -> bool {
+        auto &id{ mEditorState->mFocusPickID };
+
+        if ( id == 0 ) {
+            return false;
+        }
+
+        auto *scene{ mEditorState->mActiveScene };
+        auto *actor{ scene ? scene->FindByID( id ) : nullptr };
+
+        if ( !actor || !actor->HasComponent<scene::CameraComponent>() || !actor->GetComponent<scene::CameraComponent>().HasCamera() ||
+             mEditorState->mRuntimeActive || ImGui::IsKeyPressed( ImGuiKey_Escape ) ) {
+            id = 0;
+            return false;
+        }
+
+        const bool available{ mSceneImageHovered && ImGui::IsWindowHovered() && !mPickingBlockedByOverlay && !ImGui::GetIO().KeyAlt &&
+                              !ImGui::GetDragDropPayload() };
+
+        if ( !available ) {
+            return true;
+        }
+
+        ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
+        core::float3 origin{};
+        core::float3 direction{};
+
+        if ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && GetCursorRay( origin, direction ) ) {
+            if ( const auto hit{ PickSurface( *scene, origin, direction, glm::length( direction ) ) } ) {
+                FocusOn( *scene, *actor, *hit );
+                mEditorState->mHasUnsavedChanges = true;
                 id = 0;
             }
         }
@@ -4527,6 +4696,14 @@ namespace mikoto::editor {
             ( void )ViewSettingsSwitch( "viewport_show_camera_frustums", view.mShowCameraFrustums );
             ( void )ViewSettingsSwitch( "viewport_show_point_light_ranges", view.mShowPointLightRanges );
             ( void )ViewSettingsSwitch( "viewport_show_spot_light_ranges", view.mShowSpotLightRanges );
+
+            ( void )ViewSettingsSwitch( "viewport_fixed_exposure", view.mFixedExposure );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_fixed_exposure_help" ).c_str() );
+
+            if ( view.mFixedExposure ) {
+                ViewSettingsProperty( MKT_LOC( "exposure_manual_ev" ).c_str() );
+                DrawFloatProperty( "##FixedEv", &view.mFixedEv, { -4.0f, 20.0f }, "EV %.1f", true );
+            }
 
             int volumeVisibility{ view.mCameraLightVolumesSelectedOnly ? 0 : 1 };
             ViewSettingsProperty( MKT_LOC( "viewport_volume_visibility" ).c_str() );

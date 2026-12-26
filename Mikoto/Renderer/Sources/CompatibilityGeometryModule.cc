@@ -27,6 +27,12 @@
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <Assets/Importer.hh>
+
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Hair/HairWorld.hh>
+
+#include <Scene/Components/GroomComponent.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -74,6 +80,10 @@ namespace mikoto::renderer {
         rhi::Format mFormat{};
     };
 
+    // Hair as cards.
+    static constexpr core::f32 kHairCutoff{ 0.35f };
+    static constexpr core::f32 kHairRoughness{ 0.5f };
+
     // Selects the skinned variant of CompatibilityPBR_Vert.slang.
     static constexpr eastl::string_view kSkinnedMacro{ "MKT_COMPATIBILITY_SKINNED" };
 
@@ -104,7 +114,7 @@ namespace mikoto::renderer {
         core::uint4 mMaterial{};// Emission UV set, side flags, material::SurfaceModel, sRGB flags.
         core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
         core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
-        core::float4 mCheckerboardOffset{};
+        core::float4 mCheckerboardOffset{};// line width in W
         core::float4 mLayers{ kDefaultDielectricF0, kDefaultDielectricF0, 0.0f, 0.0f };// dielectric F0, coat F0, coat_weight, coat_roughness.
     };
 
@@ -143,7 +153,7 @@ namespace mikoto::renderer {
         constants.mUVTransform = surface->GetUvTransform();
         constants.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
         constants.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
-        constants.mCheckerboardOffset = { checker.mOffset, 0.0f };
+        constants.mCheckerboardOffset = { checker.mOffset, checker.mLineWidth };
         constants.mUVSets = {
             uvSet( material::MapType::eBaseColor ),
             uvSet( material::MapType::eMetalnessRoughness ),
@@ -168,18 +178,55 @@ namespace mikoto::renderer {
         return constants;
     }
 
-    // Whether an orthographic view sees the mesh's bounds; depth is left to the pass.
-    MKT_NODISCARD static auto IsInOrthographicView( const MeshRenderData &mesh, const core::float4x4 &world, const core::float4x4 &viewProjection ) -> bool {
-        const auto transform{ viewProjection * world };
-        const auto center{ transform * core::float4{ mesh.GetSortCenter(), 1.0f } };
-        const auto extent{ mesh.GetBoundsExtent() };
-        const core::float2 reach{
-            glm::abs( core::float2{ transform[0] } ) * extent.x +
-            glm::abs( core::float2{ transform[1] } ) * extent.y +
-            glm::abs( core::float2{ transform[2] } ) * extent.z
-        };
+    // Whether a view sees the mesh's bounds. A light's maps also need what stands before their near plane, so there
+    // depth is left to the pass.
+    MKT_NODISCARD static auto IsInView( const MeshRenderData &mesh, const core::float4x4 &world, const core::float4x4 &viewProjection, const bool testsDepth ) -> bool {
+        // Inward planes in the mesh's own space: left, right, bottom, top, near, far.
+        const auto rows{ glm::transpose( viewProjection * world ) };
+        const eastl::array planes{ rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1], rows[2], rows[3] - rows[2] };
 
-        return glm::abs( center.x ) - reach.x <= 1.0f && glm::abs( center.y ) - reach.y <= 1.0f;
+        return eastl::all_of( planes.begin(), testsDepth ? planes.end() : planes.begin() + 4, [&mesh]( const core::float4 &plane ) {
+            const auto distance{ glm::dot( core::float3{ plane }, mesh.GetSortCenter() ) + plane.w };
+            const auto reach{ glm::dot( glm::abs( core::float3{ plane } ), mesh.GetBoundsExtent() ) };
+            return distance + reach >= 0.0f;
+        } );
+    }
+
+    // The coarsest level whose error stays under the limit, or whose height on the screen, where one was set by hand.
+    MKT_NODISCARD static auto SelectLevel( const MeshRenderData &mesh, const core::float4x4 &world, const scene::Camera &camera,
+        const core::f32 maximumError, const core::uint2 size ) -> core::u32 {
+        const auto lods{ mesh.GetLods() };
+
+        if ( maximumError <= 0.0f || lods.size() < 2 ) {
+            return 0;
+        }
+
+        const auto scale{ glm::max( glm::length( core::float3{ world[0] } ), glm::max( glm::length( core::float3{ world[1] } ), glm::length( core::float3{ world[2] } ) ) ) };
+        const auto radius{ glm::length( mesh.GetBoundsExtent() ) * scale };
+        const auto &projection{ camera.GetProjection() };
+        const bool hasPerspective{ projection[3][3] == 0.0f };
+        const auto center{ camera.GetViewMatrix() * world * core::float4{ mesh.GetSortCenter(), 1.0f } };
+        const auto distance{ hasPerspective ? glm::length( core::float3{ center } ) - radius : 1.0f };
+
+        if ( distance <= 0.0f ) {
+            return 0;
+        }
+
+        const auto pixels{ glm::abs( projection[1][1] ) * 0.5f * static_cast<core::f32>( size.y ) / distance };
+        const auto height{ radius * glm::abs( projection[1][1] ) / distance };
+        core::u32 level{};
+
+        while ( level + 1 < lods.size() ) {
+            const auto &next{ lods[level + 1] };
+
+            if ( next.mScreenHeight > 0.0f ? height > next.mScreenHeight : next.mError * scale * pixels > maximumError ) {
+                break;
+            }
+
+            ++level;
+        }
+
+        return level;
     }
 
     MKT_NODISCARD static auto MakeVertexStream( core::u32 slot ) -> rhi::VertexBindingDescription {
@@ -307,6 +354,11 @@ namespace mikoto::renderer {
         return core::as<core::u32>( mPalettes.size() - 1 );
     }
 
+    auto CompatibilityGeometryModule::SetLevelsOfDetail( const core::f32 maximumError, const core::uint2 size ) -> void {
+        mLodError = maximumError;
+        mLodSize = size;
+    }
+
     auto CompatibilityGeometryModule::Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID,
         const OutlineSet &selection, const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void {
         MKT_BEGIN_PROFILER();
@@ -352,6 +404,7 @@ namespace mikoto::renderer {
                 .mID = tag.IsPickable() ? id : 0u,
                 .mOutline = outline,
                 .mPalette = palette,
+                .mLevel = SelectLevel( *renderData, world, camera, mLodError, mLodSize ),
             };
 
             if ( surface && surface->GetAlphaMode() == material::AlphaMode::eBlend ) {
@@ -364,9 +417,101 @@ namespace mikoto::renderer {
             }
         }
 
+        PrepareHair( scene, hoverID, selection, outlines, meshes );
+
         eastl::sort( mTransparent.begin(), mTransparent.end(), []( const Draw &first, const Draw &second ) {
             return first.mDepth == second.mDepth ? first.mID < second.mID : first.mDepth < second.mDepth;
         } );
+    }
+
+    static auto MakeHairMesh( const asset::GroomCards &cards ) -> MeshRenderDataHandle {
+        core::float3 middle{ 0.0f };
+
+        for ( const auto &point: cards.mPoints ) {
+            middle += core::float3{ point } / static_cast<core::f32>( cards.mPoints.size() );
+        }
+
+        eastl::vector<asset::VertexDescription_Std430Alignment> vertices{};
+        vertices.reserve( cards.mPoints.size() * 2 );
+
+        for ( core::usize index{}; index < cards.mPoints.size(); ++index ) {
+            const auto &card{ cards.mCards[index / cards.mPointsPerCard] };
+            const auto &point{ cards.mPoints[index] };
+            const auto along{ static_cast<core::f32>( index % cards.mPointsPerCard ) / static_cast<core::f32>( cards.mPointsPerCard - 1 ) };
+            const auto outward{ core::float3{ point } - middle };
+
+            for ( const auto side: { -1.0f, 1.0f } ) {
+                vertices.push_back( {
+                    .mPosition = core::float3{ point } + core::float3{ cards.mSides[index] } * ( side * point.w ),
+                    .mNormals = glm::dot( outward, outward ) > 0.0f ? glm::normalize( outward ) : core::float3{ 0.0f, 1.0f, 0.0f },
+                    .mUv0 = core::float2{ card.mPicture.x, card.mPicture.y } + core::float2{ card.mPicture.z, card.mPicture.w } * core::float2{ 0.5f + 0.5f * side, along },
+                } );
+            }
+        }
+
+        const auto indices{ cards.GetIndices() };
+        return MeshRenderDataHandle::New( eastl::span<const asset::VertexDescription_Std430Alignment>{ vertices.data(), vertices.size() },
+            eastl::span<const core::u32>{ indices.data(), indices.size() }, false, MeshKind::eCards );
+    }
+
+    static auto MakeHairSurface( const scene::GroomComponent &groom, const rhi::TextureHandle &picture ) -> material::SurfaceMaterialHandle {
+        auto surface{ material::SurfaceMaterialHandle::New( "Hair cards" ) };
+        surface->SetDoubleSided( true );
+        surface->SetAlphaMode( material::AlphaMode::eMask );
+        surface->SetAlphaCutoff( kHairCutoff );
+        surface->SetTexture( material::MapType::eBaseColor, picture );
+
+        // The square root of one pass through a fibre stands for the light that goes back and forth.
+        auto parameters{ surface->GetOpenPbr() };
+        parameters.mBase.mColor = glm::sqrt( ComputeHairOptics( groom.GetAppearance() ).mColor );
+        parameters.mBase.mMetalness = 0.0f;
+        parameters.mSpecular.mRoughness = kHairRoughness;
+        surface->SetOpenPbr( parameters );
+        return surface;
+    }
+
+    auto CompatibilityGeometryModule::PrepareHair( const scene::World &scene, const core::u32 hoverID, const OutlineSet &selection,
+        const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void {
+        auto previous{ eastl::move( mHair ) };
+        mHair.clear();
+
+        for ( const auto &[entity, tag, transform, groom, strands]:
+            scene.GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::GroomComponent, scene::GroomStrands>().each() ) {
+            if ( !tag.IsActive() || !strands.GetCards() ) {
+                continue;
+            }
+
+            const core::u64 actor{ tag.GetGuid() };
+            auto &hair{ mHair[actor] };
+
+            if ( const auto found{ previous.find( actor ) }; found != previous.end() ) {
+                hair = found->second;
+            }
+
+            if ( hair.mCards != strands.GetCards() || hair.mRevision != groom.GetRevision() ) {
+                const bool isSameMesh{ hair.mCards == strands.GetCards() };
+                hair.mMesh = isSameMesh ? hair.mMesh : MakeHairMesh( *strands.GetCards() );
+                hair.mSurface = MakeHairSurface( groom, strands.GetCards()->GetTexture( *RenderSystem::Get()->GetGpuDevice() ) );
+                hair.mCards = strands.GetCards();
+                hair.mRevision = groom.GetRevision();
+            }
+
+            meshes.Acquire( hair.mMesh );
+
+            const auto &world{ transform.GetWorldTransform() };
+            const auto id{ core::as<core::u32>( actor ) };
+            const auto outline{ PackCompatibilityOutline( selection.Find( entity ) || ( hoverID && id == hoverID ), outlines.Find( entity ) ) };
+            mHasOutlines |= outline != 0;
+            mOpaque.push_back( Draw{
+                .mMesh = hair.mMesh,
+                .mSurface = hair.mSurface.GetPtr(),
+                .mWorld = world,
+                .mNormalMatrix = glm::transpose( glm::inverse( world ) ),
+                .mID = tag.IsPickable() ? id : 0u,
+                .mOutline = outline,
+                .mPalette = kNoPalette,
+            } );
+        }
     }
 
     auto CompatibilityGeometryModule::Clear() -> void {
@@ -397,7 +542,7 @@ namespace mikoto::renderer {
             const auto *range{ mMeshes->Find( draw.mMesh.GetPtr() ) };
 
             // A pose may leave its mesh's bounds, so skins are always drawn.
-            if ( !range || ( pass.mIsShadowView && !draw.IsSkinned() && !IsInOrthographicView( *draw.mMesh, draw.mWorld, pass.mFrame->mViewProjection ) ) ) {
+            if ( !range || ( !draw.IsSkinned() && !IsInView( *draw.mMesh, draw.mWorld, pass.mFrame->mViewProjection, !pass.mIsShadowView ) ) ) {
                 continue;
             }
 
@@ -430,7 +575,14 @@ namespace mikoto::renderer {
             context.BindConstants( kDrawSlot, MakeDrawConstants( draw.mSurface, draw.mWorld, draw.mNormalMatrix,
                 draw.mID, draw.mOutline, pass.mIsBlendPass ) );
             mMeshes->BindStreams( context, *draw.mMesh, *range, draw.IsSkinned() );
-            context.DrawIndexed( range->mIndexCount, 1, range->mFirstIndex );
+
+            if ( draw.mLevel == 0 ) {
+                context.DrawIndexed( range->mIndexCount, 1, range->mFirstIndex );
+            }
+            else {
+                const auto &lod{ draw.mMesh->GetLods()[draw.mLevel] };
+                context.DrawIndexed( lod.mIndexCount, 1, range->mFirstLodIndex + lod.mFirstIndex );
+            }
         }
     }
 

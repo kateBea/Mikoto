@@ -23,6 +23,7 @@
 #include <Assets/ExrImage.hh>
 #include <Assets/Image.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 
 #include <Core/String.hh>
 
@@ -275,6 +276,7 @@ namespace mikoto::editor {
         settings.mRayTracing.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
         settings.mRayTracing.mPathAovsEnabled = true;// saved beside the beauty ( SaveGolden )
         settings.mDenoiser.mEnabled = false;
+        settings.mView.mFinalImage = renderer::FinalImageType::eTonemap_Output;
         mRenderer->ApplySettings( settings );
 
         // The editor camera's lens and look, posed where the golden was rendered when asked to.
@@ -310,12 +312,18 @@ namespace mikoto::editor {
         mMode = mode;
         mRasterFrames = 0;
         mPhase = Phase::eRendering;
+
+        if ( mode == RenderMode::eDenoisers ) {
+            mBenchmark.Start( *mRenderer, settings, *mGolden );
+        }
     }
 
     auto ReferenceRenderPanel::StopRender() -> void {
         if ( mPhase == Phase::eRendering ) {
             mPhase = Phase::eIdle;
         }
+
+        mBenchmark.Stop();
 
         mCapture = CaptureKind::eNone;
     }
@@ -325,6 +333,12 @@ namespace mikoto::editor {
 
         if ( !capture ) {
             StopRender();
+            return;
+        }
+
+        if ( mMode == RenderMode::eDenoisers ) {
+            mBenchmark.Update( *mRenderer, { .mWorld = mState->mActiveScene, .mCamera = &mCamera } );
+            mPhase = mBenchmark.IsRunning() ? Phase::eRendering : Phase::eDone;
             return;
         }
 
@@ -499,6 +513,16 @@ namespace mikoto::editor {
 
             ImGui::EndDisabled();
             imgui::widget::TooltipText( MKT_LOC( "reference_render_compare_raster_tooltip" ) );
+
+            const auto size{ renderer::rhi::GetRenderDimensions( GetResolution() ) };
+            ImGui::BeginDisabled( !mGolden || mGolden->mWidth != size.x || mGolden->mHeight != size.y );
+
+            if ( ImGui::Button( ( eastl::string{ ICON_FA_TABLE " " } + MKT_LOC( "denoiser_table" ) ).c_str() ) ) {
+                StartRender( RenderMode::eDenoisers );
+            }
+
+            ImGui::EndDisabled();
+            imgui::widget::TooltipText( MKT_LOC( "denoiser_table_help" ) );
             ImGui::EndDisabled();
         }
 
@@ -563,6 +587,11 @@ namespace mikoto::editor {
             return;
         }
 
+        if ( mMode == RenderMode::eDenoisers ) {
+            ImGui::ProgressBar( mBenchmark.GetProgress(), { -1.0f, 0.0f } );
+            return;
+        }
+
         if ( mMode == RenderMode::eRaster ) {
             const auto overlay{ string::Format( "{} {} / {}", MKT_LOC( "reference_render_raster_settling" ), mRasterFrames, kRasterSettleFrames ) };
             ImGui::ProgressBar( static_cast<f32>( mRasterFrames ) / static_cast<f32>( kRasterSettleFrames ), { -1.0f, 0.0f }, overlay.c_str() );
@@ -581,6 +610,8 @@ namespace mikoto::editor {
     }
 
     auto ReferenceRenderPanel::DrawResults() -> void {
+        mBenchmark.Draw();
+
         if ( mPhase == Phase::eComparing ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "reference_render_comparing" ).c_str() );
         }

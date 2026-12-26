@@ -273,6 +273,51 @@ namespace mikoto::editor {
         ImGui::PopStyleVar();
     }
 
+    static auto GetAntiAliasingLabel( const renderer::AntiAliasing method, const renderer::rhi::Multisampling samples ) -> eastl::string {
+        switch ( method ) {
+            case renderer::AntiAliasing::eMsaa:
+                return string::Format( "MSAA {}x", 1u << core::as<core::u32>( samples ) );
+            case renderer::AntiAliasing::eTemporal:
+                return MKT_LOC( "renderer_anti_aliasing_temporal" );
+            default:
+                return MKT_LOC( "renderer_anti_aliasing_none" );
+        }
+    }
+
+    auto DrawAntiAliasingCombo( const core::cstr id, renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> bool {
+        bool changed{};
+
+        if ( !ImGui::BeginCombo( id, GetAntiAliasingLabel( settings.mAntiAliasing, settings.mMultisampling ).c_str() ) ) {
+            return changed;
+        }
+
+        for ( const auto method: { renderer::AntiAliasing::eNone, renderer::AntiAliasing::eTemporal } ) {
+            if ( ImGui::Selectable( GetAntiAliasingLabel( method, settings.mMultisampling ).c_str(), settings.mAntiAliasing == method ) ) {
+                settings.mAntiAliasing = method;
+                changed = true;
+            }
+        }
+
+        for ( auto index{ core::as<core::u32>( renderer::rhi::Multisampling::eMsaaX2 ) }; index <= core::as<core::u32>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
+            const auto samples{ core::as<renderer::rhi::Multisampling>( index ) };
+
+            if ( !device || !device->SupportsSceneMultisampling( samples ) ) {
+                continue;
+            }
+
+            const bool selected{ settings.mAntiAliasing == renderer::AntiAliasing::eMsaa && settings.mMultisampling == samples };
+
+            if ( ImGui::Selectable( GetAntiAliasingLabel( renderer::AntiAliasing::eMsaa, samples ).c_str(), selected ) ) {
+                settings.mAntiAliasing = renderer::AntiAliasing::eMsaa;
+                settings.mMultisampling = samples;
+                changed = true;
+            }
+        }
+
+        ImGui::EndCombo();
+        return changed;
+    }
+
     auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void {
         SetupPropertyRow( "project_setup_resolution" );
         int resolution{ core::as<int>( settings.mResolution ) };
@@ -281,25 +326,8 @@ namespace mikoto::editor {
             settings.mResolution = core::as<renderer::rhi::RenderResolution>( resolution );
         }
 
-        SetupPropertyRow( "project_setup_msaa" );
-        const auto samples{ settings.mMultisampling };
-        const auto label{ string::Format( "{}x", 1u << core::as<core::u32>( samples ) ) };
-
-        if ( ImGui::BeginCombo( "##SetupMSAA", label.c_str() ) ) {
-            for ( core::u32 index{}; index <= core::as<core::u32>( renderer::rhi::Multisampling::eMsaaX16 ); ++index ) {
-                const auto value{ core::as<renderer::rhi::Multisampling>( index ) };
-                const auto option{ string::Format( "{}x", 1u << index ) };
-                ImGui::BeginDisabled( !device || !device->SupportsSceneMultisampling( value ) );
-
-                if ( ImGui::Selectable( option.c_str(), samples == value ) ) {
-                    settings.mMultisampling = value;
-                }
-
-                ImGui::EndDisabled();
-            }
-
-            ImGui::EndCombo();
-        }
+        SetupPropertyRow( "renderer_anti_aliasing" );
+        ( void )DrawAntiAliasingCombo( "##SetupAntiAliasing", device, settings );
     }
 
     auto ProjectCreationDialog::Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> ProjectCreationAction {

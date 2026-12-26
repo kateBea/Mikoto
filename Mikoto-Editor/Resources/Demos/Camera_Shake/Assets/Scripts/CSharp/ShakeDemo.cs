@@ -15,9 +15,9 @@
 using Mikoto;
 
 /// <summary>
-/// The camera's keys: 1, 2 and 3 play light, firm and heavy jolts with CameraShake.Play and
-/// 0 stops every shake ( station 3 ). Z and C roll the view through the spring arm's Roll, X
-/// levels it ( station 4 ). Inside the crooked room the roll also follows the room's tilt, by
+/// The camera's controls: light, firm and heavy jolts with CameraShake.Play, and one that stops every shake
+/// ( "From scripts" ). Z and C roll the view through the spring arm's Roll, X
+/// levels it ( "Roll" ). Inside the crooked room the roll also follows the room's tilt, by
 /// how squarely the camera looks down the room, so the room looks level and the world doesn't.
 /// </summary>
 [RequireComponent(typeof(SpringArm))]
@@ -48,50 +48,37 @@ public sealed class ShakeDemo : Behaviour
     public float RoomHalfWidth = 3f;
     public float RoomHalfDepth = 5f;
 
-    [Header("Scene")]
-    public string HudName = "Shake HUD";
-
     // The spring arm's Roll range.
     private const float RollLimit = 180f;
 
     private SpringArm _arm = null!;
     private Actor? _player;
     private Actor? _room;
-    private Canvas? _hud;
     private float _manualRoll;
     private float _rollVelocity;
+
+    private void Awake()
+    {
+        Demo.AddControls(panel =>
+        {
+            panel.Button("Light jolt", () => CameraShake.Play(Light.X, Light.Y), Key.Alpha1);
+            panel.Button("Firm jolt", () => CameraShake.Play(Firm.X, Firm.Y), Key.Alpha2);
+            panel.Button("Heavy jolt", () => CameraShake.Play(Heavy.X, Heavy.Y), Key.Alpha3);
+            panel.Button("Stop every shake", CameraShake.StopAll, Key.Alpha0);
+            panel.Slider("Roll", -RollLimit, RollLimit, "°", () => _manualRoll, value => _manualRoll = value, 1);
+            panel.Button("Level the view", () => _manualRoll = 0f, LevelKey);
+        }, 1);
+        Demo.AddKey("Z C", "Roll");
+    }
 
     private void Start()
     {
         _arm = GetComponent<SpringArm>()!;
         _player = Actor.FindWithTag("Player");
         _room = Actor.Find(RoomName);
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
     }
 
-    private void Update()
-    {
-        Jolt(Key.Alpha1, Light, "light");
-        Jolt(Key.Alpha2, Firm, "firm");
-        Jolt(Key.Alpha3, Heavy, "heavy");
-
-        if (Input.GetKeyDown(Key.Alpha0))
-        {
-            CameraShake.StopAll();
-            _hud?.SetText("Script", "CameraShake.StopAll(): every shake fades out");
-        }
-
-        Roll();
-    }
-
-    private void Jolt(Key key, Vector2 jolt, string name)
-    {
-        if (Input.GetKeyDown(key))
-        {
-            CameraShake.Play(jolt.X, jolt.Y);
-            _hud?.SetText("Script", $"{name}: CameraShake.Play( {jolt.X:0.0}, {jolt.Y:0.0} )");
-        }
-    }
+    private void Update() => Roll();
 
     private void Roll()
     {
@@ -107,18 +94,10 @@ public sealed class ShakeDemo : Behaviour
             _manualRoll += RollSpeed * dt;
         }
 
-        if (Input.GetKeyDown(LevelKey))
-        {
-            _manualRoll = 0f;
-        }
-
         _manualRoll = Mathf.DeltaAngle(0f, _manualRoll);
         float roomRoll = RoomRoll();
         float target = Mathf.Clamp(_manualRoll + roomRoll, -RollLimit, RollLimit);
         _arm.Roll = Mathf.SmoothDamp(_arm.Roll, target, ref _rollVelocity, RollSmoothTime, dt);
-
-        string room = roomRoll != 0f ? $"    the crooked room adds {roomRoll:0}°" : "";
-        _hud?.SetText("Roll", $"Roll: {_arm.Roll:0}°{room}");
     }
 
     // A room turned by RoomTilt about Z looks level from a camera turned the same way: a roll of

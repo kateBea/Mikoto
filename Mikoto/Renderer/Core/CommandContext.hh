@@ -197,13 +197,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetSRV( FGAccelerationStructureHandle structure ) -> core::u32;
 
         MKT_NODISCARD auto GetUAV( FGBufferHandle buffer ) -> core::u32;
-        MKT_NODISCARD auto GetUAV( FGTextureHandle texture ) -> core::u32;
+        /** A shader writes one mip through one index. */
+        MKT_NODISCARD auto GetUAV( FGTextureHandle texture, core::u32 mip = 0 ) -> core::u32;
 
         MKT_NODISCARD auto GetSampler( FGSamplerHandle sampler ) -> core::u32;
 
         /** Descriptor index of a texture sampled straight from its owner (asset, font or GUI
-         * images), outside graph tracking. The owner keeps it shader-readable. Ask in every frame
-         * that needs it: a texture nobody asks for gives its index back.
+         * images), outside graph tracking. The owner keeps it shader-readable. The index stays the
+         * same in every view until the owner lets go of the texture.
          */
         MKT_NODISCARD auto GetExternalSRV( rhi::TextureHandle texture ) -> core::u32;
 
@@ -329,6 +330,13 @@ namespace mikoto::renderer {
          * FGTask::IndirectArguments. */
         auto DispatchIndirect( FGBufferHandle arguments, core::u32 offset = 0 ) -> void;
 
+        /** Lets the next dispatch of this pass read what the last ones wrote into a texture, such as the
+         * mip above its own. The graph already does this between passes. */
+        auto WaitForWrites( FGTextureHandle texture ) -> void;
+
+        /** The same for every buffer that the last dispatches wrote. */
+        auto WaitForBufferWrites() -> void;
+
         /**
          * Denoiser state and images must be declared by the pass. These operations
          * record through the RHI and never submit work or expose native commands.
@@ -351,6 +359,8 @@ namespace mikoto::renderer {
         auto DispatchRays( core::u32 width, core::u32 height ) -> void;
 
         /** Builds changed BLASes, reusing unchanged shapes, then the TLAS, and publishes it.
+         * Shapes that move keep their structure: it follows them, and is built anew now and then. Shapes that
+         * never change are made smaller once the graphics card knows by how much.
          * The BLAS cache lives with the acceleration structure's storage (shared by every
          * view importing it, or owned by the graph resource), so recompiling keeps it.
          *

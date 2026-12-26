@@ -28,8 +28,6 @@ namespace mikoto::editor {
 
     /** The look of a view without a scene camera: what renderers showed before cameras carried one. */
     inline constexpr scene::CameraLook kDefaultViewLook{
-        .mGamma = 1.0f,
-        .mExposure = 1.0f,
         .mSkyboxBlur = 0.05f,
         .mClearFlags = scene::CameraClearFlags::eSkybox,
         .mClearColor = { 0.0f, 0.0f, 1.0f, 1.0f },

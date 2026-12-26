@@ -14,7 +14,8 @@
 
 // Visibility-buffer depth pass on the vertex path: every class without mesh shaders, and the
 // blended instances, whose draws must keep their back-to-front order. The fragment stage packs
-// the instance slot with SV_PrimitiveID, the triangle's index in its mesh.
+// the instance slot with SV_PrimitiveID, the triangle's index in its
+// mesh, moved on by the first triangle of the level of detail drawn.
 
 #include "base/VisibilityBufferRaster_Helpers.slang"
 

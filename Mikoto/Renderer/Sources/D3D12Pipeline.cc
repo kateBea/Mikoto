@@ -125,7 +125,7 @@ namespace mikoto::renderer::d3d12 {
         const auto& blend{ description.mAlphaBlendState };
         add( blend.mEnabled, blend.mSrcColorFactor, blend.mDstColorFactor, blend.mColorOperation );
         add( blend.mSrcAlphaFactor, blend.mDstAlphaFactor, blend.mAlphaOperation, blend.mWriteMask );
-        add( description.mPrimitiveTopology, description.mPolygonMode, description.mCullMode, description.mWindingOrder, description.mMultisampling );
+        add( description.mPrimitiveTopology, description.mPolygonMode, description.mCullMode, description.mWindingOrder, description.mMultisampling, description.mAlphaToCoverage );
         add( description.mDepthFormat, description.mDepthCompareOp, description.mEnableDepthTest, description.mEnableDepthWrite, description.mEnableStencilTest );
         return key;
     }
@@ -216,7 +216,7 @@ namespace mikoto::renderer::d3d12 {
 
         // Apply the shared blend contract to each enabled render target.
         D3D12_BLEND_DESC blendDesc{};
-        blendDesc.AlphaToCoverageEnable = FALSE;
+        blendDesc.AlphaToCoverageEnable = mDesc.mAlphaToCoverage;
         blendDesc.IndependentBlendEnable = TRUE;
 
         const auto& blend{ mDesc.mAlphaBlendState };

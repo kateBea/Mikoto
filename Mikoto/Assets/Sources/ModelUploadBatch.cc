@@ -37,7 +37,7 @@ namespace mikoto::asset {
             Submit();
         }
 
-        // The batch publishes sampled textures and geometry on the consumer
+        // The batch publishes sampled textures on the consumer
         // graphics queue; a dedicated transfer queue cannot name shader scopes.
         if ( !mRecording ) {
             mRecording = mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics );
@@ -45,19 +45,6 @@ namespace mikoto::asset {
         }
 
         mBytes += size;
-    }
-
-    auto ModelUploadBatch::Write( renderer::rhi::BufferHandle buffer, const void* data, core::usize size, const renderer::rhi::ResourceUsage& usage ) -> void {
-        Prepare( size );
-
-        mRecording->Write( buffer.GetPtr(), data, size );
-        mRecording->SetBarrier( renderer::rhi::BarrierDescription{}.AddBuffer(
-            renderer::rhi::BufferBarrierDescription{}
-                .SetBuffer( buffer.GetPtr() )
-                .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::Copy | renderer::rhi::PipelineStageFlagsBits::Clear )
-                .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::TransferWrite )
-                .SetAfterStage( usage.mStages )
-                .SetAfterAccess( usage.mAccess ) ) );
     }
 
     auto ModelUploadBatch::Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void {

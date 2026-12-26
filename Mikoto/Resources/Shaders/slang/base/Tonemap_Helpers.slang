@@ -27,6 +27,7 @@
 #pragma once
 
 #include "Memory_Helpers.slang"
+#include "Srgb_Helpers.slang"
 
 const static int kToneMapAces = 0;
 const static int kToneMapLinear = 1;
@@ -70,19 +71,6 @@ DisplayOutput MakeSrgbDisplayOutput() {
     return output;
 }
 
-// sRGB's encoding: linear below 0.0031308, a 2.4 power with an offset above.
-static const float kSrgbEncodeLinearLimit = 0.0031308;
-static const float kSrgbEncodeLinearSlope = 12.92;
-static const float kSrgbEncodeScale = 1.055;
-static const float kSrgbEncodeOffset = 0.055;
-static const float kSrgbEncodeExponent = 2.4;
-
-float3 EncodeSrgb( float3 color ) {
-    color = saturate( color );
-    return select( color <= kSrgbEncodeLinearLimit, color * kSrgbEncodeLinearSlope,
-        kSrgbEncodeScale * pow( color, 1.0 / kSrgbEncodeExponent ) - kSrgbEncodeOffset );
-}
-
 // PQ ( SMPTE ST 2084 ), the HDR10 signal for absolute luminance Y = nits / 10,000:
 //
 //   E = ( ( c1 + c2 Y^m1 ) / ( 1 + c3 Y^m1 ) )^m2
@@ -120,6 +108,14 @@ float3 EncodeDisplay( float3 display, DisplayOutput output ) {
 // A shoulder strength, B linear strength, C linear angle, D toe strength,
 // E toe numerator, F toe denominator. Normalized so the white point W = 11.2 maps to 1.
 // http://filmicworlds.com/blog/filmic-tonemapping-operators/
+// Middle grey ( 0.18 ) shows as the same grey with every operator that shapes the picture: 10 % of
+// white, 89 of 255 in sRGB, which is where ACES 2.0 puts it ( 10 of 100 nits ). Switching the operator
+// then changes contrast and color, not brightness. Each factor solves f( 0.18 k ) = 0.1. Khronos Neutral
+// and linear stay as they are: they exist to keep colors exact.
+static const float kUncharted2GreyScale = 1.52486;
+static const float kReinhardGreyScale = 0.617284;
+static const float kAgxGreyScale = 0.433006;
+
 float3 Uncharted2Tonemap( float3 color ) {
     const float A = 0.15;
     const float B = 0.50;
@@ -133,11 +129,12 @@ float3 Uncharted2Tonemap( float3 color ) {
 
 float3 Tonemap_Uncharted2( float3 color ) {
     const float whitePoint = 11.2;
-    return Uncharted2Tonemap( color ) / Uncharted2Tonemap( float3( whitePoint ) );
+    return Uncharted2Tonemap( color * kUncharted2GreyScale ) / Uncharted2Tonemap( float3( whitePoint ) );
 }
 
 // Reinhard: c / ( 1 + c ), applied per channel.
 float3 Tonemap_Reinhard( float3 color ) {
+    color *= kReinhardGreyScale;
     return color / ( 1.0 + color );
 }
 
@@ -202,7 +199,7 @@ float3 AgxContrast( float3 x ) {
 }
 
 float3 Tonemap_AgX( float3 color ) {
-    float3 x = mul( max( color, 0.0 ), kAgxInset );
+    float3 x = mul( max( color, 0.0 ) * kAgxGreyScale, kAgxInset );
     x = ( clamp( log2( max( x, kAgxSmallestValue ) ), kAgxMinEv, kAgxMaxEv ) - kAgxMinEv ) / ( kAgxMaxEv - kAgxMinEv );
     x = mul( AgxContrast( x ), kAgxOutset );
     return pow( saturate( x ), kAgxDisplayGamma );

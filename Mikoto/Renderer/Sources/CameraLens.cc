@@ -30,7 +30,7 @@ namespace mikoto::renderer {
     static constexpr core::u32 kMinBladeCount{ 3 };
     static constexpr core::u32 kMaxBladeCount{ 16 };
 
-    auto GetCameraLens( const scene::DepthOfFieldSettings &settings ) -> CameraLens {
+    auto GetCameraLens( const scene::DepthOfFieldSettings &settings, const core::f32 focusDistance ) -> CameraLens {
         const auto widest{ std::max( settings.mMaxAperture, kMinFStop ) };
         const auto fStop{ std::max( settings.mAperture, widest ) };
         const auto focalLength{ std::clamp( settings.mFocalLength, kMinFocalLength, kMaxFocalLength ) * kMetersPerMillimeter };
@@ -40,7 +40,7 @@ namespace mikoto::renderer {
 
         return CameraLens{
             .mFocalLength = focalLength,
-            .mFocusDistance = std::max( settings.mFocusDistance, focalLength + kMinFocusMargin ),
+            .mFocusDistance = std::max( focusDistance, focalLength + kMinFocusMargin ),
             .mApertureRadius = focalLength / ( 2.0f * fStop ),// N = f / D
             .mBladeCount = static_cast<core::f32>( std::clamp( settings.mBladeCount, kMinBladeCount, kMaxBladeCount ) ),
             .mBladeCurvature = std::clamp( settings.mBladeCurvature, 0.0f, 1.0f ) * opening * opening,

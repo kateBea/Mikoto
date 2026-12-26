@@ -1,0 +1,59 @@
+<rml>
+<head>
+    <title>Demo</title>
+    <link type="text/rcss" href="Controls.rcss"/>
+    <link type="text/rcss" href="Guide.rcss"/>
+    <link type="text/rcss" href="Demo.rcss"/>
+</head>
+<body>
+    <div id="frame">
+        <div id="title" class="panel">
+            <h1 id="name"></h1>
+            <div id="keys"></div>
+        </div>
+
+        <div id="place" class="panel">
+            <button id="previous" class="small">&lt;</button>
+            <span id="place-name"></span>
+            <span id="place-number"></span>
+            <button id="next" class="small">&gt;</button>
+        </div>
+
+        <div id="try" class="panel">
+            <h2>Try it</h2>
+            <div id="rows"></div>
+        </div>
+
+        <div id="guide" class="panel">
+            <div id="tabs">
+                <button id="tab-guide" class="tab">Guide</button>
+                <button id="tab-scripts" class="tab">Scripts</button>
+                <button id="tab-credits" class="tab">Credits</button>
+                <button id="guide-close" class="small">x</button>
+            </div>
+            <div id="page-guide" class="page"><markdown src="/README.md"></markdown></div>
+            <div id="page-scripts" class="page"></div>
+            <div id="page-credits" class="page"></div>
+        </div>
+    </div>
+
+    <div id="menu">
+        <div id="menu-card" class="panel">
+            <h1 id="menu-name"></h1>
+            <button id="menu-continue" class="wide accent">Continue</button>
+            <button id="menu-guide" class="wide">Guide</button>
+            <button id="menu-restart" class="wide">Restart</button>
+            <div class="row">
+                <span class="label">Quality</span>
+                <div class="choice">
+                    <button id="quality-Low" class="option">Low</button>
+                    <button id="quality-Medium" class="option">Medium</button>
+                    <button id="quality-High" class="option">High</button>
+                    <button id="quality-Ultra" class="option">Ultra</button>
+                </div>
+            </div>
+            <button id="menu-leave" class="wide">Leave</button>
+        </div>
+    </div>
+</body>
+</rml>

@@ -30,26 +30,19 @@ namespace mikoto::renderer {
         FGTextureHandle mAmbient{};
         FGTextureHandle mIdentityDepth{};
 
-        FGTextureHandle mFiltered[2]{};
+        FGTextureHandle mScattered{};
         FGTextureHandle mComposite{};
-
-        FGPipelineHandle mBlurPipeline{};
     };
 
-    /** Separate diffuse/specular/ambient capture, two diffuse convolutions, and explicit composition.
-     * Discrete RGB Gaussian kernels are normalized on CPU and uploaded on edits.
-     * Raster opaque/masked surfaces, including MSAA; path tracing remains separate.
-     * https://github.com/iryoku/separable-sss/tree/master
-     * https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
-     * https://github.com/bentoBAUX/Separable-Subsurface-Scattering-in-Unity-6
-     * https://users.cg.tuwien.ac.at/zsolnai/gfx/separable-subsurface-scattering-with-activision-blizzard/
-     * https://www.cg.tuwien.ac.at/research/publications/2015/Jimenez_SSS_2015/Jimenez_SSS_2015-paper.pdf
-     * https://bentobaux.github.io/assets/research/realtime-subsurface-scattering/paper.pdf
+    /**
+     * Light under the surface of skin and wax in the raster renderer: diffuse light is captured apart from the rest
+     * ( Subsurface_Lighting ), spread by the material's own profile ( Subsurface_Scatter ) and put back ( Subsurface_Composite ).
+     * The path tracer traces it instead.
      */
     class SubsurfaceScatteringModule {
     public:
-        /** Register lighting first, then axis 0 (horizontal), axis 1 (vertical), and composition. */
-        auto RegisterBlurPass( FrameGraph& graph, core::u32 axis, rhi::RenderResolution resolution ) -> void;
+        /** After the lighting, before the composition. @param isTemporal The picture is averaged over time: fewer samples, others each frame. */
+        auto RegisterScatterPass( FrameGraph& graph, rhi::RenderResolution resolution, bool isTemporal ) -> void;
         auto RegisterCompositePass( FrameGraph& graph,
             rhi::RenderResolution resolution, rhi::Multisampling multisampling ) -> void;
         auto RegisterStorePass( FrameGraph& graph, rhi::RenderResolution resolution,

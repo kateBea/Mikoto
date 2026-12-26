@@ -28,7 +28,9 @@
 
 #include <Panels/Panel.hh>
 
+#include <Renderer/ForwardRenderer/Passes/ClusterLists.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SurfaceModule.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -72,6 +74,10 @@ namespace mikoto::editor {
             core::f64 processRam{};
             core::f64 gpuHeapUsage{};
             core::usize gpuSubmissions{};
+            core::usize gpuObjectsWaiting{};
+            core::u32 shaderTextures{};
+            core::u32 shaderTextureCapacity{};
+            asset::ResidencyStatistics textureResidency{};
             core::f64 uptime{};
 
             core::usize entities{};
@@ -83,6 +89,8 @@ namespace mikoto::editor {
             core::usize reflectionProbes{};
             core::usize savedReflectionProbes{};// baked, with an up-to-date file
             renderer::DecalDiagnostics decalBinning{};// the renderer's last raster frame
+            renderer::ClusterListStatistics lightGrid{};
+            renderer::SurfaceStatistics surfaces{};
             core::usize rigidBodies{};
             core::usize colliders{};
             core::usize audioSources{};

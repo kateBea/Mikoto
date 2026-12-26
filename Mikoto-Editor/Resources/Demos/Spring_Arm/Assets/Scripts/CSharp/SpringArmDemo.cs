@@ -15,10 +15,10 @@
 using Mikoto;
 
 /// <summary>
-/// The demo's camera controls on top of what ThirdPersonPlayer gives the arm: ShoulderKey swaps
-/// the shoulder and holding AimButton aims. While aiming, a marker sits at the arm's aim point
+/// The demo's camera controls on top of what ThirdPersonPlayer gives the arm: one swaps the shoulder, and holding AimButton
+/// aims. While aiming, a marker sits at the arm's aim point
 /// ( what the crosshair covers ) and a beam runs to it from the character's right hand, the way a
-/// shot would travel. The HUD shows the arm's state.
+/// shot would travel.
 /// </summary>
 [RequireComponent(typeof(SpringArm))]
 public sealed class SpringArmDemo : Behaviour
@@ -36,13 +36,12 @@ public sealed class SpringArmDemo : Behaviour
     private const float MinBeamLength = 0.01f;
 
     [Header("Controls")]
-    public Key ShoulderKey = Key.Q;
     public MouseButton AimButton = MouseButton.Left;
 
     [Header("Scene")]
     public string MarkerName = "Aim marker";
     public string BeamName = "Aim beam";
-    public string HudName = "Spring arm HUD";
+    public string CrosshairName = "Crosshair";
 
     [Tooltip("The beam's thickness in metres.")]
     public float BeamWidth = 0.025f;
@@ -53,24 +52,30 @@ public sealed class SpringArmDemo : Behaviour
     private SpringArm _arm = null!;
     private Actor _marker = null!;
     private Actor _beam = null!;
-    private Canvas? _hud;
+    private Canvas? _crosshair;
+
+    private void Awake()
+    {
+        Demo.AddControls(panel =>
+        {
+            panel.Choice("Shoulder", ["Left", "Right"], () => _arm.RightShoulder ? 1 : 0, _ => _arm.SwapShoulder());
+            panel.Button("Swap shoulder", () => _arm.SwapShoulder(), Key.Q);
+            panel.Readout("Arm", () => $"{_arm.ArmLength:0.0} m");
+        });
+        Demo.AddKey("Left mouse", "Aim");
+    }
 
     private void Start()
     {
         _arm = GetComponent<SpringArm>()!;
         _marker = Actor.Find(MarkerName) ?? throw new InvalidOperationException($"{MarkerName} is missing.");
         _beam = Actor.Find(BeamName) ?? throw new InvalidOperationException($"{BeamName} is missing.");
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
+        _crosshair = Actor.Find(CrosshairName)?.GetComponent<Canvas>();
         ShowAim(false);
     }
 
     private void Update()
     {
-        if (Input.GetKeyDown(ShoulderKey))
-        {
-            _arm.SwapShoulder();
-        }
-
         bool aiming = Input.IsPointerOver && Input.GetMouseButton(AimButton);
         _arm.Aiming = aiming;
         ShowAim(aiming);
@@ -87,12 +92,7 @@ public sealed class SpringArmDemo : Behaviour
             PlaceBeam(hand, aim);
         }
 
-        if (_hud is not null)
-        {
-            string shoulder = _arm.RightShoulder ? "right" : "left";
-            _hud.SetText("State", $"Shoulder: {shoulder}    Arm: {_arm.ArmLength:0.0} m    {(aiming ? "Aiming" : "")}");
-            _hud.SetText("Crosshair", aiming ? "+" : "");
-        }
+        _crosshair?.SetText("Crosshair", aiming ? "+" : "");
     }
 
     // Stretches the beam cube from one point to the other along its Z axis.

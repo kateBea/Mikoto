@@ -33,7 +33,6 @@
       ]
     },
     "ktx",
-    "mikoto-compressonator",
     {
       "name": "freetype",
       "default-features": false,

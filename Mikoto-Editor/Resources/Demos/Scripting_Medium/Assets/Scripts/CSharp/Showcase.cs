@@ -2,7 +2,7 @@ using Mikoto;
 
 /// <summary>Station 5: the engine components from a script. The lamp flickers ( Light ); the key
 /// makes the dancer change dance ( Animator.CrossFade ), puffs the particles
-/// ( ParticleSystem.Restart ), plays the chime ( AudioSource.PlayClip ) and counts on the HUD
+/// ( ParticleSystem.Restart ), plays the chime ( AudioSource.PlayClip ) and counts on a canvas
 /// ( Canvas.SetText ).</summary>
 public sealed class Showcase : Behaviour
 {

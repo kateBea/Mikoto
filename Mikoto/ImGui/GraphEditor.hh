@@ -139,6 +139,12 @@ namespace mikoto::imgui {
         auto GetName() const -> const eastl::string&;
         auto Build( GraphEditorBuilder& builder ) -> void;
 
+        /** Selects a node of the graph by its name, and moves the view there. */
+        auto Select( eastl::string_view name ) -> void;
+
+        /** The nodes that are shown as Graphviz text, with the resources that lead from one to the next. */
+        MKT_NODISCARD auto ToDot() const -> eastl::string;
+
     private:
         // [Internal usage]
         auto Layout() -> void;
@@ -158,6 +164,7 @@ namespace mikoto::imgui {
         core::u32 mNextID{ 1 };
 
         core::u32 mSelectedID{};
+        eastl::string mWantedNode{}; /**< Selected as soon as it is drawn. */
         ImGuiTextFilter mFilter{};
 
         // Toolbar options.

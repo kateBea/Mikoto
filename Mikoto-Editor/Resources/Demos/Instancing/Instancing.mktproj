@@ -1,0 +1,23 @@
+# Up to 512,000 cubes that share one mesh. The scene camera gives the first view, this one the editor's.
+
+Version: 1
+Project: "Instancing"
+Assets: "Assets"
+Cache: "Assets/.cache"
+Scene: "Scene/Instancing.mktscn.zst"
+CompressTextures: false
+AutoSave: false
+AutoSaveIntervalMs: 2000
+EditorCamera:
+  NavigationMode: "Fly"
+  Position: [9600,7800,9600]
+  Direction: [-0.623862062886118,-0.470735863285298,-0.623862062886118]
+  Projection: "Perspective"
+  FieldOfView: 45
+  NearPlane: 0.1
+  FarPlane: 40000
+  MovementSpeed: 600
+  RotationSpeed: 10
+  SmoothTime: 0.1
+  AllowPitch: true
+  AllowYaw: true

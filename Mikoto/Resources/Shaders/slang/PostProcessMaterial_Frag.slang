@@ -21,6 +21,7 @@
 #include "base/ColorGrading_Helpers.slang"
 #include "base/FilmGrain_Helpers.slang"
 #include "base/LensDistortion_Helpers.slang"
+#include "base/SurfaceGuides.slang"
 
 struct PostProcessMaterialData {
     float4 mTintColor;
@@ -147,8 +148,15 @@ float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0
     // Preserve the ungraded input for volume overrides. A scene component can
     // also supply a volume's material without being disabled globally or applied
     // twice inside the volume. Both paths evaluate in the same color space.
-    float3 normal = parameters.mHasNormal != 0 ?
-        normalize( textures[parameters.mNormal].SampleLevel( sampler, sampleUv, 0 ).xyz * 2 - 1 ) : float3( 0, 0, 1 );
+    float3 normal = float3( 0, 0, 1 );
+    if ( parameters.mHasNormal != 0 ) {
+        uint width;
+        uint height;
+        textures[parameters.mNormal].GetDimensions( width, height );
+        int2 pixel = min( int2( sampleUv * float2( width, height ) ), int2( width, height ) - 1 );
+        float4 texel = textures[parameters.mNormal].Load( int3( pixel, 0 ) );
+        normal = texel.a > 0.0 ? DecodeGuideNormal( texel ) : normal;
+    }
     float4 ungraded = color;
     // Fully covered views discard the scene stack. Avoid evaluating its grades
     // and grain when their final contribution would be zero.

@@ -222,6 +222,10 @@ namespace mikoto::scripting::api {
         WithDocument( self, [id]( ui::UiDocument &document ) { document.Focus( id ); } );
     }
 
+    auto UiDocument::ScrollTo( scene::Actor &self, const eastl::string_view id ) -> void {
+        WithDocument( self, [id]( ui::UiDocument &document ) { document.ScrollTo( id ); } );
+    }
+
     auto UiDocument::WasClicked( scene::Actor &self, const eastl::string_view id ) -> bool {
         return ReadDocument( self, [id]( ui::UiDocument &document ) { return document.WasClicked( id ); } );
     }

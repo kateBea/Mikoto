@@ -148,26 +148,13 @@ namespace mikoto::renderer {
             PrepareComposeResources( builder );
         } );
 
-        // A level reads the one above, written by the previous task: one task per level.
-        for ( u32 level{ 1 }; level < mediaplayer::ScreenPicture::kMaxMipCount; ++level ) {
-            const auto name{ string::Format( "Screen_PictureMip{}", level ) };
-
-            graph.AddTask( FGTask::Compute( name )
-                .Executes( [this, level]( ComputeContext &context, Blackboard & ) {
-                    BuildMip( context, level );
-                } ) );
-            graph.SetFrameResourceSetup( name, [this, level]( FGNodeBuilder &builder, Blackboard & ) {
-                PrepareMipResources( builder, level );
-            } );
-        }
-
-        graph.AddTask( FGTask::Transfer( "Screen_PictureMipCopy" )
-            .Executes( [this]( TransferContext &context, Blackboard & ) {
-                CopyMips( context );
+        graph.AddTask( FGTask::Compute( "Screen_PictureMips" )
+            .Executes( [this]( ComputeContext &context, Blackboard & ) {
+                BuildMips( context );
             } ) );
 
-        graph.SetFrameResourceSetup( "Screen_PictureMipCopy", [this]( FGNodeBuilder &builder, Blackboard & ) {
-            PrepareMipCopyResources( builder );
+        graph.SetFrameResourceSetup( "Screen_PictureMips", [this]( FGNodeBuilder &builder, Blackboard & ) {
+            PrepareMipResources( builder );
         } );
     }
 
@@ -249,33 +236,11 @@ namespace mikoto::renderer {
         }
     }
 
-    auto MediaPlayer::PrepareMipResources( FGNodeBuilder &builder, const u32 level ) -> void {
-        for ( auto &screen: mScreens ) {
-            if ( !screen.mNeedsComposing || level >= screen.mPicture->GetMipCount() ) {
-                continue;
+    auto MediaPlayer::PrepareMipResources( FGNodeBuilder &builder ) -> void {
+        for ( const auto &screen: mScreens ) {
+            if ( screen.mNeedsComposing && screen.mPicture->GetMipCount() > 1 ) {
+                builder.UseResource( screen.mOutput, FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
             }
-
-            if ( screen.mMips.size() < level ) {
-                screen.mMips.push_back( builder.ImportTexture( screen.mPicture->GetMipScratch( level ) ) );
-            }
-
-            const auto source{ level == 1 ? screen.mOutput : screen.mMips[level - 2] };
-            builder.UseResource( source, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-            builder.UseResource( screen.mMips[level - 1], FGPipelineStage::eComputeShader, FGResourceAccess::eWrite );
-        }
-    }
-
-    auto MediaPlayer::PrepareMipCopyResources( FGNodeBuilder &builder ) -> void {
-        for ( auto &screen: mScreens ) {
-            if ( !screen.mNeedsComposing || screen.mMips.empty() ) {
-                continue;
-            }
-
-            for ( const auto mip: screen.mMips ) {
-                builder.UseResource( mip, FGPipelineStage::eCopy, FGResourceAccess::eRead );
-            }
-
-            builder.UseResource( screen.mOutput, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
         }
     }
 
@@ -350,42 +315,30 @@ namespace mikoto::renderer {
             context.SetParameters( picture.MakeParameters( context.GetSRV( screen.mColor ), context.GetSRV( screen.mChroma ), context.GetUAV( screen.mOutput ), context.GetSampler( mSampler ) ) );
             context.Dispatch( groups.x, groups.y, groups.z );
 
-            // Without mip maps the picture is complete here; otherwise once its levels are copied.
+            // Without mip maps the picture is complete here; otherwise with its last level.
             if ( picture.GetMipCount() == 1 ) {
                 picture.MarkComposed();
             }
         }
     }
 
-    auto MediaPlayer::BuildMip( ComputeContext &context, const u32 level ) -> void {
+    auto MediaPlayer::BuildMips( ComputeContext &context ) -> void {
         for ( auto &screen: mScreens ) {
-            if ( !screen.mNeedsComposing || !IsReady( screen ) || level >= screen.mPicture->GetMipCount() ) {
-                continue;
-            }
-
-            const auto &picture{ *screen.mPicture };
-            const auto source{ level == 1 ? screen.mOutput : screen.mMips[level - 2] };
-            const auto groups{ picture.GetMipGroups( level ) };
-
-            context.Bind( mMipPipeline );
-            context.SetParameters( picture.MakeMipParameters( level, context.GetSRV( source ), context.GetUAV( screen.mMips[level - 1] ), context.GetSampler( mSampler ) ) );
-            context.Dispatch( groups.x, groups.y, groups.z );
-        }
-    }
-
-    auto MediaPlayer::CopyMips( TransferContext &context ) -> void {
-        for ( auto &screen: mScreens ) {
-            if ( !screen.mNeedsComposing || !IsReady( screen ) || screen.mMips.empty() ) {
+            if ( !screen.mNeedsComposing || !IsReady( screen ) || screen.mPicture->GetMipCount() == 1 ) {
                 continue;
             }
 
             auto &picture{ *screen.mPicture };
+            context.Bind( mMipPipeline );
 
-            for ( u32 level{ 1 }; level <= screen.mMips.size(); ++level ) {
-                const auto size{ picture.GetMipSize( level ) };
-                const TextureSlice source{ .mWidth = size.x, .mHeight = size.y };
-                const TextureSlice destination{ .mWidth = size.x, .mHeight = size.y, .mMipLevel = level };
-                context.CopyTexture( screen.mMips[level - 1], source, screen.mOutput, destination );
+            for ( u32 level{ 1 }; level < picture.GetMipCount(); ++level ) {
+                if ( level > 1 ) {
+                    context.WaitForWrites( screen.mOutput );
+                }
+
+                const auto groups{ picture.GetMipGroups( level ) };
+                context.SetParameters( picture.MakeMipParameters( level, context.GetUAV( screen.mOutput, level - 1 ), context.GetUAV( screen.mOutput, level ) ) );
+                context.Dispatch( groups.x, groups.y, groups.z );
             }
 
             picture.MarkComposed();

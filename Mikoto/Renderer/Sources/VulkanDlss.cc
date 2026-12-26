@@ -471,7 +471,7 @@ namespace mikoto::renderer::vulkan {
             create.InPerfQualityValue = NVSDK_NGX_PerfQuality_Value_MaxQuality;
             create.InDenoiseMode = NVSDK_NGX_DLSS_Denoise_Mode_DLUnified;
             create.InRoughnessMode = NVSDK_NGX_DLSS_Roughness_Mode_Packed;
-            create.InUseHWDepth = NVSDK_NGX_DLSS_Depth_Type_HW;
+            create.InUseHWDepth = NVSDK_NGX_DLSS_Depth_Type_Linear;
             create.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_IsHDR | NVSDK_NGX_DLSS_Feature_Flags_MVLowRes;
             // Preset hints are baked at creation, on this feature's own parameter
             // map. Changing one view cannot overwrite another view's model.
@@ -532,8 +532,8 @@ namespace mikoto::renderer::vulkan {
         }
 
         constexpr VkImageSubresourceRange colorRange{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-        std::array<NVSDK_NGX_Resource_VK, 6> inputs{};
-        std::array<VkImageMemoryBarrier2, 6> barriers{};
+        std::array<NVSDK_NGX_Resource_VK, kDlssInputCount> inputs{};
+        std::array<VkImageMemoryBarrier2, kDlssInputCount> barriers{};
         unsigned int barrierCount{};
         for ( std::size_t index{}; index < inputs.size(); ++index ) {
             const auto &image{ evaluation.mInputs[index] };
@@ -575,6 +575,7 @@ namespace mikoto::renderer::vulkan {
         evaluate.pInRoughness = &inputs[3];
         evaluate.pInDepth = &inputs[4];
         evaluate.pInMotionVectors = &inputs[5];
+        evaluate.pInSpecularHitDistance = &inputs[6];
         evaluate.pInOutput = &output;
         // NGX receives the de-jitter offset; the ray generator stores film jitter.
         evaluate.InJitterOffsetX = -evaluation.mJitterX;
@@ -585,7 +586,7 @@ namespace mikoto::renderer::vulkan {
         evaluate.InRenderSubrectDimensions.Height = mState->mDescription.mInputSize.height;
         evaluate.InReset = evaluation.mReset ? 1 : 0;
         evaluate.InPreExposure = 1.0f;
-        evaluate.InExposureScale = 1.0f;
+        evaluate.InExposureScale = evaluation.mExposure;
         evaluate.InFrameTimeDeltaInMsec = evaluation.mFrameTimeMilliseconds;
         evaluate.pInWorldToViewMatrix = const_cast<float *>( evaluation.mWorldToView.data() );
         evaluate.pInViewToClipMatrix = const_cast<float *>( evaluation.mViewToClip.data() );

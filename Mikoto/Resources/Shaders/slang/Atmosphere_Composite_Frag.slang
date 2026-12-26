@@ -12,24 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Combine the atmospheric sky or finite-distance aerial perspective with scene radiance.
-// Scattering adds light while transmittance attenuates the background.
+// The sky behind everything, and the air in front of it: haze, and with fog in the scene everything else that
+// hangs in it ( base/AirLight.slang ).
 
 #pragma once
 
 #include "Atmosphere_Common.slang"
-
-float3 AtmosVolume( uint textureID, float2 uv, float slice ) {
-    float low = floor( slice );
-    float high = min( low + 1, kAtmosAerialLastSlice );
-
-    // Clamp inside each tile before sampling. Otherwise bilinear filtering
-    // bleeds a tile's last row into the next depth slice's first row.
-    float2 xy = clamp( uv * kAtmosAerialSliceSize, float2( 0.5 ), float2( ( float( kAtmosAerialSliceSize ) - .5 ) ) );
-    float3 a = AtmosRead( textureID, float2( xy.x / kAtmosAerialSliceSize, ( xy.y + low * kAtmosAerialSliceSize ) / kAtmosAerialAtlasHeight ) ).rgb;
-    float3 b = AtmosRead( textureID, float2( xy.x / kAtmosAerialSliceSize, ( xy.y + high * kAtmosAerialSliceSize ) / kAtmosAerialAtlasHeight ) ).rgb;
-    return lerp( a, b, frac( slice ) );
-}
+#include "base/AirLight.slang"
 
 [shader( "fragment" )]
 float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
@@ -58,8 +47,10 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         float3 sky = AtmosRead( parameters.mSkyView, AtmosSkyUv( a, observer, direction ) ).rgb;
         float solidAngle = AtmosPi * pow( sin( a.mSunDirection.w ), 2 );
         sky += disk * a.mSunIlluminance.xyz / max( solidAngle, 1e-6 ) * AtmosSunTransmittance( a, origin, direction );
-        return float4( min( sky, float3( 60000 ) ), color.a );
+        sky = ApplyAirToSky( camera.mAir, camera, uv, sky, a.mView.y >= 0.5 ) + GetLightShafts( camera.mAir, uv, camera.mPlanes.y );
+        return float4( clamp( sky, 0.0, 60000.0 ), color.a );
     }
+
     uint width;
     uint height;
     textures[parameters.mDepth].GetDimensions( width, height );
@@ -67,37 +58,15 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     float depth = textures[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
 
     if ( depth >= 1 ) {
-        if ( a.mSunIlluminance.w < 0.5 ) {
-            return color;
-        }
-
-        float3 sky = AtmosRead( parameters.mSkyView, AtmosSkyUv( a, observer, direction ) ).rgb;
-        return float4( min( sky, float3( 60000 ) ), color.a );
+        bool isSkyVisible = a.mSunIlluminance.w >= 0.5;
+        float3 sky = isSkyVisible ? AtmosRead( parameters.mSkyView, AtmosSkyUv( a, observer, direction ) ).rgb : color.rgb;
+        sky = ApplyAirToSky( camera.mAir, camera, uv, sky, isSkyVisible && a.mView.y >= 0.5 ) + GetLightShafts( camera.mAir, uv, camera.mPlanes.y );
+        return float4( clamp( sky, 0.0, 60000.0 ), color.a );
     }
 
-    if ( a.mView.y < 0.5 ) {
-        return color;
-    }
-
-    // The aerial LUT starts at the same camera-space ray origin as the sky.
-    // Measure geometry depth in view space as well; world subtraction reintroduces
-    // camera-translation cancellation into distant haze.
-    float distance = AtmosCameraDistance( camera, uv, depth ) * a.mRadii.z;
-    float entry = AtmosEntryDistance( a, origin, direction );
-    if ( entry < 0 || distance <= entry ) {
-        return color;
-    }
-
-    float slice = sqrt( saturate( ( distance - entry ) / a.mGround.w ) ) * kAtmosAerialLastSlice;
-    float3 radiance = AtmosVolume( parameters.mAerialRadiance, uv, slice );
-    float3 transmittance = AtmosVolume( parameters.mAerialTransmittance, uv, slice );
-
-    // The first interval is linear in physical distance, not sqrt(distance).
-    // This prevents excessive fog immediately in front of the camera.
-    if ( slice < 1 ) {
-        radiance *= slice;
-        transmittance = lerp( float3( 1 ), transmittance, slice );
-    }
-
-    return float4( color.rgb * transmittance + radiance, color.a );
+    // Measured in view space, like the haze's own distances: subtracting world positions far from the origin
+    // would lose them.
+    float distance = AtmosCameraDistance( camera, uv, depth );
+    float3 air = ApplyAir( GetAirLight( camera.mAir, camera, uv, distance ), color.rgb ) + GetLightShafts( camera.mAir, uv, distance );
+    return float4( max( air, 0.0 ), color.a );
 }

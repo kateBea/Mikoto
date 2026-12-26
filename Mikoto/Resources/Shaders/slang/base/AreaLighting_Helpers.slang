@@ -20,6 +20,7 @@
 
 #include "LightInfo.slang"
 #include "Math_Helpers.slang"
+#include "Srgb_Helpers.slang"
 
 // Raster approximations, evaluated in Mikoto's world space:
 // https://alextardif.com/arealights.html
@@ -248,9 +249,7 @@ float3 AreaTextureColor( LightInfo light, Texture2D source, SamplerState sourceS
 
     // Video/HDR resources and sRGB views already sample in linear space; others decode sRGB here.
     if ( light.mAreaEmission.z != 0 ) {
-        for ( uint channel = 0; channel < 3; ++channel ) {
-            color[channel] = color[channel] <= 0.04045 ? color[channel] / 12.92 : pow( ( color[channel] + 0.055 ) / 1.055, 2.4 );
-        }
+        color = DecodeSrgb( color );
     }
 
     return color;

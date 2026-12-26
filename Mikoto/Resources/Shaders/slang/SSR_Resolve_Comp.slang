@@ -22,7 +22,7 @@ struct Parameters {
     Pointer mCamera;
     uint mColorMips[SsrMaxMipCount];
     uint mMipCount;
-    uint mPosition;
+    uint mDistance;
     uint mNormal;
     uint mSurface;
     uint mHits;
@@ -60,17 +60,17 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     images[parameters.mOutput][pixel] = 0;
     images[parameters.mReflectionDistance][pixel] = 0;
-    float4 position = textures[parameters.mPosition].Load( int3( pixel, 0 ) );
+    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
+    float4 position = LoadGuidePosition( textures[parameters.mDistance], int2( pixel ), camera );
     float4 surface = textures[parameters.mSurface].Load( int3( pixel, 0 ) );
     if ( position.w <= 0 || surface.w > frame.mTrace.z || !any( surface.rgb > 0 ) ) {
         return;
     }
 
-    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
     float3 world = SsrWorldPosition( position.xyz, frame );
     float3 view = camera.mProjection[3][3] != 0 ? normalize( mul( frame.mInverseView, float4( 0, 0, 1, 0 ) ).xyz )
                                                : normalize( camera.mViewPosition.xyz - world );
-    float3 normal = normalize( textures[parameters.mNormal].Load( int3( pixel, 0 ) ).xyz * 2 - 1 );
+    float3 normal = LoadGuideNormal( textures[parameters.mNormal], int2( pixel ) );
     float3 color = 0;
     float weightSum = 0;
     float hitWeight = 0;
@@ -95,8 +95,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         if ( any( frame.mScreen.xy != frame.mScreen.zw ) ) {
             sourcePixel = min( sourcePixel * 2 + uint2( frame.mControl.x & 1u, ( frame.mControl.x >> 1u ) & 1u ), uint2( frame.mScreen.xy ) - 1 );
         }
-        float4 sourcePosition = textures[parameters.mPosition].Load( int3( sourcePixel, 0 ) );
-        float3 sourceNormal = normalize( textures[parameters.mNormal].Load( int3( sourcePixel, 0 ) ).xyz * 2 - 1 );
+        float4 sourcePosition = LoadGuidePosition( textures[parameters.mDistance], int2( sourcePixel ), camera );
+        float3 sourceNormal = LoadGuideNormal( textures[parameters.mNormal], int2( sourcePixel ) );
         float3 sourceWorld = SsrWorldPosition( sourcePosition.xyz, frame );
         if ( sourcePosition.w <= 0 || dot( sourceNormal, normal ) < 0.5 ||
              abs( dot( sourceWorld - world, normal ) ) > max( frame.mTrace.y * 2, position.w * 0.005 ) ) {
@@ -108,7 +108,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         float3 hitPosition = 0;
         if ( hit.w > 0 ) {
             int2 hitPixel = clamp( int2( hit.xy * frame.mScreen.xy ), 0, int2( frame.mScreen.xy ) - 1 );
-            hitPosition = textures[parameters.mPosition].Load( int3( hitPixel, 0 ) ).xyz;
+            hitPosition = LoadGuidePosition( textures[parameters.mDistance], hitPixel, camera ).xyz;
             light = normalize( SsrWorldPosition( hitPosition, frame ) - world );
         }
 

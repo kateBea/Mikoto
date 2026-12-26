@@ -71,6 +71,9 @@ namespace mikoto::editor {
         bool EditorState::ToolbarSettings::*mVisible{};
     };
 
+    static constexpr usize kBytesPerMegabyte{ 1024 * 1024 };
+    static constexpr i32 kMaximumTextureLimitMegabytes{ 16384 };
+
     static constexpr std::array<ToolbarButtonPreference, 10> kToolbarButtonPreferences{ { { "save", "editor_layer_save", &EditorState::ToolbarSettings::mSave },
         { "open", "editor_layer_open", &EditorState::ToolbarSettings::mOpen },
         { "game", "editor_layer_game", &EditorState::ToolbarSettings::mGame },
@@ -384,7 +387,32 @@ namespace mikoto::editor {
 
         const auto cacheLimit{ table["cache"]["limit_gigabytes"].value_or( static_cast<i32>( EditorState::kDefaultCacheLimitGigabytes ) ) };
         mState->mCacheLimitGigabytes = static_cast<u32>( glm::max( cacheLimit, 0 ) );
+
+        const auto textures{ table["textures"] };
+        mState->mTextureResidency = {
+            .mStreamTextures = textures["stream"].value_or( asset::ResidencySettings{}.mStreamTextures ),
+            .mTextureLimitBytes = static_cast<usize>( glm::max( textures["limit_megabytes"].value_or( 0 ), 0 ) ) * kBytesPerMegabyte,
+        };
         return true;
+    }
+
+    // Changes apply to what is on the screen; textures that came whole are streamed once loaded anew.
+    static auto DrawTextureMemory( asset::ResidencySettings &settings ) -> bool {
+        bool changed{ DrawSwitchProperty( imgui::widget::LocalizedLabel( "preferences_stream_textures" ), settings.mStreamTextures ) };
+
+        ImGui::BeginDisabled( !settings.mStreamTextures );
+        auto limit{ static_cast<i32>( settings.mTextureLimitBytes / kBytesPerMegabyte ) };
+
+        if ( ImGui::SliderInt( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_texture_limit" ) ).c_str(), &limit, 0, kMaximumTextureLimitMegabytes,
+                 limit == 0 ? MKT_LOC( "preferences_texture_limit_automatic" ).c_str() : "%d MB", ImGuiSliderFlags_AlwaysClamp ) ) {
+            settings.mTextureLimitBytes = static_cast<usize>( limit ) * kBytesPerMegabyte;
+            changed = true;
+        }
+
+        ImGui::EndDisabled();
+        ImGui::TextWrapped( "%s", MKT_LOC( "preferences_texture_memory_help" ).c_str() );
+
+        return changed;
     }
 
     auto PreferencesPanel::CaptureText() const -> eastl::string {
@@ -442,7 +470,10 @@ namespace mikoto::editor {
                                    { "text_scale", scriptEditor.mTextScale },
                                    { "palette", as<i32>( scriptEditor.mPalette ) } } },
             { "mcp", CaptureMcpSettings( mState->mMcpSettings ) },
-            { "cache", toml::table{ { "limit_gigabytes", static_cast<i32>( mState->mCacheLimitGigabytes ) } } }
+            { "cache", toml::table{ { "limit_gigabytes", static_cast<i32>( mState->mCacheLimitGigabytes ) } } },
+            { "textures", toml::table{
+                              { "stream", mState->mTextureResidency.mStreamTextures },
+                              { "limit_megabytes", static_cast<i32>( mState->mTextureResidency.mTextureLimitBytes / kBytesPerMegabyte ) } } }
         };
 
         std::ostringstream text;
@@ -967,6 +998,9 @@ namespace mikoto::editor {
                 ImGui::TextWrapped( MKT_LOC( "preferences_compression_load_help" ).c_str() );
                 ImGui::TextWrapped( MKT_LOC( "preferences_compression_save_help" ).c_str() );
 
+                ImGui::SeparatorText( MKT_LOC( "preferences_texture_memory" ).c_str() );
+                changed |= DrawTextureMemory( mState->mTextureResidency );
+
                 ImGui::SeparatorText( MKT_LOC( "preferences_project_physics" ).c_str() );
                 const bool stepEditable{ mState->mHasProject && !mState->mRuntimeActive && mState->mCommands.mGetPhysicsStepRate && mState->mCommands.mSetPhysicsStepRate };
                 auto stepRate{ static_cast<int>( mState->mCommands.mGetPhysicsStepRate ? mState->mCommands.mGetPhysicsStepRate() : physics::kDefaultFixedStepRate ) };
@@ -1096,6 +1130,7 @@ namespace mikoto::editor {
                 mState->mExternalEditor = filesystem::Path{};
                 mState->mMcpSettings = {};
                 mState->mCacheLimitGigabytes = EditorState::kDefaultCacheLimitGigabytes;
+                mState->mTextureResidency = {};
                 mPending = mDirty = true;
             }
 

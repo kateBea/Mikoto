@@ -16,6 +16,7 @@
 #define MIKOTO_RENDERER_FORWARD_RENDERER_GEOMETRY_MODULE_HH
 
 #include <EASTL/array.h>
+#include <EASTL/fixed_vector.h>
 #include <EASTL/functional.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
@@ -31,6 +32,8 @@
 #include <Renderer/Core/GeometryTypes.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
+#include <Renderer/ForwardRenderer/Passes/PartitionCulling.hh>
+#include <Renderer/ForwardRenderer/Passes/VirtualCulling.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
@@ -51,21 +54,30 @@ namespace mikoto::renderer {
         FGBufferHandle mMeshletBuffer{}; /**< only with mesh shaders */
 
         FGBufferHandle mMeshBuffer{};
-        FGBufferHandle mShadowLodBuffer{};
+        FGBufferHandle mLodBuffer{};
 
         // Instances and materials.
         FGBufferHandle mInstanceBuffer{};
         FGBufferHandle mTransformBuffer{};
+        FGBufferHandle mPreviousTransformBuffer{}; /**< a frame ago ( GeometryWorld::mPreviousTransforms ) */
+        FGBufferHandle mPartitionBuffer{};         /**< GeometryInstancePartition[] ( InstancePartitions ) */
+        FGBufferHandle mPartitionSlotBuffer{};
         FGBufferHandle mMaterialBuffer{};
         FGBufferHandle mMaterialDeformBuffer{};
-        FGBufferHandle mSubsurfaceBuffer{};
 
         // Deformation and wind.
         FGBufferHandle mPaletteBuffer{};
         FGBufferHandle mDeformationBuffer{};
-        FGBufferHandle mWindBuffer{};
+        FGBufferHandle mWindBuffer{}; /**< a sample per swaying instance, then the last frame's */
         FGBufferHandle mWindListBuffer{};
+        FGBufferHandle mImpostorBuffer{}; /**< GeometryImpostorPlacement[] */
         FGBufferHandle mWindFieldBuffer{}; /**< the world's wind ( scene::WindField ), read by base/Wind_Helpers.slang */
+
+        // Clusters ( VirtualGeometryWorld ).
+        FGBufferHandle mVirtualMeshBuffer{};
+        FGBufferHandle mVirtualNodeBuffer{};
+        FGBufferHandle mVirtualGroupBuffer{};
+        FGBufferHandle mVirtualPageBuffer{};
 
         FGBufferHandle mCameraDrawBuffer{};
         FGBufferHandle mLightDrawBuffer{};
@@ -76,11 +88,13 @@ namespace mikoto::renderer {
         bool mUseMeshShaders{}; /**< opaque and mask camera draws use task + mesh shaders */
 
         // Refreshed every frame before any consumer records.
+        core::u32 mWindCount{};
         GeometryDrawTable const *mCameraDraws{};
         GeometryDrawTable const *mLightDraws{};
         eastl::vector<GeometryDecalMeshDraw> const *mDecalMeshDraws{}; /**< DBuffer mesh decals ( DecalModule ) */
 
         core::u32 mInstanceSlotCount{};
+        core::u32 mPartitionCount{};
         core::u32 mCoverageInstanceCount{}; /**< mask + blend instances; zero skips coverage pipelines */
 
         bool mHasStylizedContours{};
@@ -113,6 +127,8 @@ namespace mikoto::renderer {
         core::u32 mInside{};    /**< inside the view frustum */
         core::u32 mOccluded{};  /**< inside, hidden by the Hi-Z */
         core::u32 mVisible{};   /**< drawn */
+        core::u32 mTriangles{}; /**< of what is drawn, at its levels of detail */
+        core::u32 mFullTriangles{}; /**< the same with full meshes */
         bool mValid{};
     };
 
@@ -126,15 +142,16 @@ namespace mikoto::renderer {
         GeometryCullCounts mCullCounts{};    /**< written by the readback */
 
         FGBufferHandle mCullView{};  /**< GeometryCullView */
+        FGBufferHandle mImpostors{}; /**< the cards to draw: the arguments of one draw, then an entry each */
         FGBufferHandle mBlendOrder{}; /**< camera draw index per blend rank */
 
         // Occlusion.
-        FGBufferHandle mHistory{};   /**< u32 visibility bit per instance slot ( occlusion ) */
+        FGBufferHandle mHistory{};   /**< u32 per instance slot: when it was last visible, and its level of detail ( occlusion ) */
         FGBufferHandle mHiZFrame{};  /**< GeometryHiZFrame */
-        eastl::array<FGTextureHandle, kGeometryHiZMaxLevels> mHiZLevels{};
-        core::u32 mHiZLevelCount{};
+        FGTextureHandle mHiZ{};      /**< the farthest depth, halved from mip to mip; none without occlusion */
 
         core::u32 mJobCapacity{};    /**< meshlet jobs per class region */
+        const VirtualCulling *mClusters{}; /**< the virtual meshes' clusters; none where this view draws ordinary meshes only */
         bool mOcclusion{};
         bool mIndirectCount{};
     };
@@ -230,7 +247,7 @@ namespace mikoto::renderer {
     /** Light, capture and reflection views, culled on the GPU in one dispatch per batch.
      *
      * Each view gets its own copy of the draw table and instance list. Light batches: static opaque
-     * instances pick a shadow LOD per view; positions come straight from the arena
+     * instances pick a level of detail per view; positions come straight from the arena
      * ( kGeometryStaticPositionStride ) or the deformation cache ( kGeometryCachedPositionStride )
      * through the draw's vertexOffset.
      */
@@ -242,6 +259,8 @@ namespace mikoto::renderer {
         /** Asked before every frame, when set: whether to cull at all. Set it before Register; what
          * draws the batch must not run without it either. */
         auto SetCondition( eastl::function<bool()> condition ) -> void;
+        /** Buffers that the views name and culling reads ( GeometryCullView::mShadowPages ). Before Register. */
+        auto SetReads( eastl::span<const FGBufferHandle> buffers ) -> void;
 
         /** Registers the batch's lists and its reset, cull and finalize passes.
          * @param after Written by the pass that prepares the views; the upload follows it. */
@@ -276,10 +295,13 @@ namespace mikoto::renderer {
 
         // Views to cull for.
         eastl::function<bool()> mCondition{};
+        eastl::fixed_vector<FGBufferHandle, 2> mReads{};
         ViewSource mSource{};
         eastl::vector<GeometryCullView> mViews{};
         core::u32 mMaxViews{};
         FGBufferHandle mViewBuffer{};
+
+        PartitionCulling mPartitions{};
 
         // Results.
         FGBufferHandle mCommands{};
@@ -323,9 +345,12 @@ namespace mikoto::renderer {
          */
         auto PrepareWorldGraph( core::u64 frame ) -> void;
         auto ExecuteWorldGraph( core::u64 frame ) -> void;
-        auto RegisterCameraCulling( FrameGraph &graph ) -> void;
+        auto RegisterCameraCulling( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
+
+        /** Finds the clusters that this view draws; before what draws them. Nothing without virtual geometry. */
+        auto RegisterClusterCulling( FrameGraph &graph, VirtualPhase phase ) -> void;
         /** After the seed depth: Hi-Z, final cull and stream finalization ( occlusion only ). */
-        auto RegisterOcclusionCulling( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
+        auto RegisterOcclusionCulling( FrameGraph &graph ) -> void;
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
@@ -335,6 +360,33 @@ namespace mikoto::renderer {
         /** Draw only actors marked Static in the camera passes ( baked reflection probe captures ). */
         auto SetStaticActorsOnly( bool enabled ) -> void;
         auto SetOcclusionCullingEnabled( bool enabled ) -> void;
+
+        /** Where the depth it culls against lies on the film ( TemporalModule::GetFilmShiftMatrix ). */
+        auto SetFilmShift( const core::float4x4 &shift ) -> void;
+        /**
+         * Whether meshes that have clusters are drawn from them; before registering. Only where the visibility buffer
+         * is what gets shaded, since no other pass draws the same triangles.
+         */
+        auto SetVirtualGeometryEnabled( bool enabled ) -> void;
+        /** Whether that goes for what sways in the wind, too; before registering. */
+        auto SetPlantClustersEnabled( bool enabled ) -> void;
+        /** Whether a compute shader draws this view's small clusters; before registering. */
+        auto SetComputeClustersEnabled( bool enabled ) -> void;
+        /** Of the graphics card's memory, for the clusters of this view's world. */
+        auto SetClusterMemoryShare( core::f32 share ) -> void;
+        /** Whether this view draws cards for far models; before registering. */
+        auto SetImpostorsEnabled( bool enabled ) -> void;
+        /** The pictures that far models of the world are drawn from, as placements number them. */
+        MKT_NODISCARD auto GetImpostors() const -> eastl::span<const asset::ImpostorHandle>;
+        /** Moves the materials' textures by some mips; before registering. Below zero is sharper. */
+        auto SetMaterialMipBias( core::f32 mips ) -> void;
+        /**
+         * Static opaque instances take the coarsest level of detail whose error stays under a limit.
+         * @param maximumError In pixels; zero draws full meshes.
+         * @param size Of the image the camera renders.
+         * @param frozen Keeps the levels of the moment it was set, to look at them from close by.
+         */
+        auto SetLevelsOfDetail( core::f32 maximumError, core::uint2 size, bool frozen ) -> void;
         auto SetMeshesVisible( bool visible ) -> void;
         auto SetMeshShadersAllowed( bool allowed ) -> void;
         auto SetAccelerationBuildInputEnabled( bool enabled ) -> void;
@@ -351,6 +403,8 @@ namespace mikoto::renderer {
 
         /** Arena range of a resident mesh, for ray tracing. */
         MKT_NODISCARD auto FindMeshAllocation( const MeshRenderData *mesh ) const -> const GeometryMeshAllocation *;
+        /** The version of a mesh that the arenas hold ( MeshDetail ); the mesh itself where they don't. */
+        MKT_NODISCARD auto GetResidentMesh( const MeshRenderDataHandle &mesh ) const -> MeshRenderDataHandle;
         MKT_NODISCARD auto GetGeometryLayoutRevision() const -> core::u64;
 
         /** Instance slot of @p entity in the world geometry, or kGeometryInvalidIndex. */
@@ -372,10 +426,10 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto RegisterSceneImports( FrameGraph &graph ) -> void;
         auto RegisterSceneUpload( FrameGraph &graph ) -> void;
-        auto RegisterViewLists( FrameGraph &graph ) -> void;
+        auto RegisterViewLists( FrameGraph &graph, const core::uint2 &size ) -> void;
         auto RegisterCull( FrameGraph &graph, eastl::string_view name, GeometryStream stream, bool finalCull ) -> void;
         auto RegisterFinalize( FrameGraph &graph, GeometryStream stream ) -> void;
-        auto RegisterHiZ( FrameGraph &graph, core::uint2 size ) -> void;
+        auto RegisterHiZ( FrameGraph &graph ) -> void;
         /** Copies the camera's culling counters out after its last cull and reads them back. */
         auto RegisterCullStatistics( FrameGraph &graph ) -> void;
 
@@ -392,6 +446,9 @@ namespace mikoto::renderer {
         GeometryWorld *mWorld{};
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
+        core::float4x4 mFilmShift{ 1.0f };
+        core::f32 mMaterialMipBias{};
+        bool mImpostorsEnabled{};
         const scene::Camera *mCullingDebugCamera{};
 
         // View material table: world parameters plus this graph's descriptors.
@@ -414,14 +471,28 @@ namespace mikoto::renderer {
         eastl::vector<core::u32> mBlendOrder{};
         eastl::vector<core::u64> mBlendKeys{};
 
-        core::u64 mSeenMembershipRevision{ ~core::u64{} };
-        core::u64 mHistoryRevision{ ~core::u64{} };
-
         // Culling.
+        PartitionCulling mFirstPartitions{}; /**< for the only cull, or the seed */
+        PartitionCulling mFinalPartitions{}; /**< for the final one with occlusion */
+        core::u32 mViewFrame{ 2 };           /**< stamps the history, which looks two frames back */
         bool mFrustumCullingEnabled{ true };
         bool mStaticActorsOnly{};
         bool mOcclusionCullingEnabled{};
         bool mOcclusionHistoryValid{};
+        GeometryHiZFrame mLastHiZ{}; /**< the last frame's */
+        core::uint2 mHiZSize{};
+
+        // Virtual geometry.
+        VirtualCulling mClusterCulling{};
+        bool mVirtualGeometryEnabled{};
+        bool mPlantClustersEnabled{};
+        bool mComputeClustersEnabled{};
+
+        // Levels of detail.
+        core::f32 mLodError{};
+        core::uint2 mLodSize{};
+        bool mLodsFrozen{};
+        core::float4x4 mFrozenViewProjection{ 1.0f };
 
         // What to draw.
         bool mMeshesVisible{ true };

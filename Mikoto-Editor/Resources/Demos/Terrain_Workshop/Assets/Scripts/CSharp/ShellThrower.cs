@@ -15,15 +15,11 @@ using Mikoto;
 
 /// <summary>
 /// Shells that dig real craters: where one lands, <see cref="Terrain.Sculpt"/> takes the ground
-/// away and <see cref="Terrain.Paint"/> burns it. Throws one by key, raises mounds, and can drop
+/// away and <see cref="Terrain.Paint"/> burns it. Throws one, raises mounds, and can drop
 /// shells on a field by itself.
 /// </summary>
 public sealed class ShellThrower : Behaviour
 {
-    [Header("Controls")]
-    public Key ThrowKey = Key.F;
-    public Key RaiseKey = Key.G;
-
     [Header("Shell")]
     public string ShellName = "Shell";
     public string BurstName = "Shell burst";
@@ -72,6 +68,13 @@ public sealed class ShellThrower : Behaviour
     private float _untilNext;
     private int _dropped;
 
+    private void Awake() => Demo.AddControls(panel =>
+    {
+        panel.Button("Throw a shell", Throw, Key.T);
+        panel.Button("Raise a mound", Raise, Key.G);
+        panel.Slider("Crater", 1, 6, "m", () => Radius, radius => Radius = radius, 0.1f);
+    });
+
     private void Start()
     {
         _template = Actor.Find(ShellName);
@@ -83,18 +86,6 @@ public sealed class ShellThrower : Behaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(ThrowKey))
-        {
-            Throw();
-        }
-
-        if (Input.GetKeyDown(RaiseKey))
-        {
-            // A negative depth raises the ground; whoever stands on it goes up with it.
-            Vector3 place = Transform.Position + GetForward() * MoundDistance;
-            Terrain.Sculpt(place, MoundRadius, -MoundHeight, "");
-        }
-
         DropOnField();
 
         foreach (Shell shell in _shells)
@@ -104,6 +95,13 @@ public sealed class ShellThrower : Behaviour
                 Fly(shell);
             }
         }
+    }
+
+    private void Raise()
+    {
+        // A negative depth raises the ground; whoever stands on it goes up with it.
+        Vector3 place = Transform.Position + GetForward() * MoundDistance;
+        Terrain.Sculpt(place, MoundRadius, -MoundHeight, "");
     }
 
     private Vector3 GetForward()

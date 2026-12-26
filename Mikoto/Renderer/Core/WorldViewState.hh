@@ -28,6 +28,8 @@
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Core/ViewFeature.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CaptureModule.hh>
@@ -40,12 +42,15 @@
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
+#include <Renderer/ForwardRenderer/Passes/FocusMeterModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TextureRequestModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GameUiModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GuiModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HelperModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ImpostorModule.hh>
 #include <Renderer/ForwardRenderer/Passes/IndirectLightingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MaterialModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
@@ -59,8 +64,10 @@
 #include <Renderer/ForwardRenderer/Passes/ShaderToyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SurfaceModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TemporalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
@@ -68,6 +75,7 @@
 #include <Renderer/ForwardRenderer/Passes/MediaPlayer.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -86,11 +94,19 @@ namespace mikoto::renderer {
         /** Path tracer and denoiser input size; DLSS can make it smaller than the output. */
         core::uint2 mTraceDimensions{};
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
+
+        bool mTemporal{}; /**< temporal anti-aliasing ( TemporalModule ) */
+        TemporalQuality mTemporalQuality{};
+
         ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
         bool mCascadedShadows{ true };
+        ShadowMethod mShadowMethod{};
 
         /** Device capability: ray-traced lighting passes in raster mode. */
         bool mRayTracingPipelines{};
+
+        /** Ray-traced indirect light covers a quarter of the pixels ( raster views ). */
+        bool mHalfResolutionIndirect{};
 
         // Path tracing.
         bool mPathTracing{};
@@ -98,17 +114,22 @@ namespace mikoto::renderer {
         bool mOpenPbrOracle{};  /**< the path tracer shades with Adobe's openpbr-bsdf */
         bool mPathAovs{};       /**< the path tracer accumulates reference AOVs */
         bool mAdaptiveSampling{}; /**< the path tracer keeps per-pixel statistics */
-        bool mRestirDirect{};    /**< ReSTIR DI resamples the first surface's direct light ( DLSS RR, ray queries ) */
-        bool mRestirIndirect{};  /**< ReSTIR GI resamples its first bounce ( DLSS RR, ray queries ) */
-        bool mRestirPaths{};     /**< ReSTIR PT resamples whole paths after it ( DLSS RR, ray queries ) */
-        bool mRadianceCache{};   /**< the DLSS RR input's paths end in a world-space radiance cache ( ray queries ) */
+        bool mRestirDirect{};    /**< ReSTIR DI resamples the first surface's direct light ( denoised views, ray queries ) */
+        bool mRestirIndirect{};  /**< ReSTIR GI resamples its first bounce ( denoised views, ray queries ) */
+        bool mRestirPaths{};     /**< ReSTIR PT resamples whole paths after it ( denoised views, ray queries ) */
+        IndirectLighting mIndirectLighting{}; /**< what the volume of light around a view holds ( AmbientLightModule ) */
+        bool mProbeBake{}; /**< a bake of probe volumes runs ( ProbeVolumeWorld ) */
+        bool mRadianceCache{};   /**< paths end in a world-space cache of bounced light ( ray queries ) */
         bool mPathGuiding{};     /**< reference paths learn and use a guide ( PathGuiding_Comp ) */
 
         DisplayEncoding mDisplayEncoding{}; /**< the tone-mapped target's format follows it */
 
         // Raster.
         bool mOcclusionCulling{ true };
-        bool mVisibilityBuffer{ true };
+        bool mVirtualGeometry{}; /**< meshes that have clusters are drawn from them ( VirtualCulling ) */
+        bool mPlantClusters{};   /**< those that sway in the wind, too */
+        bool mComputeClusters{}; /**< a compute shader draws the small ones */
+        ShadingPath mShadingPath{ ShadingPath::eDeferred };
         bool mDepthOfField{ true }; /**< any quality but Off: the levels share their passes */
         AmbientOcclusionMethod mAmbientOcclusion{};
         core::u32 mGtaoDenoisePasses{};
@@ -125,17 +146,19 @@ namespace mikoto::renderer {
         bool mDenoiser{};
 
         DenoiserBackend mDenoiserBackend{};
+        DenoiserComparison mDenoiserComparison{};
+        bool mDenoiserHandOff{}; /**< still views change over to OIDN */
+        bool mLightChange{};     /**< finds where light changed, for denoisers with a memory ( ray queries ) */
+        bool mShowsGuides{};     /**< the noisy picture or a guide is shown */
         DenoiserType mNrdType{};
         OidnQuality mOidnQuality{};
 
         // DLSS ray reconstruction.
         DlssInputResolution mDlssInputResolution{};
         rhi::RayReconstructionPreset mDlssPreset{};
-        bool mDlssHandOff{}; /**< DLSS RR hands still views off to OIDN */
-        bool mReconstructionGuides{};
 
         // Views and overlays.
-        bool mMeshletView{};
+        MeshletDebugMode mMeshletView{};
         bool mSceneRadianceOutput{}; /**< capture views: the final image is HDR radiance */
         bool mOverlays{}; /**< the text panels' passes ( OverlayModule ) */
 
@@ -144,6 +167,10 @@ namespace mikoto::renderer {
         bool mSubsurface{};
 
         bool mFog{};
+        bool mSmoke{};
+        bool mWeather{};
+        FogQuality mFogQuality{ FogQuality::eMedium };
+        bool mGlassBehindAir{}; /**< with MSAA and haze or fog: glass is drawn after them, over every sample again */
         core::u32 mCloudVolumes{};
         bool mCloudLighting{}; /**< Cloud light caches and shadow maps ( SceneRequirements ). */
 
@@ -161,6 +188,9 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto operator==( const RenderGraphKey & ) const -> bool = default;
     };
+
+    /** The size of the picture the denoiser gets: indirect light alone over raster shading, else what is traced. */
+    MKT_NODISCARD auto GetDenoiserInputSize( const RenderGraphKey &key ) -> core::uint2;
 
     /**
      * One view's graph and the modules that registered it. A new key gets a new state;
@@ -199,6 +229,7 @@ namespace mikoto::renderer {
         GeometryModule mGeometryManagement{};
         CameraModule mCameraPass{ mTargetResolution };
         PrepassModule mRenderPrepass{ mTargetResolution };
+        SurfaceModule mSurfaces{ mTargetResolution };
 
         /** Shadows. */
         ShadowMappingModule mShadowMapping{};
@@ -206,11 +237,13 @@ namespace mikoto::renderer {
         // What the scene is made of.
         TerrainModule mTerrainModule{ mTargetResolution };
         GrassModule mGrassModule{ mTargetResolution };
+        ImpostorModule mImpostorModule{ mTargetResolution };
         HairModule mHairModule{ mTargetResolution };
         TransparencyModule mTransparencyModule{ mTargetResolution };
 
         DecalModule mDecalModule{};
         ReflectionProbeModule mReflectionProbeModule{ mTargetResolution };
+        AmbientLightModule mAmbientLight{};
 
         // Editor.
         MousePickingModule mMousePickingModule{ mTargetResolution };
@@ -221,7 +254,7 @@ namespace mikoto::renderer {
 
         // Lighting before shading.
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
-        DenoiserModule mDenoiserModule{ mTraceDimensions, rhi::GetRenderDimensions( mTargetResolution ) };
+        DenoiserModule mDenoiserModule{ GetDenoiserInputSize( mKey ), rhi::GetRenderDimensions( mTargetResolution ) };
 
         /** Simulations */
         WaterSimulationModule mWaterSimulation{ mTargetResolution };
@@ -231,8 +264,10 @@ namespace mikoto::renderer {
 
         // Scene shading
         AtmosphereModule mAtmosModule{ mTargetResolution };
-        VolumeModule mVolumeModule{ mTargetResolution };
+        VolumeModule mVolumeModule{};
+        AirModule mAir{ mTargetResolution, mKey.mFogQuality };
         CloudsModule mCloudsModule{ mTargetResolution };
+        WeatherModule mWeather{ mTargetResolution };
 
         MediaPlayer mMediaPlayer{};
 
@@ -258,6 +293,9 @@ namespace mikoto::renderer {
         ShaderToyModule mShaderToyModule{ mTargetResolution };
 
         DisplayEffectsModule mDisplayEffectsModule{ mTargetResolution };
+        TemporalModule mTemporal{ mTargetResolution, mKey.mTemporalQuality };
+        FocusMeterModule mFocusMeter{};
+        TextureRequestModule mTextureRequests{};
         DepthOfFieldModule mDepthOfFieldModule{ mTargetResolution };
 
         HelperModule mHelperModule{};

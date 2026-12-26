@@ -49,6 +49,10 @@ namespace mikoto::renderer {
         FGPipelineHandle mRenderPipeline{};
         FGPipelineHandle mDepthPipeline{};
         FGPipelineHandle mGridPipeline{};
+        FGPipelineHandle mShadePipeline{};
+        FGPipelineHandle mMotionPipeline{};
+        FGSamplerHandle mSampler{};
+        FGBufferHandle mLight{}; /**< the lit points of the strands this view draws, RGB9E5 */
 
         MKT_NODISCARD auto Get( HairStorage storage ) const -> FGBufferHandle {
             return mBuffers[static_cast<core::u32>( storage )];
@@ -58,9 +62,10 @@ namespace mikoto::renderer {
     /** A view of the world's strand hair: the simulation's storages imported into
      * the view's graph, read by the traced hair surfaces, and the raster strands.
      *
-     * Raster strands are camera-facing ribbons, one quad per segment, lit with Karis' far-field
-     * approximation of the Marschner model ( "Physically Based Hair Shading in Unreal", 2016 ),
-     * the groom's density grid for self-shadowing and the sun's cascades for scene shadows.
+     * Raster strands are camera-facing ribbons, one quad per segment. Their points are lit once each
+     * ( Hair_Shade ) with Karis' far-field approximation of the Marschner model ( "Physically Based
+     * Hair Shading in Unreal", 2016 ), dual scattering ( Zinke et al. 2008 ) through the groom's
+     * density grid, and the lights' shadow maps.
      *
      * Level of detail ( Huang et al. 2025, "Real-time Level-of-Detail Strand Hair"; UE5 groom
      * LOD ): once a strand projects thinner than the groom's strand pixels, only a fraction f of
@@ -115,6 +120,12 @@ namespace mikoto::renderer {
         /** The strands in the order-independent grid: stage kTransparencyStageOccupancy or Splat. */
         auto RegisterTransparency( FrameGraph &graph, core::u32 stage ) -> void;
 
+        /** Lights the points of the strands the view draws, once shadows and sky are there. */
+        auto RegisterHairShading( FrameGraph &graph ) -> void;
+
+        /** Adds the strands' own motion to the picture's ( TemporalModuleInfo::mMotion ). */
+        auto RegisterHairMotion( FrameGraph &graph ) -> void;
+
         /** The raster strands into the transparency targets, after the opaque scene. */
         auto RegisterHair( FrameGraph &graph ) -> void;
 
@@ -123,6 +134,8 @@ namespace mikoto::renderer {
 
         /** The strands into the sun's opacity shadow maps ( HairOpacityInfo ), after the casters. */
         auto RegisterHairShadows( FrameGraph &graph ) -> void;
+        /** Draws the hair into the maps of point and spot lights, after the meshes. */
+        auto RegisterHairLocalShadows( FrameGraph &graph ) -> void;
 
         MKT_NODISCARD auto CanDrawActors( FrameGraph &graph ) const -> bool override;
         auto SetActorShaders( FGPipelineDescription &pipeline ) const -> void override;
@@ -143,6 +156,10 @@ namespace mikoto::renderer {
             core::u32 mStride{ 1 };
             core::f32 mWidthScale{ 1.0f };
             core::u32 mVertexCount{};
+            core::u32 mPoints{};
+            core::u32 mFirstLight{};
+            bool mIsCards{};
+            core::f32 mFade{ 1.0f }; /**< strands and cards change over to each other */
         };
 
     private:
@@ -156,8 +173,8 @@ namespace mikoto::renderer {
         auto SelectDraws() -> void;
 
         /** Draws every selected groom with @p parameters, filling in each draw's own fields. */
-        auto DrawStrands( RasterContext &ctx, HairRasterParameters parameters ) const -> void;
-        static auto DrawStrands( RasterContext &ctx, HairRasterParameters parameters, const HairDraw &draw ) -> void;
+        auto DrawStrands( RasterContext &ctx, const core::Blackboard &blackboard, HairRasterParameters parameters ) const -> void;
+        auto DrawStrands( RasterContext &ctx, const core::Blackboard &blackboard, HairRasterParameters parameters, const HairDraw &draw ) const -> void;
 
     private:
         // The view.

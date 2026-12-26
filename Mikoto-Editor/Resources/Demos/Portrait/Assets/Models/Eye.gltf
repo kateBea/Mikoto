@@ -1,0 +1,103 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "Mikoto demo generator"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "Eye"
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Eye",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3
+    }
+   ]
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "Eye.bin",
+   "byteLength": 175648
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 38220,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 38220,
+   "byteLength": 38220,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 76440,
+   "byteLength": 25480,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 101920,
+   "byteLength": 73728,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 3185,
+   "type": "VEC3",
+   "min": [
+    -0.9997928142547607,
+    -0.9997928142547607,
+    -1.0
+   ],
+   "max": [
+    0.9997928142547607,
+    0.9997928142547607,
+    1.0750000476837158
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 3185,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 3185,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5125,
+   "count": 18432,
+   "type": "SCALAR"
+  }
+ ]
+}

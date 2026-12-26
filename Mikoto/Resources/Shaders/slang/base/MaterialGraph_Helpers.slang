@@ -63,6 +63,7 @@ struct MaterialGraphInputs {
     float mParticleAge;
     float mDensity;
     float mTime;
+    float3 mStrand;// of hair: 0 at the root to 1 at the tip, a random number of its own, its length in metres
 
     // The instance's placement, mul( M, p ) from object to world; identity where there is none.
     float4x4 mObjectToWorld;
@@ -190,6 +191,9 @@ static const uint GraphInputDensity = 14;
 static const uint GraphInputHeight = 15;
 static const uint GraphInputObjectPosition = 16;
 static const uint GraphInputObjectNormal = 17;
+static const uint GraphInputStrandPosition = 18;
+static const uint GraphInputStrandRandom = 19;
+static const uint GraphInputStrandLength = 20;
 
 static const uint GraphSpaceTangent = 0;
 static const uint GraphSpaceWorld = 1;
@@ -568,6 +572,15 @@ MaterialGraphRegister ExecuteMaterialGraphOperation( uint operation, uint immedi
                     break;
                 case GraphInputDensity:
                     value = input.mDensity.xxxx;
+                    break;
+                case GraphInputStrandPosition:
+                    value = input.mStrand.xxxx;
+                    break;
+                case GraphInputStrandRandom:
+                    value = input.mStrand.yyyy;
+                    break;
+                case GraphInputStrandLength:
+                    value = input.mStrand.zzzz;
                     break;
                 case GraphInputHeight:
                     value = input.mWorldPosition.yyyy;

@@ -38,6 +38,11 @@ static const uint kImGuiBlueChannel = 3;
 static const uint kImGuiAlphaChannel = 4;
 static const uint kImGuiOpaqueColor = 5;
 
+// Matches ImageEncoding.
+static const uint kImGuiLinearColor = 1;
+static const uint kImGuiNormalMap = 2;
+static const uint kImGuiSingleChannel = 3;
+
 // Matches CurveGlyph.
 struct ImGuiGlyph {
     float4 mBounds;         // its box in ems: left, bottom, right, top
@@ -59,7 +64,7 @@ struct ImGuiParameters {
     uint mTextureID;
     uint mSamplerID;
     uint mChannels;
-    uint mPadding;
+    uint mEncoding;
 };
 MKT_DECLARE_PUSH_CONSTANT( ImGuiParameters, parameters );
 

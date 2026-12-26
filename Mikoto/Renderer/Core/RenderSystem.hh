@@ -30,6 +30,7 @@
 #include <MediaPlayer/Video/VideoBitstream.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
+#include <Renderer/Core/FrameDebugger.hh>
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
 
@@ -83,6 +84,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGpuDevice() -> renderer::rhi::IGpuDevice*;
         MKT_NODISCARD auto GetGpuDevice() const -> const renderer::rhi::IGpuDevice*;
 
+        /** RenderDoc, PIX or Nsight, when one of them watches this program. */
+        MKT_NODISCARD auto GetFrameDebugger() -> FrameDebugger&;
+
         MKT_NODISCARD auto GetActiveGraphicsApi() const -> renderer::rhi::GraphicsAPI;
         MKT_NODISCARD auto IsApiActive( renderer::rhi::GraphicsAPI api ) const -> bool;
 
@@ -126,6 +130,7 @@ namespace mikoto::renderer {
         renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
         renderer::rhi::PresentMode mPresentMode{ renderer::rhi::PresentMode::eVSync };
 
+        eastl::unique_ptr<FrameDebugger> mFrameDebugger{}; /**< Before the device, and until the program ends. */
         eastl::unique_ptr<RenderContext> mContext{};
         mediaplayer::VideoBitstreamCache mVideoBitstreams{};
 

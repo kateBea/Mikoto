@@ -134,6 +134,14 @@ namespace mikoto::asset {
         CollectUnusedAssets();
     }
 
+    auto AssetStreamingSystem::SetGpuMemoryShort( const bool isShort ) -> void {
+        mIsGpuMemoryShort = isShort;
+    }
+
+    auto AssetStreamingSystem::IsOverBudget( const AssetMemoryUsage& usage ) const -> bool {
+        return mIsGpuMemoryShort || usage.mCpuBytes > mSettings.mCpuBudgetBytes;
+    }
+
     auto AssetStreamingSystem::TryDequeue( Job& job ) -> bool {
         const std::lock_guard lock{ mMutex };
 
@@ -248,8 +256,7 @@ namespace mikoto::asset {
         // Memory pressure removes the retention delay. Registry collection still
         // respects active requests and external strong references to each asset.
         const auto usage{ GetPayloadUsage() };
-        const bool overBudget{ usage.mCpuBytes > mSettings.mCpuBudgetBytes ||
-                               usage.mGpuBytes > mSettings.mGpuBudgetBytes };
+        const bool overBudget{ IsOverBudget( usage ) };
         const std::chrono::seconds retention{ overBudget ? 0 : mSettings.mRetentionSeconds };
 
         // Collect owners first so their texture, audio and font references are
@@ -281,8 +288,7 @@ namespace mikoto::asset {
     auto AssetStreamingSystem::GetStatistics() const -> AssetStreamingStatistics {
         const std::lock_guard lock{ mMutex };
         const auto usage{ GetPayloadUsage() };
-        const bool overBudget{ usage.mCpuBytes > mSettings.mCpuBudgetBytes ||
-                               usage.mGpuBytes > mSettings.mGpuBudgetBytes };
+        const bool overBudget{ IsOverBudget( usage ) };
 
         return {
             .mQueued = mQueued.size(),

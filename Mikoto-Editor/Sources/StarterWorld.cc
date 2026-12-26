@@ -32,10 +32,6 @@ namespace mikoto::editor {
     static constexpr const char *kCharacterCameraName{ "Orbit camera" };
     static constexpr const char *kCameraName{ "Main camera" };
 
-    // The starter cameras' look, shared by the scene camera, the editor camera and the launcher
-    // preview: the metered exposure without compensation.
-    static constexpr core::f32 kStarterGamma{ 2.2f };
-    static constexpr core::f32 kStarterExposure{ scene::kDefaultCameraExposure };
 
     // A clear afternoon sun, in lux ( LightUnits.hh ), and the atmosphere's image light over it.
     static constexpr core::f32 kStarterSunIlluminance{ 50000.0f };
@@ -66,8 +62,6 @@ namespace mikoto::editor {
 
     static auto GetStarterLook() -> scene::CameraLook {
         return scene::CameraLook{
-            .mGamma = kStarterGamma,
-            .mExposure = kStarterExposure,
             .mClearFlags = scene::CameraClearFlags::eSkybox,
         };
     }
@@ -184,8 +178,6 @@ namespace mikoto::editor {
         camera.SetMainCamera( true );
         camera.SetClearFlags( look.mClearFlags );
         camera.SetClearColor( renderer::rhi::Color{ 0.16f, 0.19f, 0.24f, 1.0f } );
-        camera.SetGamma( look.mGamma );
-        camera.SetExposure( look.mExposure );
         camera.GetCamera().SetClipPlanes( kStarterNearPlane, kStarterFarPlane );
         cameraEntity->GetComponent<scene::TransformComponent>().SetTransform(
             glm::inverse( glm::lookAt( view.mEye, view.mTarget, core::float3{ 0.0f, 1.0f, 0.0f } ) ) );

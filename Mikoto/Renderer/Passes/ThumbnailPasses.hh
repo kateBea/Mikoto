@@ -27,6 +27,8 @@
 
 #include <Renderer/Core/MeshMaterialInfo.hh>
 #include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
+#include <Assets/Impostor.hh>
+
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 
@@ -90,6 +92,10 @@ namespace mikoto::renderer {
         auto RegisterEnvironment( FrameGraph& graph ) -> void;
         auto RegisterSampledOutput( FrameGraph& graph ) -> void;
 
+        /** Photographs the model from all around instead, without light. Needs RegisterUpload alone. */
+        auto RegisterImpostor( FrameGraph& graph, const asset::ImpostorDescription& description ) -> void;
+        MKT_NODISCARD auto ReadImpostor( const FGResourceManager& resources ) const -> asset::ImpostorPictures;
+
         auto GetOutput() const -> FGTextureHandle;
         auto ReadImage( const FGResourceManager& resources ) const -> asset::ImageHandle;
         auto Prepare( const ThumbnailPreviewSettings& settings, material::MaterialHandle material, bool readback ) -> void;
@@ -145,8 +151,30 @@ namespace mikoto::renderer {
             core::u32 mOpenPbrSampler{};
         };
 
+        /** The pictures of an impostor while they are drawn. */
+        struct ImpostorTargets {
+            asset::ImpostorDescription mDescription{};
+            FGBufferHandle mFrame{};
+            FGTextureHandle mColor{};
+            FGTextureHandle mSurface{};
+            FGTextureHandle mDepth{};
+            FGBufferHandle mColorReadback{};
+            FGBufferHandle mSurfaceReadback{};
+            FGPipelineHandle mPipeline{};
+        };
+
+        // Mirrors ImpostorBakeFrame in base/ImpostorBake_Helpers.slang.
+        struct ImpostorBakeFrame {
+            core::float4 mSphere{};
+            core::u32 mGrid{};
+            core::u32 mUpperHalfOnly{};
+            core::uint2 mPadding{};
+        };
+
     private:
         // [Internal usage]
+        MKT_NODISCARD auto GetImpostorSide() const -> core::u32;
+        auto DrawImpostor( RasterContext& context ) -> void;
         auto Upload( TransferContext& context ) -> void;
         auto DeclareGeometryReads( FGTask& task ) const -> void;
         auto DrawMeshes( RasterContext& context, bool shadow ) -> void;
@@ -197,6 +225,8 @@ namespace mikoto::renderer {
 
         core::float4x4 mNormalization{ 1.0f };
         core::float3 mNormalizedHalfExtent{};
+        core::float4 mSphere{}; // around the model, in its own space
+        ImpostorTargets mImpostor{};
 
         ThumbnailPreviewSettings mSettings{};
         material::MaterialHandle mOverride{};

@@ -113,10 +113,18 @@ namespace mikoto::renderer {
         /** Per-view quadtree LOD walk (FC5). Register after the camera and before any terrain draw. */
         auto RegisterTerrainLod( FrameGraph &graph ) -> void;
 
-        /** Opaque terrain depth (and visibility IDs) before Hi-Z, grass and contact rays. */
-        auto RegisterTerrainDepth( FrameGraph &graph ) -> void;
-        /** @param virtualTexture Some landscape bakes its layers ( TerrainVirtualTexture ). */
-        auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true, bool virtualTexture = false ) -> void;
+        /**
+         * Opaque terrain depth (and visibility IDs) before Hi-Z, grass and contact rays.
+         * @param virtualTexture Some landscape bakes its layers ( TerrainVirtualTexture ).
+         * @param isDeferred     The ground goes into the packed surface ( RegisterSurface ).
+         */
+        auto RegisterTerrainDepth( FrameGraph &graph, bool virtualTexture, bool isDeferred ) -> void;
+
+        /** The ground's material into the packed surface, once the meshes' is there. */
+        auto RegisterSurface( FrameGraph &graph ) -> void;
+
+        /** What grass and water read, and in the Forward path the ground itself, lit while it is drawn. */
+        auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true ) -> void;
         auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
 
         MKT_NODISCARD auto CanDrawActors( FrameGraph &graph ) const -> bool override;
@@ -142,7 +150,9 @@ namespace mikoto::renderer {
 
         struct LayerRequest {
             asset::AssetID mID{};
+            asset::TextureKind mKind{};
             asset::AssetHandle<asset::Texture> mHandle{};
+            bool mIsUsed{};
         };
 
     private:
@@ -150,6 +160,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto HasTerrain() const -> bool;
 
         auto FilterTerrains() -> void;
+        auto DeclareGroundReads( FrameGraph &graph, FGTask &task ) const -> void;
+        auto DrawGround( RasterContext &ctx, core::Blackboard &b, const WaterRefractionLayer &layer ) const -> void;
         auto RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
             const WaterRefractionLayer &layer = {}, core::u32 index = 0 ) -> void;
 
@@ -178,6 +190,7 @@ namespace mikoto::renderer {
 
         // Present while the view's graph has a terrain virtual texture.
         eastl::unique_ptr<TerrainVirtualTexture> mVirtualTexture{};
+        bool mIsDeferred{};
 
         eastl::vector<LayerRequest> mLayerRequests{};
         eastl::vector<TerrainPaintMapHandle> mPaintSources{};

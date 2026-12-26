@@ -8,6 +8,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 442,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 3,
       "ID": 1,
       "TagComponent": {
@@ -92,7 +140,7 @@
       "TransformComponent": {
         "Position": [
           3.9,
-          1.9,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -101,8 +149,8 @@
           0
         ],
         "Scale": [
-          3.9,
-          1.7,
+          1.2653,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -145,9 +193,9 @@
       },
       "TransformComponent": {
         "Position": [
-          0.3,
+          3.9,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -163,74 +211,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "SURFACE MODELS",
+        "Contents": "Surface models",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 5,
-      "TagComponent": {
-        "Name": "Surface_Models / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0.3,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "MaterialX describes surfaces with several shading\nmodels. Mikoto imports Standard Surface, OpenPBR,\nglTF PBR, UsdPreviewSurface and Disney Principled\nonto its Principled node, so the same look renders\nthe same whichever model a file uses: compare along\neach column.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2937,7 +2932,7 @@
       "TransformComponent": {
         "Position": [
           16.8,
-          1.9,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -2946,8 +2941,8 @@
           0
         ],
         "Scale": [
-          7.4,
-          1.7,
+          1.1912,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2990,9 +2985,9 @@
       },
       "TransformComponent": {
         "Position": [
-          9.700000000000001,
+          16.8,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -3008,74 +3003,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "OPENPBR LOBES",
+        "Contents": "OpenPBR lobes",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 73,
-      "TagComponent": {
-        "Name": "OpenPBR_Lobes / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.700000000000001,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "OpenPBR builds a surface from layers ( lobes ). The\nsecond row adds OpenPBR's further lobes: rough\ndiffuse, anisotropy, coat colour, IOR and darkening,\nvolumes, dispersion and subsurface radius. Compare\neach with the sphere named on its label.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -5259,8 +5201,8 @@
       },
       "TransformComponent": {
         "Position": [
-          29.700000000000003,
-          1.9,
+          29.7,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -5269,8 +5211,8 @@
           0
         ],
         "Scale": [
-          3.9,
-          1.7,
+          2.3274,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -5313,9 +5255,9 @@
       },
       "TransformComponent": {
         "Position": [
-          26.100000000000005,
+          29.7,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -5331,74 +5273,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "ONE SHADING MODEL PER MATERIAL",
+        "Contents": "One shading model per material",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 129,
-      "TagComponent": {
-        "Name": "Shading_Models / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          26.100000000000005,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "A Mikoto material has one shading model. When a file\nasks for several, transmission wins over subsurface,\nwhich wins over coat. Sheen combines with any model.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -5957,7 +5846,7 @@
       "TransformComponent": {
         "Position": [
           41.2,
-          1.9,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -5966,8 +5855,8 @@
           0
         ],
         "Scale": [
-          6.0,
-          1.7,
+          1.862,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -6010,9 +5899,9 @@
       },
       "TransformComponent": {
         "Position": [
-          35.5,
+          41.2,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -6028,74 +5917,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "LOBES DRIVEN BY A GRAPH",
+        "Contents": "Lobes driven by a graph",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 145,
-      "TagComponent": {
-        "Name": "Graph_Lobes / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          35.5,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "A graph can drive how much coat, transmission, sheen\nand thin film a surface has: Principled's weight pins.\nTheir colour, roughness, IOR and thickness stay\nmaterial properties, so a thickness from a graph is\nlogged and kept constant.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -7016,8 +6852,8 @@
       },
       "TransformComponent": {
         "Position": [
-          56.900000000000006,
-          1.9,
+          56.9,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -7026,8 +6862,8 @@
           0
         ],
         "Scale": [
-          8.1,
-          1.7,
+          1.1132,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -7070,9 +6906,9 @@
       },
       "TransformComponent": {
         "Position": [
-          49.1,
+          56.9,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -7088,74 +6924,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "COLOUR SPACES",
+        "Contents": "Color spaces",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 170,
-      "TagComponent": {
-        "Name": "Color_Spaces / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          49.1,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Colours convert from their colour space to Mikoto's\nlinear Rec.709 on import. Authored: one orange in\neach space. Reference: the same orange in lin_rec709.\nNo conversion: the authored numbers read as linear.\nUnknown spaces are left as they are and logged.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -10845,7 +10628,7 @@
       "TransformComponent": {
         "Position": [
           72.6,
-          1.9,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -10854,8 +10637,8 @@
           0
         ],
         "Scale": [
-          6.0,
-          1.7,
+          0.7141,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -10898,9 +10681,9 @@
       },
       "TransformComponent": {
         "Position": [
-          66.89999999999999,
+          72.6,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -10916,74 +10699,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "IMAGES",
+        "Contents": "Images",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 263,
-      "TagComponent": {
-        "Name": "Images / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          66.89999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Image nodes become texture samples. Colour images\nconvert from their colour space; data images are read\nlinear. Each sample keeps its address modes ( periodic,\nclamp, mirror, constant ) and closest filtering.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -12441,8 +12171,8 @@
       },
       "TransformComponent": {
         "Position": [
-          86.19999999999999,
-          1.9,
+          86.2,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -12451,8 +12181,8 @@
           0
         ],
         "Scale": [
-          6.0,
-          1.7,
+          1.0352,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -12495,9 +12225,9 @@
       },
       "TransformComponent": {
         "Position": [
-          80.49999999999999,
+          86.2,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -12513,74 +12243,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "NOISE NODES",
+        "Contents": "Noise nodes",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 301,
-      "TagComponent": {
-        "Name": "Noise / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          80.49999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "MaterialX's noise nodes import onto Mikoto's port of\nMaterialX's own noise, so patterns match other\nMaterialX renderers. An octave count from a constant\nor a graph input is resolved; only a computed one\nreads as 3.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -13501,8 +13178,8 @@
       },
       "TransformComponent": {
         "Position": [
-          99.79999999999998,
-          1.9,
+          99.8,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -13511,8 +13188,8 @@
           0
         ],
         "Scale": [
-          6.0,
-          1.7,
+          1.2796,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -13555,9 +13232,9 @@
       },
       "TransformComponent": {
         "Position": [
-          94.09999999999998,
+          99.8,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -13573,74 +13250,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "NODE DEFINITIONS",
+        "Contents": "Node definitions",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 326,
-      "TagComponent": {
-        "Name": "Functions / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          94.09999999999998,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "A node the file defines ( stripes ) becomes a material\nfunction, Functions_stripes.mfunc. Library nodes with\na graph ( checkerboard, ramp4 ) become shared functions\nin MaterialX_Library/. hsvtorgb, rgbtohsv, ramplr and\nramptb map onto Mikoto's own nodes.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -14561,8 +14185,8 @@
       },
       "TransformComponent": {
         "Position": [
-          111.29999999999998,
-          1.9,
+          111.3,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -14571,8 +14195,8 @@
           0
         ],
         "Scale": [
-          3.9,
-          1.7,
+          1.8945,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -14615,9 +14239,9 @@
       },
       "TransformComponent": {
         "Position": [
-          107.69999999999997,
+          111.3,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -14633,74 +14257,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "VARIANTS AND PARAMETERS",
+        "Contents": "Variants and parameters",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 351,
-      "TagComponent": {
-        "Name": "Variants / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          107.69999999999997,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Node-graph inputs, and inputs a variant changes, become\nmaterial parameters. Each variant of 'Finish' becomes a\nmaterial instance of Paint. Select a sphere and look at\nits parameters in the inspector.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -15258,8 +14829,8 @@
       },
       "TransformComponent": {
         "Position": [
-          120.69999999999997,
-          1.9,
+          120.7,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -15268,8 +14839,8 @@
           0
         ],
         "Scale": [
-          3.9,
-          1.7,
+          1.238,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -15312,9 +14883,9 @@
       },
       "TransformComponent": {
         "Position": [
-          117.09999999999997,
+          120.7,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -15330,74 +14901,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "UNITS AND ALPHA",
+        "Contents": "Units and alpha",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 367,
-      "TagComponent": {
-        "Name": "Units_and_Alpha / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          117.09999999999997,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "OpenPBR measures emission in nits and thin film in\nmicrometres; Mikoto converts both, so each pair\nmatches. glTF alpha modes and opacity become masked\nor blended materials.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -16492,8 +16010,8 @@
       },
       "TransformComponent": {
         "Position": [
-          128.89999999999995,
-          1.9,
+          128.9,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -16502,8 +16020,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.7,
+          0.9117,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -16546,9 +16064,9 @@
       },
       "TransformComponent": {
         "Position": [
-          126.49999999999994,
+          128.9,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -16564,74 +16082,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "RE-IMPORT",
+        "Contents": "Re-import",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 396,
-      "TagComponent": {
-        "Name": "Reimport_Test / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          126.49999999999994,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Open Reimport_Test.mtlx in a text editor, change\nbase_color and save. The Content Browser notices and\nimports it again; the swatch takes the new colour.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -16872,59 +16337,6 @@
       }
     },
     {
-      "Type": 4,
-      "ID": 402,
-      "TagComponent": {
-        "Name": "Screen controls",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0,
-          0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "MATERIALX GUIDE   |   every sphere is a material imported from Assets/MaterialX  ·  try Renderer panel › Path tracing ( dispersion needs spectral )   |   WASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": false,
-        "Size": 18,
-        "WorldSize": 1,
-        "ScreenSize": 18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.25,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1,
-          1
-        ],
-        "OutlineWidth": 0.02,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
       "Type": 6,
       "ID": 403,
       "TagComponent": {
@@ -16969,8 +16381,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         },
@@ -17142,12 +16552,1199 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 408,
+      "TagComponent": {
+        "Name": "Surface_Models / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.7847,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
       }
+    },
+    {
+      "Type": 5,
+      "ID": 409,
+      "TagComponent": {
+        "Name": "Surface_Models / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0153,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 410,
+      "TagComponent": {
+        "Name": "OpenPBR_Lobes / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.7588,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 411,
+      "TagComponent": {
+        "Name": "OpenPBR_Lobes / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.8412,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 412,
+      "TagComponent": {
+        "Name": "Shading_Models / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          27.5226,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 413,
+      "TagComponent": {
+        "Name": "Shading_Models / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          31.8774,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 414,
+      "TagComponent": {
+        "Name": "Graph_Lobes / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          39.488,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 415,
+      "TagComponent": {
+        "Name": "Graph_Lobes / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          42.912,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 416,
+      "TagComponent": {
+        "Name": "Color_Spaces / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          55.9368,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 417,
+      "TagComponent": {
+        "Name": "Color_Spaces / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          57.8632,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 418,
+      "TagComponent": {
+        "Name": "Images / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          72.0359,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 419,
+      "TagComponent": {
+        "Name": "Images / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          73.1641,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 420,
+      "TagComponent": {
+        "Name": "Noise / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          85.3148,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 421,
+      "TagComponent": {
+        "Name": "Noise / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          87.0852,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 422,
+      "TagComponent": {
+        "Name": "Functions / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          98.6704,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 423,
+      "TagComponent": {
+        "Name": "Functions / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          100.9296,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 424,
+      "TagComponent": {
+        "Name": "Variants / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          109.5555,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 425,
+      "TagComponent": {
+        "Name": "Variants / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          113.0445,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 426,
+      "TagComponent": {
+        "Name": "Units_and_Alpha / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          119.612,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 427,
+      "TagComponent": {
+        "Name": "Units_and_Alpha / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          121.788,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 428,
+      "TagComponent": {
+        "Name": "Reimport_Test / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          128.1383,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 429,
+      "TagComponent": {
+        "Name": "Reimport_Test / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          129.6617,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 430,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 431,
+          "TagComponent": {
+            "Name": "Station / Surface models",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.9,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Surface models\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 432,
+          "TagComponent": {
+            "Name": "Station / OpenPBR lobes",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              16.8,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"OpenPBR lobes\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 433,
+          "TagComponent": {
+            "Name": "Station / One shading model per material",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              29.7,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"One shading model per material\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 434,
+          "TagComponent": {
+            "Name": "Station / Lobes driven by a graph",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              41.2,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Lobes driven by a graph\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 435,
+          "TagComponent": {
+            "Name": "Station / Color spaces",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              56.9,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Color spaces\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 436,
+          "TagComponent": {
+            "Name": "Station / Images",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              72.6,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Images\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 437,
+          "TagComponent": {
+            "Name": "Station / Noise nodes",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              86.2,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Noise nodes\",\"Order\":7,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 438,
+          "TagComponent": {
+            "Name": "Station / Node definitions",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              99.8,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Node definitions\",\"Order\":8,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 439,
+          "TagComponent": {
+            "Name": "Station / Variants and parameters",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              111.3,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Variants and parameters\",\"Order\":9,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 440,
+          "TagComponent": {
+            "Name": "Station / Units and alpha",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              120.7,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Units and alpha\",\"Order\":10,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 441,
+          "TagComponent": {
+            "Name": "Station / Re-import",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              128.9,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Re-import\",\"Order\":11,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

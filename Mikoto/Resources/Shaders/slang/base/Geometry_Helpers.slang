@@ -24,6 +24,7 @@
 #pragma once
 
 #include "Geometry_Types.slang"
+#include "VirtualGeometry.slang"
 
 struct GeometryInstance {
     float4x4 mTransform;
@@ -54,7 +55,9 @@ struct GeometryInstance {
     uint mVertexCount;
     uint mFirstIndex;
     uint mIndexCount;
-    uint mMeshletCount;
+    uint mLod;               // the level of detail this draw shows
+    uint mFirstTriangle;     // of that level, counted from the mesh's first index
+    uint mMeshletEnd;        // one past the last meshlet of that level
     uint mMeshletDescriptions;// bytes into the meshlet arena
     uint mMeshletVertices;
     uint mMeshletTriangles;
@@ -63,9 +66,14 @@ struct GeometryInstance {
     uint64_t mIndices;        // index arena
     float3 mLocalCenter;
     float3 mLocalExtent;
+    VirtualClusterView mVirtual;// set where vertices are a cluster's instead of the mesh's
 };
 
-GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot ) {
+GeometryLod LoadGeometryLod( GeometrySceneRecord scene, GeometryMeshRecord mesh, uint lod ) {
+    return LoadBufferValue<GeometryLod>( scene.mLods, ( mesh.mLodOffset + lod ) * sizeof( GeometryLod ) );
+}
+
+GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot, uint lod = 0 ) {
     GeometryInstanceRecord record = LoadGeometryInstanceRecord( scene, slot );
     GeometryMeshRecord mesh = LoadGeometryMeshRecord( scene, record.mMesh );
 
@@ -114,7 +122,16 @@ GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot ) {
     instance.mVertexCount = mesh.mVertexCount;
     instance.mFirstIndex = mesh.mFirstIndex;
     instance.mIndexCount = mesh.mIndexCount;
-    instance.mMeshletCount = mesh.mMeshletCount;
+    instance.mLod = lod;
+    instance.mFirstTriangle = 0;
+    instance.mMeshletEnd = mesh.mMeshletCount;
+
+    if ( lod != 0 ) {
+        GeometryLod level = LoadGeometryLod( scene, mesh, lod );
+        instance.mFirstTriangle = ( level.mFirstIndex - mesh.mFirstIndex ) / 3;
+        instance.mMeshletEnd = level.mFirstMeshlet + level.mMeshletCount;
+    }
+
     instance.mMeshletDescriptions = mesh.mMeshletDescriptions;
     instance.mMeshletVertices = mesh.mMeshletVertices;
     instance.mMeshletTriangles = mesh.mMeshletTriangles;
@@ -123,8 +140,25 @@ GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot ) {
     instance.mIndices = scene.mIndices;
     instance.mLocalCenter = mesh.mCenter;
     instance.mLocalExtent = mesh.mExtent;
+    instance.mVirtual = ( VirtualClusterView )0;
 
     return instance;
+}
+
+/** An instance whose vertices are those of one of its clusters. */
+GeometryInstance LoadVirtualInstance( GeometrySceneRecord scene, uint slot, uint group, uint cluster ) {
+    GeometryInstance instance = LoadGeometryInstance( scene, slot );
+    instance.mVirtual = LoadVirtualClusterView( scene, LoadGeometryMeshRecord( scene, instance.mMesh ).mVirtualMesh - 1, group, cluster );
+    return instance;
+}
+
+/** What a pixel of the visibility buffer shows: vertices and triangles are those of its mesh or its cluster. */
+GeometryInstance LoadVisibleInstance( GeometrySceneRecord scene, uint slot, uint triangle ) {
+    if ( IsVirtualTriangle( triangle ) ) {
+        return LoadVirtualInstance( scene, slot, GetVirtualTriangleGroup( triangle ), GetVirtualTriangleCluster( triangle ) );
+    }
+
+    return LoadGeometryInstance( scene, slot );
 }
 
 // The instance slot a draw's instance reads: its place in the stream's instance list.
@@ -132,39 +166,44 @@ uint GetGeometryDrawSlot( uint64_t instances, uint drawInstance ) {
     return LoadBufferValue<uint>( instances, drawInstance * sizeof( uint ) ) & kGeometryDrawSlotMask;
 }
 
-// The shadow LOD a light view's cull chose for the draw's instance; 0 is the full mesh.
-uint GetGeometryDrawShadowLod( uint64_t instances, uint drawInstance ) {
+// The level of detail the view's cull chose for the draw's instance; 0 is the full mesh.
+uint GetGeometryDrawLod( uint64_t instances, uint drawInstance ) {
     return LoadBufferValue<uint>( instances, drawInstance * sizeof( uint ) ) >> kGeometryDrawLodShift;
 }
 
-// How far a caster drawn at shadow LOD @p lod may stand off the full-detail surface, in world
+// How far a caster drawn at level @p lod may stand off the full-detail surface, in world
 // units. meshoptimizer's absolute error is the largest distance of the simplified surface from
 // the original, in mesh units; the instance's largest axis scale bounds it in the world:
 //
 //   e_world = e_mesh * max( |M x|, |M y|, |M z| )
 //
 // https://github.com/zeux/meshoptimizer#simplification
-float GetGeometryShadowLodError( GeometrySceneRecord scene, GeometryInstance instance, uint lod ) {
+float GetGeometryLodError( GeometrySceneRecord scene, GeometryInstance instance, uint lod ) {
     if ( lod == 0 ) {
         return 0.0;
     }
 
     GeometryMeshRecord mesh = LoadGeometryMeshRecord( scene, instance.mMesh );
-    GeometryShadowLod record = LoadBufferValue<GeometryShadowLod>( scene.mShadowLods, ( mesh.mShadowLodOffset + lod ) * sizeof( GeometryShadowLod ) );
+    GeometryLod record = LoadGeometryLod( scene, mesh, lod );
 
-    // mul( mTransform, p ): the columns are the mesh axes in the world.
-    float4x4 m = instance.mTransform;
-    float scale = max( length( float3( m[0][0], m[1][0], m[2][0] ) ),
-        max( length( float3( m[0][1], m[1][1], m[2][1] ) ), length( float3( m[0][2], m[1][2], m[2][2] ) ) ) );
+    return record.mError * LoadGeometryInstanceRecord( scene, instance.mSlot ).mScale;
+}
 
-    return record.mError * scale;
+// The instance of a draw entry or meshlet job, at the level of detail chosen for it.
+GeometryInstance LoadGeometryEntry( GeometrySceneRecord scene, uint entry ) {
+    return LoadGeometryInstance( scene, entry & kGeometryDrawSlotMask, entry >> kGeometryDrawLodShift );
 }
 
 GeometryInstance LoadDrawInstance( uint64_t scene, uint64_t instances, uint drawInstance ) {
-    return LoadGeometryInstance( LoadGeometryScene( scene ), GetGeometryDrawSlot( instances, drawInstance ) );
+    return LoadGeometryEntry( LoadGeometryScene( scene ), LoadBufferValue<uint>( instances, drawInstance * sizeof( uint ) ) );
 }
 
-// Mesh-local vertex indices of one triangle of the instance's mesh.
+// Mesh-local vertex indices of one triangle of the instance's mesh. The levels of detail follow
+// the full mesh in the index arena, so their triangles go on counting from it.
 uint3 LoadGeometryTriangle( GeometryInstance instance, uint triangle ) {
+    if ( instance.mVirtual.mPage != 0 ) {
+        return LoadVirtualTriangle( instance.mVirtual, triangle & ( kVirtualMaxTriangles - 1 ) );
+    }
+
     return LoadBufferValue<uint3>( instance.mIndices, ( instance.mFirstIndex + triangle * 3 ) * sizeof( uint ) );
 }

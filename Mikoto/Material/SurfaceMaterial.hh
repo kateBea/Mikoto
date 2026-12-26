@@ -100,6 +100,12 @@ namespace mikoto::material {
     MKT_NODISCARD auto GetMapTypeName( MapType type ) -> core::cstr;
     MKT_NODISCARD auto GetMapTypeFromName( eastl::string_view name ) -> MapType;
 
+    /** What the numbers of a role's texture mean, which decides how it is loaded. */
+    MKT_NODISCARD auto GetTextureKind( MapType type ) -> asset::TextureKind;
+
+    /** How a material loads a role's file, for those who load it ahead of the material. */
+    MKT_NODISCARD auto GetTextureLoad( MapType type, const filesystem::Path &path ) -> asset::TextureLoadDescription;
+
     /**
      * How a surface is shaded. OpenPBR is the physical model both renderers evaluate; the others
      * are raster looks outside it ( the path tracer shades them with their OpenPBR parameters ).
@@ -114,13 +120,15 @@ namespace mikoto::material {
         eCount,
     };
 
-    /** World-space cells keep their size when the same material is used on scaled meshes. */
+    /** Checkered fields, or a grid of thin lines, over the base color. The cells are in world space, so they keep their size when
+     *  meshes with the same material are scaled. */
     struct CheckerboardSettings {
         bool mEnabled{};
         core::f32 mCellSize{ 1.0f };
         core::float3 mColorA{ 10.0f / 255.0f, 11.0f / 255.0f, 11.0f / 255.0f };   /**< #0A0B0B */
         core::float3 mColorB{ 105.0f / 255.0f, 117.0f / 255.0f, 125.0f / 255.0f }; /**< #69757D */
         core::float3 mOffset{};
+        core::f32 mLineWidth{}; /**< in metres: lines of color B between fields of color A; 0 makes a checkerboard */
     };
 
     /**
@@ -183,29 +191,13 @@ namespace mikoto::material {
         MKT_NODISCARD auto operator==( const MeasuredConductor & ) const -> bool = default;
     };
 
-    /** Artist-friendly screen-space diffusion, following bentoBAUX's Unity 6 pipeline: raster's
-     * subsurface look. The path tracer uses OpenPBR's subsurface parameters instead.
-     * https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
-     * Sigma in pixels = profile sigma * scatter scale * 2. */
+    /** What the raster renderer makes of OpenPBR's subsurface, whose radius and color say how far light spreads. */
     struct SubsurfaceSettings {
-        core::f32 mScatterScale{ 2.0f };
-        core::f32 mStrength{ 1.0f };
-        // Scattering opacity, independent of AlphaMode and surface coverage.
-        core::f32 mOpacity{ 0.0f };
-        core::float3 mNear{ 0.35f, 0.07f, 0.035f };
-        core::float3 mFar{ 1.0f, 0.12f, 0.10f };
-        core::f32 mNearWeight{ 0.5f };
-        /** Relative view-depth discontinuity threshold. Zero disables depth rejection. */
-        core::f32 mDepthRejection{ 0.02f };
-        /** Artist thickness for back-lit transmission, independent of the mesh ( SSSSTransmission ). */
-        core::f32 mThickness{ 1.0f };
-        core::f32 mTranslucency{ 0.0f };
-        core::i32 mSamples{ 65 };
-    };
+        core::f32 mStrength{ 1.0f };     /**< 0 lights the surface as if nothing went in */
+        core::f32 mTranslucency{ 1.0f }; /**< light through thin parts, such as ears */
+        core::f32 mThickness{};          /**< metres; 0 measures it in the lights' shadow maps */
 
-    /** Normalized RGB weights and integer pixel offsets, center first. */
-    struct SubsurfaceKernel {
-        eastl::array<core::float4, 65> mSamples{};
+        MKT_NODISCARD auto operator==( const SubsurfaceSettings & ) const -> bool = default;
     };
 
     /**
@@ -262,6 +254,9 @@ namespace mikoto::material {
      */
     inline constexpr core::u32 kDecalChannelsAll{ ( 1u << 6 ) - 1 };
 
+    /** SurfaceMaterial::GetPorosity: rough surfaces soak up water, smooth ones don't. */
+    inline constexpr core::f32 kAutomaticPorosity{ 2.0f };
+
     /**
      * The material file's version: 3 holds OpenPBR's parameters; older files are
      * migrated by a script outside the engine.
@@ -303,6 +298,12 @@ namespace mikoto::material {
         auto ApplyDielectricPreset( core::u32 preset ) -> void;
         auto ApplySubsurfacePreset( core::u32 preset ) -> void;
 
+        /** Skin with its two highlights: a soft one and, from its oily film, a sharp one. */
+        auto ApplySkinPreset() -> void;
+
+        /** A wet cornea over the graph's Eye node; a graph the material already has stays. */
+        auto ApplyEyePreset() -> void;
+
         /** Raster's screen-space diffusion; invalidates uploaded material data. */
         auto SetSubsurface( const SubsurfaceSettings &settings ) -> void;
 
@@ -329,6 +330,11 @@ namespace mikoto::material {
          * decals change only these on its surfaces, in every renderer. All by default; none refuses decals. */
         auto SetDecalChannels( core::u32 channels ) -> void;
 
+        /** Whether rain wets it and snow stays on it. */
+        auto SetIsWeatherReceiver( bool value ) -> void;
+        /** How much water it soaks up, which makes it darker: 0 like glazed tiles, 1 like sand, or kAutomaticPorosity. */
+        auto SetPorosity( core::f32 value ) -> void;
+
         auto EnableBloom( bool enable ) -> void;
 
         // ===============================
@@ -346,6 +352,12 @@ namespace mikoto::material {
 
         /** Loads the textures while the material is in use, and lets them go some time after the last use. */
         auto UpdateTextureResidency( bool wanted = true ) -> void;
+
+        /**
+         * Says how large the picture needs the textures, in texels per unit of UV ( asset::Texture::Request ).
+         * Whoever draws the material asks every frame; without a request a streamed texture stays small.
+         */
+        auto RequestTextures( core::u32 size = asset::Texture::kWholeSize ) -> void;
 
         /** The UV set ( 0 or 1 ) a role reads. */
         auto SetUvSet( MapType type, core::i32 set ) -> void;
@@ -400,9 +412,18 @@ namespace mikoto::material {
 
         MKT_NODISCARD auto GetDecalChannels() const -> core::u32;
 
+        MKT_NODISCARD auto IsWeatherReceiver() const -> bool;
+        MKT_NODISCARD auto GetPorosity() const -> core::f32;
+
         MKT_NODISCARD auto IsBloomy() const -> bool;
 
         MKT_NODISCARD auto HasTexture( MapType type ) const -> bool;
+
+        /** The size a texture that just grew may show for a moment ( asset::Texture::GetFadeSize ). */
+        MKT_NODISCARD auto GetTextureFadeSize( MapType type ) const -> core::f32;
+
+        /** How many levels the picture misses of the texture that is furthest behind; nothing without streamed ones. */
+        MKT_NODISCARD auto GetMissingTextureLevels() const -> eastl::optional<core::u32>;
         MKT_NODISCARD auto IsTextureUsed( MapType type ) const -> bool;
         MKT_NODISCARD auto GetTexturePath( MapType type ) const -> filesystem::Path;
         MKT_NODISCARD auto GetTexture( MapType type ) const -> renderer::rhi::TextureHandle;
@@ -480,6 +501,8 @@ namespace mikoto::material {
         HeightMappingSettings mHeightMapping{};
         ColorGradientSettings mColorGradient{};
         core::u32 mDecalChannels{ kDecalChannelsAll };
+        bool mIsWeatherReceiver{ true };
+        core::f32 mPorosity{ kAutomaticPorosity };
         bool mBloom{};
 
         mutable std::mutex mHeightImageMutex{};

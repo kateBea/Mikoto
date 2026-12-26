@@ -69,15 +69,6 @@ FetchContent_Declare(mikoto_tracy_ppqsort
         "${mikoto_tracy_viewer_SOURCE_DIR}/cmake/ppqsort-semaphore.patch")
 FetchContent_MakeAvailable(mikoto_tracy_ppqsort)
 
-# MD4C is used by Tracy's help and annotation views.
-FetchContent_Declare(mikoto_tracy_md4c
-    URL https://codeload.github.com/mity/md4c/zip/65c6c9d72cebd9a731aaa5597414ce04d9ea5de3
-    URL_HASH SHA256=7ccfe8e2df97c0135fed033c2db3119c67048b9eb720ea4e4c48a4a878695d07
-    SOURCE_SUBDIR include)
-FetchContent_MakeAvailable(mikoto_tracy_md4c)
-add_library(MikotoTracyMarkdown STATIC "${mikoto_tracy_md4c_SOURCE_DIR}/src/md4c.c")
-target_include_directories(MikotoTracyMarkdown PUBLIC "${mikoto_tracy_md4c_SOURCE_DIR}/src")
-
 find_package(zstd CONFIG QUIET)
 if(TARGET zstd::libzstd_static AND NOT TARGET libzstd)
     add_library(libzstd ALIAS zstd::libzstd_static)
@@ -169,7 +160,7 @@ target_include_directories(MikotoTracyViewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR
     "$<TARGET_PROPERTY:Mikoto,INTERFACE_INCLUDE_DIRECTORIES>")
 target_compile_definitions(MikotoTracyViewer PRIVATE
     tracy=mikoto_tracy_viewer MIKOTO_TRACY_EMBEDDED TRACY_NO_ROOT_WINDOW IMGUI_USE_WCHAR32)
-target_link_libraries(MikotoTracyViewer PRIVATE TracyServer MikotoTracyMarkdown Threads::Threads nlohmann_json::nlohmann_json)
+target_link_libraries(MikotoTracyViewer PRIVATE TracyServer MikotoMarkdown Threads::Threads nlohmann_json::nlohmann_json)
 if(MIKOTO_USE_VCPKG)
     find_package(imgui CONFIG REQUIRED)
     target_link_libraries(MikotoTracyViewer PRIVATE imgui::imgui)

@@ -414,7 +414,7 @@ namespace mikoto::scene {
             return;
         }
         mFoamTexture = texture.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} :
-            asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{ .mPath = texture.GetPath() } );
+            asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{ .mPath = texture.GetPath(), .mKind = asset::TextureKind::eMask } );
         BumpRevision();
     }
 
@@ -424,7 +424,7 @@ namespace mikoto::scene {
             return;
         }
         mDetailNormalTexture = texture.GetPath().IsEmpty() ? asset::AssetHandle<asset::Texture>{} :
-            asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{ .mPath = texture.GetPath() } );
+            asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{ .mPath = texture.GetPath(), .mKind = asset::TextureKind::eNormal } );
         BumpRevision();
     }
 

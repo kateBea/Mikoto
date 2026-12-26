@@ -55,6 +55,7 @@ PREDEFINED             = MIKOTO_PLATFORM_WINDOWS=1 \
                          MIKOTO_ENABLE_DLSS=1 \
                          MIKOTO_ENABLE_NRD=1 \
                          MIKOTO_ENABLE_OIDN=1 \
+                         MIKOTO_ENABLE_ISPC=1 \
                          MKT_NODISCARD= \
                          MKT_UNUSED= \
                          MKT_UNUSED_FUNC= \

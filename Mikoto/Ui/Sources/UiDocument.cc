@@ -196,6 +196,12 @@ namespace mikoto::ui {
         }
     }
 
+    auto UiDocument::ScrollTo( const eastl::string_view id ) -> void {
+        if ( auto *element{ Find( id ) } ) {
+            element->ScrollIntoView( true );
+        }
+    }
+
     auto UiDocument::HasEvent( const eastl::string_view id, const EventKind kind ) const -> bool {
         return eastl::any_of( mEvents.begin(), mEvents.end(), [id, kind]( const RecordedEvent &event ) {
             return event.mKind == kind && eastl::string_view{ event.mElement } == id;

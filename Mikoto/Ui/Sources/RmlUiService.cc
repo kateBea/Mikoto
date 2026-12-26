@@ -40,6 +40,7 @@
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
+#include <Ui/MarkdownElement.hh>
 #include <Ui/RmlUiService.hh>
 #include <Ui/UiDocumentSystem.hh>
 
@@ -392,6 +393,8 @@ namespace mikoto::ui {
         if ( !Rml::Initialise() ) {
             MKT_THROW_RUNTIME_ERROR( "RmlUi could not be initialized." );
         }
+
+        MarkdownElement::Register();
 
         for ( const auto &face: kDefaultFontFaces ) {
             if ( !Rml::LoadFontFace( face.mPath, face.mFallback ) ) {

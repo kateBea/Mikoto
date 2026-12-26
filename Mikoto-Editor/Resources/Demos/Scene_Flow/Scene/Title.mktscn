@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 3823545233774438269,
       "TagComponent": {
@@ -179,9 +227,9 @@
       },
       "TransformComponent": {
         "Position": [
-          0,
-          2.0,
-          -4
+          0.0,
+          3.241,
+          -4.0
         ],
         "Rotation": [
           0,
@@ -189,8 +237,8 @@
           0
         ],
         "Scale": [
-          3.5,
-          1.5,
+          0.9533,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -233,9 +281,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -3.25,
+          0.0,
           3.15,
-          -3.9
+          -3.89
         ],
         "Rotation": [
           0,
@@ -251,74 +299,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "SCENE FLOW",
+        "Contents": "Scene flow",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 3410043481570584167,
-      "TagComponent": {
-        "Name": "Title / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -3.25,
-          2.8,
-          -3.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Unreal's gameplay framework on Mikoto: a Game Instance\nthat outlives levels, a GameMode and GameState per level,\nsub-scenes that stream in and out, fades and a loading scene.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -595,8 +590,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -816,6 +809,74 @@
           "Fields": "{}"
         }
       ]
+    },
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Title / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.8033,
+          1.4705,
+          -4.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.4705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Title / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.8033,
+          1.4705,
+          -4.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.4705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
     }
   ],
   "Materials": [

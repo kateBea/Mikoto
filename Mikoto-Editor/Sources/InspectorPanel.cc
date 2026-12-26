@@ -36,10 +36,13 @@
 #include <Animation/Skeleton.hh>
 #include <Animation/SkinnedAnimation.hh>
 
+#include <Application/FogInspector.hh>
 #include <Application/MaterialProperties.hh>
 #include <Application/OpenPbrProperties.hh>
 #include <Application/ParticleProperties.hh>
+#include <Application/ProjectCreationDialog.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/RendererTools.hh>
 #include <Application/TagsAndLayersEditor.hh>
 #include <Application/VideoMaterialProperties.hh>
 #include <Application/WaterInspector.hh>
@@ -76,6 +79,8 @@
 #include <Application/SpriteInspector.hh>
 #include <Application/TextInspector.hh>
 #include <Application/DecalInspector.hh>
+#include <Application/WeatherInspector.hh>
+#include <Application/ProbeVolumeInspector.hh>
 #include <Application/ReflectionProbeInspector.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/CameraShakeInspector.hh>
@@ -99,6 +104,7 @@
 #include <Physics/PhysicsSceneBridge.hh>
 
 #include <Renderer/Core/MeshRenderData.hh>
+#include <Renderer/Core/RenderSystem.hh>
 #include <Particles/ParticleEmitter.hh>
 #include <Particles/ParticleWorldSystem.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
@@ -333,7 +339,7 @@ namespace mikoto::editor {
         const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
 
         if ( !path.IsEmpty() ) {
-            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+            auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, material::GetTextureKind( mapType ) ) };
 
             if ( texture.IsReady() ) {
                 standardMat.SetTexture( mapType, texture );
@@ -413,7 +419,7 @@ namespace mikoto::editor {
                 if ( ImGui::BeginDragDropTarget() ) {
                     if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
                         const filesystem::Path droppedPath{ static_cast<cstr>( payload->Data ) };
-                        auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( droppedPath, renderer::rhi::TextureDimension::eTexture2D ) };
+                        auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( droppedPath, material::GetTextureKind( type ) ) };
 
                         if ( loaded.IsReady() ) {
                             material.SetTexture( type, loaded );
@@ -582,6 +588,8 @@ namespace mikoto::editor {
         if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
             material->SetDecalChannels( decalChannels );
         }
+
+        (void)WeatherInspector::DrawWeatherResponse( *material );
 
         DrawOpenPbrProperties( *material, [material]( material::MapType type, core::cstr label ) {
             DrawMaterialTextureSlot( *material, type, label );
@@ -1428,7 +1436,175 @@ namespace mikoto::editor {
     // The camera's option tables: a compact row, the frame plus two pixels above and below.
     static constexpr ImVec2 kCameraOptionCellPadding{ 4.0f, 2.0f };
 
-    static auto DrawCameraDepthOfFieldOptions( scene::SceneCamera &camera ) -> void {
+    // Any actor of the scene but @p self, from a list or dropped from the Hierarchy. Fills the item's width.
+    static auto EditActorReference( core::cstr id, const scene::World &world, const core::u64 self, core::u64 &reference ) -> bool {
+        const auto *selected{ world.FindByID( reference ) };
+        const eastl::string preview{ selected ? selected->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( reference ? "camera_focus_missing" : "camera_focus_no_actor" ) };
+        bool changed{};
+
+        if ( ImGui::BeginCombo( id, preview.c_str() ) ) {
+            if ( ImGui::Selectable( MKT_LOC( "camera_focus_no_actor" ).c_str(), reference == 0 ) ) {
+                reference = 0;
+                changed = true;
+            }
+
+            for ( const auto handle: world.GetRegistry().view<scene::TagComponent>( entt::exclude<scene::RenderPartComponent> ) ) {
+                const auto &tag{ world.GetRegistry().get<scene::TagComponent>( handle ) };
+
+                if ( tag.GetGuid() == self ) {
+                    continue;
+                }
+
+                ImGui::PushID( as<i32>( handle ) );
+
+                if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == reference ) ) {
+                    reference = tag.GetGuid();
+                    changed = true;
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        if ( ImGui::BeginDragDropTarget() ) {
+            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "MIKOTO_ENTITY" ) }; payload && payload->DataSize == sizeof( core::u64 ) ) {
+                if ( const auto dropped{ *static_cast<const core::u64 *>( payload->Data ) }; dropped != self && world.FindByID( dropped ) ) {
+                    reference = dropped;
+                    changed = true;
+                }
+            }
+
+            ImGui::EndDragDropTarget();
+        }
+
+        return changed;
+    }
+
+    // The joints of an animated actor, for a camera to focus on.
+    static auto EditFocusJoint( const animation::Animator &animator, eastl::string &joint ) -> bool {
+        const auto *skeleton{ animator.GetModel()->GetSkeleton() };
+        bool changed{};
+
+        if ( ImGui::BeginCombo( "##FocusJoint", joint.empty() ? MKT_LOC( "camera_focus_whole_actor" ).c_str() : joint.c_str() ) ) {
+            if ( ImGui::Selectable( MKT_LOC( "camera_focus_whole_actor" ).c_str(), joint.empty() ) ) {
+                joint.clear();
+                changed = true;
+            }
+
+            for ( core::i32 index{}; skeleton && index < skeleton->GetJointCount(); ++index ) {
+                const eastl::string name{ skeleton->GetJointLabel( index ) };
+
+                ImGui::PushID( index );
+
+                if ( ImGui::Selectable( name.c_str(), joint == name ) ) {
+                    joint = name;
+                    changed = true;
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        return changed;
+    }
+
+    // What the camera focuses on: rows of the option table around them.
+    static auto DrawCameraFocus( EditorState &state, const core::u64 cameraID, scene::DepthOfFieldSettings &settings ) -> bool {
+        const auto *world{ state.mActiveScene };
+        auto &focus{ settings.mFocus };
+        bool changed{};
+
+        const auto beginRow = []( core::cstr nameKey, core::cstr helpKey ) -> void {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex( 0 );
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted( MKT_LOC( nameKey ).c_str() );
+
+            if ( ImGui::IsItemHovered( ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled ) ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( helpKey ).c_str() );
+            }
+
+            ImGui::TableSetColumnIndex( 1 );
+            ImGui::SetNextItemWidth( -FLT_MIN );
+        };
+
+        // The mode, and a pipette that fills it in from the viewport.
+        beginRow( "camera_focus", "camera_focus_help" );
+        const auto side{ ImGui::GetFrameHeight() };
+        const eastl::array<eastl::string, core::as<core::usize>( scene::CameraFocusMode::eCount )> modes{
+            MKT_LOC( "camera_focus_distance" ), MKT_LOC( "camera_focus_actor" ), MKT_LOC( "camera_focus_screen" ) };
+
+        ImGui::SetNextItemWidth( ImGui::GetContentRegionAvail().x - side - ImGui::GetStyle().ItemSpacing.x );
+
+        if ( ImGui::BeginCombo( "##FocusMode", modes[core::as<core::usize>( focus.mMode )].c_str() ) ) {
+            for ( core::usize index{}; index < modes.size(); ++index ) {
+                const auto mode{ core::as<scene::CameraFocusMode>( index ) };
+
+                if ( ImGui::Selectable( modes[index].c_str(), mode == focus.mMode ) ) {
+                    focus.mMode = mode;
+                    changed = true;
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        ImGui::SameLine();
+        const bool picking{ state.mFocusPickID == cameraID };
+
+        if ( imgui::widget::ToggleIconButton( "##FocusPick", ICON_MDI_EYEDROPPER, picking, { side, side } ) ) {
+            state.mFocusPickID = picking ? 0 : cameraID;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "camera_focus_pick" ).c_str() );
+
+        if ( focus.mMode == scene::CameraFocusMode::eDistance ) {
+            beginRow( "inspector_focus_distance", "inspector_distance_from_the_camera_to_the_sharp_focus_plane_in" );
+            changed |= DrawFloatProperty( "##FocusDistance", &settings.mFocusDistance, { settings.mFocalLength * 0.001f + 0.001f, 100000.0f }, "%.3f m", true );
+            return changed;
+        }
+
+        if ( focus.mMode == scene::CameraFocusMode::eActor && world ) {
+            beginRow( "camera_focus_actor", "camera_focus_actor_help" );
+
+            if ( EditActorReference( "##FocusActor", *world, cameraID, focus.mActor ) ) {
+                focus.mJoint.clear();
+                changed = true;
+            }
+
+            const auto *target{ world->FindByID( focus.mActor ) };
+            const auto *animator{ target && target->HasComponent<scene::AnimatorComponent>() ?
+                                      world->GetAnimation().Find( target->GetComponent<scene::AnimatorComponent>().GetAnimatorID() ) :
+                                      nullptr };
+
+            if ( animator && !animator->GetJointModelMatrices().empty() ) {
+                beginRow( "camera_focus_joint", "camera_focus_joint_help" );
+                changed |= EditFocusJoint( *animator, focus.mJoint );
+            }
+
+            beginRow( "camera_focus_offset", "camera_focus_offset_help" );
+            changed |= ImGui::DragFloat3( "##FocusOffset", &focus.mOffset.x, 0.01f, 0.0f, 0.0f, "%.2f" );
+        }
+
+        if ( focus.mMode == scene::CameraFocusMode::eScreen ) {
+            beginRow( "camera_focus_point", "camera_focus_point_help" );
+            changed |= ImGui::SliderFloat2( "##FocusPoint", &focus.mScreenPoint.x, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp );
+            beginRow( "camera_focus_radius", "camera_focus_radius_help" );
+            changed |= DrawFloatProperty( "##FocusRadius", &focus.mScreenRadius, { 0.0f, scene::kMaxFocusRadius }, "%.3f", true );
+        }
+
+        beginRow( "camera_focus_smoothing", "camera_focus_smoothing_help" );
+        changed |= DrawFloatProperty( "##FocusSmoothing", &focus.mSmoothing, { 0.0f, scene::kMaxFocusSeconds }, "%.2f s", true );
+        beginRow( "camera_focus_delay", "camera_focus_delay_help" );
+        changed |= DrawFloatProperty( "##FocusDelay", &focus.mDelay, { 0.0f, scene::kMaxFocusSeconds }, "%.2f s", true );
+        return changed;
+    }
+
+    static auto DrawCameraDepthOfFieldOptions( EditorState &state, const core::u64 cameraID, scene::SceneCamera &camera ) -> void {
         MKT_BEGIN_PROFILER();
         ImGui::Spacing();
 
@@ -1504,8 +1680,7 @@ namespace mikoto::editor {
                 settings.mMaxAperture, 0.05f, 0.7f, 64.0f, "f/%.2f" );
             changed |= drawValue( MKT_LOC( "inspector_aperture" ).c_str(), MKT_LOC( "inspector_lens_opening_expressed_as_an_f_stop_lower_values_produce" ).c_str(),
                 settings.mAperture, 0.05f, settings.mMaxAperture, 64.0f, "f/%.2f" );
-            changed |= drawValue( MKT_LOC( "inspector_focus_distance" ).c_str(), MKT_LOC( "inspector_distance_from_the_camera_to_the_sharp_focus_plane_in" ).c_str(),
-                settings.mFocusDistance, 0.05f, settings.mFocalLength * 0.001f + 0.001f, 100000.0f, "%.3f m" );
+            changed |= DrawCameraFocus( state, cameraID, settings );
             changed |= drawValue( MKT_LOC( "inspector_maximum_blur" ).c_str(), MKT_LOC( "inspector_limits_the_blur_radius_as_a_share_of_the_image_width" ).c_str(),
                 settings.mMaxBlurPercent, 0.05f, 0.0f, scene::kMaxDepthOfFieldBlurPercent, "%.2f %%" );
 
@@ -1645,8 +1820,6 @@ namespace mikoto::editor {
         const auto &skinningVertices{ mesh->GetSkinningVertices() };
         const auto &skin{ mesh->GetSkinBinding() };
         const auto &properties{ mesh->GetProperties() };
-        const auto vertexBuffer{ mesh->GetVertexBuffer() };
-        const auto indexBuffer{ mesh->GetIndexBuffer() };
         const core::usize vertexCount{ render ? render->GetVertexCount() : collisionVertices.size() };
         const core::usize indexCount{ render ? render->GetIndices().size() : collisionIndices.size() };
         const bool skinned{ render ? render->IsSkinned() : !skin.mJoints.empty() };
@@ -1677,9 +1850,8 @@ namespace mikoto::editor {
             MeshInfoRow( "inspector_mesh_indices", "inspector_mesh_indices_tooltip", string::Format( "{}", indexCount ) );
             constexpr core::usize indicesPerTriangle{ 3 };
             MeshInfoRow( "inspector_mesh_triangles", "inspector_mesh_triangles_tooltip", string::Format( "{}", indexCount / indicesPerTriangle ) );
-            MeshInfoRow( "inspector_mesh_index_format", "inspector_mesh_index_format_tooltip", indexBuffer
-                                                            ? eastl::string{ rhi::GetFormatInfo( indexBuffer->GetFormat() ).mName }
-                                                            : ( render ? eastl::string{ rhi::GetFormatInfo( rhi::Format::eR32_UINT ).mName } : none ) );
+            MeshInfoRow( "inspector_mesh_index_format", "inspector_mesh_index_format_tooltip",
+                render ? eastl::string{ rhi::GetFormatInfo( rhi::Format::eR32_UINT ).mName } : none );
             ImGui::EndTable();
         }
 
@@ -1687,9 +1859,6 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_mesh_shared_memory" ).c_str() );
 
         if ( BeginMeshInfoTable( "MeshMemory" ) ) {
-            MeshInfoRow( "inspector_mesh_vertex_buffer", "inspector_mesh_vertex_buffer_tooltip", vertexBuffer ? bytes( vertexBuffer->GetSizeBytes() ) : none );
-            MeshInfoRow( "inspector_mesh_index_buffer", "inspector_mesh_index_buffer_tooltip", indexBuffer ? bytes( indexBuffer->GetSizeBytes() ) : none );
-
             if ( render ) {
                 MeshInfoRow( "inspector_mesh_render_attributes", "inspector_mesh_render_attributes_tooltip", bytes( render->GetAttributes().size() ) );
                 MeshInfoRow( "inspector_mesh_render_indices", "inspector_mesh_render_indices_tooltip", bytes( render->GetIndices().size_bytes() ) );
@@ -2158,6 +2327,11 @@ namespace mikoto::editor {
         if ( ImGui::CollapsingHeader( MKT_LOC( "groom_appearance" ).c_str() ) ) {
             auto appearance{ groom.GetAppearance() };
             bool changed{};
+            auto material{ groom.GetMaterial() };
+
+            if ( DrawPathProperty( MKT_LOC( "groom_material" ).c_str(), material, "CONTENT_BROWSER_TEXT_MATERIAL", "groom_material_help" ) ) {
+                groom.SetMaterial( material );
+            }
 
             changed |= DrawSwitchProperty( MKT_LOC( "groom_use_color" ), appearance.mUseColor );
 
@@ -2197,6 +2371,40 @@ namespace mikoto::editor {
             if ( changed ) {
                 simulation.mIterations = core::as<core::u32>( glm::clamp( iterations, 1, core::as<int>( kMaximumIterations ) ) );
                 groom.SetSimulation( simulation );
+            }
+        }
+
+        // Cards.
+        if ( ImGui::CollapsingHeader( MKT_LOC( "groom_cards" ).c_str() ) ) {
+            static constexpr eastl::array<core::u32, 4> kPictureSizes{ 512, 1'024, 2'048, 4'096 };
+            auto cards{ groom.GetCards() };
+            bool changed{ DrawSwitchProperty( MKT_LOC( "groom_cards_enabled" ), cards.mEnabled ) };
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "groom_cards_enabled_help" ).c_str() );
+
+            if ( cards.mEnabled ) {
+                int count{ core::as<int>( cards.mShape.mCount ) };
+                int points{ core::as<int>( cards.mShape.mPoints ) };
+                int size{ core::as<int>( eastl::find( kPictureSizes.begin(), kPictureSizes.end(), cards.mShape.mTextureSize ) - kPictureSizes.begin() ) };
+
+                changed |= DrawFloatProperty( MKT_LOC( "groom_cards_screen_size" ).c_str(), &cards.mScreenSize, { 0.0f, 2.0f }, "%.2f", true );
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "groom_cards_screen_size_help" ).c_str() );
+                changed |= ImGui::SliderInt( PropertyLabel( MKT_LOC( "groom_cards_count" ) ).c_str(), &count, 16, core::as<int>( asset::kMaxGroomCards ), "%d", ImGuiSliderFlags_Logarithmic );
+                changed |= ImGui::SliderInt( PropertyLabel( MKT_LOC( "groom_cards_points" ) ).c_str(), &points, 2, core::as<int>( asset::kMaxGroomCardPoints ) );
+                changed |= ImGui::Combo( PropertyLabel( MKT_LOC( "groom_cards_picture" ) ).c_str(), &size, "512\0" "1024\0" "2048\0" "4096\0" );
+
+                if ( changed ) {
+                    cards.mShape.mCount = core::as<core::u32>( glm::clamp( count, 1, core::as<int>( asset::kMaxGroomCards ) ) );
+                    cards.mShape.mPoints = core::as<core::u32>( glm::clamp( points, 2, core::as<int>( asset::kMaxGroomCardPoints ) ) );
+                    cards.mShape.mTextureSize = kPictureSizes[core::as<core::usize>( glm::clamp( size, 0, core::as<int>( kPictureSizes.size() ) - 1 ) )];
+                }
+
+                const auto built{ actor.HasComponent<scene::GroomStrands>() ? actor.GetComponent<scene::GroomStrands>().GetCards() : asset::GroomCardsHandle{} };
+                ImGui::TextDisabled( "%s", built ? string::Format( fmt::runtime( MKT_LOC( "groom_cards_built" ).c_str() ), built->mCards.size() ).c_str()
+                                                 : MKT_LOC( "groom_cards_making" ).c_str() );
+            }
+
+            if ( changed ) {
+                groom.SetCards( cards );
             }
         }
 
@@ -3083,6 +3291,8 @@ namespace mikoto::editor {
         ImGui::Spacing();
 
         DrawMeshInfo( component );
+        ImGui::Spacing();
+        mLodInspector.Draw( *mState, entity, component );
 
         // Mesh decal, or which decals land on this mesh ( DecalInspector ).
         ImGui::Spacing();
@@ -3512,6 +3722,24 @@ namespace mikoto::editor {
         }
     }
 
+    auto InspectorPanel::DrawProbeVolumeComponentTab( scene::Actor &entity ) -> void {
+        if ( ProbeVolumeInspector::DrawProbeVolume( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawSmokeComponentTab( scene::Actor &entity ) -> void {
+        if ( mSmokeInspector.DrawSmoke( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawWeatherComponentTab( scene::Actor &entity ) -> void {
+        if ( WeatherInspector::DrawWeather( *mState->mActiveScene, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
     auto InspectorPanel::DrawSplineComponentTab( scene::Actor &entity ) -> void {
         auto &spline{ entity.GetComponent<scene::SplineComponent>() };
         auto points{ spline.GetPoints() };
@@ -3884,9 +4112,6 @@ namespace mikoto::editor {
     }
 
     // The playback speeds the Inspector offers ( the media clock accepts 0.25 to 4 ).
-    // The camera exposure slider's reach either way, in stops.
-    static constexpr core::f32 kCameraCompensationRange{ 10.0f };
-
     static constexpr core::f32 kMinVideoSpeed{ 0.25f };
     static constexpr core::f32 kMaxVideoSpeed{ 4.0f };
 
@@ -4441,12 +4666,7 @@ namespace mikoto::editor {
             auto &settings{ options->mSettings };
 
             if ( component.GetRenderPath() == TextureRenderPath::eRasterization ) {
-                i32 samples{ as<i32>( settings.mMultisampling ) };
-                const cstr sampleNames[]{ MKT_LOC( "renderer_off_1x" ).c_str(), "2x", "4x", "8x", "16x" };
-
-                if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_geometry_msaa" ) ).c_str(), &samples, sampleNames, as<i32>( eastl::size( sampleNames ) ) ) ) {
-                    settings.mMultisampling = as<Multisampling>( samples );
-                }
+                ( void )DrawAntiAliasingCombo( PropertyLabel( MKT_LOC( "renderer_anti_aliasing" ) ).c_str(), renderer::RenderSystem::Get()->GetGpuDevice(), settings );
 
                 i32 quality{ as<i32>( settings.mShadowQuality ) };
 
@@ -4565,26 +4785,6 @@ namespace mikoto::editor {
                 }
             }
 
-            ImGui::Spacing();
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex( 0 );
-            ImGui::TextUnformatted( MKT_LOC( "inspector_exposure" ).c_str() );
-
-            ImGui::TableSetColumnIndex( 1 );
-            // In stops: manual exposure, or the compensation on top of auto exposure ( scene::ExposureToCompensation ).
-            core::f32 compensation{ scene::ExposureToCompensation( cameraComponent.GetExposure() ) };
-
-            ImGui::SetNextItemWidth( -rightInset );
-            if ( DrawFloatProperty( "##CameraExposureSlider", MKT_ADDRESSOF( compensation ), { -kCameraCompensationRange, kCameraCompensationRange }, "%.2f EV", false ) ) {
-                cameraComponent.SetExposure( scene::CompensationToExposure( compensation ) );
-            }
-            imgui::widget::TooltipText( MKT_LOC( "inspector_exposure_tooltip" ) );
-
-            if ( ImGui::IsItemHovered() ) {
-                ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-            }
-
-            // No gamma: the output transform encodes for the display ( sRGB or PQ, Tonemap_Helpers ).
             ImGui::Spacing();
 
             ImGui::TableNextRow();
@@ -4706,9 +4906,10 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
-        DrawCameraDepthOfFieldOptions( sceneCamera );
+        DrawCameraDepthOfFieldOptions( *mState, entity.GetComponent<scene::TagComponent>().GetGuid(), sceneCamera );
         DrawCameraVignetteOptions( sceneCamera );
-        DrawCameraAutoExposure( cameraComponent.GetCamera(), mState->mActiveScene );
+        DrawCameraExposure( cameraComponent.GetCamera(), mState->mActiveScene,
+            mState->mEditorRenderer ? GetDiagnostics( *mState->mEditorRenderer ).GetMeteredEv() : eastl::nullopt );
     }
 
     auto InspectorPanel::DrawSkyLightComponentTab( scene::Actor &entity ) -> void {
@@ -4976,6 +5177,11 @@ namespace mikoto::editor {
     auto InspectorPanel::DrawVolumeComponentTab( scene::Actor &entity ) -> void {
         auto &volume{ entity.GetComponent<Component>() };
         constexpr bool cloud{ std::is_same_v<Component, scene::CloudComponent> };
+
+        if constexpr ( !cloud ) {
+            mState->mHasUnsavedChanges |= FogInspector::DrawPresets( volume );
+        }
+
         i32 shape{ core::as<i32>( volume.GetShape() ) };
 
         if ( ImGui::Combo( PropertyLabel( MKT_LOC( "volume_shape" ) ).c_str(), &shape,
@@ -5027,6 +5233,10 @@ namespace mikoto::editor {
             if ( DrawFloatVectorProperty( MKT_LOC( "volume_dimensions" ).c_str(), &dimensions.x, 3, { .001f, 10000000 }, "%.2f", true ) ) {
                 volume.SetDimensions( dimensions );
             }
+        }
+
+        if constexpr ( !cloud ) {
+            mState->mHasUnsavedChanges |= FogInspector::DrawVisibility( volume );
         }
 
         f32 densityMultiplier{ volume.GetDensityMultiplier() };
@@ -5216,8 +5426,8 @@ namespace mikoto::editor {
             changed |= imgui::widget::ToggleSwitch( "##OverrideExposure", settings.mOverrideExposure );
             ImGui::EndTable();
         }
-        if ( settings.mOverrideExposure && ImGui::CollapsingHeader( MKT_LOC( "fx_auto_exposure" ).c_str() ) ) {
-            changed |= DrawAutoExposureSettings( settings.mExposure, mState->mActiveScene, false );
+        if ( settings.mOverrideExposure && ImGui::CollapsingHeader( MKT_LOC( "inspector_exposure" ).c_str() ) ) {
+            changed |= DrawExposureSettings( settings.mExposure, mState->mActiveScene, {}, false );
         }
         if ( changed ) {
             component.SetSettings( settings );
@@ -5571,6 +5781,9 @@ namespace mikoto::editor {
         RegisterComponent<scene::TilemapComponent>( string::Format( "{} {}", ICON_MD_GRID_ON, MKT_LOC( "inspector_tilemap" ) ), &InspectorPanel::DrawTilemapComponentTab, "Rendering" );
         RegisterComponent<scene::DecalComponent>( string::Format( "{} {}", ICON_MDI_STICKER, MKT_LOC( "inspector_decal" ) ), &InspectorPanel::DrawDecalComponentTab, "Rendering" );
         RegisterComponent<scene::ReflectionProbeComponent>( string::Format( "{} {}", ICON_MD_PANORAMA_PHOTOSPHERE, MKT_LOC( "inspector_reflection_probe" ) ), &InspectorPanel::DrawReflectionProbeComponentTab, "Rendering" );
+        RegisterComponent<scene::ProbeVolumeComponent>( string::Format( "{} {}", ICON_MD_GRAIN, MKT_LOC( "inspector_probe_volume" ) ), &InspectorPanel::DrawProbeVolumeComponentTab, "Rendering" );
+        RegisterComponent<scene::SmokeComponent>( string::Format( "{} {}", ICON_MDI_SMOKE, MKT_LOC( "inspector_smoke" ) ), &InspectorPanel::DrawSmokeComponentTab, "Rendering" );
+        RegisterComponent<scene::WeatherComponent>( string::Format( "{} {}", ICON_MDI_WEATHER_PARTLY_RAINY, MKT_LOC( "inspector_weather" ) ), &InspectorPanel::DrawWeatherComponentTab, "Rendering" );
         RegisterComponent<scene::SplineComponent>( string::Format( "{} {}", ICON_MD_TIMELINE, MKT_LOC( "inspector_spline" ) ), &InspectorPanel::DrawSplineComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioSourceComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio" ).c_str() ), ICON_MD_AUDIOTRACK ), &InspectorPanel::DrawAudioComponentTab, "Audio" );

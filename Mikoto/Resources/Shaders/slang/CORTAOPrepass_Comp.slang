@@ -23,8 +23,8 @@
 struct Parameters {
     Pointer mCamera;
     uint2 mResolution;
-    uint mPositions;              // G-buffer view position.
-    uint mNormals;                // G-buffer world normal.
+    uint mDistances;              // GBuffer_Distance
+    uint mNormals;                // GBuffer_Normal
     uint mMipCount;
     uint mRandomSeed;
     uint mTargets[kCortaoMaxMips];// One R32_UINT image per packed mip.
@@ -35,9 +35,9 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) cortaoSources;
 MKT_DECLARE_TEXTURE_UAV( RWTexture2D<uint> ) cortaoTargets;
 
 float CortaoLoadDepth( int2 pixelCoords ) {
-    float viewZ = cortaoSources[parameters.mPositions].Load( int3( pixelCoords, 0 ) ).z;
+    float distance = cortaoSources[parameters.mDistances].Load( int3( pixelCoords, 0 ) ).r;
 
-    return viewZ < 0.0 ? 1.0 / -viewZ : 0.0;
+    return distance > 0.0 ? 1.0 / distance : 0.0;
 }
 
 float3 CortaoLoadNormal( int2 pixelCoords ) {

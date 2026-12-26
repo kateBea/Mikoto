@@ -55,6 +55,7 @@ struct ParticleSpriteRecord {
     float4 mPivotSoftness; // Pivot, procedural disc softness, bloom intensity.
     uint4 mOptions;        // Facing, blend, material graph index, flipbook mode.
     uint4 mFlipbook;       // Columns, rows, cycles bits, whether drawn after depth of field.
+    float4 mSixWay;        // Whether the first two textures hold light from six sides, and how bright the fire glows.
     uint4 mTextures;       // Descriptors of the GPU texture slots.
     ColorGradientSettings mGradient;
 };
@@ -74,3 +75,16 @@ uint GetFlipbookCell( ParticleSpriteRecord sprite, float age, float random ) {
     float cycles = asfloat( sprite.mFlipbook.z );
     return uint( age * cycles * float( cells ) ) % cells;
 }
+
+// The light that reaches a billboard from six sides, turned with it. Its two textures say how much of each reaches the
+// eye: ( right, top, back, opacity ) and ( left, bottom, front, fire ), where the front looks at the camera.
+// Bouvier and Reinartz, "Realistic smoke lighting with 6-way lighting in VFX Graph", Unity 2023.
+// https://unity.com/blog/engine-platform/realistic-smoke-with-6-way-lighting-in-vfx-graph
+struct ParticleLight {
+    float4 mRight;
+    float4 mTop;
+    float4 mBack;
+    float4 mLeft;
+    float4 mBottom;
+    float4 mFront;
+};

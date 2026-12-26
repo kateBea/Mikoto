@@ -71,7 +71,7 @@ namespace mikoto::imgui {
         u32 mTexture{};
         u32 mSampler{};
         u32 mChannels{};
-        u32 mPadding{};
+        u32 mEncoding{};
     };
 
     // Matches CompatibilityImGuiParameters.
@@ -79,8 +79,28 @@ namespace mikoto::imgui {
         float2 mScale{};
         float2 mTranslation{};
         u32 mChannels{};
-        u32 mPadding[3]{};
+        u32 mEncoding{};
+        u32 mPadding[2]{};
     };
+
+    // What a texture's format leaves for the shader to do before the texture can be shown.
+    enum class ImageEncoding : u32 {
+        eAsStored,
+        eLinearColor,   // decoded on reading: encode again
+        eNormalMap,     // two channels: rebuild the third
+        eSingleChannel, // red alone: show it as grey
+    };
+
+    static auto GetImageEncoding( const rhi::Format format ) -> ImageEncoding {
+        switch ( format ) {
+            case rhi::Format::eBC4_UNORM:
+                return ImageEncoding::eSingleChannel;
+            case rhi::Format::eBC5_UNORM:
+                return ImageEncoding::eNormalMap;
+            default:
+                return rhi::GetFormatInfo( format ).mIsSRGB ? ImageEncoding::eLinearColor : ImageEncoding::eAsStored;
+        }
+    }
 
     // Marks a command whose drawing is one of the frame's DrawTasks.
     static auto RunDrawTask( const ImDrawList *, const ImDrawCmd * ) -> void {
@@ -704,6 +724,7 @@ namespace mikoto::imgui {
         const float2 translation{ -1.0f - data.DisplayPos.x * scale.x, 1.0f - data.DisplayPos.y * scale.y };
         const auto sampler{ image.mOptions.mSampler == ImageSampler::ePoint ? mPointSampler : mLinearSampler };
         const auto channels{ static_cast<u32>( image.mOptions.mChannels ) };
+        const auto encoding{ static_cast<u32>( GetImageEncoding( image.mTexture->GetFormat() ) ) };
 
         auto scissor{ clip };
 
@@ -727,10 +748,16 @@ namespace mikoto::imgui {
                 .mTexture = context.GetExternalSRV( image.mTexture ),
                 .mSampler = context.GetSampler( sampler ),
                 .mChannels = channels,
+                .mEncoding = encoding,
             } );
         }
         else {
-            context.BindConstants( kConstantSlot, CompatibilityImGuiConstants{ .mScale = scale, .mTranslation = translation, .mChannels = channels } );
+            context.BindConstants( kConstantSlot, CompatibilityImGuiConstants{
+                .mScale = scale,
+                .mTranslation = translation,
+                .mChannels = channels,
+                .mEncoding = encoding,
+            } );
             context.BindExternalTexture( kPictureSlot, image.mTexture );
             context.BindSampler( kSamplerSlot, sampler );
         }

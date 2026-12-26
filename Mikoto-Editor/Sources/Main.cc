@@ -42,6 +42,7 @@
 #include <Platform/WindowsService.hh>
 #include <Platform/Windows/Windows.hh>
 
+#include <Application/EditorRestart.hh>
 #include <Application/EditorApp.hh>
 #include <Application/Configuration.hh>
 #include <Application/EditorPaths.hh>
@@ -547,6 +548,7 @@ auto RunEditor( const int argc, char** argv ) -> int {
 
     Run();
     Cleanup();
+    mikoto::editor::RunRequestedRestart();
 
     return EXIT_SUCCESS;
 }

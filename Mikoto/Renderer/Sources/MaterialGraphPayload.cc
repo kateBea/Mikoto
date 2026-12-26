@@ -58,7 +58,9 @@ namespace mikoto::renderer {
             }
             const auto& path{ program.mTextures[instruction.mOperation.z] };
             const bool cube{ operation == material::MaterialGraphOperation::eTextureCube };
-            const auto key{ string::Format( "{}:{}", path.GetAbsolute(), cube ) };
+            const auto kind{ cube ? asset::TextureKind::eImage :
+                             ( instruction.mOperation.w & material::kMaterialGraphColorTextureBit ) != 0 ? asset::TextureKind::eColor : asset::TextureKind::ePacked };
+            const auto key{ string::Format( "{}|{}", path.GetAbsolute(), static_cast<core::u32>( kind ) ) };
             auto& texture{ mTextures[key] };
             texture.mUsed = true;
             if ( !texture.mRequested ) {
@@ -68,6 +70,7 @@ namespace mikoto::renderer {
                         .mPath = path,
                         .mPriority = asset::LoadPriority::eBackground,
                         .mDimension = cube ? rhi::TextureDimension::eTextureCube : rhi::TextureDimension::eTexture2D,
+                        .mKind = kind,
                     } );
                 }
                 catch ( const std::exception& error ) {

@@ -41,6 +41,7 @@ struct Surface {
     float mCutoff;
     uint mAlphaMode;
     bool mIsDoubleSided;
+    bool mIsSolidVolume; // glass or skin with an interior: entered and left through either side
     bool mIsAreaLight;
     bool mIsEmissionTwoSided;
     bool mIsEmissionOnly;

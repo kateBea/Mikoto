@@ -12,17 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Pipeline reference (independent Slang/frame-graph implementation):
-// https://github.com/iryoku/separable-sss
-// https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
-// https://github.com/bentoBAUX/Separable-Subsurface-Scattering-in-Unity-6
-// https://iryoku.com/separable-sss/downloads/Separable-Subsurface-Scattering.pdf
-
 #include <EASTL/array.h>
 
 #include <Core/Blackboard.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
@@ -32,7 +27,11 @@ namespace mikoto::renderer {
     using namespace core;
     using namespace rhi;
 
-    // Every subsurface image lives for one frame: lighting fills it, the two blurs
+    // Samples of the disc around each pixel.
+    static constexpr u32 kTemporalScatterSamples{ 24 };
+    static constexpr u32 kScatterSamples{ 48 };
+
+    // Every subsurface image lives for one frame: lighting fills it, scattering
     // and the composite consume it. All of them alias other per-frame memory.
     static auto CreateSubsurfaceTarget( FrameGraph& graph, cstr name, u32 width, u32 height ) -> FGTextureHandle {
         return graph.CreateTransient( FGTextureDescription{}
@@ -43,7 +42,7 @@ namespace mikoto::renderer {
             .SetUsage( TextureUsageFlagsBits::RenderTarget | TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopySource ) );
     }
 
-    // Fullscreen triangle into one RGBA16F target, shared by the blurs and the composite.
+    // Fullscreen triangle into one RGBA16F target, shared by scattering and the composite.
     static auto CreateFullscreenPipeline( FrameGraph& graph, cstr name, cstr shader ) -> FGPipelineHandle {
         return graph.Create( FGPipelineDescription{}
             .SetName( name )
@@ -70,67 +69,51 @@ namespace mikoto::renderer {
         ctx.EndRender();
     }
 
-    auto SubsurfaceScatteringModule::RegisterBlurPass( FrameGraph& graph, u32 axis, RenderResolution resolution ) -> void {
+    auto SubsurfaceScatteringModule::RegisterScatterPass( FrameGraph& graph, RenderResolution resolution, const bool isTemporal ) -> void {
         const auto [renderWidth, renderHeight]{ InferDimensions( resolution ) };
         const u32 width{ as<u32>( renderWidth ) };
         const u32 height{ as<u32>( renderHeight ) };
 
         auto& info{ graph.GetOrCreate<SubsurfaceScatteringInfo>() };
-        const auto& geometry{ graph.GetData<GeometrySceneInfo>() };
+        const auto output{ CreateSubsurfaceTarget( graph, "Subsurface_Scattered", width, height ) };
+        info.mScattered = output;
 
-        const auto name{ axis == 0 ? "Subsurface_Horizontal" : "Subsurface_Vertical" };
-        const auto output{ CreateSubsurfaceTarget( graph, name, width, height ) };
-        info.mFiltered[axis] = output;
-
-        if ( axis == 0 ) {
-            info.mBlurPipeline = CreateFullscreenPipeline( graph, "Subsurface_Blur", "SubsurfaceScattering_Frag.slang" );
-        }
-
+        const auto pipeline{ CreateFullscreenPipeline( graph, "Subsurface_Scatter", "SubsurfaceScatter_Frag.slang" ) };
         const auto original{ info.mDiffuse };
         const auto metadata{ info.mIdentityDepth };
-        const auto input{ axis == 0 ? original : info.mFiltered[0] };
-        const auto materials{ geometry.mMaterialBuffer };
-        const auto kernels{ geometry.mSubsurfaceBuffer };
-        const auto pipeline{ info.mBlurPipeline };
+        const auto materials{ graph.GetData<GeometrySceneInfo>().mMaterialBuffer };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
-        auto task{ FGTask::Raster( name ) };
-
-        // The original carries the material key even after the RGB-only first blur.
-        task.Reads( original );
-
-        if ( input.mHandle != original.mHandle ) {
-            task.Reads( input );
-        }
-
-        task.Reads( metadata )
+        graph.AddTask( FGTask::Raster( "Subsurface_Scatter" )
+            .Reads( original )
+            .Reads( metadata )
             .Reads( materials )
-            .Reads( kernels )
-            .ColorAttachment( output );
+            .Reads( camera )
+            .ColorAttachment( output )
+            .Executes( [=]( RasterContext& ctx, Blackboard& ) {
+                struct Parameters {
+                    SPointer mMaterials;
+                    SPointer mCamera;
+                    u32 mOriginal;
+                    u32 mMetadata;
+                    u32 mWidth;
+                    u32 mHeight;
+                    u32 mSamples;
+                    u32 mFrame;
+                };
 
-        graph.AddTask( task.Executes( [=]( RasterContext& ctx, Blackboard& ) {
-            struct Parameters {
-                SPointer mMaterials;
-                SPointer mKernels;
-                u32 mOriginal;
-                u32 mInput;
-                u32 mMetadata;
-                u32 mAxis;
-                u32 mWidth;
-                u32 mHeight;
-            } parameters{
-                .mMaterials = ctx.GetAddress( materials ),
-                .mKernels = ctx.GetAddress( kernels ),
-                .mOriginal = ctx.GetSRV( original ),
-                .mInput = ctx.GetSRV( input ),
-                .mMetadata = ctx.GetSRV( metadata ),
-                .mAxis = axis,
-                .mWidth = width,
-                .mHeight = height,
-            };
-
-            ctx.SetParameters( parameters );
-            DrawFullscreen( ctx, output, pipeline, width, height );
-        } ) );
+                ctx.SetParameters( Parameters{
+                    .mMaterials = ctx.GetAddress( materials ),
+                    .mCamera = ctx.GetAddress( camera ),
+                    .mOriginal = ctx.GetSRV( original ),
+                    .mMetadata = ctx.GetSRV( metadata ),
+                    .mWidth = width,
+                    .mHeight = height,
+                    .mSamples = isTemporal ? kTemporalScatterSamples : kScatterSamples,
+                    .mFrame = isTemporal ? as<u32>( RenderSystem::Get()->GetFrameIndex() ) : 0u,
+                } );
+                DrawFullscreen( ctx, output, pipeline, width, height );
+            } ) );
     }
 
     auto SubsurfaceScatteringModule::RegisterCompositePass( FrameGraph& graph, RenderResolution resolution, Multisampling multisampling ) -> void {
@@ -150,7 +133,8 @@ namespace mikoto::renderer {
         const auto original{ info.mDiffuse };
         const auto specular{ info.mSpecular };
         const auto ambient{ info.mAmbient };
-        const auto vertical{ info.mFiltered[1] };
+        const auto metadata{ info.mIdentityDepth };
+        const auto scattered{ info.mScattered };
         const auto materials{ geometry.mMaterialBuffer };
         const auto scene{ shading.mColorImage };
         const auto composite{ CreateSubsurfaceTarget( graph, "Subsurface_Composite", width, height ) };
@@ -160,7 +144,7 @@ namespace mikoto::renderer {
 
         auto task{ FGTask::Raster( "Subsurface_Composite" ) };
 
-        for ( const auto handle: { original, vertical, specular, ambient, scene } ) {
+        for ( const auto handle: { original, scattered, specular, ambient, metadata, scene } ) {
             task.Reads( handle );
         }
 
@@ -175,14 +159,15 @@ namespace mikoto::renderer {
                 u32 mSpecular;
                 u32 mAmbient;
                 u32 mScene;
-                u32 mPadding{};
+                u32 mMetadata;
             } parameters{
                 .mMaterials = ctx.GetAddress( materials ),
                 .mOriginal = ctx.GetSRV( original ),
-                .mFiltered = ctx.GetSRV( vertical ),
+                .mFiltered = ctx.GetSRV( scattered ),
                 .mSpecular = ctx.GetSRV( specular ),
                 .mAmbient = ctx.GetSRV( ambient ),
                 .mScene = ctx.GetSRV( scene ),
+                .mMetadata = ctx.GetSRV( metadata ),
             };
 
             ctx.SetParameters( parameters );
@@ -202,7 +187,7 @@ namespace mikoto::renderer {
         const auto metadata{ info.mIdentityDepth };
         const auto specular{ info.mSpecular };
         const auto ambient{ info.mAmbient };
-        const auto vertical{ info.mFiltered[1] };
+        const auto scattered{ info.mScattered };
         const auto raster{ shading.mRasterColorImage };
         const auto depth{ shading.mRasterDepthImage };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
@@ -223,7 +208,7 @@ namespace mikoto::renderer {
 
         auto task{ FGTask::Raster( "Subsurface_Composite_MSAA" ) };
 
-        for ( const auto handle: { original, vertical, specular, ambient, metadata } ) {
+        for ( const auto handle: { original, scattered, specular, ambient, metadata } ) {
             task.Reads( handle );
         }
 
@@ -256,7 +241,7 @@ namespace mikoto::renderer {
                 .mCamera = ctx.GetAddress( camera ),
                 .mMaterials = ctx.GetAddress( data.mMaterialBuffer ),
                 .mOriginal = ctx.GetSRV( original ),
-                .mFiltered = ctx.GetSRV( vertical ),
+                .mFiltered = ctx.GetSRV( scattered ),
                 .mSpecular = ctx.GetSRV( specular ),
                 .mAmbient = ctx.GetSRV( ambient ),
                 .mMetadata = ctx.GetSRV( metadata ),

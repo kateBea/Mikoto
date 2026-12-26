@@ -142,10 +142,10 @@ namespace mikoto::renderer {
         mResourceManager = eastl::make_unique<FGResourceManager>( mDevice );
         mReadbackManager = eastl::make_unique<FGReadbackManager>( mBlackboard, *mResourceManager );
         mTransients = eastl::make_unique<FGTransientAllocator>( mDevice );
-        mBindless = mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BindlessDescriptorTables );
 
-        if ( mBindless ) {
-            CreateBindlessTable();
+        if ( const auto *heap{ mDevice->GetDescriptorHeap() } ) {
+            mBindless = true;
+            mPipelineLayout = heap->GetPipelineLayout();
         }
 
         mFence = mDevice->CreateFence( mFenceValue++ );
@@ -164,35 +164,6 @@ namespace mikoto::renderer {
         for ( const auto &build: mPipelineBuilds ) {
             build.wait();
         }
-    }
-
-    auto FrameGraph::CreateBindlessTable() -> void {
-        // Every graph pipeline uses the same bindless layout and table.
-        auto layoutDescription{ rhi::DescriptorTableLayoutDescription{}
-            .SetVisibility( rhi::ShaderFlagsBits::All )
-            .SetRegisterSpace( MKT_DEFAULT_REGISTER_SPACE )
-            .AddBindlessItem( rhi::BindlessLayoutItem::Samplers( MKT_SAMPLER_BINDING, 1024 ) )
-            .AddBindlessItem( rhi::BindlessLayoutItem::TextureSRV( MKT_TEXTURE_SRV_BINDING, 4096 ) )
-            .AddBindlessItem( rhi::BindlessLayoutItem::TextureUAV( MKT_TEXTURE_UAV_BINDING, 4096 ) )
-            .AddBindlessItem( rhi::BindlessLayoutItem::RawBufferSRV( MKT_STRUCTURED_SRV_BINDING, 4096 ) )
-            .AddBindlessItem( rhi::BindlessLayoutItem::RawBufferUAV( MKT_STRUCTURED_UAV_BINDING, 4096 ) ) };
-
-        const bool rayTracingPipelines{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-        };
-        const bool rayQueries{
-            mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) &&
-            mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayQueries )
-        };
-        if ( rayTracingPipelines || rayQueries ) {
-            layoutDescription.AddBindlessItem( rhi::BindlessLayoutItem::AccelerationStructure( MKT_ACCELERATION_STRUCTURE_BINDING, 4096 ) );
-        }
-
-        mDescriptorAllocator = eastl::make_unique<FrameGraphDescriptorAllocator>(
-            mDevice, mDevice->CreateDescriptorTableLayout( layoutDescription ) );
-        mPipelineLayout = mDevice->CreatePipelineLayout( rhi::PipelineLayoutCreateDescription{}
-            .AddBindingLayout( mDescriptorAllocator->GetBindlessLayout() ) );
     }
 
     auto FrameGraph::IsBindless() const -> bool {
@@ -620,22 +591,6 @@ namespace mikoto::renderer {
 
     auto FrameGraph::GetGpuProfiler() const -> GpuProfiler * {
         return mGpuProfiler;
-    }
-
-    auto FrameGraph::GetDescriptorTable() const -> rhi::DescriptorTableHandle {
-        return GetDescriptorAllocator().GetDescriptorTable();
-    }
-
-    auto FrameGraph::GetDescriptorAllocator() -> FrameGraphDescriptorAllocator & {
-        return const_cast<FrameGraphDescriptorAllocator &>( std::as_const( *this ).GetDescriptorAllocator() );
-    }
-
-    auto FrameGraph::GetDescriptorAllocator() const -> const FrameGraphDescriptorAllocator & {
-        if ( !mDescriptorAllocator ) {
-            MKT_THROW_LOGIC_ERROR( "This frame graph has no bindless table; bind resources by slot." );
-        }
-
-        return *mDescriptorAllocator;
     }
 
     auto FrameGraph::GetTexture( FGTextureHandle handle ) const -> renderer::rhi::TextureHandle {

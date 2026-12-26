@@ -21,6 +21,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SurfaceModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/IndirectLightingModule.hh>
 
@@ -63,6 +64,10 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
+    auto IndirectLightingModule::SetFilmShift( const core::float4x4& shift ) -> void {
+        mFilmShift = shift;
+    }
+
     auto IndirectLightingModule::ResetHistory() -> void {
         mReflectionHistoryValid = false;
         mFrameIndex = 0;
@@ -101,14 +106,13 @@ namespace mikoto::renderer {
     auto IndirectLightingModule::RegisterSurfaceTargets( FrameGraph& graph, rhi::Multisampling samples ) -> void {
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
         auto& info{ graph.GetOrCreate<IndirectLightingModuleInfo>() };
-        // Single-sample opaque shading writes these from a compute shader when
-        // the visibility buffer is on (GeometryShadingModule::RegisterVisibilityShadingPass).
-        const bool visibilityShading{ samples == rhi::Multisampling::eMsaaX1 && graph.GetData<PrepassModuleInfo>().mVisibilityBufferEnabled };
+        // Deferred lighting writes these from a compute shader ( GeometryShadingModule::RegisterDeferredLighting ).
+        const bool isDeferred{ IsDeferred( graph ) };
         const auto target{ [&]( core::cstr name, rhi::Multisampling count ) {
             rhi::TextureUsageFlags usage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
                                           rhi::TextureUsageFlagsBits::CopySource | rhi::TextureUsageFlagsBits::CopyDest };
 
-            if ( visibilityShading && count == rhi::Multisampling::eMsaaX1 ) {
+            if ( isDeferred && count == rhi::Multisampling::eMsaaX1 ) {
                 usage = usage | rhi::TextureUsageFlagsBits::UnorderedAccess;
             }
 
@@ -138,7 +142,7 @@ namespace mikoto::renderer {
         const core::u32 traceWidth{ mSettings.mHalfResolution ? ( width + 1 ) / 2 : width };
         const core::u32 traceHeight{ mSettings.mHalfResolution ? ( height + 1 ) / 2 : height };
         const auto surface{ graph.GetData<IndirectLightingModuleInfo>() };
-        const auto position{ graph.GetData<PrepassModuleInfo>().mGBufferPositionTarget };
+        const auto distance{ graph.GetData<PrepassModuleInfo>().mGBufferDistanceTarget };
         const auto normal{ graph.GetData<PrepassModuleInfo>().mGBufferNormalTarget };
         const auto sceneColor{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
@@ -258,7 +262,7 @@ namespace mikoto::renderer {
         while ( mipCount < kMaxReflectionMips ) {
             const auto depthName{ string::Format( "SSR_Depth_{}", mipCount ) };
             depths[mipCount] = texture( depthName.c_str(), mipWidth, mipHeight, rhi::Format::eR32_FLOAT );
-            reduce( depthName.c_str(), mipCount == 0 ? position : depths[mipCount - 1],
+            reduce( depthName.c_str(), mipCount == 0 ? distance : depths[mipCount - 1],
                 depths[mipCount], mipWidth, mipHeight, mipCount == 0 ? 0 : 1, depthPipeline );
 
             if ( mipCount == 0 ) {
@@ -297,7 +301,7 @@ namespace mikoto::renderer {
             task.Reads( frameBuffer )
                 .Reads( camera );
 
-            for ( auto input: { position, normal, surface.mSurfaceResponse } ) {
+            for ( auto input: { distance, normal, surface.mSurfaceResponse } ) {
                 task.Reads( input );
             }
 
@@ -316,7 +320,7 @@ namespace mikoto::renderer {
                     SPointer mCamera;
                     std::array<core::u32, kMaxReflectionMips> mDepthMips;
                     core::u32 mMipCount;
-                    core::u32 mPosition;
+                    core::u32 mDistance;
                     core::u32 mNormal;
                     core::u32 mSurface;
                     core::u32 mHits;
@@ -326,7 +330,7 @@ namespace mikoto::renderer {
                     .mCamera = ctx.GetAddress( camera ),
                     .mDepthMips = {},
                     .mMipCount = mipCount,
-                    .mPosition = ctx.GetSRV( position ),
+                    .mDistance = ctx.GetSRV( distance ),
                     .mNormal = ctx.GetSRV( normal ),
                     .mSurface = ctx.GetSRV( surface.mSurfaceResponse ),
                     .mHits = ctx.GetUAV( hitPoints ),
@@ -345,7 +349,7 @@ namespace mikoto::renderer {
             task.Reads( frameBuffer )
                 .Reads( camera );
 
-            for ( auto input: { position, normal, surface.mSurfaceResponse, hitPoints, directions } ) {
+            for ( auto input: { distance, normal, surface.mSurfaceResponse, hitPoints, directions } ) {
                 task.Reads( input );
             }
 
@@ -364,26 +368,26 @@ namespace mikoto::renderer {
                     SPointer mCamera;
                     std::array<core::u32, kMaxReflectionMips> mColorMips;
                     core::u32 mMipCount;
-                    core::u32 mPosition;
+                    core::u32 mDistance;
                     core::u32 mNormal;
                     core::u32 mSurface;
                     core::u32 mHits;
                     core::u32 mDirections;
                     core::u32 mOutput;
-                    core::u32 mDistance;
+                    core::u32 mReflectionDistance;
                     core::u32 mSampler;
                 } parameters{
                     .mFrame = ctx.GetAddress( frameBuffer ),
                     .mCamera = ctx.GetAddress( camera ),
                     .mColorMips = {},
                     .mMipCount = mipCount,
-                    .mPosition = ctx.GetSRV( position ),
+                    .mDistance = ctx.GetSRV( distance ),
                     .mNormal = ctx.GetSRV( normal ),
                     .mSurface = ctx.GetSRV( surface.mSurfaceResponse ),
                     .mHits = ctx.GetSRV( hitPoints ),
                     .mDirections = ctx.GetSRV( directions ),
                     .mOutput = ctx.GetUAV( resolved ),
-                    .mDistance = ctx.GetUAV( reflectionDistance ),
+                    .mReflectionDistance = ctx.GetUAV( reflectionDistance ),
                     .mSampler = ctx.GetSampler( sampler ),
                 };
                 for ( core::u32 mip{}; mip < mipCount; ++mip ) {
@@ -399,7 +403,7 @@ namespace mikoto::renderer {
             task.Reads( frameBuffer )
                 .Reads( camera );
 
-            for ( auto input: { resolved, reflectionDistance, position, normal, surface.mSurfaceResponse, history, historyMetadata } ) {
+            for ( auto input: { resolved, reflectionDistance, distance, normal, surface.mSurfaceResponse, history, historyMetadata } ) {
                 task.Reads( input );
             }
 
@@ -413,8 +417,8 @@ namespace mikoto::renderer {
                     SPointer mFrame;
                     SPointer mCamera;
                     core::u32 mCurrent;
+                    core::u32 mReflectionDistance;
                     core::u32 mDistance;
-                    core::u32 mPosition;
                     core::u32 mNormal;
                     core::u32 mSurface;
                     core::u32 mHistory;
@@ -426,8 +430,8 @@ namespace mikoto::renderer {
                     .mFrame = ctx.GetAddress( frameBuffer ),
                     .mCamera = ctx.GetAddress( camera ),
                     .mCurrent = ctx.GetSRV( resolved ),
-                    .mDistance = ctx.GetSRV( reflectionDistance ),
-                    .mPosition = ctx.GetSRV( position ),
+                    .mReflectionDistance = ctx.GetSRV( reflectionDistance ),
+                    .mDistance = ctx.GetSRV( distance ),
                     .mNormal = ctx.GetSRV( normal ),
                     .mSurface = ctx.GetSRV( surface.mSurfaceResponse ),
                     .mHistory = ctx.GetSRV( history ),
@@ -493,7 +497,7 @@ namespace mikoto::renderer {
                 mPreviousView = mCamera->GetViewMatrix();
                 mPreviousProjection = mCamera->GetProjection();
                 mPreviousCameraPosition = mCamera->GetPosition();
-                mPreviousViewProjection = mPreviousProjection * mPreviousView;
+                mPreviousViewProjection = mFilmShift * mPreviousProjection * mPreviousView;
 
                 mReflectionHistoryValid = true;
                 ++mFrameIndex;

@@ -16,6 +16,9 @@
 // behind one. The pipelines blend the result by its alpha.
 
 #include "base/Canvas_Helpers.slang"
+#if defined( MKT_CANVAS_IN_SCENE )
+#include "base/AirLight.slang"
+#endif
 #include "base/CanvasShape.slang"
 #include "base/Text_Helpers.slang"
 
@@ -79,8 +82,7 @@ float4 GetCanvasGraphColor( CanvasVaryings input, uint record, float4 color ) {
 }
 #endif
 
-[shader( "fragment" )]
-float4 main( CanvasVaryings input ) : SV_Target0 {
+float4 GetCanvasColor( CanvasVaryings input ) {
     CanvasQuad quad = ( ( BufferReference<CanvasQuad> )parameters.mQuads )[input.mIndex];
     float4 color = quad.mColor;
 
@@ -117,5 +119,21 @@ float4 main( CanvasVaryings input ) : SV_Target0 {
     }
 
     color.a *= GetCanvasShapeCoverage( quad.mSize, quad.mRounding, quad.mStroke, input.mLocal );
+    return color;
+}
+
+[shader( "fragment" )]
+float4 main( CanvasVaryings input ) : SV_Target0 {
+    float4 color = GetCanvasColor( input );
+
+#if defined( MKT_CANVAS_IN_SCENE )
+    // Text in the scene stands behind haze and fog like everything else.
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+    float2 uv = input.mPosition.xy / camera.mScreenDimensions.xy;
+    float3 view = CameraViewFromDepth( camera, float2( uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0 ), input.mPosition.z );
+    float distance = camera.mProjection[3][3] != 0.0 ? abs( view.z ) : length( view );
+    color.rgb = ApplyAir( GetAirLight( camera.mAir, camera, uv, distance ), color.rgb );
+#endif
+
     return color;
 }

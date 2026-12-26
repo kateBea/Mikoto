@@ -53,14 +53,14 @@ struct TerrainSurfaceData {
     float4 mOptions;
     uint4 mWeights;
     uint4 mEnvironment;
-    float4 mLighting;
+    float4 mLighting;       // y the environment's intensity, z the shadow records, w 1 for an unlit overlay
     uint4 mControls;
     uint64_t mWeightBuffer;
-    uint64_t mLightBuffer;
     uint64_t mShadowBuffer;
     uint64_t mVirtualTexture;// TerrainVirtualRecord ( base/TerrainVirtual_Helpers ), or 0.
     uint64_t mHoles;        // one bit per quad ( TerrainGrid ), or 0.
     uint2 mHoleSize;        // quads
+    uint2 mPadding;
     TerrainFarGrass mGrass;
     float4 mRelief;         // x the detail range ( TerrainLodRecord ), 0 without raised layers; y the finest mesh's metres per vertex
     ColorGradientSettings mElevationGradient;

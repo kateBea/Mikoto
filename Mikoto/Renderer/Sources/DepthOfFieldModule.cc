@@ -157,9 +157,9 @@ namespace mikoto::renderer {
     }
 
     // Everything the shaders need about the camera and this frame's settings.
-    static auto GetFrame( const scene::Camera &camera, const DepthOfFieldQuality quality, const uint2 size ) -> DepthOfFieldFrame {
+    static auto GetFrame( const scene::Camera &camera, const f32 focusDistance, const DepthOfFieldQuality quality, const uint2 size ) -> DepthOfFieldFrame {
         const auto &settings{ camera.GetDepthOfFieldSettings() };
-        const auto lens{ GetCameraLens( settings ) };
+        const auto lens{ GetCameraLens( settings, focusDistance ) };
         const auto rings{ GetRingCount( quality ) };
         const auto halfSize{ GetHalf( size ) };
         const auto sensorWidth{ settings.mSensorWidth * kMetersPerMillimeter };
@@ -195,6 +195,10 @@ namespace mikoto::renderer {
 
     auto DepthOfFieldModule::SetCamera( const scene::Camera *camera ) -> void {
         mCamera = camera;
+    }
+
+    auto DepthOfFieldModule::SetFocusDistance( const f32 meters ) -> void {
+        mFocusDistance = meters;
     }
 
     auto DepthOfFieldModule::SetQuality( const DepthOfFieldQuality quality, const bool visualize ) -> void {
@@ -274,7 +278,7 @@ namespace mikoto::renderer {
                 DepthOfFieldFrame frame{ .mWidth = mSize.x, .mHeight = mSize.y };
 
                 if ( IsActive() ) {
-                    frame = GetFrame( *mCamera, mQuality, mSize );
+                    frame = GetFrame( *mCamera, mFocusDistance, mQuality, mSize );
                     frame.mVisualize = mVisualize ? 1 : 0;
                 }
 

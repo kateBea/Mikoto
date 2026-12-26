@@ -57,6 +57,7 @@ struct CanvasParameters {
     Pointer mQuads;
     Pointer mGlyphs;
     Pointer mTexts;
+    Pointer mCamera;    // for text in the scene; null on screens
     uint mSamplerID;
     uint mOffset;
     float2 mTargetSize;

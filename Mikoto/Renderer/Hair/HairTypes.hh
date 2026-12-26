@@ -75,6 +75,9 @@ namespace mikoto::renderer {
     /** HairStrandRecord::mFrame of a strand that follows its groom's transform ( not skinned ). */
     inline constexpr core::u32 kHairNoFrame{ ~0u };
 
+    /** HairGroomRecord::mMaterial of a groom that looks as its appearance says. */
+    inline constexpr core::u32 kHairNoMaterial{ ~0u };
+
     // HairGroomRecord::mOptions.x flags.
     inline constexpr core::u32 kHairSimulateBit{ 1u << 0 };// guides are simulated; otherwise they follow the pose rigidly
     inline constexpr core::u32 kHairResetBit{ 1u << 1 };   // positions restart from the pose this frame
@@ -103,8 +106,16 @@ namespace mikoto::renderer {
 
         core::uint4 mLayout{};            /**< first strand, strand count, points per strand, first point */
         core::uint4 mOptions{};           // flags, constraint iterations, first word of the density block, capsule count
+        core::uint4 mMaterial{ kHairNoMaterial, 0u, 0u, 0u }; /**< its row in HairStorage::eMaterials */
         /** Capsule c: end A ( xyz, world ) and radius ( w ) in [ 2 c ], end B in [ 2 c + 1 ]. */
         core::float4 mCapsules[kHairMaxCapsules * 2]{};
+    };
+
+    /** A card as shaders read it ( asset::GroomCard ). */
+    struct HairCardRecord {
+        core::u32 mStrand{}; /**< global index */
+        core::uint3 mPadding{};
+        core::float4 mPicture{};
     };
 
     /** A strand as shaders read it: its groom, its guide and how it is turned against it. */
@@ -112,6 +123,9 @@ namespace mikoto::renderer {
         core::u32 mGroom{};
         core::u32 mGuide{}; /**< global index of the strand that guides it ( a guide guides itself ) */
         core::u32 mFrame{ kHairNoFrame }; /**< its skinned root frame, or kHairNoFrame */
+        core::f32 mLength{};
+        core::float2 mRootUv{};
+        core::f32 mRandom{};
         core::u32 mPadding{};
     };
 

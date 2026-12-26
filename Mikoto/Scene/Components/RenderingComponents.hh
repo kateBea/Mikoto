@@ -328,10 +328,8 @@ namespace mikoto::scene {
         auto operator=( const CameraComponent &other ) -> CameraComponent & = default;
         auto operator=( CameraComponent &&other ) -> CameraComponent & = default;
 
-        auto SetGamma( float gamma ) -> void;
         auto SetMainCamera( bool main ) -> void;
         auto SetSkyboxBlur( float value ) -> void;
-        auto SetExposure( float exposure ) -> void;
         auto SetFixedAspectRatio( bool value ) -> void;
 
         auto SetClearFlags( CameraClearFlags bg ) -> void;
@@ -351,14 +349,12 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetClearColor() const -> renderer::rhi::Color;
 
-        MKT_NODISCARD auto GetGamma() const -> float;
-        MKT_NODISCARD auto GetExposure() const -> float;
         MKT_NODISCARD auto GetSkyboxBlur() const -> float;
 
         ~CameraComponent() = default;
 
     private:
-        // Gamma, exposure, background and clear colour live in the camera's CameraLook.
+        // Background and clear colour live in the camera's CameraLook.
         core::Ref<scene::SceneCamera> mCamera{};
 
         bool mMainCam{ true };

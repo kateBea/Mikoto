@@ -11,12 +11,15 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <limits>
+
 #include <EASTL/algorithm.h>
 
 #include <Core/Profiler.hh>
 
 #include <Material/SkyboxMaterial.hh>
 
+#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/FrameGraphTask.hh>
@@ -30,6 +33,9 @@ namespace mikoto::renderer {
     static constexpr core::u32 kFirstSourceSlot{ 9 };
     static constexpr core::u32 kLightingAtlasSlot{ 17 };
     static constexpr core::u32 kBrdfSlot{ 18 };
+    // Red, green, blue, the sky's share, validity, index ( CompatibilityIBL.slang ).
+    static constexpr core::u32 kFirstProbeSlot{ 24 };
+    static constexpr core::u32 kProbeTextureCount{ 6 };
     static constexpr core::u32 kBakeParameterSlot{};
 
     // Match the atlas layout in CompatibilityIBL.slang: one tile per roughness level plus
@@ -88,6 +94,10 @@ namespace mikoto::renderer {
     auto CompatibilityEnvironmentModule::AddLightingBindings( FGPipelineDescription &pipeline ) -> void {
         pipeline.AddBinding( rhi::BindingLayoutItem::TextureSRV( kLightingAtlasSlot ) );
         pipeline.AddBinding( rhi::BindingLayoutItem::TextureSRV( kBrdfSlot ) );
+
+        for ( core::u32 texture{}; texture < kProbeTextureCount; ++texture ) {
+            pipeline.AddBinding( rhi::BindingLayoutItem::TextureSRV( kFirstProbeSlot + texture ) );
+        }
     }
 
     auto CompatibilityEnvironmentModule::DeclareReads( FGTask &task, const CompatibilityTargets &targets ) -> void {
@@ -116,6 +126,40 @@ namespace mikoto::renderer {
     auto CompatibilityEnvironmentModule::BindLighting( ShaderContext &context, const CompatibilityTargets &targets ) const -> void {
         context.BindTexture( kLightingAtlasSlot, mEnvironment.mLit ? targets.mEnvironmentLighting : targets.mFallback );
         context.BindTexture( kBrdfSlot, targets.mBrdfLut );
+
+        const auto &probes{ mProbes.mTextures };
+        const eastl::array<rhi::TextureHandle, kProbeTextureCount> textures{ probes.mColors[0], probes.mColors[1], probes.mColors[2], probes.mSky,
+            probes.mValidity, probes.mIndex };
+
+        for ( core::u32 texture{}; texture < kProbeTextureCount; ++texture ) {
+            context.BindExternalTexture( kFirstProbeSlot + texture, textures[texture] ? textures[texture] : mNoProbes );
+        }
+    }
+
+    auto CompatibilityEnvironmentModule::PrepareProbes( const scene::World *world, const core::float3 &eye, const bool isEnabled ) -> void {
+        mProbes = {};
+
+        if ( !world || !isEnabled ) {
+            return;
+        }
+
+        core::f32 nearest{ std::numeric_limits<core::f32>::max() };
+
+        // They come smallest first, so of several the camera is in, the first stays.
+        for ( const auto &volume: GetProbeVolumes( *world ) ) {
+            const auto &shape{ volume.mShape };
+            core::float3 outside{};
+
+            for ( core::i32 axis{}; axis < 3; ++axis ) {
+                const core::f32 local{ glm::dot( shape.mRows[axis], core::float4{ eye, 1.0f } ) };
+                outside[axis] = glm::max( glm::max( -local, local - shape.mSize[axis] ), 0.0f );
+            }
+
+            if ( const auto distance{ glm::length( outside ) }; distance < nearest ) {
+                nearest = distance;
+                mProbes = volume;
+            }
+        }
     }
 
     auto CompatibilityEnvironmentModule::Register( FrameGraph &graph, CompatibilityTargets &targets ) -> void {
@@ -124,6 +168,22 @@ namespace mikoto::renderer {
         // A new graph has empty targets: everything is baked again.
         mBakedSources = {};
         mBaked = false;
+
+        if ( !mNoProbes ) {
+            constexpr core::u32 kNothing{};
+            mNoProbes = RenderSystem::Get().GetGpuDevice()->CreateTexture( rhi::TextureCreateDescription{}
+                .SetName( "Compatibility.NoProbes" )
+                .SetWidth( 1 )
+                .SetHeight( 1 )
+                .SetDepth( 1 )
+                .SetDimensions( rhi::TextureDimension::eTexture3D )
+                .SetFormat( rhi::Format::eRGBA8_UNORM )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource )
+                .SetInitialData( rhi::TextureData{
+                    .mBytes = memory::BufferSpanHandle::New( &kNothing, sizeof( kNothing ) ),
+                    .mFormat = rhi::Format::eRGBA8_UNORM,
+                } ) );
+        }
 
         const auto renderTarget{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource };
         targets.mFallback = CreateTarget( graph, "Compatibility.Fallback", { .mWidth = 1, .mHeight = 1 }, rhi::Format::eRGBA8_UNORM,

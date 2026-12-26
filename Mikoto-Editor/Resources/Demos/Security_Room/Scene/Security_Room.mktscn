@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 88,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -250,8 +298,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -402,8 +448,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -544,8 +588,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -696,8 +738,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -3414,146 +3454,6 @@
     },
     {
       "Type": 5,
-      "ID": 74,
-      "TagComponent": {
-        "Name": "Intro / panel",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.85,
-          2.0,
-          7.5
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.04,
-          1.0,
-          2.5
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 1
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 75,
-      "TagComponent": {
-        "Name": "Intro / heading",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.79,
-          2.6,
-          9.8
-        ],
-        "Rotation": [
-          0,
-          90,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Security room",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
-        "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 76,
-      "TagComponent": {
-        "Name": "Intro / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.79,
-          2.25,
-          9.8
-        ],
-        "Rotation": [
-          0,
-          90,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Every screen in front of you shows a camera in the yard,\ndrawn live. 1 to 4 choose what the main monitor shows, L how\nits picture looks. V records what you see to an MP4 file,\nand P plays that file on the right screen.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.12,
-        "WorldSize": 0.12,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 5,
       "ID": 77,
       "TagComponent": {
         "Name": "Recursion / panel",
@@ -3562,7 +3462,7 @@
       "TransformComponent": {
         "Position": [
           -8.85,
-          2.0,
+          1.3,
           13.5
         ],
         "Rotation": [
@@ -3572,8 +3472,8 @@
         ],
         "Scale": [
           0.04,
-          1.0,
-          2.5
+          0.3,
+          0.8701
         ],
         "Uniform Scale": false
       },
@@ -3595,9 +3495,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -8.79,
-          2.6,
-          15.8
+          -8.78,
+          1.209,
+          13.5
         ],
         "Rotation": [
           0,
@@ -3616,71 +3516,18 @@
         "Contents": "Camera 4",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 79,
-      "TagComponent": {
-        "Name": "Recursion / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.79,
-          2.25,
-          15.8
-        ],
-        "Rotation": [
-          0,
-          90,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "It looks at the wall of screens, its own included. A\nscreen that sees itself shows its last picture, so the\nroom repeats inside it. Walk out of the door and past\nthe cameras to see yourself.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.12,
-        "WorldSize": 0.12,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3974,8 +3821,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -3989,7 +3834,7 @@
       "Type": 0,
       "ID": 86,
       "TagComponent": {
-        "Name": "Security HUD",
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -4010,181 +3855,45 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "CanvasComponent": {
-        "Version": 2,
-        "Overlay": true,
-        "ReferenceSize": [
-          1920,
-          1080
-        ],
-        "WorldScale": 0.001,
-        "SortOrder": 10,
-        "Elements": [
-          {
-            "Id": 1,
-            "Parent": 0,
-            "Name": "Recording",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              950
-            ],
-            "Size": [
-              420,
-              32
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.45,
-              0.4,
-              1
-            ],
-            "Text": "",
-            "FontSize": 24,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 87,
+          "TagComponent": {
+            "Name": "Station / Camera 4",
+            "Visibility": true
           },
-          {
-            "Id": 2,
-            "Parent": 0,
-            "Name": "Look",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+          "TransformComponent": {
             "Position": [
-              40,
-              985
+              -5.35,
+              0.0,
+              13.5
             ],
-            "Size": [
-              420,
-              30
+            "Rotation": [
+              0,
+              90.0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1
-            ],
-            "Text": "",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+            "Uniform Scale": false
           },
-          {
-            "Id": 3,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              1030
-            ],
-            "Size": [
-              420,
-              30
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
-              1
-            ],
-            "Text": "1 - 4: camera on the main monitor    L: its look    V: record    P: play the recording    WASD: walk    Right mouse: orbit",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
-          }
-        ]
-      }
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Camera 4\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

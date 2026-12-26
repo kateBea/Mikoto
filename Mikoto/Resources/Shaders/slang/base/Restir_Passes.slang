@@ -13,12 +13,12 @@
 // limitations under the License.
 
 // What the ReSTIR passes ( Restir_Comp.slang, RestirPT_Comp.slang ) share: RTXDI's reservoir
-// layout and runtime parameters, the reservoir arrays, the DLSS motion of a pixel's hit, and how
-// resampled light joins DLSS RR's noisy colour.
+// layout and runtime parameters, the reservoir arrays, the motion of a pixel's hit, and how
+// resampled light joins the denoisers' noisy picture.
 
 #pragma once
 
-#include "PathTracing_DlssOutput.slang"
+#include "PathTracing_DenoiserOutput.slang"
 #include "Restir_Bridge.slang"
 
 static const uint kRestirGroupSize = 8;
@@ -49,18 +49,37 @@ uint GetRestirFinalArray( RestirFrame frame, bool previousFrame ) {
     return ( frame.mFrameIndex + ( previousFrame ? 1u : 0u ) ) & 1u;
 }
 
-// Where the hit was last frame, from the same previous positions DLSS RR's motion uses.
+// Where the hit was last frame, as the guides' motion has it.
 float3 GetRestirMotion( RAB_Surface surface ) {
-    DlssRayData dlss = LoadBufferValue<DlssRayData>( Parameters.mReconstruction, 0 );
+    DenoiserRayData data = GetDenoiserRayData();
     Hit hit = ( Hit )0;
     hit.mInstance = surface.mRecord.mHit.x;
     hit.mTriangle = surface.mRecord.mHit.y;
     hit.mBarycentrics = asfloat( surface.mRecord.mHit.zw );
     float3 position = RAB_GetSurfaceWorldPos( surface );
-    return float3( GetDlssMotion( dlss, float4( position, 1.0 ), float4( GetDlssPreviousPosition( dlss, hit ), 1.0 ) ), 0.0 );
+    return float3( GetGuideMotion( data, float4( position, 1.0 ), float4( GetPreviousPosition( data, hit ), 1.0 ) ).xy, 0.0 );
 }
 
-// Resampled light reaches the colour once per pixel, while the colour averages the frame's samples.
-void AddRestirLight( uint2 pixel, RestirFrame frame, float3 light ) {
-    RayImages[frame.mColorImage][pixel] += float4( light / float( max( frame.mSamples, 1u ) ), 0.0 );
+// Light resampled at a surface, and how much of it the surface scattered diffusely.
+struct RestirLight {
+    float3 mLight;
+    float3 mDiffuse;
+};
+
+RestirLight MakeRestirLight( float3 light, float3 diffuseShare ) {
+    RestirLight result;
+    result.mLight = light;
+    result.mDiffuse = light * diffuseShare;
+    return result;
+}
+
+// Resampled light reaches the picture once per pixel, while the picture averages the frame's samples.
+void AddRestirLight( uint2 pixel, RestirFrame frame, RestirLight light ) {
+    float weight = 1.0 / float( max( frame.mSamples, 1u ) );
+    RayImages[frame.mColorImage][pixel] += float4( light.mLight * weight, 0.0 );
+
+    if ( frame.mDiffuseImage != 0 ) {
+        RayImages[frame.mDiffuseImage][pixel] += float4( light.mDiffuse * weight, 0.0 );
+        RayImages[frame.mSpecularImage][pixel] += float4( ( light.mLight - light.mDiffuse ) * weight, 0.0 );
+    }
 }

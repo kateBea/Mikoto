@@ -69,11 +69,10 @@ namespace mikoto::asset {
         AssetMemoryUsage mInFlightBudget{ core::usize{ 512 } * 1024 * 1024, core::usize{ 256 } * 1024 * 1024 };
 
         /**
-         * Soft payload budgets: requested or externally referenced assets cannot
-         * be forcibly freed. These exclude renderer targets and GPU driver heaps.
+         * Soft payload budget: requested or externally referenced assets cannot
+         * be forcibly freed. Graphics memory is measured instead ( ResidencySystem ).
          */
         core::usize mCpuBudgetBytes{ core::usize{ 512 } * 1024 * 1024 };
-        core::usize mGpuBudgetBytes{ core::usize{ 2048 } * 1024 * 1024 };
     };
 
     /** What streaming is doing now. */
@@ -111,6 +110,9 @@ namespace mikoto::asset {
         /** Drops what is waiting and refuses new work. Loads that already run finish. */
         auto StopRequests() -> void;
         auto Update( bool loadOnOwnerThread = false ) -> void;
+
+        /** Unused assets go at once while graphics memory is short. */
+        auto SetGpuMemoryShort( bool isShort ) -> void;
 
         /** Raises the priority of a load that is waiting. It is never lowered. */
         auto Promote( AssetID id, LoadPriority priority ) -> void;
@@ -153,6 +155,7 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto TryDequeue( Job& job ) -> bool;
         MKT_NODISCARD auto GetPayloadUsage() const -> AssetMemoryUsage;
+        MKT_NODISCARD auto IsOverBudget( const AssetMemoryUsage& usage ) const -> bool;
 
     private:
         mutable std::mutex mMutex{};
@@ -185,6 +188,7 @@ namespace mikoto::asset {
             AssetLoadRegistry<VideoClip>> mRegistries{};
 
         bool mAccepting{};
+        bool mIsGpuMemoryShort{};
         bool mInitialized{};
     };
 }// namespace mikoto::asset

@@ -34,7 +34,7 @@ namespace mikoto::renderer {
         core::f32 mBladeRotation{};
     };
 
-    MKT_NODISCARD auto GetCameraLens( const scene::DepthOfFieldSettings &settings ) -> CameraLens;
+    MKT_NODISCARD auto GetCameraLens( const scene::DepthOfFieldSettings &settings, core::f32 focusDistance ) -> CameraLens;
 
 }// namespace mikoto::renderer
 

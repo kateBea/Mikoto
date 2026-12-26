@@ -2,7 +2,7 @@ using Mikoto;
 
 /// <summary>Station 4: G counts down with an async method ( Unity's Awaitable ): each await
 /// resumes on the engine thread a second later, with no coroutine and no timer. Pressing G again
-/// abandons the running countdown and starts a new one. After "Go!" it waits for H.</summary>
+/// abandons the running countdown and starts a new one. After "Go!" it waits for K.</summary>
 public sealed class Countdown : Behaviour
 {
     public int From = 3;
@@ -42,9 +42,9 @@ public sealed class Countdown : Behaviour
             }
         }
 
-        Show("C#: Go!\nhold H");
+        Show("C#: Go!\nhold K");
 
-        while (!Input.GetKey(Key.H))
+        while (!Input.GetKey(Key.K))
         {
             await Awaitable.NextFrameAsync();
 

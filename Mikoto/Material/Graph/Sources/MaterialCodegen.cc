@@ -287,6 +287,9 @@ namespace mikoto::material::graph {
             case MaterialInput::eSceneDepth: return "input.mDepth";
             case MaterialInput::eParticleAge: return "input.mParticleAge";
             case MaterialInput::eDensity: return "input.mDensity";
+            case MaterialInput::eStrandPosition: return "input.mStrand.x";
+            case MaterialInput::eStrandRandom: return "input.mStrand.y";
+            case MaterialInput::eStrandLength: return "input.mStrand.z";
             case MaterialInput::eHeight: return "input.mWorldPosition.y";
             case MaterialInput::eObjectPosition: return "GetMaterialGraphObjectPosition( input )";
             case MaterialInput::eObjectNormal: return "GetMaterialGraphObjectNormal( input )";

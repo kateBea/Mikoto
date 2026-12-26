@@ -163,7 +163,7 @@ namespace mikoto::scene {
         auto settings{ view->GetSettings() };
         settings.mResolution = kCaptureResolutions[index];
         settings.mSceneRadianceOutput = true;
-        settings.mMultisampling = renderer::rhi::Multisampling::eMsaaX1;
+        settings.mAntiAliasing = renderer::AntiAliasing::eNone;
         settings.mShadowQuality = kCaptureShadowQuality;
         settings.mScreenSpaceReflections.mEnabled = false;
         settings.mOcclusionCullingEnabled = false;

@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 202,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -388,8 +436,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -693,7 +739,7 @@
       "TransformComponent": {
         "Position": [
           -11.0,
-          2.1,
+          1.55,
           -6.4
         ],
         "Rotation": [
@@ -702,8 +748,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          0.85,
+          0.64,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -746,9 +792,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -13.45,
-          2.6,
-          -6.300000000000001
+          -11.0,
+          1.459,
+          -6.29
         ],
         "Rotation": [
           0,
@@ -764,74 +810,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  Types",
+        "Contents": "Types",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 19,
-      "TagComponent": {
-        "Name": "1  Types / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -13.45,
-          2.25,
-          -6.300000000000001
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Turret.lua starts with --!strict and says what its\nfields are. Misspell one and save: Compiler Status\nnames the file and the line, before Play.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1014,7 +1007,7 @@
       "TransformComponent": {
         "Position": [
           -4.4,
-          2.1,
+          1.55,
           -6.4
         ],
         "Rotation": [
@@ -1023,8 +1016,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          0.85,
+          1.2744,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1067,9 +1060,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -6.8500000000000005,
-          2.6,
-          -6.300000000000001
+          -4.4,
+          1.459,
+          -6.29
         ],
         "Rotation": [
           0,
@@ -1085,74 +1078,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  An endless loop",
+        "Contents": "An endless loop",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 25,
-      "TagComponent": {
-        "Name": "2  An endless loop / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -6.8500000000000005,
-          2.25,
-          -6.300000000000001
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Click the console. Its script never leaves a loop:\nafter two seconds the engine ends it with an error\nthat names the line, and the game goes on.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -6796,7 +6736,7 @@
       "TransformComponent": {
         "Position": [
           3.4,
-          2.1,
+          1.55,
           -6.4
         ],
         "Rotation": [
@@ -6805,8 +6745,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          0.85,
+          2.0648,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -6849,9 +6789,9 @@
       },
       "TransformComponent": {
         "Position": [
-          0.9499999999999997,
-          2.6,
-          -6.300000000000001
+          3.4,
+          1.459,
+          -6.29
         ],
         "Rotation": [
           0,
@@ -6867,74 +6807,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  Interpreter and native code",
+        "Contents": "Interpreter and native code",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 192,
-      "TagComponent": {
-        "Name": "3  Interpreter and native code / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0.9499999999999997,
-          2.25,
-          -6.300000000000001
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The same script twice. The green flock's starts with\n--!native, so it is compiled to machine code. The\nlabels show what a step of 200 birds costs.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -7073,7 +6960,7 @@
       "TransformComponent": {
         "Position": [
           10.8,
-          2.1,
+          1.55,
           -6.4
         ],
         "Rotation": [
@@ -7082,8 +6969,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          0.85,
+          0.9845,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -7126,9 +7013,9 @@
       },
       "TransformComponent": {
         "Position": [
-          8.350000000000001,
-          2.6,
-          -6.300000000000001
+          10.8,
+          1.459,
+          -6.29
         ],
         "Rotation": [
           0,
@@ -7144,74 +7031,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  Benchmark",
+        "Contents": "Benchmark",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 197,
-      "TagComponent": {
-        "Name": "4  Benchmark / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          8.350000000000001,
-          2.25,
-          -6.300000000000001
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Click the console for the time of three loops:\nmaths on numbers, calls into the engine,\nand maths on Vector3.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -7225,9 +7059,9 @@
     },
     {
       "Type": 0,
-      "ID": 198,
+      "ID": 197,
       "TagComponent": {
-        "Name": "Help",
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -7248,73 +7082,156 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "CanvasComponent": {
-        "Version": 2,
-        "Overlay": true,
-        "ReferenceSize": [
-          1920,
-          1080
-        ],
-        "WorldScale": 0.001,
-        "SortOrder": 10,
-        "Elements": [
-          {
-            "Id": 1,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 198,
+          "TagComponent": {
+            "Name": "Station / Types",
+            "Visibility": true
+          },
+          "TransformComponent": {
             "Position": [
-              40,
-              1030
+              -11.0,
+              0.0,
+              -2.9
             ],
-            "Size": [
-              1500,
-              30
+            "Rotation": [
+              0,
+              0.0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Types\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 199,
+          "TagComponent": {
+            "Name": "Station / An endless loop",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -4.4,
+              0.0,
+              -2.9
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
               1
             ],
-            "Text": "WASD: walk    Shift: run    Right mouse: orbit    Left mouse: click the consoles",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
-          }
-        ]
-      }
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"An endless loop\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 200,
+          "TagComponent": {
+            "Name": "Station / Interpreter and native code",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.4,
+              0.0,
+              -2.9
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Interpreter and native code\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 201,
+          "TagComponent": {
+            "Name": "Station / Benchmark",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              10.8,
+              0.0,
+              -2.9
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Benchmark\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

@@ -24,12 +24,15 @@ public sealed class CallbackLogger : Behaviour
     [Tooltip("The name the log lines start with.")]
     public string Label = "Actor";
 
-    [Tooltip("The player: also prints the controls and, once a second, whether it stands on something.")]
+    [Tooltip("The player: also shows the newest event and prints, once a second, whether it stands on something.")]
     public bool IsPlayer;
 
     private readonly Dictionary<(bool Trigger, ulong Other), double> _nextStayLog = [];
     private CharacterController? _character;
     private double _nextGroundedLog = GroundedLogSeconds;
+
+    // The newest line of any actor, for the interface.
+    private static string s_last = "Nothing yet";
 
     private ulong Id => Actor.Reference.Actor;
 
@@ -38,7 +41,8 @@ public sealed class CallbackLogger : Behaviour
         if (IsPlayer)
         {
             _character = GetComponent<CharacterController>();
-            Debug.Log("Physics callbacks: focus Game, WASD moves, Space jumps, R resets. Walk into both colored trigger zones and touch the solid blocks.");
+            s_last = "Nothing yet";
+            Demo.AddControls(panel => panel.Readout("Last event", () => s_last));
         }
 
         Debug.Log($"[{Label}] Awake ({Id})");
@@ -75,7 +79,11 @@ public sealed class CallbackLogger : Behaviour
 
     private void OnDestroy() => Debug.Log($"[{Label}] OnDestroy ({Id})");
 
-    private void Report(string message, Actor? other) => Debug.Log($"[{Label}] {message} / other: {other?.Name ?? "none"} ({other?.Reference.Actor ?? 0})");
+    private void Report(string message, Actor? other)
+    {
+        s_last = $"{Label}: {message}\n{other?.Name ?? "none"}";
+        Debug.Log($"[{Label}] {message} / other: {other?.Name ?? "none"} ({other?.Reference.Actor ?? 0})");
+    }
 
     private void ReportStay(string message, Actor? other, bool trigger)
     {

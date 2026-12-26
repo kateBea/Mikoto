@@ -34,6 +34,7 @@ uint2 main( VisibilityVertexOutput input, uint triangle : SV_PrimitiveID ) : SV_
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
             normalize( input.mGraphNormal ), input.mGraphColor,
             ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+        SetMaterialGraphView( graphInput, LoadBufferValue<CameraInfo>( parameters.mCameraBda, 0 ) );
         MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
         SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mSlot );
         ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
@@ -50,5 +51,5 @@ uint2 main( VisibilityVertexOutput input, uint triangle : SV_PrimitiveID ) : SV_
         }
     }
 
-    return PackVisibility( input.mSlot, triangle );
+    return PackVisibility( input.mSlot, input.mFirstTriangle + triangle );
 }

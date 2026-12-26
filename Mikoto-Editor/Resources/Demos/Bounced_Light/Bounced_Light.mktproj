@@ -1,0 +1,45 @@
+# Four rooms that are lit by light from their own walls.
+{
+  "Version": 1,
+  "Project": "Bounced Light",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Bounced_Light.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 2,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 50,
+    "BloomEnabled": true,
+    "IndirectLighting": 2
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -15.0,
+      2.4,
+      7.0
+    ],
+    "Direction": [
+      0.0,
+      -0.0725,
+      -0.9974
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 1000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

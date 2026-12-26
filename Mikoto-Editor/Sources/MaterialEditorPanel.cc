@@ -44,6 +44,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/DecalInspector.hh>
+#include <Application/WeatherInspector.hh>
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 
@@ -950,7 +951,7 @@ namespace mikoto::editor {
                 const auto path{ OpenFileDialog( filters ) };
 
                 if ( !path.IsEmpty() ) {
-                    auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
+                    auto loaded{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, material::GetTextureKind( type ) ) };
 
                     if ( !loaded.IsReady() ) {
                         MKT_THROW_RUNTIME_ERROR( MKT_LOC( "material_editor_texture_could_not_be_loaded" ).c_str() );
@@ -1099,6 +1100,8 @@ namespace mikoto::editor {
             mMaterial->SetDecalChannels( decalChannels );
             changed = true;
         }
+
+        changed |= WeatherInspector::DrawWeatherResponse( *mMaterial );
 
         changed |= DrawSurfaceDetail( *mMaterial );
 

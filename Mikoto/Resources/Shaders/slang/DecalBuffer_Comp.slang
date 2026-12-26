@@ -14,7 +14,7 @@
 
 // The DBuffer pass ( base/DecalBuffer_Helpers ): one lane per pixel of the depth prepass. The pixel's
 // position comes back from depth, its geometric normal and footprint from its neighbours, its decal
-// layers from the prepass colour's alpha. The material decals binned into its cluster are evaluated
+// layers from the instance the visibility buffer names, or the terrain's. The material decals binned into its cluster are evaluated
 // in sort order: each decal's surface material runs with the decal's UVs as its UV sets, the box as
 // its object space and the receiver's normal, and the result composes into the pixel's entry.
 //
@@ -32,13 +32,14 @@
 #include "base/Animation_Helpers.slang"
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
-#include "base/ClusteringLights_Helpers.slang"
+#include "base/ClusterLists_Helpers.slang"
 #include "base/DecalBuffer_Helpers.slang"
 #include "base/DecalMeshId_Helpers.slang"
 #include "base/Geometry_Helpers.slang"
 #include "base/Material_Helpers.slang"
 #include "base/MaterialGraph_Helpers.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/NormalMap_Helpers.slang"
 #include "base/ShaderConstants.slang"
 #include "base/VisibilityBuffer_Helpers.slang"
 
@@ -47,14 +48,14 @@ struct DecalBufferParams {
     uint64_t mCamera;
     uint64_t mScene;    // the geometry scene: DBuffer mesh decals
     uint mDepth;        // the prepass depth
-    uint mReceivers;    // the prepass colour: decal layers in alpha
+    uint mVisibility;   // what lies in each pixel: its decal layers
     uint mMeshDecalIds; // the DBuffer mesh decal over each pixel
     uint mSampler;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DecalBufferParams, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures2D;
-MKT_DECLARE_TEXTURE_SRV( Texture2D<uint2> ) meshDecalIds;
+MKT_DECLARE_TEXTURE_SRV( Texture2D<uint2> ) identities;
 MKT_DECLARE_SAMPLERS samplers;
 
 // How far a mesh decal may lie from the surface it changes: 5 mm, plus 0.5% of the view distance
@@ -128,7 +129,7 @@ DecalMaterialSample EvaluateDecalMaterial( MaterialParameters material, DecalMat
     result.mNormal = float3( 0.0, 0.0, 1.0 );
     int normalTexture = GetMaterialTexture( material, MaterialMapNormal );
     if ( normalTexture != INVALID_TEXTURE_INDEX ) {
-        result.mNormal = maps.Sample( MaterialMapNormal, normalTexture ).xyz * 2.0 - 1.0;
+        result.mNormal = UnpackNormal( maps.Sample( MaterialMapNormal, normalTexture ).xy );
         result.mNormal.xy *= material.mNormalScale;
     }
 
@@ -294,6 +295,12 @@ void ApplyMeshDecal( inout DecalBufferEntry entry, uint slot, uint triangle, Dec
         decalNormal, weight, weight );
 }
 
+// The decal layers of whatever covers a pixel.
+uint GetDecalReceiverLayers( uint2 packed ) {
+    return IsVisibilityForeign( packed ) ? GetVisibilityForeignDecalLayers( packed ) & kGeometryDecalLayerMask
+        : GetGeometryDecalLayers( LoadGeometryInstanceRecord( LoadGeometryScene( parameters.mScene ), UnpackVisibility( packed ).mSlot ).mFlags );
+}
+
 // The world position at a pixel: NDC from the pixel centre and the ordinary-Z depth.
 float3 GetPixelWorldPosition( CameraInfo camera, int2 pixel, float depth, float2 dimensions ) {
     float2 uv = ( float2( pixel ) + 0.5 ) / dimensions;
@@ -351,18 +358,16 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     receiver.mPositionDy = dy;
     receiver.mGeometricNormal = normal;
     receiver.mViewPosition = camera.mViewPosition.xyz;
-    receiver.mLayers = DecodeDecalReceiverLayers( textures2D[parameters.mReceivers].Load( int3( pixel, 0 ) ).a );
+    receiver.mLayers = GetDecalReceiverLayers( identities[parameters.mVisibility].Load( int3( pixel, 0 ) ) );
     receiver.mTransparent = false;
     SamplerState sampler = samplers[parameters.mSampler];
 
-    if ( frame.mClusters != 0 ) {
+    if ( frame.mCount != 0 && frame.mGrid.w != 0 ) {
         float3 viewPosition = mul( camera.mViewMatrix, float4( position, 1.0 ) ).xyz;
-        uint cluster = ComputeTileIndex( viewPosition, frame.mGridSize.xyz, camera.mPlanes.xy, float4( float2( pixel ) + 0.5, 0.0, 1.0 ),
-            camera.mScreenDimensions.xy );
-
-        uint count = cluster < frame.mClusterCount ? LoadClusterItemCount( frame.mClusters, kDecalMaxPerCluster, cluster ) : 0;
-        for ( uint slot = 0; slot < count; ++slot ) {
-            uint index = LoadClusterItem( frame.mClusters, kDecalMaxPerCluster, cluster, slot );
+        uint cluster = GetPixelCluster( frame.mGrid.xyz, camera.mPlanes.xy, camera.mScreenDimensions.xy, viewPosition, float2( pixel ) + 0.5 );
+        ClusterRange range = LoadClusterRange( frame.mLists, frame.mCapacity, cluster );
+        for ( uint slot = 0; slot < range.mCount; ++slot ) {
+            uint index = LoadClusterItem( frame.mIndices, range.mFirst + slot );
             if ( index >= frame.mCount ) {
                 continue;
             }
@@ -376,7 +381,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     // The mesh decal lies over every projected decal: it is the surface's own trim.
     if ( frame.mMeshDecals != 0 ) {
-        uint2 id = meshDecalIds[parameters.mMeshDecalIds].Load( int3( pixel, 0 ) );
+        uint2 id = identities[parameters.mMeshDecalIds].Load( int3( pixel, 0 ) );
         if ( HasDecalMeshId( id ) ) {
             uint2 meshTriangle = UnpackDecalMeshId( id );
             ApplyMeshDecal( entry, meshTriangle.x, meshTriangle.y, receiver, camera, pixel, dimensions, sampler );

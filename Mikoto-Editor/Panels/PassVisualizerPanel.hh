@@ -37,9 +37,13 @@ namespace mikoto::editor {
 
         auto OnRender( float timeStep ) -> void override;
 
+        /** Opens the panel with this pass selected. */
+        auto ShowPass( eastl::string_view name ) -> void;
+
     private:
         // [Internal usage]
         auto Capture() -> void;
+        auto SaveAsDot() const -> void;
 
     private:
         EditorState* mEditorState{};

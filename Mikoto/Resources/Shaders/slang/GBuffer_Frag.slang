@@ -24,6 +24,7 @@
 #include "base/Lighting_Helpers.slang"
 #include "base/Material_Helpers.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/SurfaceGuides.slang"
 
 struct FSInput {
     float3 mViewPos : TEXCOORD0;
@@ -41,7 +42,7 @@ struct FSInput {
 };
 
 struct FSOutput {
-    float4 mPosition : SV_Target0;
+    float mDistance : SV_Target0;
     float4 mNormal : SV_Target1;
     float4 mColor : SV_Target2;
     float4 mEmissive : SV_Target3;
@@ -80,6 +81,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     float2 graphUV = input.mUv0 * materialInfo.mUvTransform.xy + materialInfo.mUvTransform.zw;
     
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPos, normalize( input.mNormal ), input.mColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPos ), ddy( input.mWorldPos ) );
+    SetMaterialGraphView( graphInput, LoadBufferValue<CameraInfo>( parameters.mCameraDataID, 0 ) );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( materialInfo );
     SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
     MaterialGraphResult graphResult = EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mBasicSamplerID] );
@@ -131,12 +133,10 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     if ( model == SurfaceModelFlat ) {
         N = MaterialFrontFacing( input.mFaceFlags, frontFacing ) ? flatNormal : -flatNormal;
     }
-    o.mNormal = float4( normalize( N ) * 0.5 + 0.5, 1.0 );
+    o.mNormal = EncodeGuideNormal( normalize( N ) );
 
-    // POSITION (view-space + depth)
-    // SSAO needs distances in view-space units. Normalizing this vector
-    // destroyed both depth and radius, and made occlusion camera-dependent.
-    o.mPosition = float4( input.mViewPos, -input.mViewPos.z );
+    // Metres along the view axis ( base/SurfaceGuides.slang ).
+    o.mDistance = -input.mViewPos.z;
 
     // The linear base colour ( the G-buffer debug view ) and the emission for bloom, as shading has them.
     OpenPbrPoint surface = ResolveRasterOpenPbr( materialInfo, maps, input.mColor, input.mWorldPos,

@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 84,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -534,7 +582,7 @@
       "TransformComponent": {
         "Position": [
           -20.0,
-          1.3,
+          2.141,
           8.5
         ],
         "Rotation": [
@@ -543,8 +591,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.1,
+          1.55,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -587,9 +635,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -22.55,
-          2.0500000000000003,
-          8.6
+          -20.0,
+          2.05,
+          8.61
         ],
         "Rotation": [
           0,
@@ -605,74 +653,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  Surface or vertices",
+        "Contents": "Surface or vertices",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 11,
-      "TagComponent": {
-        "Name": "source / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -22.55,
-          1.7000000000000004,
-          8.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The same box twice. Left: Mesh location emits from the\nSurface, evenly over its area, so the long sides get more\nparticles than the ends. Right: from the Vertices, so only\nthe corners sparkle.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1201,7 +1196,7 @@
       "TransformComponent": {
         "Position": [
           -10.0,
-          1.3,
+          2.141,
           8.5
         ],
         "Rotation": [
@@ -1210,8 +1205,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.1,
+          1.3433,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1254,9 +1249,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -12.55,
-          2.0500000000000003,
-          8.6
+          -10.0,
+          2.05,
+          8.61
         ],
         "Rotation": [
           0,
@@ -1272,74 +1267,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  Surface normals",
+        "Contents": "Surface normals",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 19,
-      "TagComponent": {
-        "Name": "normal / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12.55,
-          1.7000000000000004,
-          8.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Initial velocity in Surface normal mode shoots away from\nthe surface: the sun's corona. The bunny's shell doesn't\nmove: Offset along normal holds it 12 cm off the stone.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2200,7 +2142,7 @@
       "TransformComponent": {
         "Position": [
           0.0,
-          1.3,
+          2.141,
           8.5
         ],
         "Rotation": [
@@ -2209,8 +2151,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.1,
+          1.3758,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2253,9 +2195,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -2.55,
-          2.0500000000000003,
-          8.6
+          0.0,
+          2.05,
+          8.61
         ],
         "Rotation": [
           0,
@@ -2271,74 +2213,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  Animated meshes",
+        "Contents": "Animated meshes",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 32,
-      "TagComponent": {
-        "Name": "animated / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.55,
-          1.7000000000000004,
-          8.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The flames follow the running character's skin, frame by\nframe. They sit on their own actor: its Mesh source points\nat the runner. The walker's blue wisps run on the CPU, the\nflames on the GPU.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3605,7 +3494,7 @@
       "TransformComponent": {
         "Position": [
           10.0,
-          1.3,
+          2.141,
           8.5
         ],
         "Rotation": [
@@ -3614,8 +3503,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.1,
+          1.3797,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -3658,9 +3547,9 @@
       },
       "TransformComponent": {
         "Position": [
-          7.45,
-          2.0500000000000003,
-          8.6
+          10.0,
+          2.05,
+          8.61
         ],
         "Rotation": [
           0,
@@ -3676,74 +3565,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  User parameters",
+        "Contents": "User parameters",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 47,
-      "TagComponent": {
-        "Name": "parameters / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          7.45,
-          1.7000000000000004,
-          8.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Every bunny plays the same effect. It exposes Rate, Size,\nTint and Rise. The small ones have their own values in the\nInspector; a script gives the big one new values on\nkeys 1 to 4 ( ElementSwitch.cs ).",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4315,7 +4151,7 @@
       "TransformComponent": {
         "Position": [
           20.0,
-          1.3,
+          2.141,
           8.5
         ],
         "Rotation": [
@@ -4324,8 +4160,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.1,
+          1.1964,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4368,9 +4204,9 @@
       },
       "TransformComponent": {
         "Position": [
-          17.45,
-          2.0500000000000003,
-          8.6
+          20.0,
+          2.05,
+          8.61
         ],
         "Rotation": [
           0,
@@ -4386,74 +4222,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "5  Turned to dust",
+        "Contents": "Turned to dust",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 56,
-      "TagComponent": {
-        "Name": "vanish / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          17.45,
-          1.7000000000000004,
-          8.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Press G: 9,000 grains are born on the statue at once, the\nstatue hides, and the wind takes them. A flash of sparks\nbrings it back ( VanishingStatue.cs ).",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4517,166 +4300,6 @@
         "UseGravity": false,
         "Friction": 0.8,
         "Restitution": 0.0
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 58,
-      "TagComponent": {
-        "Name": "intro / wall",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0.0,
-          1.4,
-          14.0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          2.9,
-          1.2,
-          0.08
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 1
-      },
-      "BoxColliderComponent": {
-        "HalfExtents": [
-          1,
-          1,
-          1
-        ],
-        "Offset": [
-          0,
-          0,
-          0
-        ],
-        "Trigger": false
-      },
-      "RigidBodyComponent": {
-        "BodyType": 0,
-        "Mass": 1.0,
-        "UseGravity": false,
-        "Friction": 0.8,
-        "Restitution": 0.0
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 59,
-      "TagComponent": {
-        "Name": "intro / heading",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.65,
-          2.2499999999999996,
-          14.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Mesh particles",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
-        "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 60,
-      "TagComponent": {
-        "Name": "intro / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.65,
-          1.8999999999999997,
-          14.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Particles born on the surface of a mesh, still or animated,\nand effects whose values actors and scripts change. Walk to\neach station. Q wraps you in an aura, 1 to 4 change the\nelement at station 4, G blows the statue at station 5 away.\nScripts are in Assets/Scripts/CSharp.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
       }
     },
     {
@@ -5069,8 +4692,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -5081,10 +4702,350 @@
       }
     },
     {
-      "Type": 0,
-      "ID": 67,
+      "Type": 5,
+      "ID": 68,
       "TagComponent": {
-        "Name": "Demo HUD",
+        "Name": "source / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -21.4,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 69,
+      "TagComponent": {
+        "Name": "source / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18.6,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 70,
+      "TagComponent": {
+        "Name": "normal / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.1933,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 71,
+      "TagComponent": {
+        "Name": "normal / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.8067,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 72,
+      "TagComponent": {
+        "Name": "animated / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.2258,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 73,
+      "TagComponent": {
+        "Name": "animated / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.2258,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 74,
+      "TagComponent": {
+        "Name": "parameters / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.7703,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 75,
+      "TagComponent": {
+        "Name": "parameters / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.2297,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 76,
+      "TagComponent": {
+        "Name": "vanish / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18.9536,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 77,
+      "TagComponent": {
+        "Name": "vanish / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          21.0464,
+          0.9205,
+          8.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 78,
+      "TagComponent": {
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -5105,235 +5066,193 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "CanvasComponent": {
-        "Version": 2,
-        "Overlay": true,
-        "ReferenceSize": [
-          1920,
-          1080
-        ],
-        "WorldScale": 0.001,
-        "SortOrder": 10,
-        "Elements": [
-          {
-            "Id": 1,
-            "Parent": 0,
-            "Name": "Aura",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              900
-            ],
-            "Size": [
-              420,
-              30
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1
-            ],
-            "Text": "Aura: off",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 79,
+          "TagComponent": {
+            "Name": "Station / Surface or vertices",
+            "Visibility": true
           },
-          {
-            "Id": 2,
-            "Parent": 0,
-            "Name": "Element",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+          "TransformComponent": {
             "Position": [
-              40,
-              930
+              -20.0,
+              0.0,
+              12.0
             ],
-            "Size": [
-              420,
-              30
+            "Rotation": [
+              0,
+              0.0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1
-            ],
-            "Text": "",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+            "Uniform Scale": false
           },
-          {
-            "Id": 3,
-            "Parent": 0,
-            "Name": "Statue",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              960
-            ],
-            "Size": [
-              420,
-              30
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1
-            ],
-            "Text": "",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Surface or vertices\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 80,
+          "TagComponent": {
+            "Name": "Station / Surface normals",
+            "Visibility": true
           },
-          {
-            "Id": 4,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+          "TransformComponent": {
             "Position": [
-              40,
-              1030
+              -10.0,
+              0.0,
+              12.0
             ],
-            "Size": [
-              420,
-              30
+            "Rotation": [
+              0,
+              0.0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Surface normals\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 81,
+          "TagComponent": {
+            "Name": "Station / Animated meshes",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              12.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
               1
             ],
-            "Text": "WASD: walk    Shift: run    Space: jump    Right mouse: orbit    Q: aura    1 - 4: element    G: statue",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
-          }
-        ]
-      }
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Animated meshes\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 82,
+          "TagComponent": {
+            "Name": "Station / User parameters",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              10.0,
+              0.0,
+              12.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"User parameters\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 83,
+          "TagComponent": {
+            "Name": "Station / Turned to dust",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              20.0,
+              0.0,
+              12.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Turned to dust\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

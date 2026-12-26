@@ -1,0 +1,49 @@
+# One path-traced room and three ways to clean its picture. One path per pixel is noise; the denoiser makes a picture of it.
+{
+  "Version": 1,
+  "Project": "Denoisers",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Denoisers.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 0,
+    "PathTracing": true,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": false,
+    "ShadowDistance": 80,
+    "BloomEnabled": true,
+    "PathSamplesPerFrame": 1,
+    "PathMaxBounces": 8,
+    "Denoiser": {
+      "Enabled": true
+    }
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -6.0,
+      2.2,
+      4.2
+    ],
+    "Direction": [
+      0.0823,
+      -0.1371,
+      -0.9871
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 1000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

@@ -22,11 +22,9 @@
 
 static const float AtmosGroundOffset = 0.01;
 
-// Matches the 32x32x32 aerial-perspective atlas allocated by AtmosphereModule.
-static const uint kAtmosAerialSliceSize = 32;
-static const uint kAtmosAerialSliceCount = 32;
-static const uint kAtmosAerialLastSlice = kAtmosAerialSliceCount - 1;
-static const uint kAtmosAerialAtlasHeight = kAtmosAerialSliceSize * kAtmosAerialSliceCount;
+// The haze between the camera and things: 32 x 32 rays, 32 distances along each ( AtmosphereModule ).
+static const uint kAtmosHazeSize = 32;
+static const uint kAtmosHazeLastSlice = kAtmosHazeSize - 1;
 
 struct AtmosphereData {
     float4 mRadii;

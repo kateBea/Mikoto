@@ -15,6 +15,8 @@
 # Shared resources and runtime dependencies for the editor and standalone player.
 include_guard(GLOBAL)
 
+include("${CMAKE_CURRENT_LIST_DIR}/RTXDI.cmake")
+
 # Keeps a copy of a folder beside an application, as part of its ${target}Resources target: only what
 # changed is copied, and what is gone from the source goes from the copy ( DeployResources.cmake ).
 # folder is the copy's path beside the application, and manifest the file there that lists it. A last
@@ -36,6 +38,7 @@ function(mikoto_deploy_application target)
     # own adds them to this target ( mikoto_deploy_folder ).
     add_custom_target(${target}Resources COMMENT "Synchronizing ${target} resources...")
     mikoto_deploy_folder(${target} "${CMAKE_SOURCE_DIR}/Mikoto/Resources" Resources MikotoResources.manifest)
+    mikoto_deploy_rtxdi(${target})
     add_dependencies(${target} ${target}Resources)
 
     # Both applications deploy the native scripting SDK beside their resources: Mikoto/ holds

@@ -1,0 +1,163 @@
+/* Where the parts of a demo's interface are. The body lets the pointer through, so clicks beside them reach the game. */
+
+body {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+#frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.panel {
+    pointer-events: auto;
+}
+
+#title {
+    position: absolute;
+    left: 20dp;
+    top: 20dp;
+    max-width: 620dp;
+    padding: 10dp 14dp;
+}
+
+#keys {
+    margin-top: 6dp;
+    font-size: 15dp;
+    line-height: 1.7em;
+    color: #A0A0A0;
+}
+
+#keys .hint {
+    display: inline-block;
+    margin-right: 12dp;
+}
+
+/* The place: in the middle, or beside the guide. */
+#place {
+    position: absolute;
+    left: 50%;
+    top: 20dp;
+    width: 380dp;
+    margin-left: -190dp;
+    padding: 8dp 12dp;
+    text-align: center;
+}
+
+#place.beside {
+    left: auto;
+    right: 580dp;
+    margin-left: 0;
+}
+
+#place-number {
+    padding-left: 8dp;
+    color: #8C8C8C;
+}
+
+#previous {
+    float: left;
+}
+
+#next {
+    float: right;
+}
+
+#try {
+    position: absolute;
+    left: 20dp;
+    bottom: 20dp;
+    width: 490dp;
+    max-height: 60%;
+    padding: 10dp 14dp 12dp 14dp;
+    overflow: hidden auto;
+}
+
+#guide {
+    position: absolute;
+    right: 20dp;
+    top: 20dp;
+    bottom: 20dp;
+    width: 540dp;
+    background-color: #303030F2; /* WindowBg */
+}
+
+#tabs {
+    padding: 8dp 10dp;
+    background-color: #262626; /* MenuBarBg */
+    border-bottom: 1dp #121212;
+}
+
+.tab {
+    background-color: #262626; /* Tab */
+}
+
+.tab.selected {
+    background-color: #474747;
+}
+
+#guide-close {
+    float: right;
+}
+
+.page {
+    position: absolute;
+    left: 0;
+    top: 48dp;
+    right: 0;
+    bottom: 0;
+    padding: 14dp 18dp;
+    overflow: hidden auto;
+}
+
+.file {
+    margin-bottom: 6dp;
+    padding: 6dp 10dp;
+    background-color: #262626;
+    border-radius: 4dp;
+    cursor: pointer;
+}
+
+.file:hover {
+    background-color: #3B3B3B;
+}
+
+.file strong {
+    font-weight: bold;
+}
+
+.file p {
+    font-size: 15dp;
+    color: #A0A0A0;
+}
+
+#page-credits h3 {
+    margin-bottom: 6dp;
+    font-weight: bold;
+}
+
+#menu {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #000000A6; /* ModalWindowDimBg */
+    pointer-events: auto;
+}
+
+#menu-card {
+    width: 420dp;
+    margin: 240dp auto;
+    padding: 18dp 20dp 20dp 20dp;
+    background-color: #303030; /* WindowBg */
+}
+
+#menu-name {
+    margin-bottom: 12dp;
+}

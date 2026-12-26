@@ -43,6 +43,8 @@ namespace mikoto::renderer::vulkan {
 
     SwapChain::SwapChain( const SwapChainDescription& description )
         : mDescription{ description } {
+        mIsDestroyedAtOnce = true;
+
         if ( !mDescription.mWindow ) {
             MKT_THROW_INVALID_ARGUMENT( "A Vulkan swap chain needs a window." );
         }
@@ -489,7 +491,8 @@ namespace mikoto::renderer::vulkan {
                 .mWidth = mExtent.mWidth,
                 .mHeight = mExtent.mHeight,
                 .mSurfaceFormat = mDescription.mFormat,
-                .mImageViewCreateInfo = view
+                .mImageViewCreateInfo = view,
+                .mIsSwapChainImage = true,
             } ) };
 
             if ( image.IsEmpty() ) {

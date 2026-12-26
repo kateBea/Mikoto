@@ -102,7 +102,7 @@ namespace mikoto::renderer::d3d11 {
         // Blend state
         // One for each color attachments this pipeline will support
         D3D11_BLEND_DESC blendDesc{};
-        blendDesc.AlphaToCoverageEnable = FALSE;
+        blendDesc.AlphaToCoverageEnable = mDesc.mAlphaToCoverage;
         blendDesc.IndependentBlendEnable = TRUE;
 
         for ( core::u32 i{}; i < mDesc.mColorFormats.size(); ++i ) {

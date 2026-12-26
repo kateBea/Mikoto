@@ -84,8 +84,8 @@ struct AtmosphereDrawParams {
     uint mSampler;
     uint mStage;
     uint mFace;
-    uint mAerialRadiance;
-    uint mAerialTransmittance;
+    uint mHazeRadiance;     // storage images
+    uint mHazeTransmittance;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( AtmosphereDrawParams, parameters );

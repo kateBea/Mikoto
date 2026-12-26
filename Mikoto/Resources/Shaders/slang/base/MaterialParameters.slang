@@ -39,6 +39,12 @@ static const uint AlphaModeBlend = 2;
 
 static const int INVALID_TEXTURE_INDEX = -1;
 
+// MaterialParameters::mTextures: a descriptor index in the low bits, above it the size a texture that
+// just grew may show, as the power of two in sixteenths; 0 shows all of it ( MeshMaterialInfo.hh ).
+static const uint MaterialTextureFadeShift = 20;
+static const uint MaterialTextureFadeMask = 0xFFu;
+static const float MaterialTextureFadeSteps = 16.0;
+
 // MaterialParameters::mFlags.y; kMaterial*Bit in MeshMaterialInfo.hh.
 static const uint MaterialDoubleSidedBit = 1u << 0;
 static const uint MaterialAreaEmitterBit = 1u << 1;
@@ -63,6 +69,7 @@ static const uint OpenPbrFeatureAnisotropy = 1u << 7;
 static const uint OpenPbrFeatureDispersion = 1u << 8;
 static const uint OpenPbrFeatureThinWalled = 1u << 9;
 static const uint OpenPbrFeatureCutout = 1u << 10;
+static const uint OpenPbrFeatureTexturedSubsurface = 1u << 11;
 
 // The decal channels a material takes ( kDecalChannelAll minus those it refuses ).
 uint GetMaterialDecalChannels( uint flags ) {
@@ -103,12 +110,14 @@ struct MaterialParameters {
     float mOcclusionStrength;
     uint mUvSets;// Bit per MaterialMap*: set when the map reads UV set 1.
 
-    int mTextures[MaterialTextureMapCount];// Descriptor index per MaterialMap*, or INVALID_TEXTURE_INDEX.
+    int mTextures[MaterialTextureMapCount];// Per MaterialMap* its descriptor index and fade, or INVALID_TEXTURE_INDEX ( GetMaterialTexture ).
 
     uint mFeatures;    // MaterialFeature* bits
     uint mGraphOutputs;// The graph's connected outputs ( MaterialGraphBinding::mConnectedMask ).
     uint mVideoDisplay[3];// A video screen's pixel grid and viewing angle ( Video_Helpers ).
-    uint mHotPadding[3];
+    uint mLinearMaps;// Bit per MaterialMap*: set when the map already reads as linear light ( sRGB formats, HDR ).
+    uint mMissingLevels;// 0 without streamed textures, else one more than the levels one of them misses.
+    float mPorosity;// how much water it soaks up, 0 to 1; kAutomaticPorosity, or below 0 where the weather leaves it alone
 };
 
 // Coat, fuzz, thin film and anisotropy.
@@ -135,8 +144,7 @@ struct MaterialVolume {
 struct MaterialRaster {
     float4 mStylized;          // toon threshold, toon softness, cell bands, contour width in pixels
     float4 mContourColor;
-    float4 mScreenSubsurface;  // scatter scale, strength, opacity, depth rejection
-    float4 mScreenTransmission;// precomputed back-lit attenuation RGB, kernel samples
+    float4 mScreenSubsurface;  // strength, light through thin parts, thickness in metres ( 0: from the shadow maps )
 };
 
 // Height mapping ( scale, midlevel, mode, maximum POM steps ) and the procedural checkerboard.
@@ -144,7 +152,7 @@ struct MaterialSurfaceDetail {
     float4 mHeightMapping;
     float4 mCheckerboardColorA;// RGB tint, enabled in W.
     float4 mCheckerboardColorB;// RGB tint, world-space cell size in W.
-    float4 mCheckerboardOffset;
+    float4 mCheckerboardOffset;// width of grid lines in W, 0 for a checkerboard
 };
 
 // The whole stored record, mirrored field for field by MeshMaterialInfo.
@@ -212,7 +220,20 @@ uint GetSurfaceModel( MaterialParameters material ) {
 
 // The descriptor index of a map, and the UV set it reads.
 int GetMaterialTexture( MaterialParameters material, uint map ) {
-    return material.mTextures[map];
+    int texture = material.mTextures[map];
+    return texture < 0 ? texture : texture & int( ( 1u << MaterialTextureFadeShift ) - 1u );
+}
+
+// A UV derivative of a map that is bound, no shorter than a texel of the size the map may show yet:
+// the levels a texture just got come in over a moment instead of at once.
+float2 WidenMaterialGradient( MaterialParameters material, uint map, float2 gradient ) {
+    uint fade = ( uint( material.mTextures[map] ) >> MaterialTextureFadeShift ) & MaterialTextureFadeMask;
+    if ( fade == 0 ) {
+        return gradient;
+    }
+    float shortest = exp2( -float( fade ) / MaterialTextureFadeSteps );
+    float current = length( gradient );
+    return current >= shortest ? gradient : current > 0.0 ? gradient * ( shortest / current ) : float2( shortest, 0.0 );
 }
 
 uint GetMaterialUvSet( MaterialParameters material, uint map ) {

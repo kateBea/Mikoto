@@ -28,9 +28,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     }
 
     if ( parameters.mCopyLinearDepth != 0 ) {
-        // The G-buffer stores right-handed view position, with background z=0.
-        float depth = max( -gtaoDepthSources[parameters.mSource].Load( int3( pixel, 0 ) ).z, 0.0 );
-        gtaoDepthTargets[parameters.mTarget][pixel] = depth;
+        gtaoDepthTargets[parameters.mTarget][pixel] = gtaoDepthSources[parameters.mSource].Load( int3( pixel, 0 ) ).r;
         return;
     }
 

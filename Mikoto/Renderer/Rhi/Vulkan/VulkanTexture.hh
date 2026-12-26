@@ -78,6 +78,9 @@ namespace mikoto::renderer::vulkan {
         VkImageViewCreateInfo mImageViewCreateInfo{};
         rhi::TextureUsageFlags mUsage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::CopyDest };
         core::Ref<core::Resource> mOwner{};
+
+        /** The swap chain waits for the graphics card itself, and needs its images gone at once. */
+        bool mIsSwapChainImage{};
     };
 
     class Texture final : public rhi::ITexture {

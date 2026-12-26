@@ -20,6 +20,8 @@
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
+#include <Core/Types.hh>
+
 #include <Filesystem/Path.hh>
 
 #include <Renderer/Rhi/Texture.hh>
@@ -44,9 +46,22 @@ namespace mikoto::editor {
 
     private:
         // [Internal types]
+        struct Group {
+            eastl::string mTitleKey{};
+            eastl::vector<eastl::string> mDemos{}; /**< folder names, in the order they show */
+        };
+
         struct World {
             filesystem::Path mProject{};
             filesystem::Path mPreviewPath{};
+
+            // Where it shows: its group, and its place in it.
+            core::usize mGroup{};
+            core::usize mPlace{};
+
+            // Its guide ( README.md ), read when it is first selected.
+            eastl::string mGuide{};
+            bool mGuideChecked{};
 
             // Title and description, by localization key.
             eastl::string mFallbackTitle{};
@@ -62,6 +77,9 @@ namespace mikoto::editor {
         // [Internal usage]
         auto Refresh() -> void;
 
+        /** Reads which demo belongs where ( Demos/Groups.yaml ). Those it doesn't name come in a last group. */
+        auto LoadGroups() -> void;
+
         auto DrawSearch() -> void;
         auto DrawDetails( renderer::rhi::IGpuDevice* device ) -> filesystem::Path;
         auto DrawGrid( renderer::rhi::IGpuDevice* device, core::f32 width ) -> filesystem::Path;
@@ -72,9 +90,11 @@ namespace mikoto::editor {
 
         MKT_NODISCARD static auto GetTitle( const World& world ) -> const eastl::string&;
         MKT_NODISCARD static auto GetDescription( const World& world ) -> const eastl::string&;
+        MKT_NODISCARD static auto LoadGuide( World& world ) -> const eastl::string&;
         MKT_NODISCARD static auto LoadPreview( World& world, renderer::rhi::IGpuDevice* device ) -> const renderer::rhi::TextureHandle&;
 
     private:
+        eastl::vector<Group> mGroups{};
         eastl::vector<World> mWorlds{};
         ImGuiTextFilter mSearch{};
         filesystem::Path mSelectedProject{};

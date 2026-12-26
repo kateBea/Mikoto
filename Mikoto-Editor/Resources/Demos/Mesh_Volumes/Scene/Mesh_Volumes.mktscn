@@ -41,6 +41,62 @@
   ],
   "Objects": [
     {
+      "Type": 0,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 5,
       "TagComponent": {
@@ -415,112 +471,10 @@
       }
     },
     {
-      "ID": 12,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "MESH / MEDIUM",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          7.8,
-          -11.24
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "MESH / MEDIUM",
-        "Color": [
-          0.9,
-          0.94,
-          1,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.018,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.68,
-        "WorldSize": 0.68,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.3,
-        "FontPath": "../Assets/Fonts/Rajdhani-Regular.ttf"
-      }
-    },
-    {
-      "ID": 13,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Shape from geometry. Light through volume.",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          7.05,
-          -11.23
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Shape from geometry. Light through volume.",
-        "Color": [
-          0.58,
-          0.67,
-          0.8,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.018,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.29,
-        "WorldSize": 0.29,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.3,
-        "FontPath": "../Assets/Fonts/Rajdhani-Regular.ttf"
-      }
-    },
-    {
       "ID": 14,
       "Type": 5,
       "TagComponent": {
-        "Name": "SOFT / ISOTROPIC pedestal",
+        "Name": "Soft pedestal",
         "Visibility": true
       },
       "TransformComponent": {
@@ -554,7 +508,7 @@
       "ID": 15,
       "Type": 5,
       "TagComponent": {
-        "Name": "SOFT / ISOTROPIC bronze rim",
+        "Name": "Soft bronze rim",
         "Visibility": true
       },
       "TransformComponent": {
@@ -588,7 +542,7 @@
       "ID": 16,
       "Type": 0,
       "TagComponent": {
-        "Name": "SOFT / ISOTROPIC",
+        "Name": "Soft",
         "Visibility": true
       },
       "TransformComponent": {
@@ -633,7 +587,7 @@
       "ID": 17,
       "Type": 5,
       "TagComponent": {
-        "Name": "SOFT / ISOTROPIC caption plaque",
+        "Name": "Soft caption plaque",
         "Visibility": true
       },
       "TransformComponent": {
@@ -667,13 +621,13 @@
       "ID": 18,
       "Type": 4,
       "TagComponent": {
-        "Name": "SOFT / ISOTROPIC",
+        "Name": "Soft",
         "Visibility": true
       },
       "TransformComponent": {
         "Position": [
           -7,
-          0.62,
+          0.54,
           3.97
         ],
         "Rotation": [
@@ -690,7 +644,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "SOFT / ISOTROPIC",
+        "Contents": "Soft",
         "Color": [
           0.9,
           0.94,
@@ -715,61 +669,10 @@
       }
     },
     {
-      "ID": 19,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "density 0.65    g 0.00",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -7,
-          0.32000000000000008,
-          3.971
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "density 0.65    g 0.00",
-        "Color": [
-          0.66,
-          0.75,
-          0.87,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.018,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.18,
-        "WorldSize": 0.18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.3,
-        "FontPath": "../Assets/Fonts/Rajdhani-Regular.ttf"
-      }
-    },
-    {
       "ID": 20,
       "Type": 5,
       "TagComponent": {
-        "Name": "SMOKE / ABSORPTION pedestal",
+        "Name": "Smoke pedestal",
         "Visibility": true
       },
       "TransformComponent": {
@@ -803,7 +706,7 @@
       "ID": 21,
       "Type": 5,
       "TagComponent": {
-        "Name": "SMOKE / ABSORPTION bronze rim",
+        "Name": "Smoke bronze rim",
         "Visibility": true
       },
       "TransformComponent": {
@@ -837,7 +740,7 @@
       "ID": 22,
       "Type": 0,
       "TagComponent": {
-        "Name": "SMOKE / ABSORPTION",
+        "Name": "Smoke",
         "Visibility": true
       },
       "TransformComponent": {
@@ -882,7 +785,7 @@
       "ID": 23,
       "Type": 5,
       "TagComponent": {
-        "Name": "SMOKE / ABSORPTION caption plaque",
+        "Name": "Smoke caption plaque",
         "Visibility": true
       },
       "TransformComponent": {
@@ -916,13 +819,13 @@
       "ID": 24,
       "Type": 4,
       "TagComponent": {
-        "Name": "SMOKE / ABSORPTION",
+        "Name": "Smoke",
         "Visibility": true
       },
       "TransformComponent": {
         "Position": [
           0,
-          0.62,
+          0.54,
           3.97
         ],
         "Rotation": [
@@ -939,7 +842,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "SMOKE / ABSORPTION",
+        "Contents": "Smoke",
         "Color": [
           0.9,
           0.94,
@@ -964,61 +867,10 @@
       }
     },
     {
-      "ID": 25,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "density 1.50    g 0.65",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0.32000000000000008,
-          3.971
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "dark smoke / turbulent density",
-        "Color": [
-          0.66,
-          0.75,
-          0.87,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.018,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.18,
-        "WorldSize": 0.18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.3,
-        "FontPath": "../Assets/Fonts/Rajdhani-Regular.ttf"
-      }
-    },
-    {
       "ID": 26,
       "Type": 5,
       "TagComponent": {
-        "Name": "AMBER / ABSORPTION pedestal",
+        "Name": "Amber pedestal",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1052,7 +904,7 @@
       "ID": 27,
       "Type": 5,
       "TagComponent": {
-        "Name": "AMBER / ABSORPTION bronze rim",
+        "Name": "Amber bronze rim",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1086,7 +938,7 @@
       "ID": 28,
       "Type": 0,
       "TagComponent": {
-        "Name": "AMBER / ABSORPTION",
+        "Name": "Amber",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1131,7 +983,7 @@
       "ID": 29,
       "Type": 5,
       "TagComponent": {
-        "Name": "AMBER / ABSORPTION caption plaque",
+        "Name": "Amber caption plaque",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1165,13 +1017,13 @@
       "ID": 30,
       "Type": 4,
       "TagComponent": {
-        "Name": "AMBER / ABSORPTION",
+        "Name": "Amber",
         "Visibility": true
       },
       "TransformComponent": {
         "Position": [
           7,
-          0.62,
+          0.54,
           3.97
         ],
         "Rotation": [
@@ -1188,7 +1040,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "AMBER / ABSORPTION",
+        "Contents": "Amber",
         "Color": [
           0.9,
           0.94,
@@ -1213,61 +1065,10 @@
       }
     },
     {
-      "ID": 31,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "selective RGB absorption",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          7,
-          0.32000000000000008,
-          3.971
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "selective RGB absorption",
-        "Color": [
-          0.66,
-          0.75,
-          0.87,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.018,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.18,
-        "WorldSize": 0.18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.3,
-        "FontPath": "../Assets/Fonts/Rajdhani-Regular.ttf"
-      }
-    },
-    {
       "ID": 32,
       "Type": 5,
       "TagComponent": {
-        "Name": "HOLLOW / TEAPOT pedestal",
+        "Name": "Hollow teapot pedestal",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1301,7 +1102,7 @@
       "ID": 33,
       "Type": 5,
       "TagComponent": {
-        "Name": "HOLLOW / TEAPOT bronze rim",
+        "Name": "Hollow teapot bronze rim",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1335,7 +1136,7 @@
       "ID": 34,
       "Type": 0,
       "TagComponent": {
-        "Name": "HOLLOW / TEAPOT",
+        "Name": "Hollow teapot",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1380,7 +1181,7 @@
       "ID": 35,
       "Type": 5,
       "TagComponent": {
-        "Name": "HOLLOW / TEAPOT caption plaque",
+        "Name": "Hollow teapot caption plaque",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1414,13 +1215,13 @@
       "ID": 36,
       "Type": 4,
       "TagComponent": {
-        "Name": "HOLLOW / TEAPOT",
+        "Name": "Hollow teapot",
         "Visibility": true
       },
       "TransformComponent": {
         "Position": [
           -5,
-          1.4699999999999999,
+          1.39,
           -3.3099999999999996
         ],
         "Rotation": [
@@ -1437,7 +1238,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "HOLLOW / TEAPOT",
+        "Contents": "Hollow teapot",
         "Color": [
           0.9,
           0.94,
@@ -1462,61 +1263,10 @@
       }
     },
     {
-      "ID": 37,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "dense mist inside the vessel walls",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -5,
-          1.1699999999999998,
-          -3.3089999999999997
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "dense mist inside the vessel walls",
-        "Color": [
-          0.66,
-          0.75,
-          0.87,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.018,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.18,
-        "WorldSize": 0.18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.3,
-        "FontPath": "../Assets/Fonts/Rajdhani-Regular.ttf"
-      }
-    },
-    {
       "ID": 38,
       "Type": 5,
       "TagComponent": {
-        "Name": "BLUE / KNOT pedestal",
+        "Name": "Blue knot pedestal",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1550,7 +1300,7 @@
       "ID": 39,
       "Type": 5,
       "TagComponent": {
-        "Name": "BLUE / KNOT bronze rim",
+        "Name": "Blue knot bronze rim",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1584,7 +1334,7 @@
       "ID": 40,
       "Type": 0,
       "TagComponent": {
-        "Name": "BLUE / KNOT",
+        "Name": "Blue knot",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1629,7 +1379,7 @@
       "ID": 41,
       "Type": 5,
       "TagComponent": {
-        "Name": "BLUE / KNOT caption plaque",
+        "Name": "Blue knot caption plaque",
         "Visibility": true
       },
       "TransformComponent": {
@@ -1663,13 +1413,13 @@
       "ID": 42,
       "Type": 4,
       "TagComponent": {
-        "Name": "BLUE / KNOT",
+        "Name": "Blue knot",
         "Visibility": true
       },
       "TransformComponent": {
         "Position": [
           5,
-          1.4699999999999999,
+          1.39,
           -3.79
         ],
         "Rotation": [
@@ -1686,7 +1436,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "BLUE / KNOT",
+        "Contents": "Blue knot",
         "Color": [
           0.9,
           0.94,
@@ -1704,57 +1454,6 @@
         "IsWorldText": true,
         "Size": 0.25,
         "WorldSize": 0.25,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.3,
-        "FontPath": "../Assets/Fonts/Rajdhani-Regular.ttf"
-      }
-    },
-    {
-      "ID": 43,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "backward scattering    g -0.15",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          5,
-          1.1699999999999998,
-          -3.789
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "backward scattering    g -0.15",
-        "Color": [
-          0.66,
-          0.75,
-          0.87,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.018,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.18,
-        "WorldSize": 0.18,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.3,
@@ -2012,11 +1711,232 @@
           720,
           0
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "SkyboxBlur": 0,
         "ClearFlags": 2
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":4}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 49,
+          "TagComponent": {
+            "Name": "Station / Soft",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -7.0,
+              0.81,
+              5.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Soft\",\"Order\":1,\"Size\":[4.0,4.4,10.5],\"Stand\":[0.0,2.4,3.25],\"Target\":[0.0,2.0,-3.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 50,
+          "TagComponent": {
+            "Name": "Station / Smoke",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.81,
+              5.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Smoke\",\"Order\":2,\"Size\":[4.0,4.4,10.5],\"Stand\":[0.0,2.4,3.25],\"Target\":[0.0,2.0,-3.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 51,
+          "TagComponent": {
+            "Name": "Station / Amber",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.0,
+              0.81,
+              5.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Amber\",\"Order\":3,\"Size\":[4.0,4.4,10.5],\"Stand\":[0.0,2.4,3.25],\"Target\":[0.0,2.0,-3.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 52,
+          "TagComponent": {
+            "Name": "Station / Hollow teapot",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -5.0,
+              1.15,
+              -2.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Hollow teapot\",\"Order\":4,\"Size\":[4.0,4.4,11.5],\"Stand\":[0.0,2.4,3.75],\"Target\":[0.0,2.0,-3.75]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 53,
+          "TagComponent": {
+            "Name": "Station / Blue knot",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5.0,
+              1.93,
+              -2.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Blue knot\",\"Order\":5,\"Size\":[4.0,4.4,11.5],\"Stand\":[0.0,2.4,3.75],\"Target\":[0.0,2.0,-3.75]}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -89,6 +89,9 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetAccelerationStructureBuffer() const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetBuildDescription() const -> const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC&;
 
+        MKT_NODISCARD auto GetUpdate() const -> rhi::AccelStructureUpdate;
+        MKT_NODISCARD auto GetScratchSize( bool isRefit ) const -> core::u64;
+
         MKT_NODISCARD auto IsBuildRecorded() const -> bool;
 
         ~AccelerationStructure() override;
@@ -99,7 +102,8 @@ namespace mikoto::renderer::d3d12 {
         auto Initialize() -> void override;
 
     private:
-        rhi::BufferHandle mBuildScratchBuffer{};
+        core::u64 mBuildScratchSize{};
+        core::u64 mRefitScratchSize{};
         rhi::BufferHandle mInstanceDescriptionBuffer{};
         rhi::BufferHandle mAccelerationStructureBuffer{};
 

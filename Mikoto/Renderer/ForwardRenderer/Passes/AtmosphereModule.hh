@@ -80,12 +80,11 @@ namespace mikoto::renderer {
         FGTextureHandle mEnvironmentCube{};
 
         // Air between the camera and the scene.
-        FGTextureHandle mAerialRadiance{};
-        FGTextureHandle mAerialTransmittance{};
+        FGTextureHandle mHazeRadiance{};
+        FGTextureHandle mHazeTransmittance{};
         FGTextureHandle mSceneCopy{};
 
         FGPipelineHandle mLutPipeline{};
-        FGPipelineHandle mAerialPipeline{};
         FGPipelineHandle mCompositePipeline{};
         FGPipelineHandle mSunPipeline{};
 

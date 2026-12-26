@@ -24,6 +24,7 @@
 #include <Logging/Logger.hh>
 
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 #include <Assets/Utility.hh>
 
 #include <Renderer/Core/Light.hh>
@@ -257,8 +258,11 @@ namespace mikoto::editor {
         ActorIcon{ "volumetric_cloud", &HasAny<scene::CloudComponent> },
         ActorIcon{ "global_fog", &HasGlobalFog },
         ActorIcon{ "local_fog", &HasAny<scene::FogComponent> },
+        ActorIcon{ "local_fog", &HasAny<scene::SmokeComponent> },
+        ActorIcon{ "global_fog", &HasAny<scene::WeatherComponent> },
         ActorIcon{ "sphere_reflection_probe", &HasSphereProbe },
         ActorIcon{ "box_reflection_probe", &HasAny<scene::ReflectionProbeComponent> },
+        ActorIcon{ "box_reflection_probe", &HasAny<scene::ProbeVolumeComponent> },
         ActorIcon{ "post_process_volume", &HasAny<scene::PostProcessVolumeComponent, scene::PostProcessMaterialComponent> },
         ActorIcon{ "particle_system", &HasAny<particles::ParticleSimulatorComponent> },
         ActorIcon{ "decal", &HasAny<scene::DecalComponent> },

@@ -32,7 +32,10 @@
 
 namespace mikoto::asset {
 
-    /** Loads assets of one type once per key and shares the result. Requests may come from any thread. */
+    /**
+     * Loads assets of one type once per key and shares the result. Requests may come from any thread.
+     * The key is the file and a variant: types with kVariantCount can hold one file in several ways.
+     */
     template<typename T>
     class AssetLoadRegistry {
     private:
@@ -43,19 +46,24 @@ namespace mikoto::asset {
     public:
         using LoadState = AssetState;
 
-        /** Old handles become unloaded. Already borrowed pointers remain alive with their handles. */
+        /** Old handles become unloaded, in every variant. Already borrowed pointers remain alive with their handles. */
         auto Invalidate( const filesystem::Path& path ) -> void {
-            EntryPtr retired{};
-            {
-                const std::lock_guard lock{ mMutex };
-                const auto it{ mEntries.find( GetHashedAssetID( path ) ) };
-                if ( it == mEntries.end() ) { return; }
-                retired = it->second;
+            eastl::vector<EntryPtr> retired{};
+            const std::lock_guard lock{ mMutex };
+
+            for ( core::u32 variant{}; variant < GetVariantCount(); ++variant ) {
+                const auto it{ mEntries.find( GetKey( path, variant ) ) };
+
+                if ( it == mEntries.end() ) {
+                    continue;
+                }
+
+                retired.push_back( it->second );
                 {
-                    const std::lock_guard entryLock{ retired->mMutex };
-                    retired->mInvalidated = true;
-                    retired->BumpRevision();
-                    retired->mCompletion.notify_all();
+                    const std::lock_guard entryLock{ it->second->mMutex };
+                    it->second->mInvalidated = true;
+                    it->second->BumpRevision();
+                    it->second->mCompletion.notify_all();
                 }
                 mEntries.erase( it );
             }
@@ -77,14 +85,14 @@ namespace mikoto::asset {
 
         /** Blocking import. Takes over queued dependencies; joins an import already running. */
         template<typename Loader>
-        MKT_NODISCARD auto GetOrLoad( const filesystem::Path& path, Loader&& loader ) -> core::Ref<T> {
-            return LoadBlocking( GetEntry( path ), eastl::forward<Loader>( loader ) );
+        MKT_NODISCARD auto GetOrLoad( const filesystem::Path& path, Loader&& loader, core::u32 variant = 0 ) -> core::Ref<T> {
+            return LoadBlocking( GetEntry( path, variant ), eastl::forward<Loader>( loader ) );
         }
 
         /** Blocking import with a retained demand token and serializable identity. */
         template<typename Loader>
-        MKT_NODISCARD auto LoadHandle( const filesystem::Path &path, Loader &&loader ) -> AssetHandle<T> {
-            auto entry{ GetEntry( path ) };
+        MKT_NODISCARD auto LoadHandle( const filesystem::Path &path, Loader &&loader, core::u32 variant = 0 ) -> AssetHandle<T> {
+            auto entry{ GetEntry( path, variant ) };
             AssetHandle<T> handle{};
             handle.mEntry = entry;
             {
@@ -101,9 +109,9 @@ namespace mikoto::asset {
 
         /** Scheduler must execute accepted jobs, or discard them only during shutdown. */
         template<typename Loader, typename Scheduler>
-        MKT_NODISCARD auto Request( const filesystem::Path &path, Loader &&loader, Scheduler &&schedule ) -> AssetHandle<T> {
+        MKT_NODISCARD auto Request( const filesystem::Path &path, Loader &&loader, Scheduler &&schedule, core::u32 variant = 0 ) -> AssetHandle<T> {
             AssetHandle<T> handle{};
-            handle.mEntry = GetEntry( path );
+            handle.mEntry = GetEntry( path, variant );
             bool start{};
             {
                 const std::lock_guard lock{ handle.mEntry->mMutex };
@@ -130,16 +138,16 @@ namespace mikoto::asset {
             return handle;
         }
 
-        MKT_NODISCARD auto GetIfReady( const filesystem::Path &path ) const -> core::Ref<T> {
-            const auto entry{ FindEntry( path ) };
+        MKT_NODISCARD auto GetIfReady( const filesystem::Path &path, core::u32 variant = 0 ) const -> core::Ref<T> {
+            const auto entry{ FindEntry( path, variant ) };
             if ( !entry ) { return {}; }
             const std::lock_guard lock{ entry->mMutex };
             entry->mLastUse = std::chrono::steady_clock::now();
             return entry->mState == LoadState::eReady && !entry->mInvalidated ? entry->mAsset : core::Ref<T>{};
         }
 
-        MKT_NODISCARD auto GetLoadState( const filesystem::Path &path ) const -> LoadState {
-            const auto entry{ FindEntry( path ) };
+        MKT_NODISCARD auto GetLoadState( const filesystem::Path &path, core::u32 variant = 0 ) const -> LoadState {
+            const auto entry{ FindEntry( path, variant ) };
             if ( !entry ) { return LoadState::eUnloaded; }
             const std::lock_guard lock{ entry->mMutex };
             return entry->mInvalidated ? LoadState::eUnloaded : entry->mState;
@@ -155,6 +163,23 @@ namespace mikoto::asset {
                     result.mGpuBytes += entry->mMemory.mGpuBytes;
                 }
             }
+            return result;
+        }
+
+        /** Every loaded asset the filter takes. They stay alive as long as the list. */
+        template<typename Filter>
+        MKT_NODISCARD auto GetLoaded( Filter&& filter ) const -> eastl::vector<core::Ref<T>> {
+            eastl::vector<core::Ref<T>> result{};
+            const std::lock_guard lock{ mMutex };
+
+            for ( const auto& [id, entry]: mEntries ) {
+                const std::lock_guard entryLock{ entry->mMutex };
+
+                if ( entry->mState == LoadState::eReady && entry->mAsset && filter( *entry->mAsset ) ) {
+                    result.push_back( entry->mAsset );
+                }
+            }
+
             return result;
         }
 
@@ -184,9 +209,23 @@ namespace mikoto::asset {
 
     private:
         // [Internal usage]
-        MKT_NODISCARD auto GetEntry( const filesystem::Path &path ) -> EntryPtr {
+        MKT_NODISCARD static constexpr auto GetVariantCount() -> core::u32 {
+            if constexpr ( requires { T::kVariantCount; } ) {
+                return T::kVariantCount;
+            }
+
+            return 1;
+        }
+
+        MKT_NODISCARD static auto GetKey( const filesystem::Path &path, core::u32 variant ) -> AssetID {
+            // Spreads the variants over the whole range; the first one is the file's own ID.
+            constexpr AssetID kVariantPrime{ 0x9E3779B97F4A7C15ull };
+            return GetHashedAssetID( path ) ^ ( variant * kVariantPrime );
+        }
+
+        MKT_NODISCARD auto GetEntry( const filesystem::Path &path, core::u32 variant ) -> EntryPtr {
             const std::lock_guard lock{ mMutex };
-            auto& entry{ mEntries[GetHashedAssetID( path )] };
+            auto& entry{ mEntries[GetKey( path, variant )] };
             if ( !entry ) {
                 entry = eastl::make_shared<Entry>();
                 entry->mReference = AssetRef<T>{ path };
@@ -194,9 +233,9 @@ namespace mikoto::asset {
             return entry;
         }
 
-        MKT_NODISCARD auto FindEntry( const filesystem::Path &path ) const -> EntryPtr {
+        MKT_NODISCARD auto FindEntry( const filesystem::Path &path, core::u32 variant ) const -> EntryPtr {
             const std::lock_guard lock{ mMutex };
-            const auto it{ mEntries.find( GetHashedAssetID( path ) ) };
+            const auto it{ mEntries.find( GetKey( path, variant ) ) };
             return it == mEntries.end() ? EntryPtr{} : it->second;
         }
 

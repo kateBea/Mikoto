@@ -479,10 +479,10 @@ namespace mikoto::editor {
         // The preview uses the convolved environment for its soft background;
         // ordinary skybox mipmaps only reduce image resolution.
         auto look{ kDefaultViewLook };
-        look.mExposure = mExposure;
         look.mSkyboxBlur = mBlur;
         look.mClearFlags = scene::CameraClearFlags::eBlurredSkybox;
         mCamera.SetLook( look );
+        mCamera.SetExposureSettings( scene::MakePreviewExposure( mExposure ) );
 
         EditRendererSettings( *mRenderer, [this]( renderer::SceneRenderSettings &settings ) {
             settings.mView.mInfiniteGrid = mShowGrid;

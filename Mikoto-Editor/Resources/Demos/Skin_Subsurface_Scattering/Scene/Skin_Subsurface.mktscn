@@ -1,7 +1,6 @@
 # The demo's merged OBJ preserves the full shared scan as one mesh.
 # Matching scale, albedo and roughness isolate the effect of subsurface scattering.
 # The warm rear emitter emphasizes transmission around thin areas such as the ears.
-
 {
   "Version": 5,
   "RelativeAssetPaths": true,
@@ -9,6 +8,62 @@
   "EnvironmentLightingSource": 1,
   "ToneMapping": 0,
   "Objects": [
+    {
+      "Type": 0,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
     {
       "ID": 1,
       "Type": 6,
@@ -60,12 +115,20 @@
           0.024,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         }
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":0.4}"
+        }
+      ]
     },
     {
       "ID": 2,
@@ -286,7 +349,7 @@
       "Children": [],
       "MeshComponent": {
         "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Lee_Perry_Smith_Head.obj"
+        "ModelPath": "../../Shared/Models/Head/Lee_Perry_Smith_Head.obj"
       },
       "MaterialComponent": {
         "Reference": 2
@@ -331,7 +394,7 @@
       "Children": [],
       "MeshComponent": {
         "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Lee_Perry_Smith_Head.obj"
+        "ModelPath": "../../Shared/Models/Head/Lee_Perry_Smith_Head.obj"
       },
       "MaterialComponent": {
         "Reference": 3
@@ -446,6 +509,145 @@
           "TwoSided": false
         }
       }
+    },
+    {
+      "Type": 0,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 11,
+          "TagComponent": {
+            "Name": "Station / Side by side",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.17,
+              0.36
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Side by side\",\"Order\":1,\"Size\":[0.3,0.32,1.02],\"Stand\":[0.0,0.17,0.36],\"Target\":[0.0,0.15,-0.36]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 12,
+          "TagComponent": {
+            "Name": "Station / Ordinary surface",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.18,
+              0.26,
+              0.18
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Ordinary surface\",\"Order\":2,\"Size\":[0.16,0.17,0.52],\"Stand\":[0.0,0.09,0.18],\"Target\":[0.0,0.08,-0.18]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 13,
+          "TagComponent": {
+            "Name": "Station / Skin",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.18,
+              0.26,
+              0.18
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Skin\",\"Order\":3,\"Size\":[0.16,0.17,0.52],\"Stand\":[0.0,0.09,0.18],\"Target\":[0.0,0.08,-0.18]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

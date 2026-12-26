@@ -304,16 +304,12 @@ namespace mikoto::renderer::rhi {
     using BindingTableHandle = core::Ref<IBindingTable>;
 
     /**
-     * Resizable bindless form of an @ref IBindingTable.
+     * Bindless form of an @ref IBindingTable: arrays whose places are written one by one.
+     * It keeps no references. Whoever writes a resource holds it while shaders may read the place;
+     * the device's DescriptorHeap does this for the engine.
      */
     class IDescriptorTable : public IBindingTable {
     public:
-        /**
-         * The caller must retain the descriptor and its resource until all GPU
-         * submissions using this index have completed.
-         */
-        virtual auto ReleaseIndex( DescriptorTableIndex index, ResourceType type, core::u32 slot ) -> void = 0;
-
         MKT_NODISCARD virtual auto GetBindingLayout() const -> core::Ref<IBindingLayout> = 0;
 
         /**

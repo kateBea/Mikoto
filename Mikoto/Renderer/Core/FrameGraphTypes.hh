@@ -269,6 +269,7 @@ namespace mikoto::renderer {
         auto SetPreset( rhi::RayReconstructionPreset preset ) -> FGDenoiserDescription &;
         auto SetInputSize( core::uint2 size ) -> FGDenoiserDescription &;
         auto SetOutputSize( core::uint2 size ) -> FGDenoiserDescription &;
+        auto SetGuides( bool provided ) -> FGDenoiserDescription &;
     };
 
     /** What a denoiser reads and writes in a frame. */
@@ -282,6 +283,7 @@ namespace mikoto::renderer {
         FGTextureHandle mNormalRoughness{};
         FGTextureHandle mDepth{};
         FGTextureHandle mMotion{};
+        FGTextureHandle mSpecularHitDistance{};
 
         FGTextureHandle mOutput{};
         rhi::DenoiserFrameParameters mFrame{};
@@ -293,6 +295,7 @@ namespace mikoto::renderer {
 
         float mMipLevels{ 1.0f };
         float mMaxAnisotropy{ 1.0f };
+        float mMipBias{}; /**< in mips; below zero is sharper */
 
         renderer::rhi::SamplerFilter mMinFilter{ renderer::rhi::SamplerFilter::eNearest };
         renderer::rhi::SamplerFilter mMagFilter{ renderer::rhi::SamplerFilter::eNearest };
@@ -304,6 +307,7 @@ namespace mikoto::renderer {
 
         auto SetMipLevels( float mipLevels ) -> FGSamplerDescription &;
         auto SetMaxAnisotropy( float anisotropy ) -> FGSamplerDescription &;
+        auto SetMipBias( float mips ) -> FGSamplerDescription &;
 
         auto SetBorderColor( const renderer::rhi::Color &color ) -> FGSamplerDescription &;
 
@@ -323,6 +327,7 @@ namespace mikoto::renderer {
         eastl::string mName{};
 
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
+        bool mAlphaToCoverage{};
         renderer::rhi::PrimitiveTopology mTopology{ renderer::rhi::PrimitiveTopology::eTriangleList };
         renderer::rhi::PipelineType mPipelineType{ renderer::rhi::PipelineType::eInvalid };
 
@@ -360,6 +365,7 @@ namespace mikoto::renderer {
         auto SetPolygonMode( renderer::rhi::PolygonMode mode ) -> FGPipelineDescription &;
 
         auto SetMultisampling( renderer::rhi::Multisampling msaa ) -> FGPipelineDescription &;
+        auto SetAlphaToCoverage( bool enabled ) -> FGPipelineDescription &;
 
         auto SetDepthTest( bool value ) -> FGPipelineDescription &;
         auto SetDepthWrite( bool value ) -> FGPipelineDescription &;
@@ -438,8 +444,15 @@ namespace mikoto::renderer {
         eastl::array<float, 12> mTransform{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
         core::u32 mInstanceID{};
         core::u8 mMask{ 0xFF };
+        bool mIsDoubleSided{ true };
+        bool mIsOpaque{ true };
 
         core::u64 mRevision{};// Nonzero local-shape identity permits reuse of an unchanged BLAS.
+
+        /** Nonzero: the shape itself, whose vertices change ( its revision then changes too ). Its structure stays and is built again in place. */
+        core::u64 mShape{};
+        /** Whether that structure may only move its boxes to the new vertices. */
+        rhi::AccelStructureUpdate mUpdate{ rhi::AccelStructureUpdate::eNever };
         /** Optional per-triangle opacity, part of the shape's identity: the revision covers it. */
         rhi::OpacityMicromapHandle mOpacityMicromap{};
     };
@@ -497,20 +510,41 @@ namespace mikoto::renderer {
      * owns its geometry, so the revision identifies it even after its inputs move.
      */
     struct FGCachedBottomLevel {
+        // What it was built from.
         core::u64 mRevision{};
+        core::u64 mShape{};
+        rhi::BufferHandle mVertices{};
+        rhi::BufferHandle mIndices{};
+        core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
+        core::u32 mVertexOffset{};
         core::u32 mVertexCount{};
         core::u32 mVertexStride{};
+        rhi::OpacityMicromapHandle mOpacityMicromap{};
 
+        core::u32 mRefits{}; /**< since it was last built */
         rhi::AccelStructureHandle mStructure{};
 
+        /** Whether it holds this very shape. */
         MKT_NODISCARD auto CanReuse( const FGAccelerationGeometry &geometry ) const -> bool;
+        /** Whether it can be built again for this shape's new vertices. */
+        MKT_NODISCARD auto CanUpdate( const FGAccelerationGeometry &geometry, const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool;
+    };
+
+    /** Bottom levels whose small sizes were asked for; the graphics card answers a few frames later. */
+    struct FGPendingCompaction {
+        rhi::QueryPoolHandle mSizes{};
+        eastl::vector<rhi::AccelStructureHandle> mStructures{};
     };
 
     /** World-owned acceleration data; graph handles/descriptors remain local. */
     struct FGSharedAccelerationStorage {
         rhi::AccelStructureHandle mStructure{};
         eastl::vector<FGCachedBottomLevel> mBottomLevels{};
+        eastl::vector<FGPendingCompaction> mCompactions{};
+
+        /** Whether some bottom levels can be made smaller now: worth another build. */
+        MKT_NODISCARD auto HasCompactedSizes() const -> bool;
     };
 
     /** Backing allocation and recorded access scopes shared by sequential view graphs.
@@ -522,6 +556,8 @@ namespace mikoto::renderer {
         rhi::BufferCreateDescription mDescription{};
         rhi::BufferHandle mBuffer{};
         FGBarrierHistory mBarrierHistory{};
+        /** Nobody ever writes it: every queue may read it, not only the graphics one. */
+        bool mIsUnused{};
     };
 
     using FGBufferImportSource = eastl::function<eastl::shared_ptr<FGSharedBufferStorage>()>;

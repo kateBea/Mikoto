@@ -22,7 +22,7 @@
 
 struct Parameters {
     uint2 mResolution;
-    uint mPositions;
+    uint mDistances;
     uint mSource;
     uint mOutput;
     int mRadius;      // Pixels on each side.
@@ -42,7 +42,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
 
-    float center = ssaoBlurSources[parameters.mPositions].Load( int3( pixel, 0 ) ).z;
+    float center = -ssaoBlurSources[parameters.mDistances].Load( int3( pixel, 0 ) ).r;
 
     if ( !IsSsaoSurface( center ) ) {
         ssaoBlurTargets[parameters.mOutput][pixel] = 1.0;
@@ -56,7 +56,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     for ( int y = -parameters.mRadius; y <= parameters.mRadius; ++y ) {
         for ( int x = -parameters.mRadius; x <= parameters.mRadius; ++x ) {
             int2 tap = clamp( pixel + int2( x, y ), int2( 0 ), last );
-            float depth = ssaoBlurSources[parameters.mPositions].Load( int3( tap, 0 ) ).z;
+            float depth = -ssaoBlurSources[parameters.mDistances].Load( int3( tap, 0 ) ).r;
 
             if ( !IsSsaoSurface( depth ) ) {
                 continue;

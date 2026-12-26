@@ -341,9 +341,9 @@ namespace mikoto::editor {
         mCamera.SetViewportSize( glm::max( size.x, 1.0f ), glm::max( size.y, 1.0f ) );
         mCamera.LookAt( { 0.0f, 0.0f, kCameraDistance }, {} );
         auto look{ kDefaultViewLook };
-        look.mExposure = mExposure;
         look.mClearFlags = scene::CameraClearFlags::eClearColor;
         mCamera.SetLook( look );
+        mCamera.SetExposureSettings( scene::MakePreviewExposure( std::exp2( mExposure ) ) );
 
         mWorld->Update( timeStep );
         mRenderer->PrepareView( { .mWorld = mWorld.get(), .mCamera = &mCamera } );

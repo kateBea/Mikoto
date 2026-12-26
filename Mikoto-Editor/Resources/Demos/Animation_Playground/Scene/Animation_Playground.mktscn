@@ -6,6 +6,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 156,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 6,
       "TagComponent": {
@@ -50,8 +98,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         },
@@ -2463,8 +2509,8 @@
       },
       "TransformComponent": {
         "Position": [
-          0,
-          2.65,
+          0.0,
+          2.3,
           -11.1
         ],
         "Rotation": [
@@ -2473,8 +2519,8 @@
           0
         ],
         "Scale": [
-          5.1,
-          1.3,
+          2.4136,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -2536,9 +2582,9 @@
       },
       "TransformComponent": {
         "Position": [
-          0,
-          3.04,
-          -11.025
+          0.0,
+          2.209,
+          -11.01
         ],
         "Rotation": [
           0,
@@ -2554,12 +2600,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "STAIRS + FOOT IK",
+        "Contents": "Stairs + foot IK",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -2567,62 +2613,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 60,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "STAIRS + FOOT IK explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          2.68,
-          -11.02
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Walk up the steps and down the ramp.\nI toggles the native two-bone foot IK.\nChecker size stays constant in world space.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -2638,8 +2633,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -6,
-          2.65,
+          -6.0,
+          2.3,
           -7.7
         ],
         "Rotation": [
@@ -2648,8 +2643,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          2.4552,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -2711,9 +2706,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -6,
-          3.04,
-          -7.625
+          -6.0,
+          2.209,
+          -7.61
         ],
         "Rotation": [
           0,
@@ -2729,12 +2724,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "UNEVEN GROUND",
+        "Contents": "Uneven ground",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -2742,62 +2737,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 64,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "UNEVEN GROUND explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -6,
-          2.68,
-          -7.62
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Compare foot placement across low blocks.\nSwinging feet fade out of the constraint.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -2966,63 +2910,16 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/AnimationPlayground.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"FootIkKey\":\"I\"}"
-      }
-    },
-    {
-      "ID": 68,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Start controls",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -3.2,
-          2.3,
-          3.5
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "ANIMATION PLAYGROUND\nWASD move  |  Shift run\nSpace jump  |  I toggle foot IK\nRMB + mouse orbit\nWheel zoom  |  R reset",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.045,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.16,
-        "WorldSize": 0.16,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"FootIkKey\":\"I\"}"
+        }
+      ]
     },
     {
       "ID": 69,
@@ -3718,12 +3615,16 @@
           }
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/AnimationPlayground.cs",
-        "ClassName": "AnimationPlaygroundExhibit",
-        "Properties": "{\"Mode\":1}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "AnimationPlaygroundExhibit",
+          "Enabled": true,
+          "Fields": "{\"Mode\":1}"
+        }
+      ]
     },
     {
       "ID": 84,
@@ -3807,8 +3708,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          2.65,
+          -12.0,
+          2.3,
           -2.7
         ],
         "Rotation": [
@@ -3817,8 +3718,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          1.2826,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -3880,9 +3781,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          3.04,
-          -2.625
+          -12.0,
+          2.209,
+          -2.61
         ],
         "Rotation": [
           0,
@@ -3898,12 +3799,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "AIM IK",
+        "Contents": "Aim IK",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -3911,62 +3812,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 89,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "AIM IK explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12,
-          2.68,
-          -2.62
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The rig's LookAt goal follows the teal target.\nThe idle clip continues under it.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -4109,12 +3959,16 @@
           }
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/AnimationPlayground.cs",
-        "ClassName": "AnimationPlaygroundExhibit",
-        "Properties": "{\"Mode\":2}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "AnimationPlaygroundExhibit",
+          "Enabled": true,
+          "Fields": "{\"Mode\":2}"
+        }
+      ]
     },
     {
       "ID": 93,
@@ -4198,8 +4052,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          2.65,
+          -12.0,
+          2.3,
           -8.7
         ],
         "Rotation": [
@@ -4208,8 +4062,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          2.6762,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -4271,9 +4125,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          3.04,
-          -8.625
+          -12.0,
+          2.209,
+          -8.61
         ],
         "Rotation": [
           0,
@@ -4289,12 +4143,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "TWO-BONE REACH",
+        "Contents": "Two-bone reach",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -4302,62 +4156,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 98,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "TWO-BONE REACH explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12,
-          2.68,
-          -8.62
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The rig's RightHand goal follows the target;\nshoulder and elbow bend to reach it.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -4504,8 +4307,8 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          2.65,
+          12.0,
+          2.3,
           -2.7
         ],
         "Rotation": [
@@ -4514,8 +4317,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          3.6512,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -4577,9 +4380,9 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          3.04,
-          -2.625
+          12.0,
+          2.209,
+          -2.61
         ],
         "Rotation": [
           0,
@@ -4595,12 +4398,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "CONTROLLER + CROSSFADES",
+        "Contents": "Controller + crossfades",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -4608,62 +4411,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 105,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "CONTROLLER + CROSSFADES explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          12,
-          2.68,
-          -2.62
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Idle, walk and run cycle with exit-time\ntransitions and a 0.35 second crossfade.\nOpen this animator in the Animation Graph.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -4837,8 +4589,8 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          2.65,
+          12.0,
+          2.3,
           -8.7
         ],
         "Rotation": [
@@ -4847,8 +4599,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          3.3314,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -4910,9 +4662,9 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          3.04,
-          -8.625
+          12.0,
+          2.209,
+          -8.61
         ],
         "Rotation": [
           0,
@@ -4928,12 +4680,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "IMPORTED IDLE + HOVER",
+        "Contents": "Imported idle + hover",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -4941,62 +4693,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 113,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "IMPORTED IDLE + HOVER explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          12,
-          2.68,
-          -8.62
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Two independent animators share a model.\nEach plays a different imported clip.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -5496,8 +5197,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          2.65,
+          -12.0,
+          2.3,
           4.3
         ],
         "Rotation": [
@@ -5506,8 +5207,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          2.6216,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -5569,9 +5270,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          3.04,
-          4.375
+          -12.0,
+          2.209,
+          4.39
         ],
         "Rotation": [
           0,
@@ -5587,12 +5288,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "SHARED SKINNING",
+        "Contents": "Shared skinning",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -5600,62 +5301,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 128,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "SHARED SKINNING explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12,
-          2.68,
-          4.38
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Deadpool's YMCA dance animates\nmultiple skinned mesh primitives.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -5750,8 +5400,8 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          2.65,
+          12.0,
+          2.3,
           4.3
         ],
         "Rotation": [
@@ -5760,8 +5410,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          1.9066,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -5823,9 +5473,9 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          3.04,
-          4.375
+          12.0,
+          2.209,
+          4.39
         ],
         "Rotation": [
           0,
@@ -5841,12 +5491,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "WALK CYCLE",
+        "Contents": "Walk cycle",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -5854,62 +5504,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 134,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "WALK CYCLE explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          12,
-          2.68,
-          4.38
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Miss Galaxy loops her imported walking\nanimation with its original skin and materials.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -6148,8 +5747,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -5,
-          2.65,
+          -5.0,
+          2.3,
           8.6
         ],
         "Rotation": [
@@ -6158,8 +5757,8 @@
           0
         ],
         "Scale": [
-          4.2,
-          1.3,
+          2.3746,
+          0.6,
           0.12
         ],
         "Uniform Scale": false
@@ -6221,9 +5820,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -5,
-          3.04,
-          8.674999999999999
+          -5.0,
+          2.209,
+          8.69
         ],
         "Rotation": [
           0,
@@ -6239,12 +5838,12 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "AUTHORED JUMP",
+        "Contents": "Authored jump",
         "Color": [
-          1,
-          0.72,
-          0.32,
-          1
+          0.92,
+          0.93,
+          0.95,
+          1.0
         ],
         "OutlineColor": [
           0,
@@ -6252,62 +5851,11 @@
           0,
           1
         ],
-        "OutlineWidth": 0,
+        "OutlineWidth": 0.0,
         "Alignment": 1,
         "IsWorldText": true,
-        "Size": 0.19,
-        "WorldSize": 0.19,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "LineSpacing": 1.25,
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-      }
-    },
-    {
-      "ID": 143,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "AUTHORED JUMP explanation",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -5,
-          2.68,
-          8.68
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "This exhibit loops the authored jump clip.\nSpace blends into the player jump pose.",
-        "Color": [
-          0.9,
-          0.94,
-          0.97,
-          1
-        ],
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0,
-        "Alignment": 1,
-        "IsWorldText": true,
-        "Size": 0.115,
-        "WorldSize": 0.115,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "Spacing": 0,
         "WorldSpacing": 0,
         "LineSpacing": 1.25,
@@ -6343,6 +5891,367 @@
       "SkyboxMaterialComponent": {
         "MaterialPath": "../../Shared/Materials/Playground_Environment.mktmtl"
       }
+    },
+    {
+      "Type": 0,
+      "ID": 146,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 147,
+          "TagComponent": {
+            "Name": "Station / Stairs + foot IK",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              -7.6
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Stairs + foot IK\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,6.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 148,
+          "TagComponent": {
+            "Name": "Station / Uneven ground",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -6.0,
+              0.0,
+              -4.2
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Uneven ground\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 149,
+          "TagComponent": {
+            "Name": "Station / Aim IK",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.0,
+              0.0,
+              0.8
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Aim IK\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 150,
+          "TagComponent": {
+            "Name": "Station / Two-bone reach",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.0,
+              0.0,
+              -5.2
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Two-bone reach\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,2.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 151,
+          "TagComponent": {
+            "Name": "Station / Controller + crossfades",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.0,
+              0.0,
+              0.8
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Controller + crossfades\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 152,
+          "TagComponent": {
+            "Name": "Station / Imported idle + hover",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.0,
+              0.0,
+              -5.2
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Imported idle + hover\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,2.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 153,
+          "TagComponent": {
+            "Name": "Station / Shared skinning",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.0,
+              0.0,
+              7.8
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Shared skinning\",\"Order\":7,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 154,
+          "TagComponent": {
+            "Name": "Station / Walk cycle",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.0,
+              0.0,
+              7.8
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Walk cycle\",\"Order\":8,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 155,
+          "TagComponent": {
+            "Name": "Station / Authored jump",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -5.0,
+              0.0,
+              12.1
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Authored jump\",\"Order\":9,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

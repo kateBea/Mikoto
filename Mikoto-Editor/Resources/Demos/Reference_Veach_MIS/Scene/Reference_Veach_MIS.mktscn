@@ -1,7 +1,6 @@
 # Veach's multiple importance sampling scene: four plates from nearly mirror to glossy, four lights from
 # tiny to large with equal power. Light sampling and BSDF sampling each fail on part of the grid;
 # only their combination renders all sixteen highlights without noise. A reference scene for the path tracer.
-
 {
   "Version": 5,
   "RelativeAssetPaths": true,
@@ -9,6 +8,62 @@
   "EnvironmentLightingSource": 1,
   "ToneMapping": 0,
   "Objects": [
+    {
+      "Type": 0,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{\"OpensGuideOnce\":false}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true,\"PathTracer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
     {
       "Type": 6,
       "ID": 1,
@@ -74,10 +129,18 @@
           0,
           0,
           1
-        ],
-        "Gamma": 2.2,
-        "Exposure": 1.0
-      }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":3}"
+        }
+      ]
     },
     {
       "Type": 5,

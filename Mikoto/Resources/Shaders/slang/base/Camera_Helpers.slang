@@ -22,7 +22,6 @@
 // CameraInfo.mShadowDebugView values, mirroring renderer::ShadowDebugView.
 static const uint kShadowDebugViewOff = 0;
 static const uint kShadowDebugViewCascades = 1;
-static const uint kShadowDebugViewShadowPath = 2;
 
 struct CameraInfo {
     float4x4 mViewMatrix;
@@ -35,11 +34,11 @@ struct CameraInfo {
     float4 mPlanes;
     float4 mScreenDimensions;
 
-    float mGamma;
-    float mExposure;
+    float mExposure;// manual and camera modes; automatic views are measured after shading
     uint mShadowDebugView;// kShadowDebugView*
     uint64_t mVolumes;
-    uint64_t mFogFrame;
+    uint64_t mAir;      // what lies between the camera and things ( AirLight.slang ); 0 without
+    uint64_t mFogShadow;// what thick fog and smoke let through of the sun ( FogShadow.slang ); 0 without
 
     uint64_t mAtmosphere;
     uint mAtmosphereTransmittance;
@@ -50,6 +49,7 @@ struct CameraInfo {
     uint64_t mHairGrooms;
     uint64_t mHairDensity;
     uint mHairGroomCount;
+    float mTime;// the world's, in seconds
     uint64_t mHairShadow;// HairOpacityRecord ( base/HairOpacityShadow_Helpers ), or 0.
 
     // Order-independent transparency's frame record ( Transparency_Helpers.slang ); 0 without.
@@ -60,6 +60,15 @@ struct CameraInfo {
 
     // The reflection probes' frame record ( ReflectionProbe_Helpers.slang ); 0 without.
     uint64_t mReflectionProbes;
+
+    // The light around every point ( AmbientLight.slang ); 0 where it is the sky's alone.
+    uint64_t mAmbientLight;
+
+    // The light grid's frame record ( SceneLights.slang ); 0 without.
+    uint64_t mLights;
+
+    // Rain, wet ground and snow ( Weather.slang ); 0 without.
+    uint64_t mWeather;
 
     // OpenPBR's tables ( openpbr/OpenPbr_Tables.slang ).
     OpenPbrTableBindings mOpenPbrTables;
@@ -76,16 +85,50 @@ float CameraDistanceFromDepth( CameraInfo camera, float depth ) {
     return abs( CameraViewFromDepth( camera, float2( 0.0 ), depth ).z );
 }
 
+// The world position of a point in view space: x = Rᵀ( v - t ), with the view's rotation R and translation t.
+float3 CameraWorldFromView( CameraInfo camera, float3 view ) {
+    float3x3 rotation = float3x3( camera.mViewMatrix[0].xyz, camera.mViewMatrix[1].xyz, camera.mViewMatrix[2].xyz );
+    float3 translation = float3( camera.mViewMatrix[0].w, camera.mViewMatrix[1].w, camera.mViewMatrix[2].w );
+    return mul( transpose( rotation ), view - translation );
+}
+
+struct CameraRay {
+    float3 mOrigin;
+    float3 mDirection;
+};
+
+static const float2 kCameraRayDepths = float2( 0.25, 0.75 );
+
+// The ray through a pixel. Directions are worked out before the camera's position joins in: subtracting two
+// nearby world positions loses the small ray vector far from the origin.
+CameraRay GetCameraRay( CameraInfo camera, float2 uv ) {
+    float2 ndc = float2( uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0 );
+    float3 first = CameraViewFromDepth( camera, ndc, kCameraRayDepths.x );
+    float3 second = CameraViewFromDepth( camera, ndc, kCameraRayDepths.y );
+
+    // With reversed depth the larger depth is nearer.
+    bool isFirstNear = dot( first, first ) < dot( second, second );
+    float3 near = isFirstNear ? first : second;
+    float3 far = isFirstNear ? second : first;
+
+    bool isOrthographic = camera.mProjection[3][3] != 0.0;
+    float3 direction = normalize( isOrthographic ? far - near : far );
+    float3 origin = isOrthographic ? near - direction * dot( near, direction ) : float3( 0.0 );
+    float3x3 cameraToWorld = transpose( ( float3x3 )camera.mViewMatrix );
+
+    CameraRay ray;
+    ray.mOrigin = camera.mViewPosition.xyz + mul( cameraToWorld, origin );
+    ray.mDirection = normalize( mul( cameraToWorld, direction ) );
+    return ray;
+}
+
 // World position of a depth-buffer sample, in two steps: view space through the inverse
 // projection, then world through the view's rotation R and translation t, x = Rᵀ( v - t ).
 // One inverse view-projection matrix mixes the camera's position into the projection's large
 // terms in single precision and loses millimetres, which is enough for a floor to fall below
 // itself and shadow itself under a 2 mm shadow bias.
 float3 CameraWorldFromDepth( CameraInfo camera, float2 ndc, float depth ) {
-    float3 view = CameraViewFromDepth( camera, ndc, depth );
-    float3x3 rotation = float3x3( camera.mViewMatrix[0].xyz, camera.mViewMatrix[1].xyz, camera.mViewMatrix[2].xyz );
-    float3 translation = float3( camera.mViewMatrix[0].w, camera.mViewMatrix[1].w, camera.mViewMatrix[2].w );
-    return mul( transpose( rotation ), view - translation );
+    return CameraWorldFromView( camera, CameraViewFromDepth( camera, ndc, depth ) );
 }
 
 // Depth prepass and shaded passes must agree down to the last depth bit.

@@ -22,6 +22,7 @@
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityAtmosphereModule.hh>
+#include <Renderer/ProbeVolumes/ProbeVolumeScene.hh>
 
 namespace mikoto::material {
     class SkyboxMaterial;
@@ -75,6 +76,10 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetEnvironment() const -> const CompatibilityEnvironment & { return mEnvironment; }
 
+        /** The baked light the camera stands in, or nearest to it: one volume is all these pipelines have room for. */
+        auto PrepareProbes( const scene::World *world, const core::float3 &eye, bool isEnabled ) -> void;
+        MKT_NODISCARD auto GetProbes() const -> const ProbeVolumeShape & { return mProbes.mShape; }
+
         /** Fixed slots of the sky sources ( CompatibilityEnvironment.slang ) and of the lighting atlas and BRDF table. */
         static auto AddSourceBindings( FGPipelineDescription &pipeline ) -> void;
         static auto AddLightingBindings( FGPipelineDescription &pipeline ) -> void;
@@ -87,6 +92,9 @@ namespace mikoto::renderer {
         CompatibilityAtmosphereModule mAtmosphere{};
         eastl::array<rhi::TextureHandle, CompatibilityEnvironment::kSourceCount> mBakedSources{};
         core::u64 mBakedAtmosphere{};// CompatibilityAtmosphereModule::GetRevision
+
+        PlacedProbeVolume mProbes{};
+        rhi::TextureHandle mNoProbes{}; // stands in where there is no volume
         bool mBaked{};
 
         FGPipelineHandle mSkyboxPipeline{};

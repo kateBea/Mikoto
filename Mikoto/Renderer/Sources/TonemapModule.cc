@@ -297,7 +297,7 @@ namespace mikoto::renderer {
                 .mVisualizeDepthOfField = blackboard.Get<DepthOfFieldModuleInfo>().mVisualized ? 1u : 0u,
                 .mExposureHistory = postProcessData.mExposureHistory.mHandle
                     ? ctx.GetAddress( postProcessData.mExposureHistory ) : 0u,
-                .mAutoExposureEnabled = postProcessData.mExposureSettings.mEnabled ? 1u : 0u,
+                .mAutoExposureEnabled = postProcessData.mExposureSettings.mMode == scene::ExposureMode::eAutomatic ? 1u : 0u,
                 .mLuminanceView = mLuminanceView,
                 .mEncoding = core::as<core::u32>( mEncoding ),
                 .mPaperWhite = mDisplay.mPaperWhite,

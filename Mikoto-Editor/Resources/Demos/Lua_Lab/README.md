@@ -6,10 +6,21 @@ Open `Scene/Lua_Lab.mktscn` and press Play. Walk with WASD ( Shift runs, Space j
 
 ## Stations
 
-1. **Types.** `Turret.lua` starts with `--!strict` and says what its fields are. Change `Magnitude` to `Magnitud` in it and save: Compiler Status names the file and the line. Scripts without types keep working as before.
-2. **An endless loop.** Click the console: the script never leaves its loop, the game waits for two seconds, then the loop ends with an error that names its line.
-3. **Interpreter and native code.** Two flocks run the same script. The right one starts with `--!native`, so it is compiled to machine code. The signs show what one step of 200 birds costs in each.
-4. **Benchmark.** Click the console for the time of three loops: numbers, calls into the engine, and `Vector3`.
+### Types
+
+`Turret.lua` starts with `--!strict` and says what its fields are. Change `Magnitude` to `Magnitud` in it and save: Compiler Status names the file and the line. Scripts without types keep working as before.
+
+### An endless loop
+
+Click the console: the script never leaves its loop, the game waits for two seconds, then the loop ends with an error that names its line.
+
+### Interpreter and native code
+
+Two flocks run the same script. The right one starts with `--!native`, so it is compiled to machine code. The signs show what one step of 200 birds costs in each.
+
+### Benchmark
+
+Click the console for the time of three loops: numbers, calls into the engine, and `Vector3`.
 
 ## Notes
 

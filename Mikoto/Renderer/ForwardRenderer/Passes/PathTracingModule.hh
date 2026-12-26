@@ -56,7 +56,7 @@ namespace mikoto::renderer {
             const scene::Camera* camera,
             const RayTracingConfiguration& settings,
             rhi::TextureHandle environment,
-            float environmentScale, float exposure, float gamma ) -> void;
+            float environmentScale ) -> void;
 
         /**
          * A viewport-sized HDR copy isolates hybrid overlays from transport and

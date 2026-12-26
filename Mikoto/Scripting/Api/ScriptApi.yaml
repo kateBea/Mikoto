@@ -112,6 +112,11 @@ types:
     doc: The shape of a short-lived wind gust. Radial pushes outward from its centre ( blasts, footsteps ); Vortex swirls about its direction ( dust devils, rotor wash ); Directional blows along its direction inside its radius.
     values: [ Radial, Vortex, Directional ]
 
+  - name: WeatherPreset
+    kind: enum
+    doc: Weather everybody knows by name ( Weather.TransitionTo ).
+    values: [ Clear, Drizzle, Rain, Downpour, Thunderstorm, Sleet, Snow, Blizzard, Mist, Sandstorm ]
+
   - name: ComponentType
     kind: enum
     generated: components
@@ -131,6 +136,11 @@ types:
     kind: enum
     doc: What kind of light a Light is.
     values: [ Directional, Point, Spot, Area ]
+
+  - name: CameraFocusMode
+    kind: enum
+    doc: "What a camera focuses on: a distance, an actor, or whatever is at a point of the picture."
+    values: [ Distance, Actor, Screen ]
 
   - name: WindowMode
     kind: enum
@@ -159,14 +169,39 @@ types:
 
   - name: AntiAliasing
     kind: enum
-    doc: Multisample anti-aliasing.
-    values: [ Off, Msaa2x, Msaa4x, Msaa8x ]
+    doc: "How jagged edges are smoothed: several samples on the edges of meshes, or Temporal, which blends each picture with the last ones and covers everything."
+    values: [ Off, Msaa2x, Msaa4x, Msaa8x, Temporal ]
 
   - name: RenderResolution
     kind: enum
     doc: The resolution the game renders at before it is scaled to the window.
     values: [ Resolution720p, Resolution1080p, Resolution1440p, Resolution2160p ]
 
+  - name: IndirectLightQuality
+    kind: enum
+    doc: "How finely ray-traced bounced light and reflections are traced: from a grid around the camera, for one pixel in four, or for every pixel."
+    values: [ Fast, Balanced, Best ]
+
+  - name: Denoiser
+    kind: enum
+    doc: "What cleans the noise of traced light: Automatic takes DLSS where it runs and else NRD."
+    values: [ Off, Automatic, Nrd, Oidn, Dlss ]
+  - name: IndirectLight
+    kind: enum
+    doc: "Where light that bounced comes from: the sky and reflection probes, probe volumes baked beforehand, or rays traced live."
+    values: [ Environment, ProbeVolumes, RayTraced ]
+  - name: TemporalQuality
+    kind: enum
+    doc: How much temporal anti-aliasing spends.
+    values: [ Medium, High, Ultra ]
+  - name: FogQuality
+    kind: enum
+    doc: How finely light in fog and smoke is worked out.
+    values: [ Low, Medium, High, Epic ]
+  - name: RenderView
+    kind: enum
+    doc: The picture, or one of the views that show how it is made.
+    values: [ Picture, Triangles, LevelsOfDetail, Clusters, ClusterLevels, TriangleSize, ShadowPages, Lights, BouncedLight, Noise, Motion ]
   - name: ForceMode
     kind: enum
     doc: How AddForce applies ( Unity's ForceMode ). Force and Acceleration act over a physics step, Impulse and VelocityChange at once; Acceleration and VelocityChange ignore mass.
@@ -394,7 +429,7 @@ types:
         doc: Whether ambient occlusion darkens creases ( the project's method, or CORTAO ).
       - property: AntiAliasing
         type: AntiAliasing
-        doc: Multisample anti-aliasing.
+        doc: How jagged edges are smoothed.
       - property: RenderResolution
         type: RenderResolution
         doc: The resolution the game renders at.
@@ -404,6 +439,9 @@ types:
       - property: RayTracedShadows
         type: bool
         doc: Whether shadows are ray traced; only where IsRayTracingSupported.
+      - property: IndirectLightQuality
+        type: IndirectLightQuality
+        doc: How finely ray-traced bounced light and reflections are traced. Without them it changes nothing; whether a game has them is its project's setting.
       - property: GpuOverlay
         type: GpuOverlayDetail
         doc: "Shows over the game what each frame costs on the graphics card: the time against its budget, the steps, or also their costliest passes. Off until a game or its settings menu turns it on."
@@ -428,6 +466,49 @@ types:
         doc: Reads the saved settings again and applies them, dropping unsaved changes.
       - method: ResetToDefaults
         doc: Puts every setting back to its default, quality to the project's, and applies it ( Save keeps that ).
+
+  - name: Rendering
+    kind: static
+    doc: "How the running game draws its picture, over its project's settings: for a path-traced photo mode, a cutscene with more samples, or to compare two ways to draw. It ends with the game and is never saved; what a player chooses in a menu is in GameSettings."
+    members:
+      - property: PathTracing
+        type: bool
+        doc: Whether the whole picture is path traced; only where GameSettings.IsRayTracingSupported.
+      - property: DeferredShading
+        type: bool
+        doc: Whether light is worked out after all surfaces are drawn, instead of while they are. MSAA always draws forward.
+      - property: VirtualGeometry
+        type: bool
+        doc: Whether meshes imported with clusters are drawn from them, at about a triangle for each pixel.
+      - property: LevelOfDetailError
+        type: f32
+        doc: How far, in pixels, a simpler mesh may be off before a finer one takes over; 0 always draws the full meshes.
+      - property: VirtualShadowMaps
+        type: bool
+        doc: Whether the sun's shadow map is made of pages as detailed as the picture, instead of a few maps over the view.
+      - property: RayTracedReflections
+        type: bool
+        doc: Whether reflections are ray traced; only where GameSettings.IsRayTracingSupported.
+      - property: IndirectLight
+        type: IndirectLight
+        doc: Where light that bounced comes from. RayTraced only where GameSettings.IsRayTracingSupported.
+      - property: FogQuality
+        type: FogQuality
+        doc: How finely light in fog and smoke is worked out.
+      - property: PathSamples
+        type: i32
+        doc: How many paths a path-traced frame follows for each pixel, 1 or more.
+      - property: Denoiser
+        type: Denoiser
+        doc: What cleans the noise of traced light. One that the graphics card can't run is replaced by one it can.
+      - property: TemporalQuality
+        type: TemporalQuality
+        doc: How much temporal anti-aliasing spends, while GameSettings.AntiAliasing is Temporal.
+      - property: View
+        type: RenderView
+        doc: The picture, or one of the views that show how it is made.
+      - method: Reset
+        doc: Puts everything back to the project's settings.
 
   - name: Time
     kind: static
@@ -653,6 +734,52 @@ types:
       - method: AddEmitter
         params: [ { name: kind, type: WindEmitterKind }, { name: position, type: Vector3 }, { name: radius, type: f32 }, { name: direction, type: Vector3 }, { name: strength, type: f32 }, { name: duration, type: f32 } ]
         doc: Adds a gust of radius metres for duration seconds; it fades out on its own.
+
+  - name: Weather
+    kind: static
+    doc: The weather of the whole world. The first change adds it to a world without any. Boxes with weather of their own only show in what is asked for a place.
+    members:
+      - property: Precipitation
+        type: f32
+        doc: Millimetres of water per hour that fall; 2 is light rain and 50 a downpour. Below freezing it is snow.
+      - property: Temperature
+        type: f32
+        doc: Degrees Celsius; below 0 it snows, above 2 it rains, in between falls sleet.
+      - property: Visibility
+        type: f32
+        doc: How far one sees through the fog, in metres; from 20000 on there is none.
+      - property: Wetness
+        type: f32
+        doc: How wet the ground is, 0 to 1.
+      - property: Puddles
+        type: f32
+        doc: How full its hollows are, 0 to 1.
+      - property: SnowDepth
+        type: f32
+        doc: Metres of snow on it.
+      - method: TransitionTo
+        params: [ { name: preset, type: WeatherPreset }, { name: seconds, type: f32, default: 30 } ]
+        doc: Changes to another weather over some seconds. The ground follows by itself.
+      - method: GetPrecipitationAt
+        params: [ { name: position, type: Vector3 } ]
+        returns: f32
+        doc: What falls at a place under the open sky, in millimetres of water per hour; for how loud rain is.
+      - method: GetWetnessAt
+        params: [ { name: position, type: Vector3 } ]
+        returns: f32
+        doc: How wet the ground at a place under the open sky is, 0 to 1; for footsteps and grip.
+      - method: GetSnowDepthAt
+        params: [ { name: position, type: Vector3 } ]
+        returns: f32
+        doc: Metres of snow at a place under the open sky.
+      - method: IsSheltered
+        params: [ { name: position, type: Vector3 } ]
+        returns: bool
+        doc: Whether a collider that doesn't move keeps the rain away from a place; for rain that drums on a roof instead.
+      - method: GetSecondsToThunder
+        params: [ { name: position, type: Vector3 } ]
+        returns: f32
+        doc: How long until the thunder of the last lightning arrives at a place, at 343 metres per second; below 0 once it has, or without any.
 
   - name: MaterialParameters
     kind: static
@@ -1111,7 +1238,28 @@ types:
         doc: Whether what is out of focus blurs. Focus and lens settings below take effect with it on.
       - property: FocusDistance
         type: f32
-        doc: The distance in metres to the plane in focus.
+        doc: The distance in metres to the plane in focus, while FocusMode is Distance or finds nothing.
+      - property: FocusMode
+        type: CameraFocusMode
+        doc: What the camera focuses on.
+      - property: FocusActor
+        type: Actor
+        doc: The actor in focus with FocusMode Actor; null for none.
+      - property: FocusJoint
+        type: string
+        doc: A joint of FocusActor's skeleton to focus on, such as the head; empty for the actor itself.
+      - property: FocusOffset
+        type: Vector3
+        doc: The point in focus from FocusActor or its joint, along its axes, in metres.
+      - property: FocusPoint
+        type: Vector2
+        doc: The point of the picture in focus with FocusMode Screen, from 0, 0 at the top left to 1, 1.
+      - property: FocusSmoothing
+        type: f32
+        doc: How many seconds a change of focus takes with FocusMode Actor or Screen; 0 jumps.
+      - property: FocusDelay
+        type: f32
+        doc: How many seconds something else must stay in the way before the focus follows it.
       - property: Aperture
         type: f32
         doc: The f-stop. Lower opens the lens and blurs more; it never opens past the lens's widest aperture.
@@ -1699,6 +1847,38 @@ types:
       - method: ResetMaterial
         doc: Drops this screen's runtime material changes and goes back to its video material asset.
 
+  - name: Smoke
+    kind: object
+    component: true
+    doc: Smoke, steam, dust or fire in a box, simulated or played from a clip. Positions and velocities are the world's.
+    members:
+      - property: Density
+        type: f32
+        doc: How much light the densest smoke takes per metre.
+      - property: Color
+        type: Color
+        doc: The share of light it scatters instead of swallowing it; white for steam.
+      - property: Fire
+        type: f32
+        doc: How bright the hottest smoke glows, in nits per metre; 0 for smoke without fire.
+      - property: Turbulence
+        type: f32
+        doc: A push that changes over time and place, in m/s^2.
+      - property: Speed
+        type: f32
+        doc: How fast a clip plays.
+      - property: IsPaused
+        type: bool
+        doc: Stops the smoke where it is.
+      - method: Burst
+        params: [ { name: position, type: Vector3 }, { name: radius, type: f32 }, { name: speed, type: f32 }, { name: density, type: f32, default: 1 }, { name: heat, type: f32, default: 1 }, { name: seconds, type: f32, default: 0.1 } ]
+        doc: An explosion. Smoke flies from the position to all sides, for as many seconds. A simulation has room for 16 sources at once, its own included.
+      - method: Blow
+        params: [ { name: position, type: Vector3 }, { name: velocity, type: Vector3 }, { name: radius, type: f32 }, { name: density, type: f32, default: 1 }, { name: heat, type: f32, default: 0 } ]
+        doc: Blows smoke out for this frame only. Call it every frame, for an exhaust that moves or a wing beat; with a density of 0 it only stirs what is there.
+      - method: Restart
+        doc: Empties the box, or starts the clip again.
+
   - name: ReflectionProbe
     kind: object
     component: true
@@ -2003,6 +2183,9 @@ types:
       - method: Focus
         params: [ { name: id, type: string } ]
         doc: Gives an element the keyboard and gamepad focus.
+      - method: ScrollTo
+        params: [ { name: id, type: string } ]
+        doc: Scrolls what contains an element until its top is at the top.
       - method: WasClicked
         params: [ { name: id, type: string } ]
         returns: bool

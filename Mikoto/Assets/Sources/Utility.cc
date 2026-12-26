@@ -50,6 +50,14 @@ namespace mikoto::asset {
 
     static thread_local bool gInsideImportJob{};
 
+    SerialImportScope::SerialImportScope()
+        : mWasInside{ gInsideImportJob } {
+        gInsideImportJob = true;
+    }
+
+    SerialImportScope::~SerialImportScope() {
+        gInsideImportJob = mWasInside;
+    }
 
     auto SetImportWorkerCount( core::u32 count ) -> void {
         auto& workers{ Workers() };
@@ -101,15 +109,7 @@ namespace mikoto::asset {
         // Construct tasks
         for ( core::usize worker{}; worker < eastl::min( count, executor->num_workers() ); ++worker ) {
             tasks.emplace( [&] {
-                struct Scope {
-                    Scope() {
-                        gInsideImportJob = true;
-                    }
-
-                    ~Scope() {
-                        gInsideImportJob = false;
-                    }
-                } scope{};
+                const SerialImportScope scope{};
 
                 for ( ;; ) {
                     const auto index{ next.fetch_add( 1, std::memory_order_relaxed ) };

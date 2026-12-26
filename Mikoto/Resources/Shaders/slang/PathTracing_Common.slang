@@ -35,7 +35,7 @@ struct FrameParameters {
     float4x4 mShutterInverseViewProjection;// the camera where the shutter opens ( motion blur )
     float4 mShutter;// xyz its position; w nonzero: camera samples spread over the shutter ( PathTracing_Camera )
     uint4 mFrame;// frame number, samples per frame, scattering depth, path mode
-    float2 mDisplay;
+    float2 mPadding;
     uint mOutput;
     uint mSceneIndex;
     uint4 mOptions;// Indirect history samples, shadow SPP (zero disables), hybrid flags, sample/depth cap.
@@ -56,8 +56,7 @@ struct FrameParameters {
     float mOcclusionMaxDistance;
     OpenPbrTableBindings mOpenPbrTables;// OpenPBR's precomputed tables ( OpenPbrTablesModule )
     uint64_t mVolumes;
-    uint64_t mDenoiser;
-    uint64_t mReconstruction;
+    uint64_t mDenoiser;// what the denoisers' frame needs ( PathTracing_DenoiserOutput ), or zero
     uint64_t mArenaIndices;
     uint64_t mDeformed;// RayTracingDeform_Comp output: float4 positions, normals, previous positions
     uint64_t mTerrainSurfaces;// TerrainSurfaceData records ( RaySurfaceTerrain ), or zero
@@ -76,6 +75,14 @@ struct FrameParameters {
     uint64_t mRestir;// the ReSTIR frame ( Restir_Surface ), or zero when the real-time mode does not resample
     uint64_t mRadianceCache;// the radiance cache's frame ( RadianceCache ), or zero when the real-time mode has none
     uint64_t mPathGuiding;// path guiding's frame ( PathGuiding ), or zero when reference paths are not guided
+    uint2 mUpscaleGuides;// hybrid lighting at half resolution: the images the upscale reads ( PathTracing_Hybrid )
+    uint mRasterDistances;// hybrid lighting: how far away raster drew each pixel's mesh ( SurfaceGuides )
+    uint mIndirectScale;// hybrid lighting: pixels per pixel of indirect light and axis
+    uint64_t mTextureRequests;// how large hits want each material's textures ( TextureRequest_Helpers )
+    uint64_t mAmbientLight;// the light around the camera ( AmbientLightFrame ), or zero
+    uint64_t mProbeBake;// the probes to bake ( ProbeBakeFrame ), or zero
+    uint64_t mWeather;// rain, wet ground and snow ( WeatherFrame ), or zero
+    uint64_t mWeatherPadding;
 };
 
 struct PushParameters {
@@ -357,7 +364,7 @@ void ReconstructHit( float3 a, float3 b, float3 c, float2 barycentrics,
     normal = normalize( transformedNormal );
 }
 
-// Last frame's world position of a hit, for NRD/DLSS motion. The history buffer
+// Last frame's world position of a hit, for the denoisers' motion. The history buffer
 // (RayTracingModule::CapturePositionHistory) holds
 //
 //   [ object-to-world rows, 3 float4 per instance ][ object-space position per packed vertex ]

@@ -26,21 +26,14 @@ public sealed class ShakePad : Behaviour
     [Tooltip("The shake plays while the player is within this many metres of the pad's centre.")]
     public float Radius = 1.3f;
 
-    [Tooltip("What the HUD calls this shake.")]
-    public string Label = "";
-
-    public string HudName = "Shake HUD";
-
     private CameraShakeSource _source = null!;
     private Actor? _player;
-    private Canvas? _hud;
     private bool _playing;
 
     private void Start()
     {
         _source = GetComponent<CameraShakeSource>()!;
         _player = Actor.FindWithTag("Player");
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
     }
 
     private void Update()
@@ -57,12 +50,10 @@ public sealed class ShakePad : Behaviour
         if (inside && !_playing)
         {
             _source.Play();
-            _hud?.SetText("Pad", $"{Label}: shaking until you step off");
         }
         else if (!inside && _playing)
         {
             _source.Stop();
-            _hud?.SetText("Pad", "");
         }
 
         _playing = inside;

@@ -151,6 +151,10 @@ namespace mikoto::editor {
             eDecal,
             eProbeInfluence,
             eProbeProxy,
+            eProbeVolume,
+            eFog,
+            eSmoke,
+            eWeather,
         };
 
         // A volume with handles: a box of full size mSize in the frame mWorld, or a sphere's cube.
@@ -319,6 +323,7 @@ namespace mikoto::editor {
         /** The world-space ray under the mouse; false without a camera or image. Its length reaches the far plane. */
         MKT_NODISCARD auto GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool;
         MKT_NODISCARD auto UpdateDecalPlacement() -> bool;
+        MKT_NODISCARD auto UpdateFocusPick() -> bool;
 
         /** Dragging a face handle of the selected decal's or reflection probe's volume; true while
          * hovering or dragging one, so the click does not also select. */

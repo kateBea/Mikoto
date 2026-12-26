@@ -27,6 +27,9 @@
 
 #include "Particle.slang"
 #include "base/MaterialGraph_Helpers.slang"
+#include "base/MaterialGraphView.slang"
+#include "base/AirLight.slang"
+#include "base/BlackBody.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/Transparency_Helpers.slang"
 
@@ -39,6 +42,8 @@ struct DrawParams {
     uint mSampler;
     uint mListStride;
     uint mStage;
+    uint mIsAdditive;
+    uint64_t mLights;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -57,6 +62,9 @@ struct FSInput {
     nointerpolation float mAge : TEXCOORD5;
     float3 mWorldPosition : TEXCOORD6;
     nointerpolation uint3 mFlipbook : TEXCOORD7;
+    nointerpolation uint mOtherTexture : TEXCOORD8;
+    nointerpolation float mFire : TEXCOORD9;
+    nointerpolation float3 mLight[6] : TEXCOORD10;
 };
 
 struct ParticleOutput {
@@ -79,7 +87,19 @@ ParticleOutput main( FSInput input ) {
         float2 cellUV = ( uv + cell ) / float2( columns, rows );
 
         const uint index = NonUniformResourceIndex( input.mTextureIndex );
-        color *= textures[index].Sample( samplers[parameters.mSampler], cellUV );
+        float4 texel = textures[index].Sample( samplers[parameters.mSampler], cellUV );
+
+        // Smoke that holds its light from six sides ( ParticleLight ).
+        if ( input.mOtherTexture != kInvalidParticleTextureIndex ) {
+            float4 other = textures[NonUniformResourceIndex( input.mOtherTexture )].Sample( samplers[parameters.mSampler], cellUV );
+            float3 light = texel.r * input.mLight[0] + texel.g * input.mLight[1] + texel.b * input.mLight[2] +
+                           other.r * input.mLight[3] + other.g * input.mLight[4] + other.b * input.mLight[5];
+            float3 fire = input.mFire > 0.0 ? input.mFire * other.a * GetBlackBodyColor( lerp( 1000.0, 2400.0, saturate( other.a ) ) ) : float3( 0.0 );
+            color = float4( color.rgb * light + fire, color.a * texel.a );
+        }
+        else {
+            color *= texel;
+        }
     }
     else {
         // Emitters without a texture keep the soft procedural disc.
@@ -88,7 +108,9 @@ ParticleOutput main( FSInput input ) {
         color.a *= 1.0f - smoothstep( max( 0.0f, 1.0f - feather ), 1.0f, radius );
     }
 
+    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
     MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, input.mWorldPosition, float3( 0, 0, 1 ), color );
+    SetMaterialGraphView( graphInput, camera );
     graphInput.mParticleAge = input.mAge;
     graphInput.mUvDx = ddx( uv );
     graphInput.mUvDy = ddy( uv );
@@ -103,14 +125,19 @@ ParticleOutput main( FSInput input ) {
     // Feed the HDR bloom chain. The same emission also brightens the visible core, so
     // whole-image bloom sees the same radiance; alpha is the billboard and fade mask.
     ParticleOutput output = ( ParticleOutput )0;
+    bool isDrawn = parameters.mStage != kTransparencyStageOccupancy && parameters.mStage != kTransparencyStageSplat;
+    AirLight air = isDrawn ? GetAirLight( camera, input.mPosition.xy / camera.mScreenDimensions.xy, input.mWorldPosition ) : GetClearAir();
     output.mColor = float4( min( color.rgb * max( 1, input.mBloomIntensity ), 60000 ), color.a );
     output.mEmission = float4( min( color.rgb * max( input.mBloomIntensity, 0 ), 60000 ), color.a );
+
+    // Light that is only added has nothing behind it to hide: the air in front dims it and adds nothing twice.
+    output.mColor.rgb = parameters.mIsAdditive != 0 ? output.mColor.rgb * air.mTransmittance : ApplyAir( air, output.mColor.rgb );
+    output.mEmission.rgb *= air.mTransmittance;
 
     if ( parameters.mStage == kTransparencyStageShade || parameters.mStage == kParticleStageAfterDepthOfField ) {
         return output;
     }
 
-    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
     TransparencyFrame frame = LoadTransparencyFrame( camera.mTransparency );
     float depth = -mul( camera.mViewMatrix, float4( input.mWorldPosition, 1.0 ) ).z;
 

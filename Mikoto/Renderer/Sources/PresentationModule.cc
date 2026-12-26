@@ -16,6 +16,7 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Denoising/Denoiser.hh>
@@ -26,8 +27,10 @@
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/TemporalModule.hh>
 
 namespace mikoto::renderer {
 
@@ -198,21 +201,23 @@ namespace mikoto::renderer {
             }
             case FinalImageType::eRayTracedAmbientOcclusion:
                 return b.Get<RayTracingInfo>().mAmbientOcclusion;
-            case FinalImageType::eDlssNoisyColor:
-            case FinalImageType::eDlssDiffuseAlbedo:
-            case FinalImageType::eDlssSpecularAlbedo:
-            case FinalImageType::eDlssNormalRoughness:
-            case FinalImageType::eDlssDepth:
-            case FinalImageType::eDlssMotion:
-            case FinalImageType::eDlssRoughness:
+            case FinalImageType::eDenoiserColor:
+            case FinalImageType::eDenoiserDiffuseAlbedo:
+            case FinalImageType::eDenoiserSpecularAlbedo:
+            case FinalImageType::eDenoiserNormalRoughness:
+            case FinalImageType::eDenoiserDepth:
+            case FinalImageType::eDenoiserMotion:
+            case FinalImageType::eDenoiserRoughness:
                 if ( b.Contains<RayTracingInfo>() ) {
                     const auto &rays{ b.Get<RayTracingInfo>() };
-                    if ( rays.mReconstructionReady ) {
-                        if ( mPresentTarget == FinalImageType::eDlssRoughness ) {
-                            return rays.mReconstruction.mNormalRoughness;
+                    if ( rays.mTraceOutputsReady && rays.mSignals.mColor.mHandle ) {
+                        if ( mPresentTarget == FinalImageType::eDenoiserColor ) {
+                            return rays.mSignals.mColor;
                         }
-                        return rays.mReconstruction.GetTextures()[static_cast<core::u32>( mPresentTarget ) -
-                            static_cast<core::u32>( FinalImageType::eDlssNoisyColor )];
+                        if ( mPresentTarget == FinalImageType::eDenoiserRoughness ) {
+                            return rays.mGuides.mNormalRoughness;
+                        }
+                        return rays.mGuides.GetTextures()[core::as<core::u32>( mPresentTarget ) - core::as<core::u32>( FinalImageType::eDenoiserDiffuseAlbedo )];
                     }
                 }
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
@@ -227,7 +232,7 @@ namespace mikoto::renderer {
             case FinalImageType::eGBuffer_Color:
                 return b.Get<PrepassModuleInfo>().mGBufferColorTarget;
             case FinalImageType::eGBuffer_Position:
-                return b.Get<PrepassModuleInfo>().mGBufferPositionTarget;
+                return b.Get<PrepassModuleInfo>().mGBufferDistanceTarget;
             case FinalImageType::eGBuffer_Normals:
                 return b.Get<PrepassModuleInfo>().mGBufferNormalTarget;
             case FinalImageType::eGBuffer_Emissive:
@@ -235,7 +240,8 @@ namespace mikoto::renderer {
             case FinalImageType::eWireframe:
                 return b.Get<WireframeData>().mColorImage;
             case FinalImageType::eMeshlets:
-            case FinalImageType::eMeshletsIndexed: {
+            case FinalImageType::eMeshletsIndexed:
+            case FinalImageType::eLevelsOfDetail: {
                 const auto image{ b.Get<MeshletDebugViewData>().mColorImage };
                 return image.mHandle ? image : b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
             }
@@ -246,10 +252,19 @@ namespace mikoto::renderer {
             case FinalImageType::ePBRadiance_Output:
                 return b.Get<GeomShadingModuleInfo>().mColorImage;
             case FinalImageType::ePostProcessVolumes:
-            case FinalImageType::eShadowPath:
             case FinalImageType::eReflectionProbes:
             case FinalImageType::eReflectionProbeCoverage:
             case FinalImageType::eVisibilityBuffer:
+            case FinalImageType::eMotion:
+            case FinalImageType::eTextureStreaming:
+            case FinalImageType::eAmbientLight:
+            case FinalImageType::eRadianceCache:
+            case FinalImageType::eRadianceCacheState:
+            case FinalImageType::eVirtualClusters:
+            case FinalImageType::eVirtualGroups:
+            case FinalImageType::eVirtualLevels:
+            case FinalImageType::eTriangleSize:
+            case FinalImageType::eShadowPages:
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 
@@ -339,11 +354,71 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "VisibilityBufferDebug_Frag.slang", FGStageType::ePixel ) ) };
 
-        FGPipelineHandle reconstructionDebugPipeline{};
+        const auto streamingDebugPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "TextureStreamingDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "TextureStreamingDebug_Frag.slang", FGStageType::ePixel ) ) };
+
+        const auto indirectDebugPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "IndirectLightDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "IndirectLightDebug_Frag.slang", FGStageType::ePixel ) ) };
+
+        const auto motionDebugPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "MotionDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "MotionDebug_Frag.slang", FGStageType::ePixel ) ) };
+
+        const auto shadowPagesPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "ShadowPagesDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ShadowPagesDebug_Frag.slang", FGStageType::ePixel ) ) };
+
+        const auto guideDebugPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "SurfaceGuideDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "SurfaceGuideDebug_Frag.slang", FGStageType::ePixel ) ) };
+
+        FGPipelineHandle denoiserGuidePipeline{};
         if ( const auto *rays{ graph.GetBlackboard().TryGet<RayTracingInfo>() };
-             rays && rays->mReconstruction.mNoisyColor.mHandle ) {
-            reconstructionDebugPipeline = graph.Create( FGPipelineDescription{}
-                .SetName( "DLSS_InputPreviewPipeline" )
+             rays && rays->mSignals.mColor.mHandle ) {
+            denoiserGuidePipeline = graph.Create( FGPipelineDescription{}
+                .SetName( "DenoiserGuides_Pipeline" )
                 .SetPipelineType( rhi::PipelineType::eGraphics )
                 .SetTopology( rhi::PrimitiveTopology::eTriangleList )
                 .SetCullMode( rhi::CullMode::eNone )
@@ -352,7 +427,7 @@ namespace mikoto::renderer {
                 .SetBlendEnable( false )
                 .AddColorFormat( rhi::Format::eBGRA8_UNORM )
                 .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-                .PushShader( "DlssDebug_Frag.slang", FGStageType::ePixel ) );
+                .PushShader( "DenoiserGuides_Frag.slang", FGStageType::ePixel ) );
         }
 
         const auto &presentData{ graph.GetData<PresentationPassData>() };
@@ -368,8 +443,10 @@ namespace mikoto::renderer {
         }
 
         if ( rays ) {
-            for ( auto texture: rays->mReconstruction.GetTextures() ) {
-                if ( texture.mHandle ) {
+            if ( rays->mSignals.mColor.mHandle ) {
+                task.Reads( rays->mSignals.mColor );
+
+                for ( const auto texture: rays->mGuides.GetTextures() ) {
                     task.Reads( texture );
                 }
             }
@@ -392,7 +469,7 @@ namespace mikoto::renderer {
             const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
 
             const FGTextureHandle sources[]{
-                prePassData.mGBufferPositionTarget,
+                prePassData.mGBufferDistanceTarget,
                 prePassData.mGBufferNormalTarget,
                 prePassData.mGBufferColorTarget,
                 prePassData.mGBufferEmissiveTarget,
@@ -422,12 +499,29 @@ namespace mikoto::renderer {
                 }
             }
 
+            if ( const auto *temporal{ graph.TryGetData<TemporalModuleInfo>() } ) {
+                task.Reads( temporal->mMotion );
+            }
+
+            if ( const auto *shadows{ graph.TryGetData<ShadowMapInfo>() } ) {
+                ReadShadowMaps( task, *shadows );
+            }
+
+            UseGeometryScene( task, graph.GetData<GeometrySceneInfo>(), FGPipelineStage::ePixelShader );
+
             // Debug presentation reads the culling result on the GPU. Declare
             // its compute-to-fragment dependency even though the heatmap
             // pipeline is selected only when that output is requested.
-            task.Reads( prePassData.mClusterBuffer )
-                .Reads( prePassData.mLightsBuffer )
-                .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+            task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+            ReadLights( task, graph );
+            ReadAmbientLight( task, graph );
+
+            if ( rays && rays->mRadianceCache.mFrame.mHandle ) {
+                // The lookup reads through writable views.
+                task.Reads( rays->mRadianceCache.mFrame )
+                    .ReadsStorage( FGPipelineStage::ePixelShader, rays->mRadianceCache.mKeys )
+                    .ReadsStorage( FGPipelineStage::ePixelShader, rays->mRadianceCache.mEntries );
+            }
 
             // The decal heatmap reads the decals' cluster lists the same way.
             ReadDecals( task, graph );
@@ -435,7 +529,7 @@ namespace mikoto::renderer {
 
         task.ColorAttachment( presentData.mColorImage );
 
-        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, visibilityDebugPipeline, reconstructionDebugPipeline]( RasterContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, visibilityDebugPipeline, streamingDebugPipeline, guideDebugPipeline, motionDebugPipeline, shadowPagesPipeline, indirectDebugPipeline, denoiserGuidePipeline]( RasterContext& ctx, core::Blackboard& b ) {
             const auto& presentData{ b.Get<PresentationPassData>() };
             const auto& geometryData{ b.Get<GeometrySceneInfo>() };
 
@@ -448,15 +542,49 @@ namespace mikoto::renderer {
                 mPresentTarget == FinalImageType::eClusterGrid || decalHeatmap || contribution ) };
             const bool rayAoDebug{ mPresentTarget == FinalImageType::eRayTracedAmbientOcclusion };
             const bool denoiserDebug{ mPresentTarget == FinalImageType::eDenoiserValidation };
-            const bool reconstructionTarget{ mPresentTarget >= FinalImageType::eDlssNoisyColor && mPresentTarget <= FinalImageType::eDlssRoughness };
-            const bool reconstructionDebug{ reconstructionTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mReconstructionReady };
+            const bool guideTarget{ mPresentTarget >= FinalImageType::eDenoiserColor && mPresentTarget <= FinalImageType::eDenoiserRoughness };
+            const bool denoiserGuideDebug{ guideTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mTraceOutputsReady && b.Get<RayTracingInfo>().mSignals.mColor.mHandle };
             const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao &&
                 b.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget.mHandle ) };
+            const bool virtualView{ mPresentTarget >= FinalImageType::eVirtualClusters && mPresentTarget <= FinalImageType::eTriangleSize };
+
             // Without a visibility buffer the finished image shows instead.
-            const bool visibilityDebug{ !fixedSource && mPresentTarget == FinalImageType::eVisibilityBuffer &&
+            const bool visibilityDebug{ !fixedSource && ( mPresentTarget == FinalImageType::eVisibilityBuffer || virtualView ) &&
                 b.Get<PrepassModuleInfo>().mVisibilityBufferEnabled };
 
-            if ( reconstructionDebug ) {
+            const bool streamingDebug{ !fixedSource && mPresentTarget == FinalImageType::eTextureStreaming &&
+                b.Get<PrepassModuleInfo>().mVisibilityBufferEnabled };
+
+            const auto* temporal{ b.TryGet<TemporalModuleInfo>() };
+            const bool motionDebug{ !fixedSource && mPresentTarget == FinalImageType::eMotion && temporal };
+
+            // One without a sun wasn't filled this frame.
+            const auto* shadows{ b.TryGet<ShadowMapInfo>() };
+            const bool shadowPagesDebug{ !fixedSource && mPresentTarget == FinalImageType::eShadowPages && shadows && shadows->mHasPages };
+
+            const bool guideDebug{ !fixedSource && ( mPresentTarget == FinalImageType::eGBuffer_Position || mPresentTarget == FinalImageType::eGBuffer_Normals ) };
+
+            const bool indirectDebug{ !fixedSource && mPresentTarget >= FinalImageType::eAmbientLight && mPresentTarget <= FinalImageType::eRadianceCacheState };
+
+            if ( indirectDebug ) {
+                const auto& prepass{ b.Get<PrepassModuleInfo>() };
+                const auto* tracing{ b.TryGet<RayTracingInfo>() };
+                struct Parameters {
+                    SPointer mCamera{};
+                    core::u64 mRadianceCache{};
+                    core::u32 mDistances{};
+                    core::u32 mNormals{};
+                    core::u32 mMode{};
+                } parameters{
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mRadianceCache = tracing && tracing->mRadianceCache.mFrame.mHandle ? ctx.GetAddress( tracing->mRadianceCache.mFrame ) : 0,
+                    .mDistances = ctx.GetSRV( prepass.mGBufferDistanceTarget ),
+                    .mNormals = ctx.GetSRV( prepass.mGBufferNormalTarget ),
+                    .mMode = static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eAmbientLight ),
+                };
+                ctx.SetParameters( parameters );
+            }
+            else if ( denoiserGuideDebug ) {
                 struct Parameters {
                     core::u32 mTexture{};
                     core::u32 mSampler{};
@@ -464,7 +592,7 @@ namespace mikoto::renderer {
                 } parameters{
                     .mTexture = ctx.GetSRV( GetTargetImage( b ) ),
                     .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
-                    .mMode = static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eDlssNoisyColor ),
+                    .mMode = static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eDenoiserColor ),
                 };
                 ctx.SetParameters( parameters );
             }
@@ -472,47 +600,89 @@ namespace mikoto::renderer {
                 const auto& prepass{ b.Get<PrepassModuleInfo>() };
                 const auto* decals{ b.TryGet<DecalModuleInfo>() };
                 struct HeatmapParams {
-                    SPointer mClusters{};
                     SPointer mCamera{};
-                    core::float4 mGridSize{};
                     core::u32 mSceneTexture{};
                     core::u32 mDepthTexture{};
                     core::u32 mSampler{};
-                    core::u32 mClusterCount{};
                     core::u32 mMode{};
                     core::f32 mOpacity{ 0.55f };
                     core::u32 mSource{};// ClusterHeatmapSource
-                    core::u32 mPadding{};
                     core::u64 mDecals{};// the DecalFrame: count its cluster lists instead of the lights'
-                    SPointer mLights{};// the light list, tested per pixel by the contribution view
-                    core::u32 mActiveLightCount{};
-                    core::u32 mPadding2{};
                 } params{
-                    .mClusters = ctx.GetAddress( prepass.mClusterBuffer ),
                     .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                    .mGridSize = prepass.mGridSize,
                     .mSceneTexture = ctx.GetSRV( GetTargetImage( b ) ),
                     .mDepthTexture = ctx.GetSRV( prepass.mPrepassDepthTarget ),
                     .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
-                    .mClusterCount = prepass.mClusterCount,
                     .mMode = static_cast<core::u32>( mPresentTarget == FinalImageType::eClusterGrid ? ClusterVisualizationMode::eGrid :
                         heatmapOverlay ? ClusterVisualizationMode::eOverlay : ClusterVisualizationMode::eHeatmap ),
                     .mSource = static_cast<core::u32>( decalHeatmap ? ClusterHeatmapSource::eDecals :
                         contribution ? ClusterHeatmapSource::eLightContribution : ClusterHeatmapSource::eLights ),
                     .mDecals = decalHeatmap && decals ? ctx.GetAddress( decals->mFrame ) : 0,
-                    .mLights = ctx.GetAddress( prepass.mLightsBuffer ),
-                    .mActiveLightCount = prepass.mActiveLightCount,
                 };
                 ctx.SetParameters( params );
+            }
+            else if ( guideDebug ) {
+                struct Parameters {
+                    SPointer mCamera{};
+                    core::u32 mGuide{};
+                    core::u32 mShowsNormal{};
+                } parameters{
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mGuide = ctx.GetSRV( GetTargetImage( b ) ),
+                    .mShowsNormal = mPresentTarget == FinalImageType::eGBuffer_Normals ? 1u : 0u,
+                };
+                ctx.SetParameters( parameters );
+            }
+            else if ( motionDebug ) {
+                struct Parameters {
+                    core::u32 mMotion{};
+                } parameters{
+                    .mMotion = ctx.GetSRV( temporal->mMotion ),
+                };
+                ctx.SetParameters( parameters );
+            }
+            else if ( shadowPagesDebug ) {
+                struct Parameters {
+                    SPointer mFrame{};
+                    SPointer mCamera{};
+                    core::u32 mDepth{};
+                } parameters{
+                    .mFrame = ctx.GetAddress( shadows->mPages.mFrame ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
+                };
+                ctx.SetParameters( parameters );
+            }
+            else if ( streamingDebug ) {
+                const auto& prepass{ b.Get<PrepassModuleInfo>() };
+                struct Parameters {
+                    SPointer mScene{};
+                    SPointer mMaterials{};
+                    core::u32 mVisibility{};
+                    core::u32 mDepth{};
+                } parameters{
+                    .mScene = ctx.GetAddress( geometryData.mSceneBuffer ),
+                    .mMaterials = ctx.GetAddress( geometryData.mMaterialBuffer ),
+                    .mVisibility = ctx.GetSRV( prepass.mVisibilityTarget ),
+                    .mDepth = ctx.GetSRV( prepass.mPrepassDepthTarget ),
+                };
+                ctx.SetParameters( parameters );
             }
             else if ( visibilityDebug ) {
                 const auto& prepass{ b.Get<PrepassModuleInfo>() };
                 struct Parameters {
+                    SPointer mScene{};
+                    SPointer mCamera{};
                     core::u32 mVisibility{};
                     core::u32 mDepth{};
+                    core::u32 mView{};
                 } parameters{
+                    .mScene = ctx.GetAddress( geometryData.mSceneBuffer ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mVisibility = ctx.GetSRV( prepass.mVisibilityTarget ),
                     .mDepth = ctx.GetSRV( prepass.mPrepassDepthTarget ),
+                    // Zero shows the objects, then the views in their order.
+                    .mView = virtualView ? static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eVirtualClusters ) + 1 : 0,
                 };
                 ctx.SetParameters( parameters );
             }
@@ -521,7 +691,7 @@ namespace mikoto::renderer {
                     core::u32 mTextureIndex{};
                     core::u32 mSamplerIndex{};
                 } params{
-                    .mTextureIndex = ctx.GetSRV( fixedSource && !rayAoDebug && !denoiserDebug && !reconstructionTarget ? source : GetTargetImage( b ) ),
+                    .mTextureIndex = ctx.GetSRV( fixedSource && !rayAoDebug && !denoiserDebug && !guideTarget ? source : GetTargetImage( b ) ),
                     .mSamplerIndex = ctx.GetSampler( geometryData.mBasicSampler )
                 };
                 ctx.SetParameters( params );
@@ -540,8 +710,11 @@ namespace mikoto::renderer {
             // Debug views select their own fragment shaders within the existing presentation draw.
             auto pipeline{ presentData.mPipeline };
 
-            if ( reconstructionDebug ) {
-                pipeline = reconstructionDebugPipeline;
+            if ( indirectDebug ) {
+                pipeline = indirectDebugPipeline;
+            }
+            else if ( denoiserGuideDebug ) {
+                pipeline = denoiserGuidePipeline;
             }
             else if ( heatmap ) {
                 pipeline = presentData.mClusterHeatmapPipeline;
@@ -551,6 +724,18 @@ namespace mikoto::renderer {
             }
             else if ( visibilityDebug ) {
                 pipeline = visibilityDebugPipeline;
+            }
+            else if ( streamingDebug ) {
+                pipeline = streamingDebugPipeline;
+            }
+            else if ( motionDebug ) {
+                pipeline = motionDebugPipeline;
+            }
+            else if ( shadowPagesDebug ) {
+                pipeline = shadowPagesPipeline;
+            }
+            else if ( guideDebug ) {
+                pipeline = guideDebugPipeline;
             }
 
             ctx.Bind( pipeline );

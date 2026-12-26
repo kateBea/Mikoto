@@ -45,6 +45,7 @@
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/Impostor.hh>
 #include <Assets/Utility.hh>
 
 #include <Core/Core.hh>
@@ -289,6 +290,10 @@ namespace mikoto::editor {
                 if ( settings != asset::ImportConfiguration::Load( path ) ) {
                     settings.Save( path );
                     assets->ReloadModel( reference );
+                }
+
+                if ( settings.mImpostor.mBakesOnImport && !asset::Impostor::IsCurrent( path ) ) {
+                    mContext.mEditorState->mImpostorQueue.push_back( assets->Load<asset::Model>( reference ) );
                 }
 
                 ( void )PushActor( *mContext.mEditorState, { .mName = eastl::string{ path.GetStem() }, .mModelAsset = reference } );

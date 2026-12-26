@@ -61,6 +61,7 @@ uint main( FSInput input, bool frontFacing : SV_IsFrontFace ) : SV_Target0 {
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,
         ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+    SetMaterialGraphView( graphInput, LoadBufferValue<CameraInfo>( parameters.mCameraBda, 0 ) );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mBasicSamplerID], GraphOpacity ) );

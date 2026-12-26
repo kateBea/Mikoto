@@ -46,8 +46,8 @@ namespace mikoto::renderer {
     }
 
     auto PathTracingModule::Prepare( const scene::World* scene, const scene::Camera* camera, const RayTracingConfiguration& settings,
-        renderer::rhi::TextureHandle environment, float environmentScale, float exposure, float gamma ) -> void {
-        mRayTracing.Prepare( scene, camera, settings, environment, environmentScale, exposure, gamma );
+        renderer::rhi::TextureHandle environment, float environmentScale ) -> void {
+        mRayTracing.Prepare( scene, camera, settings, environment, environmentScale );
     }
 
     auto PathTracingModule::RegisterSceneComposite( FrameGraph &graph, FGTextureHandle source, rhi::RenderResolution viewportResolution ) -> void {

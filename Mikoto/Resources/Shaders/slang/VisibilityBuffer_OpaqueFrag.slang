@@ -23,5 +23,5 @@ MKT_DECLARE_PUSH_CONSTANT( VisibilityDrawParams, parameters );
 
 [shader( "fragment" )]
 uint2 main( VisibilityVertexOutput input, uint triangle : SV_PrimitiveID ) : SV_Target0 {
-    return PackVisibility( input.mSlot, triangle );
+    return PackVisibility( input.mSlot, input.mFirstTriangle + triangle );
 }

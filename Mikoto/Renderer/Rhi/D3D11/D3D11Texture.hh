@@ -61,6 +61,7 @@ namespace mikoto::renderer::d3d11 {
     private:
         float mMipLevels{ 1.0f };
         float mMaxAnisotropy{ 1.0f };
+        float mMipBias{};
 
         rhi::SamplerFilter mMinFilter{ rhi::SamplerFilter::eNearest };
         rhi::SamplerFilter mMagFilter{ rhi::SamplerFilter::eNearest };

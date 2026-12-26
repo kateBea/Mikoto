@@ -63,6 +63,19 @@ float CheckerboardAxis( float coordinate, float footprint ) {
     return lerp( average, filtered, smoothstep( 0.125, 0.25, footprint ) );
 }
 
+// How much of [ x - w/2, x + w/2 ] lies on lines of width l, one centred on each whole number. The lines on [ 0, x ] cover
+//
+//   I( x ) = l floor( x + 1/2 ) + clamp( frac( x + 1/2 ) - 1/2 + l/2, 0, l )
+//
+// Where the footprint holds several lines, single ones would beat with the pixels: only their mean stays.
+float GridAxis( float coordinate, float footprint, float lineWidth ) {
+    footprint = max( footprint, 1e-4 );
+    float2 ends = coordinate + float2( 0.5, -0.5 ) * footprint + 0.5;
+    float2 covered = clamp( frac( ends ) - 0.5 + 0.5 * lineWidth, 0.0, lineWidth );
+    float coverage = ( ( floor( ends.x ) - floor( ends.y ) ) * lineWidth + covered.x - covered.y ) / footprint;
+    return lerp( coverage, lineWidth, smoothstep( 0.35, 1.0, footprint ) );
+}
+
 // Two-colour checker on a 3D surface. Each face orientation uses the product of its two
 // in-plane axes, blended by normalized |n|^4 weights:
 //
@@ -70,14 +83,13 @@ float CheckerboardAxis( float coordinate, float footprint ) {
 //
 // contrast_i fades the pattern as the combined footprint of its two axes approaches a cell, so
 // subpixel cells converge to their average instead of generating distant bands.
+//
+// With a line width it is a grid instead: color A with lines of color B between the cells.
 float3 CheckerboardColor( float3 worldPosition, float3 worldFootprint, float3 worldNormal,
-    float3 colorA, float4 colorBAndCellSize, float3 offset ) {
+    float3 colorA, float4 colorBAndCellSize, float4 offsetAndLineWidth ) {
     float cellSize = max( colorBAndCellSize.w, 1e-4 );
-    float3 coordinate = ( worldPosition - offset ) / cellSize;
+    float3 coordinate = ( worldPosition - offsetAndLineWidth.xyz ) / cellSize;
     float3 footprint = worldFootprint / cellSize;
-    float3 axes = float3( CheckerboardAxis( coordinate.x, footprint.x ),
-        CheckerboardAxis( coordinate.y, footprint.y ), CheckerboardAxis( coordinate.z, footprint.z ) );
-
     // Project onto the surface instead of multiplying all three axes. A step
     // exactly on a cell-height boundary must not change colour with roundoff
     // in its constant Y coordinate. Blend projections on sloped/curved faces.
@@ -86,6 +98,17 @@ float3 CheckerboardColor( float3 worldPosition, float3 worldFootprint, float3 wo
     weights *= weights;
     weights *= weights;
     weights /= max( weights.x + weights.y + weights.z, 1e-8 );
+
+    if ( offsetAndLineWidth.w > 0.0 ) {
+        float lineWidth = saturate( offsetAndLineWidth.w / cellSize );
+        float3 gaps = 1.0 - float3( GridAxis( coordinate.x, footprint.x, lineWidth ),
+            GridAxis( coordinate.y, footprint.y, lineWidth ), GridAxis( coordinate.z, footprint.z, lineWidth ) );
+        float share = 1.0 - dot( weights, float3( gaps.y * gaps.z, gaps.x * gaps.z, gaps.x * gaps.y ) );
+        return lerp( colorA, colorBAndCellSize.rgb, saturate( share ) );
+    }
+
+    float3 axes = float3( CheckerboardAxis( coordinate.x, footprint.x ),
+        CheckerboardAxis( coordinate.y, footprint.y ), CheckerboardAxis( coordinate.z, footprint.z ) );
 
     // A checker multiplies two axes. On a diagonal view their frequencies add
     // along a screen pixel, so filtering each axis alone can still produce beats.

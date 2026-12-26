@@ -21,6 +21,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Rhi/AdapterClocks.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Denoiser.hh>
 #include <Renderer/Rhi/Fence.hh>
@@ -35,6 +36,8 @@
 #include <Renderer/Rhi/VideoDecoder.hh>
 #include <Renderer/Rhi/VideoEncoder.hh>
 #include <Renderer/Rhi/CrashDiagnostics.hh>
+#include <Renderer/Rhi/DescriptorHeap.hh>
+#include <Renderer/Rhi/ResourceLifetimes.hh>
 #include <Renderer/Rhi/AccelerationStructure.hh>
 
 namespace mikoto::platform {
@@ -134,7 +137,13 @@ namespace mikoto::renderer::rhi {
         virtual auto ReleaseDescriptorTableIndex( DescriptorTableHandle descriptorTable, core::u32 bindingIndex, DescriptorTableIndex index ) -> void = 0;
 
         /**
-         * Releases resources deferred by the backend.
+         * Destroys an object of this device whose last handle went, as soon as nothing recorded can use
+         * it. From any thread.
+         */
+        virtual auto Retire( const DeviceObject &object ) -> void = 0;
+
+        /**
+         * Destroys what waited for finished work. Once a frame.
          */
         virtual auto RunGarbageCollection() -> void = 0;
 
@@ -458,16 +467,6 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto CreateDescriptorTable( BindingLayoutHandle layout ) -> DescriptorTableHandle = 0;
 
         /**
-         * Resizes a descriptor table, optionally preserving its assignments.
-         *
-         * @param descriptorTable Descriptor table to resize.
-         * @param newSize New descriptor capacity.
-         * @param keepContents Whether existing assignments are preserved.
-         * @returns True when the resize succeeds.
-         */
-        MKT_NODISCARD virtual auto ResizeDescriptorTable( DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool = 0;
-
-        /**
          * Allocates a descriptor table slot and initializes the given item in its place.
          *
          * @param descriptorTable Descriptor table to update.
@@ -475,6 +474,21 @@ namespace mikoto::renderer::rhi {
          * @returns The descriptor index assigned to the item.
          */
         MKT_NODISCARD virtual auto WriteDescriptorTable( DescriptorTableHandle descriptorTable, const BindingTableItem& item ) -> DescriptorTableIndex = 0;
+
+        /**
+         * Replaces what an allocated slot shows. No finished or pending work may still read the slot.
+         *
+         * @param descriptorTable Descriptor table to update.
+         * @param index The slot's index, from the call above.
+         * @param item Resource assignment to write.
+         */
+        virtual auto WriteDescriptorTable( DescriptorTableHandle descriptorTable, DescriptorTableIndex index, const BindingTableItem& item ) -> void = 0;
+
+        /**
+         * Returns the table every shader indexes, or null where resources are bound by slot
+         * ( GpuFeatureSupportFlagsBits::BindlessDescriptorTables ).
+         */
+        MKT_NODISCARD virtual auto GetDescriptorHeap() -> DescriptorHeap* = 0;
 
         /**
          * Creates a presentation swap chain.
@@ -600,6 +614,12 @@ namespace mikoto::renderer::rhi {
          * @returns The driver version.
          */
         MKT_NODISCARD virtual auto GetDriverVersion() const -> eastl::string_view = 0;
+
+        /** How fast the graphics card runs right now. Zero where the system doesn't say. */
+        MKT_NODISCARD virtual auto GetClocks() const -> GpuClocks = 0;
+
+        /** What waits to be destroyed. Empty where the API takes care of it. */
+        MKT_NODISCARD virtual auto GetLifetimeStatistics() const -> LifetimeStatistics = 0;
 
         /** The reports written when the device is lost. */
         MKT_NODISCARD virtual auto GetCrashDiagnostics() -> ICrashDiagnostics& = 0;

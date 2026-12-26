@@ -46,7 +46,7 @@ VolumeMajorantIterator MakeVolumeMajorantIterator( VolumeRecord medium, float3 o
     VolumeMajorantIterator state = ( VolumeMajorantIterator )0;
     state.mTime = entry;
     state.mEnd = exit;
-    state.mGrid = medium.mFlags.y == 3 && medium.mMajorantGrid.w != 0;
+    state.mGrid = ( medium.mFlags.y == 3 || IsSmoke( medium ) ) && medium.mMajorantGrid.w != 0;
     state.mRemaining = state.mGrid ? medium.mMajorantGrid.x + medium.mMajorantGrid.y + medium.mMajorantGrid.z + 3 : 1;
     if ( !state.mGrid ) {
         return state;
@@ -91,7 +91,7 @@ bool NextVolumeMajorant( uint64_t data, VolumeRecord medium, inout VolumeMajoran
 
     uint index = uint( state.mCell.x ) + medium.mMajorantGrid.x *
                                             ( uint( state.mCell.y ) + medium.mMajorantGrid.y * uint( state.mCell.z ) );
-    densityBound = LoadBufferValue<float>( data, medium.mMajorantGrid.w + index * sizeof( float ) );
+    densityBound = LoadBufferValue<float>( IsSmoke( medium ) ? GetSmokeGrid( medium ).mData : data, medium.mMajorantGrid.w + index * sizeof( float ) );
 
     end = min( state.mEnd, min( state.mCrossing.x, min( state.mCrossing.y, state.mCrossing.z ) ) );
     state.mTime = end;

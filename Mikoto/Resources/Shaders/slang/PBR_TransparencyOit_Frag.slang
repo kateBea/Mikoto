@@ -18,9 +18,7 @@
 // ( base/Transparency_Helpers ), weighted by its coverage and the grid's transmittance in front
 // of it. Fragments behind transparency that lets nothing through are skipped.
 
-#define MKT_PBR_ORDER_INDEPENDENT
-
-#include "PBR_Shading_Frag.slang"
+#include "base/PbrShading.slang"
 #include "base/Transparency_Helpers.slang"
 
 struct OrderIndependentOutput {
@@ -30,16 +28,7 @@ struct OrderIndependentOutput {
 
 [shader( "fragment" )]
 OrderIndependentOutput main( FSInput input ) {
-    PbrSurfaceDerivatives derivatives;
-    derivatives.mUv0Dx = ddx( input.mTexCoord0 );
-    derivatives.mUv0Dy = ddy( input.mTexCoord0 );
-    derivatives.mUv1Dx = ddx( input.mTexCoord1 );
-    derivatives.mUv1Dy = ddy( input.mTexCoord1 );
-    derivatives.mWorldDx = ddx( input.mFragmentWorldPos );
-    derivatives.mWorldDy = ddy( input.mFragmentWorldPos );
-    derivatives.mNormalDx = ddx( normalize( input.mNormal ) );
-    derivatives.mNormalDy = ddy( normalize( input.mNormal ) );
-
+    PbrSurfaceDerivatives derivatives = GetPbrSurfaceDerivatives( input );
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCameraPtr )[0];
     TransparencyFrame frame = LoadTransparencyFrame( camera.mTransparency );
     float depth = -input.mFragmentViewPos.z;
@@ -65,7 +54,7 @@ OrderIndependentOutput main( FSInput input ) {
             ? float4( 1.0 )
             : textures2D[NonUniformResourceIndex( textureIndex )].Sample( samplers[parameters.mSamplerBasicID],
                   MaterialAlphaUV( material, input.mTexCoord0, input.mTexCoord1 ) );
-        filter = material.mBaseColorWeight.rgb * DecodeMaterialColor( texel.rgb );
+        filter = material.mBaseColorWeight.rgb * GetMaterialMapColor( material, MaterialMapBaseColor, texel.rgb );
     }
 
     float weight = TransparencyWeight( frame, input.mScreenPos.xy, depth, alpha );

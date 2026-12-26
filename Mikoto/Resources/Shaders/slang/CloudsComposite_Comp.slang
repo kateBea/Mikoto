@@ -13,13 +13,12 @@
 // limitations under the License.
 
 // Upsample the filtered clouds to full resolution and composite them over the scene, in linear
-// HDR before tone mapping: radiance + scene * transmittance. Aerial perspective is applied here at
-// the cloud's mean distance, unless the trace applied it per segment; local fog is applied at the
-// mean distance. Near and far clouds traced apart come together here, near over far:
+// HDR before tone mapping: radiance + scene * transmittance. The air in front ( haze and fog ) is
+// applied here at the cloud's mean distance, unless the trace applied it per segment. Near and far clouds traced apart come together here, near over far:
 //
 //   L = L_near + T_near L_far,   T = T_near T_far
 
-#include "base/Fog_Helpers.slang"
+#include "base/AirLight.slang"
 #include "Clouds_Common.slang"
 
 static const uint kCloudAerialAtMeanDistance = 0u;
@@ -130,26 +129,13 @@ CloudLayer UpsampleClouds( CloudsFrameData frame, float2 uv, float surface ) {
 }
 
 // The air in front of the cloud dims it and fills in the background it hides.
-void ApplyCloudAir( CloudsFrameData frame, float2 uv, inout CloudLayer layer ) {
-    if ( layer.mDistance <= 0 ) {
+void ApplyCloudAir( CloudsFrameData frame, CameraInfo camera, float2 uv, inout CloudLayer layer ) {
+    if ( layer.mDistance <= 0 || frame.mAerialModel != kCloudAerialAtMeanDistance ) {
         return;
     }
 
-    if ( frame.mAerialEnabled != 0 && frame.mAerialModel == kCloudAerialAtMeanDistance ) {
-        float3 air;
-        float3 airTransmittance;
-        CloudAerialPerspective( frame, uv, layer.mDistance, air, airTransmittance );
-        layer.mRadiance = layer.mRadiance * airTransmittance + air * ( 1 - layer.mTransmittance );
-    }
-
-    if ( frame.mFogFrame != 0 ) {
-        FogFrameData fog = LoadBufferValue<FogFrameData>( frame.mFogFrame, 0 );
-        float3 fogLight;
-        float3 fogTransmittance;
-        ReadIntegratedFog( cloudImages2D[frame.mFogRadiance], cloudImages2D[frame.mFogTransmittance], cloudSamplers[frame.mFogSampler],
-            uv, layer.mDistance, fog, fogLight, fogTransmittance );
-        layer.mRadiance = layer.mRadiance * fogTransmittance + fogLight * ( 1 - layer.mTransmittance );
-    }
+    AirLight air = GetAirLight( camera.mAir, camera, uv, layer.mDistance );
+    layer.mRadiance = layer.mRadiance * air.mTransmittance + air.mRadiance * ( 1 - layer.mTransmittance );
 }
 
 [shader( "compute" )]
@@ -164,13 +150,13 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     float2 uv = ( float2( pixel ) + 0.5 ) / frame.mScreenSize;
     float4 scene = cloudImages2D[parameters.mInput].Load( int3( pixel, 0 ) );
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     CloudLayer clouds;
 
     if ( all( frame.mTraceSize == frame.mScreenSize ) ) {
         clouds = LoadCloudLayer( parameters.mHistory, parameters.mHistoryMetadata, pixel );
     }
     else {
-        CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
         float depth = cloudImages2D[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
         clouds = UpsampleClouds( frame, uv, CloudSurfaceDistance( frame, camera, uv, depth ) );
     }
@@ -181,11 +167,11 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
 
-    ApplyCloudAir( frame, uv, clouds );
+    ApplyCloudAir( frame, camera, uv, clouds );
 
     if ( HasNearCloudLayer( frame ) ) {
         CloudLayer near = LoadCloudLayer( parameters.mNear, parameters.mNearMetadata, pixel );
-        ApplyCloudAir( frame, uv, near );
+        ApplyCloudAir( frame, camera, uv, near );
         clouds.mRadiance = near.mRadiance + near.mTransmittance * clouds.mRadiance;
         clouds.mTransmittance *= near.mTransmittance;
     }

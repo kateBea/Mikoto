@@ -15,11 +15,11 @@
 // The path tracer's one ray generation entry. Every variant traces the same transport ( TracePath );
 // what it writes is an output module chosen by MKT_PATH_OUTPUT ( RayTracingModule ):
 //
-//   kPathOutputBeauty  the running HDR accumulation, which OIDN and reference renders read
-//   kPathOutputNrd     NRD's demodulated diffuse and specular signals with their guides
-//   kPathOutputDlss    DLSS Ray Reconstruction's noisy colour and guides
+//   kPathOutputBeauty  the running HDR accumulation, for reference renders and views without a denoiser
+//   kPathOutputFrame   the denoisers' noisy picture and its guides; MKT_SPLIT_SIGNALS adds the light in parts
+//   kPathOutputHybrid  the same for indirect light over raster shading
 //
-// Ambient occlusion is written beside the beauty and NRD outputs; RR has no AO input.
+// Ambient occlusion is written beside each of them.
 //
 // MKT_PATH_COMPUTE builds the same transport as a compute shader that traces every ray inline
 // ( RayQuery ) instead: no shader table, no hit or miss shaders, and no recursion state, which
@@ -35,29 +35,32 @@
 #endif
 
 #define kPathOutputBeauty 0
-#define kPathOutputNrd 1
-#define kPathOutputDlss 2
+#define kPathOutputFrame 1
+#define kPathOutputHybrid 2
+
+#if MKT_PATH_OUTPUT == kPathOutputFrame
+#define MKT_KNOWN_FIRST_HIT 1
+#elif MKT_PATH_OUTPUT == kPathOutputHybrid
+#define MKT_HYBRID_SIGNALS 1
+#endif
 
 #include "base/PathTracing_RayGeneration.slang"
-#include "base/PathTracing_Pixel.slang"
 
-#if MKT_PATH_OUTPUT == kPathOutputDlss
-#include "base/PathTracing_DlssOutput.slang"
-#elif MKT_PATH_OUTPUT == kPathOutputNrd && MKT_NRD_AVAILABLE
-#include "base/Denoiser_Helpers.slang"
+#if MKT_PATH_OUTPUT == kPathOutputBeauty
+#include "base/PathTracing_Pixel.slang"
+#else
+#include "base/PathTracing_DenoiserOutput.slang"
 #endif
 
 // Every output writes the pixel from its own path; nothing is shared between threads.
 void RenderPixel( uint2 pixel ) {
-#if MKT_PATH_OUTPUT == kPathOutputDlss
-    RenderDlssInputs( pixel );
-#else
     RenderAmbientOcclusion( pixel );
-#if MKT_PATH_OUTPUT == kPathOutputNrd && MKT_NRD_AVAILABLE
-    RenderDenoiserInputs( pixel );
+#if MKT_PATH_OUTPUT == kPathOutputFrame
+    RenderPathFrame( pixel );
+#elif MKT_PATH_OUTPUT == kPathOutputHybrid
+    RenderHybridFrame( pixel );
 #else
     RenderRawLighting( pixel );
-#endif
 #endif
 }
 

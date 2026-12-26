@@ -244,6 +244,8 @@ namespace mikoto::renderer {
         core::u32 mFaceCount{};
         core::i32 mLightType{};
         core::float4 mBias{};
+        core::u64 mPages{}; /**< not used here */
+        core::u64 mPadding{};
     };
 
     /** The shape of something that parts the clouds. */
@@ -389,7 +391,7 @@ namespace mikoto::renderer {
         core::u32 mViewSteps{};
         core::u32 mResetLighting{};
         core::u32 mAtmosphereEnabled{};
-        core::u32 mAerialEnabled{};
+        core::u32 mAerialModel{};
 
         core::u32 mLocalLightCount{};
         core::u32 mBoltCount{};
@@ -407,26 +409,18 @@ namespace mikoto::renderer {
         core::u32 mPhaseModel{};
 
         core::u32 mAtmosphereTransmittance{};
-        core::u32 mAerialRadiance{};
-        core::u32 mAerialTransmittance{};
         core::u32 mAtmosphereSampler{};
-
-        core::u32 mFogRadiance{};
-        core::u32 mFogTransmittance{};
-        core::u32 mFogSampler{};
         core::u32 mAmbientModel{};
-
-        core::u32 mAerialModel{};
         core::u32 mJitterModel{};
+
         core::f32 mNearDetailFootprint{};
         core::f32 mSplitDistance{};
+        core::float2 mNearTraceSize{}; /**< of the near layer, when it is traced apart */
 
-        // The near layer, when it is traced apart.
-        core::float2 mNearTraceSize{};
         core::uint2 mNearSample{};
-
         core::f32 mLayerDistance{};
         core::f32 mEdgeSharpness{};
+
         core::f32 mBaseFlatness{};
         core::f32 mBaseDarkness{};
 
@@ -437,7 +431,6 @@ namespace mikoto::renderer {
         core::u64 mMeshShadows{};
         core::u64 mBolts{};
         core::u64 mAtmosphere{};
-        core::u64 mFogFrame{};
         core::u64 mDistanceFields{};
         core::u64 mTerrainGrids{};
         core::u64 mTerrainBounds{};

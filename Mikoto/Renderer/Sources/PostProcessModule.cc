@@ -108,7 +108,7 @@ namespace mikoto::renderer {
             .mSaturation = material.GetSaturation(),
             .mStage = core::as<core::u32>( material.GetStage() ),
             .mGradient = material.GetColorGradient(),
-            .mWhiteBalance = core::float4{ correction.mTemperature, correction.mTint, correction.mExposure, correction.mEnabled ? 1.0f : 0.0f },
+            .mWhiteBalance = core::float4{ correction.mTemperature, correction.mTint, 0.0f, correction.mEnabled ? 1.0f : 0.0f },
             .mRed = core::float4{ correction.mRed, 0.0f },
             .mGreen = core::float4{ correction.mGreen, 0.0f },
             .mBlue = core::float4{ correction.mBlue, 0.0f },
@@ -323,16 +323,6 @@ namespace mikoto::renderer {
     auto PostEffectsPass::SetEnableBloom( bool value ) -> void {
         MKT_BEGIN_PROFILER();
         mBloomSettings.mEnabled = value;
-    }
-
-    auto PostEffectsPass::SetGamma( core::f32 gamma ) -> void {
-        MKT_BEGIN_PROFILER();
-        mGamma = gamma;
-    }
-
-    auto PostEffectsPass::SetExposure( core::f32 exposure ) -> void {
-        MKT_BEGIN_PROFILER();
-        mExposure = exposure;
     }
 
     auto PostEffectsPass::SetInfiniteGridSettings( const InfiniteGridSettings &settings ) -> void {
@@ -571,7 +561,7 @@ namespace mikoto::renderer {
 
         {
             auto task{ FGTask::Compute( "Cortao_Prepass" ) };
-            task.Reads( prepass.mGBufferPositionTarget )
+            task.Reads( prepass.mGBufferDistanceTarget )
                 .Reads( prepass.mGBufferNormalTarget )
                 .Reads( camera );
 
@@ -585,7 +575,7 @@ namespace mikoto::renderer {
                 struct Parameters {
                     SPointer mCamera{};
                     core::uint2 mResolution{};
-                    core::u32 mPositions{};
+                    core::u32 mDistances{};
                     core::u32 mNormals{};
                     core::u32 mMipCount{};
                     core::u32 mRandomSeed{};
@@ -593,7 +583,7 @@ namespace mikoto::renderer {
                 } parameters{
                     .mCamera = ctx.GetAddress( camera ),
                     .mResolution = size,
-                    .mPositions = ctx.GetSRV( prepass.mGBufferPositionTarget ),
+                    .mDistances = ctx.GetSRV( prepass.mGBufferDistanceTarget ),
                     .mNormals = ctx.GetSRV( prepass.mGBufferNormalTarget ),
                     .mMipCount = kCortaoMipCount,
                     .mRandomSeed = ToShaderSettings( mCortaoSettings ).mRandomSeed,
@@ -728,7 +718,7 @@ namespace mikoto::renderer {
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
         graph.AddTask( FGTask::Compute( "Ssao_Occlusion" )
-            .Reads( prepass.mGBufferPositionTarget )
+            .Reads( prepass.mGBufferDistanceTarget )
             .Reads( prepass.mGBufferNormalTarget )
             .Reads( camera )
             .Writes( occlusion )
@@ -738,7 +728,7 @@ namespace mikoto::renderer {
                 struct Parameters {
                     SPointer mCamera{};
                     core::uint2 mResolution{};
-                    core::u32 mPositions{};
+                    core::u32 mDistances{};
                     core::u32 mNormals{};
                     core::u32 mOutput{};
                     core::u32 mSampleCount{};
@@ -747,7 +737,7 @@ namespace mikoto::renderer {
                 } parameters{
                     .mCamera = ctx.GetAddress( camera ),
                     .mResolution = size,
-                    .mPositions = ctx.GetSRV( prepass.mGBufferPositionTarget ),
+                    .mDistances = ctx.GetSRV( prepass.mGBufferDistanceTarget ),
                     .mNormals = ctx.GetSRV( prepass.mGBufferNormalTarget ),
                     .mOutput = ctx.GetUAV( occlusion ),
                     .mSampleCount = mSsaoSettings.mSamples,
@@ -761,20 +751,20 @@ namespace mikoto::renderer {
             } ) );
 
         graph.AddTask( FGTask::Compute( "Ssao_Blur" )
-            .Reads( prepass.mGBufferPositionTarget )
+            .Reads( prepass.mGBufferDistanceTarget )
             .Reads( occlusion )
             .Writes( output )
             .Executes( [this, occlusion, output, blurPipeline, size, groups]( ComputeContext &ctx, core::Blackboard &b ) {
                 struct Parameters {
                     core::uint2 mResolution{};
-                    core::u32 mPositions{};
+                    core::u32 mDistances{};
                     core::u32 mSource{};
                     core::u32 mOutput{};
                     core::i32 mRadius{};
                     core::f32 mDepthSigma{};
                 } parameters{
                     .mResolution = size,
-                    .mPositions = ctx.GetSRV( b.Get<PrepassModuleInfo>().mGBufferPositionTarget ),
+                    .mDistances = ctx.GetSRV( b.Get<PrepassModuleInfo>().mGBufferDistanceTarget ),
                     .mSource = ctx.GetSRV( occlusion ),
                     .mOutput = ctx.GetUAV( output ),
                     .mRadius = core::as<core::i32>( mSsaoSettings.mBlurRadius ),
@@ -823,7 +813,7 @@ namespace mikoto::renderer {
         for ( core::u32 level{}; level < kGtaoDepthLevelCount; ++level ) {
             const auto target{ createTexture( string::Format( "GTAO_Depth{}", level ), targetSize ) };
             info.mGtaoDepthLevels[level] = target;
-            const auto source{ level == 0 ? graph.GetOrCreate<PrepassModuleInfo>().mGBufferPositionTarget : info.mGtaoDepthLevels[level - 1] };
+            const auto source{ level == 0 ? graph.GetOrCreate<PrepassModuleInfo>().mGBufferDistanceTarget : info.mGtaoDepthLevels[level - 1] };
 
             graph.AddTask( FGTask::Compute( string::Format( "GTAO_Depth{}", level ) )
                 .Reads( source )
@@ -1372,6 +1362,17 @@ namespace mikoto::renderer {
         }
     }
 
+    auto PostEffectsPass::RegisterExposureHistory( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<PostProcessModuleInfo>() };
+
+        if ( !info.mExposureHistory.mHandle ) {
+            info.mExposureHistory = graph.Create( FGBufferDescription{}
+                .SetName( "Exposure_History" )
+                .SetSizeBytes( sizeof( core::float4 ) )
+                .SetUsage( rhi::BufferUsageFlagsBits::Structured ) );
+        }
+    }
+
     auto PostEffectsPass::RegisterEyeAdaptationPass( FrameGraph &graph, FGTextureHandle hdrSource ) -> void {
         auto &info{ graph.GetOrCreate<PostProcessModuleInfo>() };
         constexpr core::u32 histogramBins{ 256 };
@@ -1379,11 +1380,13 @@ namespace mikoto::renderer {
             .SetName( "Exposure_Histogram" )
             .SetSizeBytes( histogramBins * sizeof( core::u32 ) )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured ) );
-        // Persistent per-view history; no CPU luminance readback or frame wait.
-        info.mExposureHistory = graph.Create( FGBufferDescription{}
-            .SetName( "Exposure_History" )
+        RegisterExposureHistory( graph );
+
+        info.mExposureReadback = graph.Create( FGBufferDescription{}
+            .SetName( "Exposure_Readback" )
             .SetSizeBytes( sizeof( core::float4 ) )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured ) );
+            .SetUsage( rhi::BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( rhi::HeapType::eReadback ) );
 
         const eastl::array<core::cstr, 3> names{ "Exposure_ResetHistogram", "Exposure_BuildHistogram", "Exposure_Adaptation" };
         const eastl::array<core::cstr, 3> shaders{ "ExposureHistogramReset_Comp.slang", "ExposureHistogram_Comp.slang", "ExposureAdaptation_Comp.slang" };
@@ -1405,71 +1408,61 @@ namespace mikoto::renderer {
                 task.Writes( info.mExposureHistory );
             }
 
-            // Disabled metering uses manual exposure in tone mapping.
-            // Physical metering only needs the adaptation/history write.
-            task.RunsWhen( [&graph, stage] {
-                const auto &settings{ graph.GetData<PostProcessModuleInfo>().mExposureSettings };
-                return settings.mEnabled && ( stage == 2 || settings.mMetering != scene::ExposureMetering::ePhysicalCamera );
+            // Other modes know their exposure without looking at the picture.
+            task.RunsWhen( [&graph] {
+                return graph.GetData<PostProcessModuleInfo>().mExposureSettings.mMode == scene::ExposureMode::eAutomatic;
             } );
 
             graph.AddTask( task.Executes( [this, stage, pipeline, hdrSource]( ComputeContext &context, core::Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
                 const auto dimensions{ InferDimensions( mResolution ) };
                 const auto &settings{ data.mExposureSettings };
+
+                // Matches Exposure_Helpers.slang.
                 struct Parameters {
                     core::u64 mHistogram{};
                     core::u64 mHistory{};
+
                     core::u32 mSource{};
                     core::u32 mWidth{};
                     core::u32 mHeight{};
-                    core::u32 mEnabled{};
-                    core::u32 mMetering{};
                     core::u32 mReset{};
-                    core::f32 mMinimumLog{};
-                    core::f32 mLogRange{};
+
+                    core::u32 mCenterWeighted{};
                     core::f32 mLowPercentile{};
                     core::f32 mHighPercentile{};
+                    core::f32 mPerceivedLightness{};
+
                     core::f32 mMinimumEv{};
                     core::f32 mMaximumEv{};
                     core::f32 mCompensation{};
-                    core::f32 mMiddleGrey{};
+                    core::f32 mPreExposure{};
+
                     core::f32 mDeltaTime{};
                     core::f32 mSpeedUp{};
                     core::f32 mSpeedDown{};
-                    core::f32 mAperture{};
-                    core::f32 mShutterSeconds{};
-                    core::f32 mIso{};
-                    core::f32 mLensTransmission{};
-                    core::f32 mPreExposure{};
-                    core::f32 mPerceivedLightness{};
                     core::u32 mPadding{};
+
+                    eastl::array<core::f32, scene::kNightAndDayPoints> mNightAndDay{};
                 } parameters{
                     .mHistogram = context.GetAddress( data.mExposureHistogram ),
                     .mHistory = context.GetAddress( data.mExposureHistory ),
                     .mSource = stage == 1 ? context.GetSRV( hdrSource ) : 0u,
                     .mWidth = core::as<core::u32>( dimensions.first ),
                     .mHeight = core::as<core::u32>( dimensions.second ),
-                    .mEnabled = settings.mEnabled ? 1u : 0u,
-                    .mMetering = core::as<core::u32>( settings.mMetering ),
                     .mReset = data.mResetExposure ? 1u : 0u,
-                    .mMinimumLog = settings.mHistogramMinimum,
-                    .mLogRange = settings.mHistogramMaximum - settings.mHistogramMinimum,
+                    .mCenterWeighted = settings.mCenterWeighted ? 1u : 0u,
                     .mLowPercentile = settings.mLowPercentile,
                     .mHighPercentile = settings.mHighPercentile,
+                    .mPerceivedLightness = settings.mPerceivedLightness,
                     .mMinimumEv = settings.mMinimumEv,
                     .mMaximumEv = settings.mMaximumEv,
-                    // The camera's exposure slider is a compensation on top of the metered exposure.
-                    .mCompensation = settings.mCompensation + scene::ExposureToCompensation( mExposure ),
-                    .mMiddleGrey = settings.mMiddleGrey,
+                    .mCompensation = settings.mCompensation,
+                    .mPreExposure = kPhotometricScale,
                     .mDeltaTime = data.mExposureDeltaTime,
                     .mSpeedUp = settings.mSpeedUp,
                     .mSpeedDown = settings.mSpeedDown,
-                    .mAperture = mCamera ? mCamera->GetDepthOfFieldSettings().mAperture : 2.8f,
-                    .mShutterSeconds = settings.mShutterSeconds,
-                    .mIso = settings.mIso,
-                    .mLensTransmission = settings.mLensTransmission,
-                    .mPreExposure = kPhotometricScale,
-                    .mPerceivedLightness = settings.mPerceivedLightness,
+                    .mNightAndDay = settings.mNightAndDay,
                 };
                 context.Bind( pipeline );
                 context.SetParameters( parameters );
@@ -1479,22 +1472,44 @@ namespace mikoto::renderer {
             } ) );
         }
 
+        // The measured brightness for the editor, a few frames late. Nothing in the graph reads the copy.
+        graph.AddTask( FGTask::Transfer( "Exposure_Copy" )
+            .CopySource( info.mExposureHistory )
+            .CopyDestination( info.mExposureReadback )
+            .KeepAlive()
+            .RunsWhen( [&graph] {
+                return graph.GetData<PostProcessModuleInfo>().mExposureSettings.mMode == scene::ExposureMode::eAutomatic;
+            } )
+            .Executes( []( TransferContext &context, core::Blackboard &blackboard ) {
+                const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+                context.CopyBuffer( data.mExposureHistory, data.mExposureReadback );
+            } ) );
+
+        graph.RegisterReadback( []( core::Blackboard &blackboard, const FGResourceManager &manager ) {
+            auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+            const auto *history{ static_cast<const core::float4 *>( manager.GetBufferMappedAddress( data.mExposureReadback ) ) };
+            data.mMeteredEv.reset();
+
+            if ( history && data.mExposureSettings.mMode == scene::ExposureMode::eAutomatic ) {
+                data.mMeteredEv = history->x;
+            }
+        }, true );
+
         // This frame's settings, before the graph asks whether the passes run.
         graph.SetFrameResourceSetup( names[0], [this]( FGNodeBuilder &, core::Blackboard &blackboard ) {
             auto &data{ blackboard.Get<PostProcessModuleInfo>() };
-            const auto previousMetering{ data.mExposureSettings.mMetering };
-            data.mExposureSettings = scene::GetViewAutoExposure( mScene, mCamera );
+            const bool wasAutomatic{ mExposureWasActive };
+            data.mExposureSettings = scene::GetViewExposure( mScene, mCamera );
             const auto time{ core::TimeService::Get()->GetTime() };
             data.mExposureDeltaTime = core::as<core::f32>( glm::clamp( time - mLastExposureTime, 0.0, 0.25 ) );
-            const auto revision{ mCamera ? mCamera->GetAutoExposureRevision() : 0 };
+            const auto revision{ mCamera ? mCamera->GetExposureRevision() : 0 };
             const auto projection{ mCamera ? mCamera->GetProjection() : core::float4x4{ 1.0f } };
-            data.mResetExposure = mResetExposure || !mExposureWasActive || revision != mExposureRevision ||
-                previousMetering != data.mExposureSettings.mMetering ||
+            data.mResetExposure = mResetExposure || !wasAutomatic || revision != mExposureRevision ||
                 projection != mExposureProjection || time - mLastExposureTime > 1.0;
             mExposureProjection = projection;
             mExposureRevision = revision;
             mLastExposureTime = time;
-            mExposureWasActive = data.mExposureSettings.mEnabled;
+            mExposureWasActive = data.mExposureSettings.mMode == scene::ExposureMode::eAutomatic;
             mResetExposure = false;
         } );
     }

@@ -14,7 +14,7 @@
 
 using Mikoto;
 
-/// <summary>A kinematic contact for the water: it wanders on its own, or T hands it to IJKL
+/// <summary>A kinematic contact for the water: it wanders on its own, or is handed to IJKL
 /// ( across ) and U/O ( up and down ). It only pushes the water; it does not float.</summary>
 public sealed class WaterBuoy : Behaviour
 {
@@ -27,6 +27,13 @@ public sealed class WaterBuoy : Behaviour
     private float _time;
     private bool _automatic = true;
 
+    private void Awake()
+    {
+        Demo.AddControls(panel => panel.Switch("Buoy wanders", () => _automatic, automatic => _automatic = automatic, Key.T));
+        Demo.AddKey("IJKL", "Steer the buoy");
+        Demo.AddKey("U O", "Buoy up, down");
+    }
+
     private void Start()
     {
         _start = Transform.LocalPosition;
@@ -35,11 +42,6 @@ public sealed class WaterBuoy : Behaviour
     private void Update()
     {
         float dt = Mathf.Clamp(Time.DeltaTime, 0.0f, MaxStep);
-
-        if (Input.GetKeyDown(Key.T))
-        {
-            _automatic = !_automatic;
-        }
 
         if (_automatic)
         {

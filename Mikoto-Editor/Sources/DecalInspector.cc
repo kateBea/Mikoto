@@ -116,40 +116,6 @@ namespace mikoto::editor {
         return changed;
     }
 
-    // The path carried by a Content Browser payload, or empty.
-    static auto AcceptPath( const char *payloadType ) -> filesystem::Path {
-        if ( const auto *payload{ ImGui::AcceptDragDropPayload( payloadType ) };
-             payload && payload->Data && payload->DataSize > 1 && static_cast<const char *>( payload->Data )[payload->DataSize - 1] == '\0' ) {
-            return filesystem::Path{ static_cast<const char *>( payload->Data ) };
-        }
-
-        return {};
-    }
-
-    // A path field: typed and confirmed with Enter, or dropped from the Content Browser.
-    static auto DrawPathField( const char *label, filesystem::Path &path, const char *payloadType, const char *helpKey ) -> bool {
-        std::string text{ path.GetC_Str() };
-        bool changed{};
-
-        if ( ImGui::InputText( PropertyLabel( label ).c_str(), &text, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
-            path = filesystem::Path{ text.c_str() };
-            changed = true;
-        }
-
-        imgui::widget::ItemTooltip( "%s", MKT_LOC( helpKey ).c_str() );
-
-        if ( ImGui::BeginDragDropTarget() ) {
-            if ( auto dropped{ AcceptPath( payloadType ) }; !dropped.IsEmpty() ) {
-                path = dropped;
-                changed = true;
-            }
-
-            ImGui::EndDragDropTarget();
-        }
-
-        return changed;
-    }
-
     static auto DrawLayerMask( const char *id, core::u32 &layers ) -> bool {
         bool changed{};
         ImGui::PushID( id );
@@ -211,7 +177,7 @@ namespace mikoto::editor {
             }
         }
         else if ( frames.mSource == scene::DecalFrameSource::eSheet ) {
-            changed |= DrawPathField( MKT_LOC( "decal_frame_sheet" ).c_str(), frames.mSheet, "CONTENT_BROWSER_TEXT_PROJECT", "decal_frame_sheet_help" );
+            changed |= DrawPathProperty( MKT_LOC( "decal_frame_sheet" ).c_str(), frames.mSheet, "CONTENT_BROWSER_TEXT_PROJECT", "decal_frame_sheet_help" );
 
             std::string name{ frames.mFrameName.c_str() };
             if ( ImGui::InputText( PropertyLabel( MKT_LOC( "decal_frame_name" ) ).c_str(), &name, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
@@ -251,12 +217,12 @@ namespace mikoto::editor {
         bool changed{};
 
         // A material replaces the textures: it draws through the DBuffer.
-        changed |= DrawPathField( MKT_LOC( "decal_material" ).c_str(), settings.mMaterial, "CONTENT_BROWSER_TEXT_MATERIAL", "decal_material_help" );
+        changed |= DrawPathProperty( MKT_LOC( "decal_material" ).c_str(), settings.mMaterial, "CONTENT_BROWSER_TEXT_MATERIAL", "decal_material_help" );
 
         if ( settings.mMaterial.IsEmpty() ) {
             for ( core::usize slot{}; slot < scene::kDecalTextureCount; ++slot ) {
                 const auto label{ string::Format( "{}##DecalTexture{}", MKT_LOC( kTextureKeys[slot] ).c_str(), slot ) };
-                changed |= DrawPathField( label.c_str(), settings.mTextures[slot], "CONTENT_BROWSER_TEXT_IMAGE", "decal_texture_help" );
+                changed |= DrawPathProperty( label.c_str(), settings.mTextures[slot], "CONTENT_BROWSER_TEXT_IMAGE", "decal_texture_help" );
             }
         }
 
@@ -290,7 +256,7 @@ namespace mikoto::editor {
         ImGui::PushID( "DecalInspector" );
 
         // The asset, and saving this decal's look as one.
-        changed |= DrawPathField( MKT_LOC( "decal_asset" ).c_str(), decal.mAsset, kDecalDragPayload, "decal_asset_help" );
+        changed |= DrawPathProperty( MKT_LOC( "decal_asset" ).c_str(), decal.mAsset, kDecalDragPayload, "decal_asset_help" );
 
         if ( ImGui::Button( string::Format( "{} {}", ICON_MD_SAVE, MKT_LOC( "decal_save_as_asset" ).c_str() ).c_str() ) ) {
             const auto current{ decal.mAsset.IsEmpty() ? nullptr : scene::DecalAsset::Load( decal.mAsset ) };

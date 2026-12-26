@@ -44,6 +44,7 @@
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 #include <Assets/Utility.hh>
 
 #include <Core/Core.hh>
@@ -712,7 +713,7 @@ namespace mikoto::editor {
                 const float fraction{ as<f32>( texture.mCompletedBlocks ) / as<f32>( texture.mTotalBlocks ) };
                 const auto percent{ string::Format( "{}%", as<u32>( fraction * 100.0f ) ) };
                 ImGui::TextWrapped( "%s", name.c_str() );
-                ImGui::TextDisabled( "%s | %u x %u", texture.mFormat == asset::ImageFormat::eCompressed_BC6 ? "BC6H" : "BC7",
+                ImGui::TextDisabled( "%s | %u x %u", asset::GetImageFormatName( texture.mFormat ),
                     texture.mWidth, texture.mHeight );
                 ImGui::ProgressBar( fraction, { -1.0f, 0.0f }, percent.c_str() );
             }

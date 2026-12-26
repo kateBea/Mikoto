@@ -218,11 +218,44 @@ namespace mikoto::renderer::d3d12 {
         return mBuildDescription;
     }
 
+    auto AccelerationStructure::GetUpdate() const -> rhi::AccelStructureUpdate {
+        return mCreationDescription.mUpdate;
+    }
+
+    auto AccelerationStructure::GetScratchSize( const bool isRefit ) const -> core::u64 {
+        return isRefit ? mRefitScratchSize : mBuildScratchSize;
+    }
+
     auto AccelerationStructure::IsBuildRecorded() const -> bool {
         return mIsBuildRecorded;
     }
 
+    static auto GetInstanceFlags( const rhi::RayTracingInstance& instance ) -> UINT {
+        // A triangle's front is the side its corners run counterclockwise on in a right-handed frame,
+        // the API's default. Micromaps still drop what they call clear.
+        UINT flags{ D3D12_RAYTRACING_INSTANCE_FLAG_NONE };
+        flags |= instance.mIsDoubleSided ? D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE : 0;
+        flags |= instance.mIsOpaque ? 0 : D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE;
+        return flags;
+    }
+
     auto AccelerationStructure::Initialize() -> void {
+        const auto createStorage{ [this]( const core::u64 size ) {
+            mAccelerationStructureBuffer = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+                .SetName( "Acceleration Structure" )
+                .SetByteSize( size )
+                .SetResourceType( rhi::ResourceType::eRawBuffer_SRV )
+                .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureStorage ) );
+            mBuildDescription.DestAccelerationStructureData = mAccelerationStructureBuffer->GetGpuDeviceAddress();
+            mIsAllocated = true;
+        } };
+
+        // A compacted copy is filled from another structure.
+        if ( mCreationDescription.mCompactedSize != 0 ) {
+            createStorage( mCreationDescription.mCompactedSize );
+            return;
+        }
+
         auto rayTracingDevice{ GetRayTracingDevice( mDevice ) };
         auto& buildInputs{ mBuildDescription.Inputs };
 
@@ -233,6 +266,11 @@ namespace mikoto::renderer::d3d12 {
         buildInputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
         buildInputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
 
+        if ( GetType() == rhi::AccelStructureType::eBottomLevel ) {
+            buildInputs.Flags |= mCreationDescription.mUpdate == rhi::AccelStructureUpdate::eRefit
+                ? D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE : D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_COMPACTION;
+        }
+
         if ( GetType() == renderer::rhi::AccelStructureType::eTopLevel ) {
             eastl::vector<D3D12_RAYTRACING_INSTANCE_DESC> instanceDescriptions{};
 
@@ -241,7 +279,7 @@ namespace mikoto::renderer::d3d12 {
                 std::memcpy( instanceDescription.Transform, sourceInstance.mTransform.data(), sizeof( instanceDescription.Transform ) );
                 instanceDescription.InstanceID = sourceInstance.mInstanceID;
                 instanceDescription.InstanceMask = sourceInstance.mMask;
-                instanceDescription.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE;
+                instanceDescription.Flags = GetInstanceFlags( sourceInstance );
                 instanceDescription.AccelerationStructure = sourceInstance.mBottomLevel->GetAddress();
             }
 
@@ -297,27 +335,14 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "Invalid DXR acceleration-structure size." );
         }
 
-        mAccelerationStructureBuffer = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
-            .SetName( "Acceleration Structure" )
-            .SetByteSize( prebuildInfo.ResultDataMaxSizeInBytes )
-            .SetResourceType( rhi::ResourceType::eRawBuffer_SRV )
-            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureStorage ) );
-
-        mBuildScratchBuffer = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
-            .SetName( "Acceleration Structure Scratch" )
-            .SetByteSize( prebuildInfo.ScratchDataSizeInBytes )
-            .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
-            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureScratch ) );
-
-        mBuildDescription.DestAccelerationStructureData = mAccelerationStructureBuffer->GetGpuDeviceAddress();
-        mBuildDescription.ScratchAccelerationStructureData = mBuildScratchBuffer->GetGpuDeviceAddress();
-
-        mIsAllocated = true;
+        // Scratch memory is needed only while building: the command list brings it.
+        mBuildScratchSize = prebuildInfo.ScratchDataSizeInBytes;
+        mRefitScratchSize = prebuildInfo.UpdateScratchDataSizeInBytes;
+        createStorage( prebuildInfo.ResultDataMaxSizeInBytes );
     }
 
     auto AccelerationStructure::Destroy() -> void {
         mInstanceDescriptionBuffer.Reset();
-        mBuildScratchBuffer.Reset();
         mAccelerationStructureBuffer.Reset();
         mIsBuildRecorded = false;
         mIsAllocated = false;

@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "base/DecalBuffer_Helpers.slang"
 #include "base/Lighting_Helpers.slang"
 #include "base/TerrainVertex_Helpers.slang"
 
@@ -44,15 +43,14 @@ bool IsTerrainDepthCovered( TerrainVaryings input ) {
 }
 
 #if !defined( MKT_TERRAIN_DEPTH_VISIBILITY )
-// The depth prepass colour over the terrain, its decal layers in alpha ( DecalBuffer_Comp ).
+// The depth view over the terrain.
 [shader( "fragment" )]
 float4 main( TerrainVaryings input ) : SV_Target0 {
     if ( !IsTerrainDepthCovered( input ) ) {
         discard;
     }
 
-    TerrainSurfaceData surface = LoadBufferValue<TerrainSurfaceData>( parameters.mSurface, 0 );
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    return GetDepthPrepassColor( LinearDepth( input.mPosition.z, camera.mPlanes.xy ), camera.mPlanes.xy, GetTerrainDecalLayers( surface ) );
+    return GetDepthViewColor( LinearDepth( input.mPosition.z, camera.mPlanes.xy ), camera.mPlanes.xy );
 }
 #endif

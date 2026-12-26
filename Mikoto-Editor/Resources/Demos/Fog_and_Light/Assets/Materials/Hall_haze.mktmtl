@@ -1,0 +1,26 @@
+{
+  "Version": 1,
+  "Type": "VolumeMaterial",
+  "Name": "Hall haze",
+  "Material": {
+    "DensityModel": 0,
+    "Absorption": [
+      0,
+      0,
+      0
+    ],
+    "Scattering": [
+      0.022,
+      0.022,
+      0.022
+    ],
+    "Anisotropy": 0.5,
+    "Density": 1,
+    "HeightFalloff": 0,
+    "NoiseScale": 0.06,
+    "ErosionScale": 0.3,
+    "Erosion": 0.12,
+    "Coverage": 0.82,
+    "Octaves": 5
+  }
+}

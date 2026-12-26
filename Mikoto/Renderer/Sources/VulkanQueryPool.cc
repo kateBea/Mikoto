@@ -32,6 +32,8 @@ namespace mikoto::renderer::vulkan {
                 return VK_QUERY_TYPE_OCCLUSION;
             case QueryType::ePipelineStatistics:
                 return VK_QUERY_TYPE_PIPELINE_STATISTICS;
+            case QueryType::eCompactedSize:
+                return VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR;
             default:
                 MKT_THROW_RUNTIME_ERROR( "Unsupported Vulkan query type." );
         }

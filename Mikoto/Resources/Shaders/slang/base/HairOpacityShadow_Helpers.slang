@@ -30,6 +30,7 @@
 #include "Memory_Helpers.slang"
 #include "BufferReference.slang"
 #include "ShadowMap_Helpers.slang"
+#include "ShadowLookup.slang"
 
 static const uint kHairOpacityMaxCascades = 4;
 static const float kHairOpacityDepthBias = 0.02;// Metres toward the light a receiver must be behind the hair.
@@ -109,4 +110,20 @@ float ResolveHairOpacity( HairOpacityLookup lookup, Texture2D<float4> opticalDep
     }
 
     return exp( -tau );
+}
+
+// How much of the sun hair lets through to a surface. @p recordAddress is CameraInfo::mHairShadow.
+float SampleHairShadow<TMaps : IShadowMaps>( TMaps maps, uint64_t recordAddress, LightInfo light, float3 world, float viewDepth ) {
+    if ( recordAddress == 0 || light.mActiveLightType != LIGHT_TYPE_DIRECTIONAL ) {
+        return 1.0;
+    }
+
+    HairOpacityRecord hair = LoadBufferValue<HairOpacityRecord>( recordAddress, 0 );
+    HairOpacityLookup lookup;
+    if ( int( hair.mRecord ) != light.mShadowIndex || !FindHairOpacity( hair, world, viewDepth, lookup ) ) {
+        return 1.0;
+    }
+
+    return ResolveHairOpacity( lookup, maps.GetMap( GetHairOpacityTexture( hair.mOpticalDepth, lookup.mCascade ) ),
+        maps.GetMap( GetHairOpacityTexture( hair.mDepth, lookup.mCascade ) ) );
 }

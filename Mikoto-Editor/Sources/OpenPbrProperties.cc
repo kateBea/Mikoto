@@ -38,6 +38,7 @@ namespace mikoto::editor {
 
     // Slider tracks. Values typed in may go past them where OpenPBR allows ( an IOR, a depth ).
     static constexpr float2 kUnit{ 0.0f, 1.0f };
+    static constexpr float2 kThicknessRange{ 0.0f, 0.1f };
     static constexpr float2 kSignedUnit{ -1.0f, 1.0f };
     static constexpr float2 kIorRange{ 1.0f, 3.0f };
     static constexpr float2 kDepthRange{ 0.0f, 10.0f };
@@ -49,22 +50,20 @@ namespace mikoto::editor {
     static constexpr float2 kSpecularWeightRange{ 0.0f, 2.0f };
     static constexpr float2 kContourWidthRange{ 0.0f, 12.0f };
     static constexpr float2 kToonSoftnessRange{ 0.001f, 1.0f };
-    static constexpr float2 kScatterScaleRange{ 0.0f, 10.0f };
-    static constexpr float2 kNearSigmaRange{ 0.001f, 10.0f };
-    static constexpr float2 kDepthRejectionRange{ 0.0f, 0.2f };
-    static constexpr float2 kTransmissionThicknessRange{ 0.0f, 100.0f };
     static constexpr float2 kComplexEtaRange{ 0.0001f, 100.0f };
     static constexpr float2 kComplexKRange{ 0.0f, 100.0f };
     static constexpr i32 kMinimumCellBands{ 2 };
     static constexpr i32 kMaximumCellBands{ 16 };
-    static constexpr i32 kMinimumKernelRadius{ 3 };
-    static constexpr i32 kMaximumKernelRadius{ 32 };
 
     // Presets, in SurfaceMaterial's Apply*Preset order.
     static constexpr cstr kDielectricPresets[]{ "material_air", "material_water", "material_ice", "material_quartz", "material_glass",
         "material_sapphire", "material_diamond" };
     static constexpr cstr kConductorPresets[]{ "material_gold", "material_copper", "material_silver", "material_aluminum" };
     static constexpr cstr kSubsurfacePresets[]{ "material_skin1", "material_skin2", "material_marble", "material_milk" };
+
+    // Whole materials: skin, eye.
+    static constexpr cstr kSurfacePresets[]{ "material_skin", "material_eye" };
+    static constexpr i32 kSkinPreset{ 0 };
 
     // Role names, in MapType order.
     static constexpr cstr kMapTypeLabels[material::kMapTypeCount]{
@@ -225,6 +224,8 @@ namespace mikoto::editor {
 
         changed |= DrawFloatProperty( Label( "openpbr_weight" ), &p.mSubsurface.mWeight, kUnit, "%.3f", true );
         changed |= DrawColorProperty( Label( "openpbr_color" ), &p.mSubsurface.mColor.x );
+        changed |= DrawSwitchProperty( Label( "openpbr_subsurface_textured" ), p.mSubsurface.mIsTextured );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "openpbr_subsurface_textured_help" ).c_str() );
         changed |= DrawFloatProperty( Label( "openpbr_radius" ), &p.mSubsurface.mRadius, kRadiusRange, "%.4f", false );
         changed |= DrawFloatVectorProperty( Label( "openpbr_radius_scale" ), &p.mSubsurface.mRadiusScale.x, 3, kUnit, "%.3f", true );
         changed |= DrawFloatProperty( Label( "openpbr_scatter_anisotropy" ), &p.mSubsurface.mScatterAnisotropy, kSignedUnit, "%.3f", true );
@@ -388,8 +389,15 @@ namespace mikoto::editor {
     }
 
     auto DrawOpenPbrProperties( SurfaceMaterial &material, const MaterialTextureSlot &textureSlot ) -> bool {
-        auto parameters{ material.GetOpenPbr() };
         bool changed{};
+
+        if ( const auto preset{ PresetCombo( kSurfacePresets ) }; preset >= 0 ) {
+            preset == kSkinPreset ? material.ApplySkinPreset() : material.ApplyEyePreset();
+            changed = true;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "material_surface_preset_help" ).c_str() );
+        auto parameters{ material.GetOpenPbr() };
 
         // Each group edits the copy; settings outside OpenPBR's parameters apply as they change.
         bool edited{ DrawBase( material, parameters, textureSlot ) };
@@ -457,59 +465,16 @@ namespace mikoto::editor {
             }
         }
 
-        // Raster shows OpenPBR's subsurface as a screen-space diffusion; the path tracer walks it.
+        // Raster spreads light over the picture as far as OpenPBR's subsurface says; the path tracer traces it.
         if ( current == SurfaceModel::eOpenPbr && material.GetOpenPbr().mSubsurface.mWeight > 0.0f &&
              ImGui::CollapsingHeader( Label( "material_raster_diffusion" ).c_str() ) ) {
             auto settings{ material.GetSubsurface() };
-            bool edited{ DrawFloatProperty( Label( "inspector_scatter_scale" ), &settings.mScatterScale, kScatterScaleRange, "%.3f", false ) };
-
-            if ( ImGui::IsItemHovered() ) {
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_screen_space_sigma_rgb_profile_width_x_scatter_scale_x" ).c_str() );
-            }
-
-            edited |= DrawFloatProperty( Label( "inspector_subsurface_weight" ), &settings.mStrength, kUnit, "%.3f", true );
-            edited |= DrawFloatVectorProperty( Label( "inspector_near_sigma_rgb" ), &settings.mNear.x, 3, kNearSigmaRange, "%.3f", false );
-            edited |= DrawFloatVectorProperty( Label( "inspector_far_sigma_rgb" ), &settings.mFar.x, 3, kNearSigmaRange, "%.3f", false );
-            edited |= DrawFloatProperty( Label( "inspector_near_far_balance" ), &settings.mNearWeight, kUnit, "%.3f", true );
-
-            if ( ImGui::IsItemHovered() ) {
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_0_wide_far_profile_1_tight_near_profile" ).c_str() );
-            }
-
-            // The kernel has 2r + 1 taps per axis.
-            int radius{ ( settings.mSamples - 1 ) / 2 };
-
-            if ( ImGui::SliderInt( PropertyLabel( Label( "inspector_sample_radius_px" ) ).c_str(), &radius, kMinimumKernelRadius, kMaximumKernelRadius ) ) {
-                settings.mSamples = radius * 2 + 1;
-                edited = true;
-            }
-
-            ImGui::TextDisabled( MKT_LOC( "inspector_taps_per_axis" ).c_str(), settings.mSamples );
-            edited |= DrawFloatProperty( Label( "inspector_depth_edge_threshold" ), &settings.mDepthRejection, kDepthRejectionRange, "%.3f", false );
-
-            if ( ImGui::IsItemHovered() ) {
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_relative_view_depth_change_before_rejecting_blur_samples_zero_disables" ).c_str() );
-            }
-
-            edited |= DrawFloatProperty( Label( "inspector_transmission_weight" ), &settings.mTranslucency, kUnit, "%.3f", true );
-            edited |= DrawFloatProperty( Label( "inspector_transmission_thickness" ), &settings.mThickness, kTransmissionThicknessRange, "%.3f", false );
-
-            if ( ImGui::IsItemHovered() ) {
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_artist_authored_thickness_in_profile_units_larger_values_absorb_more" ).c_str() );
-            }
-
-            edited |= DrawFloatProperty( Label( "inspector_scattering_suppression" ), &settings.mOpacity, kUnit, "%.3f", true );
-
-            if ( ImGui::IsItemHovered() ) {
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_0_full_scattering_influence_1_ordinary_surface_lighting_does_not" ).c_str() );
-            }
-
-            if ( ImGui::Button( Label( "inspector_reset_scattering" ).c_str() ) ) {
-                settings = material::SubsurfaceSettings{};
-                edited = true;
-            }
-
-            ImGui::TextWrapped( "%s", MKT_LOC( "inspector_diffuse_only_horizontal_and_vertical_blur_specular_ambient_and_emission" ).c_str() );
+            bool edited{ DrawFloatProperty( Label( "subsurface_strength" ), &settings.mStrength, kUnit, "%.2f", true ) };
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "subsurface_strength_help" ).c_str() );
+            edited |= DrawFloatProperty( Label( "subsurface_light_through" ), &settings.mTranslucency, kUnit, "%.2f", true );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "subsurface_light_through_help" ).c_str() );
+            edited |= DrawFloatProperty( Label( "subsurface_thickness" ), &settings.mThickness, kThicknessRange, "%.4f m", true );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "subsurface_thickness_help" ).c_str() );
 
             if ( edited ) {
                 material.SetSubsurface( settings );

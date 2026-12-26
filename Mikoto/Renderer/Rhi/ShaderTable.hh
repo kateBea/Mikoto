@@ -40,7 +40,7 @@ namespace mikoto::renderer::rhi {
 
     /**
      * Creation initializes the complete, immutable table. To change record
-     * counts or the pipeline, create another table; recorded work retains its table.
+     * counts or the pipeline, create another table.
      */
     class IShaderTable : public DeviceObject {
     public:

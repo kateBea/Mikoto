@@ -162,20 +162,3 @@ void ApplyDecalBuffer( uint64_t frameAddress, float2 pixel, uint channels, inout
         surface.mEmission += entry.mEmission;
     }
 }
-
-// The receiver's decal layers ride in the depth prepass colour's alpha ( ZPass_Frag,
-// VisibilityBufferResolve_Comp ): a = layers / 255, exact in 8 bits.
-float EncodeDecalReceiverLayers( uint layers ) {
-    return float( layers & kDecalLayersAll ) / 255.0;
-}
-
-uint DecodeDecalReceiverLayers( float alpha ) {
-    return uint( round( saturate( alpha ) * 255.0 ) );
-}
-
-// The depth prepass colour ( ZPass_Frag, TerrainDepth_Frag ): the view depth between the clip planes,
-// inverted so near reads bright in the debug view, and the receiver's decal layers in alpha.
-float4 GetDepthPrepassColor( float viewDepth, float2 planes, uint layers ) {
-    float shade = abs( 1.0 - ( viewDepth - planes.x ) / ( planes.y - planes.x ) );
-    return float4( shade.xxx, EncodeDecalReceiverLayers( layers ) );
-}

@@ -249,8 +249,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },

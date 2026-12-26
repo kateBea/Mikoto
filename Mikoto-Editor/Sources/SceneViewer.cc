@@ -75,6 +75,7 @@ namespace mikoto::editor {
 
             settings.mRenderer = ReadEnum( document["Renderer"], ViewerRenderer::ePathTracer, settings.mRenderer );
             settings.mResolution = ReadEnum( document["Resolution"], renderer::rhi::RenderResolution::e3120P, settings.mResolution );
+            settings.mAntiAliasing = ReadEnum( document["AntiAliasing"], renderer::AntiAliasing::eTemporal, settings.mAntiAliasing );
             settings.mMultisampling = ReadEnum( document["Multisampling"], renderer::rhi::Multisampling::eMsaaX16, settings.mMultisampling );
             settings.mCompressTextures = document["CompressTextures"].as<bool>( settings.mCompressTextures );
             settings.mEnvironment = ReadEnum( document["Environment"], ViewerEnvironment::eColor, settings.mEnvironment );
@@ -105,6 +106,7 @@ namespace mikoto::editor {
         out << YAML::Key << "Version" << YAML::Value << kSettingsVersion;
         out << YAML::Key << "Renderer" << YAML::Value << static_cast<core::i32>( mRenderer );
         out << YAML::Key << "Resolution" << YAML::Value << static_cast<core::i32>( mResolution );
+        out << YAML::Key << "AntiAliasing" << YAML::Value << static_cast<core::i32>( mAntiAliasing );
         out << YAML::Key << "Multisampling" << YAML::Value << static_cast<core::i32>( mMultisampling );
         out << YAML::Key << "CompressTextures" << YAML::Value << mCompressTextures;
         out << YAML::Key << "Environment" << YAML::Value << static_cast<core::i32>( mEnvironment );
@@ -121,6 +123,7 @@ namespace mikoto::editor {
 
     auto SceneViewerSettings::ApplyTo( renderer::SceneRenderSettings &settings ) const -> void {
         settings.mResolution = mResolution;
+        settings.mAntiAliasing = mAntiAliasing;
         settings.mMultisampling = mMultisampling;
         settings.mRayTracing.mPathTracingEnabled = mRenderer == ViewerRenderer::ePathTracer && scripting::GameSettings::IsRayTracingSupported();
     }
@@ -302,9 +305,11 @@ namespace mikoto::editor {
 
             renderer::SceneRenderSettings rendering{};
             rendering.mResolution = mSettings.mResolution;
+            rendering.mAntiAliasing = mSettings.mAntiAliasing;
             rendering.mMultisampling = mSettings.mMultisampling;
             DrawRendererSetupRows( device, rendering );
             mSettings.mResolution = rendering.mResolution;
+            mSettings.mAntiAliasing = rendering.mAntiAliasing;
             mSettings.mMultisampling = rendering.mMultisampling;
 
             SetupPropertyRow( "preferences_compress_textures" );

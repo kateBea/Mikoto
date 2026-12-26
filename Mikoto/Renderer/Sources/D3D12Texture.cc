@@ -60,7 +60,7 @@ namespace mikoto::renderer::d3d12 {
         mSamplerDescription.AddressW = d3d12::GetAddressMode( desc.mWrapW );
         mSamplerDescription.MinLOD = 0;
         mSamplerDescription.MaxLOD = D3D12_FLOAT32_MAX;
-        mSamplerDescription.MipLODBias = 0.0f;
+        mSamplerDescription.MipLODBias = desc.mMipBias;
         mSamplerDescription.MaxAnisotropy = static_cast<UINT>( glm::clamp( desc.mMaxAnisotropy, 1.0f, 16.0f ) );
         if ( desc.mMaxAnisotropy > 1 && mMinFilter == rhi::SamplerFilter::eLinear && mMagFilter == rhi::SamplerFilter::eLinear ) {
             mSamplerDescription.Filter = desc.mCompareOp == rhi::CompareOp::eNever ? D3D12_FILTER_ANISOTROPIC : D3D12_FILTER_COMPARISON_ANISOTROPIC;
@@ -144,6 +144,7 @@ namespace mikoto::renderer::d3d12 {
             .SetFormat( info.mFormat ),
               resources } {
         mIsExternalImage = true;
+        mIsDestroyedAtOnce = info.mIsSwapChainImage;
 
         mImageAllocation.mResource = info.mImageResource;
         mExternalStorageOwner = info.mStorageOwner;
@@ -501,7 +502,7 @@ namespace mikoto::renderer::d3d12 {
             }
         }
 
-        const auto index{ mResources->mRenderTargetViewHeap->AllocateDescriptor() };
+        const auto index{ mResources->mRenderTargetViewHeap->Allocate() };
         const auto cpu{ mResources->mRenderTargetViewHeap->GetCpuHandle( index ) };
         CreateRtv( cpu.ptr, subresources );
         mRenderTargetViews.push_back( { subresources, index, false } );
@@ -521,7 +522,7 @@ namespace mikoto::renderer::d3d12 {
             }
         }
 
-        const auto index{ mResources->mDepthStencilViewHeap->AllocateDescriptor() };
+        const auto index{ mResources->mDepthStencilViewHeap->Allocate() };
         const auto cpu{ mResources->mDepthStencilViewHeap->GetCpuHandle( index ) };
         CreateDsv( cpu.ptr, subresources, readOnly );
         mDepthStencilViews.push_back( { subresources, index, readOnly } );
@@ -676,11 +677,11 @@ namespace mikoto::renderer::d3d12 {
         MKT_BEGIN_PROFILER();
 
         for ( const auto &view: mDepthStencilViews ) {
-            mResources->mDepthStencilViewHeap->ReleaseDescriptor( view.mIndex );
+            mResources->mDepthStencilViewHeap->Release( view.mIndex );
         }
 
         for ( const auto &view: mRenderTargetViews ) {
-            mResources->mRenderTargetViewHeap->ReleaseDescriptor( view.mIndex );
+            mResources->mRenderTargetViewHeap->Release( view.mIndex );
         }
 
         mDepthStencilViews.clear();
@@ -693,39 +694,25 @@ namespace mikoto::renderer::d3d12 {
         MKT_BEGIN_PROFILER();
         rhi::ValidateTextureData( *this, data );
 
-        core::u64 fenceValue{ 0 };
-        renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-        renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eGraphics ) };
-        cmd->Open( { .mScopeName = string::Format( "Texture upload: {}", mDebugName ) } );
-
-        // Upload the supplied base level or complete mip chain.
-        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-            .SetTexture( this )
-            .SetBeforeLayout( mInitialLayout )
-            .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
-            .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-            .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
-        cmd->Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
-        mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
-        cmd->SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
-            .SetTexture( this )
-            .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
-            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
-            .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
-            .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
-            .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderSampledRead )
-            .SetAfterLayout( mInitialLayout ) ) );
-
-        cmd->Close();
-
-        // Signal fenceValue on one fence on completion of these
-        // commands, then we wait for that completion this blocks the caller
-        // but client should ideally offload this task to worker threads
-        const auto submitInfo{ renderer::rhi::SubmitInfo{}
-                .AddSignal( fence, fenceValue )
-                .AddCommandList( cmd ) };
-        mDevice->GetQueue( renderer::rhi::QueueType::eGraphics )->ExecuteCommandLists( submitInfo );
-        ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );// Host wait
+        core::checked_cast<Device*>( mDevice )->GetUploads().Submit( rhi::QueueType::eGraphics, string::Format( "Texture upload: {}", mDebugName ), data.mBytes->GetSize(), [&]( rhi::ICommandList& commands ) {
+            // Upload the supplied base level or complete mip chain.
+            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+                .SetTexture( this )
+                .SetBeforeLayout( mInitialLayout )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+                .SetAfterLayout( rhi::TextureLayoutBits::CopyDest ) ) );
+            commands.Write( this, data.mBytes->GetData(), data.mBytes->GetSize() );
+            mInitialLayout = rhi::TextureLayoutBits::ShaderResource;
+            commands.SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+                .SetTexture( this )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+                .SetBeforeLayout( rhi::TextureLayoutBits::CopyDest )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderSampledRead )
+                .SetAfterLayout( mInitialLayout ) ) );
+        } );
     }
 
     auto Sampler::GetMinFilter() const -> rhi::SamplerFilter {

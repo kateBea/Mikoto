@@ -26,6 +26,7 @@
 
 #include <Assets/AssetModel.hh>
 
+#include <Renderer/ForwardRenderer/Passes/SurfaceTiles.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
@@ -79,10 +80,6 @@ namespace mikoto::renderer {
         FGTextureHandle mIrradianceCubeRT{};
 
         FGPipelineHandle mShadingPipeline{};
-
-        /** Opaque shading from the visibility buffer (replaces the PBR_Radiance raster). */
-        FGPipelineHandle mVisibilityShadingPipeline{};
-        FGBufferHandle mVisibilityShadingFrame{};
         FGPipelineHandle mSkyboxRenderPipeline{};
         FGPipelineHandle mSkyboxProjectionPipeline_FlatImage{};
         FGPipelineHandle mSkyboxProjectionPipeline_Graphics{};
@@ -93,9 +90,6 @@ namespace mikoto::renderer {
 
         FGSamplerHandle mSkyboxCubeSampler{};
         FGSamplerHandle mDefaultSampler{};
-
-        core::f32 mExposure{};
-        core::f32 mGamma{};
 
         // Tonemap
         FGTextureHandle mTonemapColor{};
@@ -151,6 +145,8 @@ namespace mikoto::renderer {
         auto RegisterShading( FrameGraph& graph, bool transparent = false, bool subsurface = false, bool contour = false ) -> void;
 
         auto SetMultisampling( rhi::Multisampling samples ) -> void;
+        /** Compute passes after shading write the scene's color ( TemporalModule ); before registering. */
+        auto SetColorStorageRequired( bool required ) -> void;
 
         /** Not Opaque Passes */
         auto RegisterTransparentPass( FrameGraph& graph ) -> void;
@@ -191,9 +187,7 @@ namespace mikoto::renderer {
         auto SetSsaoIntensity( core::f32 value ) -> void;
 
         /** HDR */
-        auto SetGamma( core::f32 value ) -> void;
         auto SetSkyboxBlur( core::f32 blur ) -> void;
-        auto SetExposure( core::f32 value ) -> void;
         auto SetAmbientScale( core::f32 ambient ) -> void;
 
         auto SetAtmosphereEnabled( bool enabled ) -> void;
@@ -255,12 +249,11 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto RegisterShadingPass( FrameGraph &graph, const ShadingPass &pass ) -> void;
-        auto RegisterVisibilityShadingPass( FrameGraph &graph, bool captureReflections ) -> void;
+        auto RegisterDeferredLighting( FrameGraph &graph, bool captureReflections ) -> void;
+        auto RegisterLightingFrame( FrameGraph &graph ) -> void;
+        auto RegisterLightingStage( FrameGraph &graph, core::cstr name, core::cstr shader, core::u32 list, bool captureReflections ) -> void;
 
         auto RegisterContourShell( FrameGraph &graph ) -> void;
-
-        // Single-sample opaque shading runs from the visibility buffer when it is on.
-        MKT_NODISCARD auto IsVisibilityShadingEnabled( const FrameGraph &graph ) const -> bool;
 
     private:
         const scene::World* mScene{};
@@ -275,6 +268,7 @@ namespace mikoto::renderer {
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
+        bool mColorStorageRequired{};
         SceneBackgroundType mBackgroundType{ SceneBackgroundType::eSkybox };
 
         // SSAO
@@ -282,8 +276,6 @@ namespace mikoto::renderer {
         core::f32 mSsaoIntensity{ 1.0f };
 
         // IBL
-        core::f32 mGamma{ 1.0f };
-        core::f32 mExposure{ 1.0f };
         core::f32 mAbientScale{ 1.0f };
         core::f32 mSkyboxBlur{ .05f };
 
@@ -299,6 +291,10 @@ namespace mikoto::renderer {
         bool mMergeWireframeToFinalImage{};
 
         asset::ModelHandle mBoxModel{};
+
+        // Deferred lighting
+        SurfaceTiles mLightingTiles{};
+        FGBufferHandle mLightingFrame{};
     };
 }// namespace mikoto::renderer
 

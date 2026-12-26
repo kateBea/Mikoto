@@ -75,147 +75,6 @@
 
 namespace mikoto::renderer::d3d12 {
 
-    static auto GetRangeEnd( core::u32 base, core::u32 count ) -> core::u64 {
-        if ( count == std::numeric_limits<core::u32>::max() ) {
-            return std::numeric_limits<core::u64>::max();
-        }
-        return core::u64{ base } + count;
-    }
-
-    static auto Covers( const rhi::TextureSubresourceSet& outer, const rhi::TextureSubresourceSet& inner ) -> bool {
-        return outer.mBaseMipLevel <= inner.mBaseMipLevel &&
-               outer.mBaseArraySlice <= inner.mBaseArraySlice &&
-               GetRangeEnd( outer.mBaseMipLevel, outer.mNumMipLevels ) >= GetRangeEnd( inner.mBaseMipLevel, inner.mNumMipLevels ) &&
-               GetRangeEnd( outer.mBaseArraySlice, outer.mNumArraySlices ) >= GetRangeEnd( inner.mBaseArraySlice, inner.mNumArraySlices );
-    }
-
-    static auto Overlaps( const rhi::TextureSubresourceSet& left, const rhi::TextureSubresourceSet& right ) -> bool {
-        return left.mBaseMipLevel < GetRangeEnd( right.mBaseMipLevel, right.mNumMipLevels ) &&
-               right.mBaseMipLevel < GetRangeEnd( left.mBaseMipLevel, left.mNumMipLevels ) &&
-               left.mBaseArraySlice < GetRangeEnd( right.mBaseArraySlice, right.mNumArraySlices ) &&
-               right.mBaseArraySlice < GetRangeEnd( left.mBaseArraySlice, left.mNumArraySlices );
-    }
-
-    auto CommandListResources::Reserve( core::usize count ) -> void {
-        mResources.reserve( count );
-    }
-
-    auto CommandListResources::Retain( const rhi::DeviceObject* resource ) -> void {
-        if ( !resource ) {
-            return;
-        }
-
-        const auto [entry, inserted]{ mResources.try_emplace( resource ) };
-        if ( inserted ) {
-            entry->second.mResource = const_cast<rhi::DeviceObject*>( resource );
-        }
-    }
-
-    auto CommandListResources::Record( const rhi::BarrierDescription& barriers ) -> void {
-        for ( const auto& barrier: barriers.mBuffers ) {
-            if ( !barrier.mBuffer ) {
-                continue;
-            }
-            Retain( barrier.mBuffer );
-            auto& record{ mResources.at( barrier.mBuffer ) };
-            rhi::ResourceUsage next{
-                .mStages = barrier.mStageAfter,
-                .mAccess = barrier.mAccessAfter,
-            };
-            // Preserve outstanding readers when a later write needs to wait for
-            // more than the most recently recorded shader/transfer stage.
-            if ( record.mUsage &&
-                 ( barrier.mRange.mByteOffset != 0 ||
-                     ( barrier.mRange.mByteSize != 0 && barrier.mRange.mByteSize != ~core::u64{} ) ||
-                     ( !( record.mUsage->mAccess & rhi::BarrierAccessFlagsBits::Writes ) && !( next.mAccess & rhi::BarrierAccessFlagsBits::Writes ) ) ) ) {
-                next.mStages |= record.mUsage->mStages;
-                next.mAccess |= record.mUsage->mAccess;
-            }
-            record.mUsage = next;
-        }
-
-        for ( const auto& barrier: barriers.mTextures ) {
-            if ( !barrier.mTexture ) {
-                continue;
-            }
-            Retain( barrier.mTexture );
-            auto& record{ mResources.at( barrier.mTexture ) };
-            rhi::ResourceUsage next{
-                .mStages = barrier.mStageAfter,
-                .mAccess = barrier.mAccessAfter,
-                .mLayout = barrier.mLayoutAfter,
-            };
-            auto& uses{ record.mTextureUsages };
-            for ( const auto& previous: uses ) {
-                if ( Overlaps( previous.mSubresources, barrier.mSubresourceSet ) &&
-                     previous.mUsage.mLayout == next.mLayout &&
-                     !( previous.mUsage.mAccess & rhi::BarrierAccessFlagsBits::Writes ) &&
-                     !( next.mAccess & rhi::BarrierAccessFlagsBits::Writes ) ) {
-                    next.mStages |= previous.mUsage.mStages;
-                    next.mAccess |= previous.mUsage.mAccess;
-                }
-            }
-            // Keep overlapping partial uses: changing one mip must not claim
-            // that the remaining mips acquired its layout. A whole-range use
-            // replaces covered records and bounds storage during long recordings.
-            for ( auto entry{ uses.begin() }; entry != uses.end(); ) {
-                if ( Covers( barrier.mSubresourceSet, entry->mSubresources ) ) {
-                    entry = uses.erase( entry );
-                }
-                else {
-                    ++entry;
-                }
-            }
-            uses.push_back( RecordedTextureUsage{
-                .mSubresources = barrier.mSubresourceSet,
-                .mUsage = next,
-            } );
-        }
-    }
-
-    auto CommandListResources::Clear() -> void {
-        // Backends call this only after the recording's GPU work has retired,
-        // or when discarding an unsubmitted recording. Usage never lives on
-        // rhi::DeviceObject and cannot advance merely because another list records.
-        mResources.clear();
-    }
-
-    auto CommandListResources::GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> {
-        const auto found{ mResources.find( resource ) };
-        if ( found == mResources.end() ) {
-            return eastl::nullopt;
-        }
-        if ( !found->second.mTextureUsages.empty() ) {
-            return GetTextureUsage( static_cast<const rhi::ITexture*>( resource ), rhi::kAllSubResources );
-        }
-        return found->second.mUsage;
-    }
-
-    auto CommandListResources::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
-        const auto found{ mResources.find( texture ) };
-        if ( found == mResources.end() ) {
-            return eastl::nullopt;
-        }
-        const auto& uses{ found->second.mTextureUsages };
-        for ( auto entry{ uses.rbegin() }; entry != uses.rend(); ++entry ) {
-            if ( !Overlaps( entry->mSubresources, range ) ) {
-                continue;
-            }
-            if ( Covers( entry->mSubresources, range ) ) {
-                return entry->mUsage;
-            }
-            // A newer partial use overlaps the request. Returning an older
-            // whole-texture layout here would silently invent a source layout.
-            return eastl::nullopt;
-        }
-        return eastl::nullopt;
-    }
-
-    auto CommandListResources::GetSize() const -> core::usize {
-        return mResources.size();
-    }
-
-
     using namespace mikoto::core;
     using namespace mikoto::memory;
     using namespace mikoto::renderer::rhi;
@@ -463,289 +322,73 @@ namespace mikoto::renderer::d3d12 {
         mIsAllocated = false;
     }
 
-    StaticDescriptorHeap::StaticDescriptorHeap( renderer::rhi::IGpuDevice* device, eastl::string_view debugName )
-        : mDebugName{ debugName } {
-        MKT_BEGIN_PROFILER();
-        Device* pDev{ core::checked_cast<Device*>( device ) };
-        mDevice = pDev->GetDevice();
+    AttachmentHeap::AttachmentHeap( ID3D12Device2& device, const D3D12_DESCRIPTOR_HEAP_TYPE type, const eastl::string_view name )
+        : mDevice{ MKT_ADDRESSOF( device ) },
+          mType{ type },
+          mStride{ device.GetDescriptorHandleIncrementSize( type ) },
+          mName{ name } {
     }
 
-    auto StaticDescriptorHeap::CopyToShaderVisibleHeap( DescriptorIndex index, core::u32 count ) -> void {
-        MKT_BEGIN_PROFILER();
-        // https://stackoverflow.com/questions/45303008/dx12-descriptor-heaps-management
-        mDevice->CopyDescriptorsSimple( count,
-            GetCpuHandleShaderVisible( index ),
-            GetCpuHandle( index ), mHeapType );
+    auto AttachmentHeap::Allocate() -> DescriptorIndex {
+        const std::lock_guard lock{ mMutex };
+        const auto index{ mIndices.Allocate() };
+
+        if ( index / kPageSize >= mPages.size() ) {
+            const D3D12_DESCRIPTOR_HEAP_DESC description{
+                .Type = mType,
+                .NumDescriptors = kPageSize,
+                .Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
+            };
+
+            Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> page{};
+            ThrowIfFailed( mDevice->CreateDescriptorHeap( &description, IID_PPV_ARGS( &page ) ) );
+            page->SetName( string::ToWide( string::Format( "{} descriptors {}", mName, mPages.size() ) ).c_str() );
+            mPages.push_back( eastl::move( page ) );
+        }
+
+        return index;
     }
 
-    auto StaticDescriptorHeap::AllocateDescriptor() -> DescriptorIndex {
-        MKT_BEGIN_PROFILER();
-        return AllocateDescriptors( 1 );
+    auto AttachmentHeap::Release( const DescriptorIndex index ) -> void {
+        const std::lock_guard lock{ mMutex };
+        mIndices.Release( index );
     }
 
-    auto StaticDescriptorHeap::AllocateDescriptors( core::u32 count ) -> DescriptorIndex {
-        MKT_BEGIN_PROFILER();
+    auto AttachmentHeap::GetCpuHandle( const DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE {
+        const std::lock_guard lock{ mMutex };
 
-        if ( count == 0 ) {
-            return d3d12::kInvalidDescriptorIndex;
-        }
-
-        std::lock_guard lockGuard{ mMutex };
-
-        core::u32 freeCount{ 0 };
-        bool found{ false };
-        DescriptorIndex foundIndex{ 0 };
-
-        // Find a contiguous range of 'count' indices for which m_AllocatedDescriptors[index] is false
-        for ( DescriptorIndex index{ mSearchStart }; index < mNumDescriptors; index++ ) {
-            for ( const auto& page: mCpuPages ) {
-                if ( page.first == index ) {
-                    freeCount = 0;
-                    break;
-                }
-            }
-
-            if ( mAllocatedDescriptors[index] ) {
-                freeCount = 0;
-            }
-            else {
-                freeCount += 1;
-            }
-
-            if ( freeCount >= count ) {
-                foundIndex = index - count + 1;
-                found = true;
-                break;
-            }
-        }
-
-        if ( !found ) {
-            foundIndex = mNumDescriptors;
-
-            if ( FAILED( Grow( mNumDescriptors + count ) ) ) {
-                MKT_CORE_LOGGER_ERROR( "Failed to grow a descriptor heap!" );
-                return kInvalidDescriptorIndex;
-            }
-        }
-
-        for ( DescriptorIndex index{ foundIndex }; index < foundIndex + count; index++ ) {
-            mAllocatedDescriptors[index] = true;
-        }
-
-        mNumAllocatedDescriptors += count;
-        mSearchStart = foundIndex + count;
-
-        return foundIndex;
-    }
-
-    auto StaticDescriptorHeap::ReleaseDescriptor( DescriptorIndex index ) -> void {
-        MKT_BEGIN_PROFILER();
-        ReleaseDescriptors( index, 1 );
-    }
-
-    auto StaticDescriptorHeap::ReleaseDescriptors( DescriptorIndex baseIndex, core::u32 count ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( count == 0 || baseIndex == kInvalidDescriptorIndex ) {
-            return;
-        }
-
-        std::lock_guard lockGuard{ mMutex };
-
-        for ( DescriptorIndex index{ baseIndex }; index < baseIndex + count; index++ ) {
-#if !defined( NDEBUG )
-            if ( !mAllocatedDescriptors[index] ) {
-                MKT_CORE_LOGGER_ERROR( "Attempted to release an un-allocated descriptor" );
-            }
-#endif
-
-            mAllocatedDescriptors[index] = false;
-        }
-
-        mNumAllocatedDescriptors -= count;
-
-        if ( mSearchStart > baseIndex ) {
-            mSearchStart = baseIndex;
-        }
-    }
-
-    auto StaticDescriptorHeap::AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE heapType, core::u32 numDescriptors, bool shaderVisible ) -> HRESULT {
-        MKT_BEGIN_PROFILER();
-        mHeap = nullptr;
-        mShaderVisibleHeap = nullptr;
-
-        D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
-        heapDesc.Type = heapType;
-        heapDesc.NumDescriptors = numDescriptors;
-        heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-
-        HRESULT hr{ mDevice->CreateDescriptorHeap( &heapDesc, IID_PPV_ARGS( &mHeap ) ) };
-
-        if ( FAILED( hr ) ) {
-            return hr;
-        }
-
-        if ( !mDebugName.empty() ) {
-            const eastl::string debugName{ string::Format( "{}_Heap_Type({})",
-                mDebugName.empty() ? "Unnamed" : mDebugName.c_str(), GetHeapTypeName( heapType ) ) };
-            mHeap->SetName( string::ToWide( debugName ).c_str() );
-        }
-
-        if ( shaderVisible ) {
-            heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-            hr = mDevice->CreateDescriptorHeap( &heapDesc, IID_PPV_ARGS( &mShaderVisibleHeap ) );
-
-            if ( FAILED( hr ) ) {
-                return hr;
-            }
-
-            if ( !mDebugName.empty() ) {
-                const eastl::string debugName{ string::Format( "{}_ShaderVisibleHeap_Type({})",
-                    mDebugName.empty() ? "Unnamed" : mDebugName.c_str(), GetHeapTypeName( heapType ) ) };
-                mShaderVisibleHeap->SetName( string::ToWide( debugName ).c_str() );
-            }
-
-            mStartCpuHandleShaderVisible = mShaderVisibleHeap->GetCPUDescriptorHandleForHeapStart();
-            mStartGpuHandleShaderVisible = mShaderVisibleHeap->GetGPUDescriptorHandleForHeapStart();
-        }
-
-        mCpuPages.clear();
-        mCpuPages.emplace_back( 0, mHeap );
-
-        mHeapType = heapDesc.Type;
-        mNumDescriptors = heapDesc.NumDescriptors;
-
-        mStartCpuHandle = mHeap->GetCPUDescriptorHandleForHeapStart();
-        mStride = mDevice->GetDescriptorHandleIncrementSize( heapDesc.Type );
-        mAllocatedDescriptors.resize( mNumDescriptors );
-
-        return S_OK;
-    }
-
-    auto StaticDescriptorHeap::GetHeap() const -> ID3D12DescriptorHeap* {
-        MKT_BEGIN_PROFILER();
-        return mHeap.Get();
-    }
-
-    auto StaticDescriptorHeap::GetHeapType() const -> D3D12_DESCRIPTOR_HEAP_TYPE {
-        MKT_BEGIN_PROFILER();
-        return mHeapType;
-    }
-
-    auto StaticDescriptorHeap::GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE {
-        std::scoped_lock lock{ mMutex };
-
-        if ( index >= mNumDescriptors ) {
+        if ( index / kPageSize >= mPages.size() ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 attachment descriptor index is out of bounds." );
         }
 
-        for ( auto it{ mCpuPages.rbegin() }; it != mCpuPages.rend(); ++it ) {
-            if ( index >= it->first ) {
-                auto result{ it->second->GetCPUDescriptorHandleForHeapStart() };
-                result.ptr += ( index - it->first ) * mStride;
-                return result;
-            }
-        }
-
-        MKT_THROW_RUNTIME_ERROR( "D3D12 attachment descriptor has no heap page." );
+        auto handle{ mPages[index / kPageSize]->GetCPUDescriptorHandleForHeapStart() };
+        handle.ptr += core::usize{ index % kPageSize } * mStride;
+        return handle;
     }
 
-    auto StaticDescriptorHeap::GetCpuHandleShaderVisible( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE {
-        MKT_BEGIN_PROFILER();
-        D3D12_CPU_DESCRIPTOR_HANDLE result{ mStartCpuHandleShaderVisible };
-        result.ptr += index * mStride;
-        return result;
+    ShaderDescriptorHeap::ShaderDescriptorHeap( ID3D12Device2& device, const D3D12_DESCRIPTOR_HEAP_TYPE type, const core::u32 capacity, const eastl::string_view name )
+        : mStride{ device.GetDescriptorHandleIncrementSize( type ) },
+          mCapacity{ capacity } {
+        const D3D12_DESCRIPTOR_HEAP_DESC description{
+            .Type = type,
+            .NumDescriptors = capacity,
+            .Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+        };
+
+        ThrowIfFailed( device.CreateDescriptorHeap( &description, IID_PPV_ARGS( &mHeap ) ) );
+        mHeap->SetName( string::ToWide( eastl::string{ name } ).c_str() );
+
+        mStartCpuHandle = mHeap->GetCPUDescriptorHandleForHeapStart();
+        mStartGpuHandle = mHeap->GetGPUDescriptorHandleForHeapStart();
+        mFreeRanges.emplace_back( 0, capacity );
     }
 
-    auto StaticDescriptorHeap::GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE {
-        MKT_BEGIN_PROFILER();
-        D3D12_GPU_DESCRIPTOR_HANDLE result{ mStartGpuHandleShaderVisible };
-        result.ptr += index * mStride;
-        return result;
-    }
-
-    auto StaticDescriptorHeap::GetShaderVisibleHeap() const -> ID3D12DescriptorHeap* {
-        MKT_BEGIN_PROFILER();
-        return mShaderVisibleHeap.Get();
-    }
-
-    auto StaticDescriptorHeap::Grow( core::u32 minRequiredSize ) -> HRESULT {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mShaderVisibleHeap ) {
-            // CPU attachment handles remain valid while other threads record.
-            // Growing must never relocate descriptors another recording has fetched.
-            D3D12_DESCRIPTOR_HEAP_DESC desc{};
-            desc.Type = mHeapType;
-            desc.NumDescriptors = math::NextPowerOf2( glm::max( mNumDescriptors, minRequiredSize - mNumDescriptors ) );
-            Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> page{};
-            const auto result{ mDevice->CreateDescriptorHeap( &desc, IID_PPV_ARGS( &page ) ) };
-
-            if ( FAILED( result ) ) {
-                return result;
-            }
-
-            mCpuPages.emplace_back( mNumDescriptors, eastl::move( page ) );
-            mNumDescriptors += desc.NumDescriptors;
-            mAllocatedDescriptors.resize( mNumDescriptors );
-            return S_OK;
-        }
-
-        core::u32 oldSize{ mNumDescriptors };
-        core::u32 newSize{ math::NextPowerOf2( minRequiredSize ) };
-
-        bool const isShaderVisible{ mShaderVisibleHeap != nullptr };
-
-        if ( isShaderVisible ) {
-            const core::u32 maxSize( ( mHeapType == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV )
-                                         ? D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1// Not a power of 2!
-                                         : D3D12_MAX_SHADER_VISIBLE_SAMPLER_HEAP_SIZE );
-
-            newSize = eastl::min( newSize, maxSize );
-
-            if ( newSize < minRequiredSize ) {
-                return E_OUTOFMEMORY;
-            }
-        }
-
-        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> oldHeap{ mHeap };
-
-        HRESULT hr{ AllocateResources( mHeapType, newSize, isShaderVisible ) };
-
-        if ( FAILED( hr ) ) {
-            return hr;
-        }
-
-        mDevice->CopyDescriptorsSimple( oldSize, mStartCpuHandle, oldHeap->GetCPUDescriptorHandleForHeapStart(), mHeapType );
-
-        if ( mShaderVisibleHeap != nullptr ) {
-            mDevice->CopyDescriptorsSimple( oldSize, mStartCpuHandleShaderVisible, oldHeap->GetCPUDescriptorHandleForHeapStart(), mHeapType );
-        }
-
-        return S_OK;
-    }
-
-    DynamicDescriptorHeap::DynamicDescriptorHeap( renderer::rhi::IGpuDevice* device, eastl::string_view debugName )
-        : mDebugName{ debugName } {
-        MKT_BEGIN_PROFILER();
-        Device* pDev{ core::checked_cast<Device*>( device ) };
-        mDevice = pDev->GetDevice();
-    }
-
-    auto DynamicDescriptorHeap::AllocateDescriptor() -> DescriptorIndex {
-        return AllocateDescriptors( 1 );
-    }
-
-    auto DynamicDescriptorHeap::ReleaseDescriptor( DescriptorIndex index ) -> void {
-        ReleaseDescriptors( index, 1 );
-    }
-
-    auto DynamicDescriptorHeap::AllocateDescriptors( core::u32 count ) -> DescriptorIndex {
+    auto ShaderDescriptorHeap::Allocate( const core::u32 count ) -> DescriptorIndex {
         if ( count == 0 ) {
             return kInvalidDescriptorIndex;
         }
 
-        std::lock_guard lock{ mIndicesMutex };
+        const std::lock_guard lock{ mMutex };
 
         for ( auto it{ mFreeRanges.begin() }; it != mFreeRanges.end(); ++it ) {
             if ( it->second >= count ) {
@@ -764,28 +407,27 @@ namespace mikoto::renderer::d3d12 {
         MKT_THROW_RUNTIME_ERROR( "D3D12 shader descriptor heap has no contiguous range of the requested size." );
     }
 
-    auto DynamicDescriptorHeap::ReleaseDescriptors( DescriptorIndex baseIndex, core::u32 count ) -> void {
-        if ( count == 0 || baseIndex == kInvalidDescriptorIndex ) {
+    auto ShaderDescriptorHeap::Release( const DescriptorIndex first, const core::u32 count ) -> void {
+        if ( count == 0 || first == kInvalidDescriptorIndex ) {
             return;
         }
 
-        std::lock_guard lock{ mIndicesMutex };
+        const std::lock_guard lock{ mMutex };
 
-        if ( baseIndex >= mCapacity || count > mCapacity - baseIndex ) {
+        if ( first >= mCapacity || count > mCapacity - first ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 descriptor release is outside the heap." );
         }
 
-        auto it{ eastl::lower_bound( mFreeRanges.begin(), mFreeRanges.end(), baseIndex,
-            []( const auto& range, DescriptorIndex index ) {
+        auto it{ eastl::lower_bound( mFreeRanges.begin(), mFreeRanges.end(), first, []( const auto& range, DescriptorIndex index ) {
             return range.first < index;
         } ) };
 
-        if ( ( it != mFreeRanges.end() && baseIndex + count > it->first ) ||
-             ( it != mFreeRanges.begin() && ( it - 1 )->first + ( it - 1 )->second > baseIndex ) ) {
+        if ( ( it != mFreeRanges.end() && first + count > it->first ) ||
+             ( it != mFreeRanges.begin() && ( it - 1 )->first + ( it - 1 )->second > first ) ) {
             MKT_THROW_RUNTIME_ERROR( "D3D12 descriptor range was released twice." );
         }
 
-        it = mFreeRanges.insert( it, { baseIndex, count } );
+        it = mFreeRanges.insert( it, { first, count } );
 
         if ( it + 1 != mFreeRanges.end() && it->first + it->second == ( it + 1 )->first ) {
             it->second += ( it + 1 )->second;
@@ -798,73 +440,20 @@ namespace mikoto::renderer::d3d12 {
         }
     }
 
-    auto DynamicDescriptorHeap::AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE heapType, core::usize capacity ) -> HRESULT {
-        MKT_BEGIN_PROFILER();
-        D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
-        heapDesc.Type = heapType;
-        heapDesc.NumDescriptors = capacity;
-        heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-        heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-
-        mCapacity = capacity;
-
-        HRESULT hr{ mDevice->CreateDescriptorHeap( &heapDesc, IID_PPV_ARGS( &mShaderHeap ) ) };
-
-        if ( FAILED( hr ) ) {
-            return hr;
-        }
-
-        if ( !mDebugName.empty() ) {
-            const eastl::string debugName{ string::Format( "{}_ShaderGlobalHeap_Type({})",
-                mDebugName.empty() ? "Unnamed" : mDebugName.c_str(), GetHeapTypeName( heapType ) ) };
-            mShaderHeap->SetName( string::ToWide( debugName ).c_str() );
-        }
-
-        mStartCpuHandle = mShaderHeap->GetCPUDescriptorHandleForHeapStart();
-        mStartGpuHandle = mShaderHeap->GetGPUDescriptorHandleForHeapStart();
-
-        mHeapType = heapDesc.Type;
-
-        mStartCpuHandle = mShaderHeap->GetCPUDescriptorHandleForHeapStart();
-        mDescriptorStride = mDevice->GetDescriptorHandleIncrementSize( heapDesc.Type );
-
-        mFreeRanges.clear();
-        mFreeRanges.emplace_back( 0, static_cast<core::u32>( capacity ) );
-
-        return S_OK;
+    auto ShaderDescriptorHeap::GetHeap() const -> ID3D12DescriptorHeap* {
+        return mHeap.Get();
     }
 
-    auto DynamicDescriptorHeap::GetShaderVisibleHeap() const -> ID3D12DescriptorHeap* {
-        MKT_BEGIN_PROFILER();
-        return mShaderHeap.Get();
+    auto ShaderDescriptorHeap::GetCpuHandle( const DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE {
+        auto handle{ mStartCpuHandle };
+        handle.ptr += core::usize{ index } * mStride;
+        return handle;
     }
 
-    auto DynamicDescriptorHeap::GetCpuHandleShaderVisible( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE {
-        return D3D12_CPU_DESCRIPTOR_HANDLE{};
-    }
-
-    auto DynamicDescriptorHeap::GetHeap() const -> ID3D12DescriptorHeap* {
-        MKT_BEGIN_PROFILER();
-        return mShaderHeap.Get();
-    }
-
-    auto DynamicDescriptorHeap::GetHeapType() const -> D3D12_DESCRIPTOR_HEAP_TYPE {
-        MKT_BEGIN_PROFILER();
-        return mHeapType;
-    }
-
-    auto DynamicDescriptorHeap::GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE {
-        MKT_BEGIN_PROFILER();
-        D3D12_CPU_DESCRIPTOR_HANDLE result{ mStartCpuHandle };
-        result.ptr += index * mDescriptorStride;
-        return result;
-    }
-
-    auto DynamicDescriptorHeap::GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE {
-        MKT_BEGIN_PROFILER();
-        D3D12_GPU_DESCRIPTOR_HANDLE result{ mStartGpuHandle };
-        result.ptr += index * mDescriptorStride;
-        return result;
+    auto ShaderDescriptorHeap::GetGpuHandle( const DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE {
+        auto handle{ mStartGpuHandle };
+        handle.ptr += core::u64{ index } * mStride;
+        return handle;
     }
 
     auto BindingLayout::IsBindless() const -> bool {
@@ -1048,8 +637,8 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto BindingTable::Update( const renderer::rhi::BindingTableDescription& desc ) -> void {
-        // Publish a fresh allocation; recorded commands retain their previous
-        // snapshot through the submission fence rather than seeing overwritten descriptors.
+        // Publish a fresh allocation: recorded commands go on with the previous one, whose
+        // descriptors nobody overwrites.
         auto replacement{ mDevice->CreateBindingTable( desc, mBindingLayout ) };
         std::scoped_lock lock{ mVersionMutex };
         mCurrentVersion = eastl::move( replacement );
@@ -1073,7 +662,7 @@ namespace mikoto::renderer::d3d12 {
             return binding.mResourceType == renderer::rhi::ResourceType::eSampler;
         } ) };
 
-        mSamplerRange.mBaseIndex = mDeviceResources->mSamplerDescriptorHeap->AllocateDescriptors( totalSamplerCount );
+        mSamplerRange.mBaseIndex = mDeviceResources->mSamplerDescriptorHeap->Allocate( totalSamplerCount );
         mSamplerRange.mCount = totalSamplerCount;
 
         for ( core::u32 samplerIndex{}, bindingIndex{}; samplerIndex < totalSamplerCount && bindingIndex < mBindingDescription.mBindings.size(); ++bindingIndex ) {
@@ -1086,9 +675,6 @@ namespace mikoto::renderer::d3d12 {
                 Sampler* sampler{ core::checked_cast<Sampler*>( binding.mResource ) };
                 sampler->AllocateSampler( cpu );
 
-                // This was for pre 6.6. When I implement it again I'll need to look into this
-                // This is line is here because handle comes from heap without D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE
-                //mDeviceResources->mSamplerHeap->CopyToShaderVisibleHeap(index);
                 ++samplerIndex;
             }
         }
@@ -1101,7 +687,7 @@ namespace mikoto::renderer::d3d12 {
         // Allocate one contiguous range for all SRV/etc descriptors
         core::u32 totalDescriptorCount{ core::as<core::u32>( mBindingDescription.mBindings.size() ) - totalSamplerCount };
 
-        mSrvRange.mBaseIndex = mDeviceResources->mResourceDescriptorHeap->AllocateDescriptors( totalDescriptorCount );
+        mSrvRange.mBaseIndex = mDeviceResources->mResourceDescriptorHeap->Allocate( totalDescriptorCount );
         mSrvRange.mCount = totalDescriptorCount;
 
         for ( core::u32 descriptorIndex{}, bindingIndex{}; descriptorIndex < totalDescriptorCount && bindingIndex < mBindingDescription.mBindings.size(); ++bindingIndex ) {
@@ -1152,9 +738,6 @@ namespace mikoto::renderer::d3d12 {
                     }
                 }
 
-                // See comment above for samplers
-                // mDeviceResources->mShaderResourceViewHeap->CopyToShaderVisibleHeap(index);
-
                 ++descriptorIndex;
             }
         }
@@ -1168,18 +751,14 @@ namespace mikoto::renderer::d3d12 {
 
     auto BindingTable::Destroy() -> void {
         MKT_BEGIN_PROFILER();
-        // Release descriptor indices
-        //mDeviceResources->mShaderResourceViewHeap->ReleaseDescriptors(mSrvRange.mBaseIndex, descriptorCount);
-        //mDeviceResources->mResourceDescriptorHeap->ReleaseDescriptors(mSrvRange.mBaseIndex, descriptorCount);
-
         core::u32 totalSamplerCount{ ( core::u32 )std::ranges::count_if( mBindingDescription.mBindings,
             []( const renderer::rhi::BindingTableItem& binding ) {
             return binding.mResourceType == renderer::rhi::ResourceType::eSampler;
         } ) };
-        mDeviceResources->mSamplerDescriptorHeap->ReleaseDescriptors( mSamplerRange.mBaseIndex, totalSamplerCount );
+        mDeviceResources->mSamplerDescriptorHeap->Release( mSamplerRange.mBaseIndex, totalSamplerCount );
 
         core::u32 totalDescriptorCount{ core::as<core::u32>( mBindingDescription.mBindings.size() ) - totalSamplerCount };
-        mDeviceResources->mResourceDescriptorHeap->ReleaseDescriptors( mSrvRange.mBaseIndex, totalDescriptorCount );
+        mDeviceResources->mResourceDescriptorHeap->Release( mSrvRange.mBaseIndex, totalDescriptorCount );
 
         mIsAllocated = false;
     }
@@ -1221,7 +800,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         auto* heap{ sampler ? mDeviceResources->mSamplerDescriptorHeap.get() : mDeviceResources->mResourceDescriptorHeap.get() };
-        const auto index{ heap->AllocateDescriptor() };
+        const auto index{ heap->Allocate() };
         live.emplace( index );
         return index;
     }
@@ -1232,9 +811,8 @@ namespace mikoto::renderer::d3d12 {
         auto& live{ sampler ? mSamplerIndices[slot] : mResourceIndices[slot] };
 
         if ( live.erase( index ) ) {
-            mResources.erase( ( core::u64{ slot } << 32 ) | index );
             auto* heap{ sampler ? mDeviceResources->mSamplerDescriptorHeap.get() : mDeviceResources->mResourceDescriptorHeap.get() };
-            heap->ReleaseDescriptor( index );
+            heap->Release( index );
         }
     }
 
@@ -1252,13 +830,13 @@ namespace mikoto::renderer::d3d12 {
     auto DescriptorTable::Destroy() -> void {
         for ( const auto& [slot, indices]: mResourceIndices ) {
             for ( const auto index: indices ) {
-                mDeviceResources->mResourceDescriptorHeap->ReleaseDescriptor( index );
+                mDeviceResources->mResourceDescriptorHeap->Release( index );
             }
         }
 
         for ( const auto& [slot, indices]: mSamplerIndices ) {
             for ( const auto index: indices ) {
-                mDeviceResources->mSamplerDescriptorHeap->ReleaseDescriptor( index );
+                mDeviceResources->mSamplerDescriptorHeap->Release( index );
             }
         }
 
@@ -1534,11 +1112,13 @@ namespace mikoto::renderer::d3d12 {
 
     Queue::Queue( renderer::rhi::QueueType type, renderer::rhi::QueueOpSupportFlags flags )
         : mType{ type }, mOpSupportFlags{ flags } {
+        mIsDestroyedAtOnce = true;
     }
 
     auto Queue::ExecuteCommandLists( const renderer::rhi::SubmitInfo& submitInfo ) -> void {
         MKT_BEGIN_PROFILER();
         CollectGarbage();
+        eastl::vector<core::u64> recordings{};
 
         std::lock_guard lock{ mSubmissionMutex };
         eastl::fixed_vector<ID3D12CommandList*, 25> commands{};
@@ -1553,12 +1133,22 @@ namespace mikoto::renderer::d3d12 {
             }
 
             commands.push_back( native );
+            recordings.push_back( command->GetRecording() );
             core::checked_cast<Device*>( mDevice )->GetCrashReporter().GetLog().Submit( mType, command->GetCrashMarkers() );
         }
 
-        for ( auto [value, handle]: submitInfo.mWaits ) {
-            ID3D12Fence* fence{ *core::checked_cast<Fence*>( handle.GetPtr() ) };
-            ThrowIfFailed( mQueue->Wait( fence, value ) );
+        const auto wait{ [this]( rhi::SignalInfo info ) {
+            ID3D12Fence* fence{ *core::checked_cast<Fence*>( info.mSignalFence.GetPtr() ) };
+            ThrowIfFailed( mQueue->Wait( fence, info.mSignalValue ) );
+        } };
+
+        for ( const auto& info: submitInfo.mWaits ) {
+            wait( info );
+        }
+
+        // Textures and buffers this work may be the first to use.
+        for ( const auto& info: core::checked_cast<Device*>( mDevice )->GetUploads().TakeWaits( mType, submitInfo ) ) {
+            wait( info );
         }
 
         if ( !commands.empty() ) {
@@ -1574,7 +1164,7 @@ namespace mikoto::renderer::d3d12 {
         ID3D12Fence* timeline{ *core::checked_cast<Fence*>( mFence.GetPtr() ) };
         ThrowIfFailed( mQueue->Signal( timeline, submission ) );
 
-        mSubmittedWork.Add( submission, submitInfo );
+        mSubmittedWork.Add( submission, submitInfo, eastl::move( recordings ) );
 
         for ( auto handle: submitInfo.mCommands ) {
             core::checked_cast<CommandList*>( handle.GetPtr() )->MarkExecuted( this, submission );
@@ -1606,7 +1196,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto Queue::CollectGarbage() -> void {
         // A removed device reports every value as reached, so a lost one is let go of as well.
-        mSubmittedWork.Collect( GetCurrentTimeline() );
+        mSubmittedWork.Collect( GetCurrentTimeline(), &core::checked_cast<Device*>( mDevice )->GetLifetimes() );
     }
 
     auto Queue::GetTimestampCalibration() const -> rhi::TimestampCalibration {
@@ -1753,8 +1343,7 @@ namespace mikoto::renderer::d3d12 {
     auto CommandList::Open( const renderer::rhi::CommandListBeginDescription& desc ) -> void {
         MKT_BEGIN_PROFILER();
 
-        // Reopening retires every completed slot, including unused slots from
-        // an older burst. Queues never retain or revisit command-list objects.
+        // Every completed slot, including unused slots from an older burst.
         ReleaseCompletedResources();
 
         std::lock_guard lock{ mRecordingMutex };
@@ -1793,7 +1382,7 @@ namespace mikoto::renderer::d3d12 {
         mRecordingContextIndex = selected;
         mCurrentRecordingContext = &mRecordingContext[selected];
 
-        // Release only the context whose submission has actually completed.
+        // Only the context selected above has finished.
         ClearState();
 
         ThrowIfFailed( mCurrentRecordingContext->mCommandAllocator->Reset() );
@@ -1812,6 +1401,7 @@ namespace mikoto::renderer::d3d12 {
 
         mRecording = true;
         mRecordingScopeName = desc.mScopeName.empty() ? "UnnamedScope" : desc.mScopeName.c_str();
+        mCurrentRecordingContext->mNumber = core::checked_cast<Device*>( mDevice )->GetLifetimes().BeginRecording( mRecordingScopeName );
 
         mCrashLabels.Clear();
         BeginDebugLabel( mRecordingScopeName, mLabelColor );
@@ -1993,7 +1583,7 @@ namespace mikoto::renderer::d3d12 {
         if ( !desc.mBuffer ) {
             return;
         }
-        RetainResource( desc.mBuffer );
+        CheckUse( desc.mBuffer );
         auto* buffer{ core::checked_cast<Buffer*>( desc.mBuffer ) };
         if ( buffer->GetHeapType() == rhi::HeapType::eUpload || buffer->GetHeapType() == rhi::HeapType::eReadback ) {
             // These heaps have fixed access rules; CPU writes and fence waits
@@ -2032,76 +1622,162 @@ namespace mikoto::renderer::d3d12 {
         micromap.SetBuildRecorded( true );
     }
 
-    auto CommandList::Build( rhi::IAccelerationStructure *resource ) -> void {
+    // Builds of one call share scratch memory up to this much; more go one after another.
+    static constexpr core::u64 kMaxScratchBytes{ 64ull << 20 };
+
+    auto CommandList::SetAccelStructureBarrier() -> void {
+        rhi::BarrierDescription barrier{};
+        barrier.mMemory.push_back( rhi::MemoryBarrierDescription{
+            .mStageBefore = rhi::PipelineStageFlagsBits::AllCommands,
+            .mAccessBefore = rhi::BarrierAccessFlagsBits::MemoryWrite,
+            .mStageAfter = rhi::PipelineStageFlagsBits::AllCommands,
+            .mAccessAfter = rhi::BarrierAccessFlagsBits::AccelerationStructureRead | rhi::BarrierAccessFlagsBits::AccelerationStructureWrite,
+        } );
+        SetBarrier( barrier );
+    }
+
+    auto CommandList::Build( const eastl::span<const rhi::AccelStructureBuild> builds ) -> void {
         MKT_BEGIN_PROFILER();
 
-        AccelerationStructure *accelerationStructure{ checked_cast<AccelerationStructure *>( resource ) };
-
-        if ( !accelerationStructure ) {
-            MKT_THROW_RUNTIME_ERROR( "Acceleration structure belongs to a different backend or is null." );
+        if ( builds.empty() ) {
+            return;
         }
 
-        auto *rayTracingCommands{ PrepareRayTracing( *accelerationStructure ) };
+        eastl::vector<rhi::IBuffer*> inputs{};
 
-        if ( accelerationStructure->GetType() == renderer::rhi::AccelStructureType::eTopLevel ) {
-            for ( const auto &instance: accelerationStructure->GetInstanceDescriptions() ) {
-                auto bottomLevelHandle{ instance.mBottomLevel };
-                auto* bottomLevelStructure{ checked_cast<AccelerationStructure*>( bottomLevelHandle.GetPtr() ) };
+        for ( const auto& build: builds ) {
+            auto* structure{ core::checked_cast<AccelerationStructure*>( build.mStructure ) };
 
-                if ( !bottomLevelStructure->IsBuildRecorded() ) {
-                    Build( bottomLevelStructure );
+            if ( !structure || ( build.mIsRefit && ( !structure->IsBuildRecorded() || structure->GetUpdate() != rhi::AccelStructureUpdate::eRefit ) ) ) {
+                MKT_THROW_RUNTIME_ERROR( "An acceleration structure is missing, or cannot be refitted." );
+            }
+
+            PrepareRayTracing( *structure );
+
+            if ( structure->GetType() == rhi::AccelStructureType::eTopLevel ) {
+                continue;
+            }
+
+            for ( auto* input: { structure->GetVertexBuffer().GetPtr(), structure->GetIndexBuffer().GetPtr() } ) {
+                if ( eastl::find( inputs.begin(), inputs.end(), input ) == inputs.end() ) {
+                    inputs.push_back( input );
                 }
             }
-        }
-        else {
-            SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( accelerationStructure->GetVertexBuffer().GetPtr() )
-                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
 
-            SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( accelerationStructure->GetIndexBuffer().GetPtr() )
-                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
-
-            PrepareRayTracing( *accelerationStructure );
-
-            if ( auto* micromap{ accelerationStructure->GetOpacityMicromap() }; micromap && !micromap->IsBuildRecorded() ) {
+            if ( auto* micromap{ structure->GetOpacityMicromap() }; micromap && !micromap->IsBuildRecorded() ) {
                 BuildOpacityMicromap( *micromap );
             }
         }
 
-        // A build can consume a preceding BLAS and reuse scratch storage.
-        // Use enhanced AS scopes rather than a legacy UAV state barrier.
-        rhi::BarrierDescription before{};
-        before.mMemory.push_back( rhi::MemoryBarrierDescription{
-            .mStageBefore = rhi::PipelineStageFlagsBits::AllCommands,
-            .mAccessBefore = rhi::BarrierAccessFlagsBits::MemoryWrite,
-            .mStageAfter = rhi::PipelineStageFlagsBits::AccelerationStructureBuild,
-            .mAccessAfter = rhi::BarrierAccessFlagsBits::AccelerationStructureRead | rhi::BarrierAccessFlagsBits::AccelerationStructureWrite,
-        } );
+        for ( auto* input: inputs ) {
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( input )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
+        }
 
-        SetBarrier( before );
+        // As many at a time as the scratch memory holds.
+        core::usize first{};
+        core::u64 scratch{};
 
-        rayTracingCommands->BuildRaytracingAccelerationStructure( &accelerationStructure->GetBuildDescription(), 0, nullptr );
+        for ( core::usize index{}; index < builds.size(); ++index ) {
+            const auto size{ core::checked_cast<const AccelerationStructure*>( builds[index].mStructure )->GetScratchSize( builds[index].mIsRefit ) };
+
+            if ( index != first && scratch + size > kMaxScratchBytes ) {
+                BuildTogether( builds.subspan( first, index - first ) );
+                first = index;
+                scratch = 0;
+            }
+
+            scratch += memory::AlignUp( size, core::u64{ D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT } );
+        }
+
+        BuildTogether( builds.subspan( first ) );
+        SetAccelStructureBarrier();
+    }
+
+    auto CommandList::BuildTogether( const eastl::span<const rhi::AccelStructureBuild> builds ) -> void {
+        constexpr core::u64 kAlignment{ D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT };
+        core::u64 scratchSize{};
+
+        for ( const auto& build: builds ) {
+            scratchSize += memory::AlignUp( core::checked_cast<const AccelerationStructure*>( build.mStructure )->GetScratchSize( build.mIsRefit ), kAlignment );
+        }
+
+        // Let go of here, the scratch memory goes once the builds are done.
+        auto scratch{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+            .SetName( "Acceleration Structure Scratch" )
+            .SetByteSize( scratchSize + kAlignment )
+            .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
+            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) };
+        CheckUse( scratch.GetPtr() );
+        auto address{ memory::AlignUp( core::u64{ scratch->GetGpuDeviceAddress() }, kAlignment ) };
+        SetAccelStructureBarrier();
+
+        for ( const auto& build: builds ) {
+            auto* structure{ core::checked_cast<AccelerationStructure*>( build.mStructure ) };
+            auto description{ structure->GetBuildDescription() };
+            description.ScratchAccelerationStructureData = address;
+            address += memory::AlignUp( structure->GetScratchSize( build.mIsRefit ), kAlignment );
+
+            if ( build.mIsRefit ) {
+                description.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+                description.SourceAccelerationStructureData = description.DestAccelerationStructureData;
+            }
+
+            PrepareRayTracing( *structure )->BuildRaytracingAccelerationStructure( &description, 0, nullptr );
+            structure->SetBuildRecorded( true );
+        }
+    }
+
+    auto CommandList::WriteCompactedSizes( const eastl::span<rhi::IAccelerationStructure* const> structures, rhi::IQueryPool* queryPool, const core::u32 first ) -> void {
+        if ( structures.empty() ) {
+            return;
+        }
+
+        const auto& pool{ GetQueryPool( queryPool, first + core::as<core::u32>( structures.size() ) - 1 ) };
+        eastl::vector<D3D12_GPU_VIRTUAL_ADDRESS> addresses{};
+        addresses.reserve( structures.size() );
+
+        for ( auto* structure: structures ) {
+            addresses.push_back( structure->GetAddress() );
+        }
+
+        auto* commands{ PrepareRayTracing( *core::checked_cast<AccelerationStructure*>( structures.front() ) ) };
+
+        for ( auto* structure: structures ) {
+            CheckUse( structure );
+        }
+
+        auto* sizes{ pool.GetSizeBuffer().GetPtr() };
+        const D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC description{
+            .DestBuffer = sizes->GetGpuDeviceAddress() + core::u64{ first } * sizeof( core::u64 ),
+            .InfoType = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_COMPACTED_SIZE,
+        };
+        commands->EmitRaytracingAccelerationStructurePostbuildInfo( &description, core::as<UINT>( addresses.size() ), addresses.data() );
 
         SetBarrier( rhi::BufferBarrierDescription{}
-            .SetBuffer( accelerationStructure->GetAccelerationStructureBuffer().GetPtr() )
-            .SetBeforeStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
-            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureWrite )
-            .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild | rhi::PipelineStageFlagsBits::RayTracingShader )
-            .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureRead ) );
+            .SetBuffer( sizes )
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::Copy )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::TransferRead ) );
+        pool.RecordCopy( *mCurrentRecordingContext->mCommandList.Get(), first, core::as<core::u32>( addresses.size() ) );
+    }
 
-        accelerationStructure->SetBuildRecorded( true );
+    auto CommandList::Compact( rhi::IAccelerationStructure* source, rhi::IAccelerationStructure* destination ) -> void {
+        auto* copy{ core::checked_cast<AccelerationStructure*>( destination ) };
+        CheckUse( source );
+        PrepareRayTracing( *copy )->CopyRaytracingAccelerationStructure( copy->GetAddress(), source->GetAddress(),
+            D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT );
+        copy->SetBuildRecorded( true );
     }
 
     auto CommandList::RecordBarrier( const renderer::rhi::TextureBarrierDescription& desc ) -> void {
         MKT_BEGIN_PROFILER();
-        RetainResource( desc.mTexture );
+        CheckUse( desc.mTexture );
 
         auto* texture{ core::checked_cast<Texture*>( desc.mTexture ) };
         ID3D12Resource* resource{ *texture };
@@ -2204,14 +1880,14 @@ namespace mikoto::renderer::d3d12 {
         if ( !mCurrentRecordingContext ) {
             return eastl::nullopt;
         }
-        return mCurrentRecordingContext->mResources.GetUsage( resource );
+        return mCurrentRecordingContext->mUsages.GetUsage( resource );
     }
 
     auto CommandList::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
         if ( !mCurrentRecordingContext ) {
             return eastl::nullopt;
         }
-        return mCurrentRecordingContext->mResources.GetTextureUsage( texture, range );
+        return mCurrentRecordingContext->mUsages.GetTextureUsage( texture, range );
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription& description ) -> void {
@@ -2247,7 +1923,7 @@ namespace mikoto::renderer::d3d12 {
                 list.Barrier( 1, &group );
             } );
         }
-        mCurrentRecordingContext->mResources.Record( description );
+        mCurrentRecordingContext->mUsages.Record( description );
     }
 
     Fence::Fence( core::u64 initialValue ) {
@@ -2288,10 +1964,10 @@ namespace mikoto::renderer::d3d12 {
 
         auto outputImage{ description.mOutput->GetImage() };
         auto reconstructionImage{ description.mReconstruction.mSurface->GetImage() };
-        RetainResource( decoder );
-        RetainResource( bitstream.GetPtr() );
-        RetainResource( description.mOutput.GetPtr() );
-        RetainResource( description.mReconstruction.mSurface.GetPtr() );
+        CheckUse( decoder );
+        CheckUse( bitstream.GetPtr() );
+        CheckUse( description.mOutput.GetPtr() );
+        CheckUse( description.mReconstruction.mSurface.GetPtr() );
 
         // Picture indices address this native table, with the current reconstruction last.
         // The scheduler owns queue handoffs; these transitions only assign decode read/write roles.
@@ -2303,7 +1979,7 @@ namespace mikoto::renderer::d3d12 {
         for ( usize index{}; index < count; ++index ) {
             const auto& reference{ description.mReferences[index] };
             auto image{ reference.mSurface->GetImage() };
-            RetainResource( reference.mSurface.GetPtr() );
+            CheckUse( reference.mSurface.GetPtr() );
 
             references[index] = *core::checked_cast<Texture*>( image.GetPtr() );
             heaps[index] = decoder->GetHeap();
@@ -2396,9 +2072,9 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto CommandList::WriteVideoPicture( IVideoSurface* picture, ITexture* luma, ITexture* chroma ) -> void {
-        RetainResource( picture );
-        RetainResource( luma );
-        RetainResource( chroma );
+        CheckUse( picture );
+        CheckUse( luma );
+        CheckUse( chroma );
         CommitBarriers();
 
         auto image{ picture->GetImage() };
@@ -2428,8 +2104,8 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_INVALID_ARGUMENT( "Video encoding requires an encoder, a picture and one of the encoder's slots." );
         }
 
-        RetainResource( encoder );
-        RetainResource( surface.GetPtr() );
+        CheckUse( encoder );
+        CheckUse( surface.GetPtr() );
         CommitBarriers();
 
         auto image{ surface->GetImage() };
@@ -2437,7 +2113,7 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto CommandList::ReadVideoPicture( IVideoEncoder* encoder, u32 slot ) -> void {
-        RetainResource( encoder );
+        CheckUse( encoder );
         CommitBarriers();
         core::checked_cast<VideoEncoder*>( encoder )->RecordReadback( *mCurrentRecordingContext->mCommandList.Get(), slot );
     }
@@ -2482,7 +2158,7 @@ namespace mikoto::renderer::d3d12 {
             return;
         }
 
-        RetainResource( renderTarget );
+        CheckUse( renderTarget );
 
         Device* device{ core::checked_cast<Device*>( mDevice ) };
         Texture* texture{ core::checked_cast<Texture*>( renderTarget ) };
@@ -2504,7 +2180,7 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "D3D12 texture upload requires data and a single-sample destination." );
         }
 
-        RetainResource( texture );
+        CheckUse( texture );
         MKT_BEGIN_PROFILER();
 
         if ( mIsRenderScopeActive ) {
@@ -2557,8 +2233,8 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto CommandList::Copy( renderer::rhi::ITexture* src, const renderer::rhi::TextureSlice& srcSlice, renderer::rhi::ITexture* dest, const renderer::rhi::TextureSlice& destSlice ) -> void {
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
         MKT_BEGIN_PROFILER();
         const auto srcTexture{ core::checked_cast<Texture*>( src ) };
         const auto dstTexture{ core::checked_cast<Texture*>( dest ) };
@@ -2641,8 +2317,8 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "D3D12 resolve requires matching full-size color subresources and a single-sample destination." );
         }
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
@@ -2706,7 +2382,7 @@ namespace mikoto::renderer::d3d12 {
             }
         }
         else if ( destination->GetHeapType() == renderer::rhi::HeapType::eDeviceLocal ) {
-            RetainResource( buffer );
+            CheckUse( buffer );
 
             auto* allocation{ mUploadManager->SubAllocate( byteSize ) };
             mCurrentRecordingContext->mInFlightSubAllocations.emplace_back( allocation );
@@ -2733,8 +2409,8 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "Invalid D3D12 buffer copy range." );
         }
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         ID3D12Resource* source{ *core::checked_cast<Buffer*>( src ) };
         ID3D12Resource* target{ *core::checked_cast<Buffer*>( dest ) };
@@ -2790,8 +2466,8 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "D3D12 texture readback destination is too small." );
         }
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
@@ -2809,7 +2485,7 @@ namespace mikoto::renderer::d3d12 {
                 .SetByteSize( totalBytes )
                 .SetResourceType( renderer::rhi::ResourceType::eRawBuffer_SRV )
                 .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::CopySource | renderer::rhi::BufferUsageFlagsBits::CopyDest ) );
-            RetainResource( staging.GetPtr() );
+            CheckUse( staging.GetPtr() );
             copyTarget = *core::checked_cast<Buffer*>( staging.GetPtr() );
         }
 
@@ -2845,11 +2521,11 @@ namespace mikoto::renderer::d3d12 {
 
         // Keep ref to render targets until this cmd is done in the GPU
         for ( const auto& target: state.mCurrentRenderTargets ) {
-            RetainResource( target.mRenderTarget.GetPtr() );
+            CheckUse( target.mRenderTarget.GetPtr() );
         }
 
         // Keep ref to depth targets
-        RetainResource( state.mDepthTarget.mRenderTarget.GetPtr() );
+        CheckUse( state.mDepthTarget.mRenderTarget.GetPtr() );
 
         mIsRenderScopeActive = true;
 
@@ -2932,7 +2608,7 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "Bind a pipeline from this command list's device." );
         }
 
-        RetainResource( pipeline );
+        CheckUse( pipeline );
         mBoundRayTracingPipeline = nullptr;
         MKT_BEGIN_PROFILER();
 
@@ -3034,7 +2710,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto CommandList::BindIndexBuffer( renderer::rhi::IBuffer* buffer ) -> void {
         MKT_BEGIN_PROFILER();
-        RetainResource( buffer );
+        CheckUse( buffer );
         Buffer* indexBuffer{ core::checked_cast<Buffer*>( buffer ) };
         ID3D12Resource* resource{ *indexBuffer };
 
@@ -3063,7 +2739,7 @@ namespace mikoto::renderer::d3d12 {
                 MKT_THROW_RUNTIME_ERROR( "Invalid D3D12 vertex buffer binding." );
             }
 
-            RetainResource( buffer );
+            CheckUse( buffer );
             ID3D12Resource* resource{ *buffer };
 
             D3D12_VERTEX_BUFFER_VIEW bufferView{};
@@ -3081,14 +2757,14 @@ namespace mikoto::renderer::d3d12 {
 
         Device* device{ core::checked_cast<Device*>( mDevice ) };
         PipelineLayout* pipelineLayout{ core::checked_cast<PipelineLayout*>( desc.mPipelineLayout ) };
-        RetainResource( pipelineLayout );
+        CheckUse( pipelineLayout );
 
         // SetDescriptorHeaps must be called to bind a CBV/SRV/UAV descriptor before setting a
         // root signature with D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED flag
         const DeviceResources* deviceResources{ device->GetHeapResources() };
         const eastl::array<ID3D12DescriptorHeap*, 2> descriptorHeaps{
-            deviceResources->mSamplerDescriptorHeap->GetShaderVisibleHeap(),
-            deviceResources->mResourceDescriptorHeap->GetShaderVisibleHeap()
+            deviceResources->mSamplerDescriptorHeap->GetHeap(),
+            deviceResources->mResourceDescriptorHeap->GetHeap()
         };
 
         // At most one CBV/SRV/UAV combined heap and one Sampler heap can be bound at any one time.
@@ -3125,20 +2801,14 @@ namespace mikoto::renderer::d3d12 {
         };
 
         for ( const auto& [rootParameterIndex, bindingSet]: desc.mResourceSets ) {
-            RetainResource( bindingSet );
-            // FIXME: Descriptor tables use global heap
-            if ( const auto* table{ dynamic_cast<DescriptorTable*>( bindingSet ) } ) {
-                std::lock_guard lock{ table->mDescriptorMutex };
-
-                for ( const auto& [index, resource]: table->mResources ) {
-                    RetainResource( resource.GetPtr() );
-                }
-
+            CheckUse( bindingSet );
+            // Shaders index the bound heaps themselves.
+            if ( dynamic_cast<DescriptorTable*>( bindingSet ) ) {
                 continue;
             }
 
             auto snapshot{ core::checked_cast<BindingTable*>( bindingSet )->Snapshot() };
-            RetainResource( snapshot.GetPtr() );
+            CheckUse( snapshot.GetPtr() );
             const BindingTable* table{ core::checked_cast<BindingTable*>( snapshot.GetPtr() ) };
             const DescriptorRange& srvRange{ table->GetSrvRange() };
             const DescriptorRange& samplerRange{ table->GetSamplerRange() };
@@ -3198,9 +2868,7 @@ namespace mikoto::renderer::d3d12 {
             return;
         }
 
-        // Argument binding already retains the command buffer. Retain the
-        // count allocation too, including when the graph grows it next frame.
-        RetainResource( countBuffer );
+        CheckUse( countBuffer );
 
         ++mCurrentRecordingContext->mStatistics.mDrawCallCount;
         ID3D12Resource *arguments{ *core::checked_cast<Buffer*>( mIndirectBuffer ) };
@@ -3234,7 +2902,7 @@ namespace mikoto::renderer::d3d12 {
              argumentBytes > arguments->GetSizeBytes() - offset ) {
             MKT_THROW_RUNTIME_ERROR( "Mesh dispatch arguments are outside the buffer." );
         }
-        RetainResource( arguments );
+        CheckUse( arguments );
         ID3D12Resource *native{ *core::checked_cast<Buffer *>( arguments ) };
         ++mCurrentRecordingContext->mStatistics.mDrawCallCount;
         mCurrentRecordingContext->mCommandList->ExecuteIndirect(
@@ -3260,7 +2928,7 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "Dispatch arguments are outside the buffer." );
         }
 
-        RetainResource( arguments );
+        CheckUse( arguments );
         ID3D12Resource *native{ *core::checked_cast<Buffer *>( arguments ) };
         ++mCurrentRecordingContext->mStatistics.mDispatchCallCount;
         mCurrentRecordingContext->mCommandList->ExecuteIndirect( mDispatchSignature.Get(), 1, native, offset, nullptr, 0 );
@@ -3268,7 +2936,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto CommandList::SetPushConstants( renderer::rhi::IPipelineLayout* pipelineLayout, const void* data, core::usize byteSize, renderer::rhi::ShaderFlags visibility ) -> void {
         MKT_BEGIN_PROFILER();
-        RetainResource( pipelineLayout );
+        CheckUse( pipelineLayout );
         PipelineLayout* d3d12PipelineLayout{ core::checked_cast<PipelineLayout*>( pipelineLayout ) };
 
         if ( byteSize == 0 ) {
@@ -3351,7 +3019,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         ValidateQueries( pool.GetDescription(), index, 1 );
-        RetainResource( &pool );
+        CheckUse( &pool );
         return pool;
     }
 
@@ -3496,7 +3164,6 @@ namespace mikoto::renderer::d3d12 {
         Device* device{ core::checked_cast<Device*>( mDevice ) };
 
         mUploadManager = core::checked_cast<Device*>( mDevice )->GetUploadManager();
-        device->RegisterCommandList( this );
 
         mRecordingContext.resize( kMaxRecordingContext );
         D3D12_INDIRECT_ARGUMENT_DESC argument{};
@@ -3524,7 +3191,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         for ( auto& item: mRecordingContext ) {
-            item.mResources.Reserve( 128 );
+            item.mUsages.Reserve( 128 );
             const D3D12_COMMAND_LIST_TYPE cmdQueueType{ d3d12::GetQueueType( mQueueType ) };
 
             ThrowIfFailed( device->GetDevice()->CreateCommandAllocator( cmdQueueType, IID_PPV_ARGS( &item.mCommandAllocator ) ) );
@@ -3559,40 +3226,38 @@ namespace mikoto::renderer::d3d12 {
 #if defined( MIKOTO_ENABLE_TRACY )
         EndGpuProfileZone();
 #endif
-        core::checked_cast<Device*>( mDevice )->UnregisterCommandList( this );
-
         // The queue held the list until its last recording was done.
         for ( auto& context: mRecordingContext ) {
-            for ( auto* allocation: context.mInFlightSubAllocations ) {
-                allocation->mInUse.clear();
-            }
-
-            context.mInFlightSubAllocations.clear();
-            context.mResources.Clear();
-#if defined( MIKOTO_ENABLE_TRACY )
-            context.mGpuProfiler.reset();
-#endif
+            ClearState( context );
         }
 
         mIsAllocated = false;
     }
 
     auto CommandList::ClearState() -> void {
+        ClearState( *mCurrentRecordingContext );
         mCurrentRecordingContext->mStatistics = {};
-        for ( auto* allocation: mCurrentRecordingContext->mInFlightSubAllocations ) {
-            allocation->mInUse.clear();
-        }
-
-        mCurrentRecordingContext->mInFlightSubAllocations.clear();
-        mCurrentRecordingContext->mResources.Clear();
-#if defined( MIKOTO_ENABLE_TRACY )
-        mCurrentRecordingContext->mGpuProfiler.reset();
-#endif
         mBufferBarriers.clear();
         mTextureBarriers.clear();
         mIsRenderScopeActive = false;
         mIndirectBuffer = nullptr;
         mBoundPipelineType = renderer::rhi::PipelineType::eGraphics;
+    }
+
+    auto CommandList::ClearState( RecordingContext& context ) -> void {
+        for ( auto* allocation: context.mInFlightSubAllocations ) {
+            allocation->mInUse.clear();
+        }
+
+        context.mInFlightSubAllocations.clear();
+        context.mUsages.Clear();
+
+        core::checked_cast<Device*>( mDevice )->GetLifetimes().EndRecording( context.mNumber );
+        context.mNumber = 0;
+
+#if defined( MIKOTO_ENABLE_TRACY )
+        context.mGpuProfiler.reset();
+#endif
     }
 
     auto CommandList::ReleaseCompletedResources() -> void {
@@ -3606,31 +3271,26 @@ namespace mikoto::renderer::d3d12 {
             }
 
             if ( context.mSubmissionID <= completed ) {
-                for ( auto* allocation: context.mInFlightSubAllocations ) {
-                    allocation->mInUse.clear();
-                }
-
-                context.mInFlightSubAllocations.clear();
-                context.mResources.Clear();
-#if defined( MIKOTO_ENABLE_TRACY )
-                context.mGpuProfiler.reset();
-#endif
+                ClearState( context );
             }
         }
     }
 
-    auto CommandList::RetainResource( const renderer::rhi::DeviceObject* resource ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mRecording || resource == this ) {
-            MKT_THROW_RUNTIME_ERROR( "RetainResource requires a recording command list and a distinct resource." );
+    auto CommandList::CheckUse( [[maybe_unused]] const rhi::DeviceObject* resource ) const -> void {
+        if ( !mRecording ) {
+            MKT_THROW_RUNTIME_ERROR( "D3D12 commands can only be recorded into an open command list." );
         }
 
-        if ( resource ) {
-            // Repeated barriers/binds retain one reference in expected O(1)
-            // time. Clearing still happens only after this context's fence.
-            mCurrentRecordingContext->mResources.Retain( resource );
+#if MIKOTO_DEBUG
+        if ( resource && resource->GetRefCount() == 0 ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "\"{}\" uses \"{}\", which nobody holds any more.", mRecordingScopeName, resource->GetDebugName() ).c_str() );
         }
+#endif
+    }
+
+    auto CommandList::GetRecording() const -> core::u64 {
+        std::lock_guard lock{ mRecordingMutex };
+        return mCurrentRecordingContext->mNumber;
     }
 
     auto CommandList::MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void {
@@ -3641,7 +3301,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto CommandList::BindIndirectBuffer( renderer::rhi::IBuffer* buffer ) -> void {
         mIndirectBuffer = buffer;
-        RetainResource( buffer );
+        CheckUse( buffer );
         MKT_BEGIN_PROFILER();
 
     }
@@ -3780,6 +3440,10 @@ namespace mikoto::renderer::d3d12 {
         return mCrashReporter;
     }
 
+    auto Device::GetUploads() -> rhi::ResourceUploads& {
+        return mUploads;
+    }
+
     auto Device::GetCrashReporter() -> rhi::CrashReporter& {
         return mCrashReporter;
     }
@@ -3868,6 +3532,10 @@ namespace mikoto::renderer::d3d12 {
         return mDriverVersion;
     }
 
+    auto Device::GetClocks() const -> rhi::GpuClocks {
+        return mClocks.Read();
+    }
+
     auto Device::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         InitFactory();
@@ -3923,6 +3591,8 @@ namespace mikoto::renderer::d3d12 {
 
         ThrowIfFailed( D3D12CreateDevice( mAdapter4.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS( &mDevice ) ) );
         mDevice->SetName( mDeviceDescription3.Description );
+        const auto luid{ mDeviceDescription3.AdapterLuid };
+        mClocks.Open( static_cast<core::u64>( static_cast<core::u32>( luid.HighPart ) ) << 32 | luid.LowPart );
         mCrashReporter.GetAftermath().AttachDevice( mDevice.Get() );
 
         // Texture creation and command recording use enhanced layouts throughout.
@@ -3989,6 +3659,9 @@ namespace mikoto::renderer::d3d12 {
         if ( mValidation != rhi::ValidationLevel::eOff ) {
             ThrowIfFailed( mDevice->QueryInterface( IID_PPV_ARGS( &mDebugDevice ) ) );
         }
+
+        mIsInitialized = true;
+        mDescriptorHeap.Initialize();
     }
 
     auto Device::Shutdown() -> void {
@@ -3996,7 +3669,12 @@ namespace mikoto::renderer::d3d12 {
         WaitIdle();
         mCrashReporter.WaitForReport();
         SetDeviceRemovedCallback( {} );
+        mUploads.Clear();
         mQueues.clear();
+        mUploadManager.reset();
+        mDescriptorHeap.Shutdown();
+        mLifetimes.Clear();
+        mIsInitialized = false;
 
         if ( mPipelineLibrary ) {
             mPipelineLibrary->Save();
@@ -4060,6 +3738,14 @@ namespace mikoto::renderer::d3d12 {
             if ( tracingOptions.RaytracingTier >= D3D12_RAYTRACING_TIER_1_2 ) {
                 mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps;
             }
+        }
+
+        // Shaders reach every buffer through the descriptor heap.
+        D3D12_FEATURE_DATA_D3D12_OPTIONS11 atomicOptions{};
+
+        if ( SUCCEEDED( mDevice->CheckFeatureSupport( D3D12_FEATURE_D3D12_OPTIONS11, &atomicOptions, sizeof( atomicOptions ) ) ) &&
+             atomicOptions.AtomicInt64OnDescriptorHeapResourceSupported ) {
+            mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::BufferInt64Atomics;
         }
 
         D3D12_FEATURE_DATA_D3D12_OPTIONS7 meshOptions{};
@@ -4171,7 +3857,7 @@ namespace mikoto::renderer::d3d12 {
             mQueues[type] = queue;
         }
 
-        if ( IsFeatureSupported( GpuFeatureSupportFlagsBits::VideoDecoding ) ) {
+        if ( IsFeatureRequested( GpuFeatureSupportFlagsBits::VideoDecoding ) && IsFeatureSupported( GpuFeatureSupportFlagsBits::VideoDecoding ) ) {
             rhi::QueueHandle decode{ Ref<Queue>::New( QueueType::eVideoDecode, QueueOpSupportFlagsBits::VideoDecode ) };
             decode->Initialize( this );
             mQueues[QueueType::eVideoDecode] = decode;
@@ -4234,28 +3920,16 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::InitDescriptorHeapManager() -> void {
         MKT_BEGIN_PROFILER();
-        mResourceHeaps.mRenderTargetViewHeap = eastl::make_unique<StaticDescriptorHeap>( this, "RenderTargets" );
-        mResourceHeaps.mDepthStencilViewHeap = eastl::make_unique<StaticDescriptorHeap>( this, "DepthStencil" );
+        auto &device{ *mDevice.Get() };
+        mResourceHeaps.mRenderTargetViewHeap = eastl::make_unique<AttachmentHeap>( device, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, "Render target" );
+        mResourceHeaps.mDepthStencilViewHeap = eastl::make_unique<AttachmentHeap>( device, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, "Depth target" );
 
-        //mResourceHeaps.mSamplerHeap = eastl::make_unique<StaticDescriptorHeap>( this, "Samplers" );
-        //mResourceHeaps.mShaderResourceViewHeap = eastl::make_unique<StaticDescriptorHeap>( this, "ShaderResources" );
-
-        mResourceHeaps.mSamplerDescriptorHeap = eastl::make_unique<DynamicDescriptorHeap>( this, "SamplersDescriptors" );
-        mResourceHeaps.mResourceDescriptorHeap = eastl::make_unique<DynamicDescriptorHeap>( this, "ResourcesDescriptors" );
-
-        // Pre-allocate
-        // Global heaps (require 6.6 support)
-        // They are shader visible by default
-        // https://learn.microsoft.com/en-gb/%20%20windows/win32/direct3d12/hardware-support
-        ThrowIfFailed( mResourceHeaps.mSamplerDescriptorHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 2048 ) );
-        ThrowIfFailed( mResourceHeaps.mResourceDescriptorHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1'000'000 ) );
-
-        // Normal heaps
-        ThrowIfFailed( mResourceHeaps.mRenderTargetViewHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 100, false ) );
-        ThrowIfFailed( mResourceHeaps.mDepthStencilViewHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 100, false ) );
-
-        //ThrowIfFailed( mResourceHeaps.mSamplerHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 100, true ) );
-        //ThrowIfFailed( mResourceHeaps.mShaderResourceViewHeap->AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 100, true ) );
+        // The most every GPU allows.
+        // https://learn.microsoft.com/en-us/windows/win32/direct3d12/hardware-support
+        mResourceHeaps.mSamplerDescriptorHeap = eastl::make_unique<ShaderDescriptorHeap>( device, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER,
+            D3D12_MAX_SHADER_VISIBLE_SAMPLER_HEAP_SIZE, "Sampler descriptors" );
+        mResourceHeaps.mResourceDescriptorHeap = eastl::make_unique<ShaderDescriptorHeap>( device, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+            D3D12_MAX_SHADER_VISIBLE_DESCRIPTOR_HEAP_SIZE_TIER_1, "Resource descriptors" );
     }
 
     auto Device::CreateTexture( const renderer::rhi::TextureCreateDescription& description ) -> renderer::rhi::TextureHandle {
@@ -4544,11 +4218,6 @@ namespace mikoto::renderer::d3d12 {
         return table;
     }
 
-    auto Device::ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool {
-        MKT_BEGIN_PROFILER();
-        return false;
-    }
-
     auto Device::ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void {
         MKT_BEGIN_PROFILER();
         DescriptorTable* table{ core::checked_cast<DescriptorTable*>( descriptorTable.GetPtr() ) };
@@ -4577,8 +4246,21 @@ namespace mikoto::renderer::d3d12 {
             return rhi::kInvalidBindingItemIndex;
         }
 
-        // This method assumes shader model 6.6 for this to access resources in shaders we'd use
-        // ResourceDescriptorHeap or SamplerDescriptorHeap
+        const auto index{ core::checked_cast<DescriptorTable*>( descriptorTable.GetPtr() )->AllocateIndex( item.mResourceType, item.mBindingIndex ) };
+        WriteDescriptorTable( descriptorTable, index, item );
+
+        return index;
+    }
+
+    auto Device::GetDescriptorHeap() -> rhi::DescriptorHeap* {
+        return mDescriptorHeap.GetTable() ? &mDescriptorHeap : nullptr;
+    }
+
+    auto Device::WriteDescriptorTable( rhi::DescriptorTableHandle, rhi::DescriptorTableIndex index, const rhi::BindingTableItem& item ) -> void {
+        MKT_BEGIN_PROFILER();
+        const auto newIndex{ core::as<DescriptorIndex>( index ) };
+
+        // Shaders index ResourceDescriptorHeap and SamplerDescriptorHeap ( shader model 6.6 ).
         if ( item.mResourceType == renderer::rhi::ResourceType::eRayTracingAccelStruct ) {
             auto* structure{ dynamic_cast<AccelerationStructure*>( item.mResource ) };
 
@@ -4587,9 +4269,6 @@ namespace mikoto::renderer::d3d12 {
                 MKT_THROW_RUNTIME_ERROR( "Bindless acceleration-structure descriptors require a TLAS on this device." );
             }
         }
-
-        DescriptorTable* table{ core::checked_cast<DescriptorTable*>( descriptorTable.GetPtr() ) };
-        DescriptorIndex newIndex{ table->AllocateIndex( item.mResourceType, item.mBindingIndex ) };
 
         if ( renderer::rhi::IsSampler( item.mResourceType ) ) {
             Sampler* sampler{ core::checked_cast<Sampler*>( item.mResource ) };
@@ -4647,12 +4326,6 @@ namespace mikoto::renderer::d3d12 {
             }
         }
 
-        {
-            std::lock_guard lock{ table->mDescriptorMutex };
-            table->mResources[( core::u64{ item.mBindingIndex } << 32 ) | newIndex] = core::checked_cast<rhi::DeviceObject*>( item.mResource );
-        }
-
-        return newIndex;
     }
 
     auto Device::GetQueryCapabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities {
@@ -4676,6 +4349,11 @@ namespace mikoto::renderer::d3d12 {
                     result.mTimestampPeriodNs = 1e9 / static_cast<core::f64>( frequency );
                 }
             }
+        }
+        else if ( type == renderer::rhi::QueryType::eCompactedSize ) {
+            result.mSupported = queue == renderer::rhi::QueueType::eGraphics && IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+                                IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
+            result.mReason = "Compacted sizes need ray tracing on the graphics queue.";
         }
         else if ( type == renderer::rhi::QueryType::ePipelineStatistics && queue == renderer::rhi::QueueType::eGraphics ) {
             // The task and mesh shader counters come with them where the device has any.
@@ -4740,13 +4418,9 @@ namespace mikoto::renderer::d3d12 {
             }
         }
 
-        // Finished recordings keep their resources until they are reused. ResizeBuffers needs every
-        // reference to a back buffer gone, so what the wait completed goes now.
-        std::scoped_lock lock{ mCommandListsMutex };
+        mUploads.Collect();
 
-        for ( auto* commandList: mCommandLists ) {
-            commandList->ReleaseCompletedResources();
-        }
+        mLifetimes.Collect();
     }
 
     auto Device::GetDevice() -> ID3D12Device2* {
@@ -4985,14 +4659,22 @@ namespace mikoto::renderer::d3d12 {
         return *mPipelineLibrary;
     }
 
-    auto Device::RegisterCommandList( CommandList* commandList ) -> void {
-        std::scoped_lock lock{ mCommandListsMutex };
-        mCommandLists.emplace( commandList );
+    auto Device::GetLifetimes() -> rhi::ResourceLifetimes& {
+        return mLifetimes;
     }
 
-    auto Device::UnregisterCommandList( CommandList* commandList ) -> void {
-        std::scoped_lock lock{ mCommandListsMutex };
-        mCommandLists.erase( commandList );
+    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
+        return mLifetimes.GetStatistics();
+    }
+
+    auto Device::Retire( const rhi::DeviceObject& object ) -> void {
+        // Once the device is gone nothing is collected any more.
+        if ( mIsInitialized ) {
+            mLifetimes.Retire( object );
+        }
+        else {
+            delete &object;
+        }
     }
 
     auto Device::CreateBuffer( const renderer::rhi::BufferCreateDescription& description ) -> renderer::rhi::BufferHandle {
@@ -5052,11 +4734,13 @@ namespace mikoto::renderer::d3d12 {
 
     auto Device::RunGarbageCollection() -> void {
         MKT_BEGIN_PROFILER();
+        mUploads.Collect();
 
         for ( auto& queue: mQueues | std::views::values ) {
             queue->CollectGarbage();
         }
 
+        mLifetimes.Collect();
         mUploadManager->ReclaimMemory();
     }
 
@@ -5207,7 +4891,7 @@ namespace mikoto::renderer::d3d12 {
 
     auto CommandList::BindShaderTable( rhi::IShaderTable* table ) -> void {
         MKT_BEGIN_PROFILER();
-        RetainResource( table );
+        CheckUse( table );
 
         mBoundShaderTable = table;
     }
@@ -5216,7 +4900,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_BEGIN_PROFILER();
         auto& table{ *core::checked_cast<ShaderTable*>( mBoundShaderTable ) };
 
-        RetainResource( table.GetBuffer().GetPtr() );
+        CheckUse( table.GetBuffer().GetPtr() );
 
         D3D12_DISPATCH_RAYS_DESC dispatch{};
         dispatch.RayGenerationShaderRecord = table.GetRayGenerationRegion();
@@ -5238,7 +4922,7 @@ namespace mikoto::renderer::d3d12 {
             MKT_THROW_RUNTIME_ERROR( "Ray tracing requires a recording graphics command list outside a render pass." );
         }
 
-        RetainResource( &resource );
+        CheckUse( &resource );
         CommitBarriers();
         return mCurrentRecordingContext->mCommandList.Get();
     }
@@ -5293,10 +4977,6 @@ namespace mikoto::renderer::d3d12 {
 
     auto DescriptorTable::GetBindingLayout() const -> rhi::BindingLayoutHandle {
         return mBindingLayout;
-    }
-
-    auto DescriptorTable::ReleaseIndex( rhi::DescriptorTableIndex index, rhi::ResourceType type, core::u32 slot ) -> void {
-        UnRegisterIndex( index, type, slot );
     }
 
     auto Queue::GetType() const -> rhi::QueueType {

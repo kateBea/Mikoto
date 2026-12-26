@@ -31,6 +31,13 @@ namespace mikoto::renderer {
 
     inline constexpr core::i32 kInvalidTextureID{ -1 };
 
+    /**
+     * MeshMaterialInfo::mTextures: a descriptor index in the low bits, above it the size a texture that
+     * just grew may show, as the power of two in sixteenths; zero shows all of it ( MaterialParameters.slang ).
+     */
+    inline constexpr core::u32 kMaterialTextureFadeShift{ 20 };
+    inline constexpr core::f32 kMaterialTextureFadeSteps{ 16.0f };
+
     // MeshMaterialInfo::mFlags.y, mirrored by MaterialParameters.slang.
     inline constexpr core::u32 kMaterialDoubleSidedBit{ 1u << 0 };
     inline constexpr core::u32 kMaterialAreaEmitterBit{ 1u << 1 };
@@ -91,7 +98,7 @@ namespace mikoto::renderer {
         core::f32 mOcclusionStrength{ 1.0f };
         core::u32 mUvSets{}; /**< Bit per material::MapType: set when the map reads UV set 1. */
 
-        /** The descriptor index of each material::MapType, or kInvalidTextureID. */
+        /** The descriptor index of each material::MapType with its fade ( kMaterialTextureFadeShift ), or kInvalidTextureID. */
         eastl::array<core::i32, material::kMapTypeCount> mTextures{ MakeInvalidTextures() };
 
         core::u32 mFeatures{};    /**< kMaterialFeature* bits */
@@ -101,7 +108,10 @@ namespace mikoto::renderer {
          * size in texels ( half2 ), the grid's strength and the viewing-angle falloff ( half2 ).
          */
         core::u32 mVideoDisplay[3]{};
-        core::u32 mHotPadding[3]{};
+        core::u32 mLinearMaps{}; /**< Bit per material::MapType: set when the map already reads as linear light. */
+        /** For the Texture streaming view: 0 without streamed textures, else one more than the levels one of them misses. */
+        core::u32 mMissingLevels{};
+        core::f32 mPorosity{ material::kAutomaticPorosity }; /**< below 0 the weather leaves the surface alone */
 
         // Layers ( MaterialLayers )
         core::float4 mCoatColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };   /**< coat_color, coat_weight */
@@ -129,14 +139,13 @@ namespace mikoto::renderer {
         // Raster looks ( MaterialRaster )
         core::float4 mStylized{ 0.5f, 0.05f, 4.0f, 2.0f }; /**< toon threshold, toon softness, cell bands, contour width in pixels */
         core::float4 mContourColor{ 0.015f, 0.015f, 0.015f, 0.0f };
-        core::float4 mScreenSubsurface{}; /**< scatter scale, strength, opacity, depth rejection ( material::SubsurfaceSettings ) */
-        core::float4 mScreenTransmission{}; /**< precomputed back-lit attenuation RGB, kernel samples */
+        core::float4 mScreenSubsurface{}; /**< strength, light through thin parts, thickness in metres ( material::SubsurfaceSettings ) */
 
         /** Surface detail ( MaterialSurfaceDetail ): height mapping and procedural tint. */
         core::float4 mHeightMapping{};
         core::float4 mCheckerboardColorA{}; /**< RGB tint, enabled in W. */
         core::float4 mCheckerboardColorB{}; /**< RGB tint, world-space cell size in W. */
-        core::float4 mCheckerboardOffset{};
+        core::float4 mCheckerboardOffset{}; /**< W: width of grid lines, 0 for a checkerboard. */
 
         // KHR_texture_transform: two affine UV rows per MapType.
         eastl::array<core::float4, material::kMapTypeCount * 2> mTextureTransforms{};
@@ -170,6 +179,9 @@ namespace mikoto::renderer {
      */
     auto FinishMaterialInfo( MeshMaterialInfo &info ) -> void;
 
+    /** Whether a texture's colors come out of the sampler as linear light: sRGB formats and HDR. */
+    MKT_NODISCARD auto IsLinearLight( const rhi::TextureHandle &texture ) -> bool;
+
     /** The texture index of a map in a packed record. */
     MKT_NODISCARD inline auto GetMaterialTexture( MeshMaterialInfo &info, const material::MapType type ) -> core::i32 & {
         return info.mTextures[static_cast<core::usize>( type )];
@@ -178,6 +190,12 @@ namespace mikoto::renderer {
     MKT_NODISCARD inline auto GetMaterialTexture( const MeshMaterialInfo &info, const material::MapType type ) -> core::i32 {
         return info.mTextures[static_cast<core::usize>( type )];
     }
+
+    /**
+     * Lets textures that just grew show their new levels little by little ( SurfaceMaterial::GetTextureFadeSize ),
+     * and notes what they miss.
+     */
+    auto ApplyTextureStreaming( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void;
 
     /** What a screen's video puts on its packed surface material ( material::VideoMaterialDescription ). */
     struct VideoMaterialPacking {
@@ -215,8 +233,14 @@ namespace mikoto::renderer {
      */
     template<typename Resolve>
     auto PackMaterialTextures( const material::SurfaceMaterial &source, MeshMaterialInfo &info, Resolve &&resolve ) -> void {
+        info.mLinearMaps = 0;
+
         VisitMaterialTextures( info, [&]( material::MapType type, core::i32 &index ) {
             index = source.IsTextureUsed( type ) ? resolve( type ) : kInvalidTextureID;
+
+            if ( index != kInvalidTextureID && IsLinearLight( source.GetTexture( type ) ) ) {
+                info.mLinearMaps |= 1u << static_cast<core::u32>( type );
+            }
         } );
     }
 }

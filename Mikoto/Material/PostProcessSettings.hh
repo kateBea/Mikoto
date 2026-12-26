@@ -27,7 +27,6 @@ namespace mikoto::material {
     struct ColorCorrectionSettings {
         bool mEnabled{};
 
-        core::f32 mExposure{}; /**< Stops. */
         core::f32 mTemperature{}; /**< Normalized blue/yellow, [-1,1]. */
         core::f32 mTint{}; /**< Normalized green/magenta, [-1,1]. */
 

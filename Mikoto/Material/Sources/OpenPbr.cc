@@ -48,6 +48,7 @@ namespace mikoto::material {
         features |= p.mBase.mMetalness > 0.0f ? kOpenPbrFeatureMetal : 0u;
         features |= dielectric && p.mTransmission.mWeight > 0.0f ? kOpenPbrFeatureTransmission : 0u;
         features |= dielectric && p.mSubsurface.mWeight > 0.0f && p.mTransmission.mWeight < 1.0f ? kOpenPbrFeatureSubsurface : 0u;
+        features |= p.mSubsurface.mIsTextured && ( features & kOpenPbrFeatureSubsurface ) ? kOpenPbrFeatureTexturedSubsurface : 0u;
         features |= p.mCoat.mWeight > 0.0f ? kOpenPbrFeatureCoat : 0u;
         features |= p.mFuzz.mWeight > 0.0f ? kOpenPbrFeatureFuzz : 0u;
         features |= p.mThinFilm.mWeight > 0.0f && p.mThinFilm.mThickness > 0.0f ? kOpenPbrFeatureThinFilm : 0u;
@@ -196,6 +197,7 @@ namespace mikoto::material {
         node["Subsurface"]["Radius"] = p.mSubsurface.mRadius;
         WriteColor( node["Subsurface"]["RadiusScale"], p.mSubsurface.mRadiusScale );
         node["Subsurface"]["ScatterAnisotropy"] = p.mSubsurface.mScatterAnisotropy;
+        node["Subsurface"]["Textured"] = p.mSubsurface.mIsTextured;
 
         node["Coat"]["Weight"] = p.mCoat.mWeight;
         WriteColor( node["Coat"]["Color"], p.mCoat.mColor );
@@ -257,6 +259,7 @@ namespace mikoto::material {
         Read( subsurface, "Radius", p.mSubsurface.mRadius );
         Read( subsurface, "RadiusScale", p.mSubsurface.mRadiusScale );
         Read( subsurface, "ScatterAnisotropy", p.mSubsurface.mScatterAnisotropy );
+        p.mSubsurface.mIsTextured = subsurface && subsurface["Textured"] ? subsurface["Textured"].as<bool>( false ) : false;
 
         const auto coat{ node["Coat"] };
         Read( coat, "Weight", p.mCoat.mWeight );

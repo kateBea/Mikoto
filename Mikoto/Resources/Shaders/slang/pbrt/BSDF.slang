@@ -439,6 +439,18 @@ bool IsTransmissiveGuide( Surface surface ) {
     return ( kPathTransmission && p.mTransmissionWeight > 0.0 ) || ( kPathSubsurface && p.mSubsurfaceWeight > 0.0 && !p.mThinWalled );
 }
 
+/** How much of f( view, light ), given as total, leaves the surface diffusely: the denoisers' diffuse
+ *  signal. What has no diffuse part of its own, glass, skin, hair and media, is specular as a whole. */
+SampledSpectrum GetDiffuseShare( Surface surface, float3 view, float3 light, SampledWavelengths lambda, SampledSpectrum total ) {
+    if ( surface.mModel == MATERIAL_MEDIUM || surface.mModel == MATERIAL_HAIR || IsTransmissiveGuide( surface ) ) {
+        return SampledSpectrum( 0.0 );
+    }
+
+    float pdf;
+    SampledSpectrum diffuse = EvaluateBSDF( surface, view, light, lambda, pdf, DIFFUSE );
+    return select( total > 0.0, min( diffuse / max( total, 1e-20 ), 1.0 ), 0.0 );
+}
+
 /** The share of the requested lobes that is specular, for splitting denoiser signals, from the
  *  guide albedos. Only opaque materials have a diffuse part. */
 float SpecularProbability( Surface surface, float3 view, uint lobes ) {

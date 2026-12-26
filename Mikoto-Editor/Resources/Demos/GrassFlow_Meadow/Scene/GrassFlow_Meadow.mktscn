@@ -18,6 +18,54 @@
   "Scene": "GrassFlow_Meadow",
   "Objects": [
     {
+      "Type": 0,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 0,
       "TagComponent": {
@@ -641,12 +689,16 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PlaygroundCharacterController.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
     },
     {
       "ID": 7,
@@ -687,9 +739,7 @@
           0.04,
           0.07,
           1
-        ],
-        "Gamma": 2.2,
-        "Exposure": 1
+        ]
       }
     },
     {
@@ -774,10 +824,10 @@
       }
     },
     {
+      "Type": 0,
       "ID": 10,
-      "Type": 4,
       "TagComponent": {
-        "Name": "Meadow controls",
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -798,193 +848,82 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "GRASSFLOW MEADOW | WASD walk · Shift run · Space jump",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": false,
-        "Size": 17,
-        "WorldSize": 1,
-        "ScreenSize": 17,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "ScreenPosition": [
-          12,
-          12,
-          0
-        ],
-        "ScreenScale": [
-          1,
-          1,
-          1
-        ],
-        "ScreenRotation": 0,
-        "LineSpacing": 1.2,
-        "Alignment": 0,
-        "Color": [
-          0.04,
-          0.04,
-          0.05,
-          1
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0.005,
-          0.01,
-          0.015,
-          1
-        ],
-        "BackgroundColor": [
-          0.72,
-          0.73,
-          0.75,
-          0.55
-        ],
-        "BackgroundPadding": 10
-      }
-    },
-    {
-      "ID": 11,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Meadow camera controls",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0,
-          0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "RMB orbit · Wheel zoom · F foot IK · R reset",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": false,
-        "Size": 17,
-        "WorldSize": 1,
-        "ScreenSize": 17,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "ScreenPosition": [
-          12,
-          43,
-          0
-        ],
-        "ScreenScale": [
-          1,
-          1,
-          1
-        ],
-        "ScreenRotation": 0,
-        "LineSpacing": 1.2,
-        "Alignment": 0,
-        "Color": [
-          0.04,
-          0.04,
-          0.05,
-          1
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0.005,
-          0.01,
-          0.015,
-          1
-        ],
-        "BackgroundColor": [
-          0.72,
-          0.73,
-          0.75,
-          0.55
-        ],
-        "BackgroundPadding": 10
-      }
-    },
-    {
-      "ID": 12,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Custom mesh directions",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0,
-          0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Mixed custom tufts | Landscape > Grass: height, density and model weights",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": false,
-        "Size": 17,
-        "WorldSize": 1,
-        "ScreenSize": 17,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "ScreenPosition": [
-          12,
-          71,
-          0
-        ],
-        "ScreenScale": [
-          1,
-          1,
-          1
-        ],
-        "ScreenRotation": 0,
-        "LineSpacing": 1.2,
-        "Alignment": 0,
-        "Color": [
-          0.04,
-          0.04,
-          0.05,
-          1
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0.005,
-          0.01,
-          0.015,
-          1
-        ],
-        "BackgroundColor": [
-          0.72,
-          0.73,
-          0.75,
-          0.55
-        ],
-        "BackgroundPadding": 10
-      }
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 11,
+          "TagComponent": {
+            "Name": "Station / Dense meadow",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -1.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Dense meadow\",\"Order\":1,\"Size\":[128.0,12.0,128.0],\"Stand\":[0.0,1.7,50.0],\"Target\":[0.0,2.5,30.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 12,
+          "TagComponent": {
+            "Name": "Station / Tall meadow",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              96.0,
+              -1.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Tall meadow\",\"Order\":2,\"Size\":[64.0,12.0,64.0],\"Stand\":[-30.0,1.7,0.0],\"Target\":[-6.0,2.5,0.0]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": []

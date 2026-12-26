@@ -153,7 +153,7 @@ namespace mikoto::project {
         filesystem::Path mCacheDirectory{};// what can be rebuilt ( CacheDirectories )
 
         bool mIsAutoSaveEnabled{ false };
-        bool mCompressTextures{ false };
+        bool mCompressTextures{ true };
 
         core::f32 mAutoSaveInterval{ 2000 };// In milliseconds
         core::u32 mPhysicsStepRate{ physics::kDefaultFixedStepRate };// Fixed simulation steps per second

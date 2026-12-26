@@ -79,8 +79,12 @@ namespace mikoto::renderer::vulkan {
         return mBuildRangeInfo;
     }
 
-    auto AccelerationStructure::GetBuildScratchSize() const -> VkDeviceSize {
-        return mBuildScratchSize;
+    auto AccelerationStructure::GetUpdate() const -> rhi::AccelStructureUpdate {
+        return mCreationDescription.mUpdate;
+    }
+
+    auto AccelerationStructure::GetScratchSize( const bool isRefit ) const -> VkDeviceSize {
+        return isRefit ? mRefitScratchSize : mBuildScratchSize;
     }
 
     auto AccelerationStructure::GetBuildScratchAlignment() const -> VkDeviceSize {
@@ -92,10 +96,23 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto AccelerationStructure::Initialize() -> void {
-        PrepareGeometry();
+        // A compacted copy is filled from another structure.
+        if ( mCreationDescription.mCompactedSize == 0 ) {
+            PrepareGeometry();
+        }
+
         CreateStorage();
 
         mIsAllocated = true;
+    }
+
+    static auto GetInstanceFlags( const rhi::RayTracingInstance &instance ) -> VkGeometryInstanceFlagsKHR {
+        // A triangle's front is the side its corners run counterclockwise on in a right-handed frame,
+        // the API's default. Micromaps still drop what they call clear.
+        VkGeometryInstanceFlagsKHR flags{};
+        flags |= instance.mIsDoubleSided ? VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR : 0;
+        flags |= instance.mIsOpaque ? 0 : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+        return flags;
     }
 
     auto AccelerationStructure::PrepareGeometry() -> void {
@@ -112,7 +129,7 @@ namespace mikoto::renderer::vulkan {
                 std::memcpy( &instanceDescription.transform, sourceInstance.mTransform.data(), sizeof( instanceDescription.transform ) );
                 instanceDescription.instanceCustomIndex = sourceInstance.mInstanceID;
                 instanceDescription.mask = sourceInstance.mMask;
-                instanceDescription.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
+                instanceDescription.flags = GetInstanceFlags( sourceInstance );
                 instanceDescription.accelerationStructureReference = sourceInstance.mBottomLevel->GetAddress();
             }
 
@@ -171,13 +188,25 @@ namespace mikoto::renderer::vulkan {
         mBuildGeometryInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
         mBuildGeometryInfo.type = isTopLevel ? VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR : VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
         mBuildGeometryInfo.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+
+        if ( !isTopLevel ) {
+            mBuildGeometryInfo.flags |= mCreationDescription.mUpdate == rhi::AccelStructureUpdate::eRefit
+                ? VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR : VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
+        }
+
         mBuildGeometryInfo.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
         mBuildGeometryInfo.geometryCount = 1;
         mBuildGeometryInfo.pGeometries = &mGeometryDescription;
 
         // Query the sizes for this geometry before allocating GPU storage.
         VkAccelerationStructureBuildSizesInfoKHR buildSizes{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
-        vkGetAccelerationStructureBuildSizesKHR( device.GetDevice(), VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &mBuildGeometryInfo, &mBuildRangeInfo.primitiveCount, &buildSizes );
+
+        if ( mCreationDescription.mCompactedSize != 0 ) {
+            buildSizes.accelerationStructureSize = mCreationDescription.mCompactedSize;
+        }
+        else {
+            vkGetAccelerationStructureBuildSizesKHR( device.GetDevice(), VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &mBuildGeometryInfo, &mBuildRangeInfo.primitiveCount, &buildSizes );
+        }
 
         // Scratch addresses must satisfy the device-specific build alignment.
         VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationStructureProperties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
@@ -186,6 +215,7 @@ namespace mikoto::renderer::vulkan {
 
         // Scratch is needed only while building, not when tracing the completed structure.
         mBuildScratchSize = buildSizes.buildScratchSize;
+        mRefitScratchSize = buildSizes.updateScratchSize;
         mBuildScratchAlignment = accelerationStructureProperties.minAccelerationStructureScratchOffsetAlignment;
 
         // Traversal storage remains resident after transient build scratch is released.
@@ -219,6 +249,7 @@ namespace mikoto::renderer::vulkan {
         mInstanceDescriptionBuffer.Reset();
         mAccelerationStructureBuffer.Reset();
         mBuildScratchSize = 0;
+        mRefitScratchSize = 0;
         mBuildScratchAlignment = 1;
         mDeviceAddress = 0;
         mIsBuildRecorded = false;

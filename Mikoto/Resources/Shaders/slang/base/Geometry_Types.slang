@@ -51,8 +51,9 @@ static const uint kGeometryDecalLayerMask = 0xFFu;
 static const uint kGeometryDecalBufferBit = 1u << 24;
 static const uint kGeometryActorStaticBit = 1u << 25;// the actor is marked Static
 static const uint kGeometryShadowOnlyBit = 1u << 26; // only light views draw it
-// The depth prepass carries the decal layers in its face flags from this bit ( ZPass_Frag ).
-static const uint kDepthDecalLayerShift = 16;
+static const uint kGeometryLodBit = 1u << 27;        // the vertices are the mesh's own, but for wind and joints: takes a level of detail
+
+static const uint kGeometryVirtualBit = 1u << 28;    // may be drawn as clusters ( VirtualGeometry.slang ) once its mesh has them in memory
 
 static const uint kGeometryClassOpaque = 0;
 static const uint kGeometryClassMask = 1;
@@ -67,22 +68,27 @@ static const uint kGeometryCullStatisticCandidates = 0;// live instances tested
 static const uint kGeometryCullStatisticInside = 1;    // inside the view frustum
 static const uint kGeometryCullStatisticOccluded = 2;  // inside, hidden by the Hi-Z
 static const uint kGeometryCullStatisticVisible = 3;   // drawn
-static const uint kGeometryCullStatisticCount = 4;
-static const uint kGeometryHiZMaxLevels = 16;
+static const uint kGeometryCullStatisticTriangles = 4; // triangles of what is drawn, at its levels of detail
+static const uint kGeometryCullStatisticFullTriangles = 5;// the same with full meshes
+static const uint kGeometryCullStatisticCount = 6;
 static const uint kGeometryTaskMeshlets = 32;
 static const uint kGeometryMaxDispatchGroups = 65535;
 
 static const uint kGeometryCullFrustumBit = 1u << 0;
 static const uint kGeometryCullClipPlaneBit = 1u << 1;
 static const uint kGeometryCullPositionOnlyBit = 1u << 2;
-static const uint kGeometryCullShadowLodBit = 1u << 3;
+static const uint kGeometryCullLodBit = 1u << 3;
 static const uint kGeometryCullOcclusionBit = 1u << 4;
 static const uint kGeometryCullHistoryBit = 1u << 5;
 static const uint kGeometryCullOpaqueOnlyBit = 1u << 6;
 static const uint kGeometryCullStaticActorsBit = 1u << 7;// camera views: only actors marked Static
+static const uint kGeometryCullVirtualBit = 1u << 8;     // leaves out what the view draws as clusters
+static const uint kGeometryCullPlantsBit = 1u << 9;      // draws what sways in the wind as clusters, too
+static const uint kGeometryCullCardsBit = 1u << 10;      // draws far models as cards ( base/ImpostorShare.slang )
+static const uint kGeometryCullLevelShift = 16;// from here on: the level of mShadowPages
 
-// A light view's draw entry: the instance slot below kGeometryDrawLodShift, the static caster's
-// shadow LOD above it ( GeometryTypes.hh ).
+// A draw entry or meshlet job: the instance slot below kGeometryDrawLodShift, the level of detail
+// the view's cull chose above it ( GeometryTypes.hh ).
 static const uint kGeometryDrawLodShift = 29;
 static const uint kGeometryDrawSlotMask = ( 1u << kGeometryDrawLodShift ) - 1;
 
@@ -102,9 +108,18 @@ struct GeometrySceneRecord {
     uint64_t mPalettes;
     uint64_t mDeformation;
     uint64_t mWind;
-    uint64_t mShadowLods;
+    uint64_t mLods;
     uint mInstanceCount;
-    uint3 mPadding;
+    uint mFrame;// counts this view's frames
+    uint64_t mPartitions;    // GeometryInstancePartition[]
+    uint64_t mPartitionSlots;// kGeometryPartitionSize instance slots for each
+    uint64_t mImpostors;// GeometryImpostorPlacement[]
+
+    // Virtual geometry.
+    uint64_t mVirtualMeshes;
+    uint64_t mVirtualNodes;
+    uint64_t mVirtualGroups;
+    uint64_t mVirtualPages;
 };
 
 struct GeometryMeshRecord {
@@ -126,17 +141,22 @@ struct GeometryMeshRecord {
     uint mMeshletDescriptions;
     uint mMeshletVertices;
     uint mMeshletTriangles;
-    uint mShadowLodOffset;
-    uint mShadowLodCount;
+    uint mLodOffset;
+    uint mLodCount;
     uint mMeshletTriangleIds;// meshlet of each original triangle ( meshlet debug view )
-    uint3 mPadding;
+    uint mVirtualMesh;       // VirtualMeshRecord + 1; 0 without, or while its coarsest clusters aren't in memory
+    uint mFullTriangles;     // of the whole mesh, whichever version of it is here
+    uint mPadding;
 };
 
-struct GeometryShadowLod {
+// One level of detail of a mesh; level 0 is the full mesh.
+struct GeometryLod {
     uint mFirstIndex;
     uint mIndexCount;
-    float mError;
-    uint mPadding;
+    float mError;       // how far the surface or its texture may be off, in mesh units
+    float mScreenHeight;// drawn below this share of the view's height; 0 follows the error
+    uint mFirstMeshlet; // in the mesh's meshlet descriptions
+    uint mMeshletCount;
 };
 
 struct GeometryInstanceRecord {
@@ -152,7 +172,25 @@ struct GeometryInstanceRecord {
     uint mLightDraw;
     float3 mExtent;
     float mScale;
+    uint mImpostor;// GeometryImpostorPlacement + 1; 0 without
+    uint3 mPadding;
 };
+
+// How a mesh stands in the model whose pictures replace it far away. Every mesh of a model goes at the same
+// moment, since all measure the model; one of them, the carrier, brings the card.
+struct GeometryImpostorPlacement {
+    float3 mCenter;// the sphere around the model, in the mesh's space
+    float mRadius;
+    float4 mRotation;// from the mesh to its model
+    uint mImpostor;
+    uint mIsCarrier;
+    float mScreenHeight;// of the view's height: below it there is only the card
+    uint mPadding;
+};
+
+// The cards of a view: the arguments of one draw, then an entry each.
+static const uint kGeometryImpostorHeaderBytes = 16;
+static const uint kGeometryImpostorFadeSteps = 8;// what the entry's top bits count
 
 struct GeometryMaterialDeform {
     float4 mFoliageMotion;
@@ -174,23 +212,45 @@ struct GeometryCullView {
     float4 mPlanes[7];
     float4x4 mViewProjection;
     uint mFlags;
-    uint mShadowResolution;
-    float mShadowError;
-    uint mPadding0;
+    uint mWidth; // pixels or texels across the view, for the level of detail
+    uint mHeight;
+    float mLodError;// the largest error allowed, in those pixels
     uint64_t mHiZFrame;
-    uint64_t mPadding1;
+    uint64_t mShadowPages;// ShadowPagesFrame, for a level of the sun's virtual shadow map: only what its drawn pages hold
+    uint64_t mHistory;// a camera's: a uint per slot, in which frame it was last visible and its level of detail then
+    uint64_t mPadding;
 };
+
+// Up to kGeometryPartitionSize instances that stand near each other, so that a view can leave out all of them at once.
+struct GeometryInstancePartition {
+    float3 mCenter;
+    uint mCount;
+    float3 mExtent;
+    uint mFlags;
+};
+
+static const uint kGeometryPartitionSize = 64;
+static const uint kGeometryPartitionUnboundedBit = 1u << 0;// some instance's bounds don't hold every pose
+
+// The partitions that views of a culling pass may see: the arguments of an indirect dispatch with a group for each, how
+// many there are, then their entries: the partition below kGeometryPartitionViewShift, the view above.
+static const uint kGeometryPartitionHeaderBytes = 16;
+static const uint kGeometryPartitionViewShift = 20;
+static const uint kGeometryPartitionRow = 128;// groups along x
 
 struct GeometryHiZFrame {
     float4x4 mViewProjection;
     uint2 mDimensions;
     uint mLevelCount;
     uint mEnabled;
-    uint mLevels[kGeometryHiZMaxLevels];
+    uint mPyramid;
+    uint mPadding0;
+    uint mPadding1;
+    uint mPadding2;
 };
 
 struct GeometryMeshletJob {
-    uint mInstance;
+    uint mInstance;// a draw entry: slot and level of detail
     uint mFirstMeshlet;
 };
 
@@ -259,4 +319,40 @@ uint GetGeometryDecalLayers( uint flags ) {
 // A DBuffer mesh decal receives no decals: its layer bits hold the decal channels it writes.
 uint GetGeometryDecalMeshChannels( uint flags ) {
     return GetGeometryDecalLayers( flags );
+}
+
+// Whether a view that draws clusters draws this instance as such.
+bool IsVirtualInstance( GeometryCullView view, GeometryInstanceRecord record, GeometryMeshRecord mesh ) {
+    bool isLeftOut = ( record.mFlags & kGeometryWindBit ) != 0 && ( view.mFlags & kGeometryCullPlantsBit ) == 0;
+    return ( record.mFlags & kGeometryVirtualBit ) != 0 && mesh.mVirtualMesh != 0 && !isLeftOut;
+}
+
+// How far wind moves a vertex at most ( base/Foliage_Helpers.slang ), in the world.
+float GetGeometrySway( GeometrySceneRecord scene, GeometryInstanceRecord record ) {
+    if ( ( record.mFlags & kGeometryWindBit ) == 0 ) {
+        return 0.0;
+    }
+
+    float4 motion = LoadBufferValue<GeometryMaterialDeform>( scene.mMaterialDeforms, record.mMaterial * sizeof( GeometryMaterialDeform ) ).mFoliageMotion;
+    return 2.0 * ( motion.x * motion.y + motion.z + motion.w ) * record.mScale;
+}
+
+/** The instance slot of a thread, whose group stands for an entry of a partition list. False where there is none. */
+bool LoadPartitionSlot( GeometrySceneRecord scene, uint64_t list, uint3 group, uint lane, out uint slot, out uint view ) {
+    uint index = group.y * kGeometryPartitionRow + group.x;
+    slot = 0;
+    view = 0;
+    if ( index >= LoadBufferValue<uint>( list, 12 ) ) {
+        return false;
+    }
+
+    uint entry = LoadBufferValue<uint>( list, kGeometryPartitionHeaderBytes + index * sizeof( uint ) );
+    uint partition = entry & ( ( 1u << kGeometryPartitionViewShift ) - 1 );
+    view = entry >> kGeometryPartitionViewShift;
+    if ( lane >= LoadBufferValue<GeometryInstancePartition>( scene.mPartitions, partition * sizeof( GeometryInstancePartition ) ).mCount ) {
+        return false;
+    }
+
+    slot = LoadBufferValue<uint>( scene.mPartitionSlots, ( partition * kGeometryPartitionSize + lane ) * sizeof( uint ) );
+    return true;
 }

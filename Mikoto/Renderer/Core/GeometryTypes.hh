@@ -42,10 +42,10 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryMaxMaterials{ 700'000 };
 
     /**
-     * A light view's draw entry holds the instance slot in its low bits and, for a static caster,
-     * the shadow LOD the cull chose in the top bits; its shadow vertex shader offsets the
-     * simplified caster by that LOD's error. kGeometryMaxInstances fits below the shift, and
-     * MeshRenderData's shadow LOD count fits the remaining bits.
+     * A draw entry holds the instance slot in its low bits and the level of detail the view's
+     * cull chose in the top bits; a shadow vertex shader offsets a simplified caster by that
+     * level's error. kGeometryMaxInstances fits below the shift, and the number of levels
+     * MeshRenderData builds fits the remaining bits.
      */
     inline constexpr core::u32 kGeometryDrawLodShift{ 29 };
     inline constexpr core::u32 kGeometryDrawSlotMask{ ( 1u << kGeometryDrawLodShift ) - 1 };
@@ -59,7 +59,7 @@ namespace mikoto::renderer {
     inline constexpr core::usize kGeometryIndexBudget{ 1024ull * 1024 * 1024 };
     inline constexpr core::usize kGeometryAttributeAlignment{ 48 };
     inline constexpr core::usize kGeometryMeshletAlignment{ 16 };
-    inline constexpr core::usize kGeometryDeformationBudget{ 512ull * 1024 * 1024 };
+    inline constexpr core::usize kGeometryDeformationBudget{ 768ull * 1024 * 1024 };
 
     inline constexpr core::usize kGeometryStaticPositionStride{ sizeof( core::float3 ) };
     inline constexpr core::usize kGeometryCachedPositionStride{ sizeof( core::float4 ) };
@@ -80,6 +80,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryCullableBit{ 1u << 11 };// bounds contain every pose
     inline constexpr core::u32 kGeometryStaticBit{ 1u << 12 };  // arena positions are final: position-only fast path
     inline constexpr core::u32 kGeometryWindBit{ 1u << 13 };    // foliage wind deforms the vertices
+    inline constexpr core::u32 kGeometryLodBit{ 1u << 27 };     // the vertices are the mesh's own, but for wind and joints: takes a level of detail
     inline constexpr core::u32 kGeometryLiveBit{ 1u << 14 };    // the slot holds an instance
     inline constexpr core::u32 kGeometryDecalMeshBit{ 1u << 15 };// a mesh decal: blended over the surface beneath, casts no shadow
     inline constexpr core::u32 kGeometryDecalLayerShift{ 16 };  // 8 bits: the decal layers received ( scene::kDecalLayer* )
@@ -87,6 +88,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryDecalBufferBit{ 1u << 24 };// a mesh decal drawn into the DBuffer, not by the camera passes
     inline constexpr core::u32 kGeometryActorStaticBit{ 1u << 25 };// the actor is marked Static ( TagComponent::IsStatic )
     inline constexpr core::u32 kGeometryShadowOnlyBit{ 1u << 26 }; // only light views draw it ( MeshComponent::IsShadowOnly )
+
+    inline constexpr core::u32 kGeometryVirtualBit{ 1u << 28 };    // may be drawn as clusters ( VirtualGeometryTypes.hh ) once its mesh has them in memory
 
     /** Alpha classes, in the order of a view's draw segments. */
     enum class GeometryClass : core::u32 {
@@ -118,13 +121,21 @@ namespace mikoto::renderer {
         core::u64 mDeformation{};    /**< float4 positions then normals per deformation job */
         core::u64 mWind{};           /**< float4 per wind slot: sampled velocity, scene time */
 
-        core::u64 mShadowLods{};     /**< GeometryShadowLod[] */
+        core::u64 mLods{};     /**< GeometryLod[] */
 
         core::u32 mInstanceCount{};  /**< slot capacity in use */
+        core::u32 mFrame{};          /**< counts the view's frames */
 
-        core::u32 mPadding0{};
-        core::u32 mPadding1{};
-        core::u32 mPadding2{};
+        core::u64 mPartitions{};     /**< GeometryInstancePartition[] */
+        core::u64 mPartitionSlots{}; /**< kGeometryPartitionSize instance slots for each */
+
+        core::u64 mImpostors{}; /**< GeometryImpostorPlacement[] */
+
+        // Virtual geometry.
+        core::u64 mVirtualMeshes{}; /**< VirtualMeshRecord[] */
+        core::u64 mVirtualNodes{};  /**< VirtualNode[] */
+        core::u64 mVirtualGroups{}; /**< VirtualGroup[] */
+        core::u64 mVirtualPages{};
     };
 
     /** One resident mesh. Stream offsets are bytes into the attribute arena; an absent
@@ -153,21 +164,24 @@ namespace mikoto::renderer {
         core::u32 mMeshletVertices{};
         core::u32 mMeshletTriangles{};
 
-        core::u32 mShadowLodOffset{}; /**< first GeometryShadowLod; LOD 0 is the full mesh */
-        core::u32 mShadowLodCount{};
+        core::u32 mLodOffset{}; /**< first GeometryLod */
+        core::u32 mLodCount{};
         core::u32 mMeshletTriangleIds{}; /**< meshlet of each original triangle ( meshlet debug view ) */
 
-        core::u32 mPadding0{};
-        core::u32 mPadding1{};
-        core::u32 mPadding2{};
+        core::u32 mVirtualMesh{}; /**< VirtualMeshRecord + 1; 0 without, or while its coarsest clusters aren't in memory */
+
+        core::u32 mFullTriangles{}; /**< of the whole mesh, whichever version of it is here ( MeshDetail ) */
+        core::u32 mPadding{};
     };
 
-    /** One shadow LOD: an index range in the arena and its object-space error. */
-    struct GeometryShadowLod {
+    /** One level of detail of a mesh; level 0 is the full mesh. */
+    struct GeometryLod {
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
-        core::f32 mError{};
-        core::u32 mPadding{};
+        core::f32 mError{};        /**< how far the surface or its texture may be off, in mesh units */
+        core::f32 mScreenHeight{}; /**< drawn below this share of the view's height; 0 follows the error */
+        core::u32 mFirstMeshlet{}; /**< in the mesh's meshlet descriptions */
+        core::u32 mMeshletCount{};
     };
 
     /** One instance slot. Bounds are world space; mScale is the largest axis scale. */
@@ -182,14 +196,39 @@ namespace mikoto::renderer {
         core::u32 mDeformation{}; /**< first float4 of cached positions + 1; normals follow vertexCount later */
         core::u32 mWind{};       /**< wind slot + 1 */
 
-        core::u32 mCameraDraw{}; /**< draw of the camera set */
+        core::u32 mCameraDraw{}; /**< draw of the camera set ( but blended ones: the first of one per level of detail ) */
 
         // World bounds, and the light set's draw.
         core::float3 mCenter{};
-        core::u32 mLightDraw{};  /**< first draw of the light set (static instances: one per shadow LOD) */
+        core::u32 mLightDraw{};  /**< first draw of the light set ( one per level of detail ) */
         core::float3 mExtent{};
         core::f32 mScale{};
+
+        core::u32 mImpostor{}; /**< GeometryImpostorPlacement + 1; 0 without */
+
+        core::u32 mPadding0{};
+        core::u32 mPadding1{};
+        core::u32 mPadding2{};
     };
+
+    /**
+     * How a mesh stands in the model whose pictures replace it far away ( asset::Impostor ). Every mesh
+     * of a model goes at the same moment, since all measure the model; one of them, the carrier, brings
+     * the card.
+     */
+    struct alignas( 16 ) GeometryImpostorPlacement {
+        core::float3 mCenter{}; /**< the sphere around the model, in the mesh's space */
+        core::f32 mRadius{};
+        core::float4 mRotation{}; /**< from the mesh to its model */
+
+        core::u32 mImpostor{}; /**< in GeometryWorld::GetImpostors */
+        core::u32 mIsCarrier{};
+        core::f32 mScreenHeight{}; /**< of the view's height: below it there is only the card */
+        core::u32 mPadding{};
+    };
+
+    /** A view's list of cards starts with the arguments of its one draw. */
+    inline constexpr core::usize kGeometryImpostorHeaderBytes{ 16 };
 
     /** Per-material deformation controls, indexed like the material table. */
     struct GeometryMaterialDeform {
@@ -231,21 +270,25 @@ namespace mikoto::renderer {
         eInside,    /**< inside the view frustum */
         eOccluded,  /**< inside, hidden by the Hi-Z */
         eVisible,   /**< drawn */
+        eTriangles, /**< of what is drawn, at its levels of detail */
+        eFullTriangles, /**< the same with full meshes */
         eCount
     };
     inline constexpr core::u32 kGeometryCullStatisticCount{ core::as<core::u32>( GeometryCullStatistic::eCount ) };
-    inline constexpr core::u32 kGeometryHiZMaxLevels{ 16 };
-    inline constexpr core::u32 kGeometryHiZLevelsPerPass{ 4 };
 
     // GeometryCullView::mFlags.
     inline constexpr core::u32 kGeometryCullFrustumBit{ 1u << 0 };
     inline constexpr core::u32 kGeometryCullClipPlaneBit{ 1u << 1 };
     inline constexpr core::u32 kGeometryCullPositionOnlyBit{ 1u << 2 };// skip non-static instances
-    inline constexpr core::u32 kGeometryCullShadowLodBit{ 1u << 3 };
+    inline constexpr core::u32 kGeometryCullLodBit{ 1u << 3 };         // instances take a level of detail
     inline constexpr core::u32 kGeometryCullOcclusionBit{ 1u << 4 };
     inline constexpr core::u32 kGeometryCullHistoryBit{ 1u << 5 };     // seed from last frame's visibility
     inline constexpr core::u32 kGeometryCullOpaqueOnlyBit{ 1u << 6 };  // light views: blend casts no shadow
     inline constexpr core::u32 kGeometryCullStaticActorsBit{ 1u << 7 };// camera views: only actors marked Static ( baked probe captures )
+    inline constexpr core::u32 kGeometryCullVirtualBit{ 1u << 8 };     // leaves out what the view draws as clusters
+    inline constexpr core::u32 kGeometryCullPlantsBit{ 1u << 9 };      // draws what sways in the wind as clusters, too
+    inline constexpr core::u32 kGeometryCullCardsBit{ 1u << 10 };      // draws far models as cards
+    inline constexpr core::u32 kGeometryCullLevelShift{ 16 };          // from here on: the level of mShadowPages
 
     /** One culling view. Light views use the same record, one per batch entry. */
     struct alignas( 16 ) GeometryCullView {
@@ -254,26 +297,41 @@ namespace mikoto::renderer {
 
         core::u32 mFlags{};
 
-        core::u32 mShadowResolution{};          /**< texels across the view, for LOD selection */
-        core::f32 mShadowError{};               /**< allowed LOD error in texels */
-        core::u32 mPadding0{};
+        // Levels of detail, with kGeometryCullLodBit.
+        core::u32 mWidth{};                     /**< pixels or texels across the view */
+        core::u32 mHeight{};
+        core::f32 mLodError{};                  /**< the largest error allowed, in those pixels */
 
         core::u64 mHiZFrame{};                  /**< GeometryHiZFrame, 0 without occlusion */
-        core::u64 mPadding1{};
+        core::u64 mShadowPages{};               /**< ShadowPagesFrame, for a level of the sun's virtual shadow map */
+        core::u64 mHistory{};                   /**< a camera's: a u32 per slot, in which frame it was last visible and its level of detail then */
+        core::u64 mPadding{};
     };
 
-    /** Hi-Z pyramid descriptors for occlusion tests. */
+    /** Up to kGeometryPartitionSize instances that stand near each other, so that a view can leave out all of them at once. */
+    struct alignas( 16 ) GeometryInstancePartition {
+        core::float3 mCenter{};
+        core::u32 mCount{};
+        core::float3 mExtent{};
+        core::u32 mFlags{};
+    };
+    inline constexpr core::u32 kGeometryPartitionSize{ 64 };
+    inline constexpr core::u32 kGeometryPartitionUnboundedBit{ 1u << 0 };// some instance's bounds don't hold every pose
+    inline constexpr core::usize kGeometryPartitionHeaderBytes{ 16 };    // of a view's list of partitions: indirect arguments, then how many
+
+    /** The depth pyramid for occlusion tests. */
     struct alignas( 16 ) GeometryHiZFrame {
         core::float4x4 mViewProjection{ 1.0f };
         core::uint2 mDimensions{};
         core::u32 mLevelCount{};
         core::u32 mEnabled{};
-        eastl::array<core::u32, kGeometryHiZMaxLevels> mLevels{};
+        core::u32 mPyramid{};/**< its descriptor, a mip per level */
+        core::u32 mPadding[3]{};
     };
 
     /** A mesh-shader job: one visible instance and its first meshlet. */
     struct GeometryMeshletJob {
-        core::u32 mInstance{};
+        core::u32 mInstance{}; /**< a draw entry: slot and level of detail */
         core::u32 mFirstMeshlet{};
     };
 

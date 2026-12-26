@@ -23,7 +23,7 @@
 // https://github.com/google/filament/blob/main/filament/src/details/ColorGrading.cpp#L2913
 // https://github.com/google/filament/blob/main/filament/include/filament/ColorGrading.h
 struct ColorCorrectionData {
-    float4 mWhiteBalance;// temperature, tint, exposure stops, enabled.
+    float4 mWhiteBalance;// temperature, tint, unused, enabled.
     float4 mRed;
     float4 mGreen;
     float4 mBlue;
@@ -86,14 +86,13 @@ float3 ApplyVonKriesCat16( float3 color, float temperature, float tint ) {
     return max( mul( xyzToRgb, mul( cat16ToXyz, cones ) ), 0.0 );
 }
 
-// Correction stage: exposure in stops, white balance, then the channel mixer
+// Correction stage: white balance, then the channel mixer
 // rgb' = ( dot( rgb, red ), dot( rgb, green ), dot( rgb, blue ) ).
 float3 ApplyColorCorrection( float3 color, ColorCorrectionData settings ) {
     if ( settings.mWhiteBalance.w == 0 ) {
         return color;
     }
 
-    color *= exp2( settings.mWhiteBalance.z );
     color = ApplyVonKriesCat16( color, settings.mWhiteBalance.x, settings.mWhiteBalance.y );
 
     return max( float3( dot( color, settings.mRed.xyz ), dot( color, settings.mGreen.xyz ), dot( color, settings.mBlue.xyz ) ), 0.0 );

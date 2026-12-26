@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "NormalMap_Helpers.slang"
 #include "WaterDry_Helpers.slang"
 #include "WaterMedium_Helpers.slang"
 #include "WaterRiver_Helpers.slang"
@@ -119,8 +120,8 @@ void ApplyTracedWater( inout Surface surface, WaterSurface water, uint3 indices,
 
     if ( water.mArtTextures.y != 0xffffffffu ) {
         float2 uv = ( metres - water.mArtScroll.xy * water.mBounds.w ) * water.mArtSettings.z;
-        float3 detail = GetMaterialTexture( water.mArtTextures.y )
-            .SampleGrad( RaySamplers[NonUniformResourceIndex( water.mArtTextures.z )], uv, worldDx.xz * water.mArtSettings.z, worldDy.xz * water.mArtSettings.z ).xyz * 2 - 1;
+        float3 detail = UnpackNormal( GetMaterialTexture( water.mArtTextures.y )
+            .SampleGrad( RaySamplers[NonUniformResourceIndex( water.mArtTextures.z )], uv, worldDx.xz * water.mArtSettings.z, worldDy.xz * water.mArtSettings.z ).xy );
         float2 slope = -detail.xy / max( detail.z, .2 ) * water.mArtSettings.w;
         tangentX.y += slope.x;
         tangentZ.y += slope.y;

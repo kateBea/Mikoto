@@ -91,6 +91,19 @@ namespace mikoto::asset {
      */
     auto RunImportJobs( core::usize count, const eastl::function<void( core::usize )>& job ) -> void;
 
+    /** While one lives, its thread does import jobs itself instead of handing them to the workers. */
+    class SerialImportScope final {
+    public:
+        SerialImportScope();
+
+        DISABLE_COPY_AND_MOVE_FOR( SerialImportScope );
+
+        ~SerialImportScope();
+
+    private:
+        bool mWasInside{};
+    };
+
     /**
      * Checks whether an extension or file type identifies a supported image.
      * @param path Source file path.

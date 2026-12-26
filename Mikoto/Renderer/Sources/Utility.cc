@@ -463,7 +463,7 @@ namespace mikoto::renderer::rhi {
 
     auto GetQueryTypeName( QueryType type ) -> cstr {
         constexpr eastl::array names{ "Timestamp", "Occlusion", "Pipeline statistics", "Transform feedback / stream output",
-            "Mesh shader statistics", "Result status", "Video encode feedback", "Performance counters", "Intel performance", "Elapsed timer" };
+            "Mesh shader statistics", "Result status", "Video encode feedback", "Performance counters", "Intel performance", "Elapsed timer", "Compacted size" };
         const auto index{ static_cast<core::usize>( type ) };
         return index < names.size() ? names[index] : "Unknown";
     }

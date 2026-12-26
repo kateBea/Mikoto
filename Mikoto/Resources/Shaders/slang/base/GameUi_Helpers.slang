@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "Srgb_Helpers.slang"
 #include "Base.slang"
 #include "GameUi_Clip.slang"
 #include "Memory_Helpers.slang"
@@ -93,11 +94,6 @@ GameUiDraw LoadGameUiDraw() {
 
 float4 UnpackGameUiColor( uint color ) {
     return float4( color & 0xFF, ( color >> 8 ) & 0xFF, ( color >> 16 ) & 0xFF, color >> 24 ) / 255.0;
-}
-
-// IEC 61966-2-1 sRGB encoding: textures in sRGB formats sample as linear, the UI blends display values.
-float3 GameUiLinearToSrgb( float3 value ) {
-    return select( value <= 0.0031308, value * 12.92, 1.055 * pow( value, 1.0 / 2.4 ) - 0.055 );
 }
 
 float GameUiStopPosition( GameUiGradient gradient, uint index ) {

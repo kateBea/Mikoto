@@ -20,6 +20,62 @@
   },
   "Objects": [
     {
+      "Type": 0,
+      "ID": 110,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -71,166 +127,6 @@
         "UseGravity": false,
         "Friction": 0.8,
         "Restitution": 0
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 2,
-      "TagComponent": {
-        "Name": "Intro / black wall",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -18,
-          1.9,
-          -4.2
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          2.6,
-          1.7,
-          0.08
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 1
-      },
-      "BoxColliderComponent": {
-        "HalfExtents": [
-          1,
-          1,
-          1
-        ],
-        "Offset": [
-          0,
-          0,
-          0
-        ],
-        "Trigger": false
-      },
-      "RigidBodyComponent": {
-        "BodyType": 0,
-        "Mass": 1,
-        "UseGravity": false,
-        "Friction": 0.8,
-        "Restitution": 0
-      }
-    },
-    {
-      "ID": 3,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Intro / heading",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -20.3,
-          3.3,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "HAIR AND FUR  ·  RASTER",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
-        "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.25,
-        "Alignment": 0,
-        "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "ID": 4,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Intro / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -20.3,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Strand hair: grooms are polylines of points, one guide\nper clump. Guides are simulated on the GPU once per frame for the\nwhole world; every other strand follows its guide's motion.\n\nYOU are furry too: fur grown on the Xbot's mesh, each guide root\nbound to the nearest skinned vertex, so the fur rides the animation\nand swings as you run and jump.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset\n\nStrands are camera-facing ribbons lit with Karis' far-field model.\nCompare with Hair_and_Fur_PathTraced ( Chiang BSDF ).",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
       }
     },
     {
@@ -386,8 +282,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          1.9,
+          -12.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -396,8 +292,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.6657,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -440,9 +336,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -14.299999999999999,
+          -12.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -458,74 +354,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  ·  GUIDES AND SIMULATION",
+        "Contents": "Guides and simulation",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "ID": 10,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Simulation / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -14.299999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "A gusty wind area blows over this head ( WindAreaComponent ).\n\nEach guide takes a Verlet step under gravity and drag toward the\nwind, a = g + k ( w - v ). Then, per constraint iteration:\n  global shape   pulls points near the root toward the pose\n  local shape    keeps each segment's bend relative to its parent\n  length         follow the leader ( Mueller et al. 2012 )\n  collision      the head's sphere\nThe first two points stay pinned to the scalp.\n\nFollowers add their guide's displacement to their own pose.\nInspector: Hair and fur > Simulation ( stiffness, damping, wind ).",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1618,8 +1461,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -6,
-          1.9,
+          -6.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -1628,8 +1471,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.4265,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1672,9 +1515,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -8.299999999999999,
+          -6.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -1690,74 +1533,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  ·  MELANIN AND COLOUR",
+        "Contents": "Melanin and color",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "ID": 35,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Melanin / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.299999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Fibres absorb light by their melanin ( d'Eon et al. 2011 ):\n  sigma_a = eumelanin ( 0.419, 0.697, 1.37 )\n          + pheomelanin ( 0.187, 0.4, 1.05 )   per unit radius\nLow eumelanin gives blond, high black; pheomelanin turns red.\n\nOr pick a colour: sigma_a is solved from it and the azimuthal\nroughness ( Chiang et al. 2016, eq. 9 ).\n\nThe raster model uses the single-pass colour C = exp( -4 sigma_a ):\nTT ~ C^( 0.5 ... ), TRT ~ C^( 0.8 / cos theta_d ), R stays white.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2566,8 +2356,8 @@
       },
       "TransformComponent": {
         "Position": [
-          0,
-          1.9,
+          0.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -2576,8 +2366,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.9361,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2620,9 +2410,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -2.3000000000000003,
+          0.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -2638,74 +2428,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  ·  CURLS, CLUMPS, ROUGHNESS",
+        "Contents": "Curls, clumps, roughness",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "ID": 54,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Style / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.3000000000000003,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Procedural grooms ( Hair and fur > Shape ):\n  curl radius and turns wind a helix around each strand\n  clumping gathers tips toward their clump's guide\n  droop falls with gravity, frizz bends every segment\n\nLongitudinal roughness beta_m widens the highlights along the\nfibre ( 0.12 sharp, 0.5 soft ); azimuthal roughness beta_n spreads\nlight around it. The cuticle tilt alpha ( 2 degrees ) shifts R\ntoward the root and TRT toward the tip: two separate highlights.\n\nImported grooms: double-click an .abc in the Content Browser\n( Alembic curves -> .mkgroom ), then drag it onto a groom.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3134,8 +2871,8 @@
       },
       "TransformComponent": {
         "Position": [
-          6,
-          1.9,
+          6.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -3144,8 +2881,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.2237,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -3188,9 +2925,9 @@
       },
       "TransformComponent": {
         "Position": [
-          3.6999999999999997,
+          6.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -3206,74 +2943,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  ·  FUR ON MESHES",
+        "Contents": "Fur on meshes",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "ID": 63,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Fur / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          3.6999999999999997,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Fur grows from the entity's mesh ( source: Fur on mesh ):\nroots spread by triangle area, growing along the interpolated\nnormal, one guide per clump.\n\nOn a skinned mesh ( you ) each guide root is bound to its nearest\nskinned vertex's four strongest joints; every frame the root frame\nis the linear blend of their palette matrices.\n\nSelf-shadowing: each groom splats its strands' projected area\ninto a 32^3 grid; light is attenuated by marching through it,\nso the inside of the fur stays dark.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4158,8 +3842,8 @@
       },
       "TransformComponent": {
         "Position": [
-          12,
-          1.9,
+          12.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -4168,8 +3852,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.1652,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4212,9 +3896,9 @@
       },
       "TransformComponent": {
         "Position": [
-          9.700000000000001,
+          12.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -4230,74 +3914,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "5  ·  LEVEL OF DETAIL",
+        "Contents": "Level of detail",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "ID": 84,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Distance / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.700000000000001,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Look down the row on the right: the same groom at 6 to 51 m.\n\nOnce a strand projects thinner than 1/4 pixel ( strand pixels ),\nonly a fraction f of the strands is drawn, picked by a prime\nstride so they spread over the whole groom, each 1 / f wider:\nthe projected coverage stays the same ( Huang et al. 2025,\nUE5 groom LOD ). Strands thinner than a pixel are drawn one\npixel wide with their coverage as opacity, blended without\nsorting ( weighted blended OIT, McGuire and Bavoil 2013 ).\n\nInspector: Hair and fur > Level of detail.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4437,66 +4068,6 @@
       }
     },
     {
-      "ID": 88,
-      "Type": 4,
-      "TagComponent": {
-        "Name": "Screen controls",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0,
-          0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "HAIR AND FUR  ·  RASTER   |   WASD walk · Shift run · Space jump · RMB orbit · R reset",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": false,
-        "Size": 18,
-        "WorldSize": 1,
-        "ScreenSize": 18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.25,
-        "Alignment": 0,
-        "Color": [
-          0.04,
-          0.04,
-          0.05,
-          1
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "BackgroundColor": [
-          0.72,
-          0.73,
-          0.75,
-          0.55
-        ],
-        "BackgroundPadding": 10
-      }
-    },
-    {
       "Type": 6,
       "ID": 89,
       "TagComponent": {
@@ -4541,8 +4112,6 @@
           0,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "SkyboxBlur": 0
       },
       "AudioListenerComponent": {
@@ -4760,12 +4329,569 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/HairShowcase.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 94,
+      "TagComponent": {
+        "Name": "Simulation / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.5157,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
       }
+    },
+    {
+      "Type": 5,
+      "ID": 95,
+      "TagComponent": {
+        "Name": "Simulation / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.4843,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 96,
+      "TagComponent": {
+        "Name": "Melanin / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.2765,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 97,
+      "TagComponent": {
+        "Name": "Melanin / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.7235,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 98,
+      "TagComponent": {
+        "Name": "Style / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.7861,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 99,
+      "TagComponent": {
+        "Name": "Style / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.7861,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 100,
+      "TagComponent": {
+        "Name": "Fur / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.9263,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 101,
+      "TagComponent": {
+        "Name": "Fur / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.0737,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 102,
+      "TagComponent": {
+        "Name": "Distance / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.9848,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 103,
+      "TagComponent": {
+        "Name": "Distance / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.0152,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 104,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 105,
+          "TagComponent": {
+            "Name": "Station / Guides and simulation",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Guides and simulation\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 106,
+          "TagComponent": {
+            "Name": "Station / Melanin and color",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -6.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Melanin and color\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 107,
+          "TagComponent": {
+            "Name": "Station / Curls, clumps, roughness",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Curls, clumps, roughness\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 108,
+          "TagComponent": {
+            "Name": "Station / Fur on meshes",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              6.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Fur on meshes\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 109,
+          "TagComponent": {
+            "Name": "Station / Level of detail",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Level of detail\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

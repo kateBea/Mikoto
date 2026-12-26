@@ -24,6 +24,12 @@ public sealed class DecalGun : Behaviour
     private readonly Random _random = new(57);
     private Transform _camera = null!;
 
+    private void Awake()
+    {
+        Demo.AddKey("Left mouse", "Bullet hole");
+        Demo.AddKey("Q", "Scorch mark");
+    }
+
     private void Start()
     {
         _camera = Actor.Find(CameraName)?.Transform ?? throw new InvalidOperationException($"{CameraName} is missing.");
@@ -31,7 +37,7 @@ public sealed class DecalGun : Behaviour
 
     private void Update()
     {
-        if (Input.GetMouseButtonDown(MouseButton.Left))
+        if (Input.IsPointerOver && Input.GetMouseButtonDown(MouseButton.Left))
         {
             Shoot(BulletHole, BulletHoleSize);
         }

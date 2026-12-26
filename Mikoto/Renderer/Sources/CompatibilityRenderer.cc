@@ -222,6 +222,7 @@ namespace mikoto::renderer {
         passes.mEnvironment.Prepare( graph, scene, dynamic_cast<const material::SkyboxMaterial *>( mEnvironment.mSkybox.GetPtr() ),
             mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f,
             background == SceneBackgroundType::ePrefilterMap ? look.mSkyboxBlur : 0.0f );
+        passes.mEnvironment.PrepareProbes( scene, camera->GetPosition(), mSettings.mRayTracing.mIndirectLighting != IndirectLighting::eEnvironment );
         const auto &environment{ passes.mEnvironment.GetEnvironment() };
         bool shadowed{};
 
@@ -231,6 +232,7 @@ namespace mikoto::renderer {
             auto &outlines{ passes.mSelection.GetSceneOutlines() };
             selection.SetSelection( scene, view.mSelection, { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth } );
             outlines.SetComponents( scene );
+            passes.mGeometry.SetLevelsOfDetail( mSettings.mLodError, { mTargets.mSize.mWidth, mTargets.mSize.mHeight } );
             passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, selection, outlines, passes.mMeshes );
             shadowed = passes.mShadows.Prepare( *scene, *camera, passes.mGeometry.GetDrawCount(), mSettings, mTargets.mShadowResolution );
         }
@@ -242,7 +244,7 @@ namespace mikoto::renderer {
         // Uploads this frame's new meshes; meshes left unused go after a while.
         passes.mMeshes.Prepare( graph );
         passes.mFrame.Prepare( scene, camera, environment.mParameters, passes.mEnvironment.GetAtmosphere(), passes.mShadows.GetMatrices(),
-            passes.mShadows.GetLightIndex() );
+            passes.mShadows.GetLightIndex(), passes.mEnvironment.GetProbes() );
 
         // OpenGL's previews are written upside down ( CompatibilityTonemap_Frag.slang ).
         passes.mText.Prepare( graph, drawScene ? scene : nullptr, camera, mTargets.mSize,
@@ -251,8 +253,9 @@ namespace mikoto::renderer {
         const auto &aberration{ mSettings.mChromaticAberration };
         passes.mPostProcess.SetSettings( {
             .mClearColor = rhi::Color{ look.mClearColor },
-            .mExposure = look.mExposure,
-            .mGamma = look.mGamma,
+            // No metering here: an automatic camera shows its manual exposure.
+            .mExposure = GetExposureScale( scene::GetViewExposure( scene, camera ),
+                camera ? camera->GetDepthOfFieldSettings().mAperture : scene::DepthOfFieldSettings{}.mAperture ),
             .mToneMapper = core::as<core::i32>( mEnvironment.mToneMapper ),
             .mAberrationIntensity = aberration.mIntensity,
             .mAberrationStartOffset = aberration.mStartOffset,

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -20,12 +21,17 @@
 #include <system_error>
 #include <type_traits>
 
+#include <EASTL/algorithm.h>
 #include <EASTL/optional.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
+
+#include <meshoptimizer.h>
+
+#include <zstd.h>
 
 #include <ozz/animation/runtime/animation.h>
 #include <ozz/animation/runtime/skeleton.h>
@@ -52,7 +58,7 @@
 
 namespace mikoto::asset {
 
-    // 64-bit FNV-1a, used for the key, the input stamps and the payload checksum.
+    // 64-bit FNV-1a, used for the key and the input stamps.
     static constexpr core::u64 kCookHashOffset{ 14695981039346656037ull };
     static constexpr core::u64 kCookHashPrime{ 1099511628211ull };
 
@@ -63,9 +69,17 @@ namespace mikoto::asset {
         core::u32 mMagic{};
         core::u32 mVersion{};
         core::u64 mKey{};
-        core::u64 mPayloadBytes{};
-        core::u64 mChecksum{};
+        core::u64 mPayloadBytes{};// before compression
     };
+
+    // Reading must stay quicker than importing; higher levels shrink a cook by a few percent more.
+    static constexpr int kCookCompressionLevel{ 3 };
+
+    // More vertices than one encoded byte ever stands for.
+    static constexpr core::usize kVerticesPerByte{ 256 };
+
+    // What meshoptimizer's codec takes.
+    static_assert( sizeof( VertexDescription_Std430Alignment ) <= 256 && sizeof( VertexDescription_Std430Alignment ) % 4 == 0 );
 
     static auto HashBytes( core::u64 hash, const void* data, const core::usize size ) -> core::u64 {
         const auto* bytes{ static_cast<const core::ubyte*>( data ) };
@@ -101,7 +115,11 @@ namespace mikoto::asset {
             sizeof( VertexDescription_Std430Alignment ),
             sizeof( animation::SkinJointBinding ),
             sizeof( renderer::MeshletStreams ),
-            sizeof( renderer::ShadowLod ),
+            sizeof( renderer::MeshLod ),
+            sizeof( renderer::VirtualMeshDescription ),
+            sizeof( renderer::VirtualGroup ),
+            sizeof( renderer::VirtualNode ),
+            sizeof( renderer::VirtualCluster ),
             sizeof( material::CheckerboardSettings ),
             sizeof( material::FoliageWindSettings ),
             sizeof( material::SurfaceModel ),
@@ -312,6 +330,90 @@ namespace mikoto::asset {
         bool mFailed{};
     };
 
+    // Geometry goes through meshoptimizer's codecs, which know that neighbors are alike; the file's own
+    // compression then takes what is left. Both give back the exact same bytes.
+    // https://github.com/zeux/meshoptimizer#vertex-buffer-compression
+    static auto WriteVertices( CookWriter& writer, const void* vertices, const core::usize count, const core::usize stride ) -> void {
+        eastl::vector<core::ubyte> encoded{};
+
+        if ( count > 0 ) {
+            encoded.resize( meshopt_encodeVertexBufferBound( count, stride ) );
+            encoded.resize( meshopt_encodeVertexBuffer( encoded.data(), encoded.size(), vertices, count, stride ) );
+        }
+
+        writer( encoded );
+    }
+
+    static auto DecodeVertices( CookReader& reader, const eastl::vector<core::ubyte>& encoded, void* vertices, const core::usize count, const core::usize stride ) -> void {
+        if ( count > 0 && ( reader.IsFailed() || meshopt_decodeVertexBuffer( vertices, count, stride, encoded.data(), encoded.size() ) != 0 ) ) {
+            reader.Fail();
+        }
+    }
+
+    // As a sequence, not as triangles: their first corner has to stay the first.
+    static auto WriteIndices( CookWriter& writer, const eastl::span<const core::u32> indices ) -> void {
+        eastl::vector<core::ubyte> encoded{};
+
+        if ( !indices.empty() ) {
+            const auto largest{ *eastl::max_element( indices.begin(), indices.end() ) };
+            encoded.resize( meshopt_encodeIndexSequenceBound( indices.size(), core::usize{ largest } + 1 ) );
+            encoded.resize( meshopt_encodeIndexSequence( encoded.data(), encoded.size(), indices.data(), indices.size() ) );
+        }
+
+        writer( core::u64{ indices.size() } );
+        writer( encoded );
+    }
+
+    // A damaged count must not ask for a huge allocation: a triangle's index takes a byte at least.
+    static auto ReadIndices( CookReader& reader, eastl::vector<core::u32>& indices ) -> void {
+        core::u64 count{};
+        reader( count );
+
+        eastl::vector<core::ubyte> encoded{};
+        reader( encoded );
+
+        if ( reader.IsFailed() || count > encoded.size() ) {
+            reader.Fail();
+            return;
+        }
+
+        indices.resize( static_cast<core::usize>( count ) );
+
+        if ( count > 0 && meshopt_decodeIndexSequence( indices.data(), indices.size(), sizeof( core::u32 ), encoded.data(), encoded.size() ) != 0 ) {
+            reader.Fail();
+        }
+    }
+
+    static auto Visit( CookWriter& writer, const eastl::vector<VertexDescription_Std430Alignment>& vertices ) -> void {
+        writer( core::u64{ vertices.size() } );
+        WriteVertices( writer, vertices.data(), vertices.size(), sizeof( VertexDescription_Std430Alignment ) );
+    }
+
+    static auto Visit( CookReader& reader, eastl::vector<VertexDescription_Std430Alignment>& vertices ) -> void {
+        core::u64 count{};
+        reader( count );
+
+        eastl::vector<core::ubyte> encoded{};
+        reader( encoded );
+
+        // A damaged count must not ask for a huge allocation: a block of vertices takes some bytes.
+        if ( reader.IsFailed() || count / kVerticesPerByte > encoded.size() ) {
+            reader.Fail();
+            return;
+        }
+
+        vertices.resize( static_cast<core::usize>( count ) );
+        DecodeVertices( reader, encoded, vertices.data(), vertices.size(), sizeof( VertexDescription_Std430Alignment ) );
+    }
+
+    static auto Visit( CookWriter& writer, const eastl::vector<core::u32>& indices ) -> void {
+        WriteIndices( writer, { indices.data(), indices.size() } );
+    }
+
+    static auto Visit( CookReader& reader, eastl::vector<core::u32>& indices ) -> void {
+        ReadIndices( reader, indices );
+    }
+
     // The visitors below list each cooked field once; the writer and the reader
     // both walk them, so the two can never disagree on the order.
 
@@ -339,10 +441,11 @@ namespace mikoto::asset {
         visit( node.mName );
         visit( node.mSourceNodeIndex );
         visit( node.mGeometrySourceIndex );
+        visit( node.mLevelOf );
         VisitSkinBinding( node.mSkinBinding, visit );
         visit( node.mTransform );
-        visit( node.mIndices );
-        visit( node.mVertices );
+        Visit( visit, node.mIndices );
+        Visit( visit, node.mVertices );
         visit( node.MaterialIndex );
         visit( node.mHasGeometry );
 
@@ -490,43 +593,181 @@ namespace mikoto::asset {
         return animations;
     }
 
+    static auto GetStreamCount( const bool isSkinned ) -> core::usize {
+        return isSkinned ? renderer::kMeshStreamCount : static_cast<core::usize>( renderer::MeshStream::Joints0 );
+    }
+
     static auto WriteRenderData( CookWriter& writer, const renderer::MeshRenderData& data ) -> void {
         writer( data.GetMeshletStreams() );
-        writer( data.GetOrderedMeshletStreams() );
         writer( data.GetMeshletData() );
-        writer( data.GetIndices() );
-        writer( data.GetShadowIndices() );
-        writer( data.GetShadowLods() );
-        writer( data.GetAttributes() );
+        WriteIndices( writer, data.GetIndices() );
+        WriteIndices( writer, data.GetLodIndices() );
+        writer( data.GetLods() );
         writer( data.GetOffsets() );
         writer( data.GetSortCenter() );
         writer( data.GetBoundsExtent() );
         writer( data.GetTopologyHash() );
         writer( data.GetVertexCount() );
+        writer( data.GetStoredVertexCount() );
         writer( data.IsSkinned() );
+        writer( core::u64{ data.GetAttributes().size() } );
+
+        for ( core::usize stream{}; stream < GetStreamCount( data.IsSkinned() ); ++stream ) {
+            WriteVertices( writer, data.GetAttributes().data() + data.GetOffsets()[stream], data.GetStoredVertexCount(), renderer::kMeshStreamStrides[stream] );
+        }
     }
 
-    static auto ReadRenderData( CookReader& reader ) -> renderer::MeshRenderDataHandle {
+    static auto ReadRenderData( CookReader& reader ) -> core::Ref<renderer::MeshRenderData> {
         renderer::MeshRenderDataParts parts{};
         reader( parts.mMeshlets );
-        reader( parts.mOrderedMeshlets );
         reader( parts.mMeshletData );
-        reader( parts.mIndices );
-        reader( parts.mShadowIndices );
-        reader( parts.mShadowLods );
-        reader( parts.mAttributes );
+        ReadIndices( reader, parts.mIndices );
+        ReadIndices( reader, parts.mLodIndices );
+        reader( parts.mLods );
         reader( parts.mOffsets );
         reader( parts.mSortCenter );
         reader( parts.mBoundsExtent );
         reader( parts.mTopologyHash );
         reader( parts.mVertexCount );
+        reader( parts.mStoredVertexCount );
         reader( parts.mSkinned );
+
+        core::u64 attributeBytes{};
+        reader( attributeBytes );
+
+        // Every stream has to lie inside what is allocated, and nothing more is.
+        const auto streamCount{ GetStreamCount( parts.mSkinned ) };
+        core::u64 end{};
+
+        for ( core::usize stream{}; stream < streamCount; ++stream ) {
+            end = eastl::max( end, parts.mOffsets[stream] + core::u64{ parts.mStoredVertexCount } * renderer::kMeshStreamStrides[stream] );
+        }
+
+        if ( reader.IsFailed() || end > attributeBytes || attributeBytes - end >= renderer::kMeshStreamStrides.back() ) {
+            reader.Fail();
+            return {};
+        }
+
+        parts.mAttributes.resize( static_cast<core::usize>( attributeBytes ) );
+
+        for ( core::usize stream{}; stream < streamCount; ++stream ) {
+            eastl::vector<core::ubyte> encoded{};
+            reader( encoded );
+            DecodeVertices( reader, encoded, parts.mAttributes.data() + parts.mOffsets[stream], parts.mStoredVertexCount, renderer::kMeshStreamStrides[stream] );
+        }
 
         if ( reader.IsFailed() ) {
             return {};
         }
 
-        return renderer::MeshRenderDataHandle::New( eastl::move( parts ) );
+        return core::Ref<renderer::MeshRenderData>::New( eastl::move( parts ) );
+    }
+
+    static auto GetPagesPath( const filesystem::Path& cook ) -> std::filesystem::path {
+        return cook.GetPathTyped<std::filesystem::path>().replace_extension( kModelPagesExtension );
+    }
+
+    // The pages of every virtual mesh, one after the other behind the file's stamp. They aren't compressed: they are
+    // packed already, and are read one at a time while the game runs.
+    static auto WritePages( const filesystem::Path& cook, const CookedModel& model ) -> bool {
+        core::u64 stamp{ static_cast<core::u64>( std::chrono::system_clock::now().time_since_epoch().count() ) };
+        core::u64 offset{ renderer::kVirtualPageAlignment };
+        bool isEmpty{ true };
+
+        for ( const auto& data: model.mRenderData ) {
+            if ( data && data->GetVirtualMesh() ) {
+                const auto pages{ data->GetVirtualMesh()->GetPages() };
+                stamp = HashBytes( stamp, pages.data(), glm::min<core::usize>( pages.size(), renderer::kVirtualPageAlignment ) );
+                isEmpty = false;
+            }
+        }
+
+        const auto path{ GetPagesPath( cook ) };
+        std::error_code error{};
+
+        if ( isEmpty ) {
+            std::filesystem::remove( path, error );
+            return true;
+        }
+
+        auto partial{ path };
+        partial += ".part";
+
+        {
+            std::ofstream file{ partial, std::ios::binary | std::ios::trunc };
+            constexpr core::ubyte padding[renderer::kVirtualPageAlignment - sizeof( stamp )]{};
+            file.write( reinterpret_cast<const char*>( &stamp ), sizeof( stamp ) );
+            file.write( reinterpret_cast<const char*>( padding ), sizeof( padding ) );
+
+            for ( const auto& data: model.mRenderData ) {
+                if ( data && data->GetVirtualMesh() ) {
+                    const auto pages{ data->GetVirtualMesh()->GetPages() };
+                    file.write( reinterpret_cast<const char*>( pages.data() ), static_cast<std::streamsize>( pages.size() ) );
+                }
+            }
+
+            if ( !file ) {
+                return false;
+            }
+        }
+
+        std::filesystem::rename( partial, path, error );
+
+        if ( error ) {
+            return false;
+        }
+
+        for ( const auto& data: model.mRenderData ) {
+            if ( data && data->GetVirtualMesh() ) {
+                auto mesh{ data->GetVirtualMesh() };
+                const core::u64 bytes{ mesh->GetPages().size() };
+                mesh->MoveToFile( { .mFile = filesystem::Path{ path }, .mStamp = stamp, .mOffset = offset, .mBytes = bytes } );
+                offset += bytes;
+            }
+        }
+
+        return true;
+    }
+
+    static auto WriteVirtualMesh( CookWriter& writer, const renderer::VirtualMesh& mesh ) -> void {
+        writer( mesh.GetDescription() );
+        writer( mesh.GetGroups() );
+        writer( mesh.GetNodes() );
+        writer( mesh.GetLinks().mFirst );
+        writer( mesh.GetLinks().mCoarser );
+        writer( mesh.GetSource().mStamp );
+        writer( mesh.GetSource().mOffset );
+        writer( mesh.GetSource().mBytes );
+    }
+
+    static auto ReadVirtualMesh( CookReader& reader, const std::filesystem::path& pages ) -> core::Ref<renderer::VirtualMesh> {
+        renderer::VirtualMeshDescription description{};
+        eastl::vector<renderer::VirtualGroup> groups{};
+        eastl::vector<renderer::VirtualNode> nodes{};
+        renderer::VirtualMeshLinks links{};
+        renderer::VirtualMeshSource source{ .mFile = filesystem::Path{ pages } };
+        reader( description );
+        reader( groups );
+        reader( nodes );
+        reader( links.mFirst );
+        reader( links.mCoarser );
+        reader( source.mStamp );
+        reader( source.mOffset );
+        reader( source.mBytes );
+
+        // The file may be of another cook, or gone with a cleared cache.
+        std::ifstream file{ pages, std::ios::binary };
+        std::error_code error{};
+        core::u64 stamp{};
+        file.read( reinterpret_cast<char*>( &stamp ), sizeof( stamp ) );
+        const bool isWhole{ file && stamp == source.mStamp && std::filesystem::file_size( pages, error ) >= source.mOffset + source.mBytes && !error };
+
+        if ( reader.IsFailed() || !isWhole || nodes.size() < description.mLevelCount || groups.empty() || links.mFirst.size() != groups.size() + 1 ) {
+            reader.Fail();
+            return {};
+        }
+
+        return core::Ref<renderer::VirtualMesh>::New( description, eastl::move( groups ), eastl::move( nodes ), eastl::move( links ), source );
     }
 
     // Every file the import read, with the stamp it had when the model was cooked.
@@ -555,7 +796,22 @@ namespace mikoto::asset {
     auto GetModelCookKey( const filesystem::Path& source, const ImportConfiguration& settings, const bool extractTextures ) -> core::u64 {
         auto hash{ HashValue( kCookHashOffset, kModelCookVersion ) };
         hash = HashCookedLayout( hash );
-        hash = HashValue( hash, settings );
+
+        // How levels of detail are chosen changes nothing that is cooked.
+        const bool choices[]{
+            settings.mImportMesh,
+            settings.mImportCameras,
+            settings.mCombineMeshes,
+            settings.mVirtualGeometry,
+            settings.mImportSkeletons,
+            settings.mImportAnimations,
+            settings.mImportTranslation,
+            settings.mImportRotation,
+            settings.mImportScale,
+            settings.mImportTextures,
+            settings.mImportMaterials,
+        };
+        hash = HashBytes( hash, choices, sizeof( choices ) );
         hash = HashValue( hash, extractTextures );
 
         const auto key{ filesystem::CacheDirectories::GetKey( source ) };
@@ -566,6 +822,14 @@ namespace mikoto::asset {
         return filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eModels, source, kModelCookExtension );
     }
 
+    // @returns The compressed size, or a Zstandard error.
+    static auto Compress( const eastl::span<const core::ubyte> source, const eastl::span<core::ubyte> target ) -> core::usize {
+        const eastl::unique_ptr<ZSTD_CCtx, decltype( &ZSTD_freeCCtx )> context{ ZSTD_createCCtx(), &ZSTD_freeCCtx };
+        ZSTD_CCtx_setParameter( context.get(), ZSTD_c_compressionLevel, kCookCompressionLevel );
+        ZSTD_CCtx_setParameter( context.get(), ZSTD_c_checksumFlag, 1 );
+        return ZSTD_compress2( context.get(), target.data(), target.size(), source.data(), source.size() );
+    }
+
     auto WriteCookedModel( const filesystem::Path& path, const core::u64 key, const filesystem::Path& source, const CookedModel& model ) -> bool {
         MKT_BEGIN_PROFILER();
 
@@ -573,6 +837,11 @@ namespace mikoto::asset {
 
         if ( model.mRenderData.size() != data.mMeshNodes.size() ) {
             MKT_THROW_RUNTIME_ERROR( "Cooked model needs one render data entry per mesh node." );
+        }
+
+        if ( !WritePages( path, model ) ) {
+            MKT_CORE_LOGGER_WARN( "Cannot write the virtual geometry of {}", path.GetC_Str() );
+            return false;
         }
 
         CookWriter writer{};
@@ -589,6 +858,11 @@ namespace mikoto::asset {
 
             if ( renderData ) {
                 WriteRenderData( writer, *renderData );
+                writer( static_cast<bool>( renderData->GetVirtualMesh() ) );
+
+                if ( renderData->GetVirtualMesh() ) {
+                    WriteVirtualMesh( writer, *renderData->GetVirtualMesh() );
+                }
             }
         }
 
@@ -615,12 +889,19 @@ namespace mikoto::asset {
             .mVersion = kModelCookVersion,
             .mKey = key,
             .mPayloadBytes = payload.size(),
-            .mChecksum = HashBytes( kCookHashOffset, payload.data(), payload.size() ),
         };
 
-        eastl::vector<core::ubyte> file( sizeof( header ) + payload.size() );
+        eastl::vector<core::ubyte> file( sizeof( header ) + ZSTD_compressBound( payload.size() ) );
         std::memcpy( file.data(), &header, sizeof( header ) );
-        std::memcpy( file.data() + sizeof( header ), payload.data(), payload.size() );
+
+        const auto compressed{ Compress( payload, { file.data() + sizeof( header ), file.size() - sizeof( header ) } ) };
+
+        if ( ZSTD_isError( compressed ) ) {
+            MKT_CORE_LOGGER_WARN( "Cannot compress the cooked model {}: {}", path.GetC_Str(), ZSTD_getErrorName( compressed ) );
+            return false;
+        }
+
+        file.resize( sizeof( header ) + compressed );
 
         if ( !filesystem::ReplaceFileContents( path, file.data(), file.size() ) ) {
             MKT_CORE_LOGGER_WARN( "Cannot write the cooked model {}", path.GetC_Str() );
@@ -649,17 +930,25 @@ namespace mikoto::asset {
         std::error_code error{};
         const auto fileBytes{ std::filesystem::file_size( path.GetPathTyped<std::filesystem::path>(), error ) };
 
-        if ( error || fileBytes != sizeof( header ) + header.mPayloadBytes ) {
+        if ( error || fileBytes < sizeof( header ) ) {
+            return eastl::nullopt;
+        }
+
+        eastl::vector<core::ubyte> compressed( static_cast<core::usize>( fileBytes ) - sizeof( header ) );
+        file.read( reinterpret_cast<char*>( compressed.data() ), static_cast<std::streamsize>( compressed.size() ) );
+
+        // The size stands in the file twice, and the frame carries a checksum.
+        if ( !file || ZSTD_getFrameContentSize( compressed.data(), compressed.size() ) != header.mPayloadBytes ) {
             return eastl::nullopt;
         }
 
         eastl::vector<core::ubyte> payload( static_cast<core::usize>( header.mPayloadBytes ) );
-        file.read( reinterpret_cast<char*>( payload.data() ), static_cast<std::streamsize>( payload.size() ) );
 
-        if ( !file || HashBytes( kCookHashOffset, payload.data(), payload.size() ) != header.mChecksum ) {
+        if ( ZSTD_decompress( payload.data(), payload.size(), compressed.data(), compressed.size() ) != payload.size() ) {
             return eastl::nullopt;
         }
 
+        compressed = {};
         CookReader reader{ payload };
 
         eastl::vector<eastl::pair<eastl::string, core::u64>> inputs{};
@@ -686,6 +975,13 @@ namespace mikoto::asset {
 
             if ( hasRenderData ) {
                 model.mRenderData[index] = ReadRenderData( reader );
+
+                bool isVirtual{};
+                reader( isVirtual );
+
+                if ( isVirtual && model.mRenderData[index] ) {
+                    model.mRenderData[index]->SetVirtualMesh( ReadVirtualMesh( reader, GetPagesPath( path ) ) );
+                }
             }
         }
 
@@ -712,6 +1008,12 @@ namespace mikoto::asset {
         }
 
         filesystem::CacheDirectories::Touch( path );
+
+        // Kept as long as the cook it belongs to.
+        if ( std::filesystem::exists( GetPagesPath( path ), error ) ) {
+            filesystem::CacheDirectories::Touch( filesystem::Path{ GetPagesPath( path ) } );
+        }
+
         return model;
     }
 }// namespace mikoto::asset

@@ -6,15 +6,41 @@ Open `Scene/Outlines.mktscn` and press Play. Walk with WASD ( Shift runs, Space 
 
 ## Stations
 
-1. **Color and width.** Three outlines, 2, 6 and up to 16 pixels wide. The third one's width follows a script.
-2. **Groups.** The same tower of blocks twice. On the left every block has group 4, so one line goes around the tower. On the right each block has a group of its own.
-3. **Hierarchy.** The cart's outline covers the wheels and the load under it. The lantern has an Outline of its own, in orange. The flag has one that is switched off, which keeps the cart's from covering it.
-4. **Behind a wall.** The patrol stays outlined where the wall hides it. Click the wall: the line gets faint behind it, then hidden, then as before.
-5. **In reach.** The chests' outlines fade in and widen as you walk closer.
-6. **Selected units.** Point at a unit for a white line of its own. Click units to select them: they share a group, so units that overlap on screen get one line.
-7. **Behind objects.** The same ball and block behind a low wall, three times, with **Behind objects** at 1, 0.3 and 0. The wall never gets a line of its own along its edge.
-8. **Added while playing.** Each click on the console adds an Outline to the next crate, the fourth removes them all.
-9. **What it goes around.** Text and an animated character, besides the meshes of the other stations.
+### Color and width
+
+Three outlines, 2, 6 and up to 16 pixels wide. The third one's width follows a script.
+
+### Groups
+
+The same tower of blocks twice. On the left every block has group 4, so one line goes around the tower. On the right each block has a group of its own.
+
+### Hierarchy
+
+The cart's outline covers the wheels and the load under it. The lantern has an Outline of its own, in orange. The flag has one that is switched off, which keeps the cart's from covering it.
+
+### Behind a wall
+
+The patrol stays outlined where the wall hides it. Click the wall: the line gets faint behind it, then hidden, then as before.
+
+### In reach
+
+Walk closer: the lines fade in and widen ( Outline.Width, Outline.Color ).
+
+### Selected units
+
+Point at a unit for a white line of its own. Click units to select them: they share a group, so units that overlap on screen get one line.
+
+### Behind objects
+
+The same ball and block behind a low wall, three times, with **Behind objects** at 1, 0.3 and 0. The wall never gets a line of its own along its edge.
+
+### Added while playing
+
+Each click on the console adds an Outline to the next crate, the fourth removes them all.
+
+### What it goes around
+
+Text and an animated character, besides the meshes of the other stations.
 
 ## Notes
 

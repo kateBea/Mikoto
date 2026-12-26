@@ -36,17 +36,20 @@ namespace mikoto::asset {
      * Bump it whenever an importer, the mesh optimizer, MeshRenderData's build or
      * the order of the cooked fields changes, so old cooks are imported again.
      */
-    inline constexpr core::u32 kModelCookVersion{ 3 };
+    inline constexpr core::u32 kModelCookVersion{ 8 };
 
     /** Extension of a cooked model file. */
     inline constexpr core::cstr kModelCookExtension{ ".mkmodel" };
+
+    /** Beside it: the pages of its virtual meshes, which are read one by one. */
+    inline constexpr core::cstr kModelPagesExtension{ ".mkpages" };
 
     /** A model after import, import settings and mesh optimization: everything MeshFactory needs. */
     struct CookedModel {
         ModelDataDescription mData{};
 
         /** One entry per mesh node; set for nodes that own their geometry, empty for aliases and lights. */
-        eastl::vector<renderer::MeshRenderDataHandle> mRenderData{};
+        eastl::vector<core::Ref<renderer::MeshRenderData>> mRenderData{};
     };
 
     /**
@@ -72,7 +75,8 @@ namespace mikoto::asset {
     /**
      * Writes a cooked model, recording the size and modification time of the source
      * and of every file it references. The file is replaced in one step, so readers
-     * never see half of it.
+     * never see half of it. Pages of virtual meshes go into a file of their own and
+     * leave memory.
      *
      * @param path Path from GetModelCookPath.
      * @param key Key from GetModelCookKey.

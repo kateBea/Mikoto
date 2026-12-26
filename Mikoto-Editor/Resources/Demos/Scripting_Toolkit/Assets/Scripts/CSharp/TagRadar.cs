@@ -15,7 +15,7 @@
 using Mikoto;
 
 /// <summary>
-/// Station 2, tags. Every glowing orb carries the Pickup tag and every red block the Hazard tag
+/// "Tags". Every glowing orb carries the Pickup tag and every red block the Hazard tag
 /// ( the Inspector's Tag, under the actor's name ). The radar finds them by tag each frame
 /// ( Actor.FindActorsWithTag ): orbs within RadarRange get a line from the player, and walking
 /// into one collects it. Hazards are solid; an overlap around the player finds what it touches
@@ -40,21 +40,19 @@ public sealed class TagRadar : Behaviour
     [Tooltip("How far around the player, in metres, hazards are felt.")]
     public float HazardRadius = 0.7f;
 
-    [Header("Scene")]
-    public string HudName = "Toolkit HUD";
-
     private static readonly Color RadarColor = new(0.35f, 1f, 0.6f);
     private static readonly Color HazardColor = new(1f, 0.2f, 0.15f);
 
     private Actor? _player;
-    private Canvas? _hud;
     private int _total;
     private int _collected;
+    private bool _touching;
+
+    private void Awake() => Demo.AddControls(panel => panel.Readout("Tags", Describe), 1);
 
     private void Start()
     {
         _player = Actor.FindWithTag("Player");
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
         _total = Actor.FindActorsWithTag(PickupTag).Length;
     }
 
@@ -97,7 +95,12 @@ public sealed class TagRadar : Behaviour
             touching |= actor.CompareTag(HazardTag);
         }
 
+        _touching = touching;
+    }
+
+    private string Describe()
+    {
         string status = _collected == _total ? "every orb collected" : $"{_collected} of {_total} orbs";
-        _hud?.SetText("Tags", $"2  Tags: {status}{(touching ? "    Ouch, a Hazard!" : "")}");
+        return _touching ? status + ", and ouch, a Hazard!" : status;
     }
 }

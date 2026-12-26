@@ -17,6 +17,7 @@
 #include <EASTL/memory.h>
 #include <EASTL/string.h>
 #include <EASTL/span.h>
+#include <EASTL/sort.h>
 #include <EASTL/vector.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unordered_map.h>
@@ -45,10 +46,12 @@
 #include <Assets/AssetModel.hh>
 #include <Assets/MeshFactory.hh>
 #include <Assets/GLTFImporter.hh>
+#include <Assets/Impostor.hh>
 #include <Assets/MeshOptimizer.hh>
 #include <Assets/ModelCook.hh>
 #include <Assets/AssimpImporter.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 #include <Assets/ModelUploadBatch.hh>
 #include <Assets/AssetRegistryService.hh>
 
@@ -216,7 +219,8 @@ namespace mikoto::asset {
         for ( core::usize index{}; index < nodes.size(); ++index ) {
             const auto& node{ nodes[index] };
 
-            if ( !IsCombinable( node ) ) {
+            // Joined meshes get levels of their own.
+            if ( !IsCombinable( node ) || node.mLevelOf >= 0 ) {
                 continue;
             }
 
@@ -236,7 +240,7 @@ namespace mikoto::asset {
         eastl::vector<core::i32> owners( nodes.size(), -1 );
 
         for ( core::usize index{}; index < nodes.size(); ++index ) {
-            if ( IsCombinable( nodes[index] ) ) {
+            if ( IsCombinable( nodes[index] ) || nodes[index].mLevelOf >= 0 ) {
                 continue;
             }
 
@@ -262,8 +266,120 @@ namespace mikoto::asset {
         nodes = eastl::move( result );
     }
 
+    // "Tree_LOD2_Bark": level 2 of "Tree_Bark".
+    struct LevelName {
+        eastl::string mBase{};
+        core::i32 mLevel{ -1 };
+    };
+
+    static auto ParseLevelName( const eastl::string& name ) -> LevelName {
+        static constexpr eastl::string_view kMark{ "_lod" };
+        eastl::string lower{ name };
+        lower.make_lower();
+        const auto mark{ lower.rfind( kMark.data() ) };
+        const auto digits{ mark == eastl::string::npos ? name.size() : mark + kMark.size() };
+        auto end{ digits };
+        core::i32 level{};
+
+        while ( end < name.size() && name[end] >= '0' && name[end] <= '9' && end - digits < 2 ) {
+            level = level * 10 + ( name[end] - '0' );
+            ++end;
+        }
+
+        return end > digits ? LevelName{ name.substr( 0, mark ) + name.substr( end ), level } : LevelName{ name };
+    }
+
+    /** Coarser versions a file brings along, by name. They stop being meshes of their own. */
+    static auto FindFileLevels( ModelDataDescription& data ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto& nodes{ data.mMeshNodes };
+        ankerl::unordered_dense::map<eastl::string, core::i32> finest{};
+        eastl::vector<LevelName> names( nodes.size() );
+
+        const auto getKey{ []( const eastl::string& base, core::u32 material ) {
+            return string::Format( "{}|{}", base, material );
+        } };
+
+        for ( core::usize index{}; index < nodes.size(); ++index ) {
+            if ( !nodes[index].mHasGeometry ) {
+                continue;
+            }
+
+            names[index] = ParseLevelName( nodes[index].mName );
+
+            if ( names[index].mLevel == 0 ) {
+                finest.try_emplace( getKey( names[index].mBase, nodes[index].MaterialIndex ), static_cast<core::i32>( index ) );
+                finest.try_emplace( names[index].mBase, static_cast<core::i32>( index ) );
+            }
+        }
+
+        for ( core::usize index{}; index < nodes.size(); ++index ) {
+            if ( names[index].mLevel <= 0 || !nodes[index].mSkinBinding.mJoints.empty() ) {
+                continue;
+            }
+
+            // A level in a material its full mesh doesn't have ( an old crossed card ) hides behind the first part.
+            auto found{ finest.find( getKey( names[index].mBase, nodes[index].MaterialIndex ) ) };
+            found = found != finest.end() ? found : finest.find( names[index].mBase );
+
+            if ( found != finest.end() ) {
+                nodes[index].mLevelOf = found->second;
+            }
+        }
+    }
+
+    /** What the file's levels of one node are made of, in the node's own space. */
+    struct FileLevels {
+        eastl::vector<eastl::vector<VertexDescription_Std430Alignment>> mVertices{};
+        eastl::vector<renderer::MeshLevelSource> mLevels{};
+    };
+
+    static auto GatherFileLevels( const ModelDataDescription& data, const core::usize node ) -> FileLevels {
+        const auto& nodes{ data.mMeshNodes };
+        eastl::vector<core::usize> found{};
+
+        for ( core::usize index{}; index < nodes.size(); ++index ) {
+            if ( nodes[index].mLevelOf == static_cast<core::i32>( node ) && nodes[index].MaterialIndex == nodes[node].MaterialIndex ) {
+                found.push_back( index );
+            }
+        }
+
+        eastl::sort( found.begin(), found.end(), [&]( const core::usize left, const core::usize right ) {
+            return ParseLevelName( nodes[left].mName ).mLevel < ParseLevelName( nodes[right].mName ).mLevel;
+        } );
+
+        FileLevels levels{};
+        levels.mVertices.reserve( found.size() );
+
+        for ( const auto index: found ) {
+            const auto& geometry{ nodes[GetGeometrySource( nodes[index], index )] };
+            auto& vertices{ levels.mVertices.emplace_back( geometry.mVertices ) };
+
+            // Files lay their levels out side by side at times: only turn and size count.
+            const auto turn{ glm::inverse( core::float3x3{ nodes[node].mTransform } ) * core::float3x3{ nodes[index].mTransform } };
+
+            if ( turn != core::float3x3{ 1.0f } ) {
+                const auto normalTurn{ glm::transpose( glm::inverse( turn ) ) };
+
+                for ( auto& vertex: vertices ) {
+                    vertex.mPosition = turn * vertex.mPosition;
+                    const auto normal{ normalTurn * vertex.mNormals };
+                    vertex.mNormals = glm::dot( normal, normal ) > 0.0f ? glm::normalize( normal ) : vertex.mNormals;
+                }
+            }
+
+            levels.mLevels.push_back( renderer::MeshLevelSource{
+                .mVertices = { vertices.data(), vertices.size() },
+                .mIndices = { geometry.mIndices.data(), geometry.mIndices.size() },
+            } );
+        }
+
+        return levels;
+    }
+
     /** Optimizes every mesh and builds its render data, in parallel: the work a cooked model saves. */
-    static auto CookGeometry( CookedModel& model ) -> void {
+    static auto CookGeometry( CookedModel& model, const bool isVirtual ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto& nodes{ model.mData.mMeshNodes };
@@ -284,7 +400,7 @@ namespace mikoto::asset {
             const auto& node{ nodes[index] };
             const auto source{ GetGeometrySource( node, index ) };
 
-            if ( node.mHasGeometry && source < nodes.size() && !used[source] ) {
+            if ( node.mHasGeometry && node.mLevelOf < 0 && source < nodes.size() && !used[source] ) {
                 used[source] = true;
                 skinned[source] = !node.mSkinBinding.mJoints.empty();
             }
@@ -301,10 +417,28 @@ namespace mikoto::asset {
                 return;
             }
 
-            model.mRenderData[index] = renderer::MeshRenderDataHandle::New(
+            const auto& materials{ model.mData.mMaterials };
+            const bool isCutout{ mesh.MaterialIndex < materials.size() && materials[mesh.MaterialIndex].mAlphaMode != material::AlphaMode::eOpaque };
+            const auto levels{ GatherFileLevels( model.mData, index ) };
+
+            model.mRenderData[index] = core::Ref<renderer::MeshRenderData>::New(
                 eastl::span<const VertexDescription_Std430Alignment>{ mesh.mVertices.data(), mesh.mVertices.size() },
-                eastl::span<const core::u32>{ mesh.mIndices.data(), mesh.mIndices.size() }, skinned[index] != 0 );
+                eastl::span<const core::u32>{ mesh.mIndices.data(), mesh.mIndices.size() }, skinned[index] != 0,
+                isCutout ? renderer::MeshKind::eCards : renderer::MeshKind::eSolid,
+                eastl::span<const renderer::MeshLevelSource>{ levels.mLevels.data(), levels.mLevels.size() } );
+
+            if ( isVirtual && !skinned[index] ) {
+                model.mRenderData[index]->SetVirtualMesh( renderer::BuildVirtualMesh( { mesh.mVertices.data(), mesh.mVertices.size() }, { mesh.mIndices.data(), mesh.mIndices.size() }, isCutout ) );
+            }
         } );
+
+        // Their geometry is part of the full mesh's now.
+        for ( core::usize index{}; index < nodes.size(); ++index ) {
+            if ( nodes[index].mLevelOf >= 0 && !used[index] ) {
+                nodes[index].mVertices.clear();
+                nodes[index].mIndices.clear();
+            }
+        }
     }
 
     auto MeshFactory::ImportModel( const ModelLoadDescription& description ) -> ModelHandle {
@@ -331,7 +465,7 @@ namespace mikoto::asset {
 
         if ( auto cooked{ ReadCookedModel( cookPath, cookKey ) } ) {
             MKT_CORE_LOGGER_DEBUG( "Using the cooked model for {}", source.GetC_Str() );
-            return ConstructModel( *cooked, source, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
+            return ConstructModel( *cooked, source, options, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
         }
 
         CookedModel cooked{};
@@ -347,16 +481,18 @@ namespace mikoto::asset {
 
         ApplyImportConfiguration( cooked.mData, options );
 
+        FindFileLevels( cooked.mData );
+
         if ( options.mCombineMeshes ) {
             CombineMeshes( cooked.mData );
         }
 
         if ( !IsEmptyImport( cooked.mData ) ) {
-            CookGeometry( cooked );
+            CookGeometry( cooked, options.mVirtualGeometry );
             WriteCookedModel( cookPath, cookKey, source, cooked );
         }
 
-        return ConstructModel( cooked, source, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
+        return ConstructModel( cooked, source, options, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
     }
 
     auto MeshFactory::CreateModel( eastl::string_view name, eastl::vector<MeshNodeDescription> nodes ) -> ModelHandle {
@@ -366,11 +502,11 @@ namespace mikoto::asset {
         model.mData.mName = name;
         model.mData.mMeshNodes = eastl::move( nodes );
         model.mData.mMaterials.emplace_back();
-        CookGeometry( model );
-        return ConstructModel( model, {}, false );
+        CookGeometry( model, false );
+        return ConstructModel( model, {}, {}, false );
     }
 
-    auto MeshFactory::ConstructModel( CookedModel& model, const Path& source, bool loadTextures ) -> ModelHandle {
+    auto MeshFactory::ConstructModel( CookedModel& model, const Path& source, const ImportConfiguration& options, bool loadTextures ) -> ModelHandle {
         MKT_BEGIN_PROFILER();
 
         auto& data{ model.mData };
@@ -434,6 +570,7 @@ namespace mikoto::asset {
         if ( loadTextures ) {
             struct TextureWork {
                 filesystem::Path mPath{};
+                TextureKind mKind{};
                 ImageHandle mImage{};
                 renderer::rhi::TextureHandle mTexture{};
             };
@@ -446,11 +583,13 @@ namespace mikoto::asset {
                 for ( auto& [relativePath, map]: material.mTextureBindings ) {
                     const filesystem::Path path{ ( directory / relativePath.GetPathTyped<std::filesystem::path>() ).lexically_normal() };
 
-                    eastl::string key{ path.GetAbsolute() };
+                    // A file used as color and as data becomes two textures.
+                    const auto kind{ material::GetTextureKind( map.mMapType ) };
+                    const auto key{ string::Format( "{}|{}", path.GetAbsolute(), static_cast<core::u32>( kind ) ) };
                     const auto [entry, added]{ unique.try_emplace( key, textures.size() ) };
 
                     if ( added ) {
-                        textures.push_back( { path } );
+                        textures.push_back( { path, kind } );
                     }
 
                     bindings.emplace_back( &map, entry->second );
@@ -467,7 +606,11 @@ namespace mikoto::asset {
                 const core::usize count{ eastl::min( window, textures.size() - begin ) };
                 RunImportJobs( count, [&]( core::usize offset ) {
                     auto& texture{ textures[begin + offset] };
-                    texture.mImage = LoadTextureImage( texture.mPath, compress );
+                    texture.mImage = LoadTextureImage( texture.mPath, texture.mKind, compress );
+
+                    if ( texture.mImage->mIsPreview ) {
+                        AssetRegistryService::Get()->RefineTexture( texture.mPath, texture.mKind );
+                    }
                 } );
 
                 for ( core::usize offset{}; offset < count; ++offset ) {
@@ -481,7 +624,7 @@ namespace mikoto::asset {
                         .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
                         .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource |
                                        renderer::rhi::TextureUsageFlagsBits::CopyDest )
-                        .SetFormat( GetTextureFormat( image->mFormat ) ) };
+                        .SetFormat( GetTextureFormat( image->mFormat, texture.mKind ) ) };
 
                     texture.mTexture = mDevice->CreateTexture( desc );
                     uploads.Write( texture.mTexture, image->mBufferSpan->GetData(), image->mBufferSpan->GetSize() );
@@ -491,21 +634,18 @@ namespace mikoto::asset {
                 }
             }
 
-            // All current material maps use the same linear image resource; sampler/material
-            // properties remain per binding. Future sRGB views must extend this compatibility key.
             for ( const auto& [map, index]: bindings ) {
                 map->mTexture = textures[index].mTexture;
             }
         }
 
-        struct GeometryResources {
-            BufferHandle mVertices{};
-            BufferHandle mIndices{};
-            renderer::MeshRenderDataHandle mRenderData{};
-        };
+        for ( auto& mesh: model.mRenderData ) {
+            if ( mesh ) {
+                mesh->SetLodSettings( options.mLods );
+            }
+        }
 
         core::u32 meshIndex{ 0 };
-        eastl::vector<GeometryResources> geometry( data.mMeshNodes.size() );
 
         for ( auto& meshNode: data.mMeshNodes ) {
             auto meshCreateInfo{ MeshCreateDescription{}
@@ -532,65 +672,30 @@ namespace mikoto::asset {
                 continue;
             }
 
-            const auto geometrySource{ GetGeometrySource( meshNode, meshIndex ) };
+            // A level shows the mesh it belongs to, which picks the level by itself.
+            const auto shown{ meshNode.mLevelOf < 0 ? core::usize{ meshIndex } : static_cast<core::usize>( meshNode.mLevelOf ) };
+
+            if ( shown >= data.mMeshNodes.size() ) {
+                MKT_THROW_RUNTIME_ERROR( "Model level belongs to a node that does not exist." );
+            }
+
+            const auto geometrySource{ GetGeometrySource( data.mMeshNodes[shown], shown ) };
+            const auto materialIndex{ data.mMeshNodes[shown].MaterialIndex };
+            meshCreateInfo.mIsLevel = meshNode.mLevelOf >= 0;
 
             if ( geometrySource >= data.mMeshNodes.size() ) {
                 MKT_THROW_RUNTIME_ERROR( "Model node draws geometry that does not exist." );
             }
 
             const auto& sourceMesh{ data.mMeshNodes[geometrySource] };
-            auto& resources{ geometry[geometrySource] };
 
             if ( sourceMesh.mVertices.empty() || sourceMesh.mIndices.empty() || !model.mRenderData[geometrySource] ) {
                 MKT_THROW_RUNTIME_ERROR( "Model contains an empty primitive." );
             }
 
-            if ( !resources.mVertices ) {
-                auto verticesDesc{ renderer::rhi::BufferCreateDescription{}
-                    .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::Vertex | 
-                        renderer::rhi::BufferUsageFlagsBits::CopyDest | 
-                        renderer::rhi::BufferUsageFlagsBits::CopySource )
-                    .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
-                    .SetCpuAccessType( renderer::rhi::AccessType::eRead ) };
-                verticesDesc.mElementSize = MKT_VECTOR_SIZE_BYTES( sourceMesh.mVertices );
-                resources.mVertices = mDevice->CreateBuffer( verticesDesc );
-
-                auto indicesDesc{ renderer::rhi::BufferCreateDescription{}
-                    .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::Index | 
-                        renderer::rhi::BufferUsageFlagsBits::CopyDest | 
-                        renderer::rhi::BufferUsageFlagsBits::CopySource )
-                    .SetHeapType( renderer::rhi::HeapType::eDeviceLocal )
-                    .SetCpuAccessType( renderer::rhi::AccessType::eRead )
-                    .SetFormat( renderer::rhi::Format::eR32_UINT ) };
-                indicesDesc.mElementSize = MKT_VECTOR_SIZE_BYTES( sourceMesh.mIndices );
-                resources.mIndices = mDevice->CreateBuffer( indicesDesc );
-
-                uploads.Write( resources.mVertices, sourceMesh.mVertices.data(), verticesDesc.mElementSize, renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::VertexInput,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::VertexAttributeRead,
-                    .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
-                } );
-
-                // Index fetch is a separate stage from vertex attribute/shader work.
-                // D3D12 rejects INDEX_BUFFER access with VERTEX_SHADING sync at Close().
-                // https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html#access-bits-barrier-sync-compatibility
-                uploads.Write( resources.mIndices, sourceMesh.mIndices.data(), indicesDesc.mElementSize, renderer::rhi::ResourceUsage{
-                    .mStages = renderer::rhi::PipelineStageFlagsBits::IndexInput,
-                    .mAccess = renderer::rhi::BarrierAccessFlagsBits::IndexRead,
-                    .mLayout = renderer::rhi::TextureLayoutBits::Unknown,
-                } );
-
-                resources.mRenderData = model.mRenderData[geometrySource];
-            }
-
-            meshCreateInfo
-                .SetVertices( resources.mVertices )
-                .SetIndices( resources.mIndices )
-                .SetMaterial( data.mMaterials[meshNode.MaterialIndex] );
-            meshCreateInfo.mMaterialSourceIndex = meshNode.MaterialIndex;
-
-            meshCreateInfo.mCollisionVertices.reserve( sourceMesh.mVertices.size() );
-            meshCreateInfo.mRenderData = resources.mRenderData;
+            meshCreateInfo.SetMaterial( data.mMaterials[materialIndex] );
+            meshCreateInfo.mMaterialSourceIndex = materialIndex;
+            meshCreateInfo.mRenderData = model.mRenderData[geometrySource];
 
             eastl::vector<core::float4x4> collisionPalette( meshNode.mSkinBinding.mJoints.size() );
 
@@ -599,14 +704,16 @@ namespace mikoto::asset {
                 MKT_THROW_RUNTIME_ERROR( "Cannot build the mesh's rest-pose collision palette." );
             }
 
-            for ( const auto& vertex: sourceMesh.mVertices ) {
-                const auto position{ collisionPalette.empty()
-                                         ? core::float3{ meshNode.mSkinBinding.mBindPoseTransform * core::float4{ vertex.mPosition, 1.0f } }
-                                         : SkinVertexPosition( { vertex.mPosition, vertex.mJoints0, vertex.mWeights0, vertex.mJoints1, vertex.mWeights1 }, collisionPalette ) };
-                meshCreateInfo.mCollisionVertices.push_back( position );
-            }
+            // An unskinned mesh rests where its vertices are, unless the file places it once more.
+            if ( !collisionPalette.empty() || meshNode.mSkinBinding.mBindPoseTransform != core::float4x4{ 1.0f } ) {
+                meshCreateInfo.mRestPositions.reserve( sourceMesh.mVertices.size() );
 
-            meshCreateInfo.mCollisionIndices.assign( sourceMesh.mIndices.begin(), sourceMesh.mIndices.end() );
+                for ( const auto& vertex: sourceMesh.mVertices ) {
+                    meshCreateInfo.mRestPositions.push_back( collisionPalette.empty()
+                        ? core::float3{ meshNode.mSkinBinding.mBindPoseTransform * core::float4{ vertex.mPosition, 1.0f } }
+                        : SkinVertexPosition( { vertex.mPosition, vertex.mJoints0, vertex.mWeights0, vertex.mJoints1, vertex.mWeights1 }, collisionPalette ) );
+                }
+            }
 
             if ( !meshNode.mSkinBinding.mJoints.empty() ) {
                 meshCreateInfo.mSkinningVertices.reserve( sourceMesh.mVertices.size() );
@@ -621,7 +728,17 @@ namespace mikoto::asset {
         }
 
         uploads.Finish();
-        return ModelHandle::New( eastl::move( modelDescription ) );
+        auto result{ ModelHandle::New( eastl::move( modelDescription ) ) };
+        const bool hasImpostors{ mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eVulkan ) || mDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) };
+
+        if ( options.mImpostor.mIsEnabled && hasImpostors && !source.IsEmpty() ) {
+            if ( auto impostor{ Impostor::Load( source ) } ) {
+                impostor->CreateTextures( *mDevice );
+                result->SetImpostor( eastl::move( impostor ), options.mImpostor.mScreenHeight );
+            }
+        }
+
+        return result;
     }
 
     auto MeshFactory::Initialize() -> void {

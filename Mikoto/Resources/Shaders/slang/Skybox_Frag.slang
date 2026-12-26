@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Select the configured environment representation for the visible background. Original and
-// prefiltered sky sampling share the uploaded exposure and display settings.
+// prefiltered sky sampling share the uploaded settings.
 
 #pragma once
 
@@ -47,8 +47,6 @@ struct DrawParams {
     uint mBackGroundType;// Prefilter map, Original skybox, clear color
 
     uint mMaxMipLevel;
-    float mExposure;
-    float mGamma;
     float mSkyboxBlur;
 };
 

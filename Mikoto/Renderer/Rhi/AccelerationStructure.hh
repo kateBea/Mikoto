@@ -20,6 +20,7 @@
 #include <EASTL/vector.h>
 
 #include <Renderer/Rhi/Buffer.hh>
+#include <Renderer/Rhi/ShaderResource.hh>
 
 namespace mikoto::renderer::rhi {
 
@@ -29,16 +30,20 @@ namespace mikoto::renderer::rhi {
         eTopLevel
     };
 
+    /** How a bottom level follows a mesh whose vertices change. */
+    enum class AccelStructureUpdate {
+        eNever, /**< Built for good; Compact makes it smaller. */
+        eRefit, /**< Its boxes can be moved to the new vertices, which is much cheaper than another build. */
+    };
+
     /** What rays are traced against: a mesh ( bottom level ) or a scene of meshes ( top level ). */
-    class IAccelerationStructure : public DeviceObject {
+    class IAccelerationStructure : public ShaderResource {
     public:
-        using DeviceObject::Initialize;
+        using ShaderResource::Initialize;
 
         /**
-         * Record initial immutable builds on the graphics queue before any trace.
-         * Build and trace may share a submission. Do not discard that recording.
-         * Input data must be valid and ready; modifying geometry requires a new AS.
-         * TLAS builds its previously unbuilt BLAS dependencies automatically.
+         * Where instances and shaders find it. It has to be built before anything traces it
+         * ( ICommandList::Build ), on the graphics queue; the same submission may do both.
          */
         virtual auto GetAddress() const -> DeviceAddress = 0;
 
@@ -105,6 +110,11 @@ namespace mikoto::renderer::rhi {
             0, 1, 0, 0, 0, 0, 1, 0 };
         core::u32 mInstanceID{};
         core::u8 mMask{ 0xFF };
+
+        /** Rays that skip back faces still hit this instance's. */
+        bool mIsDoubleSided{ true };
+        /** Off: a ray asks the shader about each hit ( cut-outs, blended surfaces ) where one can answer. */
+        bool mIsOpaque{ true };
     };
 
     /** The triangles of a bottom level, or the instances of a top level. */
@@ -127,6 +137,17 @@ namespace mikoto::renderer::rhi {
          */
         OpacityMicromapHandle mOpacityMicromap{};
         eastl::vector<RayTracingInstance> mInstances{};
+
+        AccelStructureUpdate mUpdate{ AccelStructureUpdate::eNever };
+        /** Nonzero: room for a compacted copy of another bottom level, which Compact fills. It has no geometry of its own. */
+        core::usize mCompactedSize{};
+    };
+
+    /** One structure to build. */
+    struct AccelStructureBuild {
+        IAccelerationStructure *mStructure{};
+        /** Keeps the structure and moves its boxes; it has to be built already, with AccelStructureUpdate::eRefit. */
+        bool mIsRefit{};
     };
 }
 

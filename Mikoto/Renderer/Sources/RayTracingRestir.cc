@@ -66,8 +66,9 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::CreateRestirResources( FrameGraph &graph ) -> void {
-        const u32 pixels{ mDimensions.x * mDimensions.y };
-        const uint2 blocks{ ( mDimensions + uint2{ kRestirReservoirBlock - 1 } ) / kRestirReservoirBlock };
+        const auto dimensions{ GetFrameDimensions() };
+        const u32 pixels{ dimensions.x * dimensions.y };
+        const uint2 blocks{ ( dimensions + uint2{ kRestirReservoirBlock - 1 } ) / kRestirReservoirBlock };
         const usize reservoirs{ eastl::max( usize{ blocks.x } * blocks.y * kRestirReservoirBlock * kRestirReservoirBlock * kRestirReservoirArrays, usize{ 1 } ) };
         const usize records{ eastl::max( usize{ pixels }, usize{ 1 } ) };
         const auto createBuffer{ [&graph]( cstr name, const usize bytes ) {
@@ -105,12 +106,20 @@ namespace mikoto::renderer {
     // This frame's records: the surface buffer the trace writes alternates with last frame's, and
     // temporal reuse starts over after a camera cut, a resize or a change of the scene's lights.
     auto RayTracingModule::PrepareRestirUpload( TransferContext &context ) -> void {
-        if ( !mTracePassUsesRestir || !mReconstructionPipeline.mHandle ) {
+        if ( !mTracePassUsesRestir ) {
             mFrameConstants.mRestir = 0;
             return;
         }
 
-        const bool sameScene{ mRestirGeometryRevision == mGeometryRevision };
+        // A finished picture gathers no more light: what the last traced frame left stays the last frame's.
+        if ( mIsPictureFinished ) {
+            return;
+        }
+
+        // Things that move keep their history: motion vectors find it. Lights are known by their place in the
+        // list, so another number of them starts over.
+        const u32 lightCount{ mSharedRay->mPackedScene.mLightCount };
+        const bool sameScene{ mRestirTopologyRevision == mTopologyRevision && mRestirLightCount == lightCount };
         const u32 current{ mRestirFrameCount & 1u };
 
         const bool direct{ ( mRestirFlags & kRestirDirect ) != 0 };
@@ -123,17 +132,20 @@ namespace mikoto::renderer {
             .mReservoirs = direct ? context.GetAddress( mRestirReservoirs ) : 0,
             .mGiSamples = indirect ? context.GetAddress( mRestirGiSamples ) : 0,
             .mGiReservoirs = indirect ? context.GetAddress( mRestirGiReservoirs ) : 0,
-            .mDimensions = mDimensions,
+            .mDimensions = GetFrameDimensions(),
             .mFrameIndex = mRestirFrameCount,
-            .mHistoryValid = mRestirFrameCount > 0 && sameScene && mReconstructionHistoryValid ? 1u : 0u,
-            .mColorImage = mReconstructionData.mImages0.x,
-            .mSamples = eastl::max( mActivePathSamples, 1u ),
+            .mHistoryValid = mRestirFrameCount > 0 && sameScene && mHasLastFrame ? 1u : 0u,
+            .mColorImage = mDenoiserData.mSignalImages.x,
+            .mSamples = mTracePassUsesPathTracing ? eastl::max( mActivePathSamples, 1u ) : 1u,
             .mLightCandidates = kRestirLightCandidates,
-            .mFlags = mRestirFlags,
+            .mFlags = mRestirFlags | ( mTracePassUsesPathTracing ? 0u : kRestirDiffuse ),
             .mPtReservoirs = paths ? context.GetAddress( mRestirPtReservoirs ) : 0,
+            .mDiffuseImage = mDenoiserData.mSignalImages.y,
+            .mSpecularImage = mDenoiserData.mSignalImages.z,
         };
 
-        mRestirGeometryRevision = mGeometryRevision;
+        mRestirTopologyRevision = mTopologyRevision;
+        mRestirLightCount = lightCount;
         ++mRestirFrameCount;
 
         mFrameUploads.UploadValue( mRestirFrameBuffer, 0, mRestirFrame );
@@ -149,8 +161,8 @@ namespace mikoto::renderer {
                 .AddMacro( macro, pass ) );
         } };
 
-        // DI and GI: candidates and temporal reuse, then spatial reuse and shading into DLSS RR's noisy
-        // colour. PT after them: its four passes, each reading what the one before wrote.
+        // DI and GI: candidates and temporal reuse, then spatial reuse and shading into the noisy
+        // picture. PT after them: its four passes, each reading what the one before wrote.
         eastl::fixed_vector<eastl::pair<cstr, FGPipelineHandle>, 6> passes{};
 
         if ( mRestirFlags & ( kRestirDirect | kRestirIndirect ) ) {
@@ -172,16 +184,25 @@ namespace mikoto::renderer {
             const auto stage{ FGPipelineStage::eComputeShader };
             auto task{ FGTask::Compute( name ) };
 
-            DeclareSceneReads( task, stage, graph, atmosphere, true );
+            DeclareSceneReads( task, stage, graph, atmosphere, mTracePassUsesPathTracing );
             DeclareRestirBuffers( task, stage, false );
-            task.Writes( stage, mReconstructionInputs.mNoisyColor );
+
+            if ( mLightChange.mHandle ) {
+                task.ReadsStorage( stage, mLightChange );
+            }
+
+            for ( const auto signal: { mSignals.mColor, mSignals.mDiffuse, mSignals.mSpecular } ) {
+                if ( signal.mHandle ) {
+                    task.Writes( stage, signal );
+                }
+            }
 
             graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &context, Blackboard & ) {
-                if ( !mCanTraceFrame ) {
+                if ( !IsTracing() ) {
                     return;
                 }
 
-                const auto groups{ ( mDimensions + uint2{ kRestirGroupSize - 1 } ) / kRestirGroupSize };
+                const auto groups{ ( GetFrameDimensions() + uint2{ kRestirGroupSize - 1 } ) / kRestirGroupSize };
                 context.Bind( pipeline );
                 context.SetParameters( context.GetAddress( mFrameConstantsBuffer ) );
                 context.Dispatch( groups.x, groups.y, 1 );

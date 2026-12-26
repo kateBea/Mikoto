@@ -4,7 +4,7 @@
 #include <MikotoScript.hh>
 
 // Station 4: G counts down in a C++20 coroutine ( co_await WaitForSeconds ). Pressing G again
-// stops the running one ( StopCoroutine ) and starts a new one. After "Go!" it waits for H
+// stops the running one ( StopCoroutine ) and starts a new one. After "Go!" it waits for K
 // ( WaitUntil ).
 MKT_CLASS()
 class Countdown final : public mikoto::script::Behaviour {

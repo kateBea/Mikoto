@@ -1,7 +1,6 @@
 # The Cornell box: diffuse interreflection, colour bleeding and soft shadows from one area light.
 # A reference scene: render it in Rendering > Reference Renders and keep it as a golden image.
 # Albedos and light radiance follow the common RGB Cornell box. Walls are diffuse, without specular.
-
 {
   "Version": 5,
   "RelativeAssetPaths": true,
@@ -9,6 +8,62 @@
   "EnvironmentLightingSource": 1,
   "ToneMapping": 0,
   "Objects": [
+    {
+      "Type": 0,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{\"OpensGuideOnce\":false}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true,\"PathTracer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
     {
       "Type": 5,
       "ID": 1,
@@ -567,10 +622,18 @@
           0,
           0,
           1
-        ],
-        "Gamma": 2.2,
-        "Exposure": 1.0
-      }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":1}"
+        }
+      ]
     }
   ],
   "Materials": [

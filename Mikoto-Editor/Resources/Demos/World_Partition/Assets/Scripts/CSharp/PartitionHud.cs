@@ -15,7 +15,7 @@
 using Mikoto;
 
 /// <summary>
-/// Lists the moving actors on the HUD: where each one is while its cell is loaded, or that it is
+/// Lists the moving actors in the interface: where each one is while its cell is loaded, or that it is
 /// away. Actor.Find gives nothing for an actor in an unloaded cell, and the same actor again once
 /// it is back.
 /// </summary>
@@ -27,35 +27,25 @@ public sealed class PartitionHud : Behaviour
     public string PlayerName = "Player / WASD walk, Shift run, Space jump";
     public string[] Tracked = [];
 
-    private Canvas _hud = null!;
-
-    private void Start()
+    private void Awake() => Demo.AddControls(panel =>
     {
-        _hud = GetComponent<Canvas>()!;
-    }
+        panel.Readout("You", () => Actor.Find(PlayerName)?.Transform is { } player ? $"in cell {DescribeCell(player.Position)}" : "");
 
-    private void Update()
-    {
-        if (Actor.Find(PlayerName)?.Transform is { } player)
+        foreach (string name in Tracked)
         {
-            _hud.SetText("Player", $"You are in cell {DescribeCell(player.Position)}");
+            panel.Readout(name, () => Describe(name));
         }
-
-        for (int index = 0; index < Tracked.Length; ++index)
-        {
-            _hud.SetText($"Line {index}", Describe(Tracked[index]));
-        }
-    }
+    });
 
     private string Describe(string name)
     {
         if (Actor.Find(name) is not { } actor)
         {
-            return $"{name}: away, its cell is not loaded";
+            return "away, its cell is not loaded";
         }
 
         string walked = actor.GetComponent<CellPatrol>() is { } patrol ? $", walked {patrol.Walked:0} m" : "";
-        return $"{name}: here, cell {DescribeCell(actor.Transform!.Position)}{walked}";
+        return $"here, cell {DescribeCell(actor.Transform!.Position)}{walked}";
     }
 
     private string DescribeCell(Vector3 position)

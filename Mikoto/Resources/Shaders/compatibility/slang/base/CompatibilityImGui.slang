@@ -21,7 +21,8 @@ struct CompatibilityImGuiParameters {
     float2 mScale;          // from the window's points to clip space
     float2 mTranslation;
     uint mChannels;         // ImageChannels
-    uint3 mPadding;
+    uint mEncoding;         // ImageEncoding
+    uint2 mPadding;
 };
 
 [[vk::binding( 0, 0 )]] ConstantBuffer<CompatibilityImGuiParameters> parameters : register( b0 );

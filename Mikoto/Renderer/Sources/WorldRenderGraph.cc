@@ -22,7 +22,10 @@
 #include <Renderer/Core/WorldRenderGraph.hh>
 
 namespace mikoto::renderer {
-    WorldRenderGraph::WorldRenderGraph() = default;
+    WorldRenderGraph::WorldRenderGraph( const core::cstr name )
+        : mName{ name } {
+    }
+
     WorldRenderGraph::~WorldRenderGraph() = default;
 
     auto WorldRenderGraph::AddWork( eastl::string_view name, Registration registration, Preparation preparation ) -> void {
@@ -57,7 +60,7 @@ namespace mikoto::renderer {
             auto &profiler{ system->GetContext()->GetGpuProfiler() };
 
             if ( mGpuView == GpuView::kNone ) {
-                mGpuView = profiler.AddView( "World" );
+                mGpuView = profiler.AddView( mName );
             }
 
             mGraph->SetGpuProfiler( profiler, mGpuView );

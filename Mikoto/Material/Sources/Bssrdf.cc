@@ -127,7 +127,7 @@ namespace mikoto::material {
 
     // The effective ( multiple-scattering ) albedo of rho: the profile's integral over the surface,
     // rho_eff = ∫ 2πr·S_r( r ) dr, by the trapezoid rule on the profile's radii.
-    MKT_NODISCARD static auto GetEffectiveAlbedo( const f32 rho, const f32 g, const f32 eta ) -> f32 {
+    auto GetEffectiveAlbedo( const f32 rho, const f32 g, const f32 eta ) -> f32 {
         f32 radius{};
         f32 previousRadius{};
         f32 previousValue{};

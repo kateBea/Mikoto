@@ -8,4 +8,6 @@ Eric Veach's test of multiple importance sampling (thesis, 1997, figure 9.2). Fo
 
 Plate roughnesses are GGX alpha 0.005, 0.02, 0.05 and 0.1 as in Mitsuba's version; light radiances follow 1 / r², 800 at the smallest. A dim area light lights the backdrop.
 
-References: [Veach thesis, chapter 9](https://graphics.stanford.edu/papers/veach_thesis/), [PBRT 13.4](https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/Path_Tracing).
+## Sources
+
+[Veach thesis, chapter 9](https://graphics.stanford.edu/papers/veach_thesis/), [PBRT 13.4](https://pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/Path_Tracing).

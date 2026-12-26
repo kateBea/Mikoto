@@ -70,15 +70,14 @@ namespace mikoto::renderer {
 
     /** A view's probes as shaders read them. */
     struct alignas( 16 ) ReflectionProbeFrame {
-        core::float4 mGridSize{}; /**< the view's cluster grid */
+        core::uint4 mGrid{}; /**< the view's clusters across, down and in depth, and all of them; 0 without a grid */
 
         // Buffer addresses.
         core::u64 mRecords{};
         core::u64 mClusters{};
 
         core::u32 mCount{};
-        core::u32 mClusterCount{};
-        core::u32 mPadding[2]{};
+        core::u32 mPadding[3]{};
     };
 
     /** The probes' buffers in the graph. */

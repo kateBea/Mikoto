@@ -228,6 +228,7 @@ namespace mikoto::editor {
             mSnapshot.streamingLoading = streaming.mLoading;
             mSnapshot.streamingEvicted = streaming.mEvictedAssets;
             mSnapshot.streamingOverBudget = streaming.mOverBudget;
+            mSnapshot.textureResidency = assets->GetResidencyStatistics();
         }
 
         mSnapshot.cpu = core::SystemStats::Get()->GetCpuName();
@@ -244,6 +245,14 @@ namespace mikoto::editor {
             mSnapshot.gpu = device->GetDeviceName();
             mSnapshot.gpuHeapUsage = static_cast<double>( device->GetMemoryUsage() );
             mSnapshot.gpuSubmissions = CountPendingSubmissions( *device );
+            mSnapshot.gpuObjectsWaiting = device->GetLifetimeStatistics().mWaitingObjects;
+
+            if ( const auto* heap{ device->GetDescriptorHeap() } ) {
+                const auto statistics{ heap->GetStatistics() };
+                const auto textures{ static_cast<core::usize>( rhi::DescriptorKind::eTexture ) };
+                mSnapshot.shaderTextures = statistics.mUsed[textures];
+                mSnapshot.shaderTextureCapacity = statistics.mCapacity[textures];
+            }
 
             const auto process{ device->GetProcessMemoryUsage() };
             mSnapshot.processGpuMemoryAvailable = process.mAvailable;
@@ -305,6 +314,8 @@ namespace mikoto::editor {
             mSnapshot.renderWidth = as<core::u32>( width );
             mSnapshot.renderHeight = as<core::u32>( height );
             mSnapshot.decalBinning = GetDiagnostics( renderer ).GetDecalDiagnostics();
+            mSnapshot.lightGrid = GetDiagnostics( renderer ).GetLightGridStatistics();
+            mSnapshot.surfaces = GetDiagnostics( renderer ).GetSurfaceStatistics();
         }
 
         CaptureAllocations();
@@ -544,6 +555,11 @@ namespace mikoto::editor {
             Row( MKT_LOC( "stats_gpu_usage_backend_estimate" ).c_str(), mSnapshot.gpu.empty() ? unavailable.c_str() : Memory( mSnapshot.gpuHeapUsage ).c_str(),
                 MKT_LOC( "stats_backend_dependent_heap_accounting_this_is_not_the_process_vram" ).c_str() );
             Row( MKT_LOC( "stats_gpu_submissions" ).c_str(), string::Format( "{}", mSnapshot.gpuSubmissions ).c_str(), MKT_LOC( "stats_gpu_submissions_help" ).c_str() );
+            Row( MKT_LOC( "stats_gpu_objects_waiting" ).c_str(), string::Format( "{}", mSnapshot.gpuObjectsWaiting ).c_str(), MKT_LOC( "stats_gpu_objects_waiting_help" ).c_str() );
+
+            if ( mSnapshot.shaderTextureCapacity ) {
+                Row( MKT_LOC( "stats_gpu_descriptors" ).c_str(), string::Format( "{} / {}", mSnapshot.shaderTextures, mSnapshot.shaderTextureCapacity ).c_str(), MKT_LOC( "stats_gpu_descriptors_help" ).c_str() );
+            }
             ImGui::EndTable();
         }
 
@@ -553,6 +569,17 @@ namespace mikoto::editor {
             Row( MKT_LOC( "stats_streaming_payload_budget" ).c_str(),
                 MKT_LOC( mSnapshot.streamingOverBudget ? "stats_streaming_over_budget" : "stats_within_budget" ).c_str(),
                 mSnapshot.streamingOverBudget ? MKT_LOC( "stats_exceeded_referenced_assets_remain_resident" ).c_str() : nullptr );
+
+            if ( const auto& textures{ mSnapshot.textureResidency }; textures.mTextures > 0 ) {
+                Row( MKT_LOC( "stats_streamed_textures" ).c_str(),
+                    string::Format( fmt::runtime( MKT_LOC( "stats_streamed_textures_value" ).c_str() ), Memory( double( textures.mTextureBytes ) ),
+                        Memory( double( textures.mTextureBudgetBytes ) ), textures.mWaiting ).c_str(),
+                    MKT_LOC( "stats_streamed_textures_help" ).c_str() );
+                Row( MKT_LOC( "stats_streamed_textures_wanted" ).c_str(), Memory( double( textures.mWantedBytes ) ).c_str(),
+                    MKT_LOC( "stats_streamed_textures_wanted_help" ).c_str() );
+                Row( MKT_LOC( "stats_largest_texture" ).c_str(), string::Format( "{}", textures.mLargestSize ).c_str(), MKT_LOC( "stats_largest_texture_help" ).c_str() );
+            }
+
             Row( MKT_LOC( "stats_assets_evicted_from_cache" ).c_str(), string::Format( "{}", mSnapshot.streamingEvicted ).c_str() );
             ImGui::EndTable();
         }
@@ -991,14 +1018,22 @@ namespace mikoto::editor {
             Row( MKT_LOC( "stats_render_resolution" ).c_str(), string::Format( "{} x {}", mSnapshot.renderWidth, mSnapshot.renderHeight ).c_str() );
             Row( MKT_LOC( "stats_entities_meshes" ).c_str(), string::Format( "{} / {}", mSnapshot.entities, mSnapshot.meshes ).c_str() );
             Row( MKT_LOC( "stats_lights_text_components" ).c_str(), string::Format( "{} / {}", mSnapshot.lights, mSnapshot.texts ).c_str() );
+
+            if ( const auto &grid{ mSnapshot.lightGrid }; grid.mCapacity > 0 ) {
+                Row( MKT_LOC( "stats_light_grid" ).c_str(), string::Format( "{} / {} / {}", grid.mMostInCluster, grid.mNeeded, grid.mCapacity ).c_str(),
+                    MKT_LOC( "stats_light_grid_help" ).c_str() );
+            }
+
+            if ( const auto &surfaces{ mSnapshot.surfaces }; surfaces.mLayerCapacity > 0 ) {
+                Row( MKT_LOC( "stats_layered_pixels" ).c_str(), string::Format( "{} / {}", surfaces.mLayeredPixels, surfaces.mLayerCapacity ).c_str(),
+                    MKT_LOC( "stats_layered_pixels_help" ).c_str() );
+            }
+
             Row( MKT_LOC( "stats_decals_spawned" ).c_str(), string::Format( "{} / {}", mSnapshot.decals, mSnapshot.spawnedDecals ).c_str() );
 
-            // The renderer's binning: a full cluster drops the decals past its capacity.
             if ( const auto &binning{ mSnapshot.decalBinning }; binning.mValid ) {
-                const auto clusters{ string::Format( "{} / {} / {}", binning.mDecals, binning.mMostInCluster, binning.mClusterCapacity ) };
+                const auto clusters{ string::Format( "{} / {}", binning.mDecals, binning.mMostInCluster ) };
                 Row( MKT_LOC( "stats_decal_clusters" ).c_str(), clusters.c_str(), MKT_LOC( "stats_decal_clusters_help" ).c_str() );
-                Row( MKT_LOC( "stats_decal_full_clusters" ).c_str(), string::Format( "{}", binning.mFullClusters ).c_str(),
-                    MKT_LOC( "stats_decal_full_clusters_help" ).c_str() );
             }
             Row( MKT_LOC( "stats_reflection_probes" ).c_str(), string::Format( "{} / {}", mSnapshot.reflectionProbes, mSnapshot.savedReflectionProbes ).c_str() );
             Row( MKT_LOC( "stats_rigid_bodies_colliders" ).c_str(), string::Format( "{} / {}", mSnapshot.rigidBodies, mSnapshot.colliders ).c_str() );

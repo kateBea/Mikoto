@@ -36,7 +36,6 @@ namespace mikoto::renderer {
         /** Tint by the directional cascade that shades the pixel. */
         eCascades,
         /** Tint by why a pixel did or did not read the screen-space visibility image. */
-        eShadowPath,
     };
 
     // https://www.sidefx.com/docs/houdini/solaris/kug/cameras.html
@@ -57,11 +56,11 @@ namespace mikoto::renderer {
         core::float4 mPlaneBounds{};     /**< Near and far plane (x = zNear, y = zFar) */
         core::float4 mScreenDimensions{}; /**< Width and Height (x = Width, y = Height) */
 
-        core::f32 mGamma{ 2.0f };
         core::f32 mExposure{ 1.0f };
         core::u32 mShadowDebugView{}; /**< ShadowDebugView */
         core::u64 mVolumes{};
-        core::u64 mFogFrame{};
+        core::u64 mAir{};       /**< FogFrame: what lies between the camera and things ( AirModule ) */
+        core::u64 mFogShadow{}; /**< FogShadowFrame, or 0 without fog */
 
         core::u64 mAtmosphere{};
         core::u32 mAtmosphereTransmittance{};
@@ -72,6 +71,7 @@ namespace mikoto::renderer {
         core::u64 mHairGrooms{};
         core::u64 mHairDensity{};
         core::u32 mHairGroomCount{};
+        core::f32 mTime{}; /**< the world's, in seconds */
         core::u64 mHairShadow{}; /**< HairOpacityRecord ( HairModule ), or 0. */
 
         /** Order-independent transparency's frame record ( TransparencyModule ); 0 without. */
@@ -82,6 +82,15 @@ namespace mikoto::renderer {
 
         /** The reflection probes' frame record ( ReflectionProbeModule ); 0 without. */
         core::u64 mReflectionProbes{};
+
+        /** The light around every point ( AmbientLightModule ); 0 where it is the sky's alone. */
+        core::u64 mAmbientLight{};
+
+        /** The light grid's frame record ( LightGridFrame in PrepassModule ); 0 without. */
+        core::u64 mLights{};
+
+        /** Rain, wet ground and snow ( WeatherFrame in WeatherModule ); 0 without. */
+        core::u64 mWeather{};
 
         /** OpenPBR's tables and their sampler ( OpenPbrTablesModule; the shaders' OpenPbrTableBindings ). */
         eastl::array<core::u32, material::kOpenPbrTableCount> mOpenPbrTables{};
@@ -100,17 +109,32 @@ namespace mikoto::renderer {
 
         auto RegisterCameraSetupPass( FrameGraph &graph ) -> void;
 
-        auto SetGamma( core::f32 value ) -> void;
+        /**
+         * Puts the camera back where it is without the film's shift: what draws after temporal
+         * anti-aliasing has no history to average, and would tremble.
+         */
+        auto RegisterSteadyCamera( FrameGraph &graph ) -> void;
+
         auto SetExposure( core::f32 value ) -> void;
 
         auto SetCamera( const scene::Camera *camera ) -> void;
+
+        /** The world's time in seconds, which materials read. */
+        auto SetTime( core::f64 seconds ) -> void;
         auto SetShadowDebugView( ShadowDebugView view ) -> void;
+
+        /** Moves the picture on the film ( TemporalModule::GetFilmShiftMatrix ). */
+        auto SetFilmShift( const core::float4x4 &shift ) -> void;
+
+    private:
+        // [Internal usage]
+        auto SetProjection( const core::float4x4 &projection ) -> void;
 
     private:
         CameraData mCameraData{};
+        core::float4x4 mFilmShift{ 1.0f };
         const scene::Camera *mCamera{};
 
-        core::f32 mGamma{ 1.0f };
         core::f32 mExposure{ 1.0f };
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };

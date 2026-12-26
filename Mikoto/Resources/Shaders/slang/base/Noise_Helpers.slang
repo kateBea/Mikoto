@@ -124,3 +124,13 @@ float FBM( float2 position, FBMSettings settings ) {
     return normalization > 0.0f ? ( value / normalization ) * settings.mAmplitude : 0.0f;
 }
 
+// Interleaved gradient noise: neighbouring pixels differ as much as they can, so a small filter averages it
+// away. Each frame moves the pattern on for whoever averages over frames.
+// Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014.
+// https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare
+static const uint kGradientNoiseFrames = 64;
+
+float InterleavedGradientNoise( float2 pixel, uint frame ) {
+    pixel += 5.588238 * float( frame % kGradientNoiseFrames );
+    return frac( 52.9829189 * frac( dot( pixel, float2( 0.06711056, 0.00583715 ) ) ) );
+}

@@ -186,6 +186,7 @@ namespace mikoto::editor::mcp {
             .mGroup = "Diagnostics",
             .mInputSchema = SchemaBuilder{}
                                 .Integer( "frames", "How many of the newest frames to sum up ( default 64, at most 300 )." )
+                                .Boolean( "alone", "Let every pass wait for the one before it, so that each time is the pass's own. The frame takes longer." )
                                 .String( "view", "Only this view: its name in \"views\", for example \"Scene view\". All of them when it is left out." )
                                 .Build(),
             .mHandler = []( ToolCall& call ) {
@@ -197,7 +198,7 @@ namespace mikoto::editor::mcp {
                 }
 
                 auto& profiler{ system->GetContext()->GetGpuProfiler() };
-                profiler.Request( renderer::GpuDetail::ePasses );
+                profiler.Request( call.Get<bool>( "alone", false ) ? renderer::GpuDetail::eAlone : renderer::GpuDetail::ePasses );
 
                 const auto frames{ std::clamp<core::i64>( call.Get<core::i64>( "frames", kDefaultProfileFrames ), 1, renderer::GpuProfiler::kHistoryFrames ) };
                 const auto wanted{ call.Get<std::string>( "view", {} ) };

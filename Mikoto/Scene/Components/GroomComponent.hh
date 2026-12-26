@@ -21,9 +21,13 @@
 #ifndef MIKOTO_SCENE_COMPONENTS_GROOM_COMPONENT_HH
 #define MIKOTO_SCENE_COMPONENTS_GROOM_COMPONENT_HH
 
+#include <atomic>
+
+#include <EASTL/shared_ptr.h>
 #include <EASTL/string.h>
 
 #include <Assets/Groom.hh>
+#include <Assets/GroomCards.hh>
 
 #include <Core/Core.hh>
 #include <Core/Serializer.hh>
@@ -97,6 +101,15 @@ namespace mikoto::scene {
         MKT_NODISCARD auto operator==( const GroomLod &other ) const -> bool = default;
     };
 
+    /** Hair as ribbons with a picture of its strands, where it is small on screen. */
+    struct GroomCardSettings {
+        bool mEnabled{ true };
+        core::f32 mScreenSize{ 0.12f }; /**< the groom's height on screen below which cards take over, as a share of it */
+        asset::GroomCardShape mShape{};
+
+        MKT_NODISCARD auto operator==( const GroomCardSettings &other ) const -> bool = default;
+    };
+
     /** Hair or fur on an actor. */
     class GroomComponent : public core::RevisionTracked {
     public:
@@ -109,8 +122,12 @@ namespace mikoto::scene {
         auto SetFile( const filesystem::Path &file ) -> void;
         auto SetFittedToHead( bool fitted ) -> void;
         auto SetAppearance( const GroomAppearance &appearance ) -> void;
+        /** A surface material whose color and roughness the strands take instead of the appearance's. Its graph knows
+         * where on a strand it is ( Strand Position, Strand Random, Strand Length ), and its textures lie on the scalp. */
+        auto SetMaterial( const filesystem::Path &material ) -> void;
         auto SetSimulation( const GroomSimulation &simulation ) -> void;
         auto SetLod( const GroomLod &lod ) -> void;
+        auto SetCards( const GroomCardSettings &cards ) -> void;
 
         auto Serialize( YAML::Emitter &out ) const -> void;
         auto Deserialize( const YAML::Node &node ) -> void;
@@ -125,8 +142,10 @@ namespace mikoto::scene {
          */
         MKT_NODISCARD auto IsFittedToHead() const -> bool { return mFitToHead; }
         MKT_NODISCARD auto GetAppearance() const -> const GroomAppearance & { return mAppearance; }
+        MKT_NODISCARD auto GetMaterial() const -> const filesystem::Path & { return mMaterial; }
         MKT_NODISCARD auto GetSimulation() const -> const GroomSimulation & { return mSimulation; }
         MKT_NODISCARD auto GetLod() const -> const GroomLod & { return mLod; }
+        MKT_NODISCARD auto GetCards() const -> const GroomCardSettings & { return mCards; }
 
         /** Changes with the strands themselves ( source, shape, file ), not with appearance. */
         MKT_NODISCARD auto GetShapeRevision() const -> core::u64 { return mShapeRevision; }
@@ -145,8 +164,10 @@ namespace mikoto::scene {
         bool mFitToHead{};
 
         GroomAppearance mAppearance{};
+        filesystem::Path mMaterial{};
         GroomSimulation mSimulation{};
         GroomLod mLod{};
+        GroomCardSettings mCards{};
 
         core::u64 mShapeRevision{ 1 };
     };
@@ -160,10 +181,29 @@ namespace mikoto::scene {
         auto Follow( const GroomComponent &component, const MeshComponent *mesh ) -> void;
 
         MKT_NODISCARD auto GetGroom() const -> const asset::GroomHandle & { return mGroom; }
+        /** Its cards, once a worker has made them; none while they are switched off. */
+        MKT_NODISCARD auto GetCards() const -> const asset::GroomCardsHandle & { return mCards; }
+
+    private:
+        // [Internal types]
+        struct CardsJob {
+            std::atomic<bool> mIsDone{};
+            asset::GroomCardsHandle mCards{};
+        };
+
+    private:
+        // [Internal usage]
+        auto FollowCards( const GroomCardSettings &settings ) -> void;
 
     private:
         asset::GroomHandle mGroom{};
         core::u64 mBuiltRevision{};
+
+        // Cards. The job is shared with its worker.
+        asset::GroomCardsHandle mCards{};
+        eastl::shared_ptr<CardsJob> mJob{};
+        asset::GroomHandle mCardsGroom{};
+        asset::GroomCardShape mCardsShape{};
     };
 }// namespace mikoto::scene
 

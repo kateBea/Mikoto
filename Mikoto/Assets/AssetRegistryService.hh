@@ -50,8 +50,10 @@
 #include <Assets/MeshFactory.hh>
 #include <Assets/FontFactory.hh>
 #include <Assets/AssetTexture.hh>
+#include <Assets/TextureRefiner.hh>
 #include <Particles/ParticleEffect.hh>
 #include <Assets/AssetStreamingSystem.hh>
+#include <Assets/ResidencySystem.hh>
 
 #include <Material/Graph/MaterialDocument.hh>
 #include <Material/Graph/MaterialParameterCollection.hh>
@@ -124,6 +126,7 @@ namespace mikoto::asset {
             const auto metadata{ FindMetadata( id ) };
             const auto reservation{ metadata ? metadata->GetMemoryUsage() : AssetMemoryUsage{} };
             const auto priority{ description.mPriority };
+            const auto variant{ GetVariant( description ) };
 
             auto handle{ mStreamingSystem->GetRegistry<T>().Request( path,
                 [this, description = eastl::move( description )]() mutable { 
@@ -131,7 +134,7 @@ namespace mikoto::asset {
                 },
                 [this, id, priority, reservation]( auto job ) {
                     mStreamingSystem->Enqueue( eastl::move( job ), priority, id, reservation );
-                } ) };
+                }, variant ) };
 
             mStreamingSystem->Promote( id, priority );
             return handle;
@@ -140,6 +143,10 @@ namespace mikoto::asset {
         /** Starts waiting loads and evicts what hasn't been used. Called once per frame. */
         auto UpdateStreaming() -> void;
         auto SetCompressTextures( bool enabled ) -> void;
+        auto SetResidencySettings( const ResidencySettings &settings ) -> void;
+
+        /** Compresses a texture better in the background, for the next time it is loaded. */
+        auto RefineTexture( const filesystem::Path &source, TextureKind kind ) -> void;
 
         /** Reads the file again the next time someone asks for the model. */
         auto ReloadModel( const AssetRef<Model>& reference ) -> void;
@@ -190,8 +197,19 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto GetLoadingProgress() const -> AssetLoadingProgress;
         MKT_NODISCARD auto GetStreamingStatistics() const -> AssetStreamingStatistics;
+        MKT_NODISCARD auto GetResidencySettings() const -> ResidencySettings;
+        MKT_NODISCARD auto GetResidencyStatistics() const -> ResidencyStatistics;
+
+        /**
+         * Asks for a texture at a size and says whether there is anything left to wait for, for pictures
+         * taken once: thumbnails, impostors. True as well when loading it failed.
+         */
+        MKT_NODISCARD auto IsTextureSettled( const AssetHandle<Texture> &texture, core::u32 size ) -> bool;
 
         MKT_NODISCARD auto IsTextureCompressionEnabled() const -> bool;
+
+        /** Whether TextureLoadDescription::mIsStreamed does anything: it takes cooked files, Vulkan or D3D12. */
+        MKT_NODISCARD auto CanStreamTextures() const -> bool;
 
         MKT_NODISCARD auto GetDummyTexture() -> renderer::rhi::TextureHandle;
 
@@ -209,7 +227,7 @@ namespace mikoto::asset {
 
             return mStreamingSystem->GetRegistry<T>().LoadHandle( path, [this, &description] {
                 return Import<T>( description );
-            } );
+            }, GetVariant( description ) );
         }
 
         template<AssetClass T>
@@ -219,10 +237,11 @@ namespace mikoto::asset {
             }
 
             RegisterMetadata( reference.GetPath(), T::kType );
+            const auto variant{ GetVariant( *asset ) };
 
             return mStreamingSystem->GetRegistry<T>().LoadHandle( reference.GetPath(), [&asset] {
                 return asset;
-            } );
+            }, variant );
         }
 
         /** A material function ( .mfunc ) for Function Call nodes, reloaded when its file changes.
@@ -303,6 +322,23 @@ namespace mikoto::asset {
         }
 
         template<AssetClass T>
+        MKT_NODISCARD auto MakeDescription( const filesystem::Path &path, TextureKind kind ) -> typename T::Description {
+            auto description{ MakeDescription<T>( path ) };
+            description.mKind = kind;
+            return description;
+        }
+
+        // Which of a file's variants a description or an asset is; most types have one.
+        template<typename Value>
+        MKT_NODISCARD static auto GetVariant( const Value &value ) -> core::u32 {
+            if constexpr ( requires { value.GetVariant(); } ) {
+                return value.GetVariant();
+            }
+
+            return 0;
+        }
+
+        template<AssetClass T>
         MKT_NODISCARD auto Import( const typename T::Description &source ) -> core::Ref<T> {
             auto description{ source };
 
@@ -343,7 +379,10 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto LoadMaterial( const filesystem::Path &uri ) -> material::MaterialHandle;
         MKT_NODISCARD auto RegisterMetadata( const filesystem::Path &path, AssetType type ) -> AssetID;
-        MKT_NODISCARD auto CreateTextureResource( const filesystem::Path& path ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto CreateTextureResource( const TextureLoadDescription& description ) -> renderer::rhi::TextureHandle;
+
+        /** A texture that starts small; empty when its file has nothing to stream. */
+        MKT_NODISCARD auto CreateStreamedTexture( const TextureLoadDescription& description ) -> core::Ref<Texture>;
         MKT_NODISCARD auto LoadParticleEffect( const particles::ParticleEffectLoadDescription& description ) -> core::Ref<particles::ParticleEffect>;
 
         template<typename Description>
@@ -389,6 +428,8 @@ namespace mikoto::asset {
         eastl::unique_ptr<MeshFactory> mMeshFactory{};
         eastl::unique_ptr<FontFactory> mFontFactory{};
         eastl::unique_ptr<AssetStreamingSystem> mStreamingSystem{};
+        eastl::unique_ptr<ResidencySystem> mResidencySystem{};
+        TextureRefiner mTextureRefiner{};
 
         // Entries stay allocated while cached, so returned pointers outlive later lookups.
         std::mutex mParameterCollectionsMutex{};

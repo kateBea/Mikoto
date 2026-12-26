@@ -1,0 +1,57 @@
+{
+  "Version": 1,
+  "Project": "Forest_Island",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Forest_Island.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "RayTracedAmbientOcclusion": false,
+    "PathTracing": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 900,
+    "BloomEnabled": false,
+    "Clouds": {
+      "Enabled": true,
+      "HalfResolution": true,
+      "FieldResolution": 128,
+      "MaxSteps": 256,
+      "SunSteps": 24,
+      "StepLength": 12,
+      "MaxDistance": 40000,
+      "CastSurfaceShadows": true,
+      "DistanceFieldEnabled": true,
+      "EdgeDarkening": 0.45,
+      "InnerGlow": 0.45,
+      "AmbientIntensity": 0.16,
+      "AnimatedJitterDistance": 250,
+      "DetailMipBias": 0
+    }
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      1850.0,
+      640.0,
+      -2250.0
+    ],
+    "Direction": [
+      -0.7295801376273336,
+      -0.15879097113065496,
+      0.6652054196013925
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 60,
+    "NearPlane": 0.1,
+    "FarPlane": 35000,
+    "MovementSpeed": 65,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

@@ -28,6 +28,7 @@
 
 #include "Camera_Helpers.slang"
 #include "Memory_Helpers.slang"
+#include "SurfaceGuides.slang"
 
 #define CORTAO_PACKED_NORMAL_BITS 10
 
@@ -49,9 +50,7 @@ struct CortaoSettings {
 
 // World-space normal stored as n 0.5 + 0.5 in the G-buffer, rotated into view space.
 float3 CortaoViewNormal( Texture2D<float4> normals, int2 pixel, CameraInfo camera ) {
-    float3 world = normals.Load( int3( pixel, 0 ) ).xyz * 2.0 - 1.0;
-
-    return normalize( mul( ( float3x3 )camera.mViewMatrix, world ) );
+    return normalize( mul( ( float3x3 )camera.mViewMatrix, LoadGuideNormal( normals, pixel ) ) );
 }
 
 // Nearest texel of uv in a level of size `size`, or none outside it ( border clamping ).

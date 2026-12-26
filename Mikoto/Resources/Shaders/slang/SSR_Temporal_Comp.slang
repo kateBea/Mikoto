@@ -22,7 +22,7 @@ struct Parameters {
     Pointer mCamera;
     uint mCurrent;
     uint mReflectionDistance;
-    uint mPosition;
+    uint mDistance;
     uint mNormal;
     uint mSurface;
     uint mHistory;
@@ -58,9 +58,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     }
 
     float4 current = textures[parameters.mCurrent].Load( int3( pixel, 0 ) );
-    float4 position = textures[parameters.mPosition].Load( int3( pixel, 0 ) );
+    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
+    float4 position = LoadGuidePosition( textures[parameters.mDistance], int2( pixel ), camera );
     float4 surface = textures[parameters.mSurface].Load( int3( pixel, 0 ) );
-    float3 normal = normalize( textures[parameters.mNormal].Load( int3( pixel, 0 ) ).xyz * 2 - 1 );
+    float3 normal = LoadGuideNormal( textures[parameters.mNormal], int2( pixel ) );
     images[parameters.mOutput][pixel] = current;
     images[parameters.mMetadataOutput][pixel] = position.w > 0 && any( surface.rgb > 0 )
         ? float4( SsrEncodeNormal( normal ), surface.w, position.w ) : float4( 0 );
@@ -70,7 +71,6 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
 
-    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
     float3 world = SsrWorldPosition( position.xyz, frame );
 
     // The compatible 3x3 neighbourhood: it bounds history, and it judges the pixel itself.
@@ -90,9 +90,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             if ( all( neighbor == int2( pixel ) ) ) {
                 continue;
             }
-            float4 samplePosition = textures[parameters.mPosition].Load( int3( neighbor, 0 ) );
+            float4 samplePosition = LoadGuidePosition( textures[parameters.mDistance], neighbor, camera );
             float4 sampleSurface = textures[parameters.mSurface].Load( int3( neighbor, 0 ) );
-            float3 sampleNormal = normalize( textures[parameters.mNormal].Load( int3( neighbor, 0 ) ).xyz * 2 - 1 );
+            float3 sampleNormal = LoadGuideNormal( textures[parameters.mNormal], neighbor );
             float3 separation = SsrWorldPosition( samplePosition.xyz, frame ) - world;
             if ( samplePosition.w <= 0 || abs( sampleSurface.w - surface.w ) > 0.1 ||
                  dot( sampleNormal, normal ) < 0.85 ||

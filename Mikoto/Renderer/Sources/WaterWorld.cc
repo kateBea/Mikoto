@@ -269,7 +269,7 @@ namespace mikoto::renderer {
     auto WaterWorld::Prepare( FGResourcePreparationContext &context, Blackboard &blackboard ) -> void {
         MKT_BEGIN_PROFILER();
 
-        // A new backend keeps the old allocations alive in retired command lists; start over.
+        // Another device can't use the old allocations; start over.
         const auto &initial{ GetStorage( WaterFftStorage::eInitialSpectrum ) };
 
         if ( initial->mBuffer && initial->mBuffer->GetOwningDevice() != RenderSystem::Get()->GetGpuDevice() ) {

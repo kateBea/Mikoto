@@ -27,12 +27,13 @@
 #include "base/Camera_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 #include "base/SSAO_Helpers.slang"
+#include "base/SurfaceGuides.slang"
 
 struct Parameters {
     Pointer mCamera;
     uint2 mResolution;
-    uint mPositions;// G-buffer view position.
-    uint mNormals;  // G-buffer world normal, stored as n 0.5 + 0.5.
+    uint mDistances;// GBuffer_Distance
+    uint mNormals;  // GBuffer_Normal
     uint mOutput;
     uint mSampleCount;
     float mRadius;// View-space meters.
@@ -83,15 +84,15 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
 
-    float3 position = ssaoSources[parameters.mPositions].Load( int3( pixel, 0 ) ).xyz;
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+    float3 position = LoadGuidePosition( ssaoSources[parameters.mDistances], pixel, camera ).xyz;
 
     if ( !IsSsaoSurface( position.z ) ) {
         ssaoTargets[parameters.mOutput][pixel] = 1.0;
         return;
     }
 
-    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    float3 world = ssaoSources[parameters.mNormals].Load( int3( pixel, 0 ) ).xyz * 2.0 - 1.0;
+    float3 world = LoadGuideNormal( ssaoSources[parameters.mNormals], pixel );
     float3 normal = normalize( mul( ( float3x3 )camera.mViewMatrix, world ) );
 
     float3 tangent;
@@ -117,7 +118,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             continue;
         }
 
-        float sceneDepth = ssaoSources[parameters.mPositions].Load( int3( int2( uv * size ), 0 ) ).z;
+        float sceneDepth = -ssaoSources[parameters.mDistances].Load( int3( int2( uv * size ), 0 ) ).r;
 
         if ( !IsSsaoSurface( sceneDepth ) ) {
             continue;

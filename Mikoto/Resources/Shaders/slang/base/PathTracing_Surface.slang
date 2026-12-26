@@ -19,8 +19,11 @@
 
 #pragma once
 
+#include "Weather.slang"
+#include "TextureRequest_Helpers.slang"
 #include "Checkerboard_Helpers.slang"
 #include "HeightMapping_Helpers.slang"
+#include "NormalMap_Helpers.slang"
 #include "TerrainMaterial_Helpers.slang"
 #include "../pbrt/RayDifferentials.slang"
 #include "Decal_Helpers.slang"
@@ -192,6 +195,14 @@ TerrainSurfaceData LoadTerrainSurface( InstanceRecord placement ) {
     return LoadBufferValue<TerrainSurfaceData>( Parameters.mTerrainSurfaces, GetSurfaceRecord( placement ) * sizeof( TerrainSurfaceData ) );
 }
 
+// Rain and snow on what a ray hit, as the raster shaders put them there.
+void ApplyRayWeather( inout Surface surface, float porosity ) {
+    float3 outside = surface.mGeometricNormal;
+    ApplyWeather( Parameters.mWeather, surface.mOpenPbr, surface.mNormal, surface.mPosition, outside, porosity,
+        GetWeatherFootprint( length( surface.mPosition - Parameters.mCamera.xyz ) ) );
+    surface.mNormal = dot( surface.mNormal, outside ) < 0.0 ? -surface.mNormal : surface.mNormal;
+}
+
 bool IsTerrainCutOut( TerrainSurfaceData terrain ) {
     return ( terrain.mGraph.mConnectedMask & GraphOpacity ) != 0;
 }
@@ -227,6 +238,7 @@ Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3
     graphInput.mPositionDx = worldDx;
     graphInput.mPositionDy = worldDy;
     SetMaterialGraphTangentFrame( graphInput, b.mUV.xy - a.mUV.xy, c.mUV.xy - a.mUV.xy, edge1, edge2 );
+    graphInput.mCameraVector = dot( toEye, toEye ) > 0.0 ? normalize( toEye ) : normal;
     MaterialGraphResult graph = EvaluateMaterialGraph( terrain.mGraph, graphInput, RaySamplers[NonUniformResourceIndex( terrain.mControls.x )],
         GraphAllOutputs );
 
@@ -250,6 +262,7 @@ Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3
 
     // Terrain takes decals on its layers and channels, as raster terrain does.
     ApplyRayDecals( surface, GetTerrainDecalLayers( terrain ), GetTerrainDecalChannels( terrain ), toEye, worldDx, worldDy );
+    ApplyRayWeather( surface, kAutomaticPorosity );
     return surface;
 }
 
@@ -278,11 +291,18 @@ Surface EvaluateHairSurface( Surface surface, MaterialVolume optics, VertexRecor
     surface.mAbsorption = optics.mTransmissionScatter.xyz;
     surface.mIsDoubleSided = true;
 
+    // A material of its own: each point of the strand has its color and roughness ( RayTracingHairSurface_Comp ).
+    if ( optics.mTransmissionScatter.w != 0.0 ) {
+        float4 look = a.mColor * weights.x + b.mColor * weights.y + c.mColor * weights.z;
+        surface.mAbsorption = -0.5 * log( max( look.rgb, 1e-3 ) );
+        surface.mHair.y = look.w;
+    }
+
     // Guides only ( denoisers, debug views ): the fibre's colour after a typical path through it,
     // exp( -4 sigma_a ), and its longitudinal roughness.
     surface.mOpenPbr = MakeOpenPbrDefaults();
     surface.mOpenPbr.mBaseColor = exp( -4.0 * surface.mAbsorption );
-    surface.mOpenPbr.mSpecularRoughness = optics.mTransmission.y;
+    surface.mOpenPbr.mSpecularRoughness = surface.mHair.y;
     surface.mOpenPbr.mSpecularIor = surface.mIOR;
     return surface;
 }
@@ -310,7 +330,7 @@ float3 ApplyRayNormalMap( MaterialParameters material, RayMaterialTextures textu
     }
     tangent = normalize( tangent );
     float3 bitangent = cross( baseNormal, tangent ) * sign( determinant ) * winding;
-    float3 mapped = textures.Sample( role, texture ).xyz * 2.0 - 1.0;
+    float3 mapped = UnpackNormal( textures.Sample( role, texture ).xy );
     mapped.xy *= scale;
     float3 normal = tangent * mapped.x + bitangent * mapped.y + baseNormal * mapped.z;
     return dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : baseNormal;
@@ -358,6 +378,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     surface.mAlpha = 1.0;
     surface.mAlphaMode = material.mAlphaMode;
     surface.mCutoff = material.mAlphaCutoff;
+    surface.mIsSolidVolume = isSolidVolume;
     surface.mIsDoubleSided = ( flags & MaterialDoubleSidedBit ) != 0 || isSolidVolume;
     surface.mModel = GetSurfaceModel( material );
     surface.mMaterial = placement.mMaterial;
@@ -426,6 +447,10 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     if ( graphBinding.mProgram != 0 || hasCheckerboard || HasMaterialTextures( material ) ) {
         GetWorldFootprint( surface.mPosition, surface.mGeometricNormal, toEye, worldDx, worldDy );
         GetUvFootprint( edge1, edge2, surface.mGeometricNormal * winding, uvB - uvA, uvC - uvA, worldDx, worldDy, uvDx, uvDy );
+
+        if ( !isVisibilityQuery && all( GetPathPixel() % kTextureRequestBlock == GetTextureRequestPixel( Parameters.mFrame.x ) ) ) {
+            RequestMaterialTextures( Parameters.mTextureRequests, placement.mMaterial, material, uvDx.xy, uvDy.xy, uvDx.zw, uvDy.zw );
+        }
     }
 
     // The height map's UV set builds its tangent frame. Parallax shifts the UVs used for shading
@@ -465,6 +490,9 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     graphInput.mPositionDx = worldDx;
     graphInput.mPositionDy = worldDy;
     SetMaterialGraphTangentFrame( graphInput, uvB.xy - uvA.xy, uvC.xy - uvA.xy, edge1, edge2 );
+
+    // The path tracer averages one moment, so a graph's Time stands still there.
+    graphInput.mCameraVector = dot( toEye, toEye ) > 0.0 ? normalize( toEye ) : graphNormal;
     SetMaterialGraphObjectToWorld( graphInput, float4x4( objectToWorld[0], objectToWorld[1], objectToWorld[2], float4( 0, 0, 0, 1 ) ) );
     // An empty mask overrides nothing; the specialized shader without graphs never interprets one.
     MaterialGraphResult graph = ( MaterialGraphResult )0;
@@ -492,7 +520,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         // Integrate cells over the pixel instead of relying on a few random
         // point samples to resolve an arbitrarily high-frequency checkerboard.
         p.mBaseColor *= CheckerboardColor( surface.mPosition, abs( worldDx ) + abs( worldDy ), surface.mGeometricNormal, detail.mCheckerboardColorA.rgb,
-            detail.mCheckerboardColorB, detail.mCheckerboardOffset.xyz );
+            detail.mCheckerboardColorB, detail.mCheckerboardOffset );
     }
     if ( HasMaterialFeature( material, MaterialFeatureColorGradient ) ) {
         ColorGradientSettings gradient = LoadMaterialColorGradient( material );
@@ -554,6 +582,10 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     uint refused = ( flags >> MaterialDecalRefusedShift ) & MaterialDecalRefusedMask;
     ApplyRayDecals( surface, placement.mDecalLayers, kDecalChannelAll & ~refused, toEye, worldDx, worldDy );
 
+    if ( !IsTracedWater( placement ) && surface.mModel != SurfaceModelUnlit ) {
+        ApplyRayWeather( surface, material.mPorosity );
+    }
+
     // Anisotropic lobes stretch along dP/du of the first UV set, turned by the specular rotation;
     // the coat turns from it by its own ( MakeSurfaceOpenPbrInputs ).
     if ( kPathAnisotropy && ( surface.mOpenPbr.mSpecularAnisotropy > 0.0 || surface.mOpenPbr.mCoatAnisotropy > 0.0 ) ) {
@@ -588,12 +620,16 @@ float3 GetOffsetRayOrigin( Surface surface, float3 direction ) {
 // https://github.com/nvpro-samples/vk_gltf_renderer/blob/eca1c838ab42d35b8a87cb6fb84f57fa78a13681/shaders/raytracer_interface.h.slang#L207-L229
 static const uint kReorderHintBits = 16;
 
+// One-sided surfaces are open from behind. Instances of the others turn culling off
+// ( RayTracingModule::AppendInstance ), so the test is the hardware's.
+static const uint kSurfaceRayFlags = RAY_FLAG_CULL_BACK_FACING_TRIANGLES;
+
 void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
 #if defined( MKT_PATH_COMPUTE )
-    TraceInlineRay( ray, instances, hit );
+    TraceInlineRay( ray, kSurfaceRayFlags, instances, hit );
 #elif defined( MKT_SHADER_EXECUTION_REORDERING )
     RaytracingAccelerationStructure scene = LoadRayScene( Parameters.mSceneIndex );
-    HitObject hitObject = HitObject::TraceRay( scene, RAY_FLAG_NONE, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride,
+    HitObject hitObject = HitObject::TraceRay( scene, kSurfaceRayFlags, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride,
         kSurfaceMissShaderIndex, ray, hit );
 
 #if defined( MKT_SUPPORT_VULKAN )
@@ -622,20 +658,18 @@ void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
     hit.mInstance = instance;
     hit.mBarycentrics = hitObject.GetAttributes<BuiltInTriangleIntersectionAttributes>().barycentrics;
 #else
-    TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
+    TraceRay( LoadRayScene( Parameters.mSceneIndex ), kSurfaceRayFlags, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
 #endif
 }
 
 #if defined( MKT_INLINE_RAY_QUERIES )
 // The closest triangle along a ray, traced inline ( RayQuery ): no hit shader runs and no payload
-// crosses the pipeline. Visibility rays use it where the device has ray queries ( ShaderLibrary ), so a
-// shadow ray costs ray generation no recursion state and reordering is spent on transport rays alone;
-// the compute variant ( MKT_PATH_COMPUTE ) traces every ray with it. Coverage and sidedness are tested
-// by IntersectSurface, so a non-opaque candidate is committed as it comes, and the query keeps the
-// nearest.
-void TraceInlineRay( RayDesc ray, uint instances, inout Hit hit ) {
+// crosses the pipeline. The compute variant ( MKT_PATH_COMPUTE ) traces every ray with it. Coverage is
+// tested by IntersectSurface, so a non-opaque candidate is committed as it comes, and the query keeps
+// the nearest.
+void TraceInlineRay( RayDesc ray, uint flags, uint instances, inout Hit hit ) {
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
-    query.TraceRayInline( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, instances, ray );
+    query.TraceRayInline( LoadRayScene( Parameters.mSceneIndex ), flags, instances, ray );
 
     while ( query.Proceed() ) {
         if ( query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE ) {
@@ -656,8 +690,31 @@ void TraceInlineRay( RayDesc ray, uint instances, inout Hit hit ) {
 }
 #endif
 
+// Whether a ray along direction passes a surface it met at distance: from behind a one-sided one, or
+// where masked and blended surfaces do not cover the ray.
+//
+// Stochastic alpha ( PBRT 7.1.1 ): a blended surface stops the ray with probability alpha, decided by a
+// hash of the ray and the hit distance rather than a sampler dimension.
+bool IsSurfacePassed( Surface surface, float3 origin, float3 direction, float distance, bool useDeterministicAlphaCoverage ) {
+    bool isBackFace = dot( surface.mGeometricNormal, direction ) > 0.0;
+    if ( !surface.mIsDoubleSided && !surface.mIsAreaLight && isBackFace ) {
+        return true;
+    }
+    if ( surface.mAlphaMode == kAlphaModeMask ) {
+        return surface.mAlpha < surface.mCutoff;
+    }
+    if ( surface.mAlphaMode == kAlphaModeBlend && surface.mAlpha < 1.0 - kAlphaOpaqueTolerance ) {
+        return useDeterministicAlphaCoverage ? surface.mAlpha < kDeterministicAlphaThreshold : HashFloat( origin, direction, distance ) >= surface.mAlpha;
+    }
+    return false;
+}
+
 // Closest usable hit along a ray: candidate hits are filtered by alpha coverage
 // (stochastic or deterministic) and, on request, translucent surfaces are skipped.
+// Whether a blended surface was met since the caller cleared it: with another random number the same ray
+// may end elsewhere, so what it found belongs to that number alone.
+static bool gHasPassedTranslucency;
+
 bool IntersectSurface( float3 origin, float3 direction, float maximum, inout PathSampler random, out Surface surface, out Hit hit,
     bool shouldSkipTranslucentSurfaces = false, bool isVisibilityQuery = false, bool useDeterministicAlphaCoverage = false ) {
     RayDesc ray = { origin, 0.0, direction, maximum };
@@ -672,7 +729,7 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout Pat
         hit.mDistance = RAY_MISS_DISTANCE;
 #if defined( MKT_INLINE_RAY_QUERIES )
         if ( isVisibilityQuery ) {
-            TraceInlineRay( ray, instances, hit );
+            TraceInlineRay( ray, kSurfaceRayFlags, instances, hit );
         }
         else {
             TraceSurfaceRay( ray, instances, hit );
@@ -688,12 +745,9 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout Pat
         bool isBackFace = dot( surface.mGeometricNormal, direction ) > 0.0;
         surface.mIsFrontFace = !isBackFace;
         bool isTranslucentSurface = surface.mAlphaMode == kAlphaModeBlend && surface.mAlpha < 1.0 - kAlphaOpaqueTolerance;
-        // Stochastic alpha ( PBRT 7.1.1 ): a blended surface stops the ray with probability alpha,
-        // decided by a hash of the ray and the hit distance rather than a sampler dimension.
-        float alphaSample = HashFloat( origin, direction, hit.mDistance );
-        bool shouldRejectIntersection = ( !surface.mIsDoubleSided && !surface.mIsAreaLight && isBackFace ) || ( shouldSkipTranslucentSurfaces && isTranslucentSurface ) ||
-                      ( surface.mAlphaMode == kAlphaModeMask && surface.mAlpha < surface.mCutoff ) ||
-                      ( isTranslucentSurface && ( useDeterministicAlphaCoverage ? surface.mAlpha < kDeterministicAlphaThreshold : alphaSample >= surface.mAlpha ) );
+        bool shouldRejectIntersection = ( shouldSkipTranslucentSurfaces && isTranslucentSurface ) ||
+                                        IsSurfacePassed( surface, origin, direction, hit.mDistance, useDeterministicAlphaCoverage );
+        gHasPassedTranslucency = gHasPassedTranslucency || isTranslucentSurface;
         if ( !shouldRejectIntersection ) {
             // PBRT DiffuseAreaLight::L: the unlit back remains an opaque surface.
             // https://pbr-book.org/4ed/Light_Sources/Area_Lights
@@ -719,12 +773,74 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout Pat
     return false;
 }
 
-// Check whether a finite surface connection is unobstructed. The endpoints and origin offset
-// use the same geometry convention as transport continuation.
+// What a shadow ray finds between its ends.
+struct RayObstacles {
+    bool mIsBlocked;     // by a surface light does not pass
+    bool mCrossesVolume; // a glass or skin body's boundary, which blocks unless its interior matches the outside
+};
+
+// Shadow rays need any obstacle, not the nearest: the search ends at the first solid triangle, and only
+// surfaces with holes, blending or an interior are looked at.
+RayObstacles FindObstacles( float3 origin, float3 direction, float maximum, inout PathSampler random ) {
+    RayObstacles obstacles = { false, false };
+#if defined( MKT_INLINE_RAY_QUERIES )
+    RayDesc ray = { origin, 0.0, direction, maximum };
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
+    query.TraceRayInline( LoadRayScene( Parameters.mSceneIndex ), kSurfaceRayFlags, RAY_ALL_INSTANCES, ray );
+
+    while ( query.Proceed() ) {
+        if ( query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE ) {
+            continue;
+        }
+
+        uint instance = query.CandidateInstanceIndex();
+        uint triangle = LoadInstanceRecord( instance ).mTriangleOffset + query.CandidatePrimitiveIndex();
+        Surface surface = EvaluateSurface( instance, triangle, query.CandidateTriangleBarycentrics(), true, -direction );
+        if ( IsSurfacePassed( surface, origin, direction, query.CandidateTriangleRayT(), false ) ) {
+            continue;
+        }
+
+        if ( surface.mIsSolidVolume ) {
+            obstacles.mCrossesVolume = true;
+        }
+        else {
+            query.CommitNonOpaqueTriangleHit();
+        }
+    }
+
+    obstacles.mIsBlocked = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+#else
+    for ( uint crossing = 0; crossing < kPathBoundaryCrossingLimit; ++crossing ) {
+        Surface surface;
+        Hit hit;
+        if ( !IntersectSurface( origin, direction, maximum, random, surface, hit, false, true ) ) {
+            break;
+        }
+        if ( !surface.mIsSolidVolume ) {
+            obstacles.mIsBlocked = true;
+            break;
+        }
+
+        obstacles.mCrossesVolume = true;
+        float3 next = GetOffsetRayOrigin( surface, direction );
+        maximum -= dot( next - origin, direction );
+        origin = next;
+        if ( maximum <= 0.0 ) {
+            break;
+        }
+    }
+#endif
+    return obstacles;
+}
+
+bool IsRayClear( float3 origin, float3 direction, float maximum, inout PathSampler random ) {
+    RayObstacles obstacles = FindObstacles( origin, direction, maximum, random );
+    return !obstacles.mIsBlocked && !obstacles.mCrossesVolume;
+}
+
+// The endpoints and origin offset use the same geometry convention as transport continuation.
 bool IsDirectionVisible( Surface surface, float3 direction, float maximum, inout PathSampler random ) {
-    Surface blocker;
-    Hit hit;
-    return !IntersectSurface( GetOffsetRayOrigin( surface, direction ), direction, maximum, random, blocker, hit, false, true );
+    return IsRayClear( GetOffsetRayOrigin( surface, direction ), direction, maximum, random );
 }
 
 bool IsSurfaceConnectionVisible( Surface surface, float3 target, inout PathSampler random ) {
@@ -735,9 +851,7 @@ bool IsSurfaceConnectionVisible( Surface surface, float3 target, inout PathSampl
         return false;
     }
 
-    Surface blocker;
-    Hit hit;
-    return !IntersectSurface( origin, delta / distance, NextFloat( distance, false ), random, blocker, hit, false, true );
+    return IsRayClear( origin, delta / distance, NextFloat( distance, false ), random );
 }
 
 bool IsSurfaceConnectionVisible( Surface surface, Surface light, inout PathSampler random ) {

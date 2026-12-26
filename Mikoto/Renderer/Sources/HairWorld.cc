@@ -15,6 +15,9 @@
 #include <cmath>
 #include <limits>
 
+#include <cstring>
+#include <random>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/hash_map.h>
 #include <EASTL/sort.h>
@@ -224,12 +227,8 @@ namespace mikoto::renderer {
 
     HairWorld::HairWorld( const scene::World *world )
         : mWorld{ world } {
-        static constexpr cstr kNames[kHairStorageCount]{
-            "Hair_Rest", "Hair_Positions", "Hair_Previous", "Hair_Strands", "Hair_Guides", "Hair_Grooms", "Hair_Frames", "Hair_Density"
-        };
-
         for ( u32 index{}; index < kHairStorageCount; ++index ) {
-            mStorages[index] = CreateStorage( kNames[index] );
+            mStorages[index] = CreateStorage( kHairStorageNames[index] );
         }
 
         if ( mWorld ) {
@@ -452,6 +451,9 @@ namespace mikoto::renderer {
         mPreviousTranslations.assign( layout.size(), float3{ std::numeric_limits<f32>::quiet_NaN() } );
         mPreviousTransforms.assign( layout.size(), float4x4{ 0.0f } );
         mSettleFrames.assign( layout.size(), kHairSettleFrames );
+        mMaterials.assign( layout.size(), Material{} );
+        mLookInputs.assign( layout.size(), u64{} );
+        mIsLookDirty.assign( layout.size(), true );
 
         for ( u32 index{}; index < layout.size(); ++index ) {
             const auto &source{ *layout[index].mSource };
@@ -504,12 +506,24 @@ namespace mikoto::renderer {
                 BuildCapsules( groom, *meshes[index] );
             }
 
+            std::minstd_rand random{ index + 1 };
+            std::uniform_real_distribution<f32> uniform{ 0.0f, 1.0f };
+
             for ( u32 strand{}; strand < strands; ++strand ) {
                 const u32 guide{ source.mGuides[strand] };
+                f32 length{};
+
+                for ( u32 point{ 1 }; point < points; ++point ) {
+                    length += glm::distance( float3{ source.mPoints[strand * points + point] }, float3{ source.mPoints[strand * points + point - 1] } );
+                }
+
                 mStrands.push_back( HairStrandRecord{
                     .mGroom = index,
                     .mGuide = groom.mFirstStrand + guide,
                     .mFrame = frames[guide],
+                    .mLength = length,
+                    .mRootUv = strand < source.mRootUVs.size() ? source.mRootUVs[strand] : float2{ 0.0f },
+                    .mRandom = uniform( random ),
                 } );
             }
 
@@ -518,6 +532,114 @@ namespace mikoto::renderer {
 
         mUploadLayout = true;
         mReset = true;
+    }
+
+    auto HairWorld::BuildCards() -> void {
+        mCards.clear();
+        mCardRest.clear();
+
+        for ( auto &groom: mGrooms ) {
+            groom.mFirstCard = as<u32>( mCards.size() );
+            groom.mFirstCardPoint = as<u32>( mCardRest.size() / 2 );
+
+            if ( !groom.mCards ) {
+                continue;
+            }
+
+            for ( const auto &card: groom.mCards->mCards ) {
+                mCards.push_back( HairCardRecord{ .mStrand = groom.mFirstStrand + card.mStrand, .mPicture = card.mPicture } );
+            }
+
+            for ( usize point{}; point < groom.mCards->mPoints.size(); ++point ) {
+                mCardRest.push_back( groom.mCards->mPoints[point] );
+                mCardRest.push_back( groom.mCards->mSides[point] );
+            }
+        }
+
+        mUploadCards = true;
+    }
+
+    auto HairWorld::FollowMaterial( const u32 groom, const filesystem::Path &path ) -> const material::SurfaceMaterial * {
+        auto &material{ mMaterials[groom] };
+
+        if ( path.GetPath() != material.mPath.GetPath() ) {
+            material = { .mPath = path };
+
+            if ( !path.IsEmpty() ) {
+                material.mAsset = asset::AssetRegistryService::Get()->Load<asset::Material>( asset::AssetRef<asset::Material>{ path } );
+            }
+        }
+
+        if ( !material.mSource && material.mAsset ) {
+            const auto loaded{ material.mAsset.GetResource() };
+            const bool isSurface{ loaded && dynamic_cast<const material::SurfaceMaterial *>( loaded.GetPtr() ) };
+            material.mSource = isSurface ? loaded.As<material::SurfaceMaterial>() : material::SurfaceMaterialHandle{};
+        }
+
+        return material.mSource.GetPtr();
+    }
+
+    // As DecalModule packs them: rows, then the graphs' programs behind them.
+    auto HairWorld::UploadMaterials( TransferContext &context, const HairWorldInfo &info ) -> void {
+        const auto buffer{ info.Get( HairStorage::eMaterials ) };
+        mGraphPayload.Begin();
+        mMaterialRows.clear();
+
+        for ( auto &material: mMaterials ) {
+            if ( !material.mSource ) {
+                continue;
+            }
+
+            auto &source{ *material.mSource };
+            auto &row{ mMaterialRows.emplace_back( PackMaterialInfo( source ) ) };
+            source.RequestTextures();
+
+            if ( !source.GetGraph()->GetProgram().mInstructions.empty() ) {
+                row.mGraph = mGraphPayload.Append( context, source.GetGraph()->GetProgram() );
+                row.mGraph.mConstantMask &= row.mGraph.mConnectedMask;
+            }
+
+            PackMaterialTextures( source, row, [&]( const material::MapType type ) {
+                const auto texture{ source.GetTexture( type ) };
+                return texture ? static_cast<i32>( context.GetExternalSRV( texture ) ) : kInvalidTextureID;
+            } );
+            FinishMaterialInfo( row );
+        }
+
+        if ( mMaterialRows.empty() ) {
+            mUploadedRows.clear();
+            return;
+        }
+
+        const auto rowBytes{ mMaterialRows.size() * sizeof( MeshMaterialInfo ) };
+        const auto programs{ mGraphPayload.Prepare( context, buffer, rowBytes ) };
+
+        for ( auto &row: mMaterialRows ) {
+            if ( row.mGraph.mProgram ) {
+                row.mGraph.mProgram += programs - 1;
+            }
+        }
+
+        const bool isChanged{ mGraphPayload.HasChanges() || mUploadedRows.size() != mMaterialRows.size() ||
+                              std::memcmp( mUploadedRows.data(), mMaterialRows.data(), rowBytes ) != 0 };
+
+        if ( isChanged ) {
+            context.UploadArray( buffer, 0, mMaterialRows );
+            mUploadedRows = mMaterialRows;
+        }
+
+        mGraphPayload.Upload( context, buffer, rowBytes );
+
+        for ( u32 index{}; index < mGrooms.size(); ++index ) {
+            if ( !mGrooms[index].mHasMaterial ) {
+                continue;
+            }
+
+            // Graphs that follow the time or the place of the hair have no last answer.
+            const auto &program{ mMaterials[index].mSource->GetGraph()->GetProgram() };
+            mIsLookDirty[index] = mIsLookDirty[index] || isChanged || program.ReadsInput( material::graph::MaterialInput::eTime ) ||
+                                  program.ReadsInput( material::graph::MaterialInput::eWorldPosition );
+        }
     }
 
     auto HairWorld::Prepare( FGResourcePreparationContext &context, Blackboard &blackboard ) -> void {
@@ -543,6 +665,7 @@ namespace mikoto::renderer {
             const scene::TransformComponent *mTransform{};
             const asset::MeshNode *mMesh{};
             u64 mAnimator{};
+            asset::GroomCardsHandle mCards{};
         };
 
         eastl::vector<Layout> layout{};
@@ -567,7 +690,7 @@ namespace mikoto::renderer {
                               !node->GetSkinningVertices().empty() && !node->GetSkinBinding().mJoints.empty() };
 
             layout.push_back( Layout{ .mEntity = entity, .mSource = groom, .mSkinned = bound } );
-            sources.push_back( Source{ .mGroom = &component, .mTransform = &transform, .mMesh = node, .mAnimator = bound ? skinned->GetAnimatorID() : 0 } );
+            sources.push_back( Source{ .mGroom = &component, .mTransform = &transform, .mMesh = node, .mAnimator = bound ? skinned->GetAnimatorID() : 0, .mCards = strands.GetCards() } );
             meshes.push_back( node );
         }
 
@@ -580,6 +703,17 @@ namespace mikoto::renderer {
             BuildLayout( layout, { meshes.data(), meshes.size() } );
         }
 
+        bool hasNewCards{ !sameLayout };
+
+        for ( usize index{}; index < mGrooms.size(); ++index ) {
+            hasNewCards = hasNewCards || mGrooms[index].mCards != sources[index].mCards;
+            mGrooms[index].mCards = sources[index].mCards;
+        }
+
+        if ( hasNewCards ) {
+            BuildCards();
+        }
+
         // Storage follows the layout; contents do not survive growth, so the grooms restart.
         const auto &info{ blackboard.Get<HairWorldInfo>() };
         const u32 points{ eastl::max( GetPointCount(), 1u ) };
@@ -589,15 +723,25 @@ namespace mikoto::renderer {
         grown |= context.EnsureBufferCapacity( info.Get( HairStorage::eRest ), usize{ points } * sizeof( float4 ) );
         grown |= context.EnsureBufferCapacity( info.Get( HairStorage::ePositions ), usize{ points } * sizeof( float4 ) );
         grown |= context.EnsureBufferCapacity( info.Get( HairStorage::ePrevious ), usize{ points } * sizeof( float4 ) );
+        grown |= context.EnsureBufferCapacity( info.Get( HairStorage::ePreviousFrame ), usize{ points } * sizeof( float4 ) );
+        grown |= context.EnsureBufferCapacity( info.Get( HairStorage::eLooks ), usize{ points } * sizeof( uint2 ) );
         grown |= context.EnsureBufferCapacity( info.Get( HairStorage::eStrands ), usize{ strands } * sizeof( HairStrandRecord ) );
         grown |= context.EnsureBufferCapacity( info.Get( HairStorage::eGuides ), usize{ eastl::max( GetGuideCount(), 1u ) } * sizeof( u32 ) );
         (void)context.EnsureBufferCapacity( info.Get( HairStorage::eGrooms ), eastl::max<usize>( mGrooms.size(), 1 ) * sizeof( HairGroomRecord ) );
         (void)context.EnsureBufferCapacity( info.Get( HairStorage::eFrames ), eastl::max<usize>( mBindings.size(), 1 ) * sizeof( float4x4 ) );
         (void)context.EnsureBufferCapacity( info.Get( HairStorage::eDensity ), eastl::max<usize>( mGrooms.size(), 1 ) * kHairDensityWords * sizeof( u32 ) );
 
+        const auto cardPoints{ eastl::max<usize>( mCardRest.size() / 2, 1 ) };
+        mUploadCards |= context.EnsureBufferCapacity( info.Get( HairStorage::eCards ), eastl::max<usize>( mCards.size(), 1 ) * sizeof( HairCardRecord ) );
+        mUploadCards |= context.EnsureBufferCapacity( info.Get( HairStorage::eCardRest ), cardPoints * 2 * sizeof( float4 ) );
+        (void)context.EnsureBufferCapacity( info.Get( HairStorage::eCardPositions ), cardPoints * sizeof( float4 ) );
+        (void)context.EnsureBufferCapacity( info.Get( HairStorage::eCardSides ), cardPoints * sizeof( float4 ) );
+        (void)context.EnsureBufferCapacity( info.Get( HairStorage::eCardLooks ), cardPoints * sizeof( uint2 ) );
+
         if ( grown ) {
             mUploadLayout = true;
             mReset = true;
+            mIsLookDirty.assign( mGrooms.size(), true );
         }
 
         mDensityGrooms = as<u32>( mGrooms.size() );
@@ -614,11 +758,23 @@ namespace mikoto::renderer {
         const bool windAdvances{ time.mSimulationTime != mPreviousSimulationTime };
         mPreviousSimulationTime = time.mSimulationTime;
 
+        u32 materials{};
+
         for ( u32 index{}; index < mGrooms.size(); ++index ) {
             auto &groom{ mGrooms[index] };
             const auto &source{ sources[index] };
             const auto &component{ *source.mGroom };
-            const auto &appearance{ component.GetAppearance() };
+            auto appearance{ component.GetAppearance() };
+            const auto *material{ FollowMaterial( index, component.GetMaterial() ) };
+            groom.mHasMaterial = material != nullptr;
+
+            // Shadows and guides take one color for all: the material's without its textures.
+            if ( material ) {
+                appearance.mUseColor = true;
+                appearance.mColor = material->GetOpenPbr().mBase.mColor * material->GetOpenPbr().mBase.mWeight;
+                appearance.mLongitudinalRoughness = material->GetOpenPbr().mSpecular.mRoughness;
+            }
+
             const auto &simulation{ component.GetSimulation() };
             const auto &lod{ component.GetLod() };
             const auto world{ source.mTransform->GetWorldTransform() };
@@ -683,12 +839,23 @@ namespace mikoto::renderer {
             const auto optics{ ComputeHairOptics( appearance ) };
             const float3 absorption{ optics.mAbsorption };
 
+            groom.mIsReset = reset;
+
+            // Without a material every point looks alike, and changes with the appearance alone.
+            const auto look{ component.GetRevision() * 2 + ( material ? 1 : 0 ) };
+            mIsLookDirty[index] = mIsLookDirty[index] || look != mLookInputs[index];
+            mLookInputs[index] = look;
+
             groom.mAbsorption = absorption;
             groom.mColor = optics.mColor;
             groom.mTraceMaterial = optics.mTrace;
             groom.mStrandPixels = lod.mEnabled ? lod.mStrandPixels : 0.0f;
             groom.mMinimumFraction = lod.mEnabled ? glm::clamp( lod.mMinimumFraction, 0.0f, 1.0f ) : 1.0f;
             groom.mWorldRootRadius = groom.mRootRadius * scale;
+            groom.mCardScreenSize = component.GetCards().mEnabled ? component.GetCards().mScreenSize : 0.0f;
+
+            const auto size{ groom.mSource->mMaximum - groom.mSource->mMinimum };
+            groom.mHeight = glm::max( size.x, glm::max( size.y, size.z ) ) * scale;
 
             // A hair cap collides with its head unless a radius is given.
             const f32 collisionRadius{ simulation.mCollisionRadius > 0.0f ? simulation.mCollisionRadius
@@ -747,6 +914,7 @@ namespace mikoto::renderer {
                 .mColor = { groom.mColor, 0.0f },
                 .mLayout = { groom.mFirstStrand, groom.mStrandCount, groom.mPointsPerStrand, groom.mFirstPoint },
                 .mOptions = { flags, eastl::max( simulation.mIterations, 1u ), index * kHairDensityWords, capsules },
+                .mMaterial = { material ? materials++ : kHairNoMaterial, 0u, 0u, 0u },
             } );
 
             eastl::copy( capsuleEnds.begin(), capsuleEnds.end(), mRecords.back().mCapsules );
@@ -758,12 +926,8 @@ namespace mikoto::renderer {
     auto HairWorld::RegisterWorldGraph( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<HairWorldInfo>() };
 
-        static constexpr cstr kNames[kHairStorageCount]{
-            "Hair_Rest", "Hair_Positions", "Hair_Previous", "Hair_Strands", "Hair_Guides", "Hair_Grooms", "Hair_Frames", "Hair_Density"
-        };
-
         for ( u32 index{}; index < kHairStorageCount; ++index ) {
-            info.mBuffers[index] = graph.ImportBuffer( kNames[index], [this, index] {
+            info.mBuffers[index] = graph.ImportBuffer( kHairStorageNames[index], [this, index] {
                 return mStorages[index];
             } );
         }
@@ -771,6 +935,12 @@ namespace mikoto::renderer {
         info.mSimulatePipeline = CreatePipeline( graph, "Hair_SimulatePipeline", "HairSimulate_Comp.slang" );
         info.mFollowPipeline = CreatePipeline( graph, "Hair_FollowPipeline", "HairFollow_Comp.slang" );
         info.mDensityPipeline = CreatePipeline( graph, "Hair_DensityPipeline", "HairDensity_Comp.slang" );
+        info.mLookPipeline = CreatePipeline( graph, "Hair_LookPipeline", "HairLook_Comp.slang" );
+        info.mCardPipeline = CreatePipeline( graph, "Hair_CardPipeline", "HairCards_Comp.slang" );
+        info.mSampler = graph.Create( FGSamplerDescription{}
+            .SetName( "Hair_Sampler" )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
         // Matches HairParameters in base/Hair_Types.slang.
         struct Parameters {
@@ -827,6 +997,9 @@ namespace mikoto::renderer {
             .CopyDestination( info.Get( eGuides ) )
             .CopyDestination( info.Get( eGrooms ) )
             .CopyDestination( info.Get( eFrames ) )
+            .CopyDestination( info.Get( eMaterials ) )
+            .CopyDestination( info.Get( eCards ) )
+            .CopyDestination( info.Get( eCardRest ) )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<HairWorldInfo>() };
 
@@ -848,6 +1021,24 @@ namespace mikoto::renderer {
                 if ( !mFrames.empty() ) {
                     context.UploadArray( data.Get( eFrames ), 0, mFrames );
                 }
+
+                if ( mUploadCards && !mCards.empty() ) {
+                    context.UploadArray( data.Get( eCards ), 0, mCards );
+                    context.UploadArray( data.Get( eCardRest ), 0, mCardRest );
+                }
+
+                mUploadCards = false;
+                UploadMaterials( context, data );
+            } ) );
+
+        // Before anything moves: what the strands' motion is measured from.
+        graph.AddTask( FGTask::Transfer( "Hair_KeepPositions" )
+            .CopySource( info.Get( ePositions ) )
+            .CopyDestination( info.Get( ePreviousFrame ) )
+            .RunsWhen( [this] { return !mRecords.empty(); } )
+            .Executes( []( TransferContext &context, Blackboard &blackboard ) {
+                const auto &data{ blackboard.Get<HairWorldInfo>() };
+                context.CopyBuffer( data.Get( ePositions ), data.Get( ePreviousFrame ) );
             } ) );
 
         graph.AddTask( FGTask::Compute( "Hair_Simulate" )
@@ -882,6 +1073,118 @@ namespace mikoto::renderer {
                 context.Bind( data.mFollowPipeline );
                 context.SetParameters( parameters( context, data, strands, 0 ) );
                 dispatch( context, strands );
+            } ) );
+
+        graph.AddTask( FGTask::Compute( "Hair_Look" )
+            .Reads( info.Get( ePositions ) )
+            .Reads( info.Get( eStrands ) )
+            .Reads( info.Get( eGrooms ) )
+            .Reads( info.Get( eMaterials ) )
+            .Writes( info.Get( eLooks ) )
+            .RunsWhen( [this] { return !mRecords.empty() && eastl::find( mIsLookDirty.begin(), mIsLookDirty.end(), true ) != mIsLookDirty.end(); } )
+            .Executes( [this, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
+                // Matches HairLookParameters in HairLook_Comp.slang.
+                struct LookParameters {
+                    u64 mPositions{};
+                    u64 mStrands{};
+                    u64 mGrooms{};
+                    u64 mMaterials{};
+                    u64 mLooks{};
+                    u32 mGroom{};
+                    u32 mCount{};
+                    u32 mDispatchWidth{};
+                    u32 mSampler{};
+                    f32 mTime{};
+                    u32 mPadding{};
+                };
+                const auto &data{ blackboard.Get<HairWorldInfo>() };
+                context.Bind( data.mLookPipeline );
+
+                for ( u32 index{}; index < mGrooms.size(); ++index ) {
+                    if ( !mIsLookDirty[index] ) {
+                        continue;
+                    }
+
+                    mIsLookDirty[index] = false;
+                    ++mGrooms[index].mLookRevision;
+                    const u32 count{ mGrooms[index].mStrandCount * mGrooms[index].mPointsPerStrand };
+                    context.SetParameters( LookParameters{
+                        .mPositions = context.GetAddress( data.Get( ePositions ) ),
+                        .mStrands = context.GetAddress( data.Get( eStrands ) ),
+                        .mGrooms = context.GetAddress( data.Get( eGrooms ) ),
+                        .mMaterials = context.GetAddress( data.Get( eMaterials ) ),
+                        .mLooks = context.GetAddress( data.Get( eLooks ) ),
+                        .mGroom = index,
+                        .mCount = count,
+                        .mDispatchWidth = eastl::min( GetGroupCount( count ), kMaximumGroupsPerAxis ) * kHairGroupSize,
+                        .mSampler = context.GetSampler( data.mSampler ),
+                        .mTime = static_cast<f32>( mWorld->GetTime().mPreviewTime ),
+                    } );
+                    dispatch( context, count );
+                }
+            } ) );
+
+        auto cards{ FGTask::Compute( "Hair_Cards" ) };
+
+        for ( const auto storage: { ePositions, eRest, eStrands, eGrooms, eFrames, eLooks, eCards, eCardRest } ) {
+            cards.Reads( info.Get( storage ) );
+        }
+
+        for ( const auto storage: { eCardPositions, eCardSides, eCardLooks } ) {
+            cards.Writes( info.Get( storage ) );
+        }
+
+        graph.AddTask( cards.RunsWhen( [this] { return !mRecords.empty() && !mCards.empty(); } )
+            .Executes( [this, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
+                // Matches HairCardParameters in HairCards_Comp.slang.
+                struct CardParameters {
+                    u64 mPositions{};
+                    u64 mRest{};
+                    u64 mStrands{};
+                    u64 mGrooms{};
+                    u64 mFrames{};
+                    u64 mLooks{};
+                    u64 mCards{};
+                    u64 mCardRest{};
+                    u64 mCardPositions{};
+                    u64 mCardSides{};
+                    u64 mCardLooks{};
+                    u32 mGroom{};
+                    u32 mPoints{};
+                    u32 mCount{};
+                    u32 mDispatchWidth{};
+                };
+                const auto &data{ blackboard.Get<HairWorldInfo>() };
+                context.Bind( data.mCardPipeline );
+
+                for ( u32 index{}; index < mGrooms.size(); ++index ) {
+                    const auto &groom{ mGrooms[index] };
+
+                    if ( !groom.mCards ) {
+                        continue;
+                    }
+
+                    const auto count{ as<u32>( groom.mCards->mPoints.size() ) };
+                    const u64 first{ groom.mFirstCardPoint };
+                    context.SetParameters( CardParameters{
+                        .mPositions = context.GetAddress( data.Get( ePositions ) ),
+                        .mRest = context.GetAddress( data.Get( eRest ) ),
+                        .mStrands = context.GetAddress( data.Get( eStrands ) ),
+                        .mGrooms = context.GetAddress( data.Get( eGrooms ) ),
+                        .mFrames = context.GetAddress( data.Get( eFrames ) ),
+                        .mLooks = context.GetAddress( data.Get( eLooks ) ),
+                        .mCards = context.GetAddress( data.Get( eCards ) ) + u64{ groom.mFirstCard } * sizeof( HairCardRecord ),
+                        .mCardRest = context.GetAddress( data.Get( eCardRest ) ) + first * 2 * sizeof( float4 ),
+                        .mCardPositions = context.GetAddress( data.Get( eCardPositions ) ) + first * sizeof( float4 ),
+                        .mCardSides = context.GetAddress( data.Get( eCardSides ) ) + first * sizeof( float4 ),
+                        .mCardLooks = context.GetAddress( data.Get( eCardLooks ) ) + first * sizeof( uint2 ),
+                        .mGroom = index,
+                        .mPoints = groom.mCards->mPointsPerCard,
+                        .mCount = count,
+                        .mDispatchWidth = eastl::min( GetGroupCount( count ), kMaximumGroupsPerAxis ) * kHairGroupSize,
+                    } );
+                    dispatch( context, count );
+                }
             } ) );
 
         graph.AddTask( FGTask::Compute( "Hair_DensityClear" )

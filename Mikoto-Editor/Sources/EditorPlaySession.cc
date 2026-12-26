@@ -97,6 +97,7 @@
 #include <Scripting/Behaviour/ScriptBuilder.hh>
 #include <Scripting/Game/GameFlow.hh>
 #include <Scripting/Game/GameRecorder.hh>
+#include <Scripting/Game/GameRendering.hh>
 #include <Scripting/Game/GameSettings.hh>
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #endif
@@ -189,6 +190,7 @@ namespace mikoto::editor {
 
         if ( mContext.mEditorState->mRuntimeActive ) {
             scripting::GameSettings::ApplyTo( gameSettings );
+            scripting::GameRendering::ApplyTo( gameSettings );
         }
 
         mContext.mGameRenderer->ApplySettings( gameSettings );
@@ -316,6 +318,7 @@ namespace mikoto::editor {
             // editor only the quality and volumes apply.
             scripting::GameSettings::SetProject( mContext.mEditorRenderer->GetSettings() );
             scripting::GameSettings::Load();
+            scripting::GameRendering::SetProject( mContext.mEditorRenderer->GetSettings() );
             mRuntimeScene->SetState( scene::WorldState::ePlaying );
             mContext.mWorkspace->ApplySceneLook( *mRuntimeScene );
             mContext.mEditorCamera->EnableCamera( false );

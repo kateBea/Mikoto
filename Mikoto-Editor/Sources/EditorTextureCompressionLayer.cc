@@ -41,6 +41,7 @@
 #include <Assets/Asset.hh>
 #include <Assets/Utility.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -164,7 +165,7 @@ namespace mikoto::editor {
                 result.mHeight = original->mHeight;
                 result.mFormat = FormatName( encoded->mFormat, labels );
 
-                if ( original->mFormat == asset::ImageFormat::eCompressed_BC6 || original->mFormat == asset::ImageFormat::eCompressed_BC7 ) {
+                if ( asset::IsBlockCompressed( original->mFormat ) ) {
                     result.mFormat += labels.mAlreadyEncoded.c_str();
                 }
 

@@ -16,11 +16,25 @@ The arm doesn't read the mouse itself. The shared `ThirdPersonPlayer.cs` sees th
 
 ## Stations
 
-1. **Collision.** A corridor with a low roof over its far part. A sphere of *Probe radius* is swept from the pivot to the camera against static colliders; where it stops, the camera stops. Orbit inside: the walls and the roof shorten the arm. It pulls in at once, so the camera never shows the inside of a wall, and eases back out.
-2. **Shoulder swap.** An alley between a tall wall and a railing. Walking in, the wall leaves no room for the right shoulder, so with *Auto swap shoulder* the camera crosses to the left, over the railing, in *Shoulder swap time*. At the gap in the wall it swaps back. Q swaps by hand ( `SpringArm.SwapShoulder` ).
-3. **Follow lag.** Run up the stairs and jump off the ledge. *Follow speed* eases the pivot after the character, the same at any frame rate, so jumps, landings and steps don't jolt the view. 0 follows rigidly.
-4. **Easing out.** A grid of thin pillars. Each pillar the arm passes pulls it in, and it lengthens again smoothly afterwards instead of popping back past every pillar.
-5. **Aiming.** Hold the left mouse button. `SpringArm.Aiming` blends the view over *Aim blend time* to *Aim arm length*, *Aim shoulder offset* and *Aim field of view*, and the character turns to face where the camera looks. The red dot is `SpringArm.GetAimPoint()`: the point under the crosshair, found by a ray from the camera past the character. The beam runs to it from the character's hand, the way a shot should travel, so shots land where the crosshair points even though the gun isn't at the camera.
+### Collision
+
+A corridor with a low roof over its far part. A sphere of *Probe radius* is swept from the pivot to the camera against static colliders; where it stops, the camera stops. Orbit inside: the walls and the roof shorten the arm. It pulls in at once, so the camera never shows the inside of a wall, and eases back out.
+
+### Shoulder swap
+
+An alley between a tall wall and a railing. Walking in, the wall leaves no room for the right shoulder, so with *Auto swap shoulder* the camera crosses to the left, over the railing, in *Shoulder swap time*. At the gap in the wall it swaps back. Q swaps by hand ( `SpringArm.SwapShoulder` ).
+
+### Follow lag
+
+Run up the stairs and jump off the ledge. *Follow speed* eases the pivot after the character, the same at any frame rate, so jumps, landings and steps don't jolt the view. 0 follows rigidly.
+
+### Easing out
+
+A grid of thin pillars. Each pillar the arm passes pulls it in, and it lengthens again smoothly afterwards instead of popping back past every pillar.
+
+### Aiming
+
+Hold the left mouse button. `SpringArm.Aiming` blends the view over *Aim blend time* to *Aim arm length*, *Aim shoulder offset* and *Aim field of view*, and the character turns to face where the camera looks. The red dot is `SpringArm.GetAimPoint()`: the point under the crosshair, found by a ray from the camera past the character. The beam runs to it from the character's hand, the way a shot should travel, so shots land where the crosshair points even though the gun isn't at the camera.
 
 ## Settings ( Inspector, Spring arm )
 

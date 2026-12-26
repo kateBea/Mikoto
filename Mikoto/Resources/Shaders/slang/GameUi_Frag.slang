@@ -39,7 +39,7 @@ float4 main( GameUiVaryings input ) : SV_Target0 {
         float4 texel = textures[draw.mTexture].Sample( samplers[parameters.mSamplerID], input.mUv );
 
         if ( ( draw.mTextureFlags & kGameUiTextureSrgb ) != 0 ) {
-            texel.rgb = GameUiLinearToSrgb( texel.rgb );
+            texel.rgb = EncodeSrgb( texel.rgb );
         }
 
         if ( ( draw.mTextureFlags & kGameUiTexturePremultiply ) != 0 ) {

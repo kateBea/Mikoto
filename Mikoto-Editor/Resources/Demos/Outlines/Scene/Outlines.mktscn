@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 125,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -388,8 +436,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -613,7 +659,7 @@
       "TransformComponent": {
         "Position": [
           -13.5,
-          1.3,
+          2.041,
           -10.2
         ],
         "Rotation": [
@@ -622,8 +668,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          1.2705,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -666,9 +712,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -15.95,
-          1.9499999999999997,
-          -10.1
+          -13.5,
+          1.95,
+          -10.09
         ],
         "Rotation": [
           0,
@@ -684,74 +730,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  Color and width",
+        "Contents": "Color and width",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 15,
-      "TagComponent": {
-        "Name": "1  Color and width / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -15.95,
-          1.5999999999999999,
-          -10.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "2, 6 and up to 16 pixels of the image.\nThe third one's width follows a script.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1169,7 +1162,7 @@
       "TransformComponent": {
         "Position": [
           -4.5,
-          1.3,
+          2.041,
           -10.2
         ],
         "Rotation": [
@@ -1178,8 +1171,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          0.718,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1222,9 +1215,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -6.95,
-          1.9499999999999997,
-          -10.1
+          -4.5,
+          1.95,
+          -10.09
         ],
         "Rotation": [
           0,
@@ -1240,74 +1233,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  Groups",
+        "Contents": "Groups",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 24,
-      "TagComponent": {
-        "Name": "2  Groups / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -6.95,
-          1.5999999999999999,
-          -10.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The same blocks twice. Left: one group number, one line\naround all of them. Right: a number each.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1737,7 +1677,7 @@
       "TransformComponent": {
         "Position": [
           4.5,
-          1.3,
+          2.041,
           -10.2
         ],
         "Rotation": [
@@ -1746,8 +1686,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          0.9156,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1790,9 +1730,9 @@
       },
       "TransformComponent": {
         "Position": [
-          2.05,
-          1.9499999999999997,
-          -10.1
+          4.5,
+          1.95,
+          -10.09
         ],
         "Rotation": [
           0,
@@ -1808,74 +1748,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  Hierarchy",
+        "Contents": "Hierarchy",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 38,
-      "TagComponent": {
-        "Name": "3  Hierarchy / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          2.05,
-          1.5999999999999999,
-          -10.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The cart's outline covers what is under it. The lantern has\nits own; the flag's is switched off, so it gets none.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2107,7 +1994,7 @@
       "TransformComponent": {
         "Position": [
           13.5,
-          3.6,
+          2.9,
           -10.2
         ],
         "Rotation": [
@@ -2116,8 +2003,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          1.1145,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2160,9 +2047,9 @@
       },
       "TransformComponent": {
         "Position": [
-          11.05,
-          4.25,
-          -10.1
+          13.5,
+          2.809,
+          -10.09
         ],
         "Rotation": [
           0,
@@ -2178,74 +2065,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  Behind a wall",
+        "Contents": "Behind a wall",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 45,
-      "TagComponent": {
-        "Name": "4  Behind a wall / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          11.05,
-          3.8999999999999995,
-          -10.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The line shows through what stands in front. Click the wall:\nfaint behind it, then hidden, then as before.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2600,7 +2434,7 @@
       "TransformComponent": {
         "Position": [
           -18.0,
-          1.3,
+          2.041,
           5.8
         ],
         "Rotation": [
@@ -2609,8 +2443,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          0.8012,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2653,9 +2487,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -20.45,
-          1.9499999999999997,
-          5.8999999999999995
+          -18.0,
+          1.95,
+          5.91
         ],
         "Rotation": [
           0,
@@ -2671,74 +2505,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "5  In reach",
+        "Contents": "In reach",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 54,
-      "TagComponent": {
-        "Name": "5  In reach / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -20.45,
-          1.5999999999999999,
-          5.8999999999999995
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Walk closer: the lines fade in and widen\n( Outline.Width, Outline.Color ).",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3315,7 +3096,7 @@
       "TransformComponent": {
         "Position": [
           -9.0,
-          1.3,
+          2.041,
           5.8
         ],
         "Rotation": [
@@ -3324,8 +3105,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          1.16,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -3368,9 +3149,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -11.45,
-          1.9499999999999997,
-          5.8999999999999995
+          -9.0,
+          1.95,
+          5.91
         ],
         "Rotation": [
           0,
@@ -3386,74 +3167,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "6  Selected units",
+        "Contents": "Selected units",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 67,
-      "TagComponent": {
-        "Name": "6  Selected units / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -11.45,
-          1.5999999999999999,
-          5.8999999999999995
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Point at a unit for a line of its own. Click some: selected\nones share a group, and one line where they overlap.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4012,7 +3740,7 @@
       "TransformComponent": {
         "Position": [
           0.0,
-          1.3,
+          2.041,
           5.8
         ],
         "Rotation": [
@@ -4021,8 +3749,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          1.1964,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4065,9 +3793,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -2.45,
-          1.9499999999999997,
-          5.8999999999999995
+          0.0,
+          1.95,
+          5.91
         ],
         "Rotation": [
           0,
@@ -4083,74 +3811,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "7  Behind objects",
+        "Contents": "Behind objects",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 83,
-      "TagComponent": {
-        "Name": "7  Behind objects / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.45,
-          1.5999999999999999,
-          5.8999999999999995
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "How strongly the line shows where something is in front:\n1, 0.3 and 0 ( Outline > Behind objects ).",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4398,7 +4073,7 @@
       "TransformComponent": {
         "Position": [
           9.0,
-          1.3,
+          2.041,
           5.8
         ],
         "Rotation": [
@@ -4407,8 +4082,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          1.5461,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4451,9 +4126,9 @@
       },
       "TransformComponent": {
         "Position": [
-          6.55,
-          1.9499999999999997,
-          5.8999999999999995
+          9.0,
+          1.95,
+          5.91
         ],
         "Rotation": [
           0,
@@ -4469,74 +4144,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "8  Added while playing",
+        "Contents": "Added while playing",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 90,
-      "TagComponent": {
-        "Name": "8  Added while playing / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          6.55,
-          1.5999999999999999,
-          5.8999999999999995
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Click the console: AddComponent<Outline>() on one crate\nafter another, then RemoveComponent on all.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4759,7 +4381,7 @@
       "TransformComponent": {
         "Position": [
           18.0,
-          1.3,
+          2.041,
           5.8
         ],
         "Rotation": [
@@ -4768,8 +4390,8 @@
           0
         ],
         "Scale": [
-          2.7,
-          1.0,
+          1.5461,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4812,9 +4434,9 @@
       },
       "TransformComponent": {
         "Position": [
-          15.55,
-          1.9499999999999997,
-          5.8999999999999995
+          18.0,
+          1.95,
+          5.91
         ],
         "Rotation": [
           0,
@@ -4830,21 +4452,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "9  What it goes around",
+        "Contents": "What it goes around",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
+          0.92,
+          0.93,
+          0.95,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4857,17 +4479,17 @@
       }
     },
     {
-      "Type": 4,
-      "ID": 97,
+      "Type": 5,
+      "ID": 99,
       "TagComponent": {
-        "Name": "9  What it goes around / text",
+        "Name": "1  Color and width / wall / left post",
         "Visibility": true
       },
       "TransformComponent": {
         "Position": [
-          15.55,
-          1.5999999999999999,
-          5.8999999999999995
+          -14.6205,
+          0.8705,
+          -10.22
         ],
         "Rotation": [
           0,
@@ -4875,45 +4497,536 @@
           0
         ],
         "Scale": [
-          1,
-          1,
-          1
+          0.05,
+          0.8705,
+          0.05
         ],
         "Uniform Scale": false
       },
       "Children": [],
-      "TextComponent": {
-        "Contents": "Text and animated characters here; sprites, terrain,\nwater and hair work too.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
-          1.0
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 100,
+      "TagComponent": {
+        "Name": "1  Color and width / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.3795,
+          0.8705,
+          -10.22
         ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
+        "Rotation": [
           0,
           0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 101,
+      "TagComponent": {
+        "Name": "2  Groups / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.068,
+          0.8705,
+          -10.22
+        ],
+        "Rotation": [
           0,
-          1
-        ]
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 102,
+      "TagComponent": {
+        "Name": "2  Groups / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.932,
+          0.8705,
+          -10.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 103,
+      "TagComponent": {
+        "Name": "3  Hierarchy / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.7344,
+          0.8705,
+          -10.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 104,
+      "TagComponent": {
+        "Name": "3  Hierarchy / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.2656,
+          0.8705,
+          -10.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 105,
+      "TagComponent": {
+        "Name": "5  In reach / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -18.6512,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 106,
+      "TagComponent": {
+        "Name": "5  In reach / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.3488,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 107,
+      "TagComponent": {
+        "Name": "6  Selected units / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.01,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 108,
+      "TagComponent": {
+        "Name": "6  Selected units / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.99,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 109,
+      "TagComponent": {
+        "Name": "7  Behind objects / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.0464,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 110,
+      "TagComponent": {
+        "Name": "7  Behind objects / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.0464,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 111,
+      "TagComponent": {
+        "Name": "8  Added while playing / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.6039,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 112,
+      "TagComponent": {
+        "Name": "8  Added while playing / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.3961,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 113,
+      "TagComponent": {
+        "Name": "9  What it goes around / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          16.6039,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 114,
+      "TagComponent": {
+        "Name": "9  What it goes around / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          19.3961,
+          0.8705,
+          5.78
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
       }
     },
     {
       "Type": 0,
-      "ID": 98,
+      "ID": 115,
       "TagComponent": {
-        "Name": "Help",
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -4934,73 +5047,341 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "CanvasComponent": {
-        "Version": 2,
-        "Overlay": true,
-        "ReferenceSize": [
-          1920,
-          1080
-        ],
-        "WorldScale": 0.001,
-        "SortOrder": 10,
-        "Elements": [
-          {
-            "Id": 1,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 116,
+          "TagComponent": {
+            "Name": "Station / Color and width",
+            "Visibility": true
+          },
+          "TransformComponent": {
             "Position": [
-              40,
-              1030
+              -13.5,
+              0.0,
+              -6.7
             ],
-            "Size": [
-              1500,
-              30
+            "Rotation": [
+              0,
+              0.0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Color and width\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 117,
+          "TagComponent": {
+            "Name": "Station / Groups",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -4.5,
+              0.0,
+              -6.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
               1
             ],
-            "Text": "WASD: walk    Shift: run    Right mouse: orbit    Left mouse: click things",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
-          }
-        ]
-      }
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Groups\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 118,
+          "TagComponent": {
+            "Name": "Station / Hierarchy",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              4.5,
+              0.0,
+              -6.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Hierarchy\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 119,
+          "TagComponent": {
+            "Name": "Station / Behind a wall",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              13.5,
+              0.0,
+              -6.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Behind a wall\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 120,
+          "TagComponent": {
+            "Name": "Station / In reach",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -18.0,
+              0.0,
+              9.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"In reach\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 121,
+          "TagComponent": {
+            "Name": "Station / Selected units",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -9.0,
+              0.0,
+              9.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Selected units\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 122,
+          "TagComponent": {
+            "Name": "Station / Behind objects",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              9.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Behind objects\",\"Order\":7,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 123,
+          "TagComponent": {
+            "Name": "Station / Added while playing",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              9.0,
+              0.0,
+              9.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Added while playing\",\"Order\":8,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 124,
+          "TagComponent": {
+            "Name": "Station / What it goes around",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              0.0,
+              9.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"What it goes around\",\"Order\":9,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

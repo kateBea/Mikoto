@@ -29,6 +29,54 @@
   ],
   "Objects": [
     {
+      "Type": 0,
+      "ID": 124,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 5,
       "TagComponent": {
@@ -101,7 +149,7 @@
             -0.44,
             -0.62
           ],
-          "Illuminance": 640000,
+          "Illuminance": 120000,
           "CastShadows": true,
           "AngularRadius": 0.266
         }
@@ -158,7 +206,7 @@
       "ID": 22,
       "Type": 0,
       "TagComponent": {
-        "Name": "Storm bank â€” automatic internal lightning",
+        "Name": "Storm bank — automatic internal lightning",
         "Visibility": true
       },
       "TransformComponent": {
@@ -210,7 +258,7 @@
             0.78,
             1
           ],
-          "Intensity": 200,
+          "Intensity": 37.5,
           "Radius": 1800,
           "Interval": 6,
           "Duration": 0.35,
@@ -396,11 +444,19 @@
           1080,
           0
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "SkyboxBlur": 0,
         "ClearFlags": 2
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":120}"
+        }
+      ]
     },
     {
       "ID": 23,
@@ -451,7 +507,7 @@
       "ID": 104,
       "Type": 0,
       "TagComponent": {
-        "Name": "Baked stratocumulus bank â€” authored fluid density",
+        "Name": "Baked stratocumulus bank — authored fluid density",
         "Visibility": true
       },
       "TransformComponent": {
@@ -496,7 +552,7 @@
       "ID": 110,
       "Type": 0,
       "TagComponent": {
-        "Name": "Terrain shadow ridge â€” casts into the low cloud bank",
+        "Name": "Terrain shadow ridge — casts into the low cloud bank",
         "Visibility": true
       },
       "TransformComponent": {
@@ -655,7 +711,7 @@
             0.32,
             0.08
           ],
-          "LuminousPower": 201061929830,
+          "LuminousPower": 37699111843.125,
           "Radius": 1200,
           "SourceRadius": 2,
           "CastShadows": true
@@ -701,7 +757,7 @@
             0.15,
             -0.5
           ],
-          "LuminousPower": 117598930444,
+          "LuminousPower": 22049799458.25,
           "Radius": 1800,
           "Angle": 40,
           "Softness": 0.2,
@@ -793,6 +849,256 @@
         "Strength": 1,
         "Feather": 0.25
       }
+    },
+    {
+      "Type": 0,
+      "ID": 117,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 118,
+          "TagComponent": {
+            "Name": "Station / Cumulus field",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              20.0,
+              1100.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Cumulus field\",\"Order\":1,\"Size\":[600.0,930.0,2800.0],\"Stand\":[0.0,300.0,1100.0],\"Target\":[0.0,630.0,-1100.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 119,
+          "TagComponent": {
+            "Name": "Station / Storm bank",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1050.0,
+              400.0,
+              -650.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Storm bank\",\"Order\":2,\"Size\":[1500.0,850.0,3300.0],\"Stand\":[450.0,300.0,1350.0],\"Target\":[-450.0,550.0,-1350.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 120,
+          "TagComponent": {
+            "Name": "Station / Baked updraft",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1300.0,
+              220.0,
+              1050.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Baked updraft\",\"Order\":3,\"Size\":[1400.0,600.0,1900.0],\"Stand\":[-400.0,300.0,650.0],\"Target\":[400.0,300.0,-650.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 121,
+          "TagComponent": {
+            "Name": "Station / Baked bank",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1300.0,
+              200.0,
+              1650.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Baked bank\",\"Order\":4,\"Size\":[1400.0,750.0,1900.0],\"Stand\":[400.0,300.0,650.0],\"Target\":[-400.0,450.0,-650.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 122,
+          "TagComponent": {
+            "Name": "Station / Shadows",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              2475.0,
+              220.0,
+              1250.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Shadows\",\"Order\":5,\"Size\":[1650.0,780.0,1900.0],\"Stand\":[525.0,480.0,650.0],\"Target\":[-525.0,300.0,-650.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 123,
+          "TagComponent": {
+            "Name": "Station / Interaction",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3600.0,
+              600.0,
+              2850.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Interaction\",\"Order\":6,\"Size\":[600.0,630.0,2100.0],\"Stand\":[0.0,330.0,750.0],\"Target\":[0.0,300.0,-750.0]}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

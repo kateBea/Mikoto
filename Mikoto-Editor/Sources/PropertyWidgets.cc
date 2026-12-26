@@ -23,6 +23,7 @@
 #include <Application/PropertyWidgets.hh>
 
 #include <ImGui/ImGuiWidget.hh>
+#include <imgui_stdlib.h>
 
 #include <Text/LocalizationService.hh>
 
@@ -288,5 +289,39 @@ namespace mikoto::editor {
 
         text = buffer.data();
         return true;
+    }
+
+    // The path carried by a Content Browser payload, or empty.
+    static auto AcceptPath( const char *payloadType ) -> filesystem::Path {
+        if ( const auto *payload{ ImGui::AcceptDragDropPayload( payloadType ) };
+             payload && payload->Data && payload->DataSize > 1 && static_cast<const char *>( payload->Data )[payload->DataSize - 1] == '\0' ) {
+            return filesystem::Path{ static_cast<const char *>( payload->Data ) };
+        }
+
+        return {};
+    }
+
+    // A path field: typed and confirmed with Enter, or dropped from the Content Browser.
+    auto DrawPathProperty( const core::cstr label, filesystem::Path &path, const core::cstr payloadType, const core::cstr helpKey ) -> bool {
+        std::string text{ path.GetC_Str() };
+        bool changed{};
+
+        if ( ImGui::InputText( PropertyLabel( label ).c_str(), &text, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
+            path = filesystem::Path{ text.c_str() };
+            changed = true;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( helpKey ).c_str() );
+
+        if ( ImGui::BeginDragDropTarget() ) {
+            if ( auto dropped{ AcceptPath( payloadType ) }; !dropped.IsEmpty() ) {
+                path = dropped;
+                changed = true;
+            }
+
+            ImGui::EndDragDropTarget();
+        }
+
+        return changed;
     }
 }// namespace mikoto::editor

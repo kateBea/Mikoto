@@ -1,0 +1,44 @@
+# Lamps with the numbers that are printed on their boxes: lumens, kelvins, beam angles and the shape of their light.
+{
+  "Version": 1,
+  "Project": "Light Lab",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Light_Lab.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 2,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 40,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -10.5,
+      2.4,
+      6.6
+    ],
+    "Direction": [
+      0.0,
+      -0.0939,
+      -0.9956
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 1000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

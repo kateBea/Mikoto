@@ -362,22 +362,33 @@ LightSample SampleAnalyticalLight( Surface surface, uint index, float2 sample, S
 // its one call site.
 static SampledSpectrum gUnshadowedLight;
 
+#if defined( MKT_SPLIT_SIGNALS )
+// How much of the last connection's light the surface scatters diffusely ( PathTracing_Signals ).
+static SampledSpectrum gDirectDiffuseShare;
+#endif
+
 SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample light, uint lobes, bool areShadowsEnabled,
     MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
     gUnshadowedLight = SampledSpectrum( 0.0 );
+#if defined( MKT_SPLIT_SIGNALS )
+    gDirectDiffuseShare = SampledSpectrum( 0.0 );
+#endif
     if ( light.mPDF <= 0.0 || !any( light.mRadiance > 0.0 ) ) {
         return SampledSpectrum( 0.0 );
     }
 
     float bsdfPDF;
-    SampledSpectrum contribution = EvaluateBSDF( surface, view, light.mDirection, lambda, bsdfPDF, lobes ) *
-                                   GetScatteringCosine( surface, light.mDirection ) * light.mRadiance;
+    SampledSpectrum scattered = EvaluateBSDF( surface, view, light.mDirection, lambda, bsdfPDF, lobes );
+    SampledSpectrum contribution = scattered * GetScatteringCosine( surface, light.mDirection ) * light.mRadiance;
 
     if ( !any( contribution > 0.0 ) || ( !light.mIsDelta && bsdfPDF <= 0.0 ) ) {
         return SampledSpectrum( 0.0 );
     }
 
     SampledSpectrum unshadowed = contribution;
+#if defined( MKT_SPLIT_SIGNALS )
+    gDirectDiffuseShare = GetDiffuseShare( surface, view, light.mDirection, lambda, scattered );
+#endif
 
     if ( areShadowsEnabled ) {
         float3 direction = light.mDirection;

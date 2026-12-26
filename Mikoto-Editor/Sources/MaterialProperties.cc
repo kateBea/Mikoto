@@ -215,8 +215,6 @@ namespace mikoto::editor {
             if ( ImGui::BeginTable( "##CorrectionProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
                 edited |= imgui::widget::ToggleSwitch( "##Enabled", settings.mEnabled );
-                EffectPropertyRow( MKT_LOC( "fx_correction_exposure" ).c_str() );
-                edited |= DrawFloatProperty( "##correction_exposure", &settings.mExposure, { -20.0f, 20.0f }, "%.3f", false );
                 EffectPropertyRow( MKT_LOC( "fx_temperature" ).c_str() );
                 edited |= DrawFloatProperty( "##temperature", &settings.mTemperature, { -1.0f, 1.0f }, "%.3f", false );
                 EffectPropertyRow( MKT_LOC( "fx_tint" ).c_str() );
@@ -344,97 +342,206 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::World *scene, bool showScope ) -> bool {
-        bool changed{};
-        if ( ImGui::BeginTable( "##ExposureProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
-            EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-            changed |= imgui::widget::ToggleSwitch( "##Enabled", settings.mEnabled );
-            if ( showScope ) {
-                EffectPropertyRow( MKT_LOC( "fx_scope" ).c_str() );
-                const core::cstr scopes[]{ MKT_LOC( "fx_local" ).c_str(), MKT_LOC( "fx_global" ).c_str(), MKT_LOC( "fx_overlap" ).c_str() };
-                int scope{ core::as<int>( settings.mScope ) };
-                if ( ImGui::Combo( "##Scope", &scope, scopes, 3 ) ) {
-                    settings.mScope = core::as<scene::ExposureScope>( scope );
-                    changed = true;
-                }
-                if ( settings.mScope == scene::ExposureScope::eLocalZone ) {
-                    EffectPropertyRow( MKT_LOC( "fx_volume" ).c_str() );
-                    const auto *selected{ scene ? scene->FindByID( settings.mVolumeEntityID ) : nullptr };
-                    const auto preview{ selected ? selected->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( "fx_none" ) };
-                    if ( ImGui::BeginCombo( "##Volume", preview.c_str() ) ) {
-                        if ( ImGui::Selectable( MKT_LOC( "fx_none" ).c_str(), !selected ) ) {
-                            settings.mVolumeEntityID = 0;
-                            changed = true;
-                        }
-                        if ( scene ) {
-                            for ( const auto [entity, tag, volume]: scene->GetRegistry().view<scene::TagComponent, scene::PostProcessVolumeComponent>().each() ) {
-                                if ( volume.GetSettings().mUnbound ) {
-                                    continue;
-                                }
-                                ImGui::PushID( core::as<int>( entity ) );
-                                if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == settings.mVolumeEntityID ) ) {
-                                    settings.mVolumeEntityID = tag.GetGuid();
-                                    changed = true;
-                                }
-                                ImGui::PopID();
-                            }
-                        }
-                        ImGui::EndCombo();
-                    }
-                }
+    // The EV100 scenes have, brightest first; each name holds down to its value.
+    struct SceneBrightness {
+        core::f32 mEv{};
+        core::cstr mNameKey{};
+    };
+
+    static constexpr SceneBrightness kSceneBrightnesses[]{
+        { 14.5f, "exposure_scene_sunny" },
+        { 12.0f, "exposure_scene_cloudy" },
+        { 9.0f, "exposure_scene_overcast" },
+        { 6.0f, "exposure_scene_office" },
+        { 4.0f, "exposure_scene_room" },
+        { 1.0f, "exposure_scene_street" },
+        { -24.0f, "exposure_scene_moonlight" },
+    };
+
+    static auto GetSceneBrightnessName( const core::f32 ev ) -> eastl::string {
+        for ( const auto &brightness: kSceneBrightnesses ) {
+            if ( ev >= brightness.mEv ) {
+                return MKT_LOC( brightness.mNameKey );
             }
-            EffectPropertyRow( MKT_LOC( "fx_metering" ).c_str() );
-            const core::cstr modes[]{ MKT_LOC( "fx_histogram" ).c_str(), MKT_LOC( "fx_center_weighted" ).c_str(), MKT_LOC( "fx_physical" ).c_str() };
-            int metering{ core::as<int>( settings.mMetering ) };
-            if ( ImGui::Combo( "##Metering", &metering, modes, 3 ) ) {
-                settings.mMetering = core::as<scene::ExposureMetering>( metering );
-                changed = true;
-            }
-            EffectPropertyRow( MKT_LOC( "fx_perceived_lightness" ).c_str() );
-            ImGui::BeginDisabled( settings.mMetering == scene::ExposureMetering::ePhysicalCamera );
-            changed |= DrawFloatProperty( "##perceived_lightness", &settings.mPerceivedLightness, { 0.0f, 1.0f }, "%.2f", true );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "fx_perceived_lightness_help" ).c_str() );
-            ImGui::EndDisabled();
-            EffectPropertyRow( MKT_LOC( "fx_ev_min" ).c_str() );
-            changed |= DrawFloatProperty( "##ev_min", &settings.mMinimumEv, { -24.0f, 32.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_ev_max" ).c_str() );
-            changed |= DrawFloatProperty( "##ev_max", &settings.mMaximumEv, { -24.0f, 32.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_compensation" ).c_str() );
-            changed |= DrawFloatProperty( "##compensation", &settings.mCompensation, { -20.0f, 20.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_percentile_low" ).c_str() );
-            changed |= DrawFloatProperty( "##percentile_low", &settings.mLowPercentile, { 0.0f, .99f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_percentile_high" ).c_str() );
-            changed |= DrawFloatProperty( "##percentile_high", &settings.mHighPercentile, { .001f, 1.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_adapt_up" ).c_str() );
-            changed |= DrawFloatProperty( "##adapt_up", &settings.mSpeedUp, { .01f, 20.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_adapt_down" ).c_str() );
-            changed |= DrawFloatProperty( "##adapt_down", &settings.mSpeedDown, { .01f, 20.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_middle_grey" ).c_str() );
-            changed |= DrawFloatProperty( "##middle_grey", &settings.mMiddleGrey, { .01f, 1.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_log_min" ).c_str() );
-            changed |= DrawFloatProperty( "##log_min", &settings.mHistogramMinimum, { -24.0f, 31.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_log_max" ).c_str() );
-            changed |= DrawFloatProperty( "##log_max", &settings.mHistogramMaximum, { -23.0f, 32.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_shutter" ).c_str() );
-            changed |= DrawFloatProperty( "##shutter", &settings.mShutterSeconds, { .00003125f, 60.0f }, "%.5f", false );
-            EffectPropertyRow( MKT_LOC( "fx_iso" ).c_str() );
-            changed |= DrawFloatProperty( "##iso", &settings.mIso, { 1.0f, 204800.0f }, "%.3f", false );
-            EffectPropertyRow( MKT_LOC( "fx_transmission" ).c_str() );
-            changed |= DrawFloatProperty( "##transmission", &settings.mLensTransmission, { .01f, 1.0f }, "%.3f", false );
-            ImGui::EndTable();
         }
+
+        return MKT_LOC( "exposure_scene_moonlight" );
+    }
+
+    static auto DrawEvProperty( const core::cstr labelKey, core::f32 &ev ) -> bool {
+        EffectPropertyRow( MKT_LOC( labelKey ).c_str() );
+        const bool changed{ DrawFloatProperty( string::Format( "##{}", labelKey ), &ev, { -24.0f, 32.0f }, "EV %.1f", false ) };
+        imgui::widget::ItemTooltip( "%s", GetSceneBrightnessName( ev ).c_str() );
         return changed;
     }
 
-    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::World *scene ) -> bool {
-        if ( !ImGui::CollapsingHeader( MKT_LOC( "fx_auto_exposure" ).c_str() ) ) {
+    // A slider for each brightness of the curve, dark scenes on the left.
+    static auto DrawNightAndDay( scene::ExposureSettings &settings ) -> bool {
+        static constexpr core::f32 kHeight{ 72.0f };
+        static constexpr core::float2 kStops{ -4.0f, 2.0f };
+
+        bool changed{};
+        const auto spacing{ ImGui::GetStyle().ItemInnerSpacing.x };
+        const auto count{ static_cast<core::f32>( scene::kNightAndDayPoints ) };
+        const auto width{ glm::max( ( ImGui::GetContentRegionAvail().x - spacing * ( count - 1.0f ) ) / count, 1.0f ) };
+
+        for ( core::usize index{}; index < scene::kNightAndDayPoints; ++index ) {
+            const auto ev{ scene::kNightAndDayFirstEv + scene::kNightAndDayEvStep * static_cast<core::f32>( index ) };
+            auto &stops{ settings.mNightAndDay[index] };
+
+            if ( index != 0 ) {
+                ImGui::SameLine( 0.0f, spacing );
+            }
+
+            ImGui::PushID( static_cast<int>( index ) );
+            changed |= ImGui::VSliderFloat( "##Stops", { width, kHeight }, &stops, kStops.x, kStops.y, "%.1f" );
+            imgui::widget::ItemTooltip( "EV %.0f, %s: %+.1f", ev, GetSceneBrightnessName( ev ).c_str(), stops );
+            ImGui::PopID();
+        }
+
+        return changed;
+    }
+
+    // The volumes an automatic camera takes its settings from.
+    static auto DrawExposureScope( scene::ExposureSettings &settings, const scene::World *scene ) -> bool {
+        bool changed{};
+        EffectPropertyRow( MKT_LOC( "fx_scope" ).c_str() );
+        const core::cstr scopes[]{ MKT_LOC( "fx_local" ).c_str(), MKT_LOC( "fx_global" ).c_str(), MKT_LOC( "fx_overlap" ).c_str() };
+        int scope{ core::as<int>( settings.mScope ) };
+
+        if ( ImGui::Combo( "##Scope", &scope, scopes, 3 ) ) {
+            settings.mScope = core::as<scene::ExposureScope>( scope );
+            changed = true;
+        }
+
+        if ( settings.mScope != scene::ExposureScope::eLocalZone ) {
+            return changed;
+        }
+
+        EffectPropertyRow( MKT_LOC( "fx_volume" ).c_str() );
+        const auto *selected{ scene ? scene->FindByID( settings.mVolumeEntityID ) : nullptr };
+        const auto preview{ selected ? selected->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( "fx_none" ) };
+
+        if ( ImGui::BeginCombo( "##Volume", preview.c_str() ) ) {
+            if ( ImGui::Selectable( MKT_LOC( "fx_none" ).c_str(), !selected ) ) {
+                settings.mVolumeEntityID = 0;
+                changed = true;
+            }
+
+            if ( scene ) {
+                for ( const auto [entity, tag, volume]: scene->GetRegistry().view<scene::TagComponent, scene::PostProcessVolumeComponent>().each() ) {
+                    if ( volume.GetSettings().mUnbound ) {
+                        continue;
+                    }
+
+                    ImGui::PushID( core::as<int>( entity ) );
+
+                    if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == settings.mVolumeEntityID ) ) {
+                        settings.mVolumeEntityID = tag.GetGuid();
+                        changed = true;
+                    }
+
+                    ImGui::PopID();
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        return changed;
+    }
+
+    auto DrawExposureSettings( scene::ExposureSettings &settings, const scene::World *scene, const eastl::optional<core::f32> meteredEv, const bool showScope ) -> bool {
+        static constexpr core::float2 kCompensation{ -5.0f, 5.0f };
+
+        bool changed{};
+
+        if ( !ImGui::BeginTable( "##ExposureProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+            return changed;
+        }
+
+        // The options follow ExposureMode.
+        EffectPropertyRow( MKT_LOC( "exposure_mode" ).c_str() );
+        int mode{ core::as<int>( settings.mMode ) };
+
+        if ( ImGui::Combo( "##Mode", &mode, MKT_LOC( "exposure_modes" ).c_str() ) ) {
+            settings.mMode = core::as<scene::ExposureMode>( mode );
+            changed = true;
+        }
+
+        EffectPropertyRow( MKT_LOC( "fx_compensation" ).c_str() );
+        changed |= DrawFloatProperty( "##compensation", &settings.mCompensation, kCompensation, "%.2f stops", true );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "exposure_compensation_help" ).c_str() );
+
+        if ( settings.mMode == scene::ExposureMode::eManual ) {
+            changed |= DrawEvProperty( "exposure_manual_ev", settings.mManualEv );
+        }
+
+        if ( settings.mMode == scene::ExposureMode::eCamera ) {
+            EffectPropertyRow( MKT_LOC( "fx_shutter" ).c_str() );
+            changed |= DrawFloatProperty( "##shutter", &settings.mShutterSeconds, { .00003125f, 60.0f }, "%.5f s", false );
+            EffectPropertyRow( MKT_LOC( "fx_iso" ).c_str() );
+            changed |= DrawFloatProperty( "##iso", &settings.mIso, { 1.0f, 204800.0f }, "%.0f", false );
+        }
+
+        if ( settings.mMode == scene::ExposureMode::eAutomatic ) {
+            if ( meteredEv ) {
+                EffectPropertyRow( MKT_LOC( "exposure_scene_now" ).c_str() );
+                ImGui::Text( "EV %.1f (%s)", *meteredEv, GetSceneBrightnessName( *meteredEv ).c_str() );
+            }
+
+            EffectPropertyRow( MKT_LOC( "exposure_night_and_day" ).c_str() );
+            changed |= DrawNightAndDay( settings );
+
+            changed |= DrawEvProperty( "fx_ev_min", settings.mMinimumEv );
+            changed |= DrawEvProperty( "fx_ev_max", settings.mMaximumEv );
+        }
+
+        ImGui::EndTable();
+
+        if ( settings.mMode == scene::ExposureMode::eAutomatic && ImGui::TreeNodeEx( MKT_LOC( "fx_metering" ).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth ) ) {
+            if ( ImGui::BeginTable( "##Metering", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+                EffectPropertyRow( MKT_LOC( "fx_center_weighted" ).c_str() );
+                changed |= imgui::widget::ToggleSwitch( "##center_weighted", settings.mCenterWeighted );
+                EffectPropertyRow( MKT_LOC( "fx_percentile_low" ).c_str() );
+                changed |= DrawFloatProperty( "##percentile_low", &settings.mLowPercentile, { 0.0f, .99f }, "%.2f", true );
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "exposure_percentile_help" ).c_str() );
+                EffectPropertyRow( MKT_LOC( "fx_percentile_high" ).c_str() );
+                changed |= DrawFloatProperty( "##percentile_high", &settings.mHighPercentile, { .001f, 1.0f }, "%.2f", true );
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "exposure_percentile_help" ).c_str() );
+                EffectPropertyRow( MKT_LOC( "fx_perceived_lightness" ).c_str() );
+                changed |= DrawFloatProperty( "##perceived_lightness", &settings.mPerceivedLightness, { 0.0f, 1.0f }, "%.2f", true );
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "fx_perceived_lightness_help" ).c_str() );
+                EffectPropertyRow( MKT_LOC( "fx_adapt_up" ).c_str() );
+                changed |= DrawFloatProperty( "##adapt_up", &settings.mSpeedUp, { .01f, 20.0f }, "%.2f", false );
+                EffectPropertyRow( MKT_LOC( "fx_adapt_down" ).c_str() );
+                changed |= DrawFloatProperty( "##adapt_down", &settings.mSpeedDown, { .01f, 20.0f }, "%.2f", false );
+
+                if ( showScope ) {
+                    changed |= DrawExposureScope( settings, scene );
+                }
+
+                ImGui::EndTable();
+            }
+
+            ImGui::TreePop();
+        }
+
+        return changed;
+    }
+
+    auto DrawCameraExposure( scene::Camera &camera, const scene::World *scene, const eastl::optional<core::f32> meteredEv ) -> bool {
+        if ( !ImGui::CollapsingHeader( MKT_LOC( "inspector_exposure" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             return false;
         }
-        auto settings{ camera.GetAutoExposureSettings() };
-        bool changed{ DrawAutoExposureSettings( settings, scene ) };
+
+        auto settings{ camera.GetExposureSettings() };
+        const bool changed{ DrawExposureSettings( settings, scene, meteredEv ) };
+
         if ( changed ) {
-            camera.SetAutoExposureSettings( settings );
+            camera.SetExposureSettings( settings );
         }
+
         return changed;
     }
 
@@ -1060,6 +1167,9 @@ namespace mikoto::editor {
                 ImGui::BeginDisabled( !checker.mEnabled );
                 row( "material_checkerboard_cell_size" );
                 edited |= DrawFloatProperty( "##CheckerboardCellSize", &checker.mCellSize, { 0.01f, 100.0f }, "%.2f", false );
+                row( "material_checkerboard_line_width" );
+                edited |= DrawFloatProperty( "##CheckerboardLineWidth", &checker.mLineWidth, { 0.0f, 1.0f }, "%.3f", false );
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "material_checkerboard_line_width_description" ).c_str() );
                 row( "material_checkerboard_color_a" );
                 edited |= ImGui::ColorEdit3( "##CheckerboardColorA", &checker.mColorA.x );
                 row( "material_checkerboard_color_b" );

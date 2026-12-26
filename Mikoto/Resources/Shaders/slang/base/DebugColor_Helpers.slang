@@ -34,3 +34,14 @@ float3 GetDebugColor( uint id ) {
     float3 color = float3( hash & 255u, ( hash >> 8 ) & 255u, ( hash >> 16 ) & 255u ) / 255.0;
     return kDebugColorMinimum + ( 1.0 - kDebugColorMinimum ) * color;
 }
+
+// Level 0 is grey: only what is simplified stands out, from green to violet as it gets coarser.
+static const uint kLodColorCount = 8;
+static const float3 kLodColors[kLodColorCount] = {
+    float3( 0.62, 0.62, 0.62 ), float3( 0.25, 0.75, 0.35 ), float3( 0.70, 0.82, 0.20 ), float3( 0.98, 0.76, 0.18 ),
+    float3( 0.95, 0.48, 0.15 ), float3( 0.87, 0.22, 0.22 ), float3( 0.78, 0.25, 0.62 ), float3( 0.48, 0.32, 0.86 )
+};
+
+float3 GetLodColor( uint level ) {
+    return kLodColors[min( level, kLodColorCount - 1 )];
+}

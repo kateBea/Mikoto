@@ -6,13 +6,33 @@ Open `Scene/Reflection_Probes.mktscn` and press Play. Walk with WASD ( Shift run
 
 ## Stations
 
-1. **A box probe.** A closed room with red and blue walls, a light strip and a near-mirror floor. Its probe is a box over the room ( *Shape: Box* ). The floor, the chrome sphere and the lacquered block reflect the room, not the sky. *Parallax correction* projects each reflected ray onto the probe's proxy box, so the reflections stay on the walls as you walk. Select the probe to see its volumes in the viewport: blue is the influence ( where surfaces use it ), white the proxy ( the shape it projects onto ), the cross the capture point.
-2. **No probe.** The same room without one: every reflection falls back to the sky, which glows on the floor indoors. Indoor reflections need indoor captures.
-3. **Parallax correction off.** The first room again with *Parallax correction* off: the cube is treated as infinitely far, like the sky, so the reflections slide as you move and don't meet the walls. That suits large outdoor probes.
-4. **Realtime, every frame.** A sphere probe ( *Mode: Realtime*, *Refresh: Every frame*, *Time slicing: No time slicing* ) captures all six faces every frame, so the chrome sphere follows the spinning totem without lag. Each face renders the scene once more, six a frame here, so realtime probes are best kept few and small ( 128 here ). Switch *Time slicing* to compare: *Individual faces* captures a face per frame and updates the reflection after all six ( the cheapest, about six frames behind ); *Refilter each face* also captures a face per frame but updates the reflection every frame.
-5. **Realtime, via scripting.** *Refresh: Via scripting*: the probe captures only when a script asks. `ProbeRefresher.cs` moves the block every three seconds and then calls `ReflectionProbe.RenderProbe()`. Between moves the reflection holds still and costs nothing.
-6. **Roughness.** One 512 probe over five steel spheres from mirror to rough. Each mip of the probe's cube is prefiltered for a roughness, as the sky's is, so rougher spheres read blurrier mips.
-7. **Blending.** A wide courtyard box probe ( priority 0, no parallax correction ) covers the yard, with the chrome sphere and puddle in it, up to the rooms' front walls. The room probes have priority 1: inside a room its probe wins, and around each doorway it fades into the courtyard's over its *Blend distance*. Room 2 is outside every probe, which is why it sees the sky.
+### A box probe
+
+A closed room with red and blue walls, a light strip and a near-mirror floor. Its probe is a box over the room ( *Shape: Box* ). The floor, the chrome sphere and the lacquered block reflect the room, not the sky. *Parallax correction* projects each reflected ray onto the probe's proxy box, so the reflections stay on the walls as you walk. Select the probe to see its volumes in the viewport: blue is the influence ( where surfaces use it ), white the proxy ( the shape it projects onto ), the cross the capture point.
+
+### No probe
+
+The same room without one: every reflection falls back to the sky, which glows on the floor indoors. Indoor reflections need indoor captures.
+
+### Parallax correction off
+
+The first room again with *Parallax correction* off: the cube is treated as infinitely far, like the sky, so the reflections slide as you move and don't meet the walls. That suits large outdoor probes.
+
+### Realtime, every frame
+
+A sphere probe ( *Mode: Realtime*, *Refresh: Every frame*, *Time slicing: No time slicing* ) captures all six faces every frame, so the chrome sphere follows the spinning totem without lag. Each face renders the scene once more, six a frame here, so realtime probes are best kept few and small ( 128 here ). Switch *Time slicing* to compare: *Individual faces* captures a face per frame and updates the reflection after all six ( the cheapest, about six frames behind ); *Refilter each face* also captures a face per frame but updates the reflection every frame.
+
+### Realtime, via scripting
+
+*Refresh: Via scripting*: the probe captures only when a script asks. `ProbeRefresher.cs` moves the block every three seconds and then calls `ReflectionProbe.RenderProbe()`. Between moves the reflection holds still and costs nothing.
+
+### Roughness
+
+One 512 probe over five steel spheres from mirror to rough. Each mip of the probe's cube is prefiltered for a roughness, as the sky's is, so rougher spheres read blurrier mips.
+
+### Blending
+
+A wide courtyard box probe ( priority 0, no parallax correction ) covers the yard, with the chrome sphere and puddle in it, up to the rooms' front walls. The room probes have priority 1: inside a room its probe wins, and around each doorway it fades into the courtyard's over its *Blend distance*. Room 2 is outside every probe, which is why it sees the sky.
 
 ## Static actors
 

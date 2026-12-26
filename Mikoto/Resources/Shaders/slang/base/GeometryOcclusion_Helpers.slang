@@ -18,7 +18,6 @@
 
 #include "GeometryDraw_Helpers.slang"
 
-static const uint kHiZMaxLevels = 16;
 static const uint kHiZBoxCorners = 8;
 static const float kHiZDepthBias = 0.00002;
 static const float kHiZPixelPadding = 1.0;
@@ -33,13 +32,12 @@ struct OcclusionFrame {
     uint2 mDimensions;
     uint mLevelCount;
     uint mEnabled;
-    uint mLevels[kHiZMaxLevels];
 };
 
 // Conservative box projection/mip selection adapted from NVIDIA's Apache-2.0 sample:
 // Copyright (c) 2024-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // Modified for Slang, world AABBs, ordinary Z, top-left texture coordinates and
-// separate graph textures per level instead of a reversed-Z/min-reduction sampler.
+// four loads instead of a reversed-Z/min-reduction sampler.
 // https://github.com/nvpro-samples/vk_lod_clusters/blob/main/shaders/culling.glsl
 // Background and diagrams: https://www.rastergrid.com/blog/2010/10/hierarchical-z-map-based-occlusion-culling/
 //
@@ -80,4 +78,19 @@ bool GetOcclusionRectangle( OcclusionBounds bounds, OcclusionFrame frame,
     maximumPixel = uint2( clamp( floor( maximumUv * frame.mDimensions + kHiZPixelPadding ), 0.0, last ) );
 
     return true;
+}
+
+// The farthest depth over a pixel rectangle, from the level where it spans two texels. A mip rounds
+// odd sizes down and its last texel covers what is left over ( GeometryHiZBuild_Comp ).
+float GetFarthestDepth( Texture2D<float> pyramid, OcclusionFrame frame, uint2 minimumPixel, uint2 maximumPixel ) {
+    uint2 extent = maximumPixel - minimumPixel + 1;
+    uint level = min( uint( ceil( log2( float( max( extent.x, extent.y ) ) ) ) ), frame.mLevelCount - 1 );
+    uint2 end = max( frame.mDimensions >> level, 1 ) - 1;
+    uint2 first = min( minimumPixel >> level, end );
+    uint2 last = min( maximumPixel >> level, end );
+
+    float depth = pyramid.Load( int3( first, level ) );
+    depth = max( depth, pyramid.Load( int3( last.x, first.y, level ) ) );
+    depth = max( depth, pyramid.Load( int3( first.x, last.y, level ) ) );
+    return max( depth, pyramid.Load( int3( last, level ) ) );
 }

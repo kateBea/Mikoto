@@ -29,6 +29,62 @@
   ],
   "Objects": [
     {
+      "Type": 0,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 5,
       "TagComponent": {
@@ -459,11 +515,195 @@
           720,
           0
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "SkyboxBlur": 0,
         "ClearFlags": 2
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":12}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "Station / Overview",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -1.0,
+              32.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Overview\",\"Order\":1,\"Size\":[12.0,16.1,37.0],\"Stand\":[0.0,10.1,12.5],\"Target\":[0.0,6.0,-12.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "Station / Ground mist",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              2.5,
+              -2.0,
+              7.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Ground mist\",\"Order\":2,\"Size\":[13.0,9.0,43.0],\"Stand\":[-2.5,5.0,17.5],\"Target\":[2.5,4.0,-17.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 30,
+          "TagComponent": {
+            "Name": "Station / Grid fog",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              15.0,
+              1.1,
+              10.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Grid fog\",\"Order\":3,\"Size\":[6.0,6.4,21.0],\"Stand\":[0.0,3.4,7.5],\"Target\":[0.0,3.0,-7.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 31,
+          "TagComponent": {
+            "Name": "Station / Storm cloud",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -15.0,
+              7.0,
+              -7.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Storm cloud\",\"Order\":4,\"Size\":[30.0,18.0,55.0],\"Stand\":[10.0,5.0,22.5],\"Target\":[-10.0,13.0,-22.5]}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -17,6 +17,7 @@
 #include "TextureTransform_Helpers.slang"
 #include "Material_Helpers.slang"
 #include "Memory_Helpers.slang"
+#include "Srgb_Helpers.slang"
 #include "InfiniteGrid_Helpers.slang"
 #include "../openpbr/OpenPbr_Tables.slang"
 
@@ -139,7 +140,7 @@ float3 PreviewSkyColor( PreviewDraw draw, float3 direction ) {
                            .Sample( previewSamplers[draw.mPreview == kPreviewEquirectangular ? preview.mSampler : preview.mClampSampler], uv )
                            .rgb;
     if ( ( draw.mSkyUnormFaces & ( 1u << face ) ) != 0 ) {
-        color = DecodeMaterialColor( max( color, 0.0 ) );
+        color = DecodeSrgb( max( color, 0.0 ) );
     }
     return color * draw.mPreviewFactors.x;
 }

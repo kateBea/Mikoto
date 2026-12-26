@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "../../../slang/base/ProbeVolume.slang"
+
 // Match CompatibilityFrameModule's frame uniform.
 static const uint kMaxLights = 32;
 static const uint kShadowCascades = 4;
@@ -35,6 +37,7 @@ struct FrameParameters {
     float4x4 ShadowViewProjections[kShadowCascades]; // nearest first, tiles of one 2x2 map
     float4 Sun; // direction toward the atmosphere's sun, angular radius in radians
     float4 SunRadiance; // of its disk
+    ProbeVolume Probes; // without bricks there is no baked light
 };
 
 [[vk::binding( 0, 0 )]] ConstantBuffer<FrameParameters> frame : register( b0 );

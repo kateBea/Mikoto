@@ -15,6 +15,7 @@
 #ifndef MIKOTO_PANELS_GPU_PROFILER_PANEL_HH
 #define MIKOTO_PANELS_GPU_PROFILER_PANEL_HH
 
+#include <EASTL/array.h>
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -23,6 +24,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Core/FrameDebugger.hh>
 #include <Renderer/Core/GpuProfileSummary.hh>
 
 #include <Panels/Panel.hh>
@@ -30,9 +32,11 @@
 #include <Application/GpuProfileFile.hh>
 
 namespace mikoto::editor {
+    struct EditorState;
 
     /** What the GPU profiler is made with. */
     struct GpuProfilerPanelCreateInfo {
+        EditorState *mState{};
         renderer::rhi::IGpuDevice *mGpuDevice{};
 
         eastl::string mGroup{ "Other" };
@@ -75,8 +79,14 @@ namespace mikoto::editor {
         auto Pause() -> void;
         auto Resume() -> void;
 
+        /** Pauses at a frame that took much longer than the others. */
+        auto PauseOnSpike() -> void;
+
         auto DrawToolbar() -> void;
+        auto DrawFrameDebuggers() -> void;
+        auto DrawRestartQuestion() -> void;
         auto DrawSummary() -> void;
+        auto DrawClocks() const -> void;
         auto DrawHistory() -> void;
         auto DrawTimeline() -> void;
         auto DrawPasses() -> void;
@@ -86,16 +96,26 @@ namespace mikoto::editor {
         auto DrawGroupRow( const renderer::GpuGroupSummary &group ) -> void;
         auto DrawTimes( const renderer::GpuTiming &timing, const renderer::GpuTiming *pinned ) const -> void;
 
+        /** Where the frames shown were taken. */
+        MKT_NODISCARD auto DescribeSource() const -> GpuProfileDocument;
+
+        /** How long the chosen view, or the whole frame, took. */
+        MKT_NODISCARD auto GetMilliseconds( const renderer::GpuFrameCapture &frame ) const -> core::f64;
+
         /** The frames shown, newest first. */
         MKT_NODISCARD auto GetFrames() const -> eastl::vector<const renderer::GpuFrameCapture *>;
 
     private:
+        EditorState *mEditorState{};
         renderer::rhi::IGpuDevice *mGpuDevice{};
 
         // What is shown. Frames are only kept here while paused or read from a file.
         GpuProfileDocument mDocument{};
         bool mIsPaused{};
         bool mWantsCounters{};
+        bool mMeasuresAlone{};
+        bool mPausesOnSpike{};
+        core::u64 mCheckedFrame{}; /**< The newest one that PauseOnSpike has seen. */
         core::u32 mView{ renderer::GpuView::kNone };
         core::u32 mFrameCount{ 64 };
 
@@ -113,6 +133,10 @@ namespace mikoto::editor {
         // The part of the frame the time line shows, in milliseconds. Empty: all of it.
         core::f64 mTimelineBegin{};
         core::f64 mTimelineEnd{};
+
+        // Which debuggers are installed, looked up when their menu opens.
+        eastl::array<bool, static_cast<core::usize>( renderer::FrameDebuggerType::eCount )> mInstalledDebuggers{};
+        renderer::FrameDebuggerType mWantedDebugger{ renderer::FrameDebuggerType::eNone };
     };
 }// namespace mikoto::editor
 

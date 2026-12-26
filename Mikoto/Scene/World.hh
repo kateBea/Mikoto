@@ -57,6 +57,7 @@
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
 #include <Scene/WaterSurface.hh>
+#include <Scene/Weather.hh>
 #include <Scene/WorldPartition.hh>
 #include <Scene/WorldSystem.hh>
 
@@ -423,6 +424,10 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetWind() -> WindField &;
         MKT_NODISCARD auto GetWindField() const -> const WindField &;
 
+        /** The weather of this world, refreshed by its weather system every update. */
+        MKT_NODISCARD auto GetWeather() -> Weather &;
+        MKT_NODISCARD auto GetWeather() const -> const Weather &;
+
         /** Lines scripts draw while testing ( Debug.DrawLine ), expired at the start of each
          * update and cleared when Play stops; the editor's overlay shows them.
          */
@@ -575,6 +580,7 @@ namespace mikoto::scene {
         animation::AnimationWorld mAnimation{};
 
         WindField mWind{};
+        Weather mWeather{};
         DebugDrawList mDebugDraw{};
         CameraShakePlayer mCameraShakes{};
         WaterSurfaceSnapshots mWaterSurfaces{};

@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include "base/CompatibilityImGui.slang"
+#include "../../slang/base/NormalMap_Helpers.slang"
+#include "../../slang/base/Srgb_Helpers.slang"
 
 [[vk::binding( 1, 0 )]] Texture2D picture : register( t1 );
 [[vk::binding( 2, 0 )]] SamplerState pictureSampler : register( s2 );
@@ -22,9 +24,33 @@ static const uint kFirstSingleChannel = 1;
 static const uint kLastSingleChannel = 4;
 static const uint kOpaqueColor = 5;
 
+// ImageEncoding.
+static const uint kLinearColor = 1;
+static const uint kNormalMap = 2;
+static const uint kSingleChannel = 3;
+
+// The texel as the window's image stores colours: encoded, and all three channels in use.
+float4 GetPictureTexel( float2 uv ) {
+    float4 texel = picture.Sample( pictureSampler, uv );
+
+    switch ( parameters.mEncoding ) {
+        case kLinearColor:
+            return float4( EncodeSrgb( texel.rgb ), texel.a );
+
+        case kNormalMap:
+            return float4( UnpackNormal( texel.xy ) * 0.5 + 0.5, 1.0 );
+
+        case kSingleChannel:
+            return float4( texel.rrr, 1.0 );
+
+        default:
+            return texel;
+    }
+}
+
 [shader( "fragment" )]
 float4 main( ImGuiVaryings input ) : SV_Target0 {
-    float4 texel = picture.Sample( pictureSampler, input.mUv );
+    float4 texel = GetPictureTexel( input.mUv );
     uint channels = parameters.mChannels;
 
     if ( channels >= kFirstSingleChannel && channels <= kLastSingleChannel ) {

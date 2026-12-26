@@ -127,6 +127,12 @@ namespace mikoto::editor {
             DrawImportOption( "asset_import_combine_meshes", settings.mCombineMeshes );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_combine_meshes_help" ).c_str() );
 
+            DrawImportOption( "asset_import_virtual_geometry", settings.mVirtualGeometry );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_virtual_geometry_help" ).c_str() );
+
+            DrawImportOption( "asset_import_impostor", settings.mImpostor.mBakesOnImport );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_impostor_help" ).c_str() );
+
             ImGui::EndDisabled();
             DrawImportOption( "asset_import_cameras", settings.mImportCameras );
             DrawImportOption( "asset_import_skeletons", settings.mImportSkeletons );

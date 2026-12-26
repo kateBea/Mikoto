@@ -19,6 +19,7 @@
 // per live material and one visit per dynamic instance (skinned, simulated, video,
 // capture); static instances are never touched. Foliage wind is sampled on the GPU.
 
+#include <bit>
 #include <cstring>
 #include <utility>
 
@@ -50,57 +51,13 @@ namespace mikoto::renderer {
     using namespace core;
 
     static constexpr u32 kTriangleCorners{ 3 };
+    static constexpr u32 kDeformationRegionCount{ 3 }; // positions, normals, the last frame's positions
     static constexpr u32 kWordsPerFloat4{ 4 };         // u32 words per simulated position
     static constexpr usize kSimulationSlackFactor{ 2 };// repack once released regions outweigh live ones
     static constexpr usize kPaletteSlackFactor{ 2 };   // the same for palette ranges
-
-    // Independent implementation of the discrete near/far Gaussian model described at:
-    // https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
-    // Underlying separable model: https://iryoku.com/separable-sss/
-    //
-    //   w( x ) = b G( x, s_near ) + ( 1 - b ) G( x, s_far ),   G( x, s ) = exp( -x^2 / 2 s^2 ) / s
-    //
-    // sampled at taps 0, -1, +1, -2, +2, ... and normalized per channel.
-    MKT_NODISCARD static auto BuildSubsurfaceKernel( const material::SubsurfaceSettings &settings ) -> material::SubsurfaceKernel {
-        material::SubsurfaceKernel result{};
-        const i32 count{ eastl::clamp( settings.mSamples, 7, 65 ) | 1 };
-
-        // Zero radius is exactly the identity filter, without numerical tails.
-        if ( settings.mScatterScale <= 0 ) {
-            result.mSamples[0] = float4{ 1, 1, 1, 0 };
-            return result;
-        }
-
-        const f32 spread{ settings.mScatterScale * 2.0f };
-        const auto nearSigma{ glm::max( settings.mNear * spread, float3{ 0.01f } ) };
-        const auto farSigma{ glm::max( settings.mFar * spread, float3{ 0.01f } ) };
-        const f32 blend{ glm::clamp( settings.mNearWeight, 0.0f, 1.0f ) };
-        float3 total{};
-
-        for ( i32 tap{}; tap < count; ++tap ) {
-            const i32 offset{ tap == 0 ? 0 : ( tap % 2 ? -( tap + 1 ) / 2 : tap / 2 ) };
-            auto &sample{ result.mSamples[tap] };
-            sample.w = as<f32>( offset );
-
-            for ( i32 channel{}; channel < 3; ++channel ) {
-                const auto gaussian{ [&]( f32 sigma ) {
-                    const f32 x{ sample.w / sigma };
-                    return glm::exp( -0.5f * x * x ) / sigma;
-                } };
-
-                sample[channel] = blend * gaussian( nearSigma[channel] ) + ( 1.0f - blend ) * gaussian( farSigma[channel] );
-                total[channel] += sample[channel];
-            }
-        }
-
-        for ( i32 tap{}; tap < count; ++tap ) {
-            for ( i32 channel{}; channel < 3; ++channel ) {
-                result.mSamples[tap][channel] /= total[channel];
-            }
-        }
-
-        return result;
-    }
+    static constexpr u64 kFramesPerSweep{ 120 };       // before what no instance uses any more goes
+    static constexpr u32 kDrawGroupKinds{ as<u32>( GeometryWorld::DrawGroupKind::eCount ) };
+    static constexpr u32 kJobSlack{ 4 };               // room for this share of meshlet jobs more, once there are too few
 
     static auto GetRecordDescription( eastl::string_view name ) -> rhi::BufferCreateDescription {
         return rhi::BufferCreateDescription{}
@@ -116,6 +73,16 @@ namespace mikoto::renderer {
             .SetName( name )
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( shader, FGStageType::eCompute ) );
+    }
+
+    static auto GetDrawGroup( u32 mesh, GeometryWorld::DrawGroupKind kind ) -> u32 {
+        return mesh * kDrawGroupKinds + as<u32>( kind );
+    }
+
+    // Takes an entry out by moving the last one into its place.
+    static auto SwapErase( eastl::vector<u32> &values, u32 place ) -> void {
+        values[place] = values.back();
+        values.pop_back();
     }
 
     template<typename T>
@@ -202,8 +169,10 @@ namespace mikoto::renderer {
     GeometryWorld::GeometryWorld() {
         mInstanceStorage->mDescription = GetRecordDescription( "GeometryInstances" );
         mTransformStorage->mDescription = GetRecordDescription( "GeometryTransforms" );
+        mPreviousTransformStorage->mDescription = GetRecordDescription( "GeometryPreviousTransforms" );
+        mPartitionStorage->mDescription = GetRecordDescription( "GeometryPartitions" );
+        mPartitionSlotStorage->mDescription = GetRecordDescription( "GeometryPartitionSlots" );
         mMaterialDeformStorage->mDescription = GetRecordDescription( "GeometryMaterialDeforms" );
-        mSubsurfaceStorage->mDescription = GetRecordDescription( "GeometrySubsurfaceKernels" );
         mPaletteStorage->mDescription = GetRecordDescription( "GeometryPalettes" );
         mDeformationStorage->mDescription = GetRecordDescription( "GeometryDeformationCache" );
         mSimulationStorage->mDescription = GetRecordDescription( "GeometrySimulation" );
@@ -211,6 +180,7 @@ namespace mikoto::renderer {
         mWindListStorage->mDescription = GetRecordDescription( "GeometryWindInstances" );
         mWindFieldStorage->mDescription = GetRecordDescription( "GeometryWindField" );
         mCameraDrawStorage->mDescription = GetRecordDescription( "GeometryCameraDraws" );
+        mImpostorStorage->mDescription = GetRecordDescription( "GeometryImpostors" );
         mLightDrawStorage->mDescription = GetRecordDescription( "GeometryLightDraws" );
     }
 
@@ -224,6 +194,8 @@ namespace mikoto::renderer {
         mInstances.clear();
         mRecords.clear();
         mTransforms.clear();
+        mPreviousTransforms.clear();
+        mMovedInstances.clear();
         mEntitySlots.clear();
         mFreeInstances.clear();
         mLiveInstances.clear();
@@ -232,7 +204,6 @@ namespace mikoto::renderer {
         mQueuedFlags.clear();
         mMaterials.clear();
         mMaterialDeforms.clear();
-        mSubsurfaceKernels.clear();
         mMaterialSlots.clear();
         mScreenMaterialSlots.clear();
         mFreeMaterials.clear();
@@ -255,12 +226,26 @@ namespace mikoto::renderer {
         mWindInstances.clear();
         mCameraDraws = {};
         mLightDraws = {};
+        mDrawGroups.clear();
+        mBlendSlots.clear();
+        mMeshUsers.clear();
+        mMeshletJobs = {};
+        mCoverageCount = 0;
+        mPartitions.Clear();
+        mImpostors.clear();
+        mImpostorPlacements.clear();
+        mImpostorNumbers.clear();
+        mImpostorPlaces.clear();
+        mImpostorsDirty = true;
         mArena.Clear();
+        mClusters.Clear();
+        mMeshDetail.Clear();
         mDeformationFloat4s = 0;
         mRebuild = true;
-        mMembershipDirty = true;
+        mHasReleased = false;
         mDrawTablesDirty = true;
         mWindListDirty = true;
+        mWindHistoryStale = true;
         ++mMaterialRevision;
         ++mContentRevision;
     }
@@ -281,7 +266,15 @@ namespace mikoto::renderer {
             mPreparedWorldRevision = ~u64{};
         }
 
-        bool changed{};
+        // What moved last time is where it was; what moves now differs from it for a frame.
+        bool changed{ !mMovedInstances.empty() };
+
+        for ( const auto slot: mMovedInstances ) {
+            mPreviousTransforms[slot] = mTransforms[slot];
+            mDirtyPreviousTransforms.push_back( slot );
+        }
+
+        mMovedInstances.clear();
 
         if ( world ) {
             // Several renderers can show one world: the first to prepare after a world
@@ -292,7 +285,6 @@ namespace mikoto::renderer {
             mRebuild |= reset;
 
             for ( const auto &change: pending ) {
-                mRebuild |= change.mMembership;
                 Queue( change.mEntity );
             }
 
@@ -319,19 +311,18 @@ namespace mikoto::renderer {
 
         changed |= mRebuild || !mQueued.empty();
 
-        if ( !changed && !mArena.IsUploadPending() ) {
+        const bool sweeps{ mHasReleased && mCasterChangeFrame >= mNextSweep };
+
+        if ( !changed && !sweeps && !mArena.IsUploadPending() ) {
             return;
         }
 
         ++mPreparationRevision;
 
-        const bool rebuilt{ world && mRebuild };
-
-        if ( rebuilt ) {
+        if ( world && mRebuild ) {
             RebuildMembership( *world );
         }
         else if ( world ) {
-            // Queued entities may have been destroyed: ProcessEntity validates them.
             for ( const auto entity: mQueued ) {
                 ProcessEntity( *world, entity );
             }
@@ -344,6 +335,10 @@ namespace mikoto::renderer {
         mQueued.clear();
         mRebuild = false;
 
+        if ( sweeps ) {
+            SweepUnused();
+        }
+
         // Residency follows membership: a mesh stays resident while any instance draws it.
         for ( u32 mesh{}; mesh < mMeshUsers.size(); ++mesh ) {
             if ( mMeshUsers[mesh] != 0 ) {
@@ -352,19 +347,17 @@ namespace mikoto::renderer {
         }
 
         mArena.CollectUnused( mPreparationRevision );
-        const bool moved{ mArena.Prepare( context, info ) };
-        mDrawTablesDirty |= moved || mMembershipDirty;
+        mDrawTablesDirty |= mArena.Prepare( context, info );
 
         CompactSimulations();
         CompactPalettes();
-        ScheduleJobs( rebuilt );
+        ScheduleJobs();
 
         if ( mDrawTablesDirty ) {
             BuildDrawTables();
-            ++mMembershipRevision;
         }
 
-        mMembershipDirty = false;
+        mPartitions.Update( [this]( u32 slot ) { return GetBounds( slot ); } );
 
         // Size every table; replacement storage holds nothing, so rewrite it all.
         const auto ensure{ [&]( FGBufferHandle handle, usize bytes ) {
@@ -379,12 +372,19 @@ namespace mikoto::renderer {
             MarkAll( mDirtyTransforms, mTransforms );
         }
 
-        if ( ensure( info.mMaterialDeformBuffer, mMaterialDeforms.size() * sizeof( GeometryMaterialDeform ) ) ) {
-            MarkAll( mDirtyMaterialDeforms, mMaterialDeforms );
+        if ( ensure( info.mPreviousTransformBuffer, mPreviousTransforms.size() * sizeof( mPreviousTransforms[0] ) ) ) {
+            MarkAll( mDirtyPreviousTransforms, mPreviousTransforms );
         }
 
-        if ( ensure( info.mSubsurfaceBuffer, mSubsurfaceKernels.size() * sizeof( material::SubsurfaceKernel ) ) ) {
-            MarkAll( mDirtySubsurface, mSubsurfaceKernels );
+        bool partitionsMoved{ ensure( info.mPartitionBuffer, usize{ mPartitions.GetCount() } * sizeof( GeometryInstancePartition ) ) };
+        partitionsMoved |= ensure( info.mPartitionSlotBuffer, usize{ mPartitions.GetCount() } * kGeometryPartitionSize * sizeof( u32 ) );
+
+        if ( partitionsMoved ) {
+            mPartitions.UploadAll();
+        }
+
+        if ( ensure( info.mMaterialDeformBuffer, mMaterialDeforms.size() * sizeof( GeometryMaterialDeform ) ) ) {
+            MarkAll( mDirtyMaterialDeforms, mMaterialDeforms );
         }
 
         mPaletteUploadAll |= ensure( info.mPaletteBuffer, mPaletteData.size() * sizeof( float4x4 ) );
@@ -392,14 +392,17 @@ namespace mikoto::renderer {
         if ( ensure( info.mDeformationBuffer, usize{ mDeformationFloat4s } * sizeof( float4 ) ) ) {
             for ( auto &job: mJobs ) {
                 job.mDeformedRevision = ~job.mInputRevision;
+                job.mHasPrevious = false;
             }
         }
 
         mSimulationUploadAll |= ensure( info.mSimulationBuffer, mSimulationData.size() * sizeof( u32 ) );
 
-        ensure( info.mWindBuffer, mWindInstances.size() * sizeof( float4 ) );
+        // This frame's wind at every instance, then the last frame's.
+        mWindHistoryStale |= ensure( info.mWindBuffer, mWindInstances.size() * 2 * sizeof( float4 ) );
         mWindListDirty |= ensure( info.mWindListBuffer, mWindInstances.size() * sizeof( u32 ) );
         ensure( info.mWindFieldBuffer, scene::kWindFieldBytes );
+        mImpostorsDirty |= ensure( info.mImpostorBuffer, mImpostorPlacements.size() * sizeof( GeometryImpostorPlacement ) );
         mDrawTablesDirty |= ensure( info.mCameraDrawBuffer, mCameraDraws.mDraws.size() * sizeof( GeometryDrawRecord ) );
         mDrawTablesDirty |= ensure( info.mLightDrawBuffer, mLightDraws.mDraws.size() * sizeof( GeometryDrawRecord ) );
 
@@ -435,8 +438,8 @@ namespace mikoto::renderer {
             ProcessEntity( world, entity );
         }
 
-        RetireUnused();
-        mMembershipDirty = true;
+        RetireInstances();
+        SweepUnused();
     }
 
     auto GeometryWorld::ResolveInstance( entt::entity entity ) -> u32 {
@@ -471,12 +474,12 @@ namespace mikoto::renderer {
             mInstances.emplace_back();
             mRecords.emplace_back();
             mTransforms.emplace_back();
+            mPreviousTransforms.emplace_back();
         }
 
         mInstances[slot] = InstanceSlot{ .mEntity = entity };
         mRecords[slot] = {};
         mEntitySlots[index] = slot;
-        mMembershipDirty = true;
 
         return slot;
     }
@@ -489,19 +492,32 @@ namespace mikoto::renderer {
             mEntitySlots[index] = kGeometryInvalidIndex;
         }
 
+        Unlist( slot );
         ReleaseSimulation( slot );
+        NoteCaster( mRecords[slot] );
         instance = {};
         mRecords[slot] = {};
         mDirtyRecords.push_back( slot );
         mFreeInstances.push_back( slot );
-        mMembershipDirty = true;
+        mHasReleased = true;
     }
 
     auto GeometryWorld::ProcessEntity( const scene::World &world, entt::entity entity ) -> void {
         const auto &registry{ world.GetRegistry() };
 
+        // It may be gone, or have nothing to draw any more.
+        const auto release{ [&] {
+            const auto index{ entt::to_entity( entity ) };
+
+            if ( index < mEntitySlots.size() && mEntitySlots[index] != kGeometryInvalidIndex && mInstances[mEntitySlots[index]].mEntity == entity ) {
+                ReleaseInstance( mEntitySlots[index] );
+                mSharedCache->InvalidateMembership( entity );
+            }
+        } };
+
         if ( !registry.valid( entity ) || !registry.all_of<scene::TagComponent, scene::TransformComponent,
                  scene::MaterialComponent, scene::MeshComponent>( entity ) ) {
+            release();
             return;
         }
 
@@ -509,6 +525,7 @@ namespace mikoto::renderer {
             registry.get<scene::TagComponent, scene::TransformComponent, scene::MaterialComponent, scene::MeshComponent>( entity ) };
 
         if ( !tag.IsActive() || !meshComponent.HasMesh() || !materialComponent.HasMaterial() ) {
+            release();
             return;
         }
 
@@ -524,13 +541,15 @@ namespace mikoto::renderer {
         auto &instance{ mInstances[slot] };
         instance.mLastSeen = mPreparationRevision;
 
-        // Mesh residency.
+        // Mesh residency. A new mesh may take the place of one whose draws the tables still have.
+        const auto layout{ mArena.GetLayoutRevision() };
         const auto mesh{ mArena.Acquire( renderData ) };
+        mDrawTablesDirty |= mArena.GetLayoutRevision() != layout;
         mArena.Touch( mesh, mPreparationRevision );
 
         if ( instance.mMesh != mesh ) {
+            Unlist( slot );// while its old mesh is known
             instance.mMesh = mesh;
-            mMembershipDirty = true;
         }
 
         // Simulated surfaces ( cloth, soft bodies ) draw the shared rest mesh through the
@@ -582,19 +601,24 @@ namespace mikoto::renderer {
                               glm::abs( float3{ derived.mTransform[2] } ) * extent.z;
         }
 
+        // A skeleton moves its mesh out of the bounds that it was modeled in.
+        instance.mHasPosedBounds = false;
+
+        if ( posed ) {
+            const auto &range{ mPalettes[palette] };
+            const auto bounds{ node->GetSkinnedBounds( { mPaletteData.data() + range.mOffset, range.mCount }, transform.GetWorldTransform() ) };
+            instance.mHasPosedBounds = bounds.mIsValid;
+            instance.mPosedCenter = ( bounds.mMinimum + bounds.mMaximum ) * 0.5f;
+            instance.mPosedExtent = ( bounds.mMaximum - bounds.mMinimum ) * 0.5f;
+        }
+
         // A screen's picture goes on top of the authored material.
         const auto screen{ scene::FindScreenContent( registry, entity ) };
         const auto authored{ materialComponent.GetMaterialReference() };
         const auto materialSlot{ screen && screen->mPicture ? ResolveScreenMaterial( authored, *screen ) : ResolveMaterial( authored ) };
 
-        if ( instance.mMaterial != materialSlot ) {
-            const bool classChanged{ instance.mMaterial == kGeometryInvalidIndex ||
-                                     mMaterials[instance.mMaterial].mClass != mMaterials[materialSlot].mClass ||
-                                     mMaterials[instance.mMaterial].mWind != mMaterials[materialSlot].mWind };
-            mMembershipDirty |= classChanged;
-            instance.mMaterial = materialSlot;
-        }
-
+        mHasReleased |= instance.mMaterial != materialSlot && instance.mMaterial != kGeometryInvalidIndex;
+        instance.mMaterial = materialSlot;
         const auto &material{ mMaterials[materialSlot] };
 
         // Deformation: the cache holds posed (and/or displaced) positions and normals.
@@ -604,8 +628,10 @@ namespace mikoto::renderer {
             job = ResolveJob( mesh, palette, material.mDisplacement ? materialSlot : kGeometryInvalidIndex, simulation );
         }
 
+        // Its own draw starts where the job's vertices do.
         if ( instance.mPalette != palette || instance.mJob != job ) {
-            mMembershipDirty = true;
+            mDrawTablesDirty = true;
+            mHasReleased = true;
         }
 
         instance.mPalette = palette;
@@ -622,20 +648,11 @@ namespace mikoto::renderer {
                                                                                           : decalLayers & scene::kDecalLayersAll;
 
         // A mesh decal changes its draw class and leaves the light views; a DBuffer one leaves the
-        // camera draws too: rebuild membership.
+        // camera draws too.
         const bool decalBuffer{ meshComponent.GetDecalMeshMode() == scene::MeshComponent::DecalMeshMode::eBuffer };
-
-        if ( meshComponent.IsDecalMesh() != instance.mDecalMesh || decalBuffer != instance.mDecalBuffer ) {
-            instance.mDecalMesh = meshComponent.IsDecalMesh();
-            instance.mDecalBuffer = decalBuffer;
-            mMembershipDirty = true;
-        }
-
-        if ( meshComponent.IsShadowOnly() != instance.mShadowOnly ) {
-            instance.mShadowOnly = meshComponent.IsShadowOnly();
-            mMembershipDirty = true;
-        }
-
+        instance.mDecalMesh = meshComponent.IsDecalMesh();
+        instance.mDecalBuffer = decalBuffer;
+        instance.mShadowOnly = meshComponent.IsShadowOnly();
         instance.mDecalChannels = decalBuffer ? meshComponent.GetDecalMeshChannels() : 0u;
 
         if ( instance.mDecalMesh ) {
@@ -643,12 +660,7 @@ namespace mikoto::renderer {
         }
 
         // Only these change without a geometry notification.
-        const bool dynamic{ surface || posed || screen };
-
-        if ( dynamic != instance.mDynamic ) {
-            instance.mDynamic = dynamic;
-            mMembershipDirty = true;
-        }
+        instance.mDynamic = surface || posed || screen;
 
         if ( derived.mRevision != instance.mDerivedRevision ) {
             const auto &m{ derived.mTransform };
@@ -658,33 +670,62 @@ namespace mikoto::renderer {
                 float4{ m[0][2], m[1][2], m[2][2], m[3][2] },
             };
             mDirtyTransforms.push_back( slot );
+
+            // A new instance appears where it is; it didn't come from anywhere.
+            if ( instance.mDerivedRevision == 0 ) {
+                mPreviousTransforms[slot] = mTransforms[slot];
+                mDirtyPreviousTransforms.push_back( slot );
+            }
+            else {
+                mMovedInstances.push_back( slot );
+                NoteCaster( mRecords[slot] );
+            }
+
             instance.mDerivedRevision = derived.mRevision;
         }
 
         WriteInstance( slot, derived );
+        UpdateListing( slot );
+    }
+
+    auto GeometryWorld::NoteCaster( const GeometryInstanceRecord &record ) -> void {
+        if ( ( record.mFlags & kGeometryLiveBit ) != 0 ) {
+            mCasterChanges.push_back( float4{ record.mCenter, 0.0f } );
+            mCasterChanges.push_back( float4{ record.mExtent, 0.0f } );
+        }
     }
 
     auto GeometryWorld::WriteInstance( u32 slot, const SceneGeometryCache::Entry &derived ) -> void {
         const auto &instance{ mInstances[slot] };
         const auto &material{ mMaterials[instance.mMaterial] };
-        const auto *mesh{ mArena.GetSource( instance.mMesh ) };
+        const auto &mesh{ mArena.GetSource( instance.mMesh ) };
         const bool skinnedMesh{ mesh->IsSkinned() };
         const bool wind{ material.mWind && !skinnedMesh };
         const auto &transform{ derived.mTransform };
-        const f32 scale{ glm::max( glm::length( float3{ transform[0] } ), glm::max( glm::length( float3{ transform[1] } ), glm::length( float3{ transform[2] } ) ) ) };
+        f32 scale{ glm::max( glm::length( float3{ transform[0] } ), glm::max( glm::length( float3{ transform[1] } ), glm::length( float3{ transform[2] } ) ) ) };
 
         // Foliage moves within a fixed envelope: widen the bounds once, cull every pose.
+        float3 center{ derived.mCenter };
         float3 extent{ derived.mExtent };
+
+        // Joints may hold the change of units between a mesh and its skeleton, so its scale follows from both sizes.
+        if ( instance.mHasPosedBounds ) {
+            center = instance.mPosedCenter;
+            extent = instance.mPosedExtent;
+            const auto size{ glm::length( mesh->GetBoundsExtent() ) };
+            scale = size > 0.0f ? glm::length( extent ) / size : scale;
+        }
 
         if ( wind ) {
             const auto &motion{ mMaterialDeforms[instance.mMaterial].mFoliageMotion };
             extent += float3{ ( motion.x * motion.y * 2.0f + motion.z * 2.0f + motion.w * 2.0f ) * scale };
         }
 
-        // Bind-pose bounds do not contain arbitrary animation, displacement or projection.
+        // The mesh's own bounds do not contain arbitrary animation, displacement or projection.
         const bool affine{ transform[0].w == 0.0f && transform[1].w == 0.0f && transform[2].w == 0.0f && transform[3].w == 1.0f };
-        const bool cullable{ affine && !skinnedMesh && !material.mDisplacement && extent.x >= 0 && extent.y >= 0 && extent.z >= 0 };
-        const bool isStatic{ instance.mJob == kGeometryInvalidIndex && instance.mPalette == kGeometryInvalidIndex && !wind };
+        const bool cullable{ affine && ( !skinnedMesh || instance.mHasPosedBounds ) && !material.mDisplacement && extent.x >= 0 && extent.y >= 0 && extent.z >= 0 };
+        const bool isRigid{ instance.mJob == kGeometryInvalidIndex && instance.mPalette == kGeometryInvalidIndex };
+        const bool isStatic{ isRigid && !wind };
 
         // Mesh decals blend over the surface beneath them whatever their material's alpha mode.
         const u32 geometryClass{ instance.mDecalMesh ? as<u32>( GeometryClass::eBlend ) : material.mClass };
@@ -698,6 +739,9 @@ namespace mikoto::renderer {
         flags |= instance.mPickable ? 0u : kGeometryUnpickableBit;
         flags |= cullable ? kGeometryCullableBit : 0u;
         flags |= isStatic ? kGeometryStaticBit : 0u;
+        const bool keepsVertices{ isRigid || ( instance.mHasPosedBounds && !material.mDisplacement ) };
+        flags |= keepsVertices && geometryClass != as<u32>( GeometryClass::eBlend ) ? kGeometryLodBit : 0u;
+        flags |= isRigid && cullable && !material.mKeepsMesh && geometryClass != as<u32>( GeometryClass::eBlend ) && mesh->GetVirtualMesh() ? kGeometryVirtualBit : 0u;
         flags |= wind ? kGeometryWindBit : 0u;
         // A DBuffer mesh decal receives no decals: the layer bits carry the channels it writes.
         const u32 decalBits{ instance.mDecalBuffer ? instance.mDecalChannels : instance.mDecalLayers };
@@ -713,61 +757,84 @@ namespace mikoto::renderer {
         record.mPalette = GetPaletteReference( instance.mPalette );
         record.mDeformation = instance.mJob == kGeometryInvalidIndex ? 0u : mJobs[instance.mJob].mOffset + 1;
         record.mWind = instance.mWindSlot == kGeometryInvalidIndex ? 0u : instance.mWindSlot + 1;
-        record.mCenter = derived.mCenter;
+        record.mCenter = center;
         record.mExtent = extent;
         record.mScale = scale;
 
         if ( std::memcmp( &record, &previous, sizeof( record ) ) != 0 ) {
             mDirtyRecords.push_back( slot );
+            NoteCaster( previous );
+            NoteCaster( record );
+
+            if ( record.mCenter != previous.mCenter || record.mExtent != previous.mExtent || ( ( record.mFlags ^ previous.mFlags ) & kGeometryCullableBit ) != 0 ) {
+                mPartitions.Move( slot );
+            }
         }
     }
 
-    auto GeometryWorld::RetireUnused() -> void {
+    auto GeometryWorld::RetireInstances() -> void {
         for ( u32 slot{}; slot < mInstances.size(); ++slot ) {
             if ( mInstances[slot].mEntity != entt::null && mInstances[slot].mLastSeen != mPreparationRevision ) {
                 ReleaseInstance( slot );
             }
         }
+    }
 
-        for ( auto it{ mMaterialSlots.begin() }; it != mMaterialSlots.end(); ) {
-            auto &material{ mMaterials[it->second] };
+    auto GeometryWorld::SweepUnused() -> void {
+        MKT_PROFILE_NAMED( "GeometrySweep" );
 
-            if ( material.mLastSeen != mPreparationRevision ) {
-                mFreeMaterials.push_back( it->second );
-                material = {};
-                it = mMaterialSlots.erase( it );
-                ++mMaterialRevision;
+        eastl::vector<bool> materials( mMaterials.size(), false );
+        eastl::vector<bool> palettes( mPalettes.size(), false );
+        eastl::vector<bool> jobs( mJobs.size(), false );
+        const auto mark{ []( eastl::vector<bool> &used, u32 index ) {
+            if ( index != kGeometryInvalidIndex ) {
+                used[index] = true;
             }
-            else {
-                ++it;
-            }
-        }
+        } };
 
-        for ( auto it{ mScreenMaterialSlots.begin() }; it != mScreenMaterialSlots.end(); ) {
-            auto &material{ mMaterials[it->second] };
-
-            if ( material.mLastSeen != mPreparationRevision ) {
-                mFreeMaterials.push_back( it->second );
-                material = {};
-                it = mScreenMaterialSlots.erase( it );
-                ++mMaterialRevision;
-            }
-            else {
-                ++it;
+        for ( const auto &instance: mInstances ) {
+            if ( instance.mEntity != entt::null ) {
+                mark( materials, instance.mMaterial );
+                mark( palettes, instance.mPalette );
+                mark( jobs, instance.mJob );
             }
         }
+
+        const auto sweepMaterials{ [&]( auto &slots ) {
+            for ( auto it{ slots.begin() }; it != slots.end(); ) {
+                if ( materials[it->second] ) {
+                    ++it;
+                    continue;
+                }
+
+                mFreeMaterials.push_back( it->second );
+                mMaterials[it->second] = {};
+                it = slots.erase( it );
+                ++mMaterialRevision;
+            }
+        } };
+        sweepMaterials( mMaterialSlots );
+        sweepMaterials( mScreenMaterialSlots );
 
         for ( auto it{ mPaletteSlots.begin() }; it != mPaletteSlots.end(); ) {
-            if ( mPalettes[it->second].mLastSeen != mPreparationRevision ) {
-                ReleasePaletteRange( mPalettes[it->second] );
-                mPalettes[it->second] = {};
-                mFreePalettes.push_back( it->second );
-                it = mPaletteSlots.erase( it );
-            }
-            else {
+            if ( palettes[it->second] ) {
                 ++it;
+                continue;
             }
+
+            ReleasePaletteRange( mPalettes[it->second] );
+            mPalettes[it->second] = {};
+            mFreePalettes.push_back( it->second );
+            it = mPaletteSlots.erase( it );
         }
+
+        // ScheduleJobs lays out what is left.
+        for ( u32 job{}; job < mJobs.size(); ++job ) {
+            mJobs[job].mIsUnused = !jobs[job];
+        }
+
+        mHasReleased = false;
+        mNextSweep = mCasterChangeFrame + kFramesPerSweep;
     }
 
     // ------------------------------------------------------------------------------------
@@ -789,7 +856,6 @@ namespace mikoto::renderer {
 
         mMaterials.emplace_back();
         mMaterialDeforms.emplace_back();
-        mSubsurfaceKernels.emplace_back();
         return slot;
     }
 
@@ -817,7 +883,6 @@ namespace mikoto::renderer {
         // Views pack the picture, brightness and fade every frame ( GeometryModule::ResolveMaterials ).
         auto &state{ mMaterials[found->second] };
         state.mScreen = screen;
-        state.mLastSeen = mPreparationRevision;
         return found->second;
     }
 
@@ -842,7 +907,6 @@ namespace mikoto::renderer {
             RefreshMaterial( slot );
         }
 
-        mMaterials[found->second].mLastSeen = mPreparationRevision;
         return found->second;
     }
 
@@ -853,6 +917,7 @@ namespace mikoto::renderer {
         const auto previousFaces{ state.mFaceFlags };
         const bool previousWind{ state.mWind };
         const bool previousDisplacement{ state.mDisplacement };
+        const bool previousKeepsMesh{ state.mKeepsMesh };
 
         const auto parameters{ PackMaterialInfo( surface ) };
         const auto model{ surface.GetModel() };
@@ -868,7 +933,11 @@ namespace mikoto::renderer {
         state.mWind = surface.GetFoliageWind().mEnabled;
         state.mDisplacement = surface.GetHeightMapping().mMode == material::HeightMappingMode::eDisplacement &&
                               !surface.GetTexturePath( material::MapType::eHeight ).IsEmpty() && surface.IsTextureUsed( material::MapType::eHeight );
-        state.mSubsurface = model == material::SurfaceModel::eOpenPbr && ( surface.GetFeatures() & material::kOpenPbrFeatureSubsurface ) != 0;
+
+        // Contours and light under the skin. Through a thin leaf it goes in one pass.
+        const auto features{ surface.GetFeatures() };
+        state.mKeepsMesh = state.mHasContours || ( model == material::SurfaceModel::eOpenPbr && ( features & material::kOpenPbrFeatureSubsurface ) != 0 &&
+                                                     ( features & material::kOpenPbrFeatureThinWalled ) == 0 );
 
         // Opacity graphs reading normals, tangents or vertex colour need full streams in depth passes.
         const auto &program{ surface.GetGraph()->GetProgram() };
@@ -888,11 +957,6 @@ namespace mikoto::renderer {
         };
         mDirtyMaterialDeforms.push_back( slot );
 
-        if ( state.mSubsurface ) {
-            mSubsurfaceKernels[slot] = BuildSubsurfaceKernel( surface.GetSubsurface() );
-            mDirtySubsurface.push_back( slot );
-        }
-
         // Displacement output depends on the material: re-run its jobs.
         for ( auto &job: mJobs ) {
             if ( job.mMaterial == slot ) {
@@ -904,7 +968,7 @@ namespace mikoto::renderer {
 
         // Classification edits change draw tables and instance flags: rebuild membership.
         return previousClass != state.mClass || previousFaces != state.mFaceFlags || previousWind != state.mWind ||
-               previousDisplacement != state.mDisplacement;
+               previousDisplacement != state.mDisplacement || previousKeepsMesh != state.mKeepsMesh;
     }
 
     // ------------------------------------------------------------------------------------
@@ -964,7 +1028,6 @@ namespace mikoto::renderer {
             }
         }
 
-        state.mLastSeen = mPreparationRevision;
         return state.mValid ? slot : kGeometryInvalidIndex;
     }
 
@@ -1069,6 +1132,7 @@ namespace mikoto::renderer {
     }
 
     auto GeometryWorld::ResolveJob( u32 mesh, u32 palette, u32 material, u32 simulation ) -> u32 {
+        mDrawTablesDirty |= mArena.UseFullMesh( mesh );
         const JobKey key{ .mMesh = mesh, .mPalette = palette, .mMaterial = material, .mSimulation = simulation };
         auto [found, inserted]{ mJobSlots.try_emplace( key, as<u32>( mJobs.size() ) ) };
 
@@ -1083,7 +1147,7 @@ namespace mikoto::renderer {
             } );
         }
 
-        mJobs[found->second].mLastSeen = mPreparationRevision;
+        mJobs[found->second].mIsUnused = false;
         return found->second;
     }
 
@@ -1107,7 +1171,8 @@ namespace mikoto::renderer {
 
     auto GeometryWorld::ResolveSimulation( u32 slot, const scene::DeformedMeshComponent &surface ) -> u32 {
         auto &instance{ mInstances[slot] };
-        const auto *source{ mArena.GetSource( instance.mMesh ) };
+        mDrawTablesDirty |= mArena.UseFullMesh( instance.mMesh );
+        const auto &source{ mArena.GetSource( instance.mMesh ) };
         const auto vertexCount{ source->GetVertexCount() };
 
         // A pose of another topology ( the mesh changed this frame ) shows the rest mesh until
@@ -1154,7 +1219,6 @@ namespace mikoto::renderer {
             };
             mSimulationLiveWords += words;
             mSimulationUploadAll = true;
-            mMembershipDirty = true;
             instance.mSimulation = index;
         }
 
@@ -1186,7 +1250,7 @@ namespace mikoto::renderer {
         mSimulations[instance.mSimulation] = {};
         mFreeSimulations.push_back( instance.mSimulation );
         instance.mSimulation = kGeometryInvalidIndex;
-        mMembershipDirty = true;
+        mHasReleased = true;
     }
 
     auto GeometryWorld::CompactSimulations() -> void {
@@ -1213,18 +1277,11 @@ namespace mikoto::renderer {
         mSimulationUploadAll = true;
     }
 
-    auto GeometryWorld::ScheduleJobs( bool retire ) -> void {
-        // Jobs retire only after a full membership walk, which visits every user; partial
-        // updates only add. Any change re-lays the cache out and re-runs every job.
-        bool relayout{};
-
-        for ( auto &job: mJobs ) {
-            if ( !retire ) {
-                job.mLastSeen = mPreparationRevision;
-            }
-
-            relayout |= job.mLastSeen != mPreparationRevision || job.mOffset == kGeometryInvalidIndex;
-        }
+    auto GeometryWorld::ScheduleJobs() -> void {
+        // A job that is new or that no instance uses any more lays the cache out anew and runs every job again.
+        const bool relayout{ eastl::any_of( mJobs.begin(), mJobs.end(), []( const DeformationJob &job ) {
+            return job.mIsUnused || job.mOffset == kGeometryInvalidIndex;
+        } ) };
 
         if ( !relayout ) {
             return;
@@ -1240,12 +1297,12 @@ namespace mikoto::renderer {
         for ( u32 index{}; index < mJobs.size(); ++index ) {
             auto job{ mJobs[index] };
 
-            if ( job.mLastSeen != mPreparationRevision ) {
+            if ( job.mIsUnused ) {
                 continue;
             }
 
-            // Positions then normals. Over budget, skinned meshes fall back to vertex skinning.
-            const u64 size{ u64{ job.mVertexCount } * 2 };
+            // Positions, normals, last frame's positions. Over budget, skinned meshes fall back to vertex skinning.
+            const u64 size{ u64{ job.mVertexCount } * kDeformationRegionCount };
 
             if ( mDeformationFloat4s + size > capacity ) {
                 if ( job.mMaterial != kGeometryInvalidIndex ) {
@@ -1262,6 +1319,7 @@ namespace mikoto::renderer {
 
             job.mOffset = mDeformationFloat4s;
             job.mInputRevision = ~job.mDeformedRevision;
+            job.mHasPrevious = false;
             mDeformationFloat4s += as<u32>( size );
 
             remap[index] = as<u32>( kept.size() );
@@ -1272,10 +1330,10 @@ namespace mikoto::renderer {
         mJobs = eastl::move( kept );
 
         // Patch the deformation offsets of every affected record.
-        for ( const auto slot: mLiveInstances ) {
+        for ( u32 slot{}; slot < mInstances.size(); ++slot ) {
             auto &instance{ mInstances[slot] };
 
-            if ( instance.mJob == kGeometryInvalidIndex ) {
+            if ( instance.mEntity == entt::null || instance.mJob == kGeometryInvalidIndex ) {
                 continue;
             }
 
@@ -1287,7 +1345,7 @@ namespace mikoto::renderer {
 
                 // A job lost to capacity leaves the instance on the vertex-skinning path.
                 if ( deformation == 0 ) {
-                    mRecords[slot].mFlags &= ~kGeometryStaticBit;
+                    mRecords[slot].mFlags &= ~( kGeometryStaticBit | kGeometryLodBit );
                 }
 
                 mDirtyRecords.push_back( slot );
@@ -1299,7 +1357,7 @@ namespace mikoto::renderer {
 
     auto GeometryWorld::IsDeformationPending() const -> bool {
         return eastl::any_of( mJobs.begin(), mJobs.end(), []( const DeformationJob &job ) {
-            return job.mDeformedRevision != job.mInputRevision;
+            return job.mDeformedRevision != job.mInputRevision || job.mMoved;
         } );
     }
 
@@ -1307,294 +1365,475 @@ namespace mikoto::renderer {
     // Draw tables
     // ------------------------------------------------------------------------------------
 
+    auto GeometryWorld::FindDrawPlaces( u32 slot ) const -> DrawPlaces {
+        const auto &record{ mRecords[slot] };
+        const auto mesh{ mInstances[slot].mMesh };
+        const bool isDecalBuffer{ ( record.mFlags & kGeometryDecalBufferBit ) != 0 };
+        const auto geometryClass{ static_cast<GeometryClass>( ( record.mFlags & kGeometryAlphaMask ) >> kGeometryAlphaShift ) };
+        DrawPlaces places{ .mHasOwnDraws = isDecalBuffer };
+
+        // Shadow-only instances and DBuffer mesh decals are in no camera draw.
+        if ( !isDecalBuffer && ( record.mFlags & kGeometryShadowOnlyBit ) == 0 ) {
+            if ( geometryClass == GeometryClass::eBlend ) {
+                places.mHasOwnDraws = true;
+            }
+            else {
+                places.mCameraGroup = GetDrawGroup( mesh, geometryClass == GeometryClass::eMask ? DrawGroupKind::eCameraMask : DrawGroupKind::eCameraOpaque );
+            }
+        }
+
+        // Mesh decals cast no shadow.
+        if ( ( record.mFlags & kGeometryDecalMeshBit ) == 0 ) {
+            if ( geometryClass == GeometryClass::eOpaque && ( record.mFlags & kGeometryStaticBit ) != 0 ) {
+                places.mLightGroup = GetDrawGroup( mesh, DrawGroupKind::eLightStatic );
+            }
+            else if ( geometryClass == GeometryClass::eOpaque && record.mDeformation != 0 ) {
+                places.mHasOwnDraws = true;
+            }
+            else {
+                places.mLightGroup = GetDrawGroup( mesh, DrawGroupKind::eLightGeneral );
+            }
+        }
+
+        return places;
+    }
+
+    // Mesh path: an instance emits one job per 32 meshlets. Coarser levels hold fewer of them as a rule, but nothing guarantees it.
+    auto GeometryWorld::CountMeshletJobs( u32 mesh ) const -> u32 {
+        auto meshlets{ mArena.GetRecord( mesh ).mMeshletCount };
+
+        for ( const auto &lod: mArena.GetSource( mesh )->GetLods() ) {
+            meshlets = eastl::max( meshlets, lod.mMeshletCount );
+        }
+
+        return ( meshlets + kGeometryTaskMeshlets - 1 ) / kGeometryTaskMeshlets;
+    }
+
+    // Whether the tables have draws with room for one more. What is full gets some to spare when they are built again.
+    auto GeometryWorld::CanJoin( const DrawPlaces &places ) -> bool {
+        const auto hasRoom{ [this]( u32 index ) {
+            if ( index == kGeometryInvalidIndex ) {
+                return true;
+            }
+
+            if ( index >= mDrawGroups.size() ) {
+                return false;
+            }
+
+            auto &group{ mDrawGroups[index] };
+
+            if ( group.mDraw != kGeometryInvalidIndex && group.mCount < group.mCapacity ) {
+                return true;
+            }
+
+            group.mGrows |= group.mDraw != kGeometryInvalidIndex;
+            return false;
+        } };
+
+        const bool isInCamera{ hasRoom( places.mCameraGroup ) };
+        const bool isInLight{ hasRoom( places.mLightGroup ) };
+        return !places.mHasOwnDraws && isInCamera && isInLight;
+    }
+
+    // Everything the lists and counts say about an instance. The draws it has to itself are BuildDrawTables' to make.
+    auto GeometryWorld::List( u32 slot ) -> void {
+        auto &instance{ mInstances[slot] };
+        auto &record{ mRecords[slot] };
+        instance.mDraws = FindDrawPlaces( slot );
+        instance.mLivePlace = as<u32>( mLiveInstances.size() );
+        mLiveInstances.push_back( slot );
+
+        if ( instance.mDynamic ) {
+            instance.mDynamicPlace = as<u32>( mDynamicInstances.size() );
+            mDynamicInstances.push_back( slot );
+        }
+
+        instance.mWindSlot = kGeometryInvalidIndex;
+
+        if ( ( record.mFlags & kGeometryWindBit ) != 0 ) {
+            instance.mWindSlot = as<u32>( mWindInstances.size() );
+            mWindInstances.push_back( slot );
+            mWindListDirty = true;
+            mWindHistoryStale = true;
+        }
+
+        record.mWind = instance.mWindSlot == kGeometryInvalidIndex ? 0u : instance.mWindSlot + 1;
+
+        if ( instance.mMesh >= mMeshUsers.size() ) {
+            mMeshUsers.resize( usize{ instance.mMesh } + 1, 0 );
+        }
+
+        ++mMeshUsers[instance.mMesh];
+        instance.mIsCoverage = ( record.mFlags & kGeometryAlphaMask ) != 0;
+        mCoverageCount += instance.mIsCoverage ? 1u : 0u;
+
+        const auto join{ [this]( u32 index ) {
+            return index == kGeometryInvalidIndex ? kGeometryInvalidIndex : ( ++mDrawGroups[index].mCount, mDrawGroups[index].mDraw );
+        } };
+        record.mCameraDraw = join( instance.mDraws.mCameraGroup );
+        record.mLightDraw = join( instance.mDraws.mLightGroup );
+
+        if ( instance.mDraws.mCameraGroup != kGeometryInvalidIndex ) {
+            auto &jobs{ mMeshletJobs[instance.mDraws.mCameraGroup % kDrawGroupKinds] };
+            instance.mMeshletJobs = CountMeshletJobs( instance.mMesh );
+            jobs += instance.mMeshletJobs;
+
+            if ( jobs > mCameraDraws.mJobCapacity ) {
+                mCameraDraws.mJobCapacity = jobs + jobs / kJobSlack;
+            }
+        }
+
+        UpdateImpostor( slot );
+        mPartitions.Add( slot );
+        mDirtyRecords.push_back( slot );
+    }
+
+    auto GeometryWorld::Unlist( u32 slot ) -> void {
+        auto &instance{ mInstances[slot] };
+
+        if ( instance.mLivePlace == kGeometryInvalidIndex ) {
+            return;
+        }
+
+        mPartitions.Remove( slot );
+
+        // The tables are built from nothing then, and so are the counts.
+        mDrawTablesDirty |= instance.mDraws.mHasOwnDraws;
+
+        mInstances[mLiveInstances.back()].mLivePlace = instance.mLivePlace;
+        SwapErase( mLiveInstances, instance.mLivePlace );
+        instance.mLivePlace = kGeometryInvalidIndex;
+
+        if ( instance.mDynamicPlace != kGeometryInvalidIndex ) {
+            mInstances[mDynamicInstances.back()].mDynamicPlace = instance.mDynamicPlace;
+            SwapErase( mDynamicInstances, instance.mDynamicPlace );
+            instance.mDynamicPlace = kGeometryInvalidIndex;
+        }
+
+        if ( instance.mWindSlot != kGeometryInvalidIndex ) {
+            const auto last{ mWindInstances.back() };
+            mInstances[last].mWindSlot = instance.mWindSlot;
+            mRecords[last].mWind = instance.mWindSlot + 1;
+            mDirtyRecords.push_back( last );
+            SwapErase( mWindInstances, instance.mWindSlot );
+            instance.mWindSlot = kGeometryInvalidIndex;
+            mWindListDirty = true;
+            mWindHistoryStale = true;
+        }
+
+        --mMeshUsers[instance.mMesh];
+        mCoverageCount -= instance.mIsCoverage ? 1u : 0u;
+
+        if ( instance.mDraws.mCameraGroup != kGeometryInvalidIndex ) {
+            --mDrawGroups[instance.mDraws.mCameraGroup].mCount;
+            mMeshletJobs[instance.mDraws.mCameraGroup % kDrawGroupKinds] -= instance.mMeshletJobs;
+        }
+
+        if ( instance.mDraws.mLightGroup != kGeometryInvalidIndex ) {
+            --mDrawGroups[instance.mDraws.mLightGroup].mCount;
+        }
+    }
+
+    auto GeometryWorld::UpdateListing( u32 slot ) -> void {
+        auto &instance{ mInstances[slot] };
+
+        // New tables take everyone in anyway.
+        if ( mDrawTablesDirty ) {
+            return;
+        }
+
+        const auto places{ FindDrawPlaces( slot ) };
+        const bool isSwaying{ ( mRecords[slot].mFlags & kGeometryWindBit ) != 0 };
+        const bool isListed{ instance.mLivePlace != kGeometryInvalidIndex };
+
+        if ( isListed && places == instance.mDraws && isSwaying == ( instance.mWindSlot != kGeometryInvalidIndex ) &&
+             instance.mDynamic == ( instance.mDynamicPlace != kGeometryInvalidIndex ) ) {
+            UpdateImpostor( slot );
+            return;
+        }
+
+        Unlist( slot );
+
+        if ( mDrawTablesDirty || !CanJoin( places ) ) {
+            mDrawTablesDirty = true;
+            return;
+        }
+
+        List( slot );
+    }
+
     auto GeometryWorld::BuildDrawTables() -> void {
         MKT_PROFILE_NAMED( "GeometryDrawTables" );
 
-        // Live instances in slot order keep every table deterministic.
+        const auto meshCount{ mArena.GetSlotCount() };
         mLiveInstances.clear();
         mDynamicInstances.clear();
         mWindInstances.clear();
+        mDecalMeshDraws.clear();
+        mBlendSlots.clear();
+        mImpostors.clear();
+        mImpostorPlacements.clear();
+        mImpostorNumbers.clear();
+        mImpostorPlaces.clear();
+        mImpostorsDirty = true;
+        mMeshUsers.assign( meshCount, 0 );
+        mMeshletJobs = {};
+        mCoverageCount = 0;
+        mWindListDirty = true;
+        mWindHistoryStale = true;
+
+        // How many instances each group needs room for.
+        mDrawGroups.resize( usize{ meshCount } * kDrawGroupKinds );
+
+        for ( auto &group: mDrawGroups ) {
+            group.mCount = 0;
+        }
 
         for ( u32 slot{}; slot < mInstances.size(); ++slot ) {
             auto &instance{ mInstances[slot] };
+            instance.mLivePlace = kGeometryInvalidIndex;
+            instance.mDynamicPlace = kGeometryInvalidIndex;
 
             if ( instance.mEntity == entt::null ) {
                 continue;
             }
 
-            mLiveInstances.push_back( slot );
+            const auto places{ FindDrawPlaces( slot ) };
 
-            if ( instance.mDynamic ) {
-                mDynamicInstances.push_back( slot );
-            }
-
-            instance.mWindSlot = kGeometryInvalidIndex;
-
-            if ( ( mRecords[slot].mFlags & kGeometryWindBit ) != 0 ) {
-                instance.mWindSlot = as<u32>( mWindInstances.size() );
-                mWindInstances.push_back( slot );
-            }
-        }
-
-        mWindListDirty = true;
-
-        const auto meshCount{ mArena.GetSlotCount() };
-        mMeshUsers.assign( meshCount, 0 );
-
-        for ( const auto slot: mLiveInstances ) {
-            ++mMeshUsers[mInstances[slot].mMesh];
-        }
-
-        const auto classOf{ [&]( u32 slot ) {
-            return ( mRecords[slot].mFlags & kGeometryAlphaMask ) >> kGeometryAlphaShift;
-        } };
-
-        // DBuffer mesh decals: drawn one by one into the DecalModule's ID target, never by the camera passes.
-        const auto isDecalBuffer{ [&]( u32 slot ) {
-            return ( mRecords[slot].mFlags & kGeometryDecalBufferBit ) != 0;
-        } };
-
-        const auto inCameraSet{ [&]( u32 slot ) {
-            return !isDecalBuffer( slot ) && ( mRecords[slot].mFlags & kGeometryShadowOnlyBit ) == 0;
-        } };
-
-        mDecalMeshDraws.clear();
-
-        for ( const auto slot: mLiveInstances ) {
-            if ( isDecalBuffer( slot ) ) {
-                const auto &record{ mArena.GetRecord( mInstances[slot].mMesh ) };
-                mDecalMeshDraws.push_back( GeometryDecalMeshDraw{ .mSlot = slot, .mIndexCount = record.mIndexCount, .mFirstIndex = record.mFirstIndex } );
-            }
-        }
-
-        // Camera set: [ opaque per mesh ][ mask per mesh ][ blend per instance ].
-        auto &camera{ mCameraDraws };
-        camera.mDraws.clear();
-
-        eastl::vector<u32> counts( usize{ meshCount } * 2, 0 );
-        eastl::vector<u32> draws( usize{ meshCount } * 2, kGeometryInvalidIndex );
-
-        for ( const auto slot: mLiveInstances ) {
-            const auto geometryClass{ classOf( slot ) };
-
-            if ( inCameraSet( slot ) && geometryClass != as<u32>( GeometryClass::eBlend ) ) {
-                ++counts[usize{ mInstances[slot].mMesh } * 2 + geometryClass];
-            }
-        }
-
-        u32 cursor{};
-
-        for ( u32 geometryClass{}; geometryClass < 2; ++geometryClass ) {
-            camera.mFirstDraw[geometryClass] = as<u32>( camera.mDraws.size() );
-
-            for ( u32 mesh{}; mesh < meshCount; ++mesh ) {
-                const auto count{ counts[usize{ mesh } * 2 + geometryClass] };
-
-                if ( count == 0 ) {
-                    continue;
+            for ( const auto group: { places.mCameraGroup, places.mLightGroup } ) {
+                if ( group != kGeometryInvalidIndex ) {
+                    ++mDrawGroups[group].mCount;
                 }
+            }
+        }
 
-                const auto &record{ mArena.GetRecord( mesh ) };
-                draws[usize{ mesh } * 2 + geometryClass] = as<u32>( camera.mDraws.size() );
-                camera.mDraws.push_back( GeometryDrawRecord{
-                    .mIndexCount = record.mIndexCount,
-                    .mFirstIndex = record.mFirstIndex,
+        for ( u32 index{}; index < mDrawGroups.size(); ++index ) {
+            auto &group{ mDrawGroups[index] };
+            const bool isResident{ mArena.GetSource( index / kDrawGroupKinds ) ? true : false };
+
+            // Another mesh may be in this place by now.
+            group.mGrows &= isResident;
+            group.mCapacity = !isResident ? 0u : group.mGrows ? std::bit_ceil( eastl::max( group.mCapacity, group.mCount + 1 ) ) : group.mCount;
+            group.mDraw = kGeometryInvalidIndex;
+            group.mCount = 0;
+        }
+
+        // The draws of a group, one for each level of detail. An instance lands in exactly one, so each has room for all.
+        u32 cursor{};
+        const auto addGroup{ [&]( GeometryDrawTable &table, u32 mesh, DrawGroupKind kind ) {
+            auto &group{ mDrawGroups[GetDrawGroup( mesh, kind )] };
+
+            if ( group.mCapacity == 0 ) {
+                return;
+            }
+
+            const bool isStatic{ kind == DrawGroupKind::eLightStatic };
+            const auto &record{ mArena.GetRecord( mesh ) };
+            const auto lods{ mArena.GetSource( mesh )->GetLods() };
+            const auto firstLodIndex{ mArena.Get( mesh ).mFirstLodIndex };
+            group.mDraw = as<u32>( table.mDraws.size() );
+
+            for ( usize level{}; level < eastl::max<usize>( lods.size(), 1 ); ++level ) {
+                // Position-only draws take level 0 from the levels' own indices; what reads texture coordinates needs every vertex.
+                const bool isFull{ level == 0 && ( !isStatic || lods.empty() ) };
+                table.mDraws.push_back( GeometryDrawRecord{
+                    .mIndexCount = isFull ? record.mIndexCount : lods[level].mIndexCount,
+                    .mFirstIndex = isFull ? record.mFirstIndex : firstLodIndex + lods[level].mFirstIndex,
+                    .mVertexOffset = isStatic ? as<i32>( record.mPositionOffset / kGeometryStaticPositionStride ) : 0,
                     .mFirstInstance = cursor,
-                    .mCapacity = count,
-                    .mClass = geometryClass,
+                    .mCapacity = group.mCapacity,
+                    .mClass = as<u32>( kind == DrawGroupKind::eCameraMask || kind == DrawGroupKind::eLightGeneral ? GeometryClass::eMask : GeometryClass::eOpaque ),
                     .mMesh = mesh,
                 } );
-                cursor += count;
+                cursor += group.mCapacity;
             }
+        } };
+
+        // Camera set: [ opaque per ( mesh, level of detail ) ][ mask the same ][ blend per instance ].
+        auto &camera{ mCameraDraws };
+        camera.mDraws.clear();
+        camera.mFirstDraw[0] = 0;
+
+        for ( u32 mesh{}; mesh < meshCount; ++mesh ) {
+            addGroup( camera, mesh, DrawGroupKind::eCameraOpaque );
+        }
+
+        camera.mFirstDraw[1] = as<u32>( camera.mDraws.size() );
+
+        for ( u32 mesh{}; mesh < meshCount; ++mesh ) {
+            addGroup( camera, mesh, DrawGroupKind::eCameraMask );
         }
 
         camera.mFirstDraw[2] = as<u32>( camera.mDraws.size() );
-
-        for ( const auto slot: mLiveInstances ) {
-            const auto geometryClass{ classOf( slot ) };
-            const auto mesh{ mInstances[slot].mMesh };
-            auto drawIndex{ geometryClass < 2 ? draws[usize{ mesh } * 2 + geometryClass] : as<u32>( camera.mDraws.size() ) };
-
-            if ( !inCameraSet( slot ) ) {
-                mRecords[slot].mCameraDraw = kGeometryInvalidIndex;
-                continue;
-            }
-
-            if ( geometryClass == as<u32>( GeometryClass::eBlend ) ) {
-                const auto &record{ mArena.GetRecord( mesh ) };
-                camera.mDraws.push_back( GeometryDrawRecord{
-                    .mIndexCount = record.mIndexCount,
-                    .mFirstIndex = record.mFirstIndex,
-                    .mFirstInstance = cursor++,
-                    .mCapacity = 1,
-                    .mClass = geometryClass,
-                    .mMesh = mesh,
-                } );
-            }
-
-            mRecords[slot].mCameraDraw = drawIndex;
-        }
-
-        camera.mFirstDraw[3] = as<u32>( camera.mDraws.size() );
         camera.mInstanceCapacity = cursor;
 
-        // Mesh path: each visible opaque or mask instance emits one job per 32 meshlets.
-        eastl::array<u32, 2> jobs{};
-
-        for ( const auto slot: mLiveInstances ) {
-            const auto geometryClass{ classOf( slot ) };
-
-            if ( inCameraSet( slot ) && geometryClass < 2 ) {
-                jobs[geometryClass] += ( mArena.GetRecord( mInstances[slot].mMesh ).mMeshletCount + kGeometryTaskMeshlets - 1 ) / kGeometryTaskMeshlets;
-            }
-        }
-
-        camera.mJobCapacity = eastl::max( jobs[0], jobs[1] );
-        ++camera.mRevision;
-
-        // Light set: [ static per ( mesh, LOD ) ][ cached per instance ][ general per mesh ].
+        // Light set: [ static per ( mesh, level of detail ) ][ cached per instance ][ general per ( mesh, level of detail ) ].
         auto &light{ mLightDraws };
         light.mDraws.clear();
+        light.mFirstDraw[0] = 0;
         cursor = 0;
 
-        // Mesh decals cast no shadow: they stay out of every light draw.
-        const auto castsShadow{ [&]( u32 slot ) {
-            return ( mRecords[slot].mFlags & kGeometryDecalMeshBit ) == 0;
-        } };
-
-        const auto pathOf{ [&]( u32 slot ) {
-            const auto &record{ mRecords[slot] };
-
-            if ( ( record.mFlags & kGeometryAlphaMask ) != 0 ) {
-                return GeometryLightPath::eGeneral;
-            }
-
-            if ( ( record.mFlags & kGeometryStaticBit ) != 0 ) {
-                return GeometryLightPath::eStatic;
-            }
-
-            return record.mDeformation != 0 ? GeometryLightPath::eCached : GeometryLightPath::eGeneral;
-        } };
-
-        eastl::vector<u32> staticCounts( meshCount, 0 );
-        eastl::vector<u32> generalCounts( meshCount, 0 );
-        eastl::vector<u32> staticDraws( meshCount, kGeometryInvalidIndex );
-        eastl::vector<u32> generalDraws( meshCount, kGeometryInvalidIndex );
-
-        for ( const auto slot: mLiveInstances ) {
-            if ( !castsShadow( slot ) ) {
-                continue;
-            }
-
-            const auto path{ pathOf( slot ) };
-            const auto mesh{ mInstances[slot].mMesh };
-
-            if ( path == GeometryLightPath::eStatic ) {
-                ++staticCounts[mesh];
-            }
-            else if ( path == GeometryLightPath::eGeneral ) {
-                ++generalCounts[mesh];
-            }
-        }
-
-        light.mFirstDraw[0] = 0;
-
         for ( u32 mesh{}; mesh < meshCount; ++mesh ) {
-            const auto count{ staticCounts[mesh] };
-
-            if ( count == 0 ) {
-                continue;
-            }
-
-            // An instance lands in exactly one LOD, so each LOD draw reserves every instance.
-            const auto &record{ mArena.GetRecord( mesh ) };
-            const auto &allocation{ mArena.Get( mesh ) };
-            const auto *source{ mArena.GetSource( mesh ) };
-            const auto lods{ source->GetShadowLods() };
-            const i32 vertexOffset{ as<i32>( record.mPositionOffset / kGeometryStaticPositionStride ) };
-            staticDraws[mesh] = as<u32>( light.mDraws.size() );
-
-            for ( usize level{}; level < eastl::max<usize>( lods.size(), 1 ); ++level ) {
-                light.mDraws.push_back( GeometryDrawRecord{
-                    .mIndexCount = lods.empty() ? record.mIndexCount : lods[level].mIndexCount,
-                    .mFirstIndex = lods.empty() ? record.mFirstIndex : allocation.mShadowFirstIndex + lods[level].mFirstIndex,
-                    .mVertexOffset = vertexOffset,
-                    .mFirstInstance = cursor,
-                    .mCapacity = count,
-                    .mClass = as<u32>( GeometryClass::eOpaque ),
-                    .mMesh = mesh,
-                } );
-                cursor += count;
-            }
+            addGroup( light, mesh, DrawGroupKind::eLightStatic );
         }
 
         light.mFirstDraw[1] = as<u32>( light.mDraws.size() );
 
-        for ( const auto slot: mLiveInstances ) {
-            if ( !castsShadow( slot ) || pathOf( slot ) != GeometryLightPath::eCached ) {
+        // The instances, and the draws that some have to themselves.
+        for ( u32 slot{}; slot < mInstances.size(); ++slot ) {
+            auto &record{ mRecords[slot] };
+
+            if ( mInstances[slot].mEntity == entt::null ) {
                 continue;
             }
 
-            const auto mesh{ mInstances[slot].mMesh };
-            const auto &record{ mArena.GetRecord( mesh ) };
-            mRecords[slot].mLightDraw = as<u32>( light.mDraws.size() );
-            light.mDraws.push_back( GeometryDrawRecord{
-                .mIndexCount = record.mIndexCount,
-                .mFirstIndex = record.mFirstIndex,
-                .mVertexOffset = as<i32>( mRecords[slot].mDeformation - 1 ),
-                .mFirstInstance = cursor++,
-                .mCapacity = 1,
-                .mClass = as<u32>( GeometryClass::eOpaque ),
-                .mMesh = mesh,
-            } );
+            List( slot );
+
+            if ( !mInstances[slot].mDraws.mHasOwnDraws ) {
+                continue;
+            }
+
+            const auto &mesh{ mArena.GetRecord( mInstances[slot].mMesh ) };
+            const auto geometryClass{ ( record.mFlags & kGeometryAlphaMask ) >> kGeometryAlphaShift };
+
+            // DBuffer mesh decals: drawn one by one into the DecalModule's ID target, never by the camera passes.
+            if ( ( record.mFlags & kGeometryDecalBufferBit ) != 0 ) {
+                mDecalMeshDraws.push_back( GeometryDecalMeshDraw{ .mSlot = slot, .mIndexCount = mesh.mIndexCount, .mFirstIndex = mesh.mFirstIndex } );
+                continue;
+            }
+
+            if ( geometryClass == as<u32>( GeometryClass::eBlend ) && ( record.mFlags & kGeometryShadowOnlyBit ) == 0 ) {
+                record.mCameraDraw = as<u32>( camera.mDraws.size() );
+                mBlendSlots.push_back( slot );
+                camera.mDraws.push_back( GeometryDrawRecord{
+                    .mIndexCount = mesh.mIndexCount,
+                    .mFirstIndex = mesh.mFirstIndex,
+                    .mFirstInstance = camera.mInstanceCapacity++,
+                    .mCapacity = 1,
+                    .mClass = geometryClass,
+                    .mMesh = mInstances[slot].mMesh,
+                } );
+            }
+
+            if ( geometryClass == as<u32>( GeometryClass::eOpaque ) && record.mDeformation != 0 ) {
+                // Vertices of one place may move apart, so level 0 is the full mesh.
+                const auto lods{ mArena.GetSource( mInstances[slot].mMesh )->GetLods() };
+                const auto firstLodIndex{ mArena.Get( mInstances[slot].mMesh ).mFirstLodIndex };
+                record.mLightDraw = as<u32>( light.mDraws.size() );
+
+                for ( usize level{}; level < eastl::max<usize>( lods.size(), 1 ); ++level ) {
+                    light.mDraws.push_back( GeometryDrawRecord{
+                        .mIndexCount = level == 0 ? mesh.mIndexCount : lods[level].mIndexCount,
+                        .mFirstIndex = level == 0 ? mesh.mFirstIndex : firstLodIndex + lods[level].mFirstIndex,
+                        .mVertexOffset = as<i32>( record.mDeformation - 1 ),
+                        .mFirstInstance = cursor++,
+                        .mCapacity = 1,
+                        .mClass = as<u32>( GeometryClass::eOpaque ),
+                        .mMesh = mInstances[slot].mMesh,
+                    } );
+                }
+            }
         }
 
+        camera.mFirstDraw[3] = as<u32>( camera.mDraws.size() );
+        camera.mJobCapacity = eastl::max( mMeshletJobs[0], mMeshletJobs[1] );
+        ++camera.mRevision;
         light.mFirstDraw[2] = as<u32>( light.mDraws.size() );
 
         for ( u32 mesh{}; mesh < meshCount; ++mesh ) {
-            const auto count{ generalCounts[mesh] };
-
-            if ( count == 0 ) {
-                continue;
-            }
-
-            const auto &record{ mArena.GetRecord( mesh ) };
-            generalDraws[mesh] = as<u32>( light.mDraws.size() );
-            light.mDraws.push_back( GeometryDrawRecord{
-                .mIndexCount = record.mIndexCount,
-                .mFirstIndex = record.mFirstIndex,
-                .mFirstInstance = cursor,
-                .mCapacity = count,
-                .mClass = as<u32>( GeometryClass::eMask ),
-                .mMesh = mesh,
-            } );
-            cursor += count;
+            addGroup( light, mesh, DrawGroupKind::eLightGeneral );
         }
 
         light.mFirstDraw[3] = as<u32>( light.mDraws.size() );
         light.mInstanceCapacity = cursor;
         ++light.mRevision;
 
+        // The last groups were made after their instances.
         for ( const auto slot: mLiveInstances ) {
-            const auto path{ pathOf( slot ) };
-            const auto mesh{ mInstances[slot].mMesh };
-
-            if ( !castsShadow( slot ) ) {
-                mRecords[slot].mLightDraw = kGeometryInvalidIndex;
+            if ( const auto group{ mInstances[slot].mDraws.mLightGroup }; group != kGeometryInvalidIndex ) {
+                mRecords[slot].mLightDraw = mDrawGroups[group].mDraw;
             }
-            else if ( path == GeometryLightPath::eStatic ) {
-                mRecords[slot].mLightDraw = staticDraws[mesh];
-            }
-            else if ( path == GeometryLightPath::eGeneral ) {
-                mRecords[slot].mLightDraw = generalDraws[mesh];
-            }
-
-            mRecords[slot].mWind = mInstances[slot].mWindSlot == kGeometryInvalidIndex ? 0u : mInstances[slot].mWindSlot + 1;
         }
 
-        // Draw indices and wind slots live in the records: rewrite them all.
+        // Draw indices, wind slots and placements live in the records: rewrite them all.
         MarkAll( mDirtyRecords, mRecords );
         mDrawTablesDirty = true;
+    }
+
+    auto GeometryWorld::GetBounds( u32 slot ) const -> InstancePartitions::Bounds {
+        const auto &record{ mRecords[slot] };
+        InstancePartitions::Bounds bounds{
+            .mCenter = record.mCenter,
+            .mExtent = record.mExtent,
+            .mIsFinite = ( record.mFlags & kGeometryCullableBit ) != 0,
+        };
+
+        // The one that brings its model's card along is seen wherever the model is.
+        if ( record.mImpostor != 0 && mImpostorPlacements[record.mImpostor - 1].mIsCarrier != 0 ) {
+            const auto &placement{ mImpostorPlacements[record.mImpostor - 1] };
+            const auto &rows{ mTransforms[slot] };
+            const float4 center{ placement.mCenter, 1.0f };
+            const float3 place{ glm::dot( rows[0], center ), glm::dot( rows[1], center ), glm::dot( rows[2], center ) };
+            const float3 reach{ placement.mRadius * record.mScale };
+            const auto low{ glm::min( bounds.mCenter - bounds.mExtent, place - reach ) };
+            const auto high{ glm::max( bounds.mCenter + bounds.mExtent, place + reach ) };
+            bounds.mCenter = ( low + high ) * 0.5f;
+            bounds.mExtent = ( high - low ) * 0.5f;
+        }
+
+        return bounds;
+    }
+
+    // Meshes of one node stand alike in their model, wherever the model is.
+    auto GeometryWorld::UpdateImpostor( u32 slot ) -> void {
+        const auto &derived{ mSharedCache->Resolve( mInstances[slot].mEntity ) };
+        const auto *node{ derived.mNode };
+        const auto &model{ derived.mModel };
+        auto &record{ mRecords[slot] };
+        u32 number{};
+
+        if ( model && node && model->GetImpostor() && !derived.mPosed && !derived.mSimulated ) {
+            const auto &impostor{ model->GetImpostor() };
+            const auto [picture, isUnseen]{ mImpostorNumbers.try_emplace( impostor.GetPtr(), as<u32>( mImpostors.size() ) ) };
+
+            if ( isUnseen ) {
+                mImpostors.push_back( impostor );
+            }
+
+            // The sphere is the model's; its center moves into the mesh's space, its radius by the node's size.
+            const auto &transform{ node->GetTransform() };
+            const f32 scale{ glm::max( glm::length( float3{ transform[0] } ), glm::max( glm::length( float3{ transform[1] } ), glm::length( float3{ transform[2] } ) ) ) };
+            const auto sphere{ impostor->GetSphere() };
+            const float3x3 turn{ glm::normalize( float3{ transform[0] } ), glm::normalize( float3{ transform[1] } ), glm::normalize( float3{ transform[2] } ) };
+            const auto rotation{ glm::quat_cast( turn ) };
+            const GeometryImpostorPlacement placement{
+                .mCenter = float3{ glm::inverse( transform ) * float4{ float3{ sphere }, 1.0f } },
+                .mRadius = scale > 0.0f ? sphere.w / scale : 0.0f,
+                .mRotation = { rotation.x, rotation.y, rotation.z, rotation.w },
+                .mImpostor = picture->second,
+                .mIsCarrier = node->GetMeshIndex() == model->GetImpostorCarrier() ? 1u : 0u,
+                .mScreenHeight = model->GetImpostorScreenHeight(),
+            };
+
+            const auto [place, isNew]{ mImpostorPlaces.try_emplace( node, as<u32>( mImpostorPlacements.size() ) ) };
+
+            if ( isNew ) {
+                mImpostorPlacements.push_back( placement );
+                mImpostorsDirty = true;
+            }
+            else if ( std::memcmp( &mImpostorPlacements[place->second], &placement, sizeof( placement ) ) != 0 ) {
+                mImpostorPlacements[place->second] = placement;
+                mImpostorsDirty = true;
+            }
+
+            number = place->second + 1;
+        }
+
+        if ( record.mImpostor != number ) {
+            record.mImpostor = number;
+            mDirtyRecords.push_back( slot );
+            mPartitions.Move( slot );
+        }
     }
 
     // ------------------------------------------------------------------------------------
@@ -1613,24 +1852,36 @@ namespace mikoto::renderer {
                 return mArena.*member;
             } );
         } };
+        const auto importClusters{ [&]( eastl::string_view name, auto member ) {
+            return graph.ImportBuffer( name, [this, member] {
+                return mClusters.*member;
+            } );
+        } };
 
         // The same names views import: the storages, not the handles, are shared.
         info.mUseMeshShaders = mMeshletsRequired;
         info.mAttributeBuffer = importArena( "GeometryAttributeArena", &GeometryArena::mAttributes );
         info.mIndexBuffer = importArena( "GeometryIndexArena", &GeometryArena::mIndices );
         info.mMeshBuffer = importArena( "GeometryMeshTable", &GeometryArena::mMeshTable );
-        info.mShadowLodBuffer = importArena( "GeometryShadowLodTable", &GeometryArena::mShadowLodTable );
+        info.mLodBuffer = importArena( "GeometryLodTable", &GeometryArena::mLodTable );
         info.mMeshletBuffer = mMeshletsRequired ? importArena( "GeometryMeshletArena", &GeometryArena::mMeshlets ) : FGBufferHandle{};
         info.mInstanceBuffer = import( "GeometryInstances", &GeometryWorld::mInstanceStorage );
         info.mTransformBuffer = import( "GeometryTransforms", &GeometryWorld::mTransformStorage );
+        info.mPreviousTransformBuffer = import( "GeometryPreviousTransforms", &GeometryWorld::mPreviousTransformStorage );
+        info.mPartitionBuffer = import( "GeometryPartitions", &GeometryWorld::mPartitionStorage );
+        info.mPartitionSlotBuffer = import( "GeometryPartitionSlots", &GeometryWorld::mPartitionSlotStorage );
         info.mMaterialDeformBuffer = import( "GeometryMaterialDeforms", &GeometryWorld::mMaterialDeformStorage );
-        info.mSubsurfaceBuffer = import( "GeometrySubsurfaceKernels", &GeometryWorld::mSubsurfaceStorage );
         info.mPaletteBuffer = import( "GeometryPalettes", &GeometryWorld::mPaletteStorage );
         info.mDeformationBuffer = import( "GeometryDeformationCache", &GeometryWorld::mDeformationStorage );
         info.mSimulationBuffer = import( "GeometrySimulation", &GeometryWorld::mSimulationStorage );
         info.mWindBuffer = import( "GeometryWind", &GeometryWorld::mWindStorage );
         info.mWindListBuffer = import( "GeometryWindInstances", &GeometryWorld::mWindListStorage );
         info.mWindFieldBuffer = import( "GeometryWindField", &GeometryWorld::mWindFieldStorage );
+        info.mImpostorBuffer = import( "GeometryImpostors", &GeometryWorld::mImpostorStorage );
+        info.mVirtualMeshBuffer = importClusters( "VirtualMeshes", &VirtualGeometryWorld::mMeshStorage );
+        info.mVirtualNodeBuffer = importClusters( "VirtualNodes", &VirtualGeometryWorld::mNodeStorage );
+        info.mVirtualGroupBuffer = importClusters( "VirtualGroups", &VirtualGeometryWorld::mGroupStorage );
+        info.mVirtualPageBuffer = importClusters( "VirtualPages", &VirtualGeometryWorld::mPageStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
         info.mLightDrawBuffer = import( "GeometryLightDraws", &GeometryWorld::mLightDrawStorage );
 
@@ -1651,9 +1902,10 @@ namespace mikoto::renderer {
         auto task{ FGTask::Transfer( "WorldGeometryUpload" ) };
         task.CopyDestination( info.mSceneBuffer ).CopyDestination( info.mWindFieldBuffer );
 
-        for ( const auto buffer: { info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mShadowLodBuffer, info.mInstanceBuffer,
-                  info.mTransformBuffer, info.mMaterialDeformBuffer, info.mSubsurfaceBuffer, info.mPaletteBuffer, info.mSimulationBuffer,
-                  info.mWindListBuffer, info.mCameraDrawBuffer, info.mLightDrawBuffer } ) {
+        for ( const auto buffer: { info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mLodBuffer, info.mInstanceBuffer,
+                  info.mTransformBuffer, info.mPreviousTransformBuffer, info.mPartitionBuffer, info.mPartitionSlotBuffer, info.mMaterialDeformBuffer, info.mPaletteBuffer,
+                  info.mSimulationBuffer, info.mWindListBuffer, info.mImpostorBuffer, info.mCameraDrawBuffer, info.mLightDrawBuffer, info.mVirtualMeshBuffer, info.mVirtualNodeBuffer,
+                  info.mVirtualGroupBuffer, info.mVirtualPageBuffer } ) {
             task.CopyDestination( buffer );
         }
 
@@ -1664,6 +1916,7 @@ namespace mikoto::renderer {
         graph.AddTask( task.Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
             const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
             ( void )Upload( context, scene );
+            mClusters.Upload( context, scene );
             UploadSceneRecord( context, scene );
             UploadWind( context, scene );
         } ) );
@@ -1690,7 +1943,16 @@ namespace mikoto::renderer {
     }
 
     auto GeometryWorld::PrepareWorldGraph( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void {
-        Prepare( context, blackboard.Get<GeometrySceneInfo>(), mGraphWorld, GeometryWorldSettings{} );
+        const auto &info{ blackboard.Get<GeometrySceneInfo>() };
+        const auto revision{ mClusters.GetRevision() };
+
+        // First, since it writes into the arena's mesh table.
+        mClusters.Prepare( context, info, mArena );
+        mDrawTablesDirty |= mMeshDetail.Update( mArena, mRecords );
+        mCasterChanges.clear();
+        ++mCasterChangeFrame;
+        Prepare( context, info, mGraphWorld, GeometryWorldSettings{} );
+        mContentRevision += mClusters.GetRevision() != revision ? 1 : 0;
     }
 
     auto GeometryWorld::RequireMeshlets() -> bool {
@@ -1732,8 +1994,9 @@ namespace mikoto::renderer {
 
         UploadRuns( context, info.mInstanceBuffer, mDirtyRecords, mRecords );
         UploadRuns( context, info.mTransformBuffer, mDirtyTransforms, mTransforms );
+        UploadRuns( context, info.mPreviousTransformBuffer, mDirtyPreviousTransforms, mPreviousTransforms );
+        mPartitions.Upload( context, info.mPartitionBuffer, info.mPartitionSlotBuffer );
         UploadRuns( context, info.mMaterialDeformBuffer, mDirtyMaterialDeforms, mMaterialDeforms );
-        UploadRuns( context, info.mSubsurfaceBuffer, mDirtySubsurface, mSubsurfaceKernels );
         UploadPalettes( context, info.mPaletteBuffer );
 
         // Simulated surfaces: everything after a layout change, otherwise the new poses only.
@@ -1769,6 +2032,12 @@ namespace mikoto::renderer {
 
             mDrawTablesDirty = false;
         }
+
+        if ( mImpostorsDirty && !mImpostorPlacements.empty() ) {
+            context.Upload( info.mImpostorBuffer, 0, mImpostorPlacements.data(), mImpostorPlacements.size() * sizeof( GeometryImpostorPlacement ) );
+        }
+
+        mImpostorsDirty = false;
 
         if ( mWindListDirty && !mWindInstances.empty() ) {
             context.Upload( info.mWindListBuffer, 0, mWindInstances.data(), mWindInstances.size() * sizeof( u32 ) );
@@ -1809,14 +2078,14 @@ namespace mikoto::renderer {
             .mPalettes = context.GetAddress( info.mPaletteBuffer ),
             .mDeformation = context.GetAddress( info.mDeformationBuffer ),
             .mWind = context.GetAddress( info.mWindBuffer ),
-            .mShadowLods = context.GetAddress( info.mShadowLodBuffer ),
+            .mLods = context.GetAddress( info.mLodBuffer ),
             .mInstanceCount = as<u32>( mInstances.size() ),
         };
 
         context.UploadValue( info.mSceneBuffer, 0, record );
     }
 
-    auto GeometryWorld::SampleWind( ComputeContext &context, const GeometrySceneInfo &info ) const -> void {
+    auto GeometryWorld::SampleWind( ComputeContext &context, const GeometrySceneInfo &info ) -> void {
         if ( mWindInstances.empty() ) {
             return;
         }
@@ -1828,6 +2097,7 @@ namespace mikoto::renderer {
             u64 mInstances{};
             u64 mWind{};
             u32 mCount{};
+            u32 mHasPrevious{};
         };
 
         const auto count{ as<u32>( mWindInstances.size() ) };
@@ -1839,8 +2109,10 @@ namespace mikoto::renderer {
             .mInstances = context.GetAddress( info.mWindListBuffer ),
             .mWind = context.GetAddress( info.mWindBuffer ),
             .mCount = count,
+            .mHasPrevious = mWindHistoryStale ? 0u : 1u,
         } );
         context.Dispatch( ( count + kGeometryCullGroupSize - 1 ) / kGeometryCullGroupSize, 1, 1 );
+        mWindHistoryStale = false;
     }
 
     auto GeometryWorld::Deform( ComputeContext &context, const GeometrySceneInfo &info ) -> void {
@@ -1863,6 +2135,7 @@ namespace mikoto::renderer {
             i32 mHeightTexture{ kInvalidTextureID };// none = no displacement
             u32 mHeightUvSet{};
             u32 mSampler{};
+            u32 mHasPrevious{};
         };
 
         constexpr u32 groupSize{ 128 };
@@ -1873,7 +2146,10 @@ namespace mikoto::renderer {
         context.Bind( mDeformPipeline );
 
         for ( auto &job: mJobs ) {
-            if ( job.mDeformedRevision == job.mInputRevision || job.mOffset == kGeometryInvalidIndex ) {
+            const bool changed{ job.mDeformedRevision != job.mInputRevision };
+
+            // A pose that came to rest runs once more, so its last positions are where it is.
+            if ( ( !changed && !job.mMoved ) || job.mOffset == kGeometryInvalidIndex ) {
                 continue;
             }
 
@@ -1886,6 +2162,7 @@ namespace mikoto::renderer {
                 // the next membership walk, nothing reads its output until then.
                 if ( source.mOffset == kGeometryInvalidIndex || source.mMesh != job.mMesh ) {
                     job.mDeformedRevision = job.mInputRevision;
+                    job.mMoved = false;
                     continue;
                 }
 
@@ -1900,6 +2177,7 @@ namespace mikoto::renderer {
                 .mOffset = job.mOffset,
                 .mVertexCount = job.mVertexCount,
                 .mSampler = sampler,
+                .mHasPrevious = job.mHasPrevious ? 1u : 0u,
             };
 
             if ( const auto *surface{ job.mMaterial == kGeometryInvalidIndex ? nullptr : mMaterials[job.mMaterial].mSurface } ) {
@@ -1919,6 +2197,8 @@ namespace mikoto::renderer {
             context.SetParameters( parameters );
             context.Dispatch( ( job.mVertexCount + groupSize - 1 ) / groupSize, 1, 1 );
             job.mDeformedRevision = job.mInputRevision;
+            job.mMoved = changed && job.mHasPrevious;
+            job.mHasPrevious = true;
         }
     }
 }// namespace mikoto::renderer

@@ -59,12 +59,13 @@ namespace mikoto::scripting {
         eHigh,
     };
 
-    /** Samples per pixel. */
+    /** How edges are smoothed. Saved by number: new ones go at the end. */
     enum class GameAntiAliasing : core::u8 {
         eOff,
         eMsaa2x,
         eMsaa4x,
         eMsaa8x,
+        eTemporal,
     };
 
     /** The size the game is drawn at, before it is scaled to the window. */
@@ -73,6 +74,13 @@ namespace mikoto::scripting {
         e1080p,
         e1440p,
         e2160p,
+    };
+
+    /** How finely ray-traced bounced light and reflections are traced. */
+    enum class GameIndirectLightQuality : core::u8 {
+        eFast,
+        eBalanced,
+        eBest,
     };
 
     /** What the overlay about the graphics card's work tells. */
@@ -119,6 +127,9 @@ namespace mikoto::scripting {
 
         bool mBloom{ true };
         bool mRayTracedShadows{};
+
+        /** Whether light bounces at all, and how, is the project's to say: a game must look the same for everyone. */
+        GameIndirectLightQuality mIndirectLightQuality{ GameIndirectLightQuality::eBalanced };
 
         GameGpuOverlay mGpuOverlay{ GameGpuOverlay::eOff };
 

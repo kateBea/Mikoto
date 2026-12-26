@@ -18,6 +18,7 @@
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <regex>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -175,6 +176,27 @@ endif()
         return newest;
     }
 
+    // The folders outside of its own that a C# project takes sources from, as in <Compile Include="../../../Shared/*.cs"/>.
+    static auto GetLinkedFolders( const std::filesystem::path &project ) -> std::vector<std::filesystem::path> {
+        static const std::regex kInclude{ R"re(<Compile\s+Include\s*=\s*"([^"*?]*)[^"]*")re" };
+
+        std::ifstream stream{ project, std::ios::binary };
+        const std::string text{ std::istreambuf_iterator<char>{ stream }, std::istreambuf_iterator<char>{} };
+        std::vector<std::filesystem::path> folders{};
+
+        for ( auto it{ std::sregex_iterator{ text.begin(), text.end(), kInclude } }; it != std::sregex_iterator{}; ++it ) {
+            auto include{ ( *it )[1].str() };
+            std::replace( include.begin(), include.end(), '\\', '/' );
+            const auto folder{ ( project.parent_path() / std::filesystem::u8path( include ) ).lexically_normal().parent_path() };
+
+            if ( std::find( folders.begin(), folders.end(), folder ) == folders.end() ) {
+                folders.push_back( folder );
+            }
+        }
+
+        return folders;
+    }
+
     static auto WriteIfChanged( const std::filesystem::path &path, std::string_view text ) -> void {
         std::ifstream existing{ path, std::ios::binary };
         const std::string current{ std::istreambuf_iterator<char>{ existing }, std::istreambuf_iterator<char>{} };
@@ -292,9 +314,18 @@ endif()
     }
 
     auto ScriptBuilder::FindNewestSource( const Paths &paths ) const -> eastl::optional<std::filesystem::file_time_type> {
-        const auto newest{ mLanguage == Language::eCSharp   ? GetNewestScript( paths.mSources, kCSharpExtensions )
+        auto newest{ mLanguage == Language::eCSharp   ? GetNewestScript( paths.mSources, kCSharpExtensions )
                            : mLanguage == Language::eNative ? GetNewestScript( paths.mSources, kNativeExtensions )
                                                             : GetNewestScript( paths.mSources, kLuaExtensions ) };
+
+        if ( mLanguage == Language::eCSharp ) {
+            for ( const auto &folder: GetLinkedFolders( paths.mProject ) ) {
+                if ( const auto linked{ GetNewestScript( folder, kCSharpExtensions ) } ) {
+                    newest = newest ? std::max( *newest, *linked ) : *linked;
+                }
+            }
+        }
+
         return newest ? eastl::make_optional( *newest ) : eastl::nullopt;
     }
 

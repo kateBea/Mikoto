@@ -1,0 +1,215 @@
+/* The controls of the demos' interface, as the editor's panels have them: the colors are those of the Mikoto theme
+   ( Themes/Mikoto.mkttheme ), and its names stand beside them. One dp is one pixel at 1080 lines. */
+
+body {
+    font-family: "Open Sans";
+    font-size: 17dp;
+    color: #DBDBDB; /* Text */
+}
+
+div, p, h1, h2, h3, h4, form, markdown, pre, blockquote, hr {
+    display: block;
+}
+
+h1 {
+    font-size: 24dp;
+    font-weight: bold;
+}
+
+h2 {
+    font-size: 19dp;
+    font-weight: bold;
+}
+
+.off {
+    display: none;
+}
+
+.panel {
+    background-color: #25272AE6; /* OverlayBackground */
+    border: 1dp #121212; /* PopupBorder */
+    border-radius: 3dp;
+}
+
+button {
+    display: inline-block;
+    padding: 4dp 10dp;
+    background-color: #474747; /* Button */
+    border: 1dp #00000000;
+    border-radius: 4dp;
+    text-align: center;
+    cursor: pointer;
+    focus: auto;
+    tab-index: auto;
+    nav: auto;
+}
+
+button:hover {
+    background-color: #575757; /* ButtonHovered */
+}
+
+button:active {
+    background-color: #474747;
+}
+
+button:focus-visible {
+    border-color: #E8BF7C; /* Accent */
+}
+
+button.wide {
+    display: block;
+    margin-top: 6dp;
+}
+
+button.accent, button.option.selected {
+    background-color: #E8BF7C; /* Accent */
+    color: #2F2920; /* AccentText */
+}
+
+button.small {
+    padding: 1dp 9dp;
+}
+
+.key {
+    display: inline-block;
+    padding: 0dp 6dp;
+    background-color: #212121; /* FrameBg */
+    border: 1dp #4F4F59; /* TableBorderStrong */
+    border-radius: 4dp;
+    font-size: 14dp;
+    color: #DBDBDB;
+}
+
+/* A row of a card: what it is on the left, its control on the right. */
+.row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 6dp;
+    min-height: 28dp;
+}
+
+.row .label {
+    display: block;
+    flex: 0 0 130dp;
+    padding-right: 10dp;
+}
+
+.row button.wide {
+    flex: 1;
+    margin-top: 0;
+}
+
+.choice {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4dp;
+}
+
+.slide {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+}
+
+.slide .value {
+    display: block;
+    flex: 0 0 76dp;
+    padding-left: 10dp;
+    text-align: right;
+    color: #8C8C8C; /* TextDisabled */
+}
+
+.readout {
+    display: block;
+    flex: 1;
+    color: #8C8C8C;
+}
+
+input.range {
+    display: block;
+    flex: 1;
+    height: 20dp;
+    nav: vertical;
+}
+
+input.range slidertrack {
+    margin-top: 7dp;
+    height: 6dp;
+    background-color: #212121; /* FrameBg */
+    border-radius: 3dp;
+}
+
+input.range sliderbar {
+    width: 12dp;
+    height: 20dp;
+    background-color: #7A7A7A; /* SliderGrab */
+    border-radius: 2dp;
+}
+
+input.range sliderbar:hover, input.range sliderbar:active {
+    background-color: #858585; /* SliderGrabActive */
+}
+
+input.range:focus-visible sliderbar {
+    background-color: #E8BF7C;
+}
+
+input.range sliderarrowdec, input.range sliderarrowinc {
+    width: 0;
+    height: 0;
+}
+
+button.switch {
+    display: block;
+    width: 38dp;
+    height: 20dp;
+    padding: 0;
+    background-color: #212121;
+    border-radius: 10dp;
+}
+
+button.switch .knob {
+    width: 14dp;
+    height: 14dp;
+    margin: 3dp;
+    background-color: #7A7A7A;
+    border-radius: 7dp;
+}
+
+button.switch.on {
+    background-color: #E8BF7C;
+}
+
+button.switch.on .knob {
+    margin-left: 21dp;
+    background-color: #2F2920;
+}
+
+scrollbarvertical {
+    width: 12dp;
+    background-color: #262626; /* ScrollbarBg */
+}
+
+scrollbarvertical slidertrack {
+    background-color: #262626;
+}
+
+scrollbarvertical sliderbar {
+    width: 12dp;
+    min-height: 24dp;
+    background-color: #575757; /* ScrollbarGrab */
+    border-radius: 1dp;
+}
+
+scrollbarvertical sliderbar:hover {
+    background-color: #6B6B6B; /* ScrollbarGrabHovered */
+}
+
+scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc, scrollbarhorizontal {
+    width: 0;
+    height: 0;
+}

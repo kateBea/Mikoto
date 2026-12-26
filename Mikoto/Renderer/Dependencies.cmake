@@ -298,6 +298,10 @@ target_link_libraries(Mikoto PUBLIC slang)
 # The bundled OpenGL loader is shared by both dependency providers.
 target_sources(Mikoto PRIVATE "${MIKOTO_SOURCE_DIR}/Vendor/glad/src/gl.c")
 target_include_directories(Mikoto PUBLIC "${MIKOTO_SOURCE_DIR}/Vendor/glad/include")
+
+# RenderDoc's interface for programs it is loaded into: a header alone, MIT.
+# https://github.com/baldurk/renderdoc/blob/v1.x/renderdoc/api/app/renderdoc_app.h
+target_include_directories(Mikoto PRIVATE "${MIKOTO_SOURCE_DIR}/Vendor/renderdoc")
 target_compile_definitions(Mikoto PUBLIC VK_NO_PROTOTYPES MKT_USE_VULKAN_DYNAMIC_RENDERING)
 
 # DCC volume interchange is a CPU authoring dependency, independent of graphics backends.

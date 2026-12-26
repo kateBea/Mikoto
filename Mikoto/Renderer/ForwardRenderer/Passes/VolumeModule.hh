@@ -15,20 +15,22 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_VOLUME_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_VOLUME_MODULE_HH
 
+#include <EASTL/shared_ptr.h>
 #include <EASTL/vector.h>
 
 #include <Core/Types.hh>
 #include <Material/ColorGradient.hh>
+#include <Material/VolumeMaterial.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
 
 namespace mikoto::scene {
     class World;
-    class Camera;
 }// namespace mikoto::scene
 
 namespace mikoto::renderer {
+    class SmokeWorld;
 
     /** Shared medium coefficients and analytic boundaries for both render paths. */
     struct VolumeRecord {
@@ -53,78 +55,74 @@ namespace mikoto::renderer {
         core::uint4 mGraphOptions{};
     };
 
+    /** VolumeRecord::mFlags.y of smoke, whose voxels lie in the buffer of SmokeWorld; above every VolumeDensityModel. */
+    inline constexpr core::u32 kVolumeSmoke{ 5 };
+    inline constexpr core::u32 kVolumeWeather{ 6 };
+
     /** The volumes' data in the graph. */
     struct VolumeModuleInfo {
         FGBufferHandle mData{};
+        FGBufferHandle mSmoke{}; /**< the voxels of all smoke; next to nothing without any */
         FGSamplerHandle mGraphSampler{};
     };
 
-    /** A tiled 2D atlas stores the camera-aligned volume, like the atmosphere LUTs. */
-    struct FogModuleInfo {
-        FGBufferHandle mFrame{};
+    /** Declares that a task's shaders look into the volumes ( Volume_Helpers.slang ). */
+    auto ReadVolumes( FGTask &task, const FrameGraph &graph, FGPipelineStage stage ) -> FGTask &;
+    /** The same at the stage where the task's kind usually reads. */
+    auto ReadVolumes( FGTask &task, const FrameGraph &graph ) -> FGTask &;
 
-        // The froxel grid, and the last frame's.
-        FGTextureHandle mLighting{};
-        FGTextureHandle mExtinction{};
-        FGTextureHandle mHistory{};
-        FGTextureHandle mExtinctionHistory{};
-
-        // Integrated along the view.
-        FGTextureHandle mRadiance{};
-        FGTextureHandle mTransmittance{};
-
-        FGTextureHandle mSceneCopy{};
-        FGSamplerHandle mSampler{};
-    };
-
-    /** The fog grid as shaders read it. */
-    struct FogFrameData {
-        // The previous view, to reproject history.
-        core::float4x4 mPreviousViewProjection{ 1.0f };
-        core::float4x4 mPreviousInverseViewProjection{ 1.0f };
-        core::float4 mPreviousCamera{};
-
-        core::uint4 mGrid{};    /**< XY cells, depth slices, tiles per row */
-        core::float4 mRange{};  /**< near distance, far distance, previous far, history weight */
-        core::uint4 mFrame{};   /**< jitter frame, previous projection is orthographic */
-        core::uint4 mTextures{}; /**< integrated radiance, transmission, sampler, volume count */
-    };
-
-    /** Draws fog and other volumes. */
+    /** The scene's participating media on the graphics card, for raster and path tracing alike. */
     class VolumeModule final {
     public:
-        explicit VolumeModule( rhi::RenderResolution resolution );
+        VolumeModule();
 
-        auto RegisterFog( FrameGraph &graph ) -> void;
+        /** Moves the world's smoke on; the first view of a frame does it for all. */
+        auto PrepareWorldGraph( const scene::World *scene, core::u64 frame ) -> void;
+        auto ExecuteWorldGraph( core::u64 frame ) -> void;
+
         auto RegisterUpload( FrameGraph &graph ) -> void;
-        auto RegisterFogMultisample( FrameGraph &graph, rhi::Multisampling samples ) -> void;
 
-        /** Returns true if density/shape/wind changed, invalidating path accumulation. */
-        auto Prepare( const scene::World *scene, const scene::Camera *camera, core::f32 ambientScale ) -> bool;
+        /** Returns true if density, shape or wind changed, which invalidates path accumulation. */
+        auto Prepare( const scene::World *scene ) -> bool;
 
-        /** Drops the fog history: the next frame starts over ( an origin shift ). */
-        auto ResetHistory() -> void;
+        /** Whether that was more than smoke that moved. */
+        MKT_NODISCARD auto HasFogChanged() const -> bool {
+            return mHasFogChanged;
+        }
+
+        /** Whether any volume that casts shadows has to be marched, because its density has no closed form. */
+        MKT_NODISCARD auto HasSampledShadowCasters() const -> bool {
+            return mHasSampledShadowCasters;
+        }
+
+        /** A number for which volumes there are, whatever they look like. */
+        MKT_NODISCARD auto GetVolumeSet() const -> core::u64 {
+            return mVolumeSet;
+        }
 
         MKT_NODISCARD auto GetCount() const -> core::u32 {
             return mCount;
         }
+
+        MKT_NODISCARD auto GetSmokeCount() const -> core::u32 {
+            return mSmokeCount;
+        }
+
         MKT_NODISCARD auto GetData() const -> const eastl::vector<core::ubyte> &;
 
     private:
-        // [Internal usage]
-        auto RegisterFogLighting( FrameGraph &graph ) -> void;
-        auto RegisterFogComposite( FrameGraph &graph ) -> void;
-        auto RegisterFogIntegration( FrameGraph &graph ) -> void;
+        /** The buffer can be another one in every frame. */
+        auto AddSmokeAddress( core::u64 address ) -> void;
 
         MKT_NODISCARD auto NeedsUpload() const -> bool;
 
     private:
-        rhi::RenderResolution mResolution{};
-        const scene::World *mScene{};
-        const scene::Camera *mCamera{};
-        FogFrameData mFogFrame{};
-
         eastl::vector<core::ubyte> mData{};
+        eastl::vector<VolumeRecord> mWeatherRecords{};
+        eastl::vector<VolumeRecord> mSmokeRecords{};
+
+        eastl::shared_ptr<FGSharedBufferStorage> mNoSmoke{};
+        SmokeWorld *mSmoke{};
 
         eastl::vector<material::VolumeMaterialHandle> mMaterials{};
         MaterialGraphPayload mGraphPayload{};
@@ -135,12 +133,16 @@ namespace mikoto::renderer {
 
         core::u64 mPayloadHash{};
         core::u64 mHash{};
+        core::u64 mVolumeSet{};
+        core::u64 mFogHash{};
+        core::u64 mSmokeAddress{};
         core::u32 mCount{};
+        core::u32 mSmokeCount{};
 
         bool mUploadDirty{ true };
         bool mPayloadDirty{ true };
-        bool mHistoryValid{};
-        core::f32 mAmbientScale{};
+        bool mHasSampledShadowCasters{};
+        bool mHasFogChanged{};
     };
 }// namespace mikoto::renderer
 

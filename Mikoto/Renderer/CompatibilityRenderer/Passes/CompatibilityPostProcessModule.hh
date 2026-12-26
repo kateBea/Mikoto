@@ -32,7 +32,6 @@ namespace mikoto::renderer {
 
             // Tone mapping.
             core::f32 mExposure{ 1.0f };
-            core::f32 mGamma{ 2.2f };
             core::i32 mToneMapper{};
 
             // Chromatic aberration.

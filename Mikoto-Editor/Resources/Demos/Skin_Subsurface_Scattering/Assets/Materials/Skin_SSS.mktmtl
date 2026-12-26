@@ -76,4 +76,4 @@ Material:
   - Role: BaseColor
     Used: true
     UVSet: 0
-    TexturePath: ../Models/Textures/lambertian.jpg
+    TexturePath: ../../../Shared/Models/Head/Textures/lambertian.jpg

@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <EASTL/string.h>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -28,6 +30,7 @@
 
 #include <Math/Math.hh>
 #include <Math/Random.hh>
+#include <Scene/Exposure.hh>
 #include <Scene/PostProcessVolume.hh>
 
 namespace mikoto::scene {
@@ -46,6 +49,36 @@ namespace mikoto::scene {
     /** The gathers sample wider blurs too sparsely. */
     inline constexpr core::f32 kMaxDepthOfFieldBlurPercent{ 4.0f };
 
+    /** The widest disk a camera measures its focus in, and the slowest it follows. */
+    inline constexpr core::f32 kMaxFocusRadius{ 0.5f };
+    inline constexpr core::f32 kMaxFocusSeconds{ 10.0f };
+
+    /** What a camera focuses on. */
+    enum class CameraFocusMode : core::u8 {
+        eDistance, /**< a distance set by hand, a script or a sequence */
+        eActor,    /**< an actor, or one of its joints */
+        eScreen,   /**< whatever is at a point of the picture */
+        eCount,
+    };
+
+    /** How a camera finds its focus distance. */
+    struct CameraFocus {
+        CameraFocusMode mMode{ CameraFocusMode::eDistance };
+
+        // eActor.
+        core::u64 mActor{};
+        eastl::string mJoint{};    /**< empty for the actor itself */
+        core::float3 mOffset{};    /**< from the actor or joint, along its axes, in meters */
+
+        // eScreen.
+        core::float2 mScreenPoint{ 0.5f };   /**< 0 to 1 across the picture, from the top left */
+        core::f32 mScreenRadius{ 0.02f };    /**< of the disk measured, as a share of the picture's height */
+
+        // Following: eActor and eScreen.
+        core::f32 mSmoothing{ 0.25f }; /**< seconds a change of focus takes; 0 jumps */
+        core::f32 mDelay{};            /**< seconds something else must stay in the way before focus follows */
+    };
+
     /** What a camera's lens blurs. */
     struct DepthOfFieldSettings {
         bool mEnabled{ false };
@@ -53,7 +86,8 @@ namespace mikoto::scene {
         // The lens.
         core::f32 mAperture{ 2.8f };
         core::f32 mFocalLength{ 50.0f };  /**< Millimeters. */
-        core::f32 mFocusDistance{ 10.0f }; /**< World units (meters). */
+        core::f32 mFocusDistance{ 10.0f }; /**< Meters; where mFocus finds nothing, too. */
+        CameraFocus mFocus{};
 
         core::f32 mMaxBlurPercent{ 2.5f }; /**< Maximum blur radius, of the image's width. */
 
@@ -75,32 +109,8 @@ namespace mikoto::scene {
         eCount,
     };
 
-    /**
-     * The tonemap encodes pow( colour * exposure, 1 / gamma ). A sunlit scene under the default
-     * sun and sky sits near mid grey at this exposure instead of washing out to white.
-     */
-    inline constexpr core::f32 kDefaultCameraGamma{ 2.0f };
-    inline constexpr core::f32 kDefaultCameraExposure{ 0.4f };
-
-    /**
-     * The exposure slider in stops ( EV ): compensation c is the multiplier kDefaultCameraExposure × 2^c,
-     * so zero is the default look both as manual exposure and on top of auto exposure's metering.
-     */
-    inline constexpr core::f32 kMinCameraExposure{ 1.0e-6f };
-
-    MKT_NODISCARD inline auto ExposureToCompensation( const core::f32 exposure ) -> core::f32 {
-        return std::log2( std::max( exposure, kMinCameraExposure ) / kDefaultCameraExposure );
-    }
-
-    MKT_NODISCARD inline auto CompensationToExposure( const core::f32 stops ) -> core::f32 {
-        return kDefaultCameraExposure * std::exp2( stops );
-    }
-
     /** How a camera presents the scene; renderers read it from the view camera. */
     struct CameraLook {
-        core::f32 mGamma{ kDefaultCameraGamma };
-        core::f32 mExposure{ kDefaultCameraExposure };
-
         /** Environment blur for CameraClearFlags::eBlurredSkybox, from 0 ( sharp ) to 1. */
         core::f32 mSkyboxBlur{ 0.3f };
 
@@ -121,9 +131,10 @@ namespace mikoto::scene {
 
         auto SetLook( const CameraLook &look ) -> void;
 
-        auto SetAutoExposureSettings( const AutoExposureSettings &settings ) -> void;
+        auto SetExposureSettings( const ExposureSettings &settings ) -> void;
         /** Explicit cut/reset; ordinary view motion preserves adaptation history. */
-        auto ResetAutoExposure() -> void;
+        /** The next picture is measured afresh instead of easing over: after a cut. */
+        auto ResetExposure() -> void;
 
         auto SetFieldOfView( core::f32 value ) -> void;
 
@@ -148,8 +159,8 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetLook() const -> const CameraLook &;
 
-        MKT_NODISCARD auto GetAutoExposureRevision() const -> core::u64;
-        MKT_NODISCARD auto GetAutoExposureSettings() const -> const AutoExposureSettings &;
+        MKT_NODISCARD auto GetExposureRevision() const -> core::u64;
+        MKT_NODISCARD auto GetExposureSettings() const -> const ExposureSettings &;
 
         MKT_NODISCARD auto GetProjection() const -> const core::float4x4&;
         MKT_NODISCARD auto GetViewMatrix() const -> const core::float4x4&;
@@ -195,8 +206,8 @@ namespace mikoto::scene {
         auto UpdateProjection() -> void;
 
     protected:
-        AutoExposureSettings mAutoExposure{};
-        core::u64 mAutoExposureRevision{};
+        ExposureSettings mExposure{ MakePreviewExposure() };
+        core::u64 mExposureRevision{};
 
         core::f32 mViewportWidth{ 1920 };
         core::f32 mViewportHeight{ 1080 };

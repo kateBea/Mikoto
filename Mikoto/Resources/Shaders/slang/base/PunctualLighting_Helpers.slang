@@ -111,7 +111,7 @@ float GetPunctualAttenuation( LightInfo light, float3 toLight ) {
 // Match the exact zero-support regions of the surface point/spot attenuation.
 // Cluster bounds are conservative; reject these pixels before BRDF and shadow work,
 // including when a dense cluster contains many lights whose bounds overlap its AABB.
-bool IsPunctualLightContributing( LightInfo light, float3 worldPosition ) {
+bool IsPunctualLightContributing( LightReach light, float3 worldPosition ) {
     if ( light.mActiveLightType != LIGHT_TYPE_POINT && light.mActiveLightType != LIGHT_TYPE_SPOT ) {
         return true;
     }
@@ -129,4 +129,8 @@ bool IsPunctualLightContributing( LightInfo light, float3 worldPosition ) {
     }
 
     return true;
+}
+
+bool IsPunctualLightContributing( LightInfo light, float3 worldPosition ) {
+    return IsPunctualLightContributing( GetLightReach( light ), worldPosition );
 }

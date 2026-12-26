@@ -307,7 +307,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Texture, model, font, audio and script asset loading
 - [x] Asset caches and content-browser previews
 - [x] HDR environment import and cubemap generation
-- [x] BC7 compression for LDR texture imports
+- [x] Texture compression by what a texture means: BC7 for color, BC5 for normals, BC4 for masks, BC6H for HDR
 - [x] BC6H unsigned compression for supported HDR texture imports
 - [x] KTX2 texture cache serialization and compressed GPU uploads
 - [x] Compressed-source detection by file signature for supported KTX2 inputs

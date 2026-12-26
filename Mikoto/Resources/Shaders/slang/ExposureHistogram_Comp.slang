@@ -39,9 +39,9 @@ void main( uint index : SV_GroupIndex, uint3 pixel : SV_DispatchThreadID ) {
 
         // Bins span log2 luminance in nits: the fixed pre-exposure is divided out ( Exposure_Helpers ).
         float nits = luminance / parameters.mPreExposure;
-        uint bin = luminance < 1e-6 ? 0u : uint( saturate( ( log2( nits ) - parameters.mMinimumLog ) / parameters.mLogRange ) * float( kExposureInteriorBins ) + 1.0 );
+        uint bin = luminance < 1e-6 ? 0u : uint( saturate( ( log2( nits ) - kExposureMinimumLog ) / kExposureLogRange ) * float( kExposureInteriorBins ) + 1.0 );
         uint weight = 1;
-        if ( parameters.mMetering == kExposureCenterWeightedHistogram ) {
+        if ( parameters.mCenterWeighted != 0 ) {
             float2 centered = ( float2( pixel.xy ) + 0.5 ) / float2( parameters.mWidth, parameters.mHeight ) * 2.0 - 1.0;
             weight = 1u + uint( 15.0 * exp( -4.0 * dot( centered, centered ) ) );
         }

@@ -18,6 +18,7 @@
 #pragma once
 
 #include "ShadowMap_Helpers.slang"
+#include "ShadowPagesLookup.slang"
 
 // Shadow-map visibility of a light at a point inside a medium, in four steps:
 //
@@ -25,7 +26,7 @@
 //      of the dominant axis (point); spot lights use their single face.
 //   2. Project into that face; points outside its frustum are treated as lit.
 //   3. Receiver depth: projected NDC z (directional) or the light's linear range depth.
-//   4. 2x2 nearest taps compared against depth - bias, averaged (0, 0.25, ... 1).
+//   4. The 2x2 nearest taps compared against depth - bias, weighed bilinearly.
 //
 // The directional bias scales with the cascade's depth scale ( length of its third row ).
 float MediumGeometryVisibility( LightInfo light, float3 position, CameraInfo camera, uint64_t shadows, uint shadowCount ) {
@@ -37,7 +38,9 @@ float MediumGeometryVisibility( LightInfo light, float3 position, CameraInfo cam
     ShadowMetadata shadow = LoadBufferValue<ShadowMetadata>( shadows, offset + ShadowMetadataOffset );
 
     uint face = 0;
+    float meshes = 1.0;
     if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
+        meshes = shadow.mPages != 0 ? SampleShadowPagesInAir( shadow.mPages, position ) : 1.0;
         float depth = abs( mul( camera.mViewMatrix, float4( position, 1.0 ) ).z );
         if ( depth > shadow.mCascadeSplits.x ) {
             face = 1;
@@ -57,19 +60,19 @@ float MediumGeometryVisibility( LightInfo light, float3 position, CameraInfo cam
     }
 
     if ( face >= shadow.mFaceCount || shadow.TextureID( face ) == 0xffffffffu ) {
-        return 1.0;
+        return meshes;
     }
 
     float4x4 matrix = LoadBufferValue<float4x4>( shadows, offset + face * sizeof( float4x4 ) );
     float4 clip = mul( matrix, float4( position, 1.0 ) );
     if ( clip.w <= 0.0 ) {
-        return 1.0;
+        return meshes;
     }
 
     float3 ndc = clip.xyz / clip.w;
     float2 uv = float2( ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5 );
     if ( any( uv < 0.0 ) || any( uv > 1.0 ) || ndc.z < 0.0 || ndc.z > 1.0 ) {
-        return 1.0;
+        return meshes;
     }
 
     float depth = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? ndc.z : LocalShadowDepth( position, shadow.mPositionRange );
@@ -79,14 +82,17 @@ float MediumGeometryVisibility( LightInfo light, float3 position, CameraInfo cam
     uint height;
     textures[textureID].GetDimensions( width, height );
 
-    int2 pixel = int2( uv * float2( width, height ) - 0.5 );
+    float2 corner = uv * float2( width, height ) - 0.5;
+    int2 pixel = int2( floor( corner ) );
+    float2 fraction = corner - floor( corner );
     float visible = 0.0;
     for ( int y = 0; y < kLinearFilterSide; ++y ) {
         for ( int x = 0; x < kLinearFilterSide; ++x ) {
             int2 tap = clamp( pixel + int2( x, y ), int2( 0 ), int2( width, height ) - 1 );
-            visible += depth - max( bias, 1e-6 ) <= textures[textureID].Load( int3( tap, 0 ) ).r ? 0.25 : 0.0;
+            float weight = ( x == 0 ? 1.0 - fraction.x : fraction.x ) * ( y == 0 ? 1.0 - fraction.y : fraction.y );
+            visible += depth - max( bias, 1e-6 ) <= textures[textureID].Load( int3( tap, 0 ) ).r ? weight : 0.0;
         }
     }
 
-    return visible;
+    return visible * meshes;
 }

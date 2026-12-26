@@ -25,6 +25,10 @@
 
 namespace mikoto::renderer {
 
+    auto GetDenoiserInputSize( const RenderGraphKey &key ) -> core::uint2 {
+        return key.mHalfResolutionIndirect ? GetIndirectDimensions( key.mTraceDimensions, true ) : key.mTraceDimensions;
+    }
+
     WorldViewState::WorldViewState( const RenderGraphKey &key )
         : mKey{ key },
           mTargetResolution{ key.mResolution },

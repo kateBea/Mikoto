@@ -200,15 +200,14 @@ namespace mikoto::renderer {
                 }
 
                 const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
-                const auto clusters{ prepass ? prepass->mClusterCount : 0u };
-                ( void )ctx.EnsureBufferCapacity( data.mClusters, std::max( clusters, 1u ) * kClusterMaskBytes );
+                const auto grid{ prepass ? prepass->mClusterGrid : core::uint4{} };
+                ( void )ctx.EnsureBufferCapacity( data.mClusters, std::max( grid.w, 1u ) * kClusterMaskBytes );
 
                 ctx.UploadValue( data.mFrame, 0, ReflectionProbeFrame{
-                    .mGridSize = prepass ? prepass->mGridSize : core::float4{},
+                    .mGrid = grid,
                     .mRecords = ctx.GetAddress( data.mRecords ),
                     .mClusters = ctx.GetAddress( data.mClusters ),
                     .mCount = static_cast<core::u32>( mRecords.size() ),
-                    .mClusterCount = clusters,
                 } );
             } ) );
     }
@@ -226,29 +225,29 @@ namespace mikoto::renderer {
             .Writes( probes.mClusters )
             .Reads( probes.mFrame )
             .Reads( probes.mRecords )
-            .Reads( graph.GetData<PrepassModuleInfo>().mClusterBuffer )
+            .Reads( graph.GetData<PrepassModuleInfo>().mClusterBounds )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .RunsWhen( [this] { return mScene && mScene->HasAny<scene::ReflectionProbeComponent>(); } )
             .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &b ) -> void {
                 const auto &prepass{ b.Get<PrepassModuleInfo>() };
 
-                if ( mRecords.empty() || prepass.mClusterCount == 0 ) {
+                if ( mRecords.empty() || prepass.mClusterGrid.w == 0 ) {
                     return;
                 }
 
                 // Matches CullingParams in ReflectionProbeCulling_Comp.slang.
                 struct CullingParams {
-                    core::u64 mClusters{};
+                    core::u64 mBounds{};
                     core::u64 mCamera{};
                     core::u64 mFrame{};
                 } params{
-                    .mClusters = ctx.GetAddress( prepass.mClusterBuffer ),
+                    .mBounds = ctx.GetAddress( prepass.mClusterBounds ),
                     .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mFrame = ctx.GetAddress( b.Get<ReflectionProbeModuleInfo>().mFrame ),
                 };
                 ctx.SetParameters( params );
                 ctx.Bind( pipeline );
-                ctx.Dispatch( ( prepass.mClusterCount + kCullingGroupSize - 1 ) / kCullingGroupSize, 1, 1 );
+                ctx.Dispatch( ( prepass.mClusterGrid.w + kCullingGroupSize - 1 ) / kCullingGroupSize, 1, 1 );
             } ) );
     }
 

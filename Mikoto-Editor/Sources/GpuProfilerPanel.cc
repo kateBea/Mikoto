@@ -18,6 +18,7 @@
 #include <EASTL/array.h>
 #include <EASTL/sort.h>
 #include <EASTL/span.h>
+#include <EASTL/utility.h>
 
 #include <imgui.h>
 
@@ -28,6 +29,7 @@
 #include <Core/String.hh>
 #include <Core/TimeService.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileSystem.hh>
 
 #include <Text/LocalizationService.hh>
@@ -44,6 +46,7 @@
 
 #include <Panels/GpuProfilerPanel.hh>
 
+#include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
@@ -55,8 +58,12 @@ namespace mikoto::editor {
     static constexpr f64 kRefreshSeconds{ .25 };
     static constexpr u32 kFrameCounts[]{ 1, 16, 64, 128, GpuProfiler::kHistoryFrames };
 
-    // Differences below this are noise.
-    static constexpr f64 kNoiseMilliseconds{ .01 };
+    // A spike takes this much longer than the middle of the frames before it. Both have to be true.
+    static constexpr f64 kSpikeFactor{ 1.5 };
+    static constexpr f64 kSpikeMilliseconds{ 2.0 };
+    static constexpr u32 kSpikeFrames{ 16 };
+
+    static constexpr f64 kNanosecondsPerMillisecond{ 1e6 };
     static constexpr f64 kMillisecondsPerSecond{ 1000.0 };
 
     static constexpr f32 kHistoryHeight{ 130.0f };
@@ -71,6 +78,7 @@ namespace mikoto::editor {
     static constexpr f32 kScopeAlpha{ .85f };
     static constexpr f32 kOtherViewAlpha{ .25f };
     static constexpr f32 kScopeRounding{ 2.0f };
+    static constexpr f32 kWaitAlpha{ .35f };
 
     MKT_NODISCARD static auto GetProfiler() -> GpuProfiler & {
         return RenderSystem::Get()->GetContext()->GetGpuProfiler();
@@ -129,6 +137,7 @@ namespace mikoto::editor {
 
     GpuProfilerPanel::GpuProfilerPanel( const GpuProfilerPanelCreateInfo &info )
         : Panel{ "GPU Profiler", "Panel", info.mGroup, info.mIsToggleable },
+          mEditorState{ info.mState },
           mGpuDevice{ info.mGpuDevice } {
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_SPEED, mPanelName );
         mPanelIsVisible = false;
@@ -152,11 +161,60 @@ namespace mikoto::editor {
         return frames;
     }
 
-    auto GpuProfilerPanel::Pause() -> void {
-        mDocument = {
+    auto GpuProfilerPanel::DescribeSource() const -> GpuProfileDocument {
+        GpuProfileDocument document{
             .mDevice = eastl::string{ mGpuDevice->GetDeviceName() },
             .mGraphicsApi = GetGraphicsApiName( RenderSystem::Get()->GetActiveGraphicsApi() ),
+            .mDriver = eastl::string{ mGpuDevice->GetDriverVersion() },
         };
+
+        if ( mEditorState && mEditorState->mActiveScene ) {
+            document.mScene = eastl::string{ mEditorState->mActiveScene->GetName() };
+        }
+
+        if ( mEditorState && mEditorState->mEditorCamera && mEditorState->mEditorRenderer ) {
+            const auto &camera{ *mEditorState->mEditorCamera };
+            const auto [width, height]{ camera.GetViewPort() };
+            document.mResolution = { static_cast<u32>( width ), static_cast<u32>( height ) };
+            document.mCameraPosition = camera.GetPosition();
+            document.mCameraRotation = camera.GetRotation();
+            document.mSettings = project::Project::CaptureEditorSettings( camera, mEditorState->mEditorRenderer->GetSettings() );
+        }
+
+        return document;
+    }
+
+    auto GpuProfilerPanel::GetMilliseconds( const GpuFrameCapture &frame ) const -> f64 {
+        if ( mView == GpuView::kNone ) {
+            return frame.mMilliseconds;
+        }
+
+        const auto *view{ frame.FindView( mView ) };
+        return view ? view->mMilliseconds : 0.0;
+    }
+
+    auto GpuProfilerPanel::PauseOnSpike() -> void {
+        const auto &profiler{ GetProfiler() };
+        const auto newest{ profiler.GetCapture().mFrame };
+
+        if ( mPausesOnSpike && !mIsPaused && mSummary.mFrameCount >= kSpikeFrames ) {
+            const auto usual{ mSummary.mFrame.mMedian };
+            const auto limit{ glm::max( usual * kSpikeFactor, usual + kSpikeMilliseconds ) };
+
+            for ( u32 age{}; age < profiler.GetCaptureCount() && profiler.GetCapture( age ).mFrame > mCheckedFrame; ++age ) {
+                if ( GetMilliseconds( profiler.GetCapture( age ) ) > limit ) {
+                    Pause();
+                    mFrameAge = age;
+                    break;
+                }
+            }
+        }
+
+        mCheckedFrame = newest;
+    }
+
+    auto GpuProfilerPanel::Pause() -> void {
+        mDocument = DescribeSource();
 
         for ( const auto *frame: GetNewestGpuCaptures( GetProfiler(), GpuProfiler::kHistoryFrames ) ) {
             mDocument.mFrames.push_back( *frame );
@@ -227,6 +285,12 @@ namespace mikoto::editor {
             if ( mWantsCounters ) {
                 GetProfiler().Request( GpuDetail::eCounters );
             }
+
+            if ( mMeasuresAlone ) {
+                GetProfiler().Request( GpuDetail::eAlone );
+            }
+
+            PauseOnSpike();
         }
 
         Refresh();
@@ -247,6 +311,7 @@ namespace mikoto::editor {
         }
 
         DrawSummary();
+        DrawClocks();
         DrawHistory();
 
         if ( ImGui::BeginTabBar( "##GpuProfilerViews" ) ) {
@@ -281,6 +346,13 @@ namespace mikoto::editor {
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( mIsPaused ? "gpu_profiler_resume" : "gpu_profiler_pause" ).c_str() );
+        ImGui::SameLine();
+
+        if ( imgui::widget::ToggleIconButton( "##PauseOnSpike", ICON_MDI_PULSE, mPausesOnSpike, size ) ) {
+            mPausesOnSpike = !mPausesOnSpike;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_pause_on_spike" ).c_str() );
         ImGui::SameLine();
 
         // The view whose passes are summed up.
@@ -388,12 +460,153 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_open" ).c_str() );
         ImGui::SameLine();
 
+        DrawFrameDebuggers();
+        ImGui::SameLine();
+
         ( void )DrawInlineSwitch( MKT_LOC( "gpu_profiler_counters" ), mWantsCounters );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_counters_help" ).c_str() );
+        ImGui::SameLine();
 
-        const auto &device{ mIsPaused ? mDocument.mDevice : eastl::string{ mGpuDevice->GetDeviceName() } };
-        const auto *api{ mIsPaused ? mDocument.mGraphicsApi.c_str() : GetGraphicsApiName( RenderSystem::Get()->GetActiveGraphicsApi() ) };
-        ImGui::TextDisabled( "%s · %s", device.c_str(), api );
+        ( void )DrawInlineSwitch( MKT_LOC( "gpu_profiler_alone" ), mMeasuresAlone );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_alone_help" ).c_str() );
+
+        // A file says more than the title bar does about where it comes from.
+        if ( !mIsPaused ) {
+            ImGui::TextDisabled( "%s · %s", eastl::string{ mGpuDevice->GetDeviceName() }.c_str(), GetGraphicsApiName( RenderSystem::Get()->GetActiveGraphicsApi() ) );
+            return;
+        }
+
+        const auto &[device, api, driver, scene, resolution, position, rotation, settings, ignored]{ mDocument };
+        auto source{ string::Format( "{} · {}", device.c_str(), api.c_str() ) };
+
+        if ( !scene.empty() ) {
+            source += string::Format( " · {} · {} × {}", scene.c_str(), resolution.x, resolution.y );
+        }
+
+        ImGui::TextDisabled( "%s", source.c_str() );
+
+        if ( !settings.empty() ) {
+            imgui::widget::ItemTooltip( "%s", string::Format( fmt::runtime( MKT_LOC( "gpu_profiler_source" ).c_str() ), driver.c_str(),
+                position.x, position.y, position.z, glm::degrees( rotation.x ), glm::degrees( rotation.y ) ).c_str() );
+        }
+    }
+
+    auto GpuProfilerPanel::DrawFrameDebuggers() -> void {
+        static constexpr FrameDebuggerType kDebuggers[]{ FrameDebuggerType::eRenderDoc, FrameDebuggerType::ePix, FrameDebuggerType::eNsight };
+        static constexpr cstr kMenu{ "##FrameDebuggers" };
+
+        auto &debugger{ RenderSystem::Get()->GetFrameDebugger() };
+        const ImVec2 size{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
+
+        if ( imgui::widget::ToggleIconButton( "##FrameDebugger", ICON_MDI_BUG, debugger.GetType() != FrameDebuggerType::eNone, size ) ) {
+            for ( const auto type: kDebuggers ) {
+                mInstalledDebuggers[static_cast<usize>( type )] = !FindFrameDebugger( type ).IsEmpty();
+            }
+
+            ImGui::OpenPopup( kMenu );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_debuggers" ).c_str() );
+
+        if ( ImGui::BeginPopup( kMenu ) ) {
+            const auto format{ []( const cstr key, const cstr name ) {
+                return string::Format( fmt::runtime( MKT_LOC( key ).c_str() ), name );
+            } };
+
+            for ( const auto type: kDebuggers ) {
+                const auto *name{ GetFrameDebuggerName( type ) };
+                const bool isLoaded{ debugger.GetType() == type };
+
+                if ( isLoaded && debugger.CanCapture() ) {
+                    if ( ImGui::MenuItem( format( "gpu_profiler_capture", name ).c_str(), nullptr, false, !debugger.IsCapturing() ) ) {
+                        debugger.CaptureFrame( filesystem::CacheDirectories::GetUserDirectory( "FrameCaptures" ) );
+                    }
+                }
+                else if ( isLoaded ) {
+                    ImGui::MenuItem( format( "gpu_profiler_capture_key", name ).c_str(), "F11", false, false );
+                }
+                else if ( !mInstalledDebuggers[static_cast<usize>( type )] ) {
+                    ImGui::MenuItem( format( "gpu_profiler_not_installed", name ).c_str(), nullptr, false, false );
+                }
+                else if ( type == FrameDebuggerType::ePix && !RenderSystem::Get()->IsApiActive( GraphicsAPI::eD3D12 ) ) {
+                    ImGui::MenuItem( format( "gpu_profiler_needs_d3d12", name ).c_str(), nullptr, false, false );
+                }
+                else if ( ImGui::MenuItem( format( "gpu_profiler_restart_with", name ).c_str() ) ) {
+                    mWantedDebugger = type;
+                }
+            }
+
+            ImGui::EndPopup();
+        }
+
+        DrawRestartQuestion();
+    }
+
+    auto GpuProfilerPanel::DrawRestartQuestion() -> void {
+        if ( mWantedDebugger == FrameDebuggerType::eNone ) {
+            return;
+        }
+
+        const auto title{ imgui::widget::LocalizedLabel( "gpu_profiler_restart_title" ) };
+
+        if ( !ImGui::IsPopupOpen( title.c_str() ) ) {
+            ImGui::OpenPopup( title.c_str() );
+        }
+
+        ImGui::SetNextWindowPos( ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always, { .5f, .5f } );
+
+        if ( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) ) {
+            return;
+        }
+
+        const bool isRenderDoc{ mWantedDebugger == FrameDebuggerType::eRenderDoc };
+        ImGui::PushTextWrapPos( ImGui::GetFontSize() * 28.0f );
+        ImGui::TextUnformatted( string::Format( fmt::runtime( MKT_LOC( "gpu_profiler_restart_text" ).c_str() ), GetFrameDebuggerName( mWantedDebugger ) ).c_str() );
+
+        if ( isRenderDoc ) {
+            ImGui::TextUnformatted( MKT_LOC( "gpu_profiler_restart_video" ).c_str() );
+        }
+
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+
+        const bool restarts{ imgui::widget::AccentButton( MKT_LOC( "gpu_profiler_restart" ).c_str() ) };
+        ImGui::SameLine();
+        const bool cancels{ ImGui::Button( MKT_LOC( "editor_layer_cancel" ).c_str() ) };
+
+        if ( restarts || cancels ) {
+            const auto wanted{ eastl::exchange( mWantedDebugger, FrameDebuggerType::eNone ) };
+            ImGui::CloseCurrentPopup();
+
+            if ( restarts && mEditorState->mCommands.mRestartWithDebugger ) {
+                mEditorState->mCommands.mRestartWithDebugger( wanted );
+            }
+        }
+
+        ImGui::EndPopup();
+    }
+
+    // The same work takes longer when the graphics card runs slower, and it often does while it has little to do.
+    auto GpuProfilerPanel::DrawClocks() const -> void {
+        const auto [core, memory]{ mFrame.mClocks };
+
+        if ( core <= 0.0f ) {
+            return;
+        }
+
+        const bool isCompared{ mPinned && mPinned->mLowestClock > 0.0f };
+        const auto lowest{ isCompared ? glm::min( mSummary.mLowestClock, mPinned->mLowestClock ) : mSummary.mLowestClock };
+        const auto highest{ isCompared ? glm::max( mSummary.mHighestClock, mPinned->mHighestClock ) : mSummary.mHighestClock };
+
+        if ( HasClockMoved( lowest, highest ) ) {
+            const auto text{ string::Format( fmt::runtime( MKT_LOC( "gpu_profiler_clock_moved" ).c_str() ), lowest, highest ) };
+            ImGui::TextColored( imgui::GetColor( imgui::ThemeColor::eWarning ), "%s %s", ICON_MD_WARNING, text.c_str() );
+        }
+        else {
+            ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "gpu_profiler_clock" ).c_str() ), core, memory ).c_str() );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_clock_help" ).c_str() );
     }
 
     auto GpuProfilerPanel::DrawSummary() -> void {
@@ -416,7 +629,7 @@ namespace mikoto::editor {
             }
         } };
 
-        if ( ImGui::BeginTable( "##Summary", 5, ImGuiTableFlags_SizingStretchSame ) ) {
+        if ( ImGui::BeginTable( "##Summary", 6, ImGuiTableFlags_SizingStretchSame ) ) {
             const auto graphics{ static_cast<usize>( GpuQueue::eGraphics ) };
             const auto compute{ static_cast<usize>( GpuQueue::eCompute ) };
 
@@ -430,6 +643,8 @@ namespace mikoto::editor {
             draw( "gpu_profiler_graphics", mSummary.mBusy[graphics], mPinned ? &mPinned->mBusy[graphics] : nullptr, false );
             draw( "gpu_profiler_compute", mSummary.mBusy[compute], mPinned ? &mPinned->mBusy[compute] : nullptr, false );
             draw( "gpu_profiler_overlap", mSummary.mOverlap, mPinned ? &mPinned->mOverlap : nullptr, false );
+            draw( "gpu_profiler_waiting", mSummary.mWaiting, mPinned ? &mPinned->mWaiting : nullptr, false );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_waiting_help" ).c_str() );
             ImGui::EndTable();
         }
     }
@@ -519,14 +734,14 @@ namespace mikoto::editor {
         }
 
         // What was not there cost nothing.
-        const auto before{ pinned ? pinned->mMedian : 0.0 };
-        const auto difference{ timing.mMedian - before };
-        DrawNumber( string::Format( "{:.3f}", before ) );
+        const auto before{ pinned ? *pinned : GpuTiming{} };
+        const auto difference{ timing.mMedian - before.mMedian };
+        DrawNumber( string::Format( "{:.3f}", before.mMedian ) );
 
-        const bool isNoise{ glm::abs( difference ) < kNoiseMilliseconds };
+        const bool isSame{ glm::abs( difference ) < GetGpuNoise( timing, before ) };
         const auto color{ difference > 0.0 ? imgui::ThemeColor::eWarning : imgui::ThemeColor::eSuccess };
-        ImGui::PushStyleColor( ImGuiCol_Text, isNoise ? ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) : imgui::GetColor( color ) );
-        DrawNumber( string::Format( "{:+.3f}", difference ) );
+        ImGui::PushStyleColor( ImGuiCol_Text, isSame ? ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) : imgui::GetColor( color ) );
+        DrawNumber( isSame ? eastl::string{ MKT_LOC( "gpu_profiler_same" ).c_str() } : string::Format( "{:+.3f}", difference ) );
         ImGui::PopStyleColor();
     }
 
@@ -701,6 +916,21 @@ namespace mikoto::editor {
         ImGui::SameLine();
         ImGui::TextDisabled( "%.*s", static_cast<int>( mSelection->mGroup.size() ), mSelection->mGroup.data() );
 
+        // Parts of a pass aren't in the frame graph; the pass they lie in is.
+        const auto *pass{ &*found };
+
+        while ( pass->mParent != GpuScope::kNoParent ) {
+            pass = &mFrame.mScopes[pass->mParent];
+        }
+
+        ImGui::SameLine();
+
+        if ( imgui::widget::IconButton( "##ShowPass", ICON_MDI_GRAPH_OUTLINE, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) && mEditorState->mCommands.mShowPass ) {
+            mEditorState->mCommands.mShowPass( pass->mName );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "gpu_profiler_show_pass" ).c_str() );
+
         if ( ImGui::BeginTable( "##DetailValues", 4, ImGuiTableFlags_SizingStretchProp ) ) {
             const auto draw{ []( const cstr name, const eastl::string &value ) {
                 ImGui::TableNextColumn();
@@ -719,6 +949,13 @@ namespace mikoto::editor {
             draw( MKT_LOC( "gpu_profiler_self" ).c_str(), string::Format( "{:.3f} ms", found->mSelf ) );
             draw( MKT_LOC( "gpu_profiler_begin" ).c_str(), string::Format( "{:.3f} ms", found->mBegin ) );
             draw( MKT_LOC( "gpu_profiler_shared" ).c_str(), string::Format( "{:.3f} ms", found->mShared ) );
+
+            // What a pass costs for each pixel it writes says more than its time, which grows with the picture.
+            if ( const auto pixels{ static_cast<u64>( pass->mSize.x ) * pass->mSize.y }; pixels != 0 ) {
+                draw( MKT_LOC( "gpu_profiler_size" ).c_str(), string::Format( "{} × {}", pass->mSize.x, pass->mSize.y ) );
+                draw( MKT_LOC( "gpu_profiler_per_pixel" ).c_str(), string::Format( "{:.3f} ns", found->mMilliseconds * kNanosecondsPerMillisecond / static_cast<f64>( pixels ) ) );
+            }
+
             drawCount( "gpu_profiler_draws", commands.mDrawCallCount );
             drawCount( "gpu_profiler_indirect_draws", commands.mIndirectDrawCallCount );
             drawCount( "gpu_profiler_dispatches", commands.mDispatchCallCount );
@@ -733,6 +970,12 @@ namespace mikoto::editor {
                     if ( ( mFrame.mCounterMask & ( u64{ 1 } << counter ) ) != 0 && mFrame.mCounters[index][counter] != 0 ) {
                         draw( GetPipelineStatisticName( static_cast<PipelineStatistic>( counter ) ), string::Format( "{}", mFrame.mCounters[index][counter] ) );
                     }
+                }
+
+                const auto shaded{ mFrame.mCounters[index][static_cast<usize>( PipelineStatistic::ePixelInvocations )] };
+
+                if ( shaded != 0 ) {
+                    draw( MKT_LOC( "gpu_profiler_per_shaded" ).c_str(), string::Format( "{:.3f} ns", found->mMilliseconds * kNanosecondsPerMillisecond / static_cast<f64>( shaded ) ) );
                 }
             }
 
@@ -867,6 +1110,17 @@ namespace mikoto::editor {
         for ( usize queue{}; queue < kGpuQueueCount; ++queue ) {
             if ( depths[queue] != 0 ) {
                 list.AddText( { origin.x + padding * 2.0f, origin.y + tops[queue] + padding }, getColor( imgui::ThemeColor::eTimelineText ), MKT_LOC( kQueueKeys[queue] ).c_str() );
+            }
+        }
+
+        for ( const auto &wait: mFrame.mWaits ) {
+            const auto top{ tops[static_cast<usize>( GpuQueue::eGraphics )] + rowHeight };
+
+            if ( drawBar( MKT_LOC( "gpu_profiler_waits" ), wait.mBegin, wait.mMilliseconds, top, ImGui::GetColorU32( ImGuiCol_TextDisabled, kWaitAlpha ), false ) ) {
+                const auto reason{ wait.mFor != GpuScope::kNoParent
+                                       ? string::Format( fmt::runtime( MKT_LOC( "gpu_profiler_waited_for" ).c_str() ), mFrame.mScopes[wait.mFor].mName )
+                                       : eastl::string{ MKT_LOC( "gpu_profiler_waited_for_work" ).c_str() } };
+                ImGui::SetTooltip( "%s\n%.3f ms", reason.c_str(), wait.mMilliseconds );
             }
         }
 

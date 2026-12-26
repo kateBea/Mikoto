@@ -136,21 +136,7 @@ namespace mikoto::renderer {
 
         mFrameUploads.Upload( mSceneDataBuffer, 0, data.data(), data.size() );
         mFrameUploads.UploadValue( mViewEffectsBuffer, 0, mViewEffects );
-        if ( mDenoiserDataBuffer.mHandle ) {
-            PreparePositionHistoryUpload( context, mPreviousPositionsBuffer, mPreviousPositions );
-            auto images{ mDenoiserInputs.Textures() };
-            for ( core::u32 i{}; i < 4; ++i ) {
-                mDenoiserData.mImages0[i] = context.GetUAV( images[i] );
-                mDenoiserData.mImages1[i] = context.GetUAV( images[i + 4] );
-            }
-            mDenoiserData.mPreviousPositions = context.GetAddress( mPreviousPositionsBuffer );
-            mDenoiserData.mEnabled = mDenoiserSettings.mEnabled;
-            mDenoiserData.mMethod = static_cast<core::u32>( mDenoiserSettings.mType );
-            mDenoiserData.mJitter.z = static_cast<float>( mAccumulatedRadianceSamples );
-            mFrameUploads.UploadValue( mDenoiserDataBuffer, 0, mDenoiserData );
-        }
-
-        PrepareReconstructionUpload( context );
+        PrepareDenoiserUpload( context );
         PrepareRestirUpload( context );
         PrepareRadianceCacheUpload( context );
         PreparePathGuidingUpload( context );
@@ -218,52 +204,37 @@ namespace mikoto::renderer {
         }
     }
 
-    auto RayTracingModule::PrepareReconstructionUpload( TransferContext &context ) -> void {
-        if ( !mReconstructionPipeline.mHandle ) {
+    auto RayTracingModule::PrepareDenoiserUpload( TransferContext &context ) -> void {
+        if ( !mTracePassWritesFrame ) {
             return;
         }
-        // Camera cuts discard reprojection, but a stationary mesh still has the same
-        // positions. Refresh that snapshot only if the packed geometry also changed.
-        if ( !mReconstructionHistoryValid ) {
-            CapturePositionHistory( mReconstructionPositions );
-        }
-        PreparePositionHistoryUpload( context, mReconstructionPositionsBuffer, mReconstructionPositions );
-        const auto images{ mReconstructionInputs.GetTextures() };
-        for ( core::u32 index{}; index < images.size(); ++index ) {
-            if ( index < mReconstructionData.mImages0.length() ) {
-                mReconstructionData.mImages0[index] = context.GetUAV( images[index] );
-            }
-            else {
-                mReconstructionData.mImages1[index - mReconstructionData.mImages0.length()] = context.GetUAV( images[index] );
-            }
-        }
-        const auto width{ mDimensions.x };
-        const auto height{ mDimensions.y };
-        mReconstructionData.mWidth = static_cast<core::u32>( width );
-        mReconstructionData.mHeight = static_cast<core::u32>( height );
-        mReconstructionData.mPreviousPositions = context.GetAddress( mReconstructionPositionsBuffer );
-        mReconstructionData.mGuideOptions.x = mDenoiserSettings.mDlssClearGlass ? 1u : 0u;
-        mReconstructionData.mViewProjection = glm::inverse( mFrameConstants.mInverseViewProjection );
-        mReconstructionData.mPreviousViewProjection = mReconstructionHistoryValid
-            ? mPreviousReconstructionViewProjection : mReconstructionData.mViewProjection;
 
-        // Halton film jitter follows the reference renderer; matrices remain
-        // unjittered so motion vectors describe motion rather than sample offsets.
-        constexpr core::u32 jitterPeriod{ 1024 };
-        const auto halton{ []( core::u32 index, core::u32 base ) {
-            core::f32 value{};
-            core::f32 weight{ 1.0f };
-            while ( index != 0 ) {
-                weight /= static_cast<core::f32>( base );
-                value += weight * static_cast<core::f32>( index % base );
-                index /= base;
-            }
-            return value;
+        // After a cut nothing has moved: the last pose is this one.
+        if ( !mHasLastFrame ) {
+            CapturePositionHistory( mPreviousPositions );
+        }
+
+        PreparePositionHistoryUpload( context, mPreviousPositionsBuffer, mPreviousPositions );
+
+        const auto getImage{ [&context]( const FGTextureHandle texture ) {
+            return texture.mHandle ? context.GetUAV( texture ) : 0u;
         } };
-        const auto index{ mTraceFrameIndex % jitterPeriod + 1u };
-        mReconstructionData.mJitter = core::float4{ halton( index, 2u ) - .5f, halton( index, 3u ) - .5f,
-            mReconstructionHistoryValid ? 1.0f : 0.0f, 0.0f };
-        mFrameUploads.UploadValue( mReconstructionDataBuffer, 0, mReconstructionData );
+
+        mDenoiserData.mSignalImages = { getImage( mSignals.mColor ), getImage( mSignals.mDiffuse ), getImage( mSignals.mSpecular ), getImage( mSignals.mBase ) };
+        mDenoiserData.mGuideImages = { getImage( mGuides.mDiffuseAlbedo ), getImage( mGuides.mSpecularAlbedo ), getImage( mGuides.mNormalRoughness ), getImage( mGuides.mDepth ) };
+        mDenoiserData.mMotionImages = { getImage( mGuides.mMotion ), getImage( mGuides.mSpecularHitDistance ), getImage( mLightChange ), 0u };
+        mDenoiserData.mPreviousPositions = context.GetAddress( mPreviousPositionsBuffer );
+        mDenoiserData.mSize = GetFrameDimensions();
+        mDenoiserData.mFrameIndex = mTraceFrameIndex;
+
+        // The matrices stay without jitter, so motion describes motion and not where in the pixel rays go.
+        mDenoiserData.mPreviousViewProjection = mHasLastFrame ? mLastViewProjection : mDenoiserData.mViewProjection;
+        mDenoiserData.mPreviousViewDepth = mHasLastFrame ? mLastViewDepth : mDenoiserData.mViewDepth;
+        mDenoiserData.mJitter = float4{ mTracePassUsesPathTracing ? GetFilmJitter() : float2{}, mHasLastFrame ? 1.0f : 0.0f, 0.0f };
+        mDenoiserData.mOptions = uint4{ mDenoiserSettings.mFollowsClearSurfaces ? 1u : 0u, 0u, 0u, 0u };
+        mDenoiserData.mLightProbes = mTracePassFindsLightChange ? context.GetAddress( mLightProbes ) : 0;
+        mDenoiserData.mHasLightProbes = mHasLightProbes && mHasLastFrame ? 1u : 0u;
+        mFrameUploads.UploadValue( mDenoiserDataBuffer, 0, mDenoiserData );
     }
 
     auto RayTracingModule::ResolveSceneTextures( TransferContext &context ) -> eastl::vector<ubyte> {
@@ -315,8 +286,7 @@ namespace mikoto::renderer {
 
     auto RayTracingModule::BindFrameResources( TransferContext &context ) -> void {
         // Scene arrays use buffer addresses. Textures, samplers and the TLAS use descriptor indices.
-        mFrameConstants.mDenoiser = mDenoiserDataBuffer.mHandle ? context.GetAddress( mDenoiserDataBuffer ) : 0;
-        mFrameConstants.mReconstruction = mReconstructionPipeline.mHandle ? context.GetAddress( mReconstructionDataBuffer ) : 0;
+        mFrameConstants.mDenoiser = mTracePassWritesFrame ? context.GetAddress( mDenoiserDataBuffer ) : 0;
         mFrameConstants.mAttributes = context.GetAddress( mAttributeBuffer );
         mFrameConstants.mIndices = context.GetAddress( mIndexBuffer );
         mFrameConstants.mArenaAttributes = context.GetAddress( mArenaAttributeBuffer );
@@ -327,7 +297,7 @@ namespace mikoto::renderer {
 
         mFrameConstants.mOutput = context.GetUAV( mRadianceOutput );
         mFrameConstants.mAuxiliary = context.GetUAV( mAccumulatedLightingOutput );
-        mFrameConstants.mHistory = context.GetSRV( mLightingHistory );
+        mFrameConstants.mHistory = mLightingHistory.mHandle ? context.GetSRV( mLightingHistory ) : 0;
         mFrameConstants.mOcclusionOutput = context.GetUAV( mOcclusionOutput );
         mFrameConstants.mOcclusionHistory = context.GetSRV( mOcclusionHistory );
         mFrameConstants.mOcclusion = glm::uvec4{ IsOcclusionActive(),
@@ -358,13 +328,18 @@ namespace mikoto::renderer {
         // Spectral transport is a path-tracing mode; hybrid lighting stays RGB.
         mFrameConstants.mSpectral = mTracePassUsesPathTracing && mConfiguration.mSpectralRenderingEnabled ? 1u : 0u;
         mFrameConstants.mDispatchSize = mDimensions;
+        mFrameConstants.mRasterDistances = mRasterDistances.mHandle ? context.GetSRV( mRasterDistances ) : 0;
+        mFrameConstants.mUpscaleGuides = mTracePassUsesHalfResolution
+                                             ? core::uint2{ context.GetUAV( mUpscaleAlbedos ), context.GetUAV( mUpscaleNormals ) }
+                                             : core::uint2{};
+        mFrameConstants.mIndirectScale = mTracePassUsesHalfResolution ? kIndirectScale : 1u;
         mFrameConstants.mAovImages = mTracePassUsesAovs
                                          ? glm::uvec4{ context.GetUAV( mAovs.mAlbedoDepth ), context.GetUAV( mAovs.mNormal ), context.GetUAV( mAovs.mSpecular ), 1u }
                                          : glm::uvec4{};
 
         // Offline polish ( PathTracing_Pixel.slang ): path tracing only, and adaptive sampling only while
         // the image accumulates ( a denoiser restarts every frame ).
-        const bool progressive{ mTracePassUsesPathTracing && !( mDenoiserDataBuffer.mHandle && mDenoiserSettings.mEnabled ) };
+        const bool progressive{ mTracePassUsesPathTracing && !mTracePassWritesFrame };
         const bool adaptive{ progressive && mTracePassUsesAdaptiveSampling && mConfiguration.mAdaptiveSamplingEnabled };
         mFrameConstants.mSampling = glm::vec4{
             mTracePassUsesPathTracing && mConfiguration.mFireflyClamp == PathFireflyClamp::eUser ? LuminanceToShader( mConfiguration.mFireflyClampNits ) : 0.0f,
@@ -375,14 +350,14 @@ namespace mikoto::renderer {
         mFrameConstants.mSamplingImages = glm::uvec4{ adaptive ? context.GetUAV( mSampleStatistics ) : 0u, 0u, 0u, 0u };
         mFrameConstants.mShadowCatcher = glm::vec4{ mTracePassUsesPathTracing && mConfiguration.mShadowCatcherEnabled ? 1.0f : 0.0f,
             mConfiguration.mShadowCatcherHeight, 0.0f, 0.0f };
-        mFrameConstants.mOptions = glm::uvec4{ mDenoiserDataBuffer.mHandle && mDenoiserSettings.mEnabled ? 0u : mAccumulatedRadianceSamples, mConfiguration.mShadowsEnabled ? mConfiguration.mShadowSamplesPerFrame : 0u,
+        mFrameConstants.mOptions = glm::uvec4{ mTracePassWritesFrame ? 0u : mAccumulatedRadianceSamples, mConfiguration.mShadowsEnabled ? mConfiguration.mShadowSamplesPerFrame : 0u,
             ( mConfiguration.mReflectionsEnabled ? kHybridReflectionsOption : 0u ) |
-                ( mConfiguration.mGlobalIlluminationEnabled ? kHybridGiOption : 0u ) |
+                ( mConfiguration.TracesIndirectLight() ? kHybridGiOption : 0u ) |
                 ( mHybridShadowHistoryValid ? kHybridShadowHistoryOption : 0u ),
             mTracePassUsesPathTracing ? mConfiguration.mPathMaxSamples : mConfiguration.mReflectionMaxBounces };
     }
 
-    auto RayTracingModule::PrepareView( const scene::Camera &camera, f32 environmentScale, f32 exposure, f32 gamma ) -> void {
+    auto RayTracingModule::PrepareView( const scene::Camera &camera, f32 environmentScale ) -> void {
         if ( mConfiguration.mPathTracingEnabled && mAccumulatedRadianceSamples > mConfiguration.mPathMaxSamples ) {
             mAccumulatedRadianceSamples = 0;
         }
@@ -396,16 +371,19 @@ namespace mikoto::renderer {
 
         // PBRT's perspective camera samples a finite aperture and aims at a focus plane.
         // https://pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models
-        mViewEffects.mLens = {};
+        // Denoisers with a memory follow sharp surfaces: their pictures are blurred after ( DepthOfFieldModule ).
+        // The shader tells a pinhole by its radius; hybrid lighting reads the forward axis without a lens too.
+        const auto pose{ glm::inverse( camera.GetViewMatrix() ) };
+        const auto forward{ float4{ -glm::normalize( float3{ pose[2] } ), 0.0f } };
+        mViewEffects.mLens = { .mForward = forward };
 
         if ( const auto &settings{ camera.GetDepthOfFieldSettings() };
-             mConfiguration.mPathTracingEnabled && settings.mEnabled && !camera.IsOrthographic() ) {
-            const auto pose{ glm::inverse( camera.GetViewMatrix() ) };
-            const auto lens{ GetCameraLens( settings ) };
+             mConfiguration.mPathTracingEnabled && settings.mEnabled && !camera.IsOrthographic() && !mDenoiserSettings.HasMemory() ) {
+            const auto lens{ GetCameraLens( settings, mFocusDistance ) };
             mViewEffects.mLens = {
                 .mRight = float4{ glm::normalize( float3{ pose[0] } ), lens.mApertureRadius },
                 .mUp = float4{ glm::normalize( float3{ pose[1] } ), lens.mFocusDistance },
-                .mForward = float4{ -glm::normalize( float3{ pose[2] } ), 0.0f },
+                .mForward = forward,
                 .mAperture = float4{ lens.mBladeCount, lens.mBladeCurvature, lens.mBladeRotation, 0.0f },
             };
         }
@@ -418,7 +396,7 @@ namespace mikoto::renderer {
         Hash( viewHash, mConfiguration.mSpectralRenderingEnabled );
         Hash( viewHash, mConfiguration.mShadowsEnabled );
         Hash( viewHash, mConfiguration.mReflectionsEnabled );
-        Hash( viewHash, mConfiguration.mGlobalIlluminationEnabled );
+        Hash( viewHash, mConfiguration.TracesIndirectLight() );
         Hash( viewHash, mConfiguration.mShadowSamplesPerFrame );
         Hash( viewHash, mConfiguration.mReflectionMaxBounces );
         Hash( viewHash, mConfiguration.mRayGiSamplesPerFrame );
@@ -429,10 +407,8 @@ namespace mikoto::renderer {
         Hash( viewHash, mFrameConstants.mShutterInverseViewProjection );
         Hash( viewHash, mFrameConstants.mShutter );
 
-        // The transport's enabled flag is NRD-only; RR owns a separate temporal
-        // history and needs the same navigation budget. OIDN remains progressive.
-        // Moving views use one sample; stationary views retain the requested SPP.
-        const bool temporalDenoising{ mDenoiserSettings.mEnabled || mReconstructionDenoising };
+        // A denoiser with a memory gathers samples over frames: while the view moves, one per pixel is enough.
+        const bool temporalDenoising{ mDenoiserSettings.HasMemory() };
         const bool moving{ viewHash != mAccumulationViewHash };
 
         if ( mConfiguration.mPathSampleBudget == PathSampleBudget::eFixed ) {
@@ -464,9 +440,17 @@ namespace mikoto::renderer {
             mAccumulationViewHash = viewHash;
         }
 
-        mFrameConstants.mInverseViewProjection = inverse;
+        // The film's shift doesn't move the view: what was gathered stays.
+        mFrameConstants.mInverseViewProjection = inverse * glm::inverse( mFilmShift );
         mFrameConstants.mCamera = core::float4{ camera.GetPosition(), camera.GetProjectionType() == scene::ProjectionType::eOrthographic ? 1.0f : 0.0f };
-        mFrameConstants.mDisplay = core::float2{ exposure, gamma };
+
+        // The view looks down its negative z axis.
+        const auto viewRows{ glm::transpose( camera.GetViewMatrix() ) };
+        mDenoiserData.mViewProjection = camera.GetViewProjection();
+        mDenoiserData.mViewDepth = -viewRows[2];
+
+        mIsPictureFinished = mTracePassUsesPathTracing && mTracePassWritesFrame && !mDenoiserSettings.HasMemory() &&
+                             mStillPathSamples >= mConfiguration.mPathMaxSamples;
 
         mViewEffects.mBackground.w = environmentScale;
 

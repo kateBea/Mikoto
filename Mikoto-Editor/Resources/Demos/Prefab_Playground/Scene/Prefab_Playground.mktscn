@@ -41,6 +41,54 @@
   },
   "Objects": [
     {
+      "Type": 0,
+      "ID": 5108,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 6,
       "TagComponent": {
@@ -85,8 +133,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         },
@@ -423,16 +469,20 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"StartControlled\":true,\"SelectionOrder\":0,\"FootIkKey\":\"I\"}"
-      },
       "PrefabInstanceComponent": {
         "Name": "Character Controller",
         "PrefabPath": "../Assets/Prefabs/Character_Controller.mktprefab"
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"StartControlled\":true,\"SelectionOrder\":0,\"FootIkKey\":\"I\"}"
+        }
+      ]
     },
     {
       "ID": 2065,
@@ -596,16 +646,20 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"StartControlled\":false,\"SelectionOrder\":1,\"FootIkKey\":\"I\"}"
-      },
       "PrefabInstanceComponent": {
         "Name": "Character Controller",
         "PrefabPath": "../Assets/Prefabs/Character_Controller.mktprefab"
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"StartControlled\":false,\"SelectionOrder\":1,\"FootIkKey\":\"I\"}"
+        }
+      ]
     },
     {
       "ID": 3065,
@@ -769,16 +823,20 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"StartControlled\":false,\"SelectionOrder\":2,\"FootIkKey\":\"I\"}"
-      },
       "PrefabInstanceComponent": {
         "Name": "Character Controller",
         "PrefabPath": "../Assets/Prefabs/Character_Controller.mktprefab"
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"StartControlled\":false,\"SelectionOrder\":2,\"FootIkKey\":\"I\"}"
+        }
+      ]
     },
     {
       "ID": 5100,
@@ -816,7 +874,7 @@
           "TransformComponent": {
             "Position": [
               0,
-              2.85,
+              0.72,
               -4.1
             ],
             "Rotation": [
@@ -826,7 +884,7 @@
             ],
             "Scale": [
               33.0,
-              5.5,
+              1.21,
               0.32
             ],
             "Uniform Scale": false
@@ -903,13 +961,13 @@
           "ID": 5000,
           "Type": 4,
           "TagComponent": {
-            "Name": "01 / A PREFAB IS A HIERARCHY",
+            "Name": "A prefab is a hierarchy",
             "Visibility": true
           },
           "TransformComponent": {
             "Position": [
               -11.1,
-              4.55,
+              0.82,
               -3.9
             ],
             "Rotation": [
@@ -926,420 +984,12 @@
           },
           "Children": [],
           "TextComponent": {
-            "Contents": "01 / A PREFAB IS A HIERARCHY",
+            "Contents": "A prefab is a hierarchy",
             "Color": [
-              1,
-              0.22,
-              0.18,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.32,
-            "WorldSize": 0.32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5001,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "01 / A PREFAB IS A HIERARCHY / Guide",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -11.1,
-              3.95,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "Select a green package root in Hierarchy.\nExpand it: controller, visual and skinned\nmeshes are ordinary actors in this world.\nEach copy has fresh actor and animator IDs.\nMeshes and material assets remain shared.\nMove a copy: the others stay independent.",
-            "Color": [
-              1,
-              1,
-              1,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.24,
-            "WorldSize": 0.24,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5002,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "02 / CREATE, SAVE AND SPAWN",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -3.7,
-              4.55,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "02 / CREATE, SAVE AND SPAWN",
-            "Color": [
-              1,
-              0.22,
-              0.18,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.32,
-            "WorldSize": 0.32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5003,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "02 / CREATE, SAVE AND SPAWN / Guide",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -3.7,
-              3.95,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "Right-click a root: Save hierarchy as prefab.\nChoose a .mktprefab file inside Assets.\nIn Explorer open Assets/Prefabs.\nDouble-click Character_Controller.mktprefab\nor drag it into Scene to append a copy.\nMove the new root with the usual gizmo.",
-            "Color": [
-              1,
-              1,
-              1,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.24,
-            "WorldSize": 0.24,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5004,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "03 / DRIVE AND INSPECT",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              3.7,
-              4.55,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "03 / DRIVE AND INSPECT",
-            "Color": [
-              1,
-              0.22,
-              0.18,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.32,
-            "WorldSize": 0.32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5005,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "04 / INSTANCE WORKFLOW / Guide",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              11.1,
-              3.95,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "Inspect Prefab instance for the source asset.\nLocal edits are saved in this world.\nSave hierarchy as prefab to update an asset.\nUnpack keeps every actor in the world.\nNested links and Apply/Revert are deferred.",
-            "Color": [
-              1,
-              1,
-              1,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.24,
-            "WorldSize": 0.24,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5010,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "03 / Character controls / TAB to switch",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              3.7,
-              3.95,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "TAB switches Player / copy A / copy B\nWASD move / Shift run / Space jump\nRMB orbit / Wheel zoom / I foot IK / R reset\nOne character owns the shared Orbit camera.",
-            "Color": [
-              1,
-              1,
-              1,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.24,
-            "WorldSize": 0.24,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5011,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "04 / INSTANCE WORKFLOW",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              11.1,
-              4.55,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "04 / INSTANCE WORKFLOW",
-            "Color": [
-              1,
-              0.22,
-              0.18,
-              1
-            ],
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ],
-            "OutlineWidth": 0.022,
-            "Alignment": 1,
-            "IsWorldText": true,
-            "Size": 0.32,
-            "WorldSize": 0.32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "LineSpacing": 1.35,
-            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
-          }
-        },
-        {
-          "ID": 5012,
-          "Type": 4,
-          "TagComponent": {
-            "Name": "PREFAB PLAYGROUND / Main heading",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              0,
-              5.12,
-              -3.9
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "PREFAB PLAYGROUND",
-            "Color": [
-              0.55,
-              1,
-              0.65,
-              1
+              0.92,
+              0.93,
+              0.95,
+              1.0
             ],
             "OutlineColor": [
               0,
@@ -1357,6 +1007,335 @@
             "LineSpacing": 1.35,
             "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
           }
+        },
+        {
+          "ID": 5002,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "Create, save and spawn",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.7,
+              0.82,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Create, save and spawn",
+            "Color": [
+              0.92,
+              0.93,
+              0.95,
+              1.0
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "IsWorldText": true,
+            "Size": 0.34,
+            "WorldSize": 0.34,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5004,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "Drive and inspect",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.7,
+              0.82,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Drive and inspect",
+            "Color": [
+              0.92,
+              0.93,
+              0.95,
+              1.0
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "IsWorldText": true,
+            "Size": 0.34,
+            "WorldSize": 0.34,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
+          }
+        },
+        {
+          "ID": 5011,
+          "Type": 4,
+          "TagComponent": {
+            "Name": "Work with instances",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.1,
+              0.82,
+              -3.9
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Work with instances",
+            "Color": [
+              0.92,
+              0.93,
+              0.95,
+              1.0
+            ],
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "OutlineWidth": 0.022,
+            "Alignment": 1,
+            "IsWorldText": true,
+            "Size": 0.34,
+            "WorldSize": 0.34,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "LineSpacing": 1.35,
+            "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf"
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 5103,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 5104,
+          "TagComponent": {
+            "Name": "Station / A prefab is a hierarchy",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -11.1,
+              0.1,
+              -1.1
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"A prefab is a hierarchy\",\"Order\":1,\"Size\":[7,5,9],\"Stand\":[0.0,0.0,3.5],\"Target\":[0.0,0.9,-3.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 5105,
+          "TagComponent": {
+            "Name": "Station / Create, save and spawn",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.7,
+              0.1,
+              -1.1
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Create, save and spawn\",\"Order\":2,\"Size\":[7,5,9],\"Stand\":[0.0,0.0,3.5],\"Target\":[0.0,0.9,-3.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 5106,
+          "TagComponent": {
+            "Name": "Station / Drive and inspect",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.7,
+              0.1,
+              -1.1
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Drive and inspect\",\"Order\":3,\"Size\":[7,5,9],\"Stand\":[0.0,0.0,3.5],\"Target\":[0.0,0.9,-3.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 5107,
+          "TagComponent": {
+            "Name": "Station / Work with instances",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.1,
+              0.1,
+              -1.1
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Work with instances\",\"Order\":4,\"Size\":[7,5,9],\"Stand\":[0.0,0.0,3.5],\"Target\":[0.0,0.9,-3.0]}"
+            }
+          ]
         }
       ]
     }

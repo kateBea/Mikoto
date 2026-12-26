@@ -70,36 +70,22 @@ namespace mikoto::asset {
         return *this;
     }
 
-    auto MeshCreateDescription::SetVertices( renderer::rhi::BufferHandle vertices ) -> MeshCreateDescription& {
-        MKT_BEGIN_PROFILER();
-        mVertices = vertices;
-        return *this;
-    }
-
-    auto MeshCreateDescription::SetIndices( renderer::rhi::BufferHandle indices ) -> MeshCreateDescription& {
-        MKT_BEGIN_PROFILER();
-        mIndices = indices;
-        return *this;
-    }
-
     MeshNode::MeshNode( core::u32 index, const MeshCreateDescription& desc )
         : mName{ desc.mName },
           mMeshIndex{ index },
-          mIndices{ desc.mIndices },
-          mVertices{ desc.mVertices },
           mRenderData{ desc.mRenderData },
           mProperties{ desc.mProperties },
           mMaterialSourceIndex{ desc.mMaterialSourceIndex },
           mTransform{ desc.mTransform },
-          mCollisionVertices{ desc.mCollisionVertices },
-          mCollisionIndices{ desc.mCollisionIndices },
+          mRestPositions{ desc.mRestPositions },
           mSkinningVertices{ desc.mSkinningVertices },
           mSkinBinding{ desc.mSkinBinding },
           mHasGeometry{ desc.mHasGeometry },
+          mIsLevel{ desc.mIsLevel },
           mPunctualLight{ desc.mPunctualLight },
           mCamera{ desc.mCamera } {
         MKT_BEGIN_PROFILER();
-        mBoundsTree.Build( mCollisionVertices );
+        mBoundsTree.Build( GetCollisionVertices() );
 
         if ( !mSkinningVertices.empty() ) {
             mSkinningBounds.Build( { mSkinningVertices.data(), mSkinningVertices.size() }, kMaxBonesPerMesh );
@@ -121,6 +107,10 @@ namespace mikoto::asset {
 
     auto MeshNode::IsCamera() const -> bool {
         return mCamera.has_value();
+    }
+
+    auto MeshNode::IsLevel() const -> bool {
+        return mIsLevel;
     }
 
     auto MeshNode::GetCameraDescription() const -> const eastl::optional<ModelCameraDescription>& {
@@ -185,20 +175,16 @@ namespace mikoto::asset {
         eastl::unordered_set<const void*> counted;
 
         for ( const auto& [index, mesh]: mMeshes ) {
-            for ( const auto& buffer: { mesh.GetVertexBuffer(), mesh.GetIndexBuffer() } ) {
-                if ( buffer && counted.insert( buffer.GetPtr() ).second ) {
-                    mMemoryUsage.mGpuBytes += buffer->GetSizeBytes();
-                }
-            }
-
             const auto& render{ mesh.GetRenderData() };
 
             if ( render && counted.insert( render.GetPtr() ).second ) {
                 mMemoryUsage.mCpuBytes += render->GetAttributes().size() + render->GetIndices().size_bytes() + render->GetMeshletData().size();
             }
 
-            mMemoryUsage.mCpuBytes += mesh.GetCollisionVertices().capacity() * sizeof( core::float3 );
-            mMemoryUsage.mCpuBytes += mesh.GetCollisionIndices().capacity() * sizeof( core::u32 );
+            // The position stream is counted already; a posed copy is not.
+            if ( render && mesh.GetCollisionVertices().data() != render->GetPositions().data() ) {
+                mMemoryUsage.mCpuBytes += mesh.GetCollisionVertices().size_bytes();
+            }
 
             for ( const auto& [path, map]: mesh.GetProperties().mTextureBindings ) {
                 if ( !map.mTexture || !counted.insert( map.mTexture.GetPtr() ).second ) {
@@ -261,6 +247,30 @@ namespace mikoto::asset {
         return !GetAnimations().empty();
     }
 
+    auto Model::SetImpostor( ImpostorHandle impostor, const core::f32 screenHeight ) -> void {
+        mImpostor = eastl::move( impostor );
+        mImpostorScreenHeight = screenHeight;
+        mMemoryUsage.mGpuBytes += mImpostor ? mImpostor->GetMemoryBytes() : 0;
+    }
+
+    auto Model::GetImpostor() const -> const ImpostorHandle& {
+        return mImpostor;
+    }
+
+    auto Model::GetImpostorScreenHeight() const -> core::f32 {
+        return mImpostorScreenHeight;
+    }
+
+    auto Model::GetImpostorCarrier() const -> core::usize {
+        core::usize node{};
+
+        while ( node < mMeshes.size() && ( !GetMeshNode( node ).HasGeometry() || GetMeshNode( node ).IsLevel() ) ) {
+            ++node;
+        }
+
+        return node;
+    }
+
     auto Model::GetRigs() const -> const eastl::vector<ModelRig>& {
         return mRigs;
     }
@@ -303,30 +313,6 @@ namespace mikoto::asset {
     }
 
 
-    auto MeshNode::GetVertexBuffer() -> renderer::rhi::BufferHandle {
-        MKT_BEGIN_PROFILER();
-        return mVertices;
-    }
-
-
-    auto MeshNode::GetIndexBuffer() -> renderer::rhi::BufferHandle {
-        MKT_BEGIN_PROFILER();
-        return mIndices;
-    }
-
-
-    auto MeshNode::GetVertexBuffer() const -> renderer::rhi::BufferHandle {
-        MKT_BEGIN_PROFILER();
-        return mVertices;
-    }
-
-
-    auto MeshNode::GetIndexBuffer() const -> renderer::rhi::BufferHandle {
-        MKT_BEGIN_PROFILER();
-        return mIndices;
-    }
-
-
     auto MeshNode::GetProperties() const -> const material::SurfaceMaterialDescription& {
         MKT_BEGIN_PROFILER();
         return mProperties;
@@ -338,21 +324,23 @@ namespace mikoto::asset {
     }
 
 
-    auto MeshNode::GetCollisionVertices() const -> const std::vector<core::float3>& {
-        MKT_BEGIN_PROFILER();
-        return mCollisionVertices;
+    auto MeshNode::GetCollisionVertices() const -> eastl::span<const core::float3> {
+        if ( !mRestPositions.empty() ) {
+            return { mRestPositions.data(), mRestPositions.size() };
+        }
+
+        return mRenderData ? mRenderData->GetPositions() : eastl::span<const core::float3>{};
     }
 
 
     auto MeshNode::GetTransformedBounds( const core::float4x4& transform ) const -> math::Bounds {
         MKT_BEGIN_PROFILER();
-        return mBoundsTree.Transform( mCollisionVertices, transform );
+        return mBoundsTree.Transform( GetCollisionVertices(), transform );
     }
 
 
-    auto MeshNode::GetCollisionIndices() const -> const std::vector<core::u32>& {
-        MKT_BEGIN_PROFILER();
-        return mCollisionIndices;
+    auto MeshNode::GetCollisionIndices() const -> eastl::span<const core::u32> {
+        return mRenderData ? mRenderData->GetIndices() : eastl::span<const core::u32>{};
     }
 
 

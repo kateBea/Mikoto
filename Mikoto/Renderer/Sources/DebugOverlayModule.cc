@@ -34,6 +34,7 @@
 #include <Physics/PhysicsSceneBridge.hh>
 
 #include <Renderer/Core/AudioListenerView.hh>
+#include <Renderer/Core/CameraFocus.hh>
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/CommandContext.hh>
@@ -59,6 +60,7 @@ namespace mikoto::renderer {
     static constexpr core::f32 kArrowHeadWidth{ 0.15f };
     static constexpr core::f32 kMinArrowLength{ 0.001f };
 
+    static constexpr core::float4 kFocusPlaneColor{ 1.0f, 0.6f, 0.15f, 1.0f };
     static constexpr core::float4 kWindVelocityColor{ 1.0f, 0.8f, 0.25f, 1.0f };
 
     // Next to the line width of the view.
@@ -523,6 +525,25 @@ namespace mikoto::renderer {
                                 if ( !( index & axis ) ) {
                                     line( corners[index], corners[index | axis], core::float4{ 80.0f / 255, 215.0f / 255, 1.0f, 1.0f } );
                                 }
+                            }
+                        }
+
+                        // The plane in focus. Only a view knows what is at a point of its picture.
+                        const auto &lens{ camera.GetDepthOfFieldSettings() };
+
+                        if ( lens.mEnabled && !camera.IsOrthographic() && lens.mFocus.mMode != scene::CameraFocusMode::eScreen ) {
+                            camera.SetViewMatrix( glm::inverse( pose ) );
+                            const auto found{ lens.mFocus.mMode == scene::CameraFocusMode::eActor ? GetActorFocusDistance( *mScene, camera ) : eastl::nullopt };
+                            const auto distance{ found.value_or( lens.mFocusDistance ) };
+                            const auto share{ ( distance - camera.GetNearPlane() ) / ( camera.GetFarPlane() - camera.GetNearPlane() ) };
+
+                            // Around the rectangle: corners 0, 1, 3 and 2 of the near plane, each on its way to the far one.
+                            constexpr eastl::array<core::u32, 4> kOutline{ 0, 1, 3, 2 };
+
+                            for ( core::u32 side{}; side < kOutline.size(); ++side ) {
+                                const auto from{ kOutline[side] };
+                                const auto to{ kOutline[( side + 1 ) % kOutline.size()] };
+                                line( glm::mix( corners[from], corners[from + 4], share ), glm::mix( corners[to], corners[to + 4], share ), kFocusPlaneColor );
                             }
                         }
                     }

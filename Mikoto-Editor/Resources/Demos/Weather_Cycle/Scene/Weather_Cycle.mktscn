@@ -1,0 +1,8843 @@
+# A street, a field and a lake, and all the weather there is: rain that fills puddles, snow that covers roofs, fog, and thunder that comes after its lightning.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Weather",
+  "EnvironmentLightingSource": 2,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 205,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Fog\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "CastShadows": true,
+          "Direction": [
+            -0.383,
+            -0.6428,
+            0.6634
+          ],
+          "Illuminance": 90000,
+          "AngularRadius": 0.266
+        }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "SunDial",
+          "Enabled": true,
+          "Fields": "{\"Height\":40,\"Heading\":150}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Clouds",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CloudComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          100,
+          100,
+          100
+        ],
+        "HorizonRadius": 25000,
+        "MaterialPath": "../Assets/Materials/Fair_Weather_Cumulus.mktmtl",
+        "DensityMultiplier": 1,
+        "CastShadows": true,
+        "ReceiveShadows": true,
+        "BottomAltitude": 1200,
+        "LayerThickness": 1800,
+        "WindDirection": [
+          1,
+          0.3
+        ],
+        "WindSpeed": 8
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Wind",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          10.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WindAreaComponent": {
+        "Shape": 0,
+        "Velocity": [
+          4,
+          0,
+          -1.5
+        ],
+        "Dimensions": [
+          1,
+          1,
+          1
+        ],
+        "Falloff": 0.3,
+        "GustStrength": 0.25,
+        "GustFrequency": 0.2,
+        "GustWavelength": 30,
+        "Turbulence": 0.2,
+        "Seed": 5,
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Land",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -600.0,
+          -1.2,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          550.0,
+          1.0,
+          800.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Land",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          50.0,
+          -1.2,
+          -460.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          100.0,
+          1.0,
+          340.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Land",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          50.0,
+          -1.2,
+          470.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          100.0,
+          1.0,
+          350.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Land",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          500.0,
+          -1.2,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          350.0,
+          1.0,
+          800.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Road",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -38.0,
+          -0.1,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          35.0,
+          0.1,
+          4.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Pavement",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -38.0,
+          -0.02,
+          -6.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          35.0,
+          0.14,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Pavement",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -38.0,
+          -0.02,
+          6.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          35.0,
+          0.14,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -71.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -67.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -63.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -59.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -55.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -51.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -47.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -43.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -35.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -31.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -27.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -23.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -19.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Road paint",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.0,
+          0.005,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          0.006,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          3.5,
+          -12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          3.5,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          7.95,
+          -14.84
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          7.95,
+          -10.16
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          1.1,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -69.6,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.4,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -69.6,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.4,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          3.05,
+          -12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          3.05,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          7.05,
+          -14.84
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          7.05,
+          -10.16
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          1.1,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -56.1,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -48.9,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -56.1,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 47,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -48.9,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          2.6,
+          -12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          2.6,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          6.15,
+          -14.84
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          6.15,
+          -10.16
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          1.1,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -42.6,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 53,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -35.4,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -42.6,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -35.4,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          3.5,
+          -12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          3.5,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          7.95,
+          -14.84
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          7.95,
+          -10.16
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 60,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          1.1,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -29.1,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 62,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -21.9,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 63,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -29.1,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 64,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 65,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -21.9,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 66,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          3.05,
+          -12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          3.05,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 67,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          7.05,
+          -14.84
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 68,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          7.05,
+          -10.16
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 69,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          1.1,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 70,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.6,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 71,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.4,
+          1.5,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 72,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.6,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 73,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 74,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.4,
+          3.9,
+          -7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 75,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          3.05,
+          12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          3.05,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 76,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          7.05,
+          10.16
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 77,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          7.05,
+          14.84
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 78,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          1.1,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 79,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -69.6,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 80,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.4,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 81,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -69.6,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 82,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -66.0,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 83,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -62.4,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 84,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          2.6,
+          12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          2.6,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 85,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          6.15,
+          10.16
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 86,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          6.15,
+          14.84
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 87,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          1.1,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 88,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -56.1,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 89,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -48.9,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 90,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -56.1,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 91,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -52.5,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 92,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -48.9,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 93,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          3.5,
+          12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          3.5,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 14
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 94,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          7.95,
+          10.16
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 95,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          7.95,
+          14.84
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 96,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          1.1,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 97,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -42.6,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 98,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -35.4,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 99,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -42.6,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 100,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -39.0,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 101,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -35.4,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 102,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          3.05,
+          12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          3.05,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 103,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          7.05,
+          10.16
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 104,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          7.05,
+          14.84
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 105,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          1.1,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 106,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -29.1,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 107,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -21.9,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 108,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -29.1,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 109,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -25.5,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 110,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -21.9,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 111,
+      "TagComponent": {
+        "Name": "House",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          2.6,
+          12.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.5,
+          2.6,
+          4.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 112,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          6.15,
+          10.16
+        ],
+        "Rotation": [
+          -24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 113,
+      "TagComponent": {
+        "Name": "Roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          6.15,
+          14.84
+        ],
+        "Rotation": [
+          24.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          5.9,
+          0.09,
+          2.79
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 114,
+      "TagComponent": {
+        "Name": "Door",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          1.1,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.55,
+          1.1,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 115,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.6,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 116,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.4,
+          1.5,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.75,
+          0.65,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 117,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.6,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 118,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.0,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 119,
+      "TagComponent": {
+        "Name": "Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.4,
+          3.9,
+          7.97
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.65,
+          0.6,
+          0.03
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 120,
+      "TagComponent": {
+        "Name": "Lamp post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -60.0,
+          2.2,
+          4.6
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          2.2,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 121,
+      "TagComponent": {
+        "Name": "Lamp arm",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -60.0,
+          4.35,
+          4.1
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          0.04,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 122,
+      "TagComponent": {
+        "Name": "Lamp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -60.0,
+          4.2,
+          3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.13,
+          0.13,
+          0.13
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 123,
+      "TagComponent": {
+        "Name": "Lamp / light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -60.0,
+          4.1,
+          3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "StreetLamp",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "Color": [
+            1,
+            0.78,
+            0.5
+          ],
+          "CastShadows": true,
+          "LuminousPower": 5200,
+          "Radius": 14,
+          "SourceRadius": 0.13
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 124,
+      "TagComponent": {
+        "Name": "Lamp post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -46.5,
+          2.2,
+          -4.6
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          2.2,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 125,
+      "TagComponent": {
+        "Name": "Lamp arm",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -46.5,
+          4.35,
+          -4.1
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          0.04,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 126,
+      "TagComponent": {
+        "Name": "Lamp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -46.5,
+          4.2,
+          -3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.13,
+          0.13,
+          0.13
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 127,
+      "TagComponent": {
+        "Name": "Lamp / light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -46.5,
+          4.1,
+          -3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "StreetLamp",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "Color": [
+            1,
+            0.78,
+            0.5
+          ],
+          "CastShadows": true,
+          "LuminousPower": 5200,
+          "Radius": 14,
+          "SourceRadius": 0.13
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 128,
+      "TagComponent": {
+        "Name": "Lamp post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -33.0,
+          2.2,
+          4.6
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          2.2,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 129,
+      "TagComponent": {
+        "Name": "Lamp arm",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -33.0,
+          4.35,
+          4.1
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          0.04,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 130,
+      "TagComponent": {
+        "Name": "Lamp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -33.0,
+          4.2,
+          3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.13,
+          0.13,
+          0.13
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 131,
+      "TagComponent": {
+        "Name": "Lamp / light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -33.0,
+          4.1,
+          3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "StreetLamp",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "Color": [
+            1,
+            0.78,
+            0.5
+          ],
+          "CastShadows": true,
+          "LuminousPower": 5200,
+          "Radius": 14,
+          "SourceRadius": 0.13
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 132,
+      "TagComponent": {
+        "Name": "Lamp post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -19.5,
+          2.2,
+          -4.6
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          2.2,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 133,
+      "TagComponent": {
+        "Name": "Lamp arm",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -19.5,
+          4.35,
+          -4.1
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          0.04,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 134,
+      "TagComponent": {
+        "Name": "Lamp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -19.5,
+          4.2,
+          -3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.13,
+          0.13,
+          0.13
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 135,
+      "TagComponent": {
+        "Name": "Lamp / light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -19.5,
+          4.1,
+          -3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "StreetLamp",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "Color": [
+            1,
+            0.78,
+            0.5
+          ],
+          "CastShadows": true,
+          "LuminousPower": 5200,
+          "Radius": 14,
+          "SourceRadius": 0.13
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 136,
+      "TagComponent": {
+        "Name": "Lamp post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          2.2,
+          4.6
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          2.2,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 137,
+      "TagComponent": {
+        "Name": "Lamp arm",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          4.35,
+          4.1
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          0.04,
+          0.55
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 138,
+      "TagComponent": {
+        "Name": "Lamp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          4.2,
+          3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.13,
+          0.13,
+          0.13
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 139,
+      "TagComponent": {
+        "Name": "Lamp / light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.0,
+          4.1,
+          3.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "StreetLamp",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "Color": [
+            1,
+            0.78,
+            0.5
+          ],
+          "CastShadows": true,
+          "LuminousPower": 5200,
+          "Radius": 14,
+          "SourceRadius": 0.13
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 140,
+      "TagComponent": {
+        "Name": "Bus stop / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -47.8,
+          1.25,
+          5.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          1.25,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 141,
+      "TagComponent": {
+        "Name": "Bus stop / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -47.8,
+          1.25,
+          6.6
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          1.25,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 142,
+      "TagComponent": {
+        "Name": "Bus stop / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.2,
+          1.25,
+          5.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          1.25,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 143,
+      "TagComponent": {
+        "Name": "Bus stop / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.2,
+          1.25,
+          6.6
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.04,
+          1.25,
+          0.04
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 144,
+      "TagComponent": {
+        "Name": "Bus stop / roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -46.0,
+          2.55,
+          5.9
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          2.1,
+          0.05,
+          1.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 145,
+      "TagComponent": {
+        "Name": "Bus stop / bench",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -46.0,
+          0.55,
+          6.3
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.5,
+          0.04,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 146,
+      "TagComponent": {
+        "Name": "Bus stop / glass",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -46.0,
+          1.3,
+          6.65
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.8,
+          0.95,
+          0.02
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 147,
+      "TagComponent": {
+        "Name": "Car",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -57.0,
+          0.0,
+          -2.7
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 148,
+          "TagComponent": {
+            "Name": "body",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.62,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              2.1,
+              0.3,
+              0.875
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 10
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 149,
+          "TagComponent": {
+            "Name": "cabin",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.2,
+              1.12,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.1,
+              0.25,
+              0.775
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 150,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.35,
+              0.34,
+              -0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 151,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.35,
+              0.34,
+              0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 152,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.35,
+              0.34,
+              -0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 153,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.35,
+              0.34,
+              0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 154,
+      "TagComponent": {
+        "Name": "Car",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -30.0,
+          0.0,
+          2.7
+        ],
+        "Rotation": [
+          0.0,
+          180.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 155,
+          "TagComponent": {
+            "Name": "body",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.62,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              2.1,
+              0.3,
+              0.875
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 13
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 156,
+          "TagComponent": {
+            "Name": "cabin",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.2,
+              1.12,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.1,
+              0.25,
+              0.775
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 157,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.35,
+              0.34,
+              -0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 158,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.35,
+              0.34,
+              0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 159,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.35,
+              0.34,
+              -0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 160,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.35,
+              0.34,
+              0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 161,
+      "TagComponent": {
+        "Name": "Car",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -20.0,
+          0.0,
+          -2.7
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 162,
+          "TagComponent": {
+            "Name": "body",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.62,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              2.1,
+              0.3,
+              0.875
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 13
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 163,
+          "TagComponent": {
+            "Name": "cabin",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.2,
+              1.12,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.1,
+              0.25,
+              0.775
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 164,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.35,
+              0.34,
+              -0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 165,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.35,
+              0.34,
+              0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 166,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.35,
+              0.34,
+              -0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 167,
+          "TagComponent": {
+            "Name": "wheel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.35,
+              0.34,
+              0.8
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Shared/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 168,
+      "TagComponent": {
+        "Name": "Field",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LandscapeComponent": {
+        "Origin": [
+          0,
+          -32
+        ],
+        "QuadsPerSection": 64,
+        "SectionsPerComponent": 1,
+        "ComponentsX": 1,
+        "ComponentsY": 1,
+        "VertexSpacing": 1.0,
+        "HeightScale": 1.6,
+        "BaseElevation": 0.0,
+        "TexturePath": "../Assets/Textures/Field_Height.png",
+        "LowColor": [
+          0.12,
+          0.2,
+          0.04
+        ],
+        "MiddleColor": [
+          0.12,
+          0.2,
+          0.04
+        ],
+        "HighColor": [
+          0.12,
+          0.2,
+          0.04
+        ],
+        "EnableEditLayers": true,
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "Surface": {
+          "BlendWidth": 0.02,
+          "HeightBlend": false,
+          "HeightBlendWidth": 0.1,
+          "ElevationDebug": false,
+          "Layers": [
+            {
+              "Name": "Earth",
+              "Tint": [
+                0.1,
+                0.09,
+                0.035
+              ],
+              "Roughness": 0.9,
+              "NormalStrength": 0,
+              "UVScale": [
+                0.25,
+                0.25
+              ],
+              "HeightRange": [
+                3,
+                4
+              ],
+              "SlopeInfluence": 0
+            },
+            {
+              "Name": "Meadow",
+              "Tint": [
+                0.1,
+                0.18,
+                0.035
+              ],
+              "Roughness": 0.9,
+              "NormalStrength": 0,
+              "UVScale": [
+                0.25,
+                0.25
+              ],
+              "HeightRange": [
+                -1,
+                2
+              ],
+              "SlopeInfluence": 0
+            },
+            {
+              "Name": "Rock",
+              "Tint": [
+                0.24,
+                0.24,
+                0.2
+              ],
+              "Roughness": 0.9,
+              "NormalStrength": 0,
+              "UVScale": [
+                0.25,
+                0.25
+              ],
+              "HeightRange": [
+                3,
+                4
+              ],
+              "SlopeInfluence": 0
+            },
+            {
+              "Name": "Dry grass",
+              "Tint": [
+                0.18,
+                0.16,
+                0.06
+              ],
+              "Roughness": 0.9,
+              "NormalStrength": 0,
+              "UVScale": [
+                0.25,
+                0.25
+              ],
+              "HeightRange": [
+                3,
+                4
+              ],
+              "SlopeInfluence": 0
+            }
+          ],
+          "Grass": {
+            "Enabled": true,
+            "Density": 34,
+            "Height": 0.6,
+            "Width": 0.75,
+            "Bend": 0.3,
+            "ClumpSize": 3,
+            "ClumpStrength": 0.25,
+            "HeightVariation": 0.85,
+            "ViewDistance": 160,
+            "LodDistance": 35,
+            "FarLodDistance": 95,
+            "MinDensity": 0.4,
+            "WidthCompensation": 0.85,
+            "WindSpeed": 3,
+            "WindStrength": 0.48,
+            "WindFrequency": 0.035,
+            "WindFlutter": 0.08,
+            "WindDistance": 300,
+            "AmbientOcclusion": 0.8,
+            "SelfShadow": 0.4,
+            "Roughness": 0.7,
+            "Translucency": 0.6,
+            "TranslucencyPower": 3,
+            "NormalRounding": 0.3,
+            "DryAmount": 0.08,
+            "ColorVariation": 0.2,
+            "RootColor": [
+              0.035,
+              0.075,
+              0.018
+            ],
+            "MidColor": [
+              0.13,
+              0.31,
+              0.06
+            ],
+            "TipColor": [
+              0.4,
+              0.52,
+              0.13
+            ],
+            "DryColor": [
+              0.4,
+              0.35,
+              0.15
+            ],
+            "OcclusionEnabled": true,
+            "Layer": 1,
+            "Seed": 721,
+            "MinElevation": -10,
+            "MaxElevation": 100,
+            "MaxSlope": 55,
+            "UseCustomMesh": true,
+            "ModelPath": "../../Shared/Vegetation/Meadow/Meadow_Tuft.gltf",
+            "MeshIndex": 0,
+            "MeshWeight": 2,
+            "MeshVariants": [
+              {
+                "ModelPath": "../../Shared/Vegetation/Meadow/Meadow_Tuft_Wide.gltf",
+                "MeshIndex": 0,
+                "Weight": 1
+              },
+              {
+                "ModelPath": "../../Shared/Vegetation/Meadow/Wildflower_Patch.gltf",
+                "MeshIndex": 0,
+                "Weight": 0.025,
+                "HeightScale": 0.85,
+                "WidthScale": 1.4
+              }
+            ]
+          }
+        }
+      },
+      "HeightFieldColliderComponent": {
+        "HeightmapPath": "../Assets/Textures/Field_Height.png",
+        "SampleSpacing": [
+          1.0,
+          1.0
+        ],
+        "HeightScale": 1.6,
+        "BaseElevation": 0.0,
+        "Offset": [
+          0,
+          0,
+          -32
+        ],
+        "LandscapeEntityID": 0,
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 169,
+      "TagComponent": {
+        "Name": "Pine / trunk",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.0,
+          0.99,
+          -20.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 15
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 170,
+      "TagComponent": {
+        "Name": "Pine / leaves",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.0,
+          0.99,
+          -20.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 1,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 16
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 171,
+      "TagComponent": {
+        "Name": "Oak / trunk",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          22.0,
+          1.0228,
+          17.0
+        ],
+        "Rotation": [
+          0.0,
+          70.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 2,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 17
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 172,
+      "TagComponent": {
+        "Name": "Oak / leaves",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          22.0,
+          1.0228,
+          17.0
+        ],
+        "Rotation": [
+          0.0,
+          70.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 3,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 18
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 173,
+      "TagComponent": {
+        "Name": "Maple / trunk",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          40.0,
+          0.3415,
+          -22.0
+        ],
+        "Rotation": [
+          0.0,
+          140.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 4,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 19
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 174,
+      "TagComponent": {
+        "Name": "Maple / leaves",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          40.0,
+          0.3415,
+          -22.0
+        ],
+        "Rotation": [
+          0.0,
+          140.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 5,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 20
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 175,
+      "TagComponent": {
+        "Name": "Ash / trunk",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          50.0,
+          0.3061,
+          20.0
+        ],
+        "Rotation": [
+          0.0,
+          210.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 6,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 21
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 176,
+      "TagComponent": {
+        "Name": "Ash / leaves",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          50.0,
+          0.3061,
+          20.0
+        ],
+        "Rotation": [
+          0.0,
+          210.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 7,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 22
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 177,
+      "TagComponent": {
+        "Name": "Oak / trunk",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          33.0,
+          0.7926,
+          3.0
+        ],
+        "Rotation": [
+          0.0,
+          280.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 2,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 17
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 178,
+      "TagComponent": {
+        "Name": "Oak / leaves",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          33.0,
+          0.7926,
+          3.0
+        ],
+        "Rotation": [
+          0.0,
+          280.0,
+          0.0
+        ],
+        "Scale": [
+          0.62,
+          0.62,
+          0.62
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 3,
+        "ModelPath": "../../Shared/Vegetation/Island/Foliage.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 18
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 179,
+      "TagComponent": {
+        "Name": "Lake bed",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          97.0,
+          -4.2,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          33.0,
+          0.2,
+          32.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 180,
+      "TagComponent": {
+        "Name": "Shore",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          97.0,
+          -2.1,
+          -32.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          34.0,
+          2.2,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 181,
+      "TagComponent": {
+        "Name": "Shore",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          97.0,
+          -2.1,
+          32.5
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          34.0,
+          2.2,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 182,
+      "TagComponent": {
+        "Name": "Shore",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          130.5,
+          -2.1,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.5,
+          2.2,
+          33.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 183,
+      "TagComponent": {
+        "Name": "Shore",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          64.5,
+          -2.1,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.5,
+          2.2,
+          33.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 184,
+      "TagComponent": {
+        "Name": "Lake",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          64.0,
+          -0.45,
+          -32.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "WaterRenderComponent": {
+        "Shape": 0,
+        "Dimensions": [
+          66.0,
+          64.0
+        ],
+        "Resolution": [
+          256,
+          256
+        ],
+        "ShowGrid": false,
+        "ShowVertices": false,
+        "FoamAmount": 0.65,
+        "MaterialPath": "../Assets/Materials/Lake_Water.mktmtl",
+        "Appearance": {
+          "InfiniteOcean": false,
+          "AdaptiveGeometry": false,
+          "QuadtreeGeometry": true,
+          "GeometryFocusRadius": 25,
+          "Scattering": [
+            0.025,
+            0.045,
+            0.055
+          ],
+          "WaveCaustics": true,
+          "CrestLight": 1.0,
+          "UnderwaterBlend": 4.0,
+          "MaximumDepth": 8,
+          "WaveDepth": 2.0,
+          "ShoreFoamDepth": 0.8
+        }
+      },
+      "WaterSimulationComponent": {
+        "Type": 2,
+        "TimeScale": 1,
+        "Steepness": 0.85,
+        "FFT": {
+          "PatchLength": 48.0,
+          "WindDirection": -110,
+          "Amplitude": 1,
+          "Seed": 2,
+          "Spectrum": 1,
+          "CascadeCount": 3,
+          "PeakEnhancement": 3.3,
+          "DirectionalSpread": 8,
+          "WaterDepth": 100,
+          "SwellDirection": -80,
+          "Spreading": 1,
+          "UseWorldWind": true,
+          "WindSpeed": 9,
+          "WindFetch": 4000,
+          "Choppiness": 1,
+          "SwellHeight": 0.0,
+          "SwellPeriod": 9,
+          "SwellElongation": 0.4,
+          "FoamThreshold": 0.81,
+          "FoamGrowth": 8,
+          "FoamDecay": 0.35,
+          "Spray": 0.0
+        },
+        "Waves": []
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 185,
+      "TagComponent": {
+        "Name": "Jetty",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          72.0,
+          0.05,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          8.0,
+          0.07,
+          1.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 186,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          66.0,
+          -2.0,
+          -1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 187,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          66.0,
+          -2.0,
+          1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 188,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          70.5,
+          -2.0,
+          -1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 189,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          70.5,
+          -2.0,
+          1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 190,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          75.0,
+          -2.0,
+          -1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 191,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          75.0,
+          -2.0,
+          1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 192,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          79.5,
+          -2.0,
+          -1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 193,
+      "TagComponent": {
+        "Name": "Jetty / pile",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          79.5,
+          -2.0,
+          1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.1,
+          2.1,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 194,
+      "TagComponent": {
+        "Name": "Boathouse / roof",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          77.5,
+          2.7,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          2.3,
+          0.06,
+          1.7
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 195,
+      "TagComponent": {
+        "Name": "Boathouse / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          75.5,
+          1.4,
+          -1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.07,
+          1.3,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 196,
+      "TagComponent": {
+        "Name": "Boathouse / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          75.5,
+          1.4,
+          1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.07,
+          1.3,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 197,
+      "TagComponent": {
+        "Name": "Boathouse / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          79.5,
+          1.4,
+          -1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.07,
+          1.3,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 198,
+      "TagComponent": {
+        "Name": "Boathouse / post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          79.5,
+          1.4,
+          1.2
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.07,
+          1.3,
+          0.07
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 199,
+      "TagComponent": {
+        "Name": "Weather",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "WeatherCycle",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "WeatherComponent": {
+        "IsEverywhere": true,
+        "Size": [
+          100,
+          60,
+          100
+        ],
+        "BlendDistance": 20,
+        "Priority": 0,
+        "Precipitation": 0.0,
+        "Temperature": 18.0,
+        "Visibility": 20000.0,
+        "LightningPerMinute": 0.0,
+        "CloudCoverage": 0.35,
+        "FogColor": [
+          1,
+          1,
+          1
+        ],
+        "Wetness": 0.0,
+        "Puddles": 0.0,
+        "SnowDepth": 0.0,
+        "ChangesGround": true,
+        "GroundSpeed": 240.0,
+        "DryingMinutes": 60.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 200,
+      "TagComponent": {
+        "Name": "Player",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -41.0,
+          0.2,
+          2.6
+        ],
+        "Rotation": [
+          0,
+          90,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 201,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 202,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 201
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 203,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Character/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 201
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 201,
+            "ModelPath": "../../Shared/Character/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 204,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -37.0,
+          2.7,
+          2.7
+        ],
+        "Rotation": [
+          -4.7691,
+          80.3948,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 20000,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 0
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 206,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 207,
+          "TagComponent": {
+            "Name": "Station / The street",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -46.0,
+              0.0,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The street\",\"Order\":1,\"Size\":[30.0,10.0,16.0],\"Stand\":[5.0,0.0,2.5],\"Target\":[-12.0,1.8,-1.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 208,
+          "TagComponent": {
+            "Name": "Station / Under the roof",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -46.0,
+              0.0,
+              5.2
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Under the roof\",\"Order\":2,\"Size\":[6.0,5.0,5.0],\"Stand\":[0.0,0.0,-1.6],\"Target\":[0.0,1.3,1.4]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 209,
+          "TagComponent": {
+            "Name": "Station / The field",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              32.0,
+              0.0,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The field\",\"Order\":3,\"Size\":[60.0,10.0,60.0],\"Stand\":[-18.0,0.0,2.0],\"Target\":[8.0,1.4,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 210,
+          "TagComponent": {
+            "Name": "Station / The lake",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              74.0,
+              -0.5,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The lake\",\"Order\":4,\"Size\":[24.0,8.0,14.0],\"Stand\":[-4.0,0.62,0.0],\"Target\":[22.0,0.1,-6.0]}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Asphalt.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pavement.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Iron.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Roof_tiles.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wood.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Road_paint.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Window.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lit_window.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Street_lamp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Soil.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Red.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/House_1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/House_2.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/House_3.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/House_4.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pine_0.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pine_1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Oak_0.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Oak_1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Maple_0.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Maple_1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Ash_0.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Ash_1.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 90000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.12,
+    "AerialPerspective": true,
+    "AerialDistance": 60
+  }
+}

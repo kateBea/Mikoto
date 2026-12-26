@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 119,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 3,
       "ID": 2,
       "TagComponent": {
@@ -4326,8 +4374,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.9500000000000002,
-              0.6,
+              -0.6512,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -4337,7 +4385,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -4360,8 +4408,8 @@
           },
           "TransformComponent": {
             "Position": [
-              1.9500000000000002,
-              0.6,
+              0.6512,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -4371,7 +4419,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -4394,9 +4442,9 @@
           },
           "TransformComponent": {
             "Position": [
-              0,
-              1.7,
-              0
+              0.0,
+              1.05,
+              0.0
             ],
             "Rotation": [
               0,
@@ -4404,8 +4452,8 @@
               0
             ],
             "Scale": [
-              2.1,
-              0.95,
+              0.8012,
+              0.3,
               0.08
             ],
             "Uniform Scale": false
@@ -4448,9 +4496,9 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.85,
-              2.3,
-              0.1
+              0.0,
+              0.959,
+              0.11
             ],
             "Rotation": [
               0,
@@ -4469,71 +4517,18 @@
             "Contents": "The lake",
             "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
             "IsWorldText": true,
-            "Size": 0.2,
-            "WorldSize": 0.2,
+            "Size": 0.26,
+            "WorldSize": 0.26,
             "ScreenSize": 32,
             "Spacing": 0,
             "WorldSpacing": 0,
             "ScreenSpacing": 0,
             "LineSpacing": 1.3,
-            "Alignment": 0,
+            "Alignment": 1,
             "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1.0
-            ],
-            "OutlineWidth": 0.0,
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ]
-          }
-        },
-        {
-          "Type": 4,
-          "ID": 69,
-          "TagComponent": {
-            "Name": "Text",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -1.85,
-              1.95,
-              0.1
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "One surface for each kind of water: a calm lake here,\na river below it and the sea at the end. The river turns\ninto the lake over its first metres.\nF drops a float: see where the water takes it.",
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "IsWorldText": true,
-            "Size": 0.1,
-            "WorldSize": 0.1,
-            "ScreenSize": 32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "ScreenSpacing": 0,
-            "LineSpacing": 1.3,
-            "Alignment": 0,
-            "Color": [
+              0.92,
               0.93,
               0.95,
-              1.0,
               1.0
             ],
             "OutlineWidth": 0.0,
@@ -4582,8 +4577,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.9500000000000002,
-              0.6,
+              -1.2908,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -4593,7 +4588,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -4616,8 +4611,8 @@
           },
           "TransformComponent": {
             "Position": [
-              1.9500000000000002,
-              0.6,
+              1.2908,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -4627,7 +4622,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -4650,9 +4645,9 @@
           },
           "TransformComponent": {
             "Position": [
-              0,
-              1.7,
-              0
+              0.0,
+              1.05,
+              0.0
             ],
             "Rotation": [
               0,
@@ -4660,8 +4655,8 @@
               0
             ],
             "Scale": [
-              2.1,
-              0.95,
+              1.4408,
+              0.3,
               0.08
             ],
             "Uniform Scale": false
@@ -4704,9 +4699,9 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.85,
-              2.3,
-              0.1
+              0.0,
+              0.959,
+              0.11
             ],
             "Rotation": [
               0,
@@ -4725,71 +4720,18 @@
             "Contents": "A river is a spline",
             "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
             "IsWorldText": true,
-            "Size": 0.2,
-            "WorldSize": 0.2,
+            "Size": 0.26,
+            "WorldSize": 0.26,
             "ScreenSize": 32,
             "Spacing": 0,
             "WorldSpacing": 0,
             "ScreenSpacing": 0,
             "LineSpacing": 1.3,
-            "Alignment": 0,
+            "Alignment": 1,
             "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1.0
-            ],
-            "OutlineWidth": 0.0,
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ]
-          }
-        },
-        {
-          "Type": 4,
-          "ID": 75,
-          "TagComponent": {
-            "Name": "Text",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -1.85,
-              1.95,
-              0.1
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "Its points say where the middle of the water is and\nhow wide. The same water passes everywhere, so it runs\nfaster where it is narrow or steep.",
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "IsWorldText": true,
-            "Size": 0.1,
-            "WorldSize": 0.1,
-            "ScreenSize": 32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "ScreenSpacing": 0,
-            "LineSpacing": 1.3,
-            "Alignment": 0,
-            "Color": [
+              0.92,
               0.93,
               0.95,
-              1.0,
               1.0
             ],
             "OutlineWidth": 0.0,
@@ -4838,8 +4780,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.9500000000000002,
-              0.6,
+              -0.6096,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -4849,7 +4791,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -4872,8 +4814,8 @@
           },
           "TransformComponent": {
             "Position": [
-              1.9500000000000002,
-              0.6,
+              0.6096,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -4883,7 +4825,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -4906,9 +4848,9 @@
           },
           "TransformComponent": {
             "Position": [
-              0,
-              1.7,
-              0
+              0.0,
+              1.05,
+              -0.0
             ],
             "Rotation": [
               0,
@@ -4916,8 +4858,8 @@
               0
             ],
             "Scale": [
-              2.1,
-              0.95,
+              0.7596,
+              0.3,
               0.08
             ],
             "Uniform Scale": false
@@ -4960,9 +4902,9 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.85,
-              2.3,
-              0.1
+              0.0,
+              0.959,
+              0.11
             ],
             "Rotation": [
               0,
@@ -4981,71 +4923,18 @@
             "Contents": "The bed",
             "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
             "IsWorldText": true,
-            "Size": 0.2,
-            "WorldSize": 0.2,
+            "Size": 0.26,
+            "WorldSize": 0.26,
             "ScreenSize": 32,
             "Spacing": 0,
             "WorldSpacing": 0,
             "ScreenSpacing": 0,
             "LineSpacing": 1.3,
-            "Alignment": 0,
+            "Alignment": 1,
             "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1.0
-            ],
-            "OutlineWidth": 0.0,
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ]
-          }
-        },
-        {
-          "Type": 4,
-          "ID": 81,
-          "TagComponent": {
-            "Name": "Text",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -1.85,
-              1.95,
-              0.1
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "\"Carve bed into terrain\" cut this channel as an edit\nlayer. Move a point of the spline and the bed follows.\nCareful: the river falls 14 metres here.",
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "IsWorldText": true,
-            "Size": 0.1,
-            "WorldSize": 0.1,
-            "ScreenSize": 32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "ScreenSpacing": 0,
-            "LineSpacing": 1.3,
-            "Alignment": 0,
-            "Color": [
+              0.92,
               0.93,
               0.95,
-              1.0,
               1.0
             ],
             "OutlineWidth": 0.0,
@@ -5094,8 +4983,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.9500000000000002,
-              0.6,
+              -0.5784,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5105,7 +4994,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5128,8 +5017,8 @@
           },
           "TransformComponent": {
             "Position": [
-              1.9500000000000002,
-              0.6,
+              0.5784,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5139,7 +5028,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5162,9 +5051,9 @@
           },
           "TransformComponent": {
             "Position": [
-              0,
-              1.7,
-              0
+              -0.0,
+              1.05,
+              0.0
             ],
             "Rotation": [
               0,
@@ -5172,8 +5061,8 @@
               0
             ],
             "Scale": [
-              2.1,
-              0.95,
+              0.7284,
+              0.3,
               0.08
             ],
             "Uniform Scale": false
@@ -5216,9 +5105,9 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.85,
-              2.3,
-              0.1
+              0.0,
+              0.959,
+              0.11
             ],
             "Rotation": [
               0,
@@ -5237,71 +5126,18 @@
             "Contents": "The fall",
             "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
             "IsWorldText": true,
-            "Size": 0.2,
-            "WorldSize": 0.2,
+            "Size": 0.26,
+            "WorldSize": 0.26,
             "ScreenSize": 32,
             "Spacing": 0,
             "WorldSpacing": 0,
             "ScreenSpacing": 0,
             "LineSpacing": 1.3,
-            "Alignment": 0,
+            "Alignment": 1,
             "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1.0
-            ],
-            "OutlineWidth": 0.0,
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ]
-          }
-        },
-        {
-          "Type": 4,
-          "ID": 87,
-          "TagComponent": {
-            "Name": "Text",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -1.85,
-              1.95,
-              0.1
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "Where the river drops steeply it comes apart into a\nfalling sheet. \"Add mist at falls\" put the spray at its\nfoot.",
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "IsWorldText": true,
-            "Size": 0.1,
-            "WorldSize": 0.1,
-            "ScreenSize": 32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "ScreenSpacing": 0,
-            "LineSpacing": 1.3,
-            "Alignment": 0,
-            "Color": [
+              0.92,
               0.93,
               0.95,
-              1.0,
               1.0
             ],
             "OutlineWidth": 0.0,
@@ -5350,8 +5186,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.9500000000000002,
-              0.6,
+              -0.8033,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5361,7 +5197,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5384,8 +5220,8 @@
           },
           "TransformComponent": {
             "Position": [
-              1.9500000000000002,
-              0.6,
+              0.8033,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5395,7 +5231,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5418,9 +5254,9 @@
           },
           "TransformComponent": {
             "Position": [
-              0,
-              1.7,
-              0
+              0.0,
+              1.05,
+              0.0
             ],
             "Rotation": [
               0,
@@ -5428,8 +5264,8 @@
               0
             ],
             "Scale": [
-              2.1,
-              0.95,
+              0.9533,
+              0.3,
               0.08
             ],
             "Uniform Scale": false
@@ -5472,9 +5308,9 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.85,
-              2.3,
-              0.1
+              0.0,
+              0.959,
+              0.11
             ],
             "Rotation": [
               0,
@@ -5493,71 +5329,18 @@
             "Contents": "Baked flow",
             "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
             "IsWorldText": true,
-            "Size": 0.2,
-            "WorldSize": 0.2,
+            "Size": 0.26,
+            "WorldSize": 0.26,
             "ScreenSize": 32,
             "Spacing": 0,
             "WorldSpacing": 0,
             "ScreenSpacing": 0,
             "LineSpacing": 1.3,
-            "Alignment": 0,
+            "Alignment": 1,
             "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1.0
-            ],
-            "OutlineWidth": 0.0,
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ]
-          }
-        },
-        {
-          "Type": 4,
-          "ID": 93,
-          "TagComponent": {
-            "Name": "Text",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -1.85,
-              1.95,
-              0.1
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "\"Bake flow\" let water run down the river until it\nsettled: it goes around the rocks, turns back behind\nthem and leans out of the bends. The logs follow it.",
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "IsWorldText": true,
-            "Size": 0.1,
-            "WorldSize": 0.1,
-            "ScreenSize": 32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "ScreenSpacing": 0,
-            "LineSpacing": 1.3,
-            "Alignment": 0,
-            "Color": [
+              0.92,
               0.93,
               0.95,
-              1.0,
               1.0
             ],
             "OutlineWidth": 0.0,
@@ -5606,8 +5389,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.9500000000000002,
-              0.6,
+              -0.5316,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5617,7 +5400,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5640,8 +5423,8 @@
           },
           "TransformComponent": {
             "Position": [
-              1.9500000000000002,
-              0.6,
+              0.5316,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5651,7 +5434,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5674,9 +5457,9 @@
           },
           "TransformComponent": {
             "Position": [
-              0,
-              1.7,
-              0
+              -0.0,
+              1.05,
+              0.0
             ],
             "Rotation": [
               0,
@@ -5684,8 +5467,8 @@
               0
             ],
             "Scale": [
-              2.1,
-              0.95,
+              0.6816,
+              0.3,
               0.08
             ],
             "Uniform Scale": false
@@ -5728,9 +5511,9 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.85,
-              2.3,
-              0.1
+              -0.0,
+              0.959,
+              0.11
             ],
             "Rotation": [
               0,
@@ -5749,71 +5532,18 @@
             "Contents": "Rapids",
             "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
             "IsWorldText": true,
-            "Size": 0.2,
-            "WorldSize": 0.2,
+            "Size": 0.26,
+            "WorldSize": 0.26,
             "ScreenSize": 32,
             "Spacing": 0,
             "WorldSpacing": 0,
             "ScreenSpacing": 0,
             "LineSpacing": 1.3,
-            "Alignment": 0,
+            "Alignment": 1,
             "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1.0
-            ],
-            "OutlineWidth": 0.0,
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ]
-          }
-        },
-        {
-          "Type": 4,
-          "ID": 99,
-          "TagComponent": {
-            "Name": "Text",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -1.85,
-              1.95,
-              0.1
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "Shallow and fast: the water jumps, slows down and\nleaves foam. Nothing is simulated while you play; the\nflow is a small file.",
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "IsWorldText": true,
-            "Size": 0.1,
-            "WorldSize": 0.1,
-            "ScreenSize": 32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "ScreenSpacing": 0,
-            "LineSpacing": 1.3,
-            "Alignment": 0,
-            "Color": [
+              0.92,
               0.93,
               0.95,
-              1.0,
               1.0
             ],
             "OutlineWidth": 0.0,
@@ -5862,8 +5592,8 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.9500000000000002,
-              0.6,
+              -0.6096,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5873,7 +5603,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5896,8 +5626,8 @@
           },
           "TransformComponent": {
             "Position": [
-              1.9500000000000002,
-              0.6,
+              0.6096,
+              0.375,
               -0.1
             ],
             "Rotation": [
@@ -5907,7 +5637,7 @@
             ],
             "Scale": [
               0.05,
-              0.95,
+              0.375,
               0.05
             ],
             "Uniform Scale": false
@@ -5930,9 +5660,9 @@
           },
           "TransformComponent": {
             "Position": [
-              0,
-              1.7,
-              0
+              0.0,
+              1.05,
+              -0.0
             ],
             "Rotation": [
               0,
@@ -5940,8 +5670,8 @@
               0
             ],
             "Scale": [
-              2.1,
-              0.95,
+              0.7596,
+              0.3,
               0.08
             ],
             "Uniform Scale": false
@@ -5984,9 +5714,9 @@
           },
           "TransformComponent": {
             "Position": [
-              -1.85,
-              2.3,
-              0.1
+              0.0,
+              0.959,
+              0.11
             ],
             "Rotation": [
               0,
@@ -6005,71 +5735,18 @@
             "Contents": "The sea",
             "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
             "IsWorldText": true,
-            "Size": 0.2,
-            "WorldSize": 0.2,
+            "Size": 0.26,
+            "WorldSize": 0.26,
             "ScreenSize": 32,
             "Spacing": 0,
             "WorldSpacing": 0,
             "ScreenSpacing": 0,
             "LineSpacing": 1.3,
-            "Alignment": 0,
+            "Alignment": 1,
             "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1.0
-            ],
-            "OutlineWidth": 0.0,
-            "OutlineColor": [
-              0,
-              0,
-              0,
-              1
-            ]
-          }
-        },
-        {
-          "Type": 4,
-          "ID": 105,
-          "TagComponent": {
-            "Name": "Text",
-            "Visibility": true
-          },
-          "TransformComponent": {
-            "Position": [
-              -1.85,
-              1.95,
-              0.1
-            ],
-            "Rotation": [
-              0,
-              0,
-              0
-            ],
-            "Scale": [
-              1,
-              1,
-              1
-            ],
-            "Uniform Scale": false
-          },
-          "Children": [],
-          "TextComponent": {
-            "Contents": "The river spreads out and takes on the waves of the\nsea. The boat is dry inside: a dry area keeps the water\nout of its hull.",
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "IsWorldText": true,
-            "Size": 0.1,
-            "WorldSize": 0.1,
-            "ScreenSize": 32,
-            "Spacing": 0,
-            "WorldSpacing": 0,
-            "ScreenSpacing": 0,
-            "LineSpacing": 1.3,
-            "Alignment": 0,
-            "Color": [
+              0.92,
               0.93,
               0.95,
-              1.0,
               1.0
             ],
             "OutlineWidth": 0.0,
@@ -6309,8 +5986,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -6324,7 +5999,7 @@
       "Type": 0,
       "ID": 111,
       "TagComponent": {
-        "Name": "River HUD",
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -6345,127 +6020,267 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "CanvasComponent": {
-        "Version": 2,
-        "Overlay": true,
-        "ReferenceSize": [
-          1920,
-          1080
-        ],
-        "WorldScale": 0.001,
-        "SortOrder": 10,
-        "Elements": [
-          {
-            "Id": 1,
-            "Parent": 0,
-            "Name": "Water",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              985
-            ],
-            "Size": [
-              420,
-              32
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1
-            ],
-            "Text": "Water: walk up to it, or into it",
-            "FontSize": 24,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 112,
+          "TagComponent": {
+            "Name": "Station / The lake",
+            "Visibility": true
           },
-          {
-            "Id": 2,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+          "TransformComponent": {
             "Position": [
-              40,
-              1030
+              18.3029,
+              41.2146,
+              -97.2889
             ],
-            "Size": [
-              420,
-              30
+            "Rotation": [
+              0,
+              -160.0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The lake\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 113,
+          "TagComponent": {
+            "Name": "Station / A river is a spline",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              23.633,
+              40.3616,
+              -59.0075
+            ],
+            "Rotation": [
+              0,
+              -125.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
               1
             ],
-            "Text": "F: drop a float    WASD: walk    Shift: run    Space: jump    R: start again    Right mouse: orbit",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
-          }
-        ]
-      }
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"A river is a spline\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 114,
+          "TagComponent": {
+            "Name": "Station / The bed",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.133,
+              39.144,
+              -39.0075
+            ],
+            "Rotation": [
+              0,
+              -125.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The bed\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 115,
+          "TagComponent": {
+            "Name": "Station / The fall",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.4925,
+              24.6677,
+              -1.133
+            ],
+            "Rotation": [
+              0,
+              -35.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The fall\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 116,
+          "TagComponent": {
+            "Name": "Station / Baked flow",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -7.5,
+              21.9844,
+              28.0
+            ],
+            "Rotation": [
+              0,
+              90.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Baked flow\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 117,
+          "TagComponent": {
+            "Name": "Station / Rapids",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.9925,
+              12.7481,
+              52.133
+            ],
+            "Rotation": [
+              0,
+              -145.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Rapids\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 118,
+          "TagComponent": {
+            "Name": "Station / The sea",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.9925,
+              3.9811,
+              128.133
+            ],
+            "Rotation": [
+              0,
+              -145.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The sea\",\"Order\":7,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

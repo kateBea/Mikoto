@@ -400,6 +400,14 @@ namespace mikoto::scene {
         return mWind;
     }
 
+    auto World::GetWeather() -> Weather & {
+        return mWeather;
+    }
+
+    auto World::GetWeather() const -> const Weather & {
+        return mWeather;
+    }
+
     auto World::GetWindField() const -> const WindField & {
         return mWind;
     }

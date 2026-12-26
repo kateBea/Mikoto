@@ -147,7 +147,9 @@ namespace mikoto::scene {
                     }
 
                     for ( core::usize index{}; index < createInfo.mModel->GetMeshNodeCount(); index++ ) {
-                        AddMeshActor( result, createInfo.mModel, index, animatorID );
+                        if ( !createInfo.mModel->GetMeshNode( index ).IsLevel() ) {
+                            AddMeshActor( result, createInfo.mModel, index, animatorID );
+                        }
                     }
                 }
                 else {
@@ -558,6 +560,10 @@ namespace mikoto::scene {
             }
 
             command.mAnimatorID = root->GetComponent<AnimatorComponent>().GetAnimatorID();
+        }
+
+        while ( command.mNextMesh < model->GetMeshNodeCount() && model->GetMeshNode( command.mNextMesh ).IsLevel() ) {
+            ++command.mNextMesh;
         }
 
         // Create one child per visit so ready imports share the frame budget.

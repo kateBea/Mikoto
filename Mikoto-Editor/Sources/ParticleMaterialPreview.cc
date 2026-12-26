@@ -156,10 +156,10 @@ namespace mikoto::editor {
 
         mPostProcess->SetBloomSettings( settings.mBloom );
         auto look{ kDefaultViewLook };
-        look.mExposure = settings.mExposure;
         look.mSkyboxBlur = settings.mBackgroundBlur;
         look.mClearFlags = scene::CameraClearFlags::eBlurredSkybox;
         mCamera.SetLook( look );
+        mCamera.SetExposureSettings( scene::MakePreviewExposure( settings.mExposure ) );
 
         EditRendererSettings( *mRenderer, [&settings]( renderer::SceneRenderSettings &rendererSettings ) {
             rendererSettings.mView.mInfiniteGrid = settings.mInfiniteGrid;

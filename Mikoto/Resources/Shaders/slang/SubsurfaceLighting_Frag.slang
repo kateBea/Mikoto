@@ -12,8 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// MRT capture for the diffuse -> horizontal -> vertical -> composite pipeline.
-// https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
+// Light in parts, for the passes that spread it under the surface and put it back together ( SubsurfaceScatteringModule ).
 // Further ref: https://github.com/KhronosGroup/glTF-Sample-Viewer/blob/glTF-WebGL-PBR/shaders/pbr-frag.glsl
 // https://github.com/KhronosGroup/glTF-Sample-Viewer.git (branch glTF-WebGL-PBR)
 
@@ -23,18 +22,21 @@
 
 #pragma once
 
+#include "base/AmbientLight.slang"
 #include "base/PunctualLighting_Helpers.slang"
 #include "base/AreaLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
-#include "base/Clouds_Shadow.slang"
-#include "base/ClusteringLights_Helpers.slang"
+#include "base/FogShadow.slang"
 #include "base/Lighting_Helpers.slang"
 #include "base/Material_Helpers.slang"
 #include "base/Math_Helpers.slang"
 #include "base/Memory_Helpers.slang"
-#include "base/ShadowMap_Helpers.slang"
+#include "base/HairOpacityShadow_Helpers.slang"
+#include "base/SceneLights.slang"
+#include "base/ShadowLookup.slang"
+#include "base/SubsurfaceProfile.slang"
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 #include "openpbr/OpenPbr_Raster.slang"
@@ -45,6 +47,9 @@ static const uint kAoTextureIndexMask = ~( 1u << 30 );
 // The backlight wraps this far past the terminator: saturate( ( w - n.l ) / ( 1 + w ) ).
 static const float kBacklightWrap = 0.3;
 
+// A black surface still divides its light.
+static const float kDarkestAlbedo = 0.001;
+
 struct DrawParams {
     Pointer mScene;
     Pointer mInstances;
@@ -53,16 +58,8 @@ struct DrawParams {
 
     Pointer mMaterialsPtr;
 
-    Pointer mClusterPtr;
-    Pointer mLightsPtr;
-
-    float2 mGridSize1;
-    float mGridSizeZ;
     uint mRayIndirect;
-
-    uint mClusterBufferSize;
     float mSsaoIntensity;
-
     uint mSsaoTextureID;
 
     uint mBrdfColorTargetID;
@@ -71,8 +68,6 @@ struct DrawParams {
 
     uint mSamplerCubeID;
     uint mSamplerBasicID;
-
-    uint mActiveLightCount;
 
     uint mPrefilterMipLevelsAndSkybox;
     float mScaleIblAmbient;
@@ -101,13 +96,14 @@ struct SubsurfaceProbeCubes : IReflectionProbeCubes {
     }
 };
 
-// The specular environment along @p ray at @p position: the reflection probes' share, the sky the rest.
-float3 SampleSpecularEnvironment( TextureCube sky, SamplerState sampler, ReflectionProbeSet probes, float3 position, float3 ray, float roughness, float skyLod ) {
+// The specular environment along @p ray at @p position: the reflection probes' share, the sky the rest
+// ( @p skyScale: GetAmbientReflectionScale ).
+float3 SampleSpecularEnvironment( TextureCube sky, SamplerState sampler, ReflectionProbeSet probes, float3 position, float3 ray, float roughness, float skyLod, float skyScale ) {
     SubsurfaceProbeCubes cubes = { sampler };
     float remaining;
     float3 local = EvaluateReflectionProbes( cubes, probes, position, ray, roughness, remaining );
 
-    return remaining > kReflectionProbeMinWeight ? local + remaining * sky.SampleLevel( sampler, ray, skyLod ).rgb : local;
+    return remaining > kReflectionProbeMinWeight ? local + remaining * skyScale * sky.SampleLevel( sampler, ray, skyLod ).rgb : local;
 }
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -138,211 +134,95 @@ struct FSOutput {
     float4 mIdentityDepth : SV_Target3;
 };
 
-// Read the small record tail before selecting a face matrix. Keeping the six matrices out of
-// the temporary metadata avoids expensive dynamically indexed local arrays.
-ShadowMetadata LoadShadowMetadata( uint recordIndex ) {
-    return buffers[parameters.mShadowInfoBufferID].LoadByteOffset<ShadowMetadata>(
-        recordIndex * sizeof( ShadowRecord ) + ShadowMetadataOffset );
-}
+struct SubsurfaceShadowMaps : IShadowMaps {
+    ShadowMetadata LoadRecord( uint index ) {
+        return buffers[parameters.mShadowInfoBufferID].LoadByteOffset<ShadowMetadata>( index * sizeof( ShadowRecord ) + ShadowMetadataOffset );
+    }
 
-// Address one matrix within the CPU-mirrored ShadowRecord. The face index is a cascade for
-// directional lights and a cube face for point lights.
-float4x4 LoadShadowMatrix( uint recordIndex, uint face ) {
-    return buffers[parameters.mShadowInfoBufferID].LoadByteOffset<float4x4>( recordIndex * sizeof( ShadowRecord ) +
-                                                                             face * sizeof( float4x4 ) );
-}
+    float4x4 LoadMatrix( uint index, uint face ) {
+        return buffers[parameters.mShadowInfoBufferID].LoadByteOffset<float4x4>( index * sizeof( ShadowRecord ) + face * sizeof( float4x4 ) );
+    }
 
-// Compare the stored blocker with the receiver plane at this exact texel center. Evaluating the
-// geometric receiver plane reduces false self-shadowing on sloped surfaces.
-float CompareShadowTexel( ShadowMetadata record, float4x4 viewProjection, Texture2D texture, int2 dimensions,
-    int2 pixel, float3 ndc, float3 receiverWorld, float3 receiverNormal, float bias ) {
-    if ( any( pixel < 0 ) || any( pixel >= dimensions ) ) {
-        return 1;
+    Texture2D<float4> GetMap( uint texture ) {
+        return textures2D[NonUniformResourceIndex( texture )];
     }
-    float2 texelUV = ( float2( pixel ) + 0.5 ) / float2( dimensions );
-    float storedDepth = texture.Load( int3( pixel, 0 ) ).r;
-    float receiverDepth;
-    if ( record.mLightType == LIGHT_TYPE_DIRECTIONAL ) {
-        receiverDepth = DirectionalShadowReceiverDepth( viewProjection, texelUV, ndc, receiverNormal );
-    }
-    else {
-        receiverDepth = LocalShadowReceiverDepth( viewProjection, texelUV, receiverWorld, receiverNormal,
-            record.mPositionRange );
-    }
-    if ( receiverDepth < 0.0 || receiverDepth >= 1.0 ) {
+};
+
+// A light's visibility at a surface: its shadow maps, and for the sun also hair and the contact shadow of grass.
+float LightShadow( LightInfo light, uint64_t hairShadow, float3 world, float3 normal, float viewDepth, float3 screenPosition ) {
+    SubsurfaceShadowMaps maps;
+    ShadowMetadata record;
+    if ( !FindShadowRecord( maps, light, parameters.mShadowRecordCount, record ) ) {
         return 1.0;
     }
-    return receiverDepth - bias <= storedDepth ? 1.0 : 0.0;
+
+    float visibility = SampleShadow( maps, light, record, world, normal, viewDepth );
+    uint contact = record.TextureID( kGrassContactSlot );
+
+    // Use the stronger occlusion instead of counting the same canopy twice.
+    if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL && contact != kMissingShadowTexture ) {
+        visibility = min( visibility, GrassContactVisibility( maps.GetMap( contact ), screenPosition, false ) );
+    }
+
+    return visibility * SampleHairShadow( maps, hairShadow, light, world, viewDepth );
 }
 
-// Project a world-space sample into one light face and perform a receiver-aware depth
-// comparison. Samples outside the map contribute unoccluded visibility.
-float ShadowTexel( uint recordIndex, ShadowMetadata record, uint face, float3 sampleWorld, float3 receiverWorld,
-    float3 receiverNormal, float bias ) {
-    float4x4 viewProjection = LoadShadowMatrix( recordIndex, face );
-    float4 clip = mul( viewProjection, float4( sampleWorld, 1 ) );
-    if ( clip.w <= 0 ) {
-        return 1;
-    }
-    float3 ndc = clip.xyz / clip.w;
-    if ( ndc.z < 0 || ndc.z > 1 || any( abs( ndc.xy ) > 1 ) ) {
-        return 1;
-    }
-    float2 uv = float2( ndc.x * .5 + .5, .5 - ndc.y * .5 );
-    Texture2D texture = textures2D[NonUniformResourceIndex( record.TextureID( face ) )];
-    uint width;
-    uint height;
-    texture.GetDimensions( width, height );
-    int2 pixel = int2( uv * float2( width, height ) );
-    return CompareShadowTexel( record, viewProjection, texture, int2( width, height ), pixel, ndc, receiverWorld,
-        receiverNormal, bias );
-}
+struct SubsurfaceBody : ILightThrough {
+    float3 mRate;
 
-// Average nearby depth comparisons instead of filtering raw depth. The filter stays tied to
-// receiver geometry so map bias and sloping surfaces use compatible depths.
-// The fixed PCF neighborhood contains nine depth comparisons (3x3).
-static const uint kSubsurfacePcfTapCount = 9;
+    float3 GetTransmittance( float metres ) {
+        return GetSubsurfaceTransmittance( mRate, metres );
+    }
+};
 
-float ShadowPCF( uint recordIndex, ShadowMetadata record, uint face, float3 world, float3 normal, float bias ) {
-    // All nine taps use one face and receiver projection. Keep matrix loads,
-    // descriptor lookup, dimensions and the clip test outside the filter loop.
-    float4x4 viewProjection = LoadShadowMatrix( recordIndex, face );
-    // Orthographic row 2 maps world-space distances along the light's
-    // depth axis to normalized depth. Keep contact bias constant across
-    // cascades even when their caster padding/depth spans differ.
-    if ( record.mLightType == LIGHT_TYPE_DIRECTIONAL ) {
-        bias *= length( viewProjection[2].xyz );
+// Light that comes in at the back of a thin part and leaves here ( Christensen and Burley's profile, summed over a
+// slab ). How thick it is comes from the light's own shadow map, or from the material.
+float3 GetLightThrough( LightInfo light, float4 look, float3 rate, float weight, float3 world, float3 normal, float viewDepth ) {
+    if ( look.y <= 0.0 ) {
+        return float3( 0.0 );
     }
-    float4 clip = mul( viewProjection, float4( world, 1 ) );
-    if ( clip.w <= 0 ) {
-        return 1;
-    }
-    float3 ndc = clip.xyz / clip.w;
-    if ( ndc.z < 0 || ndc.z > 1 || any( abs( ndc.xy ) > 1 ) ) {
-        return 1;
-    }
-    Texture2D texture = textures2D[NonUniformResourceIndex( record.TextureID( face ) )];
-    uint width;
-    uint height;
-    texture.GetDimensions( width, height );
-    float2 uv = float2( ndc.x * .5 + .5, .5 - ndc.y * .5 );
-    int2 pixel = int2( uv * float2( width, height ) );
-    float sum = 0;
-    for ( int y = -kShadowPcfRadius; y <= kShadowPcfRadius; ++y ) {
-        for ( int x = -kShadowPcfRadius; x <= kShadowPcfRadius; ++x ) {
-            sum += CompareShadowTexel( record, viewProjection, texture, int2( width, height ), pixel + int2( x, y ),
-                ndc, world, normal, bias );
-        }
-    }
-    return sum / float( kSubsurfacePcfTapCount );
-}
 
-// Select the directional cascade or local-light face and evaluate visibility. Cached
-// directional visibility is valid only when its camera-depth receiver matches the shaded
-// fragment.
-float LightShadow( LightInfo light, float3 world, float3 normal, float viewDepth, float3 screenPosition ) {
-    if ( light.mShadowIndex < 0 || uint( light.mShadowIndex ) >= parameters.mShadowRecordCount ) {
-        return 1;
-    }
-    uint recordIndex = uint( light.mShadowIndex );
-    ShadowMetadata record = LoadShadowMetadata( recordIndex );
-    if ( record.mFaceCount == 0 || record.mLightType != light.mActiveLightType ) {
-        return 1;
-    }
-    float3 toLight = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? normalize( -light.mDirection.xyz )
-                                                                     : normalize( light.mPosition.xyz - world );
-    float bias = record.mBias.x + record.mBias.y * ( 1 - saturate( abs( dot( normal, toLight ) ) ) );
-    if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
-        float contact = record.TextureID( kDirectionalReceiverSlot ) == 0xffffffffu ? 1 :
-            GrassContactVisibility( textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )], screenPosition, false );
-        // Tardif's filtered visibility applies only to the camera-depth receiver.
-        // Transparent layers and uncovered MSAA samples retain per-surface shadow comparisons.
-        // https://alextardif.com/shadowmapping.html
-        if ( record.TextureID( kDirectionalVisibilitySlot ) != 0xffffffffu && record.TextureID( kDirectionalReceiverSlot ) != 0xffffffffu ) {
-            int2 pixel = int2( screenPosition.xy );
-            float depth = textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )].Load( int3( pixel, 0 ) ).r;
-            if ( abs( depth - screenPosition.z ) <= 2e-6 ) {
-                return min( contact, textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalVisibilitySlot ) )].Load( int3( pixel, 0 ) ).r );
-            }
-        }
-        if ( viewDepth <= 0 || viewDepth > record.mCascadeSplits.w ) {
-            return 1;
-        }
-        uint cascade = 0;
-        while ( cascade + 1 < record.mFaceCount && viewDepth > record.mCascadeSplits[cascade] ) {
-            ++cascade;
-        }
-        float visibility = ShadowPCF( recordIndex, record, cascade, world, normal, bias );
-        float start = cascade == 0 ? record.mPositionRange.w : record.mCascadeSplits[cascade - 1];
-        float blend = saturate( ( viewDepth - lerp( start, record.mCascadeSplits[cascade], .9 ) ) /
-                                max( ( record.mCascadeSplits[cascade] - start ) * .1, .0001 ) );
-        if ( blend > 0 ) {
-            float next = cascade + 1 < record.mFaceCount
-                             ? ShadowPCF( recordIndex, record, cascade + 1, world, normal, bias )
-                             : 1;
-            visibility = lerp( visibility, next, blend );
-        }
-        // Use the stronger occlusion instead of counting the same canopy twice.
-        return min( visibility, contact );
-    }
-    if ( light.mActiveLightType == LIGHT_TYPE_POINT ) {
-        float3 delta = world - record.mPositionRange.xyz;
-        float distance = length( delta );
-        if ( distance < 1e-5 || distance >= record.mPositionRange.w ) {
-            return 1;
-        }
-        float3 direction = delta / distance;
-        float3 up = abs( direction.y ) < .99 ? float3( 0, 1, 0 ) : float3( 0, 0, 1 );
-        float3 tangent = normalize( cross( direction, up ) );
-        float3 bitangent = cross( direction, tangent );
-        uint width;
-        uint height;
-        textures2D[NonUniformResourceIndex( record.TextureID( 0 ) )].GetDimensions( width, height );
-        float sum = 0;
-        // Re-select the face for every filter ray, including across cube seams.
-        for ( int y = -kShadowPcfRadius; y <= kShadowPcfRadius; ++y ) {
-            for ( int x = -kShadowPcfRadius; x <= kShadowPcfRadius; ++x ) {
-                float3 ray = normalize( direction + ( tangent * x + bitangent * y ) * ( 2.0 / width ) );
-                sum += ShadowTexel( recordIndex, record, PointShadowFace( ray ),
-                    record.mPositionRange.xyz + ray * distance, world, normal, bias );
-            }
-        }
-        return sum / float( kSubsurfacePcfTapCount );
-    }
-    return ShadowPCF( recordIndex, record, 0, world, normal, bias );
-}
-
-// Artist-authored thickness transmission, independently implemented from:
-// https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/#bonus-adding-transmission
-// https://github.com/bentoBAUX/Separable-Subsurface-Scattering-in-Unity-6
-// Attenuation is precomputed from near/far profiles on material edits ( MaterialRaster's
-// mScreenTransmission ). This optional backlight approximation deliberately does not estimate
-// shadow thickness. weight: GetScreenSubsurfaceWeight.
-float3 SubsurfaceTransmission( LightInfo light, float3 transmission, float3 weight, float3 albedo, float3 world, float3 normal ) {
-    if ( !any( transmission > 0 ) ) {
-        return float3( 0 );
-    }
-    float3 vector = light.mPosition.xyz - world;
-    float distance = length( vector );
-    float3 l = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? normalize( -light.mDirection.xyz ) : vector / max( distance, 1e-6 );
+    bool distant = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL;
+    float3 vector = distant ? -light.mDirection.xyz : light.mPosition.xyz - world;
+    float3 l = normalize( vector );
     float back = saturate( ( kBacklightWrap - dot( l, normal ) ) / ( 1.0 + kBacklightWrap ) );
-    float3 radiance = light.mDiffuse.rgb;
-    if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
-        radiance *= light.mIntensity;
+
+    if ( back <= 0.0 ) {
+        return float3( 0.0 );
     }
-    else if ( light.mActiveLightType == LIGHT_TYPE_POINT || light.mActiveLightType == LIGHT_TYPE_SPOT ) {
-        radiance *= light.mIntensity * GetPunctualAttenuation( light, vector );
-    }
-    else if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
-        // Reuse the back-facing shape integral for the existing artist-thickness approximation.
-        radiance *= light.mIntensity * SampleAreaLight( light, world, -normal, l, 1.0 ).mIrradiance;
+
+    float3 illuminance = light.mDiffuse.rgb * light.mIntensity;
+
+    if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
+        illuminance *= SampleAreaLight( light, world, -normal, l, 1.0 ).mIrradiance;
+        back = 1.0;
+
         if ( light.mAreaEmission.x != 0xffffffffu ) {
-            radiance *= AreaDiffuseTexture( light, world, -normal,
+            illuminance *= AreaDiffuseTexture( light, world, -normal,
                 textures2D[NonUniformResourceIndex( light.mAreaEmission.x )], samplers[NonUniformResourceIndex( light.mAreaEmission.y )] );
         }
-        back = 1.0;
     }
-    return albedo * radiance * transmission * back * weight;
+    else if ( !distant ) {
+        illuminance *= GetPunctualAttenuation( light, vector );
+    }
+
+    SubsurfaceBody body = { rate };
+    float3 through = float3( 0.0 );
+
+    if ( look.z > 0.0 ) {
+        through = body.GetTransmittance( look.z );
+    }
+    else {
+        // A light without a map says nothing about what lies between.
+        SubsurfaceShadowMaps maps;
+        ShadowMetadata record;
+
+        if ( FindShadowRecord( maps, light, parameters.mShadowRecordCount, record ) ) {
+            through = SampleLightThrough( maps, body, light, record, world, viewDepth );
+        }
+    }
+
+    return illuminance * through * ( weight * back * look.y / kProfilePi );
 }
 
 // Lights an opaque OpenPBR surface with subsurface for the screen-space pass: the body's diffuse
@@ -377,7 +257,7 @@ FSOutput main( FSInput input ) {
 
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCameraPtr )[0];
     MaterialRaster raster = LoadMaterialRaster( material );
-    if ( !UsesScreenSubsurface( material ) || raster.mScreenSubsurface.x <= 0.0 || raster.mScreenSubsurface.y <= 0.0 ||
+    if ( !UsesScreenSubsurface( material ) || raster.mScreenSubsurface.x <= 0.0 ||
          camera.mShadowDebugView != kShadowDebugViewOff || ( ( input.mFaceFlags >> 2 ) & 3u ) != 0 ) {
         discard;
     }
@@ -395,6 +275,7 @@ FSOutput main( FSInput input ) {
     // OpenPBR's parameters, as the forward pass resolves them ( graph included ).
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mTexCoord0, input.mFragmentWorldPos, normalize( input.mNormal ),
         float4( input.mVertexColor ), uv0Dx, uv0Dy, worldDx, worldDy );
+    SetMaterialGraphView( graphInput, camera );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     if ( input.mDrawIdentity != 0 ) {
         SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
@@ -432,9 +313,10 @@ FSOutput main( FSInput input ) {
     OpenPbrRasterSurface shading = MakeOpenPbrRasterSurface( tables, surface, n, tangent, v );
 
     // The body's diffuse ( what the kernel blurs ), and the backlight through it.
-    float3 transmission = raster.mScreenTransmission.rgb;
-    float3 subsurfaceWeight = GetScreenSubsurfaceWeight( material );
-    float3 diffuseAlbedo = surface.mBaseColor * surface.mBaseWeight * ( 1.0 - surface.mMetalness );
+    MaterialVolume volume = LoadMaterialVolume( material );
+    float3 rate = GetSubsurfaceRate( saturate( volume.mSubsurfaceColorWeight.rgb ), volume.mSubsurfaceRadius.xyz );
+    float subsurfaceWeight = GetScreenSubsurfaceWeight( material );
+    float3 diffuseAlbedo = lerp( surface.mBaseColor, surface.mSubsurfaceColor, saturate( surface.mSubsurfaceWeight ) ) * surface.mBaseWeight * ( 1.0 - surface.mMetalness );
     float iorRatio = ( surface.mSpecularIor - 1.0 ) / ( surface.mSpecularIor + 1.0 );
     float3 areaF0 = lerp( float3( iorRatio * iorRatio ) * surface.mSpecularWeight, surface.mBaseColor * surface.mBaseWeight, surface.mMetalness ) *
                     surface.mSpecularColor;
@@ -442,80 +324,63 @@ FSOutput main( FSInput input ) {
 
     // Accumulate direct illumination only from the pixel cluster light list.
     float3 lightContribution = float3( 0.0 );
+    float3 lightThrough = float3( 0.0 );
     float3 sharpSpecular = float3( 0.0 );
 
-    BufferReference<Cluster> clusterBuffer = ( BufferReference<Cluster> )parameters.mClusterPtr;
-    BufferReference<LightInfo> lightCullingBuffer = ( BufferReference<LightInfo> )parameters.mLightsPtr;
+    LightIterator lights = GetLights( camera, input.mFragmentViewPos, input.mScreenPos );
+    LightInfo light;
 
-    float3 gridSize = float3( parameters.mGridSize1.xy, parameters.mGridSizeZ );
+    while ( GetNextLight( lights, input.mFragmentWorldPos, light ) ) {
+        if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL && light.mDirection.w > 0.5 && camera.mAtmosphere != 0 ) {
+            AtmosphereData atmosphere = ( ( BufferReference<AtmosphereData> )camera.mAtmosphere )[0];
+            // The atmosphere's sunlight reaching this point already holds the illuminance.
+            light.mDiffuse.xyz = AtmosSurfaceSun( atmosphere, input.mFragmentWorldPos,
+                textures2D[camera.mAtmosphereTransmittance], samplers[camera.mAtmosphereSampler] );
+            light.mIntensity = 1.0;
+        }
 
-    uint clusterIndex = ComputeTileIndex( input.mFragmentViewPos, gridSize, camera.mPlanes.xy, input.mScreenPos,
-        camera.mScreenDimensions.xy );
+        if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
+            light.mDiffuse.rgb *= GetSunTransmittance( camera, input.mFragmentWorldPos, normalize( -light.mDirection.xyz ) );
+        }
 
-    if ( clusterIndex < parameters.mClusterBufferSize ) {
-        ClusterHeader cluster = LoadClusterHeader( clusterBuffer.address, clusterIndex );
-        ClusterLightIterator lights = GetClusterLightIterator( clusterBuffer.address, clusterIndex, cluster, parameters.mActiveLightCount );
-        uint lightIndex;
-        while ( GetNextClusterLight( lights, lightIndex ) ) {
-            if ( lightIndex >= parameters.mActiveLightCount ) {
-                continue;
+        // Hybrid direct lighting replaces punctual lights only; analytic raster area lights remain additive.
+        if ( useRayLighting && parameters.mRayDirect != 0xffffffffu && light.mActiveLightType != LIGHT_TYPE_AREA ) {
+            continue;
+        }
+
+        float3 contribution = float3( 0 );
+        float3 lightSpecular = float3( 0 );
+
+        if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
+            AreaSurfaceLighting area = EvaluateAreaLight( light, input.mFragmentWorldPos, n, v,
+                diffuseAlbedo, areaF0, surface.mSpecularColor, surface.mSpecularRoughness );
+            if ( light.mAreaEmission.x != 0xffffffffu ) {
+                Texture2D source = textures2D[NonUniformResourceIndex( light.mAreaEmission.x )];
+                SamplerState sourceSampler = samplers[NonUniformResourceIndex( light.mAreaEmission.y )];
+                area.mDiffuse *= AreaDiffuseTexture( light, input.mFragmentWorldPos, n, source, sourceSampler );
+                area.mSpecular *= AreaSpecularTexture( light, area, surface.mSpecularRoughness, source, sourceSampler );
             }
+            float3 radiance = light.mDiffuse.xyz * light.mIntensity * cover;
+            contribution = radiance * area.mDiffuse;
+            lightSpecular = radiance * area.mSpecular;
+        }
+        else {
+            bool directional = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL;
+            float3 toLight = directional ? -light.mDirection.xyz : light.mPosition.xyz - input.mFragmentWorldPos;
+            float3 l = normalize( toLight );
+            float3 illuminance = light.mDiffuse.xyz * light.mIntensity * ( directional ? 1.0 : GetPunctualAttenuation( light, toLight ) );
+            contribution = illuminance * shading.EvaluateLight( tables, l, OpenPbrLobeDiffuse );
+            lightSpecular = illuminance * shading.EvaluateLight( tables, l, OpenPbrLobeSpecular );
+        }
 
-            LightInfo light = lightCullingBuffer[lightIndex];
-            if ( !IsPunctualLightContributing( light, input.mFragmentWorldPos ) ) {
-                continue;
-            }
-            if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL && light.mDirection.w > 0.5 && camera.mAtmosphere != 0 ) {
-                AtmosphereData atmosphere = ( ( BufferReference<AtmosphereData> )camera.mAtmosphere )[0];
-                // The atmosphere's sunlight reaching this point already holds the illuminance.
-                light.mDiffuse.xyz = AtmosSurfaceSun( atmosphere, input.mFragmentWorldPos,
-                    textures2D[camera.mAtmosphereTransmittance], samplers[camera.mAtmosphereSampler] );
-                light.mIntensity = 1.0;
-            }
+        lightThrough += GetLightThrough( light, raster.mScreenSubsurface, rate, subsurfaceWeight, input.mFragmentWorldPos, n, -input.mFragmentViewPos.z );
 
-            if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
-                light.mDiffuse.rgb *= CloudSurfaceShadow( camera.mClouds, input.mFragmentWorldPos, normalize( -light.mDirection.xyz ) );
-            }
-
-            // Hybrid direct lighting replaces punctual lights only; analytic raster area lights remain additive.
-            if ( useRayLighting && parameters.mRayDirect != 0xffffffffu && light.mActiveLightType != LIGHT_TYPE_AREA ) {
-                continue;
-            }
-
-            float3 contribution = float3( 0 );
-            float3 lightSpecular = float3( 0 );
-
-            if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
-                AreaSurfaceLighting area = EvaluateAreaLight( light, input.mFragmentWorldPos, n, v,
-                    diffuseAlbedo, areaF0, surface.mSpecularColor, surface.mSpecularRoughness );
-                if ( light.mAreaEmission.x != 0xffffffffu ) {
-                    Texture2D source = textures2D[NonUniformResourceIndex( light.mAreaEmission.x )];
-                    SamplerState sourceSampler = samplers[NonUniformResourceIndex( light.mAreaEmission.y )];
-                    area.mDiffuse *= AreaDiffuseTexture( light, input.mFragmentWorldPos, n, source, sourceSampler );
-                    area.mSpecular *= AreaSpecularTexture( light, area, surface.mSpecularRoughness, source, sourceSampler );
-                }
-                float3 radiance = light.mDiffuse.xyz * light.mIntensity * cover;
-                contribution = radiance * area.mDiffuse;
-                lightSpecular = radiance * area.mSpecular;
-            }
-            else {
-                bool directional = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL;
-                float3 toLight = directional ? -light.mDirection.xyz : light.mPosition.xyz - input.mFragmentWorldPos;
-                float3 l = normalize( toLight );
-                float3 illuminance = light.mDiffuse.xyz * light.mIntensity * ( directional ? 1.0 : GetPunctualAttenuation( light, toLight ) );
-                contribution = illuminance * shading.EvaluateLight( tables, l, OpenPbrLobeDiffuse );
-                lightSpecular = illuminance * shading.EvaluateLight( tables, l, OpenPbrLobeSpecular );
-            }
-
-            lightContribution += SubsurfaceTransmission( light, transmission, subsurfaceWeight, diffuseAlbedo, input.mFragmentWorldPos, n );
-
-            // Range, cone and surface-facing tests can eliminate the light.
-            // Do not fetch its PCF taps when visibility cannot affect the result.
-            if ( any( contribution != float3( 0.0 ) ) || any( lightSpecular != float3( 0.0 ) ) ) {
-                float shadow = LightShadow( light, input.mFragmentWorldPos, receiverNormal, -input.mFragmentViewPos.z, input.mScreenPos.xyz );
-                lightContribution += contribution * shadow;
-                sharpSpecular += lightSpecular * shadow;
-            }
+        // Range, cone and surface-facing tests can eliminate the light.
+        // Do not fetch its PCF taps when visibility cannot affect the result.
+        if ( any( contribution != float3( 0.0 ) ) || any( lightSpecular != float3( 0.0 ) ) ) {
+            float shadow = LightShadow( light, camera.mHairShadow, input.mFragmentWorldPos, receiverNormal, -input.mFragmentViewPos.z, input.mScreenPos.xyz );
+            lightContribution += contribution * shadow;
+            sharpSpecular += lightSpecular * shadow;
         }
     }
 
@@ -529,20 +394,23 @@ FSOutput main( FSInput input ) {
     bool environmentLighting = ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u;
 
     if ( environmentLighting ) {
-        float maxLod = max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1, 0 );
+        float maxLod = max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x01ffffffu ) - 1, 0 );
         float2 integratedBrdf = brdfLUT.SampleLevel( samplerCube, float2( NdotV, 1 - surface.mSpecularRoughness ), 0 ).rg;
         OpenPbrEnvironmentWeights environment = GetOpenPbrEnvironmentWeights( shading, tables, integratedBrdf, v );
-        float3 diffuse = irradianceMap.SampleLevel( samplerCube, n, 0 ).rgb * environment.mDiffuse;
+        float3 sky = irradianceMap.SampleLevel( samplerCube, n, 0 ).rgb * parameters.mScaleIblAmbient;
+        float3 ambient = GetAmbientLight( camera.mAmbientLight, input.mFragmentWorldPos, n, sky );
+        float skyScale = GetAmbientReflectionScale( camera.mAmbientLight, ambient, sky );
+        float3 diffuse = ambient * environment.mDiffuse;
         ReflectionProbeSet probes = GetPixelReflectionProbes( camera, input.mFragmentViewPos, input.mScreenPos );
         float3 specular = SampleSpecularEnvironment( prefilteredMap, samplerCube, probes, input.mFragmentWorldPos, reflection,
-                              surface.mSpecularRoughness, surface.mSpecularRoughness * maxLod ) * environment.mSpecular;
+                              surface.mSpecularRoughness, surface.mSpecularRoughness * maxLod, skyScale ) * environment.mSpecular;
         if ( any( environment.mCoat > 0.0 ) ) {
             specular += SampleSpecularEnvironment( prefilteredMap, samplerCube, probes, input.mFragmentWorldPos, reflection,
-                            surface.mCoatRoughness, surface.mCoatRoughness * maxLod ) * environment.mCoat;
+                            surface.mCoatRoughness, surface.mCoatRoughness * maxLod, skyScale ) * environment.mCoat;
         }
         bool rayDiffuse = useRayLighting && ( parameters.mPrefilterMipLevelsAndSkybox & 0x40000000u ) != 0;
         bool raySpecular = useRayLighting && ( parameters.mPrefilterMipLevelsAndSkybox & 0x20000000u ) != 0;
-        iblLighting = ( ( rayDiffuse ? float3( 0.0 ) : diffuse ) + ( raySpecular ? float3( 0.0 ) : specular ) ) * parameters.mScaleIblAmbient;
+        iblLighting = ( rayDiffuse ? float3( 0.0 ) : diffuse ) + ( raySpecular ? float3( 0.0 ) : specular * parameters.mScaleIblAmbient );
     }
 
     // Screen-space and material occlusion affect ambient illumination only.
@@ -568,9 +436,11 @@ FSOutput main( FSInput input ) {
         emissionUv0 ? uv0Dx : uv1Dx, emissionUv0 ? uv0Dy : uv1Dy, NdotV, GetOpenPbrViewedEmission( tables, surface, NdotV ) );
 
     // Explicit identity covers unlit/shadowed pixels too; luminance is not a mask.
-    output.mColor = float4( lightContribution, float( input.mMaterialIndex + 1u ) );
-    output.mSpecular = float4( sharpSpecular, 0 );
+    // The light is kept without the surface's color, which the composite puts back.
+    float3 color = max( diffuseAlbedo, kDarkestAlbedo );
+    output.mColor = float4( lightContribution / color + lightThrough, float( input.mMaterialIndex + 1u ) );
+    output.mSpecular = float4( sharpSpecular, color.b );
     output.mAmbient = float4( iblLighting * ambientOcclusion + emission, 0 );
-    output.mIdentityDepth = float4( -input.mFragmentViewPos.z, 0, 0, float( input.mDrawIdentity ) );
+    output.mIdentityDepth = float4( -input.mFragmentViewPos.z, color.rg, float( input.mDrawIdentity ) );
     return output;
 }

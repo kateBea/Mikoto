@@ -269,6 +269,9 @@ namespace mikoto::renderer::rhi {
         BlendState mAlphaBlendState{};
         bool mEnableSampleRateShading{ false };
 
+        /** The first target's alpha decides how many samples a fragment covers: smooth edges for cut-out materials. */
+        bool mAlphaToCoverage{ false };
+
         core::f32 mPolygonLineWidth{ 1.0f };
 
         Multisampling mMultisampling{ Multisampling::eMsaaX1 };
@@ -297,6 +300,7 @@ namespace mikoto::renderer::rhi {
         auto SetTopology( PrimitiveTopology topology ) -> GraphicsPipelineDescription&;
 
         auto SetMultisampling( Multisampling msaa ) -> GraphicsPipelineDescription&;
+        auto SetAlphaToCoverage( bool enabled ) -> GraphicsPipelineDescription&;
 
         /** Replaces the shader of the same stage. */
         auto AddShader( ShaderModuleHandle handle ) -> GraphicsPipelineDescription&;

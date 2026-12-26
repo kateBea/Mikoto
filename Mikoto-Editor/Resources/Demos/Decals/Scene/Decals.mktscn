@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 125,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -496,7 +544,7 @@
       "TransformComponent": {
         "Position": [
           -14.0,
-          4.6,
+          3.9,
           -12.9
         ],
         "Rotation": [
@@ -505,8 +553,8 @@
           0
         ],
         "Scale": [
-          4.0,
-          1.0,
+          0.9572,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -549,9 +597,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -17.75,
-          5.25,
-          -12.8
+          -14.0,
+          3.809,
+          -12.79
         ],
         "Rotation": [
           0,
@@ -567,74 +615,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  Sort order",
+        "Contents": "Sort order",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 14,
-      "TagComponent": {
-        "Name": "graffiti / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -17.75,
-          4.8999999999999995,
-          -12.8
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Overlapping decals stack by sort order: the bee poster ( 0 )\nunder the tag ( 1 ), the wanted poster ( 2 ) over it, and\nthe grime ( 3 ) on top. The steel panel's material receives\nno decals ( Receive decals: None ), so they stop at it.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -918,7 +913,7 @@
       "TransformComponent": {
         "Position": [
           -2.5,
-          1.3,
+          2.041,
           -14.5
         ],
         "Rotation": [
@@ -927,8 +922,8 @@
           0
         ],
         "Scale": [
-          2.5,
-          1.0,
+          0.8376,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -971,9 +966,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -4.75,
-          1.9499999999999997,
-          -14.4
+          -2.5,
+          1.95,
+          -14.39
         ],
         "Rotation": [
           0,
@@ -989,74 +984,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  Channels",
+        "Contents": "Channels",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 23,
-      "TagComponent": {
-        "Name": "puddles / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -4.75,
-          1.5999999999999999,
-          -14.4
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Puddles after rain. Left: a decal with only the normal and\nroughness channels ( albedo mix 0 ) wets the pavers, with\nrings from a 4 x 4 flipbook atlas. Right: a darker colour too.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1516,7 +1458,7 @@
       "TransformComponent": {
         "Position": [
           8.5,
-          1.3,
+          2.041,
           -14.5
         ],
         "Rotation": [
@@ -1525,8 +1467,8 @@
           0
         ],
         "Scale": [
-          2.5,
-          1.0,
+          0.64,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1569,9 +1511,9 @@
       },
       "TransformComponent": {
         "Position": [
-          6.25,
-          1.9499999999999997,
-          -14.4
+          8.5,
+          1.95,
+          -14.39
         ],
         "Rotation": [
           0,
@@ -1587,74 +1529,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  Fades",
+        "Contents": "Fades",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 35,
-      "TagComponent": {
-        "Name": "stairs / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          6.25,
-          1.5999999999999999,
-          -14.4
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "A decal box projects down its -Y axis. Surfaces turned away\nfrom it fade out by the angle fade ( the risers, the sphere's\nsides ), and the box's ends by the depth fade. Select a\ndecal to see its box.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2005,7 +1894,7 @@
       "TransformComponent": {
         "Position": [
           18.0,
-          4.9,
+          4.4,
           -13.1
         ],
         "Rotation": [
@@ -2014,8 +1903,8 @@
           0
         ],
         "Scale": [
-          3.0,
-          0.8,
+          0.8337,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2058,9 +1947,9 @@
       },
       "TransformComponent": {
         "Position": [
-          15.25,
-          5.3500000000000005,
-          -13.0
+          18.0,
+          4.309,
+          -12.99
         ],
         "Rotation": [
           0,
@@ -2076,74 +1965,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "6  Emission",
+        "Contents": "Emission",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 45,
-      "TagComponent": {
-        "Name": "neon / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          15.25,
-          5.0,
-          -13.0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "An emission map and strength make the sign glow, before\nlighting like every channel; the point light adds its spill.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2361,7 +2197,7 @@
       "TransformComponent": {
         "Position": [
           -14.0,
-          4.6,
+          3.9,
           0.9
         ],
         "Rotation": [
@@ -2370,8 +2206,8 @@
           0
         ],
         "Scale": [
-          4.0,
-          1.0,
+          1.3017,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2414,9 +2250,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -17.75,
-          5.25,
-          1.0
+          -14.0,
+          3.809,
+          1.01
         ],
         "Rotation": [
           0,
@@ -2432,74 +2268,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  Spawned decals",
+        "Contents": "Spawned decals",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 52,
-      "TagComponent": {
-        "Name": "gallery / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -17.75,
-          4.8999999999999995,
-          1.0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Decals.Spawn lays a decal on a surface with no actor. The\nsentry fires at the wall; the pool keeps 160 and recycles\nthe oldest. Each fades out at the end of its lifetime.\nLeft click and Q spawn yours where the camera looks.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2754,7 +2537,7 @@
       "TransformComponent": {
         "Position": [
           -2.5,
-          1.3,
+          2.041,
           -1.2
         ],
         "Rotation": [
@@ -2763,8 +2546,8 @@
           0
         ],
         "Scale": [
-          2.5,
-          1.0,
+          1.6696,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2807,9 +2590,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -4.75,
-          1.9499999999999997,
-          -1.0999999999999999
+          -2.5,
+          1.95,
+          -1.09
         ],
         "Rotation": [
           0,
@@ -2825,74 +2608,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "5  Footprints and layers",
+        "Contents": "Footprints and layers",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 60,
-      "TagComponent": {
-        "Name": "walker / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -4.75,
-          1.5999999999999999,
-          -1.0999999999999999
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The walker spawns a footprint each step and carries a\nblob-shadow decal. Skinned meshes take no decals by\ndefault ( decal layers ), so neither lands on the body.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3111,7 +2841,7 @@
       "TransformComponent": {
         "Position": [
           8.5,
-          1.3,
+          2.041,
           -1.2
         ],
         "Rotation": [
@@ -3120,8 +2850,8 @@
           0
         ],
         "Scale": [
-          2.5,
-          1.0,
+          1.3108,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -3164,9 +2894,9 @@
       },
       "TransformComponent": {
         "Position": [
-          6.25,
-          1.9499999999999997,
-          -1.0999999999999999
+          8.5,
+          1.95,
+          -1.09
         ],
         "Rotation": [
           0,
@@ -3182,74 +2912,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "7  Parented decals",
+        "Contents": "Parented decals",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 68,
-      "TagComponent": {
-        "Name": "cart / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          6.25,
-          1.5999999999999999,
-          -1.0999999999999999
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Decals are actors: the badge and the shadow are children of\nthe cart and travel with it.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3612,7 +3289,7 @@
       "TransformComponent": {
         "Position": [
           17.0,
-          1.4,
+          2.391,
           -1.2
         ],
         "Rotation": [
@@ -3621,8 +3298,8 @@
           0
         ],
         "Scale": [
-          2.5,
-          1.25,
+          1.9322,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -3665,9 +3342,9 @@
       },
       "TransformComponent": {
         "Position": [
-          14.75,
+          17.0,
           2.3,
-          -1.0999999999999999
+          -1.09
         ],
         "Rotation": [
           0,
@@ -3683,74 +3360,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "8  Mesh and material decals",
+        "Contents": "Mesh and material decals",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 79,
-      "TagComponent": {
-        "Name": "doorway / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          14.75,
-          1.95,
-          -1.0999999999999999
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The trim around the door is mesh decals, pulled toward the\neye so they lie on the wall. The sides blend lit; the top goes\nthrough the DBuffer and paints only colour and roughness.\nThe rust is a material decal, a surface material in decal\nspace. Both DBuffer kinds are raster only.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3994,7 +3618,7 @@
       "TransformComponent": {
         "Position": [
           19.5,
-          1.3,
+          2.041,
           18.0
         ],
         "Rotation": [
@@ -4003,8 +3627,8 @@
           0
         ],
         "Scale": [
-          2.5,
-          1.0,
+          1.394,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4047,9 +3671,9 @@
       },
       "TransformComponent": {
         "Position": [
-          17.25,
-          1.9499999999999997,
-          18.1
+          19.5,
+          1.95,
+          18.11
         ],
         "Rotation": [
           0,
@@ -4065,234 +3689,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "9  Decals on terrain",
+        "Contents": "Decals on terrain",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 87,
-      "TagComponent": {
-        "Name": "road / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          17.25,
-          1.5999999999999999,
-          18.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Asphalt, a dashed centre line and tyre tracks: three long\ndecal boxes over the terrain, tiled along the road. The\nterrain's Decal layers and Receive decals choose which land.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 88,
-      "TagComponent": {
-        "Name": "intro / wall",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -7.0,
-          1.3,
-          16.0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          2.8,
-          1.1,
-          0.08
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 1
-      },
-      "BoxColliderComponent": {
-        "HalfExtents": [
-          1,
-          1,
-          1
-        ],
-        "Offset": [
-          0,
-          0,
-          0
-        ],
-        "Trigger": false
-      },
-      "RigidBodyComponent": {
-        "BodyType": 0,
-        "Mass": 1.0,
-        "UseGravity": false,
-        "Friction": 0.8,
-        "Restitution": 0.0
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 89,
-      "TagComponent": {
-        "Name": "intro / heading",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -9.55,
-          2.0500000000000003,
-          16.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "DECALS",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
-        "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 90,
-      "TagComponent": {
-        "Name": "intro / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -9.55,
-          1.7000000000000004,
-          16.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Projected decals, binned in the light clusters and applied\nto each surface before lighting, in raster and when traced.\nWalk with WASD, Shift runs, the right mouse button orbits.\nLeft click leaves a bullet hole where you aim, Q a scorch mark.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4314,7 +3725,7 @@
       "TransformComponent": {
         "Position": [
           7.0,
-          1.3,
+          2.141,
           16.0
         ],
         "Rotation": [
@@ -4323,8 +3734,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.1,
+          2.0193,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4367,9 +3778,9 @@
       },
       "TransformComponent": {
         "Position": [
-          4.45,
-          2.0500000000000003,
-          16.1
+          7.0,
+          2.05,
+          16.11
         ],
         "Rotation": [
           0,
@@ -4388,71 +3799,18 @@
         "Contents": "Compare in the path tracer",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 93,
-      "TagComponent": {
-        "Name": "path tracer / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          4.45,
-          1.7000000000000004,
-          16.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Project Settings > Renderer > Path Tracing renders this scene\nagain: the same decal function runs at every ray hit, so\nreflections, global illumination and the path tracer\nall show the decals. Mesh decals are traced as the meshes\ntheir materials make them, without raster's depth pull.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4690,8 +4048,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -4790,63 +4146,883 @@
               0.03,
               0.85
             ]
-          },
-          {
-            "Id": 2,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              1030
-            ],
-            "Size": [
-              420,
-              32
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
-              1
-            ],
-            "Text": "Left click: bullet hole    Q: scorch mark    WASD: walk    Right mouse: orbit",
-            "FontSize": 24,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
           }
         ]
       }
+    },
+    {
+      "Type": 5,
+      "ID": 100,
+      "TagComponent": {
+        "Name": "puddles / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.1876,
+          0.8705,
+          -14.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 101,
+      "TagComponent": {
+        "Name": "puddles / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.8124,
+          0.8705,
+          -14.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 102,
+      "TagComponent": {
+        "Name": "stairs / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.01,
+          0.8705,
+          -14.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 103,
+      "TagComponent": {
+        "Name": "stairs / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.99,
+          0.8705,
+          -14.52
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 104,
+      "TagComponent": {
+        "Name": "walker / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.0196,
+          0.8705,
+          -1.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 105,
+      "TagComponent": {
+        "Name": "walker / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.9804,
+          0.8705,
+          -1.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 106,
+      "TagComponent": {
+        "Name": "cart / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.3392,
+          0.8705,
+          -1.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 107,
+      "TagComponent": {
+        "Name": "cart / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.6608,
+          0.8705,
+          -1.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 108,
+      "TagComponent": {
+        "Name": "doorway / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.2178,
+          1.0455,
+          -1.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.0455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 109,
+      "TagComponent": {
+        "Name": "doorway / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18.7822,
+          1.0455,
+          -1.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.0455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 110,
+      "TagComponent": {
+        "Name": "road / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          18.256,
+          0.8705,
+          17.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 111,
+      "TagComponent": {
+        "Name": "road / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          20.744,
+          0.8705,
+          17.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 112,
+      "TagComponent": {
+        "Name": "path tracer / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.1307,
+          0.9205,
+          15.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 113,
+      "TagComponent": {
+        "Name": "path tracer / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.8693,
+          0.9205,
+          15.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 114,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 115,
+          "TagComponent": {
+            "Name": "Station / Sort order",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -14.0,
+              0.0,
+              -9.4
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Sort order\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 116,
+          "TagComponent": {
+            "Name": "Station / Channels",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -2.5,
+              0.0,
+              -11.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Channels\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 117,
+          "TagComponent": {
+            "Name": "Station / Fades",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              8.5,
+              0.0,
+              -11.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Fades\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,4.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 118,
+          "TagComponent": {
+            "Name": "Station / Emission",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              0.0,
+              -9.6
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Emission\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 119,
+          "TagComponent": {
+            "Name": "Station / Spawned decals",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -14.0,
+              0.0,
+              4.4
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Spawned decals\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 120,
+          "TagComponent": {
+            "Name": "Station / Footprints and layers",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -2.5,
+              0.0,
+              2.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Footprints and layers\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 121,
+          "TagComponent": {
+            "Name": "Station / Parented decals",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              8.5,
+              0.0,
+              2.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Parented decals\",\"Order\":7,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 122,
+          "TagComponent": {
+            "Name": "Station / Mesh and material decals",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              17.0,
+              0.0,
+              2.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Mesh and material decals\",\"Order\":8,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 123,
+          "TagComponent": {
+            "Name": "Station / Decals on terrain",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              19.5,
+              0.0,
+              21.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Decals on terrain\",\"Order\":9,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 124,
+          "TagComponent": {
+            "Name": "Station / Compare in the path tracer",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              7.0,
+              0.0,
+              19.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Compare in the path tracer\",\"Order\":10,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

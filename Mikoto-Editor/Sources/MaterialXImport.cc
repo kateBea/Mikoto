@@ -1373,6 +1373,7 @@ namespace mikoto::editor {
         p.mSubsurface.mRadius = longest;
         p.mSubsurface.mRadiusScale = longest > 0.0f ? radius / longest : core::float3{ 1.0f };
         p.mSubsurface.mScatterAnisotropy = value( "subsurface_anisotropy" ).x;
+        p.mSubsurface.mIsTextured = false;
 
         p.mCoat.mWeight = LayerWeight( shader, "coat", surface, kOpenPbrCoatWeightPin ).mWeight;
         p.mCoat.mColor = core::float3{ value( "coat_color", 1.0f ) };
@@ -1457,6 +1458,7 @@ namespace mikoto::editor {
         p.mSubsurface.mRadius = value( "subsurface_radius", defaults.mSubsurface.mRadius ).x;
         p.mSubsurface.mRadiusScale = color( "subsurface_radius_scale", defaults.mSubsurface.mRadiusScale );
         p.mSubsurface.mScatterAnisotropy = value( "subsurface_scatter_anisotropy" ).x;
+        p.mSubsurface.mIsTextured = false;
 
         p.mCoat.mWeight = LayerWeight( shader, "coat_weight", surface, kOpenPbrCoatWeightPin ).mWeight;
         p.mCoat.mColor = color( "coat_color", defaults.mCoat.mColor );

@@ -542,6 +542,9 @@ namespace mikoto::renderer::rhi {
          * ( raytracing tier 1.2 ) on D3D12. Requires RayTracingPipelines or RayQueries.
          */
         static constexpr GpuFeatureSupportFlags OpacityMicromaps{ BIT_SET(17) };
+
+        /** Atomic operations on 64-bit numbers in buffers. On wherever the device has them; nobody requests it. */
+        static constexpr GpuFeatureSupportFlags BufferInt64Atomics{ BIT_SET(18) };
     };
 
     /** What kind of graphics card to use. */

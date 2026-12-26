@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <array>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -42,6 +43,15 @@ namespace mikoto::editor {
     static auto ToName( const nlohmann::json &text ) -> eastl::string_view {
         const auto name{ text.get<std::string>() };
         return KeepGpuName( { name.data(), name.size() } );
+    }
+
+    static auto ToText( const nlohmann::json &json, const cstr key ) -> eastl::string {
+        return json.value( key, std::string{} ).c_str();
+    }
+
+    static auto ToVector( const nlohmann::json &json, const cstr key ) -> float3 {
+        const auto values{ json.value( key, std::array<f32, 3>{} ) };
+        return { values[0], values[1], values[2] };
     }
 
     static auto WriteCommands( const rhi::CommandListStatistics &commands ) -> nlohmann::json {
@@ -97,6 +107,8 @@ namespace mikoto::editor {
                 { "queue", static_cast<u32>( scope.mQueue ) },
                 { "begin", scope.mBegin },
                 { "ms", scope.mMilliseconds },
+                { "width", scope.mSize.x },
+                { "height", scope.mSize.y },
                 { "commands", WriteCommands( scope.mCommands ) },
             };
 
@@ -116,6 +128,9 @@ namespace mikoto::editor {
             { "ms", frame.mMilliseconds },
             { "hasPasses", frame.mHasPasses },
             { "counterMask", frame.mCounterMask },
+            { "coreMhz", frame.mClocks.mCore },
+            { "memoryMhz", frame.mClocks.mMemory },
+            { "alone", frame.mIsAlone },
             { "views", std::move( views ) },
             { "scopes", std::move( scopes ) },
         };
@@ -126,7 +141,12 @@ namespace mikoto::editor {
             .mFrame = json.at( "frame" ),
             .mMilliseconds = json.at( "ms" ),
             .mCounterMask = json.at( "counterMask" ),
+            .mClocks = {
+                .mCore = json.value( "coreMhz", 0.0f ),
+                .mMemory = json.value( "memoryMhz", 0.0f ),
+            },
             .mHasPasses = json.at( "hasPasses" ),
+            .mIsAlone = json.value( "alone", false ),
         };
 
         for ( const auto &view: json.at( "views" ) ) {
@@ -156,6 +176,7 @@ namespace mikoto::editor {
                 .mQueue = static_cast<GpuQueue>( queue ),
                 .mBegin = entry.at( "begin" ),
                 .mMilliseconds = entry.at( "ms" ),
+                .mSize = { entry.value( "width", 0u ), entry.value( "height", 0u ) },
                 .mCommands = ReadCommands( entry.at( "commands" ) ),
             } );
 
@@ -193,6 +214,12 @@ namespace mikoto::editor {
             { "version", kFileVersion },
             { "device", ToString( document.mDevice ) },
             { "graphicsApi", ToString( document.mGraphicsApi ) },
+            { "driver", ToString( document.mDriver ) },
+            { "scene", ToString( document.mScene ) },
+            { "resolution", { document.mResolution.x, document.mResolution.y } },
+            { "cameraPosition", { document.mCameraPosition.x, document.mCameraPosition.y, document.mCameraPosition.z } },
+            { "cameraRotation", { document.mCameraRotation.x, document.mCameraRotation.y, document.mCameraRotation.z } },
+            { "settings", ToString( document.mSettings ) },
             { "frames", std::move( frames ) },
         };
 
@@ -215,7 +242,15 @@ namespace mikoto::editor {
             GpuProfileDocument document{
                 .mDevice = json.at( "device" ).get<std::string>().c_str(),
                 .mGraphicsApi = json.at( "graphicsApi" ).get<std::string>().c_str(),
+                .mDriver = ToText( json, "driver" ),
+                .mScene = ToText( json, "scene" ),
+                .mCameraPosition = ToVector( json, "cameraPosition" ),
+                .mCameraRotation = ToVector( json, "cameraRotation" ),
+                .mSettings = ToText( json, "settings" ),
             };
+
+            const auto resolution{ json.value( "resolution", std::array<u32, 2>{} ) };
+            document.mResolution = { resolution[0], resolution[1] };
 
             for ( const auto &frame: json.at( "frames" ) ) {
                 document.mFrames.push_back( ReadFrame( frame ) );
@@ -266,6 +301,10 @@ namespace mikoto::editor {
             { "graphicsBusyMs", DescribeTiming( summary.mBusy[static_cast<usize>( GpuQueue::eGraphics )] ) },
             { "computeBusyMs", DescribeTiming( summary.mBusy[static_cast<usize>( GpuQueue::eCompute )] ) },
             { "bothBusyMs", DescribeTiming( summary.mOverlap ) },
+            { "graphicsWaitingMs", DescribeTiming( summary.mWaiting ) },
+            { "lowestClockMhz", summary.mLowestClock },
+            { "highestClockMhz", summary.mHighestClock },
+            { "passesAlone", summary.mIsAlone },
             { "groups", std::move( groups ) },
         };
     }

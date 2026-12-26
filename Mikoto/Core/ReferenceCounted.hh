@@ -82,11 +82,11 @@ namespace mikoto::core {
 #if !MIKOTO_TSAN_ENABLED
             if ( mRefCount.fetch_sub( 1, eastl::memory_order_release ) == 1 ) {
                 eastl::atomic_thread_fence( eastl::memory_order_acquire );
-                delete static_cast<const T*>( this );
+                OnUnreferenced();
             }
 #else
             if ( mRefCount.fetch_sub( 1, eastl::memory_order_acq_rel ) == 1 ) {
-                delete static_cast<const T*>( this );
+                OnUnreferenced();
             }
 #endif
         }
@@ -105,6 +105,12 @@ namespace mikoto::core {
             MKT_ASSERT( mOwners.empty(), "Reference-counted object destroyed with tracked owners!" );
             mOwners.clear();
 #endif
+        }
+
+    protected:
+        /** The last reference went. The object goes with it, unless something else decides when. */
+        virtual auto OnUnreferenced() const noexcept -> void {
+            delete static_cast<const T*>( this );
         }
 
     private:

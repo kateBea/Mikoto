@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 124,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 3,
       "ID": 2,
       "TagComponent": {
@@ -694,74 +742,6 @@
     },
     {
       "Type": 5,
-      "ID": 8,
-      "TagComponent": {
-        "Name": "Terrain workshop / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.45,
-          7.078980697337301,
-          113.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 9,
-      "TagComponent": {
-        "Name": "Terrain workshop / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -4.55,
-          7.078980697337301,
-          113.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
       "ID": 10,
       "TagComponent": {
         "Name": "Terrain workshop / wall",
@@ -770,8 +750,8 @@
       "TransformComponent": {
         "Position": [
           -6.5,
-          8.178980697337302,
-          114
+          8.87,
+          114.0
         ],
         "Rotation": [
           0,
@@ -779,8 +759,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          1.4577,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -823,9 +803,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -8.35,
-          8.778980697337301,
-          114.1
+          -6.5,
+          8.779,
+          114.11
         ],
         "Rotation": [
           0,
@@ -844,71 +824,18 @@
         "Contents": "Terrain workshop",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 12,
-      "TagComponent": {
-        "Name": "Terrain workshop / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.35,
-          8.428980697337302,
-          114.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Everything here was made with the Landscape panel's\ntools. Follow the road. F throws a shell that digs a\ncrater, G raises a mound in front of you. The road and\nthe dry river are edit layers: hide one in the panel\nand the ground closes again.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -918,74 +845,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 13,
-      "TagComponent": {
-        "Name": "Falloffs / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          8.05,
-          6.603280689707789,
-          110.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 14,
-      "TagComponent": {
-        "Name": "Falloffs / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          11.95,
-          6.603280689707789,
-          110.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -997,9 +856,9 @@
       },
       "TransformComponent": {
         "Position": [
-          10,
-          7.70328068970779,
-          111
+          10.0,
+          8.3943,
+          111.0
         ],
         "Rotation": [
           0,
@@ -1007,8 +866,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          0.7284,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1051,9 +910,9 @@
       },
       "TransformComponent": {
         "Position": [
-          8.15,
-          8.30328068970779,
-          111.1
+          10.0,
+          8.3033,
+          111.11
         ],
         "Rotation": [
           0,
@@ -1072,71 +931,18 @@
         "Contents": "Falloffs",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 17,
-      "TagComponent": {
-        "Name": "Falloffs / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          8.15,
-          7.95328068970779,
-          111.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "One Sculpt brush, four falloffs: smooth, linear,\nspherical and tip. Falloff says how much of the brush\nfades out, and the shape says how.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1146,74 +952,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 18,
-      "TagComponent": {
-        "Name": "Brush shapes / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12.95,
-          6.599847409781033,
-          100.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 19,
-      "TagComponent": {
-        "Name": "Brush shapes / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -9.05,
-          6.599847409781033,
-          100.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -1225,9 +963,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -11,
-          7.699847409781033,
-          101
+          -11.0,
+          8.3908,
+          101.0
         ],
         "Rotation": [
           0,
@@ -1235,8 +973,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          1.1496,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1279,9 +1017,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -12.85,
-          8.299847409781034,
-          101.1
+          -11.0,
+          8.2998,
+          101.11
         ],
         "Rotation": [
           0,
@@ -1300,71 +1038,18 @@
         "Contents": "Brush shapes",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 22,
-      "TagComponent": {
-        "Name": "Brush shapes / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12.85,
-          7.949847409781033,
-          101.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "First an image tiled over the ground ( Pattern:\nripples ), then one that sets the whole brush's shape\n( Alpha: boulders ), turned and scaled per stroke.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1374,74 +1059,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 23,
-      "TagComponent": {
-        "Name": "Stamps / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.05,
-          6.6006103608758675,
-          72.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 24,
-      "TagComponent": {
-        "Name": "Stamps / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          12.95,
-          6.6006103608758675,
-          72.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -1453,9 +1070,9 @@
       },
       "TransformComponent": {
         "Position": [
-          11,
-          7.700610360875868,
-          73
+          11.0,
+          8.3916,
+          73.0
         ],
         "Rotation": [
           0,
@@ -1463,8 +1080,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          0.7141,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1507,9 +1124,9 @@
       },
       "TransformComponent": {
         "Position": [
-          9.15,
-          8.300610360875869,
-          73.1
+          11.0,
+          8.3006,
+          73.11
         ],
         "Rotation": [
           0,
@@ -1528,71 +1145,18 @@
         "Contents": "Stamps",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 27,
-      "TagComponent": {
-        "Name": "Stamps / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.15,
-          7.950610360875868,
-          73.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "One click each with a height: a peak, a crater, a\nvolcano, a mesa and terraces. [ and ] turn the stamp\nbefore you press.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1602,74 +1166,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 28,
-      "TagComponent": {
-        "Name": "Erosion / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12.95,
-          6.599847409781033,
-          72.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 29,
-      "TagComponent": {
-        "Name": "Erosion / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -9.05,
-          6.599847409781033,
-          72.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -1681,9 +1177,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -11,
-          7.699847409781033,
-          73
+          -11.0,
+          8.3908,
+          73.0
         ],
         "Rotation": [
           0,
@@ -1691,8 +1187,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          0.7596,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1735,9 +1231,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -12.85,
-          8.299847409781034,
-          73.1
+          -11.0,
+          8.2998,
+          73.11
         ],
         "Rotation": [
           0,
@@ -1756,71 +1252,18 @@
         "Contents": "Erosion",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 32,
-      "TagComponent": {
-        "Name": "Erosion / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12.85,
-          7.949847409781033,
-          73.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The same hill three times: as it was stamped, after\nThermal erosion let its steep sides slide down, and\nafter Hydro erosion let rain cut gullies into it.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1830,74 +1273,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 33,
-      "TagComponent": {
-        "Name": "Flatten and Ramp / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.05,
-          5.7537346456092155,
-          -3.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 34,
-      "TagComponent": {
-        "Name": "Flatten and Ramp / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          12.95,
-          5.7537346456092155,
-          -3.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -1909,9 +1284,9 @@
       },
       "TransformComponent": {
         "Position": [
-          11,
-          6.853734645609216,
-          -3
+          11.0,
+          7.5447,
+          -3.0
         ],
         "Rotation": [
           0,
@@ -1919,8 +1294,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          1.3485,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1963,9 +1338,9 @@
       },
       "TransformComponent": {
         "Position": [
-          9.15,
-          7.453734645609217,
-          -2.9
+          11.0,
+          7.4537,
+          -2.89
         ],
         "Rotation": [
           0,
@@ -1984,71 +1359,18 @@
         "Contents": "Flatten and Ramp",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 37,
-      "TagComponent": {
-        "Name": "Flatten and Ramp / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.15,
-          7.103734645609216,
-          -2.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Flatten brought this ground to 12 metres; Ramp joined\nit to the road, click to click.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2058,74 +1380,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 38,
-      "TagComponent": {
-        "Name": "Visibility / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12.95,
-          6.6006103608758675,
-          -18.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 39,
-      "TagComponent": {
-        "Name": "Visibility / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -9.05,
-          6.6006103608758675,
-          -18.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -2137,9 +1391,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -11,
-          7.700610360875868,
-          -18
+          -11.0,
+          8.3916,
+          -18.0
         ],
         "Rotation": [
           0,
@@ -2147,8 +1401,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          0.8116,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2191,9 +1445,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -12.85,
-          8.300610360875869,
-          -17.9
+          -11.0,
+          8.3006,
+          -17.89
         ],
         "Rotation": [
           0,
@@ -2212,71 +1466,18 @@
         "Contents": "Visibility",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 42,
-      "TagComponent": {
-        "Name": "Visibility / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -12.85,
-          7.950610360875868,
-          -17.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Visibility opens the ground: see it, fall and trace\nrays through it. Take the stairs into the cellar.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2286,74 +1487,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 43,
-      "TagComponent": {
-        "Name": "Eight layers / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          7.05,
-          6.60022888532845,
-          -46.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 44,
-      "TagComponent": {
-        "Name": "Eight layers / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          10.95,
-          6.60022888532845,
-          -46.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -2365,9 +1498,9 @@
       },
       "TransformComponent": {
         "Position": [
-          9,
-          7.700228885328451,
-          -46
+          9.0,
+          8.3912,
+          -46.0
         ],
         "Rotation": [
           0,
@@ -2375,8 +1508,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          1.0404,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2419,9 +1552,9 @@
       },
       "TransformComponent": {
         "Position": [
-          7.15,
-          8.300228885328451,
-          -45.9
+          9.0,
+          8.3002,
+          -45.89
         ],
         "Rotation": [
           0,
@@ -2440,71 +1573,18 @@
         "Contents": "Eight layers",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 47,
-      "TagComponent": {
-        "Name": "Eight layers / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          7.15,
-          7.950228885328451,
-          -45.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Walk across the strips and listen: the steps ask\nTerrain.GetLayer what they stand on. Close to, the\nlayers with Relief have real stones and ripples.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2514,74 +1594,6 @@
           0,
           1
         ]
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 48,
-      "TagComponent": {
-        "Name": "Craters / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -10.95,
-          6.60022888532845,
-          -63.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
-      }
-    },
-    {
-      "Type": 5,
-      "ID": 49,
-      "TagComponent": {
-        "Name": "Craters / post",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -7.05,
-          6.60022888532845,
-          -63.1
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.05,
-          0.95,
-          0.05
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 6
       }
     },
     {
@@ -2593,9 +1605,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -9,
-          7.700228885328451,
-          -63
+          -9.0,
+          8.3912,
+          -63.0
         ],
         "Rotation": [
           0,
@@ -2603,8 +1615,8 @@
           0
         ],
         "Scale": [
-          2.1,
-          0.95,
+          0.7596,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2647,9 +1659,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -10.85,
-          8.300228885328451,
-          -62.9
+          -9.0,
+          8.3002,
+          -62.89
         ],
         "Rotation": [
           0,
@@ -2668,71 +1680,18 @@
         "Contents": "Craters",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 52,
-      "TagComponent": {
-        "Name": "Craters / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -10.85,
-          7.950228885328451,
-          -62.9
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Shells fall here for a while. Terrain.Sculpt takes the\nground away and Terrain.Paint burns it; you, the grass\nand the collision follow at once.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4875,8 +3834,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -4887,10 +3844,622 @@
       }
     },
     {
-      "Type": 0,
-      "ID": 95,
+      "Type": 5,
+      "ID": 96,
       "TagComponent": {
-        "Name": "Workshop HUD",
+        "Name": "Terrain workshop / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.8077,
+          7.8995,
+          113.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 97,
+      "TagComponent": {
+        "Name": "Terrain workshop / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.1923,
+          7.8995,
+          113.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 98,
+      "TagComponent": {
+        "Name": "Falloffs / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.4216,
+          7.4238,
+          110.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 99,
+      "TagComponent": {
+        "Name": "Falloffs / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.5784,
+          7.4238,
+          110.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 100,
+      "TagComponent": {
+        "Name": "Brush shapes / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.9996,
+          7.4203,
+          100.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 101,
+      "TagComponent": {
+        "Name": "Brush shapes / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.0004,
+          7.4203,
+          100.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 102,
+      "TagComponent": {
+        "Name": "Stamps / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.4359,
+          7.4211,
+          72.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 103,
+      "TagComponent": {
+        "Name": "Stamps / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.5641,
+          7.4211,
+          72.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 104,
+      "TagComponent": {
+        "Name": "Erosion / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.6096,
+          7.4203,
+          72.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 105,
+      "TagComponent": {
+        "Name": "Erosion / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.3904,
+          7.4203,
+          72.98
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 106,
+      "TagComponent": {
+        "Name": "Flatten and Ramp / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.8015,
+          6.5742,
+          -3.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 107,
+      "TagComponent": {
+        "Name": "Flatten and Ramp / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.1985,
+          6.5742,
+          -3.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 108,
+      "TagComponent": {
+        "Name": "Visibility / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.6616,
+          7.4211,
+          -18.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 109,
+      "TagComponent": {
+        "Name": "Visibility / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -10.3384,
+          7.4211,
+          -18.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 110,
+      "TagComponent": {
+        "Name": "Eight layers / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.1096,
+          7.4207,
+          -46.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 111,
+      "TagComponent": {
+        "Name": "Eight layers / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.8904,
+          7.4207,
+          -46.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 112,
+      "TagComponent": {
+        "Name": "Craters / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -9.6096,
+          7.4207,
+          -63.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 113,
+      "TagComponent": {
+        "Name": "Craters / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.3904,
+          7.4207,
+          -63.02
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.6705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 114,
+      "TagComponent": {
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -4911,127 +4480,341 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "CanvasComponent": {
-        "Version": 2,
-        "Overlay": true,
-        "ReferenceSize": [
-          1920,
-          1080
-        ],
-        "WorldScale": 0.001,
-        "SortOrder": 10,
-        "Elements": [
-          {
-            "Id": 1,
-            "Parent": 0,
-            "Name": "Ground",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              985
-            ],
-            "Size": [
-              420,
-              32
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1
-            ],
-            "Text": "Ground: Gravel",
-            "FontSize": 24,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 115,
+          "TagComponent": {
+            "Name": "Station / Terrain workshop",
+            "Visibility": true
           },
-          {
-            "Id": 2,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+          "TransformComponent": {
             "Position": [
-              40,
-              1030
+              -6.5,
+              7.229,
+              117.5
             ],
-            "Size": [
-              420,
-              30
+            "Rotation": [
+              0,
+              0.0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Terrain workshop\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 116,
+          "TagComponent": {
+            "Name": "Station / Falloffs",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              10.0,
+              6.7533,
+              114.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
               1
             ],
-            "Text": "F: throw a shell    G: raise a mound    WASD: walk    Shift: run    Space: jump    Right mouse: orbit",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
-          }
-        ]
-      }
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Falloffs\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 117,
+          "TagComponent": {
+            "Name": "Station / Brush shapes",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -11.0,
+              6.7498,
+              104.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Brush shapes\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 118,
+          "TagComponent": {
+            "Name": "Station / Stamps",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.0,
+              6.7506,
+              76.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Stamps\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 119,
+          "TagComponent": {
+            "Name": "Station / Erosion",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -11.0,
+              6.7498,
+              76.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Erosion\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 120,
+          "TagComponent": {
+            "Name": "Station / Flatten and Ramp",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              11.0,
+              5.9037,
+              0.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Flatten and Ramp\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 121,
+          "TagComponent": {
+            "Name": "Station / Visibility",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -11.0,
+              6.7506,
+              -14.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Visibility\",\"Order\":7,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 122,
+          "TagComponent": {
+            "Name": "Station / Eight layers",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              9.0,
+              6.7502,
+              -42.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Eight layers\",\"Order\":8,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 123,
+          "TagComponent": {
+            "Name": "Station / Craters",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -9.0,
+              6.7502,
+              -59.5
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Craters\",\"Order\":9,\"Size\":[8,5,10],\"Stand\":[0.0,1.5,0.5],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

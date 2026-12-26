@@ -19,6 +19,8 @@
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
@@ -33,6 +35,7 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
 
     static constexpr const char *kGraphMacro{ "MKT_CANVAS_MATERIAL_GRAPH" };
+    static constexpr const char *kInSceneMacro{ "MKT_CANVAS_IN_SCENE" };
 
     TextRenderModule::TextRenderModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -44,6 +47,10 @@ namespace mikoto::renderer {
 
     auto TextRenderModule::SetCamera( const scene::Camera *camera ) -> void {
         mCamera = camera;
+    }
+
+    auto TextRenderModule::SetFilmShift( const float4x4 &shift ) -> void {
+        mFilmShift = shift;
     }
 
     auto TextRenderModule::RegisterUpload( FrameGraph &graph ) -> void {
@@ -58,6 +65,7 @@ namespace mikoto::renderer {
 
         mWorldPipeline = graph.Create( CanvasStream::DescribePipeline( "Text_World", rhi::Format::eRGBA16_FLOAT )
             .AddMacro( kGraphMacro )
+            .AddMacro( kInSceneMacro )
             .SetDepthTest( true )
             .SetDepthFormat( rhi::Format::eD32 ) );
 
@@ -83,6 +91,7 @@ namespace mikoto::renderer {
 
         auto render{ FGTask::Raster( "Text_World" ) };
         mStream.DeclareReads( render );
+        ReadAirLight( render, graph ).Reads( graph.GetData<CameraModuleInfo>().mCameraData );
         graph.AddTask( render
             .Reads( FGPipelineStage::eVertexShader, mRecordBuffer )
             .Reads( FGPipelineStage::ePixelShader, mRecordBuffer )
@@ -102,6 +111,7 @@ namespace mikoto::renderer {
 
         auto render{ FGTask::Raster( "Text_BehindWater" ) };
         mStream.DeclareReads( render );
+        ReadAirLight( render, graph ).Reads( graph.GetData<CameraModuleInfo>().mCameraData );
         graph.AddTask( render
             .Reads( FGPipelineStage::eVertexShader, mRecordBuffer )
             .Reads( FGPipelineStage::ePixelShader, mRecordBuffer )
@@ -127,7 +137,8 @@ namespace mikoto::renderer {
             .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
             .AddRenderTarget( color, rhi::kColorBlack, rhi::LoadOp::eLoad )
             .AddDepthTarget( depth, rhi::LoadOp::eLoad ) );
-        Draw( context, mWorldPipeline, blackboard.Get<GeomShadingModuleInfo>().mDefaultSampler, 0, mWorldQuads, false );
+        Draw( context, mWorldPipeline, blackboard.Get<GeomShadingModuleInfo>().mDefaultSampler, 0, mWorldQuads, false,
+            context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ) );
         context.EndRender();
     }
 
@@ -161,7 +172,7 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    auto TextRenderModule::Draw( RasterContext &context, FGPipelineHandle pipeline, FGSamplerHandle sampler, u32 first, u32 count, bool isEncoded ) const -> void {
+    auto TextRenderModule::Draw( RasterContext &context, FGPipelineHandle pipeline, FGSamplerHandle sampler, u32 first, u32 count, bool isEncoded, u64 camera ) const -> void {
         const auto [width, height]{ InferDimensions( mResolution ) };
 
         context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( static_cast<f32>( width ), static_cast<f32>( height ) ) ) );
@@ -173,6 +184,7 @@ namespace mikoto::renderer {
             .mTargetSize = { width, height },
             .mIsEncoded = isEncoded,
             .mTexts = context.GetAddress( mRecordBuffer ),
+            .mCamera = camera,
         } );
     }
 
@@ -247,14 +259,15 @@ namespace mikoto::renderer {
     }
 
     auto TextRenderModule::AddWorldText( TransferContext &context, const SceneText &item ) -> void {
-        const auto viewProjection{ SceneTexts::GetViewProjection( item, mCamera ) };
+        const auto steady{ SceneTexts::GetViewProjection( item, mCamera ) };
 
-        if ( !viewProjection ) {
+        if ( !steady ) {
             return;
         }
 
-        auto text{ mTexts.PlaceInWorld( item, *viewProjection, mStream.GetFreeCount() ) };
-        text.mRecord = AddRecord( context, *item.mText, glm::inverse( *viewProjection ) );
+        const auto viewProjection{ mFilmShift * *steady };
+        auto text{ mTexts.PlaceInWorld( item, viewProjection, mStream.GetFreeCount() ) };
+        text.mRecord = AddRecord( context, *item.mText, glm::inverse( viewProjection ) );
         mStream.AddText( context, text );
     }
 

@@ -18,7 +18,7 @@ using Mikoto;
 /// Station 1, distance. Every Interval seconds a shell lands on the next impact point down the
 /// range: its flash swells and fades and its CameraShakeSource plays. A source shakes the camera
 /// fully within its InnerRadius and not at all past its OuterRadius, so the far impacts are
-/// gentler. The HUD names the impact and its distance from the camera.
+/// gentler. The interface names the impact and its distance from the camera.
 /// </summary>
 public sealed class ImpactRange : Behaviour
 {
@@ -42,15 +42,15 @@ public sealed class ImpactRange : Behaviour
     public string FlashPrefix = "Impact flash ";
     public int ImpactCount = 4;
     public string CameraName = "Orbit camera";
-    public string HudName = "Shake HUD";
 
     private readonly List<(CameraShakeSource Source, Actor Impact, Actor Flash)> _impacts = [];
     private Actor? _camera;
-    private Canvas? _hud;
     private float _timer;
     private int _next;
     private int _current = -1;
     private float _flashAge = float.MaxValue;
+
+    private void Awake() => Demo.AddControls(panel => panel.Readout("Impact", DescribeDistance), 2);
 
     private void Start()
     {
@@ -68,7 +68,6 @@ public sealed class ImpactRange : Behaviour
         }
 
         _camera = Actor.Find(CameraName);
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
         _timer = Interval;
     }
 
@@ -89,7 +88,6 @@ public sealed class ImpactRange : Behaviour
         }
 
         AnimateFlash();
-        ShowDistance();
     }
 
     private void Land(int index)
@@ -119,15 +117,15 @@ public sealed class ImpactRange : Behaviour
         _impacts[_current].Flash.Transform!.LocalScale = Vector3.One * (size * 0.5f / SphereRadius);
     }
 
-    private void ShowDistance()
+    private string DescribeDistance()
     {
-        if (_hud is null || _camera is null || _current < 0)
+        if (_camera is null || _current < 0)
         {
-            return;
+            return "";
         }
 
         var (source, impact, _) = _impacts[_current];
         float distance = (impact.Transform!.Position - _camera.Transform!.Position).Magnitude;
-        _hud.SetText("Range", $"Impact {_current + 1}: {distance:0} m from the camera    full within {source.InnerRadius:0} m, nothing past {source.OuterRadius:0} m");
+        return $"{distance:0} m away; full within {source.InnerRadius:0} m, nothing past {source.OuterRadius:0} m";
     }
 }

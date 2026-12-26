@@ -23,6 +23,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/ClusterLists.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -32,37 +33,25 @@
 namespace mikoto::renderer {
 
     inline constexpr core::u32 kMaxActiveLights{ 16'384 };
-    inline constexpr core::u32 kMaxLightPerCluster{ 256 };
-    /** Matches LightCulling_Comp.slang's group size and small-light-set threshold. */
-    inline constexpr core::u32 kLightCullingGroupSize{ 128 };
+
     /**
-     * Dense clusters reuse the light-list storage as one bit per active-light
-     * slot. Keep this stride consistent with ClusteringLights_Helpers.slang.
+     * The view's light grid as shaders find it, through CameraData::mLights ( base/SceneLights.slang ).
+     * The light list starts with the suns, then every other light that reaches into the view, then
+     * those that only a wider capture of the view can see.
      */
-    inline constexpr core::u32 kClusterLightMaskBits{ 32 };
-    inline constexpr core::u32 kClusterLightStorageWords{ glm::max( kMaxLightPerCluster, ( kMaxActiveLights + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits ) };
-
-    /** The size of the light grid. */
-    struct ClusteredShadingParams {
-        core::float4 mGridSize{};
-        core::u32 mActiveLightCount{};
+    struct LightGridFrame {
+        core::u64 mLists{};       /**< ClusterLists::GetLists */
+        core::u64 mIndices{};     /**< ClusterLists::GetIndices */
+        core::u64 mReaches{};     /**< LightReach per light */
+        core::u64 mDetails{};     /**< LightDetails per light */
+        core::uint4 mGrid{};      /**< clusters across, down and in depth, and all of them */
+        core::u32 mSunCount{};    /**< no cluster lists them: they reach everywhere */
+        core::u32 mViewCount{};   /**< suns and lights in the view */
+        core::u32 mLightCount{};  /**< all of them */
+        core::u32 mCapacity{};    /**< entries mIndices has room for */
     };
 
-    /** A cell of the light grid and the lights that reach it. */
-    struct ClusterParameters {
-        core::float4 mCenter{};
-        core::float4 mClosestPoint{};
-        core::float4 mDistanceSquared{};
-
-        core::float4 mMinPoint{};
-        core::float4 mMaxPoint{};
-
-        core::u32 mCount{};
-        core::u32 mPadding[3]{};
-        core::u32 mLightIndices[kClusterLightStorageWords]{};
-    };
-
-    /** A light as shaders read it. */
+    /** A light of the scene. Shaders read it in two parts, LightReach and LightDetails. */
     struct alignas( 16 ) LightParameters {
         core::float4 mPosition{};
         core::float4 mDirection{}; /**< w marks the directional light used as the atmospheric sun. */
@@ -90,6 +79,31 @@ namespace mikoto::renderer {
         // Bindless texture/sampler, manual sRGB decode, source mip count.
         glm::uvec4 mAreaEmission{ 0xffffffffu, 0xffffffffu, 0, 0 };
         core::float4 mAreaEmissionUv{ 1, 1, 0, 0 };
+    };
+
+    /** What decides whether a light reaches a point: read for every light of a cluster ( base/LightInfo.slang ). */
+    struct alignas( 16 ) LightReach {
+        core::float4 mPosition{};
+        core::float4 mDirection{};
+
+        core::f32 mCutOff{};
+        core::f32 mOuterCutOff{};
+        core::f32 mRadius{};
+        core::i32 mActiveLightType{};
+    };
+
+    /** The rest of a light: read for those that do. */
+    struct alignas( 16 ) LightDetails {
+        core::float4 mDiffuse{};
+        core::float4 mAreaAxisX{};
+        core::float4 mAreaAxisY{};
+        glm::uvec4 mAreaEmission{};
+        core::float4 mAreaEmissionUv{};
+
+        core::f32 mIntensity{};
+        core::i32 mShadowIndex{};
+        core::u32 mShadowSlot{};
+        core::f32 mPadding{};
     };
 
     /** World-space light extraction shared by views of a prepared world revision.
@@ -144,41 +158,50 @@ namespace mikoto::renderer {
         GeometryPipelines mDepthPipelines{};
 
         // GBuffer
-        FGTextureHandle mGBufferPositionTarget{};
-        FGTextureHandle mGBufferNormalTarget{};
+        // What each pixel's mesh leaves for later passes ( base/SurfaceGuides.slang ).
+        FGTextureHandle mGBufferDistanceTarget{}; /**< meters along the view axis; 0 without a mesh */
+        FGTextureHandle mGBufferNormalTarget{};   /**< in the world, octahedral; alpha 0 without a mesh */
         FGTextureHandle mGBufferContourTarget{}; /**< RGB contour colour; alpha = width / 12. */
         FGTextureHandle mGBufferColorTarget{};
         FGTextureHandle mGBufferEmissiveTarget{};
         GeometryPipelines mGBufferPipelines{};
 
         /**
-         * Visibility buffer (SceneRenderSettings::mVisibilityBufferEnabled). The
-         * depth passes ( seed and recovery with occlusion ) also write mVisibilityTarget,
-         * ( instance slot, mesh triangle ) per pixel, and the G-buffer guides above are
-         * resolved from it in compute, not rasterized.
+         * Whether the depth passes ( seed and recovery with occlusion ) also write mVisibilityTarget,
+         * ( instance slot, mesh triangle ) per pixel. SurfaceModule then fills the guides above from
+         * it; without it, in path tracing, they are drawn.
          */
         bool mVisibilityBufferEnabled{};
         FGTextureHandle mVisibilityTarget{};
         // Opaque instances (no discard) and MASK/BLEND coverage instances.
         GeometryPipelines mVisibilityPipelines{};
         GeometryPipelines mVisibilityCoveragePipelines{};
-        FGPipelineHandle mVisibilityResolvePipeline{};
+        // The same for clusters, opaque and mask.
+        eastl::array<FGPipelineHandle, 2> mClusterPipelines{};
+        // Small clusters are drawn by a compute shader into a picture of their own, then merged.
+        FGBufferHandle mSmallClusterTarget{};
+        FGPipelineHandle mSmallClusterClearPipeline{};
+        FGPipelineHandle mSmallClusterPipeline{};
+        FGPipelineHandle mSmallClusterMergePipeline{};
 
         // Light culling
-        core::u32 mClusterCount{};
-        FGBufferHandle mClusterBuffer{};
+        core::uint4 mClusterGrid{};      /**< clusters across, down and in depth, and all of them */
+        FGBufferHandle mClusterBounds{}; /**< a box in view space per cluster */
 
         FGSamplerHandle mAreaEmissionSampler{};
-        core::u32 mLightsBufferCount{};
-        FGBufferHandle mLightsBuffer{};
+        FGBufferHandle mLightReaches{};
+        FGBufferHandle mLightDetails{};
+        FGBufferHandle mLightLists{};
+        FGBufferHandle mLightIndices{};
+        FGBufferHandle mLightGrid{}; /**< LightGridFrame; CameraData::mLights points at it */
 
         FGPipelineHandle mAabbGenPipeline{};
-        FGPipelineHandle mLightCullingPipeline{};
 
         core::u32 mActiveLightCount{};
-
-        core::float4 mGridSize{};
     };
+
+    /** Declares what a pass needs to light surfaces: the light list, its grid and their record. */
+    auto ReadLights( FGTask &task, const FrameGraph &graph ) -> void;
 
     /** Draws depth and identifiers before shading, and sorts the lights into a grid. */
     class PrepassModule {
@@ -206,6 +229,9 @@ namespace mikoto::renderer {
          * missed into the same depth ( and visibility ) target. No-op without occlusion. */
         auto RegisterOcclusionRecovery( FrameGraph &graph ) -> void;
 
+        /** After GeometryModule::RegisterClusterCulling: draws what it found into the same targets. */
+        auto RegisterClusterDepth( FrameGraph &graph, VirtualPhase phase ) -> void;
+
         /**
          * https://rtouti.github.io/graphics/perlin-noise-algorithm
          * Each registers a 1024x1024 fullscreen draw and readback, once per graph.
@@ -220,33 +246,38 @@ namespace mikoto::renderer {
          */
         auto SetFractalBrownianMotionParameters( const FractalBrownianMotionParameters &parameters ) -> void;
 
+        MKT_NODISCARD auto GetLightStatistics() const -> const ClusterListStatistics &;
         MKT_NODISCARD auto GetFractalBrownianMotionParameters() const -> FractalBrownianMotionParameters;
 
     private:
         // [Internal usage]
 
         // Replaces the rasterized G-buffer pass when the visibility buffer is enabled.
-        auto RegisterVisibilityResolve( FrameGraph &graph ) -> void;
 
         // One depth ( or visibility ) raster of a camera stream.
         auto RegisterDepthStream( FrameGraph &graph, const char *name, GeometryStream stream, bool clear ) -> void;
 
-        auto SetupLightList( TransferContext &ctx, FGBufferHandle lightBuffer, FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void;
+        // The clusters that VirtualCulling sorts out as small.
+        auto RegisterSmallClusters( FrameGraph &graph, VirtualPhase phase ) -> void;
+
+        auto SetupLightList( TransferContext &ctx, FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void;
 
     private:
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
+        core::u32 mSunCount{};
+        core::u32 mViewLightCount{};
         core::u32 mActiveLights{};
-        core::u32 mGridSizeX{ 12 };
-        core::u32 mGridSizeY{ 12 };
-        core::u32 mGridSizeZ{ 24 };
-        core::u32 mNumClusters{ mGridSizeX * mGridSizeY * mGridSizeZ };
 
         bool mGBufferGeometryEnabled{ true };
         bool mVisibilityBufferRequested{};
 
         eastl::vector<LightParameters> mLights{};
+        eastl::vector<core::usize> mCaptureLights{};// scratch of SetupLightList
+        eastl::vector<LightReach> mLightReaches{};
+        eastl::vector<LightDetails> mLightDetails{};
+        ClusterLists mLightLists{};
 
         FractalBrownianMotionParameters mFractalBrownianMotionParameters{};
 

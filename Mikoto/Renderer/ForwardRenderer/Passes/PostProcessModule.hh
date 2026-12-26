@@ -130,7 +130,9 @@ namespace mikoto::renderer {
 
         FGBufferHandle mExposureHistogram{};
         FGBufferHandle mExposureHistory{};
-        scene::AutoExposureSettings mExposureSettings{};
+        FGBufferHandle mExposureReadback{};
+        scene::ExposureSettings mExposureSettings{};
+        eastl::optional<core::f32> mMeteredEv{}; /**< A few frames old; empty unless the view is automatic. */
         core::f32 mExposureDeltaTime{};
         bool mResetExposure{ true };
 
@@ -213,11 +215,11 @@ namespace mikoto::renderer {
         auto RegisterInfiniteGrid( FrameGraph& graph ) -> void;
         auto SetInfiniteGridSettings( const InfiniteGridSettings &settings ) -> void;
 
+        /** The exposure an automatic view was last given. Passes before the metering read the last frame's. */
+        auto RegisterExposureHistory( FrameGraph &graph ) -> void;
+
         auto SetEnableBloom( bool value ) -> void;
         auto GetBloomSettings() -> BloomSettings&;
-
-        auto SetGamma( core::f32 gamma ) -> void;
-        auto SetExposure( core::f32 exposure ) -> void;
 
         auto SetGtaoSettings( const GtaoSettings &settings ) -> void;
         auto SetSsaoSettings( const SsaoSettings &settings ) -> void;
@@ -269,10 +271,6 @@ namespace mikoto::renderer {
 
         // Bloom
         BloomSettings mBloomSettings{};
-
-        // Tonemap
-        core::f32 mGamma{ 1.0f };
-        core::f32 mExposure{ 1.0f };
 
         // GTAO parameters update pass constants; denoise-pass count is captured
         // when the renderer rebuilds the graph, just like the AO method itself.

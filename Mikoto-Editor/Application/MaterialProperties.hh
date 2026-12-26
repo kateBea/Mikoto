@@ -15,6 +15,8 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_MATERIAL_PROPERTIES_HH
 #define MIKOTO_EDITOR_APPLICATION_MATERIAL_PROPERTIES_HH
 
+#include <EASTL/optional.h>
+
 #include <Material/PostProcessMaterial.hh>
 #include <Scene/PostProcessVolume.hh>
 
@@ -43,8 +45,12 @@ namespace mikoto::editor {
     auto DrawColorGradient( material::ColorGradientSettings &settings, GradientDomain domain ) -> bool;
     auto DrawFilmGrainSettings( material::FilmGrainSettings &settings ) -> bool;
     auto DrawPostProcessAdjustments( material::PostProcessMaterial &material ) -> bool;
-    auto DrawAutoExposureSettings( scene::AutoExposureSettings &settings, const scene::World *scene, bool showScope = true ) -> bool;
-    auto DrawCameraAutoExposure( scene::Camera &camera, const scene::World *scene ) -> bool;
+    /**
+     * What the mode of an exposure uses, and nothing else.
+     * @param meteredEv The brightness the view was last measured at, shown beside the settings.
+     */
+    auto DrawExposureSettings( scene::ExposureSettings &settings, const scene::World *scene, eastl::optional<core::f32> meteredEv = {}, bool showScope = true ) -> bool;
+    auto DrawCameraExposure( scene::Camera &camera, const scene::World *scene, eastl::optional<core::f32> meteredEv ) -> bool;
 }
 
 #endif// MIKOTO_EDITOR_APPLICATION_MATERIAL_PROPERTIES_HH

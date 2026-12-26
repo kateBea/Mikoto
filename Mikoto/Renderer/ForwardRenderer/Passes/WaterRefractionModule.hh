@@ -28,6 +28,9 @@ namespace mikoto::scene {
 }
 
 namespace mikoto::renderer {
+    /** The captures see this many times the view's width and height ( GetWaterRefractionCamera ). */
+    inline constexpr core::f32 kWaterRefractionGuardBand{ 2.0f };
+
     class GeometryShadingModule;
     class TerrainModule;
 
@@ -65,6 +68,8 @@ namespace mikoto::renderer {
          * @param scale Linear resolution relative to the main view, in [0.25, 1].
          */
         auto SetResolutionScale( core::f32 scale ) -> void;
+        /** The largest error of a level of detail, in the capture's pixels; zero draws full meshes. */
+        auto SetLodError( core::f32 pixels ) -> void;
 
         auto RegisterPasses( FrameGraph &graph, GeometryShadingModule &geometry,
             TerrainModule &terrain, core::u32 capacity ) -> void;
@@ -92,6 +97,7 @@ namespace mikoto::renderer {
         GeometryViewBatch mViews{};
         const scene::Camera *mCamera{};
         core::f32 mResolutionScale{ .5f };
+        core::f32 mLodError{};
         rhi::RenderResolution mResolution{};
     };
 }

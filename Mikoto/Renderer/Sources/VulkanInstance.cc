@@ -335,6 +335,7 @@ namespace mikoto::renderer::vulkan {
              mFeatures12.descriptorBindingSampledImageUpdateAfterBind &&
              mFeatures12.descriptorBindingStorageBufferUpdateAfterBind &&
              mFeatures12.descriptorBindingStorageImageUpdateAfterBind &&
+             mFeatures12.descriptorBindingUpdateUnusedWhilePending &&
              mFeatures12.descriptorBindingPartiallyBound && mFeatures12.descriptorBindingVariableDescriptorCount ) {
             supported |= GpuFeatureSupportFlagsBits::BindlessDescriptorTables;
         }
@@ -384,6 +385,10 @@ namespace mikoto::renderer::vulkan {
             if ( mMeshFeatures.meshShaderQueries ) {
                 supported |= GpuFeatureSupportFlagsBits::MeshShaderQueries;
             }
+        }
+
+        if ( mFeatures12.shaderBufferInt64Atomics ) {
+            supported |= GpuFeatureSupportFlagsBits::BufferInt64Atomics;
         }
 
         if ( IsExtensionAvailable( VK_EXT_DEVICE_FAULT_EXTENSION_NAME ) && mFaultFeatures.deviceFault ) {

@@ -1,0 +1,45 @@
+# Four hundred dragons of 871,000 triangles each: 348 million, and the picture has two.
+{
+  "Version": 1,
+  "Project": "Virtual Geometry",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Virtual_Geometry.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 2,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 120,
+    "BloomEnabled": true,
+    "VirtualGeometry": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      3.2,
+      2.6,
+      5.2
+    ],
+    "Direction": [
+      -0.379,
+      -0.1197,
+      -0.9176
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 600,
+    "MovementSpeed": 5,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

@@ -7,7 +7,7 @@ Material:
   OpenPBR:
     Base:
       Weight: 1.0
-      Color: [1.0, 1.0, 1.0]
+      Color: [0.32, 0.32, 0.33]
       DiffuseRoughness: 0.0
       Metalness: 0.0
     Specular:
@@ -67,7 +67,7 @@ Material:
     DecalChannels: 63
     Bloom: false
     Checkerboard:
-      Enabled: true
+      Enabled: false
       CellSize: 0.4
       ColorA: [0.0392156862745098, 0.043137254901960784, 0.043137254901960784]
       ColorB: [0.4117647058823529, 0.4588235294117647, 0.49019607843137253]

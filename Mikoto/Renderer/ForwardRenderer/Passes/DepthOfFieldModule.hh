@@ -61,6 +61,8 @@ namespace mikoto::renderer {
         explicit DepthOfFieldModule( rhi::RenderResolution resolution );
 
         auto SetCamera( const scene::Camera *camera ) -> void;
+        /** The distance in focus this frame ( CameraFocusTracker ). */
+        auto SetFocusDistance( core::f32 meters ) -> void;
         auto RegisterPasses( FrameGraph &graph, bool enabled ) -> void;
         auto SetQuality( DepthOfFieldQuality quality, bool visualize ) -> void;
 
@@ -104,6 +106,7 @@ namespace mikoto::renderer {
 
     private:
         const scene::Camera *mCamera{};
+        core::f32 mFocusDistance{ scene::DepthOfFieldSettings{}.mFocusDistance };
         core::uint2 mSize{};
         core::uint2 mHalfSize{};
         bool mVisualize{};

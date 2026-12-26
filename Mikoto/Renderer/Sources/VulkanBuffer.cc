@@ -249,23 +249,9 @@ namespace mikoto::renderer::vulkan {
         allocator->SetAllocationName( mAllocation.mAllocation, mDebugName.c_str() );
 
         if ( !mUploadContents.IsEmpty() ) {
-            core::u64 fenceValue{ 0 };
-            renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-            renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eTransfer ) };
-
-            cmd->Open( { .mScopeName = string::Format( "Buffer upload: {}", mDebugName ) } );
-            cmd->Write( this, mUploadContents->GetData(), mUploadContents->GetSize() );
-
-            cmd->Close();
-
-            // Signal fenceValue on one fence on completion of these
-            // commands, then we wait for that completion this blocks the caller
-            // but client should ideally offload this task to worker threads
-            const auto submitInfo{ renderer::rhi::SubmitInfo{}
-                .AddSignal( fence, fenceValue )
-                .AddCommandList( cmd ) };
-            mDevice->GetQueue( renderer::rhi::QueueType::eTransfer )->ExecuteCommandLists( submitInfo );
-            ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );
+            core::checked_cast<Device*>( mDevice )->GetUploads().Submit( rhi::QueueType::eTransfer, string::Format( "Buffer upload: {}", mDebugName ), mUploadContents->GetSize(), [this]( rhi::ICommandList& commands ) {
+                commands.Write( this, mUploadContents->GetData(), mUploadContents->GetSize() );
+            } );
         }
 
         if ( !mKeepInitializerResources ) {

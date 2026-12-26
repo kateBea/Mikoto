@@ -27,8 +27,9 @@
 // with r the point's radius, w the width scale of a traced subset, T the tangent and n_0 a normal
 // fixed per strand from its root, so the strips do not twist with the camera. The normal rows hold
 // T: the hair BSDF works in the fibre's frame ( EvaluateHairSurface ), and the strip's UV across it
-// gives h. Strands move every frame and are rewritten in place: no motion history.
+// gives h.
 
+#include "base/Hair_Types.slang"
 #include "base/Memory_Helpers.slang"
 
 static const uint kHairSurfaceGroupSize = 256;
@@ -45,6 +46,10 @@ struct HairSurfaceParameters {
     uint mRows;         // strips: two per traced strand
     uint mStride;       // spreads a traced subset over the groom ( GetHairStrandStride )
     float mWidthScale;  // strands / traced strands
+    uint64_t mPrevious; // HairStorage::ePreviousFrame
+    uint64_t mLooks;    // HairStorage::eLooks, or 0 without a material of its own
+    uint mIsReset;      // it starts anew, so it has no motion
+    uint mPadding;
 };
 MKT_DECLARE_PUSH_CONSTANT( HairSurfaceParameters, parameters );
 
@@ -102,7 +107,18 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float3 position = centre.xyz + across * ( side * centre.w * parameters.mWidthScale );
 
     rows[current] = float4( position, 0.0 );
-    rows[previous] = float4( position, 0.0 );
+    // Moved with its point; a turn of the strip is too small to matter.
+    float3 step = parameters.mIsReset != 0 ? float3( 0.0 ) : LoadBufferValue<float4>( parameters.mPrevious, ( first + point ) * sizeof( float4 ) ).xyz - centre.xyz;
+    rows[previous] = float4( position + step, 0.0 );
     rows[tangentRow] = float4( tangent, 0.0 );
-    rows[colorRow] = float4( 1.0 );
+
+    // Square roots mix better between points, and roughness goes along in w ( EvaluateHairSurface ).
+    float4 look = float4( 1.0 );
+
+    if ( parameters.mLooks != 0 ) {
+        HairLook own = UnpackHairLook( LoadBufferValue<uint2>( parameters.mLooks, ( first + point ) * sizeof( uint2 ) ) );
+        look = float4( sqrt( own.mColor ), own.mLongitudinalRoughness );
+    }
+
+    rows[colorRow] = look;
 }

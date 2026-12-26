@@ -1,6 +1,5 @@
 # OpenPBR Surface, parameter by parameter: each row sweeps one parameter from left to right,
 # everything else at the specification's defaults. Compare raster and the path tracer on it.
-
 {
   "Version": 5,
   "RelativeAssetPaths": true,
@@ -20,6 +19,62 @@
     "AerialDistance": 160
   },
   "Objects": [
+    {
+      "Type": 0,
+      "ID": 170,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
     {
       "Type": 4,
       "ID": 1,
@@ -10275,10 +10330,194 @@
           0,
           0,
           1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":5}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 165,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
         ],
-        "Gamma": 2.2,
-        "Exposure": 1.0
-      }
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 166,
+          "TagComponent": {
+            "Name": "Station / Base and specular",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.45,
+              3.85,
+              4.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Base and specular\",\"Order\":1,\"Size\":[4.0,4.05,12.5],\"Stand\":[0.0,2.05,4.25],\"Target\":[0.0,2.0,-4.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 167,
+          "TagComponent": {
+            "Name": "Station / Anisotropy and coat",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -4.15,
+              3.85,
+              4.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Anisotropy and coat\",\"Order\":2,\"Size\":[4.0,4.05,12.5],\"Stand\":[0.0,2.05,4.25],\"Target\":[0.0,2.0,-4.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 168,
+          "TagComponent": {
+            "Name": "Station / Fuzz, transmission and the rest",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              4.15,
+              3.85,
+              4.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Fuzz, transmission and the rest\",\"Order\":3,\"Size\":[4.0,4.05,12.5],\"Stand\":[0.0,2.05,4.25],\"Target\":[0.0,2.0,-4.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 169,
+          "TagComponent": {
+            "Name": "Station / Emission and dispersion",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12.45,
+              3.85,
+              4.25
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Emission and dispersion\",\"Order\":4,\"Size\":[4.0,4.05,12.5],\"Stand\":[0.0,2.05,4.25],\"Target\":[0.0,2.0,-4.25]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

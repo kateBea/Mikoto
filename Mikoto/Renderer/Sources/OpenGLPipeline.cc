@@ -240,6 +240,7 @@ namespace mikoto::renderer::opengl {
         glColorMask( writeMask[0], writeMask[1], writeMask[2], writeMask[3] );
 
         opengl::SetCapability( GL_SAMPLE_SHADING, mGraphics.mEnableSampleRateShading );
+        opengl::SetCapability( GL_SAMPLE_ALPHA_TO_COVERAGE, mGraphics.mAlphaToCoverage );
         glMinSampleShading( 1.0f );
         glDisable( GL_STENCIL_TEST );
 

@@ -106,6 +106,29 @@ uint InterlockedMaxBufferUint( uint64_t address, uint byteOffset, uint value ) {
     return previous;
 }
 
+// Lowers a word to at most value atomically.
+void InterlockedMinBufferUint( uint64_t address, uint byteOffset, uint value ) {
+#if defined( MKT_SUPPORT_D3D12 )
+    RWByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) )];
+    buffer.InterlockedMin( uint( address ) + byteOffset, value );
+#else
+    uint *word = ( uint * )( address + byteOffset );
+    InterlockedMin( word[0], value );
+#endif
+}
+
+// Lowers a 64-bit number to at most value atomically, such as a depth with an identity below it. For devices with
+// GpuFeatureSupportFlagsBits::BufferInt64Atomics.
+void InterlockedMinBufferUint64( uint64_t address, uint byteOffset, uint64_t value ) {
+#if defined( MKT_SUPPORT_D3D12 )
+    RWByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) )];
+    buffer.InterlockedMin64( uint( address ) + byteOffset, value );
+#else
+    uint64_t *number = ( uint64_t * )( address + byteOffset );
+    InterlockedMin( number[0], value );
+#endif
+}
+
 // Writes value where the word equals compare, atomically ( hash-table slots ). Returns the word
 // before the call, so the write happened exactly when it equals compare.
 uint InterlockedCompareExchangeBufferUint( uint64_t address, uint byteOffset, uint compare, uint value ) {

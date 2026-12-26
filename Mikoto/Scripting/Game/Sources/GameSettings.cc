@@ -134,10 +134,12 @@ namespace mikoto::scripting {
         sDefaults.mShadowQuality = convert( project.mShadowQuality, GameShadowQuality::eHigh );
         sDefaults.mShadows = project.mCascadedShadowsEnabled;
         sDefaults.mAmbientOcclusion = project.mAmbientOcclusion.mMethod != renderer::AmbientOcclusionMethod::eNone;
-        sDefaults.mAntiAliasing = convert( project.mMultisampling, GameAntiAliasing::eMsaa8x );
+        sDefaults.mAntiAliasing = project.mAntiAliasing == renderer::AntiAliasing::eTemporal ? GameAntiAliasing::eTemporal
+                                                                                              : convert( renderer::GetSceneMultisampling( project ), GameAntiAliasing::eMsaa8x );
         sDefaults.mRenderResolution = convert( project.mResolution, GameRenderResolution::e2160p );
         sDefaults.mBloom = project.mBloom.mEnabled;
         sDefaults.mRayTracedShadows = project.mRayTracing.mShadowsEnabled && IsRayTracingSupported();
+        sDefaults.mIndirectLightQuality = convert( project.mRayTracing.mIndirectQuality, GameIndirectLightQuality::eBest );
 #else
         ( void )project;
 #endif
@@ -166,30 +168,34 @@ namespace mikoto::scripting {
                 base.mRenderResolution = GameRenderResolution::e720p;
                 base.mBloom = false;
                 base.mRayTracedShadows = false;
+                base.mIndirectLightQuality = GameIndirectLightQuality::eFast;
                 break;
             case GameQualityPreset::eMedium:
                 base.mShadowQuality = GameShadowQuality::eMedium;
                 base.mAmbientOcclusion = true;
-                base.mAntiAliasing = GameAntiAliasing::eOff;
+                base.mAntiAliasing = GameAntiAliasing::eTemporal;
                 base.mRenderResolution = GameRenderResolution::e1080p;
                 base.mBloom = true;
                 base.mRayTracedShadows = false;
+                base.mIndirectLightQuality = GameIndirectLightQuality::eBalanced;
                 break;
             case GameQualityPreset::eHigh:
                 base.mShadowQuality = GameShadowQuality::eHigh;
                 base.mAmbientOcclusion = true;
-                base.mAntiAliasing = GameAntiAliasing::eMsaa2x;
+                base.mAntiAliasing = GameAntiAliasing::eTemporal;
                 base.mRenderResolution = GameRenderResolution::e1440p;
                 base.mBloom = true;
                 base.mRayTracedShadows = false;
+                base.mIndirectLightQuality = GameIndirectLightQuality::eBalanced;
                 break;
             case GameQualityPreset::eUltra:
                 base.mShadowQuality = GameShadowQuality::eHigh;
                 base.mAmbientOcclusion = true;
-                base.mAntiAliasing = GameAntiAliasing::eMsaa4x;
+                base.mAntiAliasing = GameAntiAliasing::eTemporal;
                 base.mRenderResolution = GameRenderResolution::e2160p;
                 base.mBloom = true;
                 base.mRayTracedShadows = IsRayTracingSupported();
+                base.mIndirectLightQuality = GameIndirectLightQuality::eBest;
                 break;
             case GameQualityPreset::eCustom:
                 return base;
@@ -248,10 +254,11 @@ namespace mikoto::scripting {
                 values.mShadowQuality = readQuality( "ShadowQuality", values.mShadowQuality, GameShadowQuality::eHigh );
                 values.mShadows = quality["Shadows"].as<bool>( values.mShadows );
                 values.mAmbientOcclusion = quality["AmbientOcclusion"].as<bool>( values.mAmbientOcclusion );
-                values.mAntiAliasing = readQuality( "AntiAliasing", values.mAntiAliasing, GameAntiAliasing::eMsaa8x );
+                values.mAntiAliasing = readQuality( "AntiAliasing", values.mAntiAliasing, GameAntiAliasing::eTemporal );
                 values.mRenderResolution = readQuality( "RenderResolution", values.mRenderResolution, GameRenderResolution::e2160p );
                 values.mBloom = quality["Bloom"].as<bool>( values.mBloom );
                 values.mRayTracedShadows = quality["RayTracedShadows"].as<bool>( values.mRayTracedShadows );
+                values.mIndirectLightQuality = readQuality( "IndirectLightQuality", values.mIndirectLightQuality, GameIndirectLightQuality::eBest );
 
                 values.mMasterVolume = audio["Master"].as<core::f32>( values.mMasterVolume );
 
@@ -319,6 +326,7 @@ namespace mikoto::scripting {
         writeQuality( "RenderResolution", sValues.mRenderResolution, base.mRenderResolution );
         writeQuality( "Bloom", sValues.mBloom, base.mBloom );
         writeQuality( "RayTracedShadows", sValues.mRayTracedShadows, base.mRayTracedShadows );
+        writeQuality( "IndirectLightQuality", sValues.mIndirectLightQuality, base.mIndirectLightQuality );
         out << YAML::EndMap;
         out << YAML::Key << "Audio" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Master" << YAML::Value << sValues.mMasterVolume;
@@ -360,6 +368,7 @@ namespace mikoto::scripting {
     auto GameSettings::ApplyTo( renderer::SceneRenderSettings &settings ) -> void {
 #if MIKOTO_MODULE_RENDERER
         static constexpr std::array kShadowQualities{ renderer::ShadowMapQuality::eLow, renderer::ShadowMapQuality::eMedium, renderer::ShadowMapQuality::eHigh };
+        static constexpr core::f32 kLowPresetLodError{ 2.0f };// pixels
         static constexpr std::array kSamples{ renderer::rhi::Multisampling::eMsaaX1, renderer::rhi::Multisampling::eMsaaX2, renderer::rhi::Multisampling::eMsaaX4,
             renderer::rhi::Multisampling::eMsaaX8 };
         static constexpr std::array kResolutionsByQuality{ renderer::rhi::RenderResolution::e720P, renderer::rhi::RenderResolution::e1080P, renderer::rhi::RenderResolution::e1440P,
@@ -375,7 +384,18 @@ namespace mikoto::scripting {
         }
 
         if ( sValues.mAntiAliasing != sDefaults.mAntiAliasing ) {
-            settings.mMultisampling = kSamples[static_cast<core::usize>( sValues.mAntiAliasing )];
+            switch ( sValues.mAntiAliasing ) {
+                case GameAntiAliasing::eOff:
+                    settings.mAntiAliasing = renderer::AntiAliasing::eNone;
+                    break;
+                case GameAntiAliasing::eTemporal:
+                    settings.mAntiAliasing = renderer::AntiAliasing::eTemporal;
+                    break;
+                default:
+                    settings.mAntiAliasing = renderer::AntiAliasing::eMsaa;
+                    settings.mMultisampling = kSamples[static_cast<core::usize>( sValues.mAntiAliasing )];
+                    break;
+            }
         }
 
         if ( sValues.mRenderResolution != sDefaults.mRenderResolution ) {
@@ -393,6 +413,15 @@ namespace mikoto::scripting {
 
         if ( sValues.mRayTracedShadows != sDefaults.mRayTracedShadows ) {
             settings.mRayTracing.mShadowsEnabled = sValues.mRayTracedShadows && IsRayTracingSupported();
+        }
+
+        if ( sValues.mIndirectLightQuality != sDefaults.mIndirectLightQuality ) {
+            settings.mRayTracing.mIndirectQuality = static_cast<renderer::IndirectLightingQuality>( sValues.mIndirectLightQuality );
+        }
+
+        // The low preset takes simpler meshes earlier.
+        if ( sValues.mPreset == GameQualityPreset::eLow && settings.mLodError > 0.0f ) {
+            settings.mLodError = std::max( settings.mLodError, kLowPresetLodError );
         }
 
         if ( sValues.mGpuOverlay != sDefaults.mGpuOverlay ) {

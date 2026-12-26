@@ -301,7 +301,7 @@ namespace mikoto::scene {
         }
 
         mCamera = core::Ref<SceneCamera>::New( cameraDescription );
-        mCamera->SetAutoExposureSettings( kCameraAutoExposure );
+        mCamera->SetExposureSettings( {} );
 
         if ( window ) {
             mCamera->SetViewportSize( core::as<core::f32>( window->GetWidth() ), core::as<core::f32>( window->GetHeight() ) );
@@ -328,29 +328,9 @@ namespace mikoto::scene {
         return mFixedAspectRatio;
     }
 
-    auto CameraComponent::SetGamma( float gamma ) -> void {
-        MKT_BEGIN_PROFILER();
-        EditCameraLook( mCamera, [gamma]( CameraLook &look ) { look.mGamma = gamma; } );
-    }
-
     auto CameraComponent::SetSkyboxBlur( float value ) -> void {
         MKT_BEGIN_PROFILER();
         EditCameraLook( mCamera, [value]( CameraLook &look ) { look.mSkyboxBlur = math::Clamp( value, 0.0f, 1.0f ); } );
-    }
-
-    auto CameraComponent::SetExposure( float exposure ) -> void {
-        MKT_BEGIN_PROFILER();
-        EditCameraLook( mCamera, [exposure]( CameraLook &look ) { look.mExposure = exposure; } );
-    }
-
-    auto CameraComponent::GetGamma() const -> float {
-        MKT_BEGIN_PROFILER();
-        return GetCameraLook( mCamera ).mGamma;
-    }
-
-    auto CameraComponent::GetExposure() const -> float {
-        MKT_BEGIN_PROFILER();
-        return GetCameraLook( mCamera ).mExposure;
     }
 
     auto CameraComponent::GetSkyboxBlur() const -> float {

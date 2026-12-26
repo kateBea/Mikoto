@@ -26,80 +26,11 @@
 
 namespace mikoto::scene {
 
-    auto SanitizeAutoExposure( AutoExposureSettings &settings ) -> void {
-        settings.mScope = core::as<ExposureScope>( std::min( core::as<core::u32>( settings.mScope ), 2u ) );
-        settings.mMetering = core::as<ExposureMetering>( std::min( core::as<core::u32>( settings.mMetering ), 2u ) );
-        settings.mMinimumEv = std::clamp( settings.mMinimumEv, -24.0f, 32.0f );
-        settings.mMaximumEv = std::clamp( settings.mMaximumEv, settings.mMinimumEv, 32.0f );
-        settings.mCompensation = std::clamp( settings.mCompensation, -20.0f, 20.0f );
-        settings.mLowPercentile = std::clamp( settings.mLowPercentile, 0.0f, 0.99f );
-        settings.mHighPercentile = std::clamp( settings.mHighPercentile, settings.mLowPercentile + 0.001f, 1.0f );
-        settings.mSpeedUp = std::clamp( settings.mSpeedUp, 0.01f, 20.0f );
-        settings.mSpeedDown = std::clamp( settings.mSpeedDown, 0.01f, 20.0f );
-        settings.mMiddleGrey = std::clamp( settings.mMiddleGrey, 0.01f, 1.0f );
-        settings.mPerceivedLightness = std::clamp( settings.mPerceivedLightness, 0.0f, 1.0f );
-        settings.mHistogramMinimum = std::clamp( settings.mHistogramMinimum, -24.0f, 31.0f );
-        settings.mHistogramMaximum = std::clamp( settings.mHistogramMaximum, settings.mHistogramMinimum + 0.01f, 32.0f );
-        settings.mShutterSeconds = std::clamp( settings.mShutterSeconds, 1.0f / 32000.0f, 60.0f );
-        settings.mIso = std::clamp( settings.mIso, 1.0f, 204800.0f );
-        settings.mLensTransmission = std::clamp( settings.mLensTransmission, 0.01f, 1.0f );
-    }
-
     auto SanitizePostProcessVolume( PostProcessVolumeSettings &settings ) -> void {
         settings.mHalfExtent = glm::max( settings.mHalfExtent, core::float3{ 0.001f } );
         settings.mBlendDistance = std::max( settings.mBlendDistance, 0.0f );
         settings.mBlendWeight = std::clamp( settings.mBlendWeight, 0.0f, 1.0f );
-        SanitizeAutoExposure( settings.mExposure );
-    }
-
-    auto SerializeAutoExposure( const AutoExposureSettings &settings ) -> YAML::Node {
-        YAML::Node node{};
-        node["Enabled"] = settings.mEnabled;
-        node["Scope"] = core::as<core::u32>( settings.mScope );
-        node["Metering"] = core::as<core::u32>( settings.mMetering );
-        node["VolumeEntityID"] = settings.mVolumeEntityID;
-        node["MinimumEv"] = settings.mMinimumEv;
-        node["MaximumEv"] = settings.mMaximumEv;
-        node["Compensation"] = settings.mCompensation;
-        node["LowPercentile"] = settings.mLowPercentile;
-        node["HighPercentile"] = settings.mHighPercentile;
-        node["SpeedUp"] = settings.mSpeedUp;
-        node["SpeedDown"] = settings.mSpeedDown;
-        node["MiddleGrey"] = settings.mMiddleGrey;
-        node["PerceivedLightness"] = settings.mPerceivedLightness;
-        node["HistogramMinimum"] = settings.mHistogramMinimum;
-        node["HistogramMaximum"] = settings.mHistogramMaximum;
-        node["ShutterSeconds"] = settings.mShutterSeconds;
-        node["Iso"] = settings.mIso;
-        node["LensTransmission"] = settings.mLensTransmission;
-        return node;
-    }
-
-    auto DeserializeAutoExposure( const YAML::Node &node ) -> AutoExposureSettings {
-        AutoExposureSettings settings{};
-        if ( !node ) {
-            return settings;
-        }
-        settings.mEnabled = node["Enabled"].as<bool>( settings.mEnabled );
-        settings.mScope = core::as<ExposureScope>( node["Scope"].as<core::u32>( core::as<core::u32>( settings.mScope ) ) );
-        settings.mMetering = core::as<ExposureMetering>( node["Metering"].as<core::u32>( core::as<core::u32>( settings.mMetering ) ) );
-        settings.mVolumeEntityID = node["VolumeEntityID"].as<core::u64>( settings.mVolumeEntityID );
-        settings.mMinimumEv = node["MinimumEv"].as<core::f32>( settings.mMinimumEv );
-        settings.mMaximumEv = node["MaximumEv"].as<core::f32>( settings.mMaximumEv );
-        settings.mCompensation = node["Compensation"].as<core::f32>( settings.mCompensation );
-        settings.mLowPercentile = node["LowPercentile"].as<core::f32>( settings.mLowPercentile );
-        settings.mHighPercentile = node["HighPercentile"].as<core::f32>( settings.mHighPercentile );
-        settings.mSpeedUp = node["SpeedUp"].as<core::f32>( settings.mSpeedUp );
-        settings.mSpeedDown = node["SpeedDown"].as<core::f32>( settings.mSpeedDown );
-        settings.mMiddleGrey = node["MiddleGrey"].as<core::f32>( settings.mMiddleGrey );
-        settings.mPerceivedLightness = node["PerceivedLightness"].as<core::f32>( settings.mPerceivedLightness );
-        settings.mHistogramMinimum = node["HistogramMinimum"].as<core::f32>( settings.mHistogramMinimum );
-        settings.mHistogramMaximum = node["HistogramMaximum"].as<core::f32>( settings.mHistogramMaximum );
-        settings.mShutterSeconds = node["ShutterSeconds"].as<core::f32>( settings.mShutterSeconds );
-        settings.mIso = node["Iso"].as<core::f32>( settings.mIso );
-        settings.mLensTransmission = node["LensTransmission"].as<core::f32>( settings.mLensTransmission );
-        SanitizeAutoExposure( settings );
-        return settings;
+        SanitizeExposure( settings.mExposure );
     }
 
     auto SerializePostProcessVolume( const PostProcessVolumeSettings &settings ) -> YAML::Node {
@@ -110,7 +41,7 @@ namespace mikoto::scene {
         node["BlendDistance"] = settings.mBlendDistance;
         node["BlendWeight"] = settings.mBlendWeight;
         node["OverrideExposure"] = settings.mOverrideExposure;
-        node["Exposure"] = SerializeAutoExposure( settings.mExposure );
+        node["Exposure"] = SerializeExposure( settings.mExposure );
         for ( core::u32 axis{}; axis < 3; ++axis ) {
             node["HalfExtent"].push_back( settings.mHalfExtent[axis] );
         }
@@ -129,7 +60,7 @@ namespace mikoto::scene {
         settings.mBlendWeight = node["BlendWeight"].as<core::f32>( 1.0f );
         settings.mOverrideExposure = node["OverrideExposure"].as<bool>( false );
         if ( node["Exposure"] ) {
-            settings.mExposure = DeserializeAutoExposure( node["Exposure"] );
+            settings.mExposure = DeserializeExposure( node["Exposure"] );
         }
         if ( const auto halfExtent{ node["HalfExtent"] } ) {
             if ( !halfExtent.IsSequence() || halfExtent.size() != 3 ) {
@@ -216,11 +147,14 @@ namespace mikoto::scene {
         return volumes;
     }
 
-    auto GetViewAutoExposure( const World *scene, const Camera *camera ) -> AutoExposureSettings {
-        auto settings{ camera ? camera->GetAutoExposureSettings() : AutoExposureSettings{} };
-        if ( !settings.mEnabled || !camera ) {
+    auto GetViewExposure( const World *scene, const Camera *camera ) -> ExposureSettings {
+        auto settings{ camera ? camera->GetExposureSettings() : MakePreviewExposure() };
+
+        // A fixed exposure stays fixed.
+        if ( settings.mMode == ExposureMode::eManual ) {
             return settings;
         }
+
         const PostProcessVolumeComponent *selected{};
         core::i32 priority{ std::numeric_limits<core::i32>::min() };
         core::u64 ownerID{ std::numeric_limits<core::u64>::max() };
@@ -251,7 +185,7 @@ namespace mikoto::scene {
             }
         }
         if ( settings.mScope == ExposureScope::eLocalZone && !selected ) {
-            settings.mEnabled = false;
+            settings.mMode = ExposureMode::eManual;
         }
         if ( selected && selected->GetSettings().mOverrideExposure ) {
             const auto scope{ settings.mScope };

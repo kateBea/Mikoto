@@ -47,6 +47,7 @@ struct VisibilityVertexOutput {
     float3 mGraphNormal : TEXCOORD6;
     float3 mGraphPosition : TEXCOORD7;
     float4 mGraphColor : TEXCOORD8;
+    nointerpolation uint mFirstTriangle : TEXCOORD9;
     float4 mPosition : SV_Position;
 };
 
@@ -76,6 +77,7 @@ VisibilityVertexOutput GetVisibilityVertex( uint vertexIndex, GeometryInstance m
 
     output.mPosition = CameraClipPosition( world, camera );
     output.mSlot = mesh.mSlot;
+    output.mFirstTriangle = mesh.mFirstTriangle;
     output.mMaterialIndex = mesh.mMaterialIndex;
     output.mFaceFlags = mesh.mFaceFlags;
     output.mUv0 = vertex.mUv0;

@@ -15,13 +15,13 @@
 #include <Core/String.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
-#include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 namespace mikoto::renderer {
 
@@ -124,7 +124,7 @@ namespace mikoto::renderer {
     }
 
     // The detail noise, base-shape noise and weather map are baked once, then the detail noise's
-    // mips are built one level at a time through the scratch volume.
+    // mips are built, each from the one above it.
     auto CloudsModule::RegisterNoise( FrameGraph &graph ) -> void {
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
         const auto detail{ Pipeline( graph, "Clouds_NoisePipeline", "CloudsNoise_Comp.slang" ) };
@@ -160,44 +160,36 @@ namespace mikoto::renderer {
         struct NoiseMipParameters {
             u32 mInput{};
             u32 mOutput{};
-            u32 mMip{};
+            u32 mSide{};
         };
 
         const auto mips{ Pipeline( graph, "Clouds_NoiseMipPipeline", "CloudsNoiseMip_Comp.slang" ) };
 
-        for ( u32 mip{ 1 }; mip < kCloudDetailNoiseMipCount; ++mip ) {
-            const u32 side{ kCloudDetailNoiseSide >> mip };
+        graph.AddTask( FGTask::Compute( "Pass_Clouds_NoiseMips" )
+            .ReadsWrites( clouds.mDetailNoise )
+            .RunsWhen( [this] { return mNoiseDirty; } )
+            .Executes( [this, mips]( ComputeContext &ctx, Blackboard &b ) {
+                const auto noise{ b.Get<CloudsModuleInfo>().mDetailNoise };
+                ctx.Bind( mips );
 
-            graph.AddTask( FGTask::Compute( string::Format( "Pass_Clouds_NoiseMip_{}", mip ) )
-                .Reads( clouds.mDetailNoise )
-                .Writes( clouds.mNoiseMipScratch )
-                .RunsWhen( [this] { return mNoiseDirty; } )
-                .Executes( [this, mips, mip, side]( ComputeContext &ctx, Blackboard &b ) {
-                    const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                    const NoiseMipParameters parameters{ .mInput = ctx.GetSRV( clouds.mDetailNoise ), .mOutput = ctx.GetUAV( clouds.mNoiseMipScratch ), .mMip = mip };
-
-                    ctx.Bind( mips );
-                    ctx.SetParameters( parameters );
-                    ctx.Dispatch( Groups( side, kMipGroupSide ), Groups( side, kMipGroupSide ), Groups( side, kMipGroupSide ) );
-                } ) );
-
-            graph.AddTask( FGTask::Transfer( string::Format( "Pass_Clouds_NoiseMipCopy_{}", mip ) )
-                .CopySource( clouds.mNoiseMipScratch )
-                .CopyDestination( clouds.mDetailNoise )
-                .RunsWhen( [this] { return mNoiseDirty; } )
-                .Executes( [this, mip, side]( TransferContext &ctx, Blackboard &b ) {
-                    const auto &clouds{ b.Get<CloudsModuleInfo>() };
-                    const TextureSlice source{ .mWidth = side, .mHeight = side, .mDepth = side };
-                    auto destination{ source };
-                    destination.mMipLevel = mip;
-
-                    ctx.CopyTexture( clouds.mNoiseMipScratch, source, clouds.mDetailNoise, destination );
-
-                    if ( mip + 1 == kCloudDetailNoiseMipCount ) {
-                        mNoiseDirty = false;
+                for ( u32 mip{ 1 }; mip < kCloudDetailNoiseMipCount; ++mip ) {
+                    if ( mip > 1 ) {
+                        ctx.WaitForWrites( noise );
                     }
-                } ) );
-        }
+
+                    const auto side{ kCloudDetailNoiseSide >> mip };
+                    const auto groups{ Groups( side, kMipGroupSide ) };
+
+                    ctx.SetParameters( NoiseMipParameters{
+                        .mInput = ctx.GetUAV( noise, mip - 1 ),
+                        .mOutput = ctx.GetUAV( noise, mip ),
+                        .mSide = side,
+                    } );
+                    ctx.Dispatch( groups, groups, groups );
+                }
+
+                mNoiseDirty = false;
+            } ) );
     }
 
     // Voxel fields of dirty clouds with fields; cloudscapes have none.
@@ -401,14 +393,12 @@ namespace mikoto::renderer {
     // What every march reads: the clouds, their light, the scene's depth and the air in between.
     static auto TraceTask( FrameGraph &graph, cstr name ) -> FGTask {
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
-        const auto &atmosphere{ graph.GetData<AtmosphereModuleInfo>() };
         auto task{ FGTask::Compute( name ) };
 
         ReadsLighting( task, graph )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-            .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-            .Reads( atmosphere.mAerialRadiance )
-            .Reads( atmosphere.mAerialTransmittance );
+            .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget );
+        ReadAirLight( task, graph );
 
         if ( clouds.mHasBlueNoise ) {
             task.Reads( clouds.mBlueNoise );
@@ -555,28 +545,20 @@ namespace mikoto::renderer {
             } ) );
 
         const auto pipeline{ Pipeline( graph, "Clouds_CompositePipeline", "CloudsComposite_Comp.slang" ) };
-        const auto &atmosphere{ graph.GetData<AtmosphereModuleInfo>() };
         auto task{ FGTask::Compute( "Pass_Clouds_Composite" ) };
 
         task.Reads( clouds.mFrame )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
 
-        for ( const auto input: { clouds.mSceneCopy, clouds.mRadiance, clouds.mTransmittance, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget,
-                  atmosphere.mAerialRadiance, atmosphere.mAerialTransmittance } ) {
+        for ( const auto input: { clouds.mSceneCopy, clouds.mRadiance, clouds.mTransmittance, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget } ) {
             task.Reads( input );
         }
 
-        task.Reads( atmosphere.mParameters );
+        ReadAirLight( task, graph );
 
         if ( HasNearLayer() ) {
             task.Reads( clouds.mNearRadiance )
                 .Reads( clouds.mNearTransmittance );
-        }
-
-        if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
-            task.Reads( fog->mFrame )
-                .Reads( fog->mRadiance )
-                .Reads( fog->mTransmittance );
         }
 
         graph.AddTask( task.Writes( clouds.mComposite )

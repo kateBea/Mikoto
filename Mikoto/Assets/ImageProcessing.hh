@@ -15,6 +15,7 @@
 #ifndef MIKOTO_ASSETS_IMAGE_PROCESSING_HH
 #define MIKOTO_ASSETS_IMAGE_PROCESSING_HH
 
+#include <EASTL/array.h>
 #include <EASTL/fixed_hash_map.h>
 #include <EASTL/vector.h>
 
@@ -30,22 +31,6 @@
 
 namespace mikoto::asset {
 
-    // TODO: Consider switching to https://github.com/richgel999/bc7enc_rdo
-
-    /** One active encoder invocation. Counters measure finished BC6H/BC7 blocks. */
-    struct TextureCompressionProgress {
-        filesystem::Path mPath{};
-        core::u32 mWidth{};
-        core::u32 mHeight{};
-        ImageFormat mFormat{};
-        core::usize mCompletedBlocks{};
-        core::usize mTotalBlocks{};
-    };
-
-    /** Copies active compression work without waiting for the encoder workers. */
-    MKT_NODISCARD auto GetTextureCompressionProgress() -> eastl::vector<TextureCompressionProgress>;
-
-
     // Pending test with Google Wuffs
     // Using STB_Image for the time being
 
@@ -56,37 +41,6 @@ namespace mikoto::asset {
      */
     MKT_NODISCARD auto ProcessImageCompressed( filesystem::FileHandle file ) -> ImageHandle;
 
-
-    /**
-     * Area-filters one tightly packed, four-channel image into a smaller mip level.
-     * Weights source texels by their exact overlap with each destination texel,
-     * retaining odd-sized edges. Channels, including alpha, are averaged independently
-     * in their stored numeric space, without gamma conversion or alpha premultiplication.
-     * Byte results are rounded and clamped to [0, 255]; float results remain unclamped.
-     * @param source Borrowed source pixels in row-major RGBA8 or RGBA32_FLOAT storage.
-     * @param width Source width in texels.
-     * @param height Source height in texels.
-     * @param destination Writable destination pixels, using the same storage as source.
-     * @param nextWidth Destination mip width in texels.
-     * @param nextHeight Destination mip height in texels.
-     * @param floating True for four float channels per texel; false for four byte channels.
-     * @pre All dimensions are positive. Source and destination ranges must not overlap
-     * and must hold their full width times height times four channels, without row padding.
-     */
-    auto FilterImageMipLevel( const void *source, core::u32 width, core::u32 height,
-        void *destination, core::u32 nextWidth, core::u32 nextHeight, bool floating ) -> void;
-
-
-    /** Builds a complete, area-filtered chain in the image's numeric channel space.
-     * Compressed images keep their original base level and encode the smaller levels.
-     * Fonts and numeric lookup tables opt out by bypassing this asset upload helper.
-     */
-    MKT_NODISCARD auto GenerateImageMipChain( const ImageHandle &image ) -> ImageHandle;
-
-    /** Builds missing mips and decompresses formats the target device cannot upload. */
-    MKT_NODISCARD auto PrepareImageForUpload( const asset::ImageHandle& image, renderer::rhi::IGpuDevice& device ) -> asset::ImageHandle;
-
-
     /**
      * Reads a 2D KTX2 image and its mip chain without transcoding stored pixels.
      * @param data Encoded KTX2 bytes borrowed for this call.
@@ -94,7 +48,6 @@ namespace mikoto::asset {
      * @returns Image metadata and retained compressed or RGBA pixels.
      */
     MKT_NODISCARD auto ProcessImageCompressed( const void* data, core::usize sizeBytes ) -> ImageHandle;
-
 
     /**
      * Reads an image WriteImageCompressed cached, if it is still current.
@@ -104,63 +57,42 @@ namespace mikoto::asset {
      */
     MKT_NODISCARD auto LoadCachedImage( const filesystem::Path& path, eastl::string_view stamp ) -> ImageHandle;
 
+    /**
+     * The KTX2 key a cached image keeps its stamp under.
+     * https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html#_keyvalue_data
+     */
+    inline constexpr eastl::string_view kImageStampKey{ "MikotoStamp" };
+
+    /** The first bytes of every KTX2 file. */
+    inline constexpr eastl::array<core::ubyte, 12> kKtx2Signature{ 0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A };
+
+    MKT_NODISCARD auto IsKtx2( const void* data, core::usize size ) -> bool;
 
     /**
-     * Configures the shared CPU encoding pool before its first use.
-     * @param count Zero selects hardware concurrency minus three, with a minimum of one.
-     * Positive counts are capped at this budget, shared with mesh and texture import jobs.
-     * @throws core::RuntimeException If an existing pool would need resizing.
+     * The storage a KTX2 file names; the sRGB spelling of a format counts as the plain one.
+     * @param vulkanFormat A VkFormat, which KTX2 files use whatever the graphics API is.
+     * @throws core::RuntimeException For a format images here do not have.
      */
-    auto SetTextureCompressionWorkerCount( core::u32 count ) -> void;
+    MKT_NODISCARD auto GetKtxImageFormat( core::u32 vulkanFormat ) -> ImageFormat;
 
+    /** "BC7", or "RGBA8" and "RGBA32F" for plain pixels. */
+    MKT_NODISCARD auto GetImageFormatName( ImageFormat format ) -> core::cstr;
 
-    /**
-     * Returns the resolved worker count without starting the pool.
-     * @returns Resolved worker count without starting the pool.
-     */
-    MKT_NODISCARD auto GetTextureCompressionWorkerCount() -> core::u32;
+    MKT_NODISCARD auto IsBlockCompressed( ImageFormat format ) -> bool;
 
+    /** The bytes a level of this size takes; one texel's for 1 by 1, or one block's. */
+    MKT_NODISCARD auto GetImageLevelBytes( ImageFormat format, core::u32 width, core::u32 height ) -> core::usize;
 
-    /**
-     * Encodes RGBA8 as BC7, or opaque nonnegative float HDR as BC6H.
-     * Retains dimensions and pads only the partial edge blocks.
-     * HDR outside the UF16 range and HDR alpha remain float RGBA. Mip chains are retained;
-     * mip generation runs separately before compression.
-     * Large images encode independent groups of blocks on a shared bounded worker
-     * pool. Small images encode on the caller. The call waits for complete output;
-     * concurrent calls must keep their source pixels immutable until it returns.
-     * @param image Source image and its CPU-owned pixels.
-     * @returns Compressed image, or retained float RGBA when BC6H cannot represent it.
-     */
-    MKT_NODISCARD auto CompressImage( const ImageHandle& image ) -> ImageHandle;
-
-
-    /**
-     * Decodes compressed pixels for CPU operations such as thumbnail filtering.
-     * @param image Source image and its CPU-owned pixels.
-     * @returns CPU-readable RGBA image.
-     */
-    MKT_NODISCARD auto DecompressImage( const ImageHandle& image ) -> ImageHandle;
-
-
-    /**
-     * Loads a versioned KTX2 cache, rebuilding it when source metadata changes.
-     * @param compress Defaults to false so development imports avoid encoding unless explicitly enabled.
-     * When false, decodes the original source and bypasses the texture cache.
-     * Native KTX2 sources keep their stored format regardless of this import policy.
-     * @param source Source image path used to validate the derived cache.
-     * @returns Source image or matching cached texture.
-     */
-    MKT_NODISCARD auto LoadTextureImage( const filesystem::Path& source, bool compress = false ) -> ImageHandle;
-
+    /** @throws core::RuntimeException When an image's bytes don't match its size, levels and format. */
+    auto ValidateImage( const ImageHandle& image ) -> void;
 
     /**
      * Maps CPU image storage to its RHI upload format.
      * @param format CPU image storage format.
+     * @param kind Color is read through an sRGB format, so the hardware blends linear light.
      * @returns Corresponding texture format.
      */
-    MKT_NODISCARD auto GetTextureFormat( ImageFormat format ) -> renderer::rhi::Format;
-
+    MKT_NODISCARD auto GetTextureFormat( ImageFormat format, TextureKind kind = TextureKind::eImage ) -> renderer::rhi::Format;
 
     /**
      * An image's pixels, as a graphics card takes them. The bytes are shared, not copied.
@@ -169,14 +101,12 @@ namespace mikoto::asset {
      */
     MKT_NODISCARD auto GetTextureData( const Image& image ) -> renderer::rhi::TextureData;
 
-
     /**
      * A 2D texture with an image's size, mips, format and pixels. Callers add its name and usage.
      * @param image Image with its CPU-owned pixels.
      * @returns Description to create the texture from.
      */
     MKT_NODISCARD auto DescribeTexture( const Image& image ) -> renderer::rhi::TextureCreateDescription;
-
 
     /**
      * HDR retains floating-point samples. preserve16Bit promotes 16-bit LDR data
@@ -187,7 +117,6 @@ namespace mikoto::asset {
      */
     auto ProcessImage2D( filesystem::FileHandle file, bool preserve16Bit = false ) -> ImageHandle;
 
-
     /**
      * Decodes an encoded 2D image into CPU-owned pixels.
      * @param filepath Source image path.
@@ -195,7 +124,6 @@ namespace mikoto::asset {
      * @returns Decoded image with the requested output precision.
      */
     auto ProcessImage2D( const filesystem::Path& filepath, bool preserve16Bit = false ) -> ImageHandle;
-
 
     // Compressed image in memory
     /**
@@ -207,7 +135,6 @@ namespace mikoto::asset {
      */
     auto ProcessImage2D( const void* data, core::usize sizeBytes, ImageFormat format ) -> ImageHandle;
 
-
     // Attempts to construct the cube image from the equirectangular file
     /**
      * Declares cube import from an equirectangular image or six face files.
@@ -216,14 +143,12 @@ namespace mikoto::asset {
      */
     auto ProcessImageCube( filesystem::FileHandle file ) -> ImageHandle;
 
-
     /**
      * Declares cube import from an equirectangular image or six face files.
      * @param files Retained source files indexed by cube face.
      * @returns Cube resource; this entry point is not implemented yet.
      */
     auto ProcessImageCube( const eastl::fixed_hash_map<ImageCubeFace, filesystem::FileHandle, kCubeFaceCount>& files ) -> ImageHandle;
-
 
     /**
      * Writes RGBA8 as PNG or RGBA32F as HDR. Throws if encoding or writing fails.
@@ -235,15 +160,14 @@ namespace mikoto::asset {
      */
     auto WriteImage( const filesystem::Path& path, const void* data, core::u32 width, core::u32 height, ImageFormat format ) -> void;
 
-
     /**
-     * Writes image metadata and pixels into a KTX2 file.
+     * Writes image metadata and pixels into a KTX2 file, each level compressed on its own
+     * ( TextureFile reads one without the others ).
      * @param path Source file path.
      * @param image Source image and its CPU-owned pixels.
      * @param stamp What the image was made from, kept in the file for LoadCachedImage; may be empty.
      */
     auto WriteImageCompressed( const filesystem::Path& path, const ImageHandle& image, eastl::string_view stamp = {} ) -> void;
-
 
     // TODO(kate): HDR image processor
     // Will take an HDR equirectangular image from file path and project it into a cube

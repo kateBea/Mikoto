@@ -236,6 +236,75 @@ namespace mikoto::scripting::api {
         EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocusDistance = RequireFinite( value ); } );
     }
 
+    auto Camera::GetFocusMode( scene::Actor &self ) -> CameraFocusMode {
+        switch ( GetDepthOfFieldSettings( self ).mFocus.mMode ) {
+            case scene::CameraFocusMode::eActor: return CameraFocusMode::eActor;
+            case scene::CameraFocusMode::eScreen: return CameraFocusMode::eScreen;
+            default: return CameraFocusMode::eDistance;
+        }
+    }
+
+    auto Camera::SetFocusMode( scene::Actor &self, const CameraFocusMode value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) {
+            switch ( value ) {
+                case CameraFocusMode::eActor: settings.mFocus.mMode = scene::CameraFocusMode::eActor; break;
+                case CameraFocusMode::eScreen: settings.mFocus.mMode = scene::CameraFocusMode::eScreen; break;
+                default: settings.mFocus.mMode = scene::CameraFocusMode::eDistance; break;
+            }
+        } );
+    }
+
+    auto Camera::GetFocusActor( scene::Actor &self ) -> scene::Actor * {
+        const auto id{ GetDepthOfFieldSettings( self ).mFocus.mActor };
+        return id == 0 ? nullptr : ScriptContext::RequireCurrent().FindByID( id );
+    }
+
+    auto Camera::SetFocusActor( scene::Actor &self, scene::Actor *value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) {
+            settings.mFocus.mActor = value ? value->GetComponent<scene::TagComponent>().GetGuid() : 0;
+        } );
+    }
+
+    auto Camera::GetFocusJoint( scene::Actor &self ) -> eastl::string {
+        return GetDepthOfFieldSettings( self ).mFocus.mJoint;
+    }
+
+    auto Camera::SetFocusJoint( scene::Actor &self, const eastl::string_view value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocus.mJoint = value; } );
+    }
+
+    auto Camera::GetFocusOffset( scene::Actor &self ) -> core::float3 {
+        return GetDepthOfFieldSettings( self ).mFocus.mOffset;
+    }
+
+    auto Camera::SetFocusOffset( scene::Actor &self, const core::float3 &value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocus.mOffset = RequireFinite( value ); } );
+    }
+
+    auto Camera::GetFocusPoint( scene::Actor &self ) -> core::float2 {
+        return GetDepthOfFieldSettings( self ).mFocus.mScreenPoint;
+    }
+
+    auto Camera::SetFocusPoint( scene::Actor &self, const core::float2 &value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocus.mScreenPoint = RequireFinite( value ); } );
+    }
+
+    auto Camera::GetFocusSmoothing( scene::Actor &self ) -> core::f32 {
+        return GetDepthOfFieldSettings( self ).mFocus.mSmoothing;
+    }
+
+    auto Camera::SetFocusSmoothing( scene::Actor &self, const core::f32 value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocus.mSmoothing = RequireFinite( value ); } );
+    }
+
+    auto Camera::GetFocusDelay( scene::Actor &self ) -> core::f32 {
+        return GetDepthOfFieldSettings( self ).mFocus.mDelay;
+    }
+
+    auto Camera::SetFocusDelay( scene::Actor &self, const core::f32 value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocus.mDelay = RequireFinite( value ); } );
+    }
+
     auto Camera::GetAperture( scene::Actor &self ) -> core::f32 {
         return GetDepthOfFieldSettings( self ).mAperture;
     }

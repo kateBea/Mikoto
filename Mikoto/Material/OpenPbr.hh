@@ -77,6 +77,9 @@ namespace mikoto::material {
             core::float3 mRadiusScale{ 1.0f, 0.5f, 0.25f };
             core::f32 mScatterAnisotropy{};
 
+            /** Mikoto's addition: the base color texture tints mColor too, as skin needs, whose textures hold the color under it. */
+            bool mIsTextured{ true };
+
             MKT_NODISCARD auto operator==( const Subsurface & ) const -> bool = default;
         };
 
@@ -161,6 +164,7 @@ namespace mikoto::material {
     inline constexpr core::u32 kOpenPbrFeatureDispersion{ 1u << 8 };
     inline constexpr core::u32 kOpenPbrFeatureThinWalled{ 1u << 9 };
     inline constexpr core::u32 kOpenPbrFeatureCutout{ 1u << 10 };// opacity below one
+    inline constexpr core::u32 kOpenPbrFeatureTexturedSubsurface{ 1u << 11 };// Subsurface::mIsTextured
 
     /**
      * The layers @p parameters can show: a layer counts once its weight is above zero, or

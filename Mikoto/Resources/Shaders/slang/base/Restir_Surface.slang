@@ -30,16 +30,19 @@ struct RestirFrame {
     uint2 mDimensions;
     uint mFrameIndex;
     uint mHistoryValid;// zero after a cut, a resize or a change of lights
-    uint mColorImage;  // DLSS RR's noisy colour, where shading adds the resampled light
+    uint mColorImage;  // the denoisers' noisy color, where shading adds the resampled light
     uint mSamples;     // camera samples the colour averages: resampled light is added once, divided by it
     uint mLightCandidates;
     uint mFlags;       // kRestirDirect, kRestirIndirect, kRestirPath
     uint64_t mPtReservoirs;// RTXDI's packed PT reservoirs, three arrays
+    uint mDiffuseImage; // the same light in parts, or zero ( PathTracing_DenoiserOutput )
+    uint mSpecularImage;
 };
 
 static const uint kRestirDirect = 1u;  // ReSTIR DI owns the first surface's direct light
 static const uint kRestirIndirect = 2u;// ReSTIR GI owns its first bounce's indirect light
 static const uint kRestirPath = 4u;    // ReSTIR PT owns all the light after the first surface's bounce
+static const uint kRestirDiffuse = 8u; // only what the first surface scatters diffusely ( raster's indirect light )
 
 // Where the first surface's BSDF bounce arrived, and the light that came back from there ( ReSTIR GI's
 // initial sample ). The pdf is zero where the bounce is not reused: a mirror, a transmission, a
@@ -59,9 +62,16 @@ struct RestirSurface {
     uint4 mHit;             // instance, triangle and barycentrics, to evaluate the exact surface again
 };
 
-// Set by the DLSS RR input for its first camera sample: that path's first surface vertex writes its
+// Set by the denoisers' frame for its first camera sample: that path's first surface vertex writes its
 // record and leaves direct light to ReSTIR ( TracePathWithHitDistance ).
 static bool gWritesRestirSurface;
+// Where records go: the pixel being traced, or the pixel of indirect light it stands for.
+static uint2 gRestirPixel;
+#if defined( MKT_HYBRID_SIGNALS )
+// Set by hybrid ray generation: the solid-angle density of the bounce a path starts with, whose light ReSTIR GI
+// takes. Zero leaves it to the path.
+static float gFirstBouncePdf;
+#endif
 
 RestirFrame LoadRestirFrame() {
     return LoadBufferValue<RestirFrame>( Parameters.mRestir, 0 );

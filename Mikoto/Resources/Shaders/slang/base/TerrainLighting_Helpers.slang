@@ -12,92 +12,115 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Evaluate directional shadow visibility for terrain and grass receivers. Shadow-map visibility
-// is combined with the matching screen-space grass-contact layer.
+// What terrain, grass and hair share: the light that arrives from a lamp or the sun, and its shadows.
 
 #pragma once
 
+#include "AreaLighting_Helpers.slang"
+#include "Atmosphere_Helpers.slang"
+#include "FogShadow.slang"
 #include "Lighting_Helpers.slang"
-#include "ShadowMap_Helpers.slang"
+#include "SceneLights.slang"
+#include "ShadowLookup.slang"
 #include "TerrainSurface_Helpers.slang"
 
 MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) terrainTextures;
 MKT_DECLARE_TEXTURE_SRV( TextureCube<float4> ) terrainEnvironments;
 MKT_DECLARE_SAMPLERS terrainSamplers;
 
-// Cascaded-shadow visibility of the sun for terrain and grass:
-//
-//   1. Receiver plane from screen derivatives, oriented to the shading normal.
-//   2. Cascade: the first whose split exceeds the view depth.
-//   3. Slope-scaled bias b = ( constant + slope ( 1 - n.l ) ) * cascade depth scale, authored in metres.
-//   4. ( 2r + 1 )^2 PCF taps, each comparing its own receiver depth on the receiver plane.
-//
-// The result is the minimum of the shadow-map visibility and the grass-contact layer.
-float TerrainSunShadow( TerrainSurfaceData surface, LightInfo light, float3 world, float3 normal, float viewDepth, float3 screenPosition, bool grassReceiver = false, bool cameraReceiver = true ) {
-    // Derive the receiver plane before per-pixel cascade exits. Rounded grass
-    // normals and terrain normal maps affect lighting, not the triangle plane.
-    float3 receiverNormal = normalize( cross( ddx( world ), ddy( world ) ) );
-    receiverNormal *= dot( receiverNormal, normal ) < 0 ? -1 : 1;
+struct TerrainShadowMaps : IShadowMaps {
+    uint64_t mRecords;
 
-    if ( light.mShadowIndex < 0 || light.mShadowIndex >= int( surface.mLighting.z ) || light.mActiveLightType != LIGHT_TYPE_DIRECTIONAL ) {
-        return 1;
+    ShadowMetadata LoadRecord( uint index ) {
+        return LoadBufferValue<ShadowMetadata>( mRecords, index * sizeof( ShadowRecord ) + ShadowMetadataOffset );
     }
 
-    uint offset = uint( light.mShadowIndex ) * sizeof( ShadowRecord );
-    ShadowMetadata record = LoadBufferValue<ShadowMetadata>( surface.mShadowBuffer, offset + ShadowMetadataOffset );
-    if ( record.mFaceCount == 0 || viewDepth <= 0 || viewDepth > record.mCascadeSplits.w ) {
-        return 1;
+    float4x4 LoadMatrix( uint index, uint face ) {
+        return LoadBufferValue<float4x4>( mRecords, index * sizeof( ShadowRecord ) + face * sizeof( float4x4 ) );
     }
 
-    float contact = !cameraReceiver || record.TextureID( kDirectionalReceiverSlot ) == 0xffffffffu ? 1 :
-        GrassContactVisibility( terrainTextures[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )], screenPosition, grassReceiver );
+    Texture2D<float4> GetMap( uint texture ) {
+        return terrainTextures[NonUniformResourceIndex( texture )];
+    }
+};
 
-    uint cascade = 0;
-    while ( cascade + 1 < record.mFaceCount && viewDepth > record.mCascadeSplits[cascade] ) {
-        ++cascade;
+// The drawn triangle's own plane, towards the side of the shading normal: what shadow maps are
+// compared along. Rounded grass normals and normal maps describe no plane. Uses derivatives, so call
+// it before the lights are walked.
+float3 GetReceiverNormal( float3 world, float3 normal ) {
+    float3 plane = normalize( cross( ddx( world ), ddy( world ) ) );
+    return dot( plane, normal ) < 0.0 ? -plane : plane;
+}
+
+// Which part of the contact shadow of grass a surface takes.
+enum class GrassContact {
+    eNone,  // hair, and captures the layer wasn't drawn for
+    eGround,
+    eGrass,
+};
+
+// A light's visibility from its shadow maps, and for the sun from the contact layer of grass.
+float GetLightShadow( uint64_t records, uint recordCount, LightInfo light, float3 world, float3 receiverNormal, float viewDepth, float3 screenPosition, GrassContact contact ) {
+    TerrainShadowMaps maps;
+    maps.mRecords = records;
+    ShadowMetadata record;
+    if ( !FindShadowRecord( maps, light, recordCount, record ) ) {
+        return 1.0;
     }
 
-    float4x4 matrix = LoadBufferValue<float4x4>( surface.mShadowBuffer, offset + cascade * sizeof( float4x4 ) );
-    float3 l = normalize( -light.mDirection.xyz );
-    // Bias is authored in world metres; convert it to this cascade's depth
-    // range without moving the receiver away from its geometric plane.
-    float bias = ( record.mBias.x + record.mBias.y * ( 1 - saturate( dot( receiverNormal, l ) ) ) ) *
-        length( matrix[2].xyz );
+    float visibility = SampleShadow( maps, light, record, world, receiverNormal, viewDepth );
 
-    float4 projected = mul( matrix, float4( world, 1 ) );
-    float3 ndc = projected.xyz / projected.w;
-    float2 uv = float2( ndc.x * .5 + .5, .5 - ndc.y * .5 );
-    if ( any( uv < 0 ) || any( uv > 1 ) || ndc.z < 0 || ndc.z > 1 ) {
-        return 1;
+    if ( light.mActiveLightType != LIGHT_TYPE_DIRECTIONAL || contact == GrassContact::eNone ) {
+        return visibility;
     }
 
-    Texture2D<float4> shadow = terrainTextures[NonUniformResourceIndex( record.TextureID( cascade ) )];
-    uint width;
-    uint height;
-    shadow.GetDimensions( width, height );
+    uint layer = record.TextureID( kGrassContactSlot );
+    if ( layer != kMissingShadowTexture ) {
+        visibility = min( visibility, GrassContactVisibility( maps.GetMap( layer ), screenPosition, contact == GrassContact::eGrass ) );
+    }
 
-    int2 pixel = int2( uv * float2( width, height ) );
-    float visibility = 0;
-    for ( int y = -kShadowPcfRadius; y <= kShadowPcfRadius; ++y ) {
-        for ( int x = -kShadowPcfRadius; x <= kShadowPcfRadius; ++x ) {
-            int2 tap = pixel + int2( x, y );
-            if ( any( tap < 0 ) || any( tap >= int2( width, height ) ) ) {
-                visibility += 1;
-                continue;
-            }
+    return visibility;
+}
 
-            // Match opaque mesh PCF: every texel samples a different light ray.
-            // Reusing one centre depth across the filter makes sloped terrain
-            // and narrow imported grass triangles shadow themselves in bands.
-            float2 texelUV = ( float2( tap ) + .5 ) / float2( width, height );
-            float receiverDepth = DirectionalShadowReceiverDepth( matrix, texelUV, ndc, receiverNormal );
-            float depth = shadow.Load( int3( tap, 0 ) ).r;
-            visibility += receiverDepth < 0 || receiverDepth >= 1 || receiverDepth - bias <= depth ? 1 : 0;
+// What arrives at a point from a light, and from where. An area light counts as one direction,
+// towards its middle, with what a surface facing that way would receive: enough for blades and
+// strands, which are thinner than any reflection of the light's shape.
+struct IncomingLight {
+    float3 mDirection;
+    float3 mIlluminance;
+};
+
+IncomingLight GetIncomingLight( LightInfo light, CameraInfo camera, float3 world ) {
+    IncomingLight result;
+    result.mIlluminance = light.mDiffuse.rgb * light.mIntensity;
+
+    if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
+        result.mDirection = normalize( -light.mDirection.xyz );
+
+        if ( light.mDirection.w > 0.5 && camera.mAtmosphere != 0 ) {
+            AtmosphereData atmosphere = LoadBufferValue<AtmosphereData>( camera.mAtmosphere, 0 );
+            result.mIlluminance = AtmosSurfaceSun( atmosphere, world, terrainTextures[camera.mAtmosphereTransmittance], terrainSamplers[camera.mAtmosphereSampler] );
         }
+
+        result.mIlluminance *= GetSunTransmittance( camera, world, result.mDirection );
+        return result;
     }
 
-    const int filterSide = kShadowPcfRadius * 2 + 1;
-    const int filterTapCount = filterSide * filterSide;
+    float3 toLight = light.mPosition.xyz - world;
+    result.mDirection = AreaSafeDirection( toLight );
+    result.mIlluminance *= GetFogTransmittance( camera, world, result.mDirection, length( toLight ), false );
 
-    return min( visibility / float( filterTapCount ), contact );
+    if ( light.mActiveLightType != LIGHT_TYPE_AREA ) {
+        result.mIlluminance *= GetPunctualAttenuation( light, toLight );
+        return result;
+    }
+
+    result.mIlluminance *= SampleAreaLight( light, world, result.mDirection, result.mDirection, 1.0 ).mIrradiance;
+
+    if ( light.mAreaEmission.x != kInvalidLightTexture ) {
+        result.mIlluminance *= AreaDiffuseTexture( light, world, result.mDirection, terrainTextures[NonUniformResourceIndex( light.mAreaEmission.x )],
+            terrainSamplers[NonUniformResourceIndex( light.mAreaEmission.y )] );
+    }
+
+    return result;
 }

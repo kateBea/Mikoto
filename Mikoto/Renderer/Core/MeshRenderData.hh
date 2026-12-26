@@ -23,6 +23,8 @@
 #include <Core/Types.hh>
 #include <Core/ReferenceCounted.hh>
 
+#include <Renderer/VirtualGeometry/VirtualMesh.hh>
+
 namespace mikoto::asset {
     struct VertexDescription_Std430Alignment;
 }// namespace mikoto::asset
@@ -43,6 +45,10 @@ namespace mikoto::renderer {
         Count = 9
     };
     inline constexpr core::usize kMeshStreamCount{ static_cast<core::usize>( MeshStream::Count ) };
+
+    /** Bytes per vertex of each stream. float3 streams deliberately use 12-byte elements: shaders load
+     * three scalars, avoiding std430's 16-byte array stride for float3 pointers. */
+    inline constexpr eastl::array<core::usize, kMeshStreamCount> kMeshStreamStrides{ 12, 12, 16, 8, 8, 16, 16, 16, 16 };
 
     /**
      * Shared with MeshletDebug_Helpers.slang. Byte-sized local triangle indices
@@ -76,11 +82,49 @@ namespace mikoto::renderer {
         core::u32 mCount{};
     };
 
-    /** A simpler version of the mesh for shadows, and how far it is off in meters. */
-    struct ShadowLod {
-        core::u32 mFirstIndex{};
+    /** One level of detail: a simpler version of the mesh over the same vertices. */
+    struct MeshLod {
+        core::u32 mFirstIndex{}; /**< in the level indices */
         core::u32 mIndexCount{};
-        core::f32 mError{}; /**< Object-space position error relative to the original mesh. */
+        core::f32 mError{};      /**< How far its surface or texture may be off, in the mesh's units. */
+        core::f32 mScreenHeight{}; /**< Drawn below this share of the view's height; 0 follows the error. */
+
+        core::u32 mFirstMeshlet{};
+        core::u32 mMeshletCount{};
+    };
+
+    /** Levels of detail of one mesh: as many as a draw entry's top bits can name. */
+    inline constexpr core::usize kMeshMaxLods{ 8 };
+
+    /** How a model's meshes choose among their levels. */
+    enum class MeshLodMode : core::u32 {
+        eAutomatic, /**< by the error a level makes on the screen */
+        eCustom,    /**< by the heights set by hand */
+        eNone,      /**< always the full mesh */
+        eCount,
+    };
+
+    /** A model's say in its levels of detail, saved beside it ( asset::ImportConfiguration ). */
+    struct MeshLodSettings {
+        MeshLodMode mMode{ MeshLodMode::eAutomatic };
+        core::f32 mQuality{ 1.0f }; /**< automatic: how many times stricter than the renderer asks */
+
+        /** Custom: level i is drawn below entry i of the view's height; entry 0 is not used. */
+        eastl::array<core::f32, kMeshMaxLods> mScreenHeights{};
+
+        MKT_NODISCARD auto operator==( const MeshLodSettings & ) const -> bool = default;
+    };
+
+    /** What a mesh is made of, which decides how it gets simpler. */
+    enum class MeshKind : core::u32 {
+        eSolid,
+        eCards, /**< loose pieces of alpha-tested leaves: fewer and larger, never bent */
+    };
+
+    /** A level that came with the file instead of being made here. */
+    struct MeshLevelSource {
+        eastl::span<const asset::VertexDescription_Std430Alignment> mVertices{};
+        eastl::span<const core::u32> mIndices{};
     };
 
     // Immutable upload source shared by instances and renderers. Attribute arrays
@@ -91,13 +135,12 @@ namespace mikoto::renderer {
     struct MeshRenderDataParts {
         // Meshlets.
         MeshletStreams mMeshlets{};
-        MeshletStreams mOrderedMeshlets{};
         eastl::vector<core::ubyte> mMeshletData{};
 
-        // Indices, and lower detail for shadows.
+        // Indices, and those of the levels of detail.
         eastl::vector<core::u32> mIndices{};
-        eastl::vector<core::u32> mShadowIndices{};
-        eastl::vector<ShadowLod> mShadowLods{};
+        eastl::vector<core::u32> mLodIndices{};
+        eastl::vector<MeshLod> mLods{};
 
         // Vertex streams, and where each starts.
         eastl::vector<core::ubyte> mAttributes{};
@@ -108,14 +151,17 @@ namespace mikoto::renderer {
 
         core::u64 mTopologyHash{};
         core::u32 mVertexCount{};
+        core::u32 mStoredVertexCount{};
         bool mSkinned{};
     };
 
     /** A mesh as the renderer keeps it: packed attributes, indices, meshlets and shadow versions. */
     class MeshRenderData final : public core::ReferenceCounted<MeshRenderData>, public core::RevisionTracked {
     public:
+        /** @param levels From the file, fine to coarse; without any they are made here. */
         MeshRenderData( eastl::span<const asset::VertexDescription_Std430Alignment> vertices,
-                        eastl::span<const core::u32> indices, bool skinned );
+                        eastl::span<const core::u32> indices, bool skinned, MeshKind kind = MeshKind::eSolid,
+                        eastl::span<const MeshLevelSource> levels = {} );
         /** Private runtime copy for deformable instances; imported mesh sources stay shared. */
         explicit MeshRenderData( const MeshRenderData& source );
         /** Restores data built earlier, without building meshlets or shadow levels again. */
@@ -123,38 +169,44 @@ namespace mikoto::renderer {
 
         /** Publish local-space soft-body positions and rebuild area-weighted normals/bounds. */
         auto UpdatePositions( eastl::span<const core::float3> positions ) -> void;
+        /** Before anyone draws it. */
+        auto SetLodSettings( const MeshLodSettings &settings ) -> void;
+        auto SetVirtualMesh( core::Ref<VirtualMesh> mesh ) -> void;
+
+        /** The mesh from one of its levels on, with only the vertices those draw. Bounds and clusters stay the full mesh's. */
+        MKT_NODISCARD auto CreateFromLevel( core::usize level ) const -> core::RefConst<MeshRenderData>;
 
         MKT_NODISCARD auto GetMeshletStreams() const -> const MeshletStreams &;
-        /** Consecutive original triangles with shared vertices. Triangle records
-         *  are packed uint32 indices; the optimized stream uses MeshletTriangle.
-         *  Both refer into GetMeshletData(); ordered streams have no ID sidecar.
-         */
-        MKT_NODISCARD auto GetOrderedMeshletStreams() const -> const MeshletStreams &;
         MKT_NODISCARD auto GetMeshletData() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetAttributes() const -> eastl::span<const core::ubyte>;
+        /** The position stream of GetAttributes. */
+        MKT_NODISCARD auto GetPositions() const -> eastl::span<const core::float3>;
+        /** The attributes as one record per vertex, for the few passes that read whole vertices. */
+        MKT_NODISCARD auto GetVertices() const -> eastl::vector<asset::VertexDescription_Std430Alignment>;
         MKT_NODISCARD auto GetIndices() const -> eastl::span<const core::u32>;
-        /** Gets immutable position-only indices, shared by every caster and view.
-         * @return Shadow LOD indices referencing the original position stream.
+        /**
+         * The indices of every level of detail, in the order of GetLods. They follow GetIndices
+         * in the index arena, and triangles go on counting from there.
          */
-        MKT_NODISCARD auto GetShadowIndices() const -> eastl::span<const core::u32>;
-        /** Gets the available rigid, opaque shadow levels.
-         * @return Original-to-coarsest levels; empty for skinned/deformed meshes.
+        MKT_NODISCARD auto GetLodIndices() const -> eastl::span<const core::u32>;
+        /**
+         * The levels of detail from fine to coarse; empty for small, skinned and deformed meshes.
+         * Level 0 is the full mesh with vertices that differ only in normal or texture joined:
+         * passes that read nothing but positions draw it, the others draw GetIndices.
          */
-        MKT_NODISCARD auto GetShadowLods() const -> eastl::span<const ShadowLod>;
-        /** Selects a level using the light projection rather than camera distance.
-         * @param localToClip Object-space to light clip-space transform.
-         * @param resolution Shadow-map width in texels.
-         * @param maximumError Maximum projected position error in texels; zero keeps level zero.
-         * @return Coarsest acceptable level, or zero near a perspective clip singularity.
-         */
-        MKT_NODISCARD auto GetShadowLod( const core::float4x4 &localToClip, core::u32 resolution, core::f32 maximumError ) const -> core::u32;
+        MKT_NODISCARD auto GetLods() const -> eastl::span<const MeshLod>;
+        /** The mesh's own vertices; those that only coarser levels draw come after them. */
         MKT_NODISCARD auto GetVertexCount() const -> core::u32;
+        /** How many vertices each stream of GetAttributes holds, with those of the levels. */
+        MKT_NODISCARD auto GetStoredVertexCount() const -> core::u32;
         /** Immutable index ordering, computed once and shared by runtime deformation copies. */
         MKT_NODISCARD auto GetTopologyHash() const -> core::u64;
         MKT_NODISCARD auto GetOffsets() const -> const eastl::array<core::u64, kMeshStreamCount> &;
         MKT_NODISCARD auto GetSortCenter() const -> core::float3;
         MKT_NODISCARD auto GetBoundsExtent() const -> core::float3;
         MKT_NODISCARD auto IsSkinned() const -> bool;
+        /** The same mesh as clusters, where the model asks for virtual geometry; else nothing. */
+        MKT_NODISCARD auto GetVirtualMesh() const -> const core::Ref<VirtualMesh> &;
 
         ~MeshRenderData() override = default;
 
@@ -162,18 +214,25 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto UpdateMeshletBounds( eastl::span<const core::float3> positions ) -> void;
         auto BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
-        auto BuildShadowLods( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+        auto PackAttributes( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+        auto ReadVertex( core::usize index, asset::VertexDescription_Std430Alignment &vertex ) const -> void;
+
+        // Levels of detail. What draws vertices of its own appends them.
+        auto BuildFullLevel( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+        auto BuildSolidLods( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+        auto BuildCardLods( eastl::vector<asset::VertexDescription_Std430Alignment> &vertices ) -> bool;
+        auto AppendLevels( eastl::vector<asset::VertexDescription_Std430Alignment> &vertices, eastl::span<const MeshLevelSource> levels ) -> void;
+        auto AppendLevel( eastl::span<const core::u32> indices, core::f32 error ) -> void;
 
     private:
         // Meshlets.
         MeshletStreams mMeshlets{};
-        MeshletStreams mOrderedMeshlets{};
         eastl::vector<core::ubyte> mMeshletData{};
 
-        // Indices, and lower detail for shadows.
+        // Indices, and those of the levels of detail.
         eastl::vector<core::u32> mIndices{};
-        eastl::vector<core::u32> mShadowIndices{};
-        eastl::vector<ShadowLod> mShadowLods{};
+        eastl::vector<core::u32> mLodIndices{};
+        eastl::vector<MeshLod> mLods{};
 
         // Vertex streams, and where each starts.
         eastl::vector<core::ubyte> mAttributes{};
@@ -184,7 +243,10 @@ namespace mikoto::renderer {
 
         core::u64 mTopologyHash{};
         core::u32 mVertexCount{};
+        core::u32 mStoredVertexCount{};
         bool mSkinned{};
+
+        core::Ref<VirtualMesh> mVirtualMesh{};
     };
     using MeshRenderDataHandle = core::RefConst<MeshRenderData>;
 }// namespace mikoto::renderer

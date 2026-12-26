@@ -18,11 +18,18 @@ set(VCPKG_MANIFEST_MODE ON CACHE BOOL "Use Mikoto's dependency manifest" FORCE)
 # The Visual Studio vcpkg distribution nests buildtrees under vcpkg_installed.
 # MSVC can exceed MAX_PATH there even with CMake's object-path hashing.
 # Keep intermediates short and isolate different build directories/presets.
+# They stay out of the repository: an editor that has it open reads new files at
+# once, and vcpkg fails when it can't delete one of its own because of that.
 if(CMAKE_HOST_WIN32)
+    if(DEFINED ENV{LOCALAPPDATA})
+        cmake_path(SET mikoto_vcpkg_build_parent NORMALIZE "$ENV{LOCALAPPDATA}/Mikoto/vcpkg")
+    else()
+        set(mikoto_vcpkg_build_parent "${CMAKE_SOURCE_DIR}/vcpkg")
+    endif()
     string(SHA256 mikoto_vcpkg_build_id "${CMAKE_BINARY_DIR}")
     string(SUBSTRING "${mikoto_vcpkg_build_id}" 0 8 mikoto_vcpkg_build_id)
     set(MIKOTO_VCPKG_BUILD_ROOT
-        "${CMAKE_SOURCE_DIR}/vcpkg/${mikoto_vcpkg_build_id}"
+        "${mikoto_vcpkg_build_parent}/${mikoto_vcpkg_build_id}"
         CACHE PATH "Short directory for vcpkg intermediate builds")
     set(mikoto_has_buildtrees_override OFF)
     foreach(mikoto_install_option IN LISTS VCPKG_INSTALL_OPTIONS)

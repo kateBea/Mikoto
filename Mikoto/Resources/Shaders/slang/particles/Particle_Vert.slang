@@ -40,6 +40,8 @@ struct DrawParams {
     uint mSampler;
     uint mListStride;// Bytes per list entry; the record index is its last uint.
     uint mStage;
+    uint mIsAdditive;
+    uint64_t mLights;// ParticleLight per record, where a sprite asks for it
 };
 
 struct VSOutput {
@@ -53,6 +55,9 @@ struct VSOutput {
     nointerpolation float mAge : TEXCOORD5;
     float3 mWorldPosition : TEXCOORD6;
     nointerpolation uint3 mFlipbook : TEXCOORD7;// Columns, rows, cell.
+    nointerpolation uint mOtherTexture : TEXCOORD8;// The second one of light from six sides, or none.
+    nointerpolation float mFire : TEXCOORD9;
+    nointerpolation float3 mLight[6] : TEXCOORD10;// ParticleLight.
 };
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
@@ -130,6 +135,20 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     o.mAge = asfloat( p.mData.w );
     o.mWorldPosition = position;
     o.mFlipbook = uint3( sprite.mFlipbook.xy, p.mData.z );
+    o.mOtherTexture = kInvalidParticleTextureIndex;
+
+    if ( sprite.mSixWay.x != 0.0 && all( sprite.mTextures.xy != kInvalidParticleTextureIndex ) ) {
+        ParticleLight light = LoadBufferValue<ParticleLight>( parameters.mLights, record * sizeof( ParticleLight ) );
+        o.mTextureIndex = sprite.mTextures.x;
+        o.mOtherTexture = sprite.mTextures.y;
+        o.mFire = sprite.mSixWay.y;
+        o.mLight[0] = light.mRight.rgb;
+        o.mLight[1] = light.mTop.rgb;
+        o.mLight[2] = light.mBack.rgb;
+        o.mLight[3] = light.mLeft.rgb;
+        o.mLight[4] = light.mBottom.rgb;
+        o.mLight[5] = light.mFront.rgb;
+    }
 
     return o;
 }

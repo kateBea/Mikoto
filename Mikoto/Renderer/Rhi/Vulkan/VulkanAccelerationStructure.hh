@@ -45,7 +45,8 @@ namespace mikoto::renderer::vulkan {
         // The bottom level's micromap, built before it; null when it has none.
         MKT_NODISCARD auto GetOpacityMicromap() -> OpacityMicromap *;
 
-        MKT_NODISCARD auto GetBuildScratchSize() const -> VkDeviceSize;
+        MKT_NODISCARD auto GetUpdate() const -> rhi::AccelStructureUpdate;
+        MKT_NODISCARD auto GetScratchSize( bool isRefit ) const -> VkDeviceSize;
         MKT_NODISCARD auto GetBuildScratchAlignment() const -> VkDeviceSize;
         MKT_NODISCARD auto GetBuildRangeInfo() const -> const VkAccelerationStructureBuildRangeInfoKHR&;
         MKT_NODISCARD auto GetBuildGeometryInfo() const -> const VkAccelerationStructureBuildGeometryInfoKHR&;
@@ -72,6 +73,7 @@ namespace mikoto::renderer::vulkan {
         rhi::BufferHandle mAccelerationStructureBuffer{};
         rhi::BufferHandle mInstanceDescriptionBuffer{};
         VkDeviceSize mBuildScratchSize{};
+        VkDeviceSize mRefitScratchSize{};
         VkDeviceSize mBuildScratchAlignment{ 1 };
 
         // Native object and address used by TLAS instances.

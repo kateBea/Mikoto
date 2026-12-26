@@ -63,7 +63,6 @@ namespace mikoto::renderer {
         FGTextureHandle mDetailNoise{};
         FGTextureHandle mShapeNoise{};
         FGTextureHandle mWeatherMap{};
-        FGTextureHandle mNoiseMipScratch{};
 
         // Per cloud: fields, light caches and skip distances.
         eastl::vector<CloudVolumeTextures> mVolumes{};
@@ -169,7 +168,7 @@ namespace mikoto::renderer {
         /** Drops the reprojection history: the next frame starts over ( an origin shift ). */
         auto ResetHistory() -> void;
 
-        auto Prepare( const scene::World *scene, const scene::Camera *camera, const AtmosphereData *atmosphere, bool aerialPerspective ) -> void;
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, const AtmosphereData *atmosphere ) -> void;
 
         MKT_NODISCARD auto GetSettings() const -> const CloudsSettings &;
 
@@ -239,7 +238,7 @@ namespace mikoto::renderer {
         auto GatherCloud( entt::entity entity ) -> void;
         auto GatherGrids() -> void;
         auto RegisterViewTargets( FrameGraph &graph ) -> void;
-        auto PrepareFrame( const AtmosphereData *atmosphere, bool aerialPerspective ) -> void;
+        auto PrepareFrame( const AtmosphereData *atmosphere ) -> void;
         auto PrepareHistory() -> void;
         auto Upload( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
 

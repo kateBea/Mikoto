@@ -21,6 +21,7 @@
 
 #include <Renderer/Core/AtmosphereParameters.hh>
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
@@ -36,6 +37,22 @@
 namespace mikoto::renderer {
     using namespace core;
     using namespace rhi;
+
+    // Matches AtmosphereDrawParams in Atmosphere_Common.slang.
+    struct AtmosphereParameters {
+        SPointer mAtmosphere{};
+        SPointer mCamera{};
+        core::u32 mTransmittance{};
+        core::u32 mMultipleScattering{};
+        core::u32 mSkyView{};
+        core::u32 mSource{};
+        core::u32 mDepth{};
+        core::u32 mSampler{};
+        core::u32 mStage{};
+        core::u32 mFace{};
+        core::u32 mHazeRadiance{};
+        core::u32 mHazeTransmittance{};
+    };
 
     static auto CreateAtmosphereTexture( FrameGraph& graph, core::cstr name, core::u32 width, core::u32 height,
         rhi::TextureDimension dimension = rhi::TextureDimension::eTexture2D ) -> FGTextureHandle {
@@ -269,29 +286,48 @@ namespace mikoto::renderer {
         RegisterLookupTablePass( graph, "Atmosphere_Environment", info.mEnvironmentCube, 3 );
     }
 
+    // Light and transmittance apart, both in color: one gray alpha would lose the red of distant hills at dusk.
     auto AtmosphereModule::RegisterAerialPerspective( FrameGraph& graph ) -> void {
+        constexpr core::u32 kHazeSize{ 32 };
+        constexpr core::u32 kHazeGroup{ 4 };
+        auto haze{ FGTextureDescription{}
+            .SetWidth( kHazeSize )
+            .SetHeight( kHazeSize )
+            .SetDepth( kHazeSize )
+            .SetDimensions( rhi::TextureDimension::eTexture3D )
+            .SetFormat( rhi::Format::eRGBA16_FLOAT )
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) };
+
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
-        // Thirty-two 32x32 depth slices packed vertically, as before.
+        info.mHazeRadiance = graph.Create( haze.SetName( "Atmosphere_HazeRadiance" ) );
+        info.mHazeTransmittance = graph.Create( haze.SetName( "Atmosphere_HazeTransmittance" ) );
 
-        info.mAerialRadiance = CreateAtmosphereTexture( graph, "Atmosphere_AerialRadiance", 32, 32 * 32 );
-        info.mAerialTransmittance = CreateAtmosphereTexture( graph, "Atmosphere_AerialTransmittance", 32, 32 * 32 );
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Atmosphere_Haze" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "Atmosphere_Haze_Comp.slang", FGStageType::eCompute ) ) };
 
-        // The second attachment retains colored extinction, instead of reducing
-        // transmittance to a gray alpha that loses sunset coloration on geometry.
-        auto aerialPipeline{ FGPipelineDescription{}
-            .SetName( "Atmosphere_Aerial" )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .SetCullMode( renderer::rhi::CullMode::eNone )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "Atmosphere_Aerial_Frag.slang", FGStageType::ePixel ) };
-        info.mAerialPipeline = graph.Create( aerialPipeline );
-
-        RegisterLookupTablePass( graph, "Atmosphere_AerialPerspective", info.mAerialRadiance, 4 );
+        graph.AddTask( FGTask::Compute( "Atmosphere_AerialPerspective" )
+            .Reads( info.mParameters )
+            .Reads( info.mTransmittance )
+            .Reads( info.mMultipleScattering )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Writes( info.mHazeRadiance )
+            .Writes( info.mHazeTransmittance )
+            .Executes( [pipeline]( ComputeContext& ctx, core::Blackboard& blackboard ) {
+                const auto& info{ blackboard.Get<AtmosphereModuleInfo>() };
+                ctx.SetParameters( AtmosphereParameters{
+                    .mAtmosphere = ctx.GetAddress( info.mParameters ),
+                    .mCamera = ctx.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mTransmittance = ctx.GetSRV( info.mTransmittance ),
+                    .mMultipleScattering = ctx.GetSRV( info.mMultipleScattering ),
+                    .mSampler = ctx.GetSampler( info.mSampler ),
+                    .mHazeRadiance = ctx.GetUAV( info.mHazeRadiance ),
+                    .mHazeTransmittance = ctx.GetUAV( info.mHazeTransmittance ),
+                } );
+                ctx.Bind( pipeline );
+                ctx.Dispatch( kHazeSize / kHazeGroup, kHazeSize / kHazeGroup, kHazeSize / kHazeGroup );
+            } ) );
     }
 
     auto AtmosphereModule::RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void {
@@ -310,12 +346,8 @@ namespace mikoto::renderer {
             task.Reads( data.mMultipleScattering );
         }
 
-        if ( stage == 2 || stage == 4 ) {
+        if ( stage == 2 ) {
             task.Reads( graph.GetData<CameraModuleInfo>().mCameraData );
-        }
-
-        if ( stage == 4 ) {
-            task.ColorAttachment( data.mAerialTransmittance );
         }
 
         graph.AddTask( task.Executes( [this, stage]( RasterContext& ctx, core::Blackboard& b ) {
@@ -326,9 +358,7 @@ namespace mikoto::renderer {
             }
         } ) );
 
-        if ( stage < 4 ) {
-            graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
-        }
+        graph.SetExecutionPolicy( name, FGExecutionPolicy::eOnWake );
     }
 
     auto AtmosphereModule::RegisterSceneCopy( FrameGraph& graph ) -> void {
@@ -394,9 +424,8 @@ namespace mikoto::renderer {
                 .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
                 .Uses( stage == 7 ? FGPipelineStage::eDepthTarget : FGPipelineStage::ePixelShader, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead );
 
-            for ( const auto input: { info.mSkyView, info.mTransmittance, info.mAerialRadiance, info.mAerialTransmittance } ) {
-                task.Reads( input );
-            }
+            task.Reads( info.mSkyView ).Reads( info.mTransmittance );
+            ReadLightShafts( task, graph );
         }
 
         graph.AddTask( task.Executes( [this, stage]( RasterContext& ctx, core::Blackboard& b ) {
@@ -407,33 +436,18 @@ namespace mikoto::renderer {
     auto AtmosphereModule::Draw( RasterContext& ctx, core::Blackboard& b, core::u32 stage, core::u32 face ) -> void {
         const auto& info{ b.Get<AtmosphereModuleInfo>() };
 
-        struct DrawParams {
-            SPointer mAtmosphere{};
-            SPointer mCamera{};
-            core::u32 mTransmittance{};
-            core::u32 mMultipleScattering{};
-            core::u32 mSkyView{};
-            core::u32 mSource{};
-            core::u32 mDepth{};
-            core::u32 mSampler{};
-            core::u32 mStage{};
-            core::u32 mFace{};
-            core::u32 mAerialRadiance{};
-            core::u32 mAerialTransmittance{};
-        } params{
+        const AtmosphereParameters params{
             // The scene copy ( stage 5 ) only samples the source and returns.
             .mAtmosphere = stage == 5 ? SPointer{} : ctx.GetAddress( info.mParameters ),
-            .mCamera = stage == 2 || stage == 4 || stage >= 6 ? ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ) : SPointer{},
+            .mCamera = stage == 2 || stage >= 6 ? ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ) : SPointer{},
             .mTransmittance = stage == 0 || stage == 5 ? 0 : ctx.GetSRV( info.mTransmittance ),
-            .mMultipleScattering = stage >= 2 && stage <= 4 ? ctx.GetSRV( info.mMultipleScattering ) : 0,
+            .mMultipleScattering = stage == 2 || stage == 3 ? ctx.GetSRV( info.mMultipleScattering ) : 0,
             .mSkyView = stage >= 6 ? ctx.GetSRV( info.mSkyView ) : 0,
             .mSource = stage >= 5 ? ctx.GetSRV( stage == 5 ? b.Get<GeomShadingModuleInfo>().mColorImage : info.mSceneCopy ) : 0,
             .mDepth = stage == 6 ? ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ) : 0,
             .mSampler = ctx.GetSampler( info.mSampler ),
             .mStage = stage,
             .mFace = face,
-            .mAerialRadiance = stage == 6 ? ctx.GetSRV( info.mAerialRadiance ) : 0,
-            .mAerialTransmittance = stage == 6 ? ctx.GetSRV( info.mAerialTransmittance ) : 0
         };
 
         ctx.SetParameters( params );
@@ -465,14 +479,6 @@ namespace mikoto::renderer {
                 break;
             }
 
-            case 4: {
-                width = 32;
-                height = 1024;
-                target = info.mAerialRadiance;
-                pipeline = info.mAerialPipeline;
-                break;
-            }
-
             case 5: {
                 target = info.mSceneCopy;
                 pipeline = info.mCompositePipeline;
@@ -492,10 +498,6 @@ namespace mikoto::renderer {
 
         if ( stage == 7 ) {
             render.AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad );
-        }
-
-        if ( stage == 4 ) {
-            render.AddRenderTarget( info.mAerialTransmittance, renderer::rhi::Color{}, renderer::rhi::LoadOp::eClear );
         }
 
         ctx.BeginRender( render );

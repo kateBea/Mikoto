@@ -418,14 +418,16 @@ namespace mikoto::renderer::rhi {
 
     class IQueryPool;
     class IAccelerationStructure;
+    struct AccelStructureBuild;
 
     /**
      * Records GPU work for later execution by an @ref IQueue.
      *
      * Command lists are not thread-safe: one thread may record to a given list at a time.
      * Resource use is explicit: record SetBarrier before the operation it protects.
-     * The recording retains referenced resources and caches these fine-grained uses;
-     * it does not infer layouts from binding a resource or mutate DeviceObject.
+     * The recording remembers these uses; it does not infer layouts from binding a resource.
+     * It holds no references: an object may be let go of as soon as it was recorded, and is
+     * destroyed when no recording needs it any more ( ResourceLifetimes ).
      * The queue keeps a submitted command list until the graphics card is done with it,
      * so the caller may let go of it right after submitting.
      */
@@ -465,6 +467,12 @@ namespace mikoto::renderer::rhi {
          * Closes the current recording scope.
          */
         virtual auto Close() -> void = 0;
+
+        /**
+         * Gives back the memory that finished recordings copied from. Opening does it too; this is for
+         * a list that rests for a while.
+         */
+        virtual auto ReleaseCompletedResources() -> void = 0;
 
         /**
          * Records explicit synchronization barriers immediately.
@@ -743,9 +751,7 @@ namespace mikoto::renderer::rhi {
          * Records one indirect mesh/task dispatch using GPU-written group counts.
          *
          * Requires the enabled MeshShaders feature, a mesh pipeline and an active
-         * render scope. The caller declares storage-write -> indirect-read
-         * synchronization and keeps this command list alive until completion.
-         * Recording retains the argument allocation.
+         * render scope. The caller declares storage-write -> indirect-read synchronization.
          *
          * @param arguments Buffer containing three consecutive uint32 counts (X, Y, Z).
          * @param offset Byte offset of X, aligned to uint32. All three counts must fit.
@@ -775,7 +781,7 @@ namespace mikoto::renderer::rhi {
          *
          * Requires a recording graphics command list outside a render pass.
          * Bind pipeline, tables and constants separately and transition resources
-         * before dispatch. Bindless resources must be retained until GPU completion.
+         * before dispatch.
          *
          * @param desc Ray-generation invocation dimensions.
          * @throws core::RuntimeException If no ray pipeline is bound or dimensions are invalid.
@@ -906,21 +912,25 @@ namespace mikoto::renderer::rhi {
         virtual auto WriteTimestamp( IQueryPool* pool, core::u32 index ) -> void = 0;
 
         /**
-         * Records an initial immutable acceleration-structure build.
+         * Builds acceleration structures, or moves their boxes to changed vertices. All of one call run side
+         * by side, so none may refer to another: the top level goes into a call after its bottom levels.
          *
-         * A top-level build also builds any previously unbuilt bottom-level
-         * dependencies. Inputs and the structure are retained by the recording.
-         * Build and DispatchRays() may share a submission; do not discard the
-         * recording before submitting it.
+         * A structure may be built again in place. Its address stays, and traces recorded before still see
+         * the old one.
          *
-         * @param structure Initialized acceleration structure owned by this device.
-         * @pre Ray tracing is supported and this graphics command list is recording
-         *      outside a render pass. Input geometry/instance data is valid and ready.
-         * @note This is not an update/refit operation. Create a new acceleration
-         *       structure when its geometry changes.
-         * @see DispatchRays()
+         * @pre Ray tracing is supported and this graphics command list is recording outside a render pass.
+         *      Vertices, indices and instances are ready. A refit keeps the indices and all counts.
          */
-        virtual auto Build( IAccelerationStructure* structure ) -> void = 0;
+        virtual auto Build( eastl::span<const AccelStructureBuild> builds ) -> void = 0;
+
+        /**
+         * Asks how small built bottom levels can get, into consecutive queries of an eCompactedSize pool.
+         * Only for structures that never change ( AccelStructureUpdate::eNever ).
+         */
+        virtual auto WriteCompactedSizes( eastl::span<IAccelerationStructure* const> structures, IQueryPool* pool, core::u32 first ) -> void = 0;
+
+        /** Copies a bottom level into one made with the size it asked for ( AccelStructureCreateDescription::mCompactedSize ). */
+        virtual auto Compact( IAccelerationStructure* source, IAccelerationStructure* destination ) -> void = 0;
 
         /**
          * Acquires a buffer range from another queue on the receiving command list.
@@ -1021,7 +1031,7 @@ namespace mikoto::renderer::rhi {
          * @param resource Resource owned by the same device as this command list.
          * @returns A copy of the recorded stage/access scopes, including the layout
          *          for a texture. Returns no value when usage is unknown, the resource
-         *          is only retained, or a texture has no single covering whole-texture use.
+         *          is only named, or a texture has no single covering whole-texture use.
          * @note Usage comes from barriers recorded here, including combined scopes
          *       for outstanding readers. Texture queries use GetTextureUsage() with
          *       kAllSubResources; buffer usage is a resource-wide scope summary.
@@ -1065,9 +1075,8 @@ namespace mikoto::renderer::rhi {
          * @note Submit the recording containing the one-time setup before evaluations
          *       execute. Setup is consumed at recording time; abandoning that recording
          *       requires recreating the denoiser rather than retrying this call.
-         * @note Retains the feature in this recording until its work retires. The caller
-         *       owns command-list lifetime, submission and synchronization from setup
-         *       writes to evaluation reads/writes. This call does not submit or wait.
+         * @note The caller owns submission and synchronization from setup writes to evaluation
+         *       reads/writes. This call does not submit or wait.
          * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return false.
          *       DenoiserBase::GetError() provides preparation diagnostics when available.
          * @see IGpuDevice::CreateDenoiser(), DispatchDenoiser()
@@ -1092,9 +1101,8 @@ namespace mikoto::renderer::rhi {
          * @note The caller supplies barriers for the feature's persistent state/history,
          *       its images and subsequent consumers. Temporal reset decisions are passed
          *       through dispatch.mFrame; recording does not choose renderer reset policy.
-         * @note Retains the feature and supplied non-null textures through this recording's
-         *       GPU lifetime. Keep the command list alive until completion. This call does
-         *       not submit or wait; success does not make the output immediately readable.
+         * @note This call does not submit or wait; success does not make the output immediately
+         *       readable.
          * @note SDK recording may replace pipeline/descriptor bindings. Rebind the
          *       resources and pipeline needed by subsequent ordinary RHI commands.
          * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return eUnavailable.

@@ -40,6 +40,7 @@
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Core/SparseBufferUpload.hh>
 #include <Renderer/Denoising/Denoiser.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/ForwardRenderer/Passes/OverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
@@ -51,9 +52,11 @@
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SurfaceModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/Postprocess/AmbientOcclusion.hh>
+#include <Renderer/Postprocess/AntiAliasing.hh>
 #include <Renderer/RayTracing/PathShaderSpecialization.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Texture.hh>
@@ -117,6 +120,9 @@ namespace mikoto::renderer {
         GpuOverlayDetail mGpuOverlay{ GpuOverlayDetail::eOff };
         OverlayCorner mGpuOverlayCorner{ OverlayCorner::eBottomLeft };
 
+        /** Keeps the levels of detail of the moment it is set, to look at them from close by. */
+        bool mFreezeLods{};
+
         /** Mesh edges drawn over the shaded image. */
         bool mWireframeOverlay{};
 
@@ -135,6 +141,20 @@ namespace mikoto::renderer {
         ArmatureDebugMode mArmatureDebugMode{ ArmatureDebugMode::eDisabled };
         physics::PhysicsDebugDrawSettings mPhysicsDebug{};
         SceneVolumeSettings mSceneVolumes{};
+    };
+
+    /** The largest SceneRenderSettings::mLodError, in pixels. */
+    inline constexpr core::f32 kMaximumLodError{ 8.0f };
+
+    // SceneRenderSettings::mClusterMemoryShare.
+    inline constexpr core::f32 kDefaultClusterMemoryShare{ 0.4f };
+    inline constexpr core::f32 kSmallestClusterMemoryShare{ 0.05f };
+    inline constexpr core::f32 kLargestClusterMemoryShare{ 0.8f };
+
+    /** How opaque meshes are lit. Transparent ones are always lit while they are drawn. */
+    enum class ShadingPath : core::u8 {
+        eForward,  /**< lit while drawn; MSAA possible */
+        eDeferred, /**< each pixel's material first, then its light, by small shaders for what it needs */
     };
 
     /** How a scene is drawn. Saved with the project; the Renderer panel edits it. */
@@ -156,15 +176,18 @@ namespace mikoto::renderer {
 
         // Quality.
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
-        rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
+        AntiAliasing mAntiAliasing{ AntiAliasing::eTemporal };
+        rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX4 }; /**< used with AntiAliasing::eMsaa ( GetSceneMultisampling ) */
+        TemporalAntiAliasingSettings mTemporalAntiAliasing{};
         ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
-        core::f32 mShadowDistance{ 200.0f };
+        ShadowMethod mShadowMethod{ ShadowMethod::eConventional }; /**< of the sun; Vulkan and Direct3D 12 */
+        core::f32 mShadowDistance{ 120.0f };
 
         bool mCascadedShadowsEnabled{ true };
-        bool mSoftShadowsEnabled{};
         AmbientOcclusionSettings mAmbientOcclusion{};
         BloomSettings mBloom{};
         DepthOfFieldQuality mDepthOfFieldQuality{ DepthOfFieldQuality::eHigh };
+        FogQuality mFogQuality{ FogQuality::eMedium };
 
         bool mVisualizeDepthOfField{};
 
@@ -176,10 +199,20 @@ namespace mikoto::renderer {
         bool mOcclusionCullingEnabled{ true };
 
         /**
-         * Raster path: write depth and visibility IDs once and resolve the G-buffer guides
-         * from them, instead of the forward depth prepass and G-buffer raster. Rebuilds the graph.
+         * How far a simplified mesh may be off on screen, in pixels, before a finer level of detail
+         * takes over. Zero always draws full meshes, and so does path tracing.
          */
-        bool mVisibilityBufferEnabled{ true };
+        core::f32 mLodError{ 1.0f };
+
+        /** Meshes that were imported with clusters are drawn from them, at about a triangle a pixel. Deferred only. */
+        bool mVirtualGeometryEnabled{ true };
+        bool mPlantClustersEnabled{}; /**< those that sway in the wind, too */
+
+        /** Clusters with triangles of a few pixels are drawn by a compute shader, where the device has 64-bit atomics. */
+        bool mComputeClustersEnabled{};
+        core::f32 mClusterMemoryShare{ kDefaultClusterMemoryShare }; /**< of the graphics card's memory */
+
+        ShadingPath mShadingPath{ ShadingPath::eDeferred }; /**< MSAA always draws forward ( GetShadingPath ) */
 
         /**
          * Runs compute-tagged passes (GTAO/SSAO, shadow visibility, water FFT,
@@ -230,6 +263,12 @@ namespace mikoto::renderer {
 
         auto Sanitize() -> void;
     };
+
+    /** The samples meshes are drawn with: one, unless MSAA is chosen. */
+    MKT_NODISCARD auto GetSceneMultisampling( const SceneRenderSettings &settings ) -> rhi::Multisampling;
+
+    /** The path a view takes: MSAA needs every sample of an edge, which only drawing has. */
+    MKT_NODISCARD auto GetShadingPath( const SceneRenderSettings &settings ) -> ShadingPath;
 
     /** What one view renders this frame. Pointers are borrowed until the next PrepareView(). */
     struct ViewInputs {
@@ -318,6 +357,10 @@ namespace mikoto::renderer {
 
         /** The last raster frame's decal binning; invalid where the renderer bins none. */
         MKT_NODISCARD virtual auto GetDecalDiagnostics() const -> DecalDiagnostics { return {}; }
+        /** The light grid's lists; no capacity without a grid. */
+        MKT_NODISCARD virtual auto GetLightGridStatistics() const -> ClusterListStatistics { return {}; }
+        /** The deferred path's surfaces; no capacity without it. */
+        MKT_NODISCARD virtual auto GetSurfaceStatistics() const -> SurfaceStatistics { return {}; }
         MKT_NODISCARD virtual auto GetSharedMaterialCount() const -> core::usize = 0;
         MKT_NODISCARD virtual auto GetPhysicsDebugLineCount() const -> core::u32 = 0;
         MKT_NODISCARD virtual auto GetDroppedPhysicsDebugLineCount() const -> core::usize = 0;
@@ -342,6 +385,9 @@ namespace mikoto::renderer {
 
         /** The renderer info overlay's rows for the last frame; empty where the renderer has none. */
         MKT_NODISCARD virtual auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> { return {}; }
+
+        /** The brightness an automatic view was last measured at, in EV100; empty in other modes. */
+        MKT_NODISCARD virtual auto GetMeteredEv() const -> eastl::optional<core::f32> { return {}; }
 
         virtual ~ISceneDiagnostics() = default;
     };

@@ -18,6 +18,7 @@
 #include <Renderer/Rhi/D3D12/D3D12QueryPool.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
+#include <Renderer/Rhi/D3D12/D3D12Buffer.hh>
 #include <Renderer/Rhi/D3D12/D3D12Device.hh>
 
 namespace mikoto::renderer::d3d12 {
@@ -71,17 +72,26 @@ namespace mikoto::renderer::d3d12 {
         MKT_BEGIN_PROFILER();
         mDescription = ResolveQueryPool( mDescription, mDevice->GetQueryCapabilities( mDescription.mType, mDescription.mQueue ) );
 
-        const auto native{ GetNativeQuery( mDescription ) };
-        mType = native.mType;
-        mNativeValueCount = native.mValueCount;
-
-        const D3D12_QUERY_HEAP_DESC heap{
-            .Type = native.mHeap,
-            .Count = mDescription.mCount,
-        };
-
         auto* device{ core::checked_cast<Device*>( mDevice )->GetDevice() };
-        ThrowIfFailed( device->CreateQueryHeap( &heap, IID_PPV_ARGS( &mHeap ) ) );
+
+        if ( mDescription.mType == QueryType::eCompactedSize ) {
+            mSizeBuffer = mDevice->CreateBuffer( BufferCreateDescription{}
+                .SetName( "Compacted Sizes" )
+                .SetByteSize( usize{ mDescription.mCount } * sizeof( u64 ) )
+                .SetResourceType( ResourceType::eRawBuffer_UAV )
+                .SetBufferUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopySource ) );
+        }
+        else {
+            const auto native{ GetNativeQuery( mDescription ) };
+            mType = native.mType;
+            mNativeValueCount = native.mValueCount;
+
+            const D3D12_QUERY_HEAP_DESC heap{
+                .Type = native.mHeap,
+                .Count = mDescription.mCount,
+            };
+            ThrowIfFailed( device->CreateQueryHeap( &heap, IID_PPV_ARGS( &mHeap ) ) );
+        }
 
         D3D12_HEAP_PROPERTIES properties{};
         properties.Type = D3D12_HEAP_TYPE_READBACK;
@@ -106,6 +116,7 @@ namespace mikoto::renderer::d3d12 {
     auto QueryPool::Destroy() -> void {
         mReadback.Reset();
         mHeap.Reset();
+        mSizeBuffer.Reset();
         mIsAllocated = false;
     }
 
@@ -119,7 +130,17 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto QueryPool::RecordCopy( ID3D12GraphicsCommandList& commands, const u32 first, const u32 count ) const -> void {
+        if ( mSizeBuffer ) {
+            const auto offset{ u64{ first } * sizeof( u64 ) };
+            commands.CopyBufferRegion( mReadback.Get(), offset, *core::checked_cast<const Buffer*>( mSizeBuffer.GetPtr() ), offset, u64{ count } * sizeof( u64 ) );
+            return;
+        }
+
         commands.ResolveQueryData( mHeap.Get(), mType, first, count, mReadback.Get(), u64{ first } * mNativeValueCount * sizeof( u64 ) );
+    }
+
+    auto QueryPool::GetSizeBuffer() const -> BufferHandle {
+        return mSizeBuffer;
     }
 
     auto QueryPool::GetHeap() const -> ID3D12QueryHeap* {
@@ -161,7 +182,9 @@ namespace mikoto::renderer::d3d12 {
 
         constexpr D3D12_RANGE kNothingWritten{};
         mReadback->Unmap( 0, &kNothingWritten );
-        return true;
+
+        // No structure is empty: a zero was not written yet.
+        return mDescription.mType != QueryType::eCompactedSize || eastl::find( values.begin(), values.end(), u64{} ) == values.end();
     }
 }// namespace mikoto::renderer::d3d12
 #endif

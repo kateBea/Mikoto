@@ -18,8 +18,11 @@
 #pragma once
 
 #include "Camera_Helpers.slang"
-#include "ClusteringLights_Helpers.slang"
 #include "PunctualLighting_Helpers.slang"
+#include "SceneLights.slang"
+
+// The light grid view's scale: this many lights in one cluster show red.
+static const uint kClusterLightsScale = 256;
 
 // The light contribution view's scale: this many lights reaching one pixel shows red.
 static const uint kContributingLightsScale = 16;
@@ -34,7 +37,6 @@ float3 ClusterHeatmapViewPosition( float2 uv, float depth, float4x4 inverseProje
     return view.xyz / view.w;
 }
 
-// A list of `capacity` entries holding `count`: the lights' lists hold 256, the decals' fewer.
 // The same reconstruction in world space: inverse view-projection of the pixel's NDC and depth.
 float3 ClusterHeatmapWorldPosition( float2 uv, float depth, float4x4 inverseViewProjection ) {
     float2 ndc = uv * float2( 2.0, -2.0 ) + float2( -1.0, 1.0 );
@@ -66,8 +68,7 @@ bool LightReachesSurface( LightInfo light, float3 worldPosition, float3 normal )
 
 float3 ClusterHeatmapColor( uint count, uint capacity, bool overflow, float2 pixel ) {
     if ( overflow ) {
-        // mCount is capped at the list capacity. Overflow means forward shading
-        // scans the entire active list, so distinguish it from a merely full list.
+        // The pool was too small this frame: part of the list is not read.
         bool stripe = ( ( ( uint( pixel.x ) + uint( pixel.y ) ) / 8u ) & 1u ) != 0;
         return stripe ? float3( 1.0, 0.0, 1.0 ) : float3( 0.4, 0.0, 0.4 );
     }
@@ -90,10 +91,6 @@ float3 ClusterHeatmapColor( uint count, uint capacity, bool overflow, float2 pix
     }
 
     return lerp( float3( 1.0, 0.85, 0.02 ), float3( 1.0, 0.05, 0.02 ), segment - 3.0 );
-}
-
-float3 ClusterHeatmapColor( uint count, bool overflow, float2 pixel ) {
-    return ClusterHeatmapColor( count, MAX_LIGHT_CLUSTERS, overflow, pixel );
 }
 
 float3 ComposeClusterHeatmap( float3 sceneColor, float3 heatColor, bool overlay, float opacity ) {

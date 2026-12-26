@@ -32,6 +32,7 @@ namespace mikoto::renderer {
         u64 mQuads{};
         u64 mGlyphs{};
         u64 mTexts{};
+        u64 mCamera{};
         u32 mSampler{};
         u32 mOffset{};
         float2 mTargetSize{};
@@ -184,6 +185,7 @@ namespace mikoto::renderer {
             .mQuads = context.GetAddress( mQuadBuffer ),
             .mGlyphs = context.GetAddress( mGlyphBuffer ),
             .mTexts = draw.mTexts,
+            .mCamera = draw.mCamera,
             .mSampler = context.GetSampler( draw.mSampler ),
             .mOffset = draw.mFirst,
             .mTargetSize = draw.mTargetSize,

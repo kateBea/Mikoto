@@ -7,6 +7,54 @@
   "Objects": [
     {
       "Type": 0,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
+      "Type": 0,
       "ID": 1,
       "TagComponent": {
         "Name": "Checkerboard floor",
@@ -96,12 +144,16 @@
           0
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "CallbackLogger",
-        "Properties": "{\"Label\":\"Checkerboard floor\",\"IsPlayer\":false}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CallbackLogger",
+          "Enabled": true,
+          "Fields": "{\"Label\":\"Checkerboard floor\",\"IsPlayer\":false}"
+        }
+      ]
     },
     {
       "Type": 0,
@@ -194,12 +246,16 @@
           0
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "CallbackLogger",
-        "Properties": "{\"Label\":\"Blue solid obstacle\",\"IsPlayer\":false}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CallbackLogger",
+          "Enabled": true,
+          "Fields": "{\"Label\":\"Blue solid obstacle\",\"IsPlayer\":false}"
+        }
+      ]
     },
     {
       "Type": 0,
@@ -292,12 +348,16 @@
           0
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "CallbackLogger",
-        "Properties": "{\"Label\":\"Coral low step\",\"IsPlayer\":false}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CallbackLogger",
+          "Enabled": true,
+          "Fields": "{\"Label\":\"Coral low step\",\"IsPlayer\":false}"
+        }
+      ]
     },
     {
       "Type": 0,
@@ -390,12 +450,16 @@
           0
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "CallbackLogger",
-        "Properties": "{\"Label\":\"Dynamic crate\",\"IsPlayer\":false}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CallbackLogger",
+          "Enabled": true,
+          "Fields": "{\"Label\":\"Dynamic crate\",\"IsPlayer\":false}"
+        }
+      ]
     },
     {
       "Type": 0,
@@ -673,12 +737,16 @@
           0
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "CallbackLogger",
-        "Properties": "{\"Label\":\"Green trigger\",\"IsPlayer\":false}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CallbackLogger",
+          "Enabled": true,
+          "Fields": "{\"Label\":\"Green trigger\",\"IsPlayer\":false}"
+        }
+      ]
     },
     {
       "Type": 0,
@@ -956,12 +1024,16 @@
           0
         ]
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "CallbackLogger",
-        "Properties": "{\"Label\":\"Amber trigger\",\"IsPlayer\":false}"
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CallbackLogger",
+          "Enabled": true,
+          "Fields": "{\"Label\":\"Amber trigger\",\"IsPlayer\":false}"
+        }
+      ]
     },
     {
       "ID": 33,
@@ -1125,154 +1197,24 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "Behaviours": [{"Id": 1, "Language": "CSharp", "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj", "Class": "ThirdPersonPlayer", "Enabled": true, "Fields": "{}"}, {"Id": 2, "Language": "CSharp", "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj", "Class": "CallbackLogger", "Enabled": true, "Fields": "{\"Label\":\"Player\",\"IsPlayer\":true}"}]
-    },
-    {
-      "Type": 4,
-      "ID": 26,
-      "TagComponent": {
-        "Name": "PHYSICS CALLBACKS",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          4.4,
-          -7.7
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.52,
-          0.52,
-          0.52
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Alignment": 1,
-        "Color": [
-          1,
-          1,
-          1,
-          1
-        ],
-        "Contents": "PHYSICS CALLBACKS",
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf",
-        "IsWorldText": true,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.025,
-        "Size": 0.55,
-        "Spacing": 0,
-        "WorldSize": 0.55
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 27,
-      "TagComponent": {
-        "Name": "Play + focus Game | WASD move | Space jump | R reset",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          3.65,
-          -7.7
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.29,
-          0.29,
-          0.29
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Alignment": 1,
-        "Color": [
-          1,
-          1,
-          1,
-          1
-        ],
-        "Contents": "Play + focus Game | WASD move | Space jump | R reset",
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf",
-        "IsWorldText": true,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.025,
-        "Size": 0.55,
-        "Spacing": 0,
-        "WorldSize": 0.55
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 28,
-      "TagComponent": {
-        "Name": "Enter / Stay / Exit are printed in Console",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          3.1,
-          -7.7
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          0.29,
-          0.29,
-          0.29
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Alignment": 1,
-        "Color": [
-          1,
-          1,
-          1,
-          1
-        ],
-        "Contents": "Enter / Stay / Exit are printed in Console",
-        "FontPath": "engine:/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf",
-        "IsWorldText": true,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "OutlineWidth": 0.025,
-        "Size": 0.55,
-        "Spacing": 0,
-        "WorldSize": 0.55
-      }
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CallbackLogger",
+          "Enabled": true,
+          "Fields": "{\"Label\":\"Player\",\"IsPlayer\":true}"
+        }
+      ]
     },
     {
       "Type": 4,
@@ -1388,9 +1330,7 @@
           0.04,
           0.07,
           1
-        ],
-        "Gamma": 2.2,
-        "Exposure": 1
+        ]
       }
     },
     {
@@ -1472,6 +1412,145 @@
         "OcclusionDistance": 45,
         "OcclusionSamplesPerFrame": 2
       }
+    },
+    {
+      "Type": 0,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 38,
+          "TagComponent": {
+            "Name": "Station / Solid collisions",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.3,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Solid collisions\",\"Order\":1,\"Size\":[4.8,5,9],\"Stand\":[0.0,0.0,1.0],\"Target\":[0.0,1.0,-3.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 39,
+          "TagComponent": {
+            "Name": "Station / Green trigger",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -5.0,
+              0.3,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Green trigger\",\"Order\":2,\"Size\":[4.8,5,9],\"Stand\":[0.0,0.0,1.0],\"Target\":[0.0,1.0,-3.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 40,
+          "TagComponent": {
+            "Name": "Station / Amber trigger",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5.0,
+              0.3,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Amber trigger\",\"Order\":3,\"Size\":[4.8,5,9],\"Stand\":[0.0,0.0,1.0],\"Target\":[0.0,1.0,-3.0]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

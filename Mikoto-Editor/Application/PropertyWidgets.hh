@@ -21,6 +21,8 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/Path.hh>
+
 namespace mikoto::editor {
 
     /** Label, round slider and exact numeric input. Hidden labels reuse an enclosing row.
@@ -67,6 +69,9 @@ namespace mikoto::editor {
 
     /** The same for a control right after its name, in toolbars and graph nodes; zero keeps its own width. */
     MKT_NODISCARD auto InlineLabel( eastl::string_view label, core::f32 width = 0.0f ) -> eastl::string;
+
+    /** A file's path as text; an item dragged from the content browser with this payload type fills it in. */
+    auto DrawPathProperty( core::cstr label, filesystem::Path &path, core::cstr payloadType, core::cstr helpKey ) -> bool;
 
     /** A switch in a property list: its name on the left, the switch where the values start. Both show
      * the tooltip that follows. */

@@ -55,7 +55,6 @@
 
 #include <Renderer/Core/FrameGraphBatches.hh>
 #include <Renderer/Core/FrameGraphCompiler.hh>
-#include <Renderer/Core/FrameGraphDescriptorAllocator.hh>
 #include <Renderer/Core/FrameGraphPass.hh>
 #include <Renderer/Core/FrameGraphResourceManager.hh>
 #include <Renderer/Core/FrameGraphScheduler.hh>
@@ -355,9 +354,6 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetBuffer( FGBufferHandle handle ) const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetTexture( FGTextureHandle handle ) const -> rhi::TextureHandle;
 
-        MKT_NODISCARD auto GetDescriptorTable() const -> rhi::DescriptorTableHandle;
-        MKT_NODISCARD auto GetDescriptorAllocator() -> FrameGraphDescriptorAllocator &;
-        MKT_NODISCARD auto GetDescriptorAllocator() const -> const FrameGraphDescriptorAllocator &;
 
         MKT_NODISCARD auto GetBlackboard() const -> const core::Blackboard &;
 
@@ -444,11 +440,6 @@ namespace mikoto::renderer {
             bool mHasBeenRegistered{};
         };
 
-        struct RetiredResource {
-            core::Ref<core::Resource> mResource{};
-            core::u64 mFenceValue{};
-        };
-
         struct TextureSwap {
             eastl::string mPass{};
             FGTextureHandle mFirst{};
@@ -469,7 +460,6 @@ namespace mikoto::renderer {
         auto AddDeclaredTextureUsage( const FGTaskUse &use ) -> void;
         auto CreatePassNode( eastl::string_view name, FGPassType type, FGTask::ExecuteCallback execute, std::source_location source ) -> FrameGraphPass&;
 
-        auto CreateBindlessTable() -> void;
 
         // Frame declarations (FrameGraphImports.cc): per-frame uses, frame order, culling.
         auto PrepareFrameResources() -> void;
@@ -504,7 +494,6 @@ namespace mikoto::renderer {
         // After recording: submission, history swaps and fence-based retirement.
         auto SubmitBatches() -> void;
         auto ApplyTextureSwaps() -> void;
-        auto CollectRetiredResources() -> void;
         auto ProcessReadbackTasks( core::u64 submissionFenceValue ) -> void;
 
         // The compiler schedules these factories; creation stays with the graph.
@@ -529,6 +518,9 @@ namespace mikoto::renderer {
         // Async compute is enabled and the device has a compute queue apart from graphics.
         MKT_NODISCARD auto IsAsyncComputeActive() const -> bool;
 
+        /** Of the largest texture a pass writes; zero for one that writes none. */
+        MKT_NODISCARD auto GetOutputSize( const FrameGraphPass &pass ) const -> core::uint2;
+
         MKT_NODISCARD auto GetFirstBatchUse( const FGBatch &batch, FGResourceHandle handle ) const -> FGBarrierHistory;
 
     private:
@@ -548,7 +540,6 @@ namespace mikoto::renderer {
 
         // Resources.
         eastl::unique_ptr<FGResourceManager> mResourceManager{};
-        eastl::unique_ptr<FrameGraphDescriptorAllocator> mDescriptorAllocator{};
         eastl::unique_ptr<FGReadbackManager> mReadbackManager{};
 
         // Memory shared between passes whose resources never live at the same time.
@@ -599,7 +590,6 @@ namespace mikoto::renderer {
         core::u32 mIdlePassCount{};
         core::usize mUndeclaredUseCount{};
 
-        eastl::vector<RetiredResource> mRetiredResources{};
         eastl::vector<TextureSwap> mTextureSwaps{};
 
         // Completion of every batch of a submitted frame.
@@ -608,6 +598,7 @@ namespace mikoto::renderer {
 
         // This frame's batches, rebuilt every Execute() from the frame order.
         bool mAsyncComputeEnabled{};
+        bool mIsMeasuredAlone{}; /**< The profiler keeps passes apart in this frame. */
         FGSchedule mSchedule{};
 
         // Read groups still open while PlanReadGroups walks the frame, by access history.

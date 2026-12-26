@@ -13,13 +13,13 @@
 // limitations under the License.
 
 // ReSTIR PT for the path tracer's real-time mode ( base/Restir_PathTracer.slang ): all the light the
-// DLSS RR input's first surface gathers after its first bounce comes from whole paths reused over
+// denoisers' frame's first surface gathers after its first bounce comes from whole paths reused over
 // neighbours and frames. Four passes after the trace, chosen by MKT_RESTIR_PT_PASS:
 //
 //   initial:  one path per pixel from its first surface
-//   temporal: combined with last frame's final reservoir at the DLSS motion of the hit
+//   temporal: combined with last frame's final reservoir at the motion of the hit
 //   spatial:  combined with one neighbour's, stored as this frame's final reservoir
-//   shading:  W · p̂ added to the noisy colour DLSS RR denoises
+//   shading:  W · p̂ added to the noisy picture that gets denoised
 //
 // The trace leaves out everything after the first surface's bounce ( Restir_Surface, kRestirPath ).
 
@@ -150,7 +150,12 @@ void ShadeRestirPtPaths( uint2 pixel, RestirFrame frame, RAB_Surface surface ) {
     }
 
     float3 light = reservoir.mWeight * reservoir.mTarget;
-    AddRestirLight( pixel, frame, select( isfinite( light ) && light > 0.0, light, 0.0 ) );
+    light = select( isfinite( light ) && light > 0.0, light, 0.0 );
+
+    // The reservoir keeps the path's light, not its direction: the surface's colors tell the parts apart.
+    float3 diffuse = surface.mRecord.mDiffuse.rgb;
+    float3 reflected = diffuse + surface.mRecord.mSpecular.rgb;
+    AddRestirLight( pixel, frame, MakeRestirLight( light, diffuse / max( reflected, 1e-4 ) ) );
 }
 
 [shader( "compute" )]

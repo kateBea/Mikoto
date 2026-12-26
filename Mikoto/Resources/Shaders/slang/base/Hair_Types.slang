@@ -51,6 +51,7 @@ struct HairGroomRecord {
     float4 mColor;          // single-pass transmittance exp( -4 sigma_a )
     uint4 mLayout;          // first strand, strand count, points per strand, first point
     uint4 mOptions;         // flags, constraint iterations, first word of the density block, capsule count
+    uint4 mMaterial;        // its row in the hair's materials, or kHairNoMaterial
     float4 mCapsules[kHairMaxCapsules * 2];// capsule c: end A and radius in [ 2 c ], end B in [ 2 c + 1 ]
 };
 
@@ -58,8 +59,52 @@ struct HairStrandRecord {
     uint mGroom;
     uint mGuide;
     uint mFrame;
+    float mLength;// metres, in the groom's own space
+    float2 mRootUv;
+    float mRandom;
     uint mPadding;
 };
+
+static const uint kHairNoMaterial = 0xffffffffu;
+
+/** A ribbon that stands for a bundle of strands ( asset::GroomCards ). */
+struct HairCardRecord {
+    uint mStrand;// the one it moves and is colored like
+    uint3 mPadding;
+    float4 mPicture;// corner and size in the picture of all cards
+};
+
+/** What a point of a strand looks like ( HairLook_Comp ), 8 bytes. */
+struct HairLook {
+    float3 mColor;               // light left after one pass through the fibre, exp( -4 sigma_a )
+    float mLongitudinalRoughness;// beta_m
+    float mAzimuthalRoughness;   // beta_n
+};
+
+// Colors as square roots, which keeps black hair apart from blacker hair.
+uint2 PackHairLook( HairLook look ) {
+    float3 root = sqrt( saturate( look.mColor ) );
+    uint3 color = uint3( root * float3( 2047.0, 2047.0, 1023.0 ) + 0.5 );
+    uint2 roughness = uint2( saturate( float2( look.mLongitudinalRoughness, look.mAzimuthalRoughness ) ) * 65535.0 + 0.5 );
+    return uint2( color.x | ( color.y << 11 ) | ( color.z << 22 ), roughness.x | ( roughness.y << 16 ) );
+}
+
+HairLook UnpackHairLook( uint2 value ) {
+    HairLook look;
+    float3 root = float3( value.x & 0x7FFu, ( value.x >> 11 ) & 0x7FFu, value.x >> 22 ) / float3( 2047.0, 2047.0, 1023.0 );
+    look.mColor = root * root;
+    look.mLongitudinalRoughness = float( value.y & 0xFFFFu ) / 65535.0;
+    look.mAzimuthalRoughness = float( value.y >> 16 ) / 65535.0;
+    return look;
+}
+
+HairLook GetGroomLook( HairGroomRecord groom ) {
+    HairLook look;
+    look.mColor = groom.mColor.rgb;
+    look.mLongitudinalRoughness = groom.mRoughness.x;
+    look.mAzimuthalRoughness = groom.mRoughness.y;
+    return look;
+}
 
 // The world graph's kernels ( HairWorld::RegisterWorldGraph ).
 struct HairParameters {
@@ -237,19 +282,19 @@ float2 HairBoxSpan( HairDensityBox box, float3 position, float3 direction, float
     return float2( max( max( near.x, max( near.y, near.z ) ), 0.0 ), min( min( far.x, min( far.y, far.z ) ), maximum ) );
 }
 
-// Transmittance of one groom's strands along p + t d up to maximum, marched in
-// kHairShadowSteps steps over the part inside its density box.
-float3 HairGroomTransmittance( uint64_t density, HairGroomRecord groom, float3 position, float3 direction, float maximum ) {
+// How many fibres of one groom a ray p + t d meets on average up to maximum: the density's integral, marched in
+// kHairShadowSteps steps over the part inside its box.
+float GetHairCrossings( uint64_t density, HairGroomRecord groom, float3 position, float3 direction, float maximum ) {
     HairDensityBox box = LoadHairDensityBox( density, groom );
 
     if ( !box.mValid ) {
-        return 1.0;
+        return 0.0;
     }
 
     float2 span = HairBoxSpan( box, position, direction, maximum );
 
     if ( span.x >= span.y ) {
-        return 1.0;
+        return 0.0;
     }
 
     // Samples sit mid-step, so a receiver inside the box skips half a step: its own fibre is
@@ -262,8 +307,13 @@ float3 HairGroomTransmittance( uint64_t density, HairGroomRecord groom, float3 p
         depth += HairDensityExtinction( density, groom, box, sample ) * stepLength;
     }
 
+    return depth;
+}
+
+// The light that is left of them, a part of it scattered on through the fibres.
+float3 HairGroomTransmittance( uint64_t density, HairGroomRecord groom, float3 position, float3 direction, float maximum ) {
     float3 blocked = 1.0 - kHairForwardScatter * groom.mColor.rgb;
-    return exp( -depth * blocked );
+    return exp( -GetHairCrossings( density, groom, position, direction, maximum ) * blocked );
 }
 
 // Self-shadowing of a strand point toward a light.

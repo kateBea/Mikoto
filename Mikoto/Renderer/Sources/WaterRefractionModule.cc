@@ -75,6 +75,10 @@ namespace mikoto::renderer {
         mCamera = camera;
     }
 
+    auto WaterRefractionModule::SetLodError( core::f32 pixels ) -> void {
+        mLodError = pixels;
+    }
+
     auto WaterRefractionModule::SetResolutionScale( core::f32 scale ) -> void {
         mResolutionScale = glm::clamp( scale, .25f, 1.0f );
     }
@@ -140,19 +144,20 @@ namespace mikoto::renderer {
         // below its water plane. Main-camera Hi-Z cannot reject hidden underwater receivers or
         // overscan, so these views use the frustum and plane only.
         mViews.Register( graph, "WaterRefraction_Views", capacity, GeometryDrawSet::eCamera );
-        mViews.SetViewSource( [this, capacity]( eastl::vector<GeometryCullView> &views ) {
-            // Match GetWaterRefractionCamera's 2x guard band.
-            constexpr core::f32 kGuardBand{ 2.0f };
+        mViews.SetViewSource( [this, capacity, width = info.mWidth, height = info.mHeight]( eastl::vector<GeometryCullView> &views ) {
             auto scale{ core::float4x4{ 1 } };
-            scale[0][0] = 1.0f / kGuardBand;
-            scale[1][1] = 1.0f / kGuardBand;
+            scale[0][0] = 1.0f / kWaterRefractionGuardBand;
+            scale[1][1] = 1.0f / kWaterRefractionGuardBand;
             const auto projection{ mCamera ? scale * mCamera->GetViewProjection() : core::float4x4{ 1 } };
 
             // A disappearing plane clips all geometry until an asynchronous graph rebuild
             // releases the unused capture.
             for ( core::u32 index{}; index < capacity; ++index ) {
                 const auto clip{ mCamera && index < mPlanes.size() ? -mPlanes[index] : core::float4{ 0, 0, 0, -1 } };
-                views.push_back( MakeGeometryCullView( projection, 0, &clip ) );
+                auto &view{ views.emplace_back( MakeGeometryCullView( projection, mLodError > 0.0f ? kGeometryCullLodBit : 0u, &clip ) ) };
+                view.mWidth = width;
+                view.mHeight = height;
+                view.mLodError = mLodError;
             }
         } );
         info.mViews = &mViews;

@@ -20,7 +20,6 @@
 struct TonemapParameters {
     float4 ClearColor;
     float Exposure;
-    float Gamma;// unused: the sRGB encoding replaced the gamma power
     int ToneMapper;
 #if defined( MKT_SUPPORT_OPENGL )
     uint OutputForPreview;

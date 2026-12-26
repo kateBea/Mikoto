@@ -16,12 +16,17 @@
 // locates the underwater path; atmosphere/fog attenuate the final surface radiance toward the
 // camera.
 
+#include "base/Weather.slang"
+#include "base/AmbientLight.slang"
 #include "base/PunctualLighting_Helpers.slang"
+#include "base/SceneLights.slang"
 #include "base/AreaLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Camera_Helpers.slang"
-#include "base/Clouds_Shadow.slang"
+#include "base/AirLight.slang"
+#include "base/FogShadow.slang"
 #include "base/LightInfo.slang"
+#include "base/NormalMap_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 #include "base/Water_Helpers.slang"
 #include "base/WaterNormal_Helpers.slang"
@@ -232,41 +237,6 @@ float3 WaterRefractedSky( float3 position, float3 direction, CameraInfo camera, 
     return fallback;
 }
 
-// Interpolate adjacent atmosphere depth slices from the 2D aerial-perspective atlas. Radiance
-// and transmittance use identical atlas coordinates.
-float3 WaterAirVolume( uint textureID, float2 uv, float slice, SamplerState sourceSampler ) {
-    float low = floor( slice );
-    float high = min( low + 1, kAtmosAerialLastSlice );
-    float2 p = clamp( uv * kAtmosAerialSliceSize, .5, ( float( kAtmosAerialSliceSize ) - .5 ) );
-    float3 a = textures[textureID].SampleLevel( sourceSampler, float2( p.x / kAtmosAerialSliceSize, ( p.y + low * kAtmosAerialSliceSize ) / kAtmosAerialAtlasHeight ), 0 ).rgb;
-    float3 b = textures[textureID].SampleLevel( sourceSampler, float2( p.x / kAtmosAerialSliceSize, ( p.y + high * kAtmosAerialSliceSize ) / kAtmosAerialAtlasHeight ), 0 ).rgb;
-    return lerp( a, b, frac( slice ) );
-}
-
-// Evaluate atmosphere between the camera and the water surface. Underwater camera segments are
-// handled by the water-medium pass instead.
-void WaterAerialPerspective( WaterSurface surface, CameraInfo camera, float2 uv, float3 world,
-    out float3 radiance, out float3 transmittance ) {
-    radiance = 0;
-    transmittance = 1;
-    if ( surface.mAirResources.x == 0xffffffffu || camera.mAtmosphere == 0 || WaterDepth( surface, camera.mViewPosition.xyz ) > 0 ) {
-        return;
-    }
-    AtmosphereData atmosphere = LoadBufferValue<AtmosphereData>( camera.mAtmosphere, 0 );
-    if ( atmosphere.mView.y < .5 ) {
-        return;
-    }
-    float distance = length( world - camera.mViewPosition.xyz ) * atmosphere.mRadii.z;
-    float slice = sqrt( saturate( distance / atmosphere.mGround.w ) ) * kAtmosAerialLastSlice;
-    SamplerState sourceSampler = samplers[surface.mAirResources.z];
-    radiance = WaterAirVolume( surface.mAirResources.x, uv, slice, sourceSampler );
-    transmittance = WaterAirVolume( surface.mAirResources.y, uv, slice, sourceSampler );
-    if ( slice < 1 ) {
-        radiance *= slice;
-        transmittance = lerp( float3( 1 ), transmittance, slice );
-    }
-}
-
 // A river has no plane of its own: around a pixel it is a level one at the water's height there. Near
 // its ends it takes on the look of the water it starts or ends in.
 WaterSurface GetRiverSurface( BufferReference<WaterSurface> surfaces, WaterSurface surface, WaterVaryings input ) {
@@ -461,13 +431,26 @@ float4 main( WaterVaryings input ) : SV_Target0 {
             length( mul( ( float3x3 )surface.mWorld, float3( 0, 0, 1 ) ) ) );
         float2 metres = input.mRestPosition * axisScale;
         float2 uv = ( metres - surface.mArtScroll.xy * surface.mBounds.w ) * surface.mArtSettings.z;
-        float3 detail = textures[surface.mArtTextures.y].Sample( samplers[surface.mArtTextures.z], uv ).xyz * 2 - 1;
+        float3 detail = UnpackNormal( textures[surface.mArtTextures.y].Sample( samplers[surface.mArtTextures.z], uv ).xy );
         float verticalScale = length( mul( ( float3x3 )surface.mWorld, float3( 0, 1, 0 ) ) );
         // A tangent normal's XY is the negative height gradient. Convert that
         // world-space tilt back to local derivatives under nonuniform actor scale.
         float2 slope = -detail.xy / max( detail.z, .2 ) * surface.mArtSettings.w * axisScale / max( verticalScale, .0001 );
         tangentX.y += slope.x;
         tangentZ.y += slope.y;
+    }
+
+    // Rings from rain, while they are larger than a pixel.
+    if ( camera.mWeather != 0 ) {
+        WeatherFrame weather = LoadBufferValue<WeatherFrame>( camera.mWeather, 0 );
+        float rain = GetWeatherAt( weather, input.mWorldPosition ).mRain;
+        float seen = saturate( 1.0 - GetWeatherFootprint( length( camera.mViewPosition.xyz - input.mWorldPosition ) ) / 0.03 );
+
+        if ( rain > 0.0 && seen > 0.0 ) {
+            float2 rings = GetRingSlope( input.mWorldPosition.xz, weather.mTime, rain * GetShelter( weather, input.mWorldPosition, float3( 0.0, 1.0, 0.0 ) ) ) * seen;
+            tangentX.y += rings.x;
+            tangentZ.y += rings.y;
+        }
     }
     float3 worldX = mul( ( float3x3 )surface.mWorld, tangentX );
     float3 worldZ = mul( ( float3x3 )surface.mWorld, tangentZ );
@@ -614,9 +597,9 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     float3 foamLighting = float3( 0 );
     // Accumulate direct reflection and medium illumination from the scene lights. Geometry
     // visibility and water transmittance attenuate the incident light before it contributes.
-    BufferReference<LightInfo> lights = ( BufferReference<LightInfo> )parameters.mLights;
-    for ( uint i = 0; i < parameters.mLightCount; ++i ) {
-        LightInfo light = lights[i];
+    LightIterator lights = GetLights( camera, mul( camera.mViewMatrix, float4( input.mWorldPosition, 1 ) ).xyz, input.mPosition );
+    LightInfo light;
+    while ( GetNextLight( lights, input.mWorldPosition, light ) ) {
         if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
             AreaSurfaceLighting area = EvaluateAreaLight( light, input.mWorldPosition, n, v,
                 tint * ( 1.0 - transmission ), float3( f0 ), float3( 1.0 ), roughness );
@@ -633,9 +616,6 @@ float4 main( WaterVaryings input ) : SV_Target0 {
             foamLighting += radiance * diffuseEmission * SampleAreaLight( light, input.mWorldPosition, n, v, roughness ).mIrradiance / PI_Value;
             continue;
         }
-        if ( light.mActiveLightType < 0 || light.mActiveLightType > LIGHT_TYPE_SPOT ) {
-            continue;
-        }
         float3 l;
         float attenuation = 1;
         if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
@@ -649,7 +629,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         }
         float3 visibility = MediumGeometryVisibility( light, input.mWorldPosition, camera, parameters.mShadows, parameters.mShadowCount );
         if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
-            visibility *= CloudSurfaceShadow( camera.mClouds, input.mWorldPosition, l );
+            visibility *= GetSunTransmittance( camera, input.mWorldPosition, l );
             float3 radiance = light.mDiffuse.rgb * light.mIntensity * visibility;
             float3 entryTransmission = WaterSunTransmittance( surface, input.mWorldPosition - WaterUp( surface ) * .5 * depthBelow, l );
             if ( !underside && ( surface.mGeometry.w & kWaterUnderwaterScattering ) != 0 ) {
@@ -673,8 +653,9 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     if ( parameters.mEnvironment != 0xffffffffu ) {
         SamplerState sampler = samplers[parameters.mSampler];
         float2 brdf = textures[parameters.mBrdf].SampleLevel( sampler, float2( nv, 1 - roughness ), 0 ).rg;
-        float3 irradiance = texturesCube[parameters.mIrradiance].SampleLevel( sampler, n, 0 ).rgb;
-        foamLighting += parameters.mEnvironmentScale * irradiance;
+        float3 sky = texturesCube[parameters.mIrradiance].SampleLevel( sampler, n, 0 ).rgb * parameters.mEnvironmentScale;
+        float3 ambient = GetAmbientLight( camera.mAmbientLight, input.mWorldPosition, n, sky );
+        foamLighting += ambient;
         // Below the surface, preserve the dielectric critical-angle response;
         // the air-side split-sum lookup alone cannot form Snell's window.
         // The LUT integrates a Schlick approximation. Rescale its response to
@@ -682,7 +663,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         // an authored IOR of 1 transmit without a false grazing reflection.
         float schlick = WaterFresnel( nv, f0 );
         reflectionWeight = underside ? fresnel : ( f0 * brdf.x + brdf.y ) * fresnel / max( schlick, 1e-6 );
-        color += parameters.mEnvironmentScale * irradiance * tint * ( 1 - transmission ) * ( 1 - fresnel );
+        color += ambient * tint * ( 1 - transmission ) * ( 1 - fresnel );
     }
     else {
         color += 0.15 * tint * ( 1 - transmission ) * ( 1 - fresnel );
@@ -741,11 +722,11 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     // it does not emit light and it reduces transmission under the whitecap.
     color = lerp( color, kWaterFoamColor * freshness * foamLighting, foam );
     transmitted *= 1 - foam;
-    float3 airRadiance;
-    float3 airTransmittance;
-    WaterAerialPerspective( surface, camera, input.mPosition.xy / camera.mScreenDimensions.xy, input.mWorldPosition, airRadiance, airTransmittance );
+    // Below the surface there is no air in between: the water-medium pass handles that path.
+    bool isUnderwater = WaterDepth( surface, camera.mViewPosition.xyz ) > 0;
+    AirLight air = isUnderwater ? GetClearAir() : GetAirLight( camera, input.mPosition.xy / camera.mScreenDimensions.xy, input.mWorldPosition );
     float3 opacity = totalInternalReflection ? float3( 1 ) : 1 - absorption * transmission * ( 1 - fresnel ) * ( 1 - foam );
-    color = color * airTransmittance + airRadiance * opacity + transmitted;
+    color = color * air.mTransmittance + air.mRadiance * opacity + transmitted;
 
     // Rest-grid coordinates follow lateral motion too; fade subpixel cells.
     float2 derivative = max( fwidth( input.mGrid ), 1e-5 );

@@ -17,10 +17,9 @@ if(MIKOTO_USE_VCPKG)
     find_package(meshoptimizer CONFIG REQUIRED)
     find_package(fastgltf 1.0.0 CONFIG REQUIRED)
     find_package(Ktx CONFIG REQUIRED)
-    find_package(mikoto-compressonator CONFIG REQUIRED)
     find_package(Stb REQUIRED)
 
-    target_link_libraries(Mikoto PUBLIC fastgltf::fastgltf assimp::assimp meshoptimizer::meshoptimizer KTX::ktx Compressonator::CMP_Core)
+    target_link_libraries(Mikoto PUBLIC fastgltf::fastgltf assimp::assimp meshoptimizer::meshoptimizer KTX::ktx)
     target_include_directories(Mikoto PUBLIC "${Stb_INCLUDE_DIR}")
 else()
     # Assimp
@@ -85,25 +84,24 @@ else()
 
     FetchContent_MakeAvailable(ktx)
 
-    # Static CPU codecs only: no CLI, GUI, GPU plugins or shared runtime.
-    set(PROJECT_FOLDER_SDK_LIBS "Dependencies/Compressonator")
-    FetchContent_Declare(compressonator
-        GIT_REPOSITORY https://github.com/GPUOpen-Tools/compressonator.git
-        GIT_TAG V4.5.52
-        SOURCE_SUBDIR cmp_core)
-    FetchContent_MakeAvailable(compressonator)
-
-    # Upstream spells the MSVC switch /arch:AVX-512; cl expects /arch:AVX512.
-    if(MSVC)
-        set_property(TARGET CMP_Core_AVX512 PROPERTY COMPILE_OPTIONS /arch:AVX512)
-    endif()
-
     FetchContent_Declare(fastgltf
         GIT_REPOSITORY https://github.com/spnda/fastgltf.git
         GIT_TAG v1.0.0)
     FetchContent_MakeAvailable(fastgltf)
 
-    target_link_libraries(Mikoto PUBLIC assimp meshoptimizer fastgltf::fastgltf ktx CMP_Core)
+    target_link_libraries(Mikoto PUBLIC assimp meshoptimizer fastgltf::fastgltf ktx)
     target_include_directories(Mikoto PUBLIC
         "${stb_SOURCE_DIR}" "${ktx_SOURCE_DIR}")
 endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../CMake/TextureEncoders.cmake")
+mikoto_add_texture_encoders()
+target_link_libraries(Mikoto PRIVATE mikoto_texture_encoders)
+
+# clusterlod.h, which cuts a mesh into clusters at every level of detail for virtual geometry ( VirtualMeshBuilder.cc ).
+# It is part of meshoptimizer's demo, which neither vcpkg nor its install brings.
+include("${CMAKE_SOURCE_DIR}/CMake/Download.cmake")
+set(MIKOTO_CLUSTER_LOD_DIRECTORY "${CMAKE_BINARY_DIR}/_deps/mikoto_cluster_lod")
+mikoto_download("https://raw.githubusercontent.com/zeux/meshoptimizer/v1.3/demo/clusterlod.h" "${MIKOTO_CLUSTER_LOD_DIRECTORY}/clusterlod.h"
+    71f95c1f97ef567235540c038b41906091fcef1ef68046f2933cd5989f94ea93)
+target_include_directories(Mikoto SYSTEM PRIVATE "${MIKOTO_CLUSTER_LOD_DIRECTORY}")

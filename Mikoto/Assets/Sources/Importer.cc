@@ -36,6 +36,7 @@ namespace mikoto::asset {
         settings.mImportMesh = node["Mesh"].as<bool>( true );
         settings.mImportCameras = node["Cameras"].as<bool>( true );
         settings.mCombineMeshes = node["CombineMeshes"].as<bool>( false );
+        settings.mVirtualGeometry = node["VirtualGeometry"].as<bool>( false );
         settings.mImportSkeletons = node["Skeletons"].as<bool>( true );
         settings.mImportAnimations = node["Animations"].as<bool>( true );
         settings.mImportTranslation = node["Translation"].as<bool>( true );
@@ -43,6 +44,23 @@ namespace mikoto::asset {
         settings.mImportScale = node["Scale"].as<bool>( true );
         settings.mImportTextures = node["Textures"].as<bool>( true );
         settings.mImportMaterials = node["Materials"].as<bool>( true );
+
+        if ( const auto lods{ node["LevelsOfDetail"] } ) {
+            const auto mode{ lods["Mode"].as<core::u32>( 0 ) };
+            settings.mLods.mMode = mode < static_cast<core::u32>( renderer::MeshLodMode::eCount ) ? static_cast<renderer::MeshLodMode>( mode ) : renderer::MeshLodMode::eAutomatic;
+            settings.mLods.mQuality = lods["Quality"].as<core::f32>( settings.mLods.mQuality );
+
+            for ( core::usize level{}; level < glm::min( lods["ScreenHeights"].size(), settings.mLods.mScreenHeights.size() ); ++level ) {
+                settings.mLods.mScreenHeights[level] = glm::clamp( lods["ScreenHeights"][level].as<core::f32>( 0.0f ), 0.0f, 1.0f );
+            }
+        }
+
+        if ( const auto impostor{ node["Impostor"] } ) {
+            settings.mImpostor.mIsEnabled = impostor["Enabled"].as<bool>( settings.mImpostor.mIsEnabled );
+            settings.mImpostor.mBakesOnImport = impostor["BakeOnImport"].as<bool>( settings.mImpostor.mBakesOnImport );
+            settings.mImpostor.mScreenHeight = glm::clamp( impostor["ScreenHeight"].as<core::f32>( settings.mImpostor.mScreenHeight ), 0.001f, 1.0f );
+        }
+
         return settings;
     }
 
@@ -51,6 +69,7 @@ namespace mikoto::asset {
         node["Mesh"] = mImportMesh;
         node["Cameras"] = mImportCameras;
         node["CombineMeshes"] = mCombineMeshes;
+        node["VirtualGeometry"] = mVirtualGeometry;
         node["Skeletons"] = mImportSkeletons;
         node["Animations"] = mImportAnimations;
         node["Translation"] = mImportTranslation;
@@ -58,6 +77,24 @@ namespace mikoto::asset {
         node["Scale"] = mImportScale;
         node["Textures"] = mImportTextures;
         node["Materials"] = mImportMaterials;
+
+        if ( mLods != renderer::MeshLodSettings{} ) {
+            auto lods{ node["LevelsOfDetail"] };
+            lods["Mode"] = static_cast<core::u32>( mLods.mMode );
+            lods["Quality"] = mLods.mQuality;
+
+            for ( const auto height: mLods.mScreenHeights ) {
+                lods["ScreenHeights"].push_back( height );
+            }
+        }
+
+        if ( mImpostor != ImpostorSettings{} ) {
+            auto impostor{ node["Impostor"] };
+            impostor["Enabled"] = mImpostor.mIsEnabled;
+            impostor["BakeOnImport"] = mImpostor.mBakesOnImport;
+            impostor["ScreenHeight"] = mImpostor.mScreenHeight;
+        }
+
         YAML::Emitter output{};
         output << node;
         filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( filesystem::Path{ string::Format( "{}.mktimport", model.GetC_Str() ) } ) };

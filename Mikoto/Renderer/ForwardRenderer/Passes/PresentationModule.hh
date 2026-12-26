@@ -39,13 +39,13 @@ namespace mikoto::renderer {
         eSsao,
         eRayTracedAmbientOcclusion,
         eDenoiserValidation,
-        eDlssNoisyColor,
-        eDlssDiffuseAlbedo,
-        eDlssSpecularAlbedo,
-        eDlssNormalRoughness,
-        eDlssDepth,
-        eDlssMotion,
-        eDlssRoughness,
+        eDenoiserColor,
+        eDenoiserDiffuseAlbedo,
+        eDenoiserSpecularAlbedo,
+        eDenoiserNormalRoughness,
+        eDenoiserDepth,
+        eDenoiserMotion,
+        eDenoiserRoughness,
         eOverdraw,
         eClusterGrid,
         eMeshlets,
@@ -55,13 +55,26 @@ namespace mikoto::renderer {
         eDecalClusterHeatmapOverlay,
         eLightContribution,       /**< per pixel: the cluster's lights that reach the surface */
         eLightContributionOverlay,
-        eShadowPath,              /**< per pixel: why the directional shadow did or did not read the visibility image */
         eLuminance,               /**< the grey of each pixel's luminance */
         eLightness,               /**< the grey that looks as bright as its colour ( Lightness.slang ) */
         eLightnessDifference,     /**< stops between the two */
         eReflectionProbes,        /**< every surface a mirror that sees only the reflection probes */
         eReflectionProbeCoverage, /**< which probes cover each pixel, a colour each */
         eVisibilityBuffer,        /**< a color per object, a shade per triangle */
+        eLevelsOfDetail,          /**< the level each mesh is drawn at: grey is full, then green to violet */
+        eMotion,                  /**< how far each pixel's surface moved since the last frame ( TemporalModule ) */
+        eTextureStreaming,        /**< green where the textures are as large as the picture needs, red where levels are missing */
+        eAmbientLight,            /**< the light around each surface, as glass, fog and hair see it ( AmbientLightModule ) */
+        eRadianceCache,           /**< what the radiance cache holds at each surface */
+        eRadianceCacheState,      /**< which bounce found it, and for how long */
+
+        // Virtual geometry; the last one shows every mesh.
+        eVirtualClusters,         /**< a color per cluster */
+        eVirtualGroups,           /**< a color per group of clusters that change together */
+        eVirtualLevels,           /**< the level each cluster is of, in the colors of eLevelsOfDetail */
+        eTriangleSize,            /**< pixels per triangle: red is one or less, blue many */
+
+        eShadowPages,             /**< the pages of the sun's virtual shadow map: a color per level, red where drawn this frame */
         eCount,
     };
 

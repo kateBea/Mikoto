@@ -24,6 +24,8 @@
 
 #include <Renderer/Core/MeshRenderData.hh>
 
+#include <Threading/TaskService.hh>
+
 #include <Scene/Components/GroomComponent.hh>
 #include <Scene/Components/RenderingComponents.hh>
 
@@ -86,6 +88,13 @@ namespace mikoto::scene {
         }
     }
 
+    auto GroomComponent::SetMaterial( const filesystem::Path &material ) -> void {
+        if ( material.GetPath() != mMaterial.GetPath() ) {
+            mMaterial = material;
+            BumpRevision();
+        }
+    }
+
     auto GroomComponent::SetSimulation( const GroomSimulation &simulation ) -> void {
         if ( !( simulation == mSimulation ) ) {
             mSimulation = simulation;
@@ -120,7 +129,46 @@ namespace mikoto::scene {
         return normals;
     }
 
+    auto GroomComponent::SetCards( const GroomCardSettings &cards ) -> void {
+        if ( !( cards == mCards ) ) {
+            mCards = cards;
+            BumpRevision();
+        }
+    }
+
+    auto GroomStrands::FollowCards( const GroomCardSettings &settings ) -> void {
+        if ( mJob && mJob->mIsDone ) {
+            mCards = mJob->mCards;
+            mJob = nullptr;
+        }
+
+        if ( !settings.mEnabled || !mGroom || !mGroom->IsValid() || mGroom->mPointsPerStrand < 2 ) {
+            mCards = nullptr;
+            mCardsGroom = nullptr;
+            return;
+        }
+
+        // One at a time: a slider that is dragged asks for many.
+        if ( mJob || ( mCardsGroom == mGroom && mCardsShape == settings.mShape ) ) {
+            return;
+        }
+
+        if ( mCardsGroom != mGroom ) {
+            mCards = nullptr;
+        }
+
+        mCardsGroom = mGroom;
+        mCardsShape = settings.mShape;
+        mJob = eastl::make_shared<CardsJob>();
+        threading::TaskService::Get()->ExecuteWorkerTask( [job = mJob, groom = mGroom, shape = settings.mShape]() {
+            job->mCards = eastl::make_shared<asset::GroomCards>( *groom, shape );
+            job->mIsDone = true;
+        } );
+    }
+
     auto GroomStrands::Follow( const GroomComponent &component, const MeshComponent *mesh ) -> void {
+        FollowCards( component.GetCards() );
+
         if ( mBuiltRevision == component.GetShapeRevision() ) {
             return;
         }
@@ -195,6 +243,7 @@ namespace mikoto::scene {
         out << YAML::Key << "GroomPath" << YAML::Value << mFile.GetC_Str();
         out << YAML::Key << "CapRadius" << YAML::Value << mCapRadius;
         out << YAML::Key << "FitToHead" << YAML::Value << mFitToHead;
+        out << YAML::Key << "MaterialPath" << YAML::Value << mMaterial.GetC_Str();
 
         out << YAML::Key << "Shape" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Strands" << YAML::Value << mShape.mStrandCount;
@@ -241,6 +290,14 @@ namespace mikoto::scene {
         out << YAML::Key << "MinimumFraction" << YAML::Value << mLod.mMinimumFraction;
         out << YAML::EndMap;
 
+        out << YAML::Key << "Cards" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Enabled" << YAML::Value << mCards.mEnabled;
+        out << YAML::Key << "ScreenSize" << YAML::Value << mCards.mScreenSize;
+        out << YAML::Key << "Count" << YAML::Value << mCards.mShape.mCount;
+        out << YAML::Key << "Points" << YAML::Value << mCards.mShape.mPoints;
+        out << YAML::Key << "TextureSize" << YAML::Value << mCards.mShape.mTextureSize;
+        out << YAML::EndMap;
+
         out << YAML::EndMap;
     }
 
@@ -254,6 +311,7 @@ namespace mikoto::scene {
         SetFile( filesystem::Path{ node["GroomPath"].as<std::string>( "" ).c_str() } );
         SetCapRadius( node["CapRadius"].as<f32>( mCapRadius ) );
         SetFittedToHead( node["FitToHead"].as<bool>( mFitToHead ) );
+        SetMaterial( filesystem::Path{ node["MaterialPath"].as<std::string>( "" ).c_str() } );
 
         if ( const auto shape{ node["Shape"] } ) {
             asset::GroomShape value{ mShape };
@@ -305,6 +363,16 @@ namespace mikoto::scene {
             value.mStrandPixels = lod["StrandPixels"].as<f32>( value.mStrandPixels );
             value.mMinimumFraction = lod["MinimumFraction"].as<f32>( value.mMinimumFraction );
             SetLod( value );
+        }
+
+        if ( const auto cards{ node["Cards"] } ) {
+            GroomCardSettings value{ mCards };
+            value.mEnabled = cards["Enabled"].as<bool>( value.mEnabled );
+            value.mScreenSize = cards["ScreenSize"].as<f32>( value.mScreenSize );
+            value.mShape.mCount = cards["Count"].as<u32>( value.mShape.mCount );
+            value.mShape.mPoints = cards["Points"].as<u32>( value.mShape.mPoints );
+            value.mShape.mTextureSize = cards["TextureSize"].as<u32>( value.mShape.mTextureSize );
+            SetCards( value );
         }
     }
 }// namespace mikoto::scene

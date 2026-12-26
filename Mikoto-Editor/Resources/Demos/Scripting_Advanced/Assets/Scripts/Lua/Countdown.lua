@@ -1,6 +1,6 @@
 -- Station 4: G counts down in a coroutine ( coroutine.yield( WaitForSeconds( 1 ) ) ). Pressing
 -- G again stops the running one ( StopCoroutine ) and starts a new one. After "Go!" it waits
--- for H ( WaitUntil ).
+-- for K ( WaitUntil ).
 local Countdown = {
     Properties = {
         From = { Default = 3, Type = "Int" },
@@ -29,8 +29,8 @@ function Countdown:Update()
             coroutine.yield( WaitForSeconds( 1 ) )
         end
 
-        self:Show( "Lua: Go!\nhold H" )
-        coroutine.yield( WaitUntil( function() return Input.GetKey( Key.H ) end ) )
+        self:Show( "Lua: Go!\nhold K" )
+        coroutine.yield( WaitUntil( function() return Input.GetKey( Key.K ) end ) )
         self:Show( "Lua: done\n( coroutine )" )
     end )
 end

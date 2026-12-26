@@ -55,6 +55,7 @@
 
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 #include <Renderer/Core/SceneRenderer.hh>
+#include <Renderer/Core/ImpostorBaker.hh>
 #include <Renderer/Core/ThumbnailRenderer.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -103,6 +104,7 @@ namespace mikoto::editor {
         eastl::unique_ptr<renderer::ISceneRenderer> mEditorRenderer{};
         eastl::unique_ptr<renderer::ISceneRenderer> mGameRenderer{};
         eastl::unique_ptr<renderer::ThumbnailRenderer> mThumbnailRenderer{};
+        eastl::unique_ptr<renderer::ImpostorBaker> mImpostorBaker{};
 
         eastl::unique_ptr<platform::ActionManager> mActionManager{};
         project::ProjectHandle mProject{};

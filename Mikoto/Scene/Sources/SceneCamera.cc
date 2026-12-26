@@ -391,6 +391,14 @@ namespace mikoto::scene {
         // Keep the focus plane beyond the focal length for thin-lens calculations.
         const core::f32 minimumFocus{ mDepthOfField.mFocalLength * 0.001f + 0.001f };
         mDepthOfField.mFocusDistance = sanitize( settings.mFocusDistance, defaults.mFocusDistance, minimumFocus, 100000.0f );
+
+        const auto &focus{ settings.mFocus };
+        mDepthOfField.mFocus = focus;
+        mDepthOfField.mFocus.mScreenPoint = glm::clamp( focus.mScreenPoint, core::float2{ 0.0f }, core::float2{ 1.0f } );
+        mDepthOfField.mFocus.mScreenRadius = glm::clamp( focus.mScreenRadius, 0.0f, kMaxFocusRadius );
+        mDepthOfField.mFocus.mSmoothing = glm::clamp( focus.mSmoothing, 0.0f, kMaxFocusSeconds );
+        mDepthOfField.mFocus.mDelay = glm::clamp( focus.mDelay, 0.0f, kMaxFocusSeconds );
+
         mDepthOfField.mMaxBlurPercent = sanitize( settings.mMaxBlurPercent, defaults.mMaxBlurPercent, 0.0f, kMaxDepthOfFieldBlurPercent );
         mDepthOfField.mBladeCount = glm::clamp( settings.mBladeCount, 3u, 16u );
         mDepthOfField.mBladeCurvature = sanitize( settings.mBladeCurvature, defaults.mBladeCurvature, 0.0f, 1.0f );

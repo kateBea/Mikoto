@@ -73,10 +73,11 @@ namespace mikoto::renderer::rhi {
         RayReconstructionPreset mPreset{ RayReconstructionPreset::eDefault };
         core::uint2 mInputSize{};
         core::uint2 mOutputSize{};
+        bool mHasGuides{}; /**< OIDN: every dispatch brings albedo and normals */
     };
 
     /**
-     * Matrices are row-major. Motion is in input pixels, depth is hardware depth,
+     * Matrices are row-major. Motion is in input pixels, depth in meters along the view axis,
      * and normal/roughness contains world-space XYZ plus perceptual roughness.
      */
     struct DenoiserFrameParameters {
@@ -84,6 +85,8 @@ namespace mikoto::renderer::rhi {
         eastl::array<float, 16> mViewToClip{};
         core::float2 mJitter{};
         float mFrameTimeMilliseconds{ 1000.0f / 60.0f };
+        /** What the colour is multiplied by before tone mapping, so the denoiser sees it as bright as the player does. */
+        float mExposure{ 1.0f };
         bool mReset{};
     };
 
@@ -101,6 +104,7 @@ namespace mikoto::renderer::rhi {
         ITexture *mNormalRoughness{};
         ITexture *mDepth{};
         ITexture *mMotion{};
+        ITexture *mSpecularHitDistance{};
 
         ITexture *mOutput{};
         DenoiserFrameParameters mFrame{};

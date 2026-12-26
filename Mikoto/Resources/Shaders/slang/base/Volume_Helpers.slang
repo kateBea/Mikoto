@@ -19,7 +19,9 @@
 
 #include "BufferReference.slang"
 #include "Clouds_Formation.slang"
+#include "BlackBody.slang"
 #include "Noise_Helpers.slang"
+#include "SmokeVoxels.slang"
 
 // Medium data and boundary placement remain separate, following PBRT's MediumInterface.
 // https://pbr-book.org/4ed/Volume_Scattering/Media
@@ -47,6 +49,44 @@ struct VolumeRecord {
 };
 
 MKT_DECLARE_SAMPLERS volumeGraphSamplers;
+
+// VolumeRecord::mFlags.y; above the models a volume material can have.
+static const uint kVolumeSmoke = 5;
+static const uint kVolumeWeather = 6;// even, but thinner towards the sides of its box
+
+bool IsSmoke( VolumeRecord medium ) {
+    return medium.mFlags.y == kVolumeSmoke;
+}
+
+// Smoke keeps its voxels in a buffer of the world, whose address fills the rest of the graph's options.
+SmokeGrid GetSmokeGrid( VolumeRecord medium ) {
+    SmokeGrid grid;
+    grid.mData = ( uint64_t( medium.mGraphOptions.w ) << 32u ) | uint64_t( medium.mGraphOptions.z );
+    grid.mBricks = medium.mMajorantGrid.xyz;
+    grid.mVoxels = medium.mGrid.w;
+    grid.mMaxima = medium.mMajorantGrid.w;
+    grid.mShadows = medium.mGrid.x;
+    return grid;
+}
+
+SmokeSample SampleSmoke( VolumeRecord medium, float3 position ) {
+    return SampleSmoke( GetSmokeGrid( medium ), mul( medium.mWorldToLocal, float4( position, 1.0 ) ).xyz + 0.5 );
+}
+
+// Fire: soot glows with its heat. Kelvin at the coolest that still glows and at full heat.
+static const float2 kFireKelvin = float2( 900.0, 2400.0 );
+
+/** What hot smoke sends out per metre at density 1. */
+float3 GetSmokeEmission( VolumeRecord medium, float heat ) {
+    if ( medium.mNoise.x <= 0.0 || heat <= 0.0 ) {
+        return float3( 0.0 );
+    }
+
+    // Stefan and Boltzmann: brightness goes with the fourth power.
+    float kelvin = lerp( kFireKelvin.x, kFireKelvin.y, heat );
+    float share = kelvin / kFireKelvin.y;
+    return medium.mNoise.x * share * share * share * share * smoothstep( 0.05, 0.4, heat ) * GetBlackBodyColor( kelvin );
+}
 
 // Homogeneous and exponential-height media (profiles 0 and 1) have closed-form optical depth,
 // unless a material graph drives their density or opacity.
@@ -282,6 +322,15 @@ float VolumeBaseDensity( uint64_t data, VolumeRecord medium, float3 position, bo
         density *= saturate( lerp( a, b, f.z ) );
     }
 
+    else if ( IsSmoke( medium ) ) {
+        density *= SampleSmoke( medium, position ).mDensity;
+    }
+    else if ( medium.mFlags.y == kVolumeWeather ) {
+        float3 local = mul( medium.mWorldToLocal, float4( position, 1.0 ) ).xyz;
+        float3 inside = ( 0.5 - abs( local ) ) * medium.mDimensionsHeight.xyz;
+        density *= saturate( min( inside.x, min( inside.y, inside.z ) ) / max( medium.mNoise.x, 0.001 ) );
+    }
+
     return min( density, medium.mExtinctionMajorant.w );
 }
 
@@ -422,23 +471,28 @@ bool SampleVolumeAnalytic( VolumeAnalyticProfile profile, float integral, out fl
     return false;
 }
 
-// Deterministic raster-light attenuation over all intersected volumes,
-//
-//   T = exp( -sum( ( sigma_a + sigma_s ) integral rho dt ) )
-//
-// Analytic profiles integrate in closed form; heterogeneous density uses 16-step midpoint
-// quadrature. The path tracer uses the separate majorant-tracking helpers instead.
-static const uint kVolumeRasterTransmittanceSteps = 16;
+// Which volumes to count: those whose optical depth has a closed form, the others, or both.
+static const uint kVolumesAnalytic = 1;
+static const uint kVolumesSampled = 2;
+static const uint kVolumesAll = kVolumesAnalytic | kVolumesSampled;
 
-float3 VolumeTransmittance( uint64_t data, float3 origin, float3 direction, float maximum ) {
+// The optical depth of all volumes that cast shadows, up to a distance along a ray:
+//
+//   tau = sum( ( sigma_a + sigma_s ) integral rho dt )
+//
+// Analytic profiles integrate exactly, the others with this many midpoints. The path tracer tracks
+// collisions instead ( VolumeTracking_Helpers ).
+float3 GetVolumeOpticalDepth( uint64_t data, float3 origin, float3 direction, float maximum, uint kinds, uint steps ) {
     float3 opticalDepth = 0.0;
 
     for ( uint index = 0; index < VolumeCount( data ); ++index ) {
         VolumeRecord medium = LoadVolume( data, index );
-
+        bool isAnalytic = IsAnalyticVolume( medium );
         float entry;
         float exit;
-        if ( medium.mFlags.z == 0 || !VolumeRayInterval( medium, origin, direction, entry, exit ) ) {
+
+        if ( medium.mFlags.z == 0 || ( kinds & ( isAnalytic ? kVolumesAnalytic : kVolumesSampled ) ) == 0 ||
+             !VolumeRayInterval( medium, origin, direction, entry, exit ) ) {
             continue;
         }
 
@@ -449,19 +503,40 @@ float3 VolumeTransmittance( uint64_t data, float3 origin, float3 direction, floa
         }
 
         float integral = 0.0;
-        if ( IsAnalyticVolume( medium ) ) {
-            integral = medium.mAbsorptionDensity.w * VolumeAnalyticIntegral(
-                                                        MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ) );
+        if ( isAnalytic ) {
+            integral = medium.mAbsorptionDensity.w * VolumeAnalyticIntegral( MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ) );
         }
         else {
-            float step = ( exit - entry ) / float( kVolumeRasterTransmittanceSteps );
-            for ( uint sample = 0; sample < kVolumeRasterTransmittanceSteps; ++sample ) {
-                integral += VolumeDensity( data, medium, origin + direction * ( entry + ( sample + 0.5 ) * step ) ) * step;
+            // Steps grow with the distance: what is close to the point casts the sharpest shadow on it.
+            float length = exit - entry;
+            for ( uint sample = 0; sample < steps; ++sample ) {
+                float begin = float( sample ) / float( steps );
+                float end = float( sample + 1 ) / float( steps );
+                float along = entry + length * 0.5 * ( begin * begin + end * end );
+                integral += VolumeDensity( data, medium, origin + direction * along ) * length * ( end * end - begin * begin );
             }
         }
 
         opticalDepth += ( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz ) * integral;
     }
 
-    return exp( -opticalDepth );
+    return opticalDepth;
+}
+
+// The mean density between two points of a ray, for one cell of a grid: exact where the integral has a closed
+// form, one sample elsewhere.
+float GetVolumeMeanDensity( uint64_t data, VolumeRecord medium, float3 origin, float3 direction, float begin, float end, float sample ) {
+    if ( !IsAnalyticVolume( medium ) ) {
+        return VolumeDensity( data, medium, origin + direction * sample );
+    }
+
+    float entry;
+    float exit;
+    if ( !VolumeRayInterval( medium, origin, direction, entry, exit ) ) {
+        return 0.0;
+    }
+
+    entry = max( entry, begin );
+    exit = min( exit, end );
+    return exit > entry ? medium.mAbsorptionDensity.w * VolumeAnalyticIntegral( MakeVolumeAnalyticProfile( medium, origin, direction, entry, exit ) ) / ( end - begin ) : 0.0;
 }

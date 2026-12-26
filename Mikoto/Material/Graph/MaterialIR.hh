@@ -137,6 +137,11 @@ namespace mikoto::material::graph {
         eObjectPosition,
         eObjectNormal,
 
+        // Hair ( GroomComponent's material ); 0 elsewhere.
+        eStrandPosition, /**< 0 at the root, 1 at the tip */
+        eStrandRandom,   /**< 0 to 1, another for each strand */
+        eStrandLength,   /**< metres */
+
         eCount,
     };
 

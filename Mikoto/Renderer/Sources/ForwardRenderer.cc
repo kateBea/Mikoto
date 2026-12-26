@@ -21,6 +21,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
+#include <Core/TimeService.hh>
 #include <Core/Types.hh>
 
 #include <Logging/Logger.hh>
@@ -32,6 +33,7 @@
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/ProbeVolumes/ProbeVolumeWorld.hh>
 #include <Renderer/ForwardRenderer/ForwardPipeline.hh>
 #include <Renderer/ForwardRenderer/ForwardRenderer.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
@@ -45,8 +47,8 @@ namespace mikoto::renderer {
 
     // Passes that draw meshes; armature-only mode hides them and restores each one's state after.
     // The view features add theirs ( IViewFeature::GetSurfacePasses ).
-    static constexpr eastl::array<core::cstr, 6> kSurfacePasses{
-        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "Hair_Render", "Hair_Splat", "Hair_Depth"
+    static constexpr eastl::array<core::cstr, 7> kSurfacePasses{
+        "Terrain_RenderGeometry", "Terrain_Surface", "WaterSimulation_Render", "Grass_Render", "Hair_Render", "Hair_Splat", "Hair_Depth"
     };
 
     static constexpr core::cstr kWireframePass{ "WireframePass" };
@@ -54,6 +56,8 @@ namespace mikoto::renderer {
     static constexpr core::cstr kSelectionPass{ "ObjectSelection_Render" };
     static constexpr core::cstr kPrefilterPass{ "PrefilterPass" };
     static constexpr core::cstr kIrradiancePass{ "IrradiancePass" };
+
+    static constexpr core::f32 kTemporalMipBias{ -0.5f };
 
     // An active post-process material with its own chromatic aberration replaces the renderer-wide one.
     static auto HasChromaticAberrationMaterial( const scene::World *scene ) -> bool {
@@ -78,17 +82,50 @@ namespace mikoto::renderer {
         return view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview );
     }
 
-    static auto IsMeshletView( const FinalImageType type ) -> bool {
-        return type == FinalImageType::eMeshlets || type == FinalImageType::eMeshletsIndexed;
+    // Views of a buffer as a pass left it: with a moving film they would tremble.
+    static auto ShowsRawBuffer( const FinalImageType type ) -> bool {
+        switch ( type ) {
+            case FinalImageType::eGBuffer_Color:
+            case FinalImageType::eGBuffer_Emissive:
+            case FinalImageType::eGBuffer_Normals:
+            case FinalImageType::eGBuffer_Position:
+            case FinalImageType::eWireframe:
+            case FinalImageType::eDepthPrepass:
+            case FinalImageType::eSsao:
+            case FinalImageType::eRayTracedAmbientOcclusion:
+            case FinalImageType::eDenoiserValidation:
+            case FinalImageType::eOverdraw:
+            case FinalImageType::eMeshlets:
+            case FinalImageType::eMeshletsIndexed:
+            case FinalImageType::eLevelsOfDetail:
+            case FinalImageType::eVisibilityBuffer:
+            case FinalImageType::eMotion:
+            case FinalImageType::eTextureStreaming:
+            case FinalImageType::eAmbientLight:
+            case FinalImageType::eRadianceCache:
+            case FinalImageType::eRadianceCacheState:
+            case FinalImageType::eVirtualClusters:
+            case FinalImageType::eVirtualGroups:
+            case FinalImageType::eVirtualLevels:
+            case FinalImageType::eTriangleSize:
+            case FinalImageType::eShadowPages:
+                return true;
+            default:
+                return false;
+        }
     }
 
-    // The shadow-path output is the shaded image with the forward pass's shadow diagnosis
-    // over it; the cascade tint is a renderer setting that works under any output.
-    static auto GetShadowDebugView( const SceneRenderSettings &settings ) -> ShadowDebugView {
-        if ( settings.mView.mFinalImage == FinalImageType::eShadowPath ) {
-            return ShadowDebugView::eShadowPath;
+    static auto GetMeshletDebugMode( const FinalImageType type ) -> MeshletDebugMode {
+        switch ( type ) {
+            case FinalImageType::eMeshlets: return MeshletDebugMode::eMeshlets;
+            case FinalImageType::eMeshletsIndexed: return MeshletDebugMode::eMeshletsIndexed;
+            case FinalImageType::eLevelsOfDetail: return MeshletDebugMode::eLevelsOfDetail;
+            default: return MeshletDebugMode::eOff;
         }
+    }
 
+    // The cascade tint is a renderer setting that works under any output.
+    static auto GetShadowDebugView( const SceneRenderSettings &settings ) -> ShadowDebugView {
         return settings.mVisualizeCascades ? ShadowDebugView::eCascades : ShadowDebugView::eOff;
     }
 
@@ -110,8 +147,8 @@ namespace mikoto::renderer {
     }
 
     // DLSS ray-reconstruction input previews need the guide images.
-    static auto IsReconstructionGuideView( const FinalImageType type ) -> bool {
-        return type >= FinalImageType::eDlssNoisyColor && type <= FinalImageType::eDlssRoughness;
+    static auto IsDenoiserGuideView( const FinalImageType type ) -> bool {
+        return type >= FinalImageType::eDenoiserColor && type <= FinalImageType::eDenoiserRoughness;
     }
 
     static auto SetPassEnabled( FrameGraph &graph, const core::cstr pass, const bool enabled ) -> void {
@@ -132,6 +169,7 @@ namespace mikoto::renderer {
           mGpuView{ RenderSystem::Get()->GetContext()->GetGpuProfiler().AddView( createInfo.mName ) } {
         auto settings{ mSettings };
         settings.mResolution = createInfo.mResolution;
+        settings.mAntiAliasing = createInfo.mMultisampling == rhi::Multisampling::eMsaaX1 ? AntiAliasing::eNone : AntiAliasing::eMsaa;
         settings.mMultisampling = createInfo.mMultisampling;
         ApplySettings( settings );
 
@@ -146,6 +184,15 @@ namespace mikoto::renderer {
                mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
     }
 
+    auto ForwardRenderer::CanDrawClusters() const -> bool {
+        return mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
+               mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::MeshShaders );
+    }
+
+    auto ForwardRenderer::CanComputeClusters() const -> bool {
+        return CanDrawClusters() && mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::BufferInt64Atomics );
+    }
+
     auto ForwardRenderer::HasRayQueries() const -> bool {
         return mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) &&
                mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayQueries );
@@ -153,10 +200,9 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetRequestedTraceDimensions() const -> eastl::optional<core::uint2> {
         const auto viewport{ GetRenderDimensions( mSettings.mResolution ) };
-        const auto &denoiser{ mSettings.mDenoiser };
+        const auto denoiser{ GetFrameDenoiserSettings() };
 
-        if ( !mSettings.mRayTracing.mPathTracingEnabled || !denoiser.mEnabled ||
-             denoiser.mBackend != DenoiserBackend::eDlss || denoiser.mDlssInputResolution == DlssInputResolution::eNative ) {
+        if ( !denoiser.mEnabled || denoiser.mBackend != DenoiserBackend::eDlss || denoiser.mDlssInputResolution == DlssInputResolution::eNative ) {
             return viewport;
         }
 
@@ -185,38 +231,58 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::MakeGraphKey( const SceneRequirements &requirements, const core::uint2 traceDimensions ) const -> RenderGraphKey {
         const auto &settings{ mSettings };
-        const auto &denoiser{ settings.mDenoiser };
+        const auto denoiser{ GetFrameDenoiserSettings() };
         const auto &rayTracing{ settings.mRayTracing };
-        const bool denoised{ denoiser.mEnabled &&
-            ( rayTracing.mPathTracingEnabled || rayTracing.mGlobalIlluminationEnabled || rayTracing.mReflectionsEnabled ) };
-        const bool reconstructionGuides{ denoiser.mReconstructionGuides ||
-            ( denoiser.mEnabled && denoiser.mBackend == DenoiserBackend::eDlss && rayTracing.mPathTracingEnabled ) };
+        const bool denoised{ denoiser.mEnabled };
 
-        // ReSTIR and the radiance cache work on DLSS RR's input in compute passes that trace with ray queries.
-        const bool restir{ rayTracing.mPathTracingEnabled && reconstructionGuides && HasRayQueries() };
+        const bool temporal{ settings.mAntiAliasing == AntiAliasing::eTemporal && !rayTracing.mPathTracingEnabled && !settings.mSceneRadianceOutput };
+
+        // ReSTIR and the radiance cache work on the denoisers' frame, in compute passes that trace with ray queries.
+        const bool hasIndirectRays{ !rayTracing.mPathTracingEnabled && HasRayTracingPipelines() &&
+                                    ( rayTracing.TracesIndirectLight() || rayTracing.mReflectionsEnabled ) };
+        const bool restir{ rayTracing.mPathTracingEnabled && ( denoised || denoiser.mShowsGuides ) && HasRayQueries() };
+
+        const bool canUseClusters{ settings.mVirtualGeometryEnabled && GetShadingPath( settings ) == ShadingPath::eDeferred && !rayTracing.mPathTracingEnabled && CanDrawClusters() };
 
         RenderGraphKey key{
             .mResolution = settings.mResolution,
             .mTraceDimensions = traceDimensions,
-            .mMultisampling = settings.mMultisampling,
+            .mMultisampling = GetSceneMultisampling( settings ),
+            .mTemporal = temporal,
+            .mTemporalQuality = temporal ? settings.mTemporalAntiAliasing.mQuality : TemporalQuality{},
             .mShadowQuality = settings.mShadowQuality,
             .mCascadedShadows = settings.mCascadedShadowsEnabled,
+            .mShadowMethod = rayTracing.mPathTracingEnabled ? ShadowMethod::eConventional : settings.mShadowMethod,
             .mRayTracingPipelines = HasRayTracingPipelines(),
+            // OIDN needs noise that differs from pixel to pixel.
+            .mHalfResolutionIndirect = hasIndirectRays && rayTracing.mIndirectQuality != IndirectLightingQuality::eBest &&
+                !denoiser.Uses( DenoiserBackend::eOidn ),
             .mPathTracing = rayTracing.mPathTracingEnabled,
             .mRayQueryCompute = rayTracing.mRayQueryComputeEnabled && HasRayQueries(),
             .mOpenPbrOracle = rayTracing.mOpenPbrOracleEnabled,
             .mPathAovs = rayTracing.mPathTracingEnabled && rayTracing.mPathAovsEnabled,
             .mAdaptiveSampling = rayTracing.mPathTracingEnabled && rayTracing.mAdaptiveSamplingEnabled,
             .mRestirDirect = restir && rayTracing.mRestirDirectEnabled,
-            .mRestirIndirect = restir && rayTracing.mRestirIndirectMode == RestirIndirectMode::eFirstBounce,
+            // Raster's indirect light always resamples where a denoiser with a memory follows: others take what
+            // neighbors share for detail.
+            .mRestirIndirect = ( restir && rayTracing.mRestirIndirectMode == RestirIndirectMode::eFirstBounce ) ||
+                ( hasIndirectRays && rayTracing.TracesIndirectLight() && denoised && denoiser.HasMemory() && HasRayQueries() ),
             .mRestirPaths = restir && rayTracing.mRestirIndirectMode == RestirIndirectMode::ePaths,
+            .mIndirectLighting = rayTracing.mPathTracingEnabled ? IndirectLighting::eEnvironment
+                : rayTracing.mIndirectLighting == IndirectLighting::eRayTraced && !HasRayQueries() ? IndirectLighting::eProbeVolumes : rayTracing.mIndirectLighting,
+            .mProbeBake = requirements.mProbeBake && !rayTracing.mPathTracingEnabled && !settings.mSceneRadianceOutput && HasRayQueries() && HasRayTracingPipelines(),
             // ReSTIR PT ends the input's paths after their first bounce: no path would reach the cache.
-            .mRadianceCache = restir && rayTracing.mRadianceCacheEnabled && rayTracing.mRestirIndirectMode != RestirIndirectMode::ePaths,
+            .mRadianceCache = ( restir && rayTracing.mRadianceCacheEnabled && rayTracing.mRestirIndirectMode != RestirIndirectMode::ePaths ) ||
+                ( ( hasIndirectRays || rayTracing.mIndirectLighting == IndirectLighting::eRayTraced ) && !rayTracing.mPathTracingEnabled && HasRayQueries() ),
             .mPathGuiding = rayTracing.mPathTracingEnabled && rayTracing.mPathGuidingEnabled,
             .mDisplayEncoding = settings.mDisplay.mEncoding,
             .mOcclusionCulling = settings.mOcclusionCullingEnabled,
-            .mVisibilityBuffer = settings.mVisibilityBufferEnabled,
-            .mDepthOfField = settings.mDepthOfFieldQuality != DepthOfFieldQuality::eOff && !rayTracing.mPathTracingEnabled,
+            .mVirtualGeometry = canUseClusters,
+            .mPlantClusters = canUseClusters && settings.mPlantClustersEnabled,
+            .mComputeClusters = canUseClusters && settings.mComputeClustersEnabled && CanComputeClusters(),
+            .mShadingPath = rayTracing.mPathTracingEnabled ? ShadingPath::eForward : GetShadingPath( settings ),
+            // The path tracer has a real lens, unless a denoiser needs a sharp picture to follow.
+            .mDepthOfField = settings.mDepthOfFieldQuality != DepthOfFieldQuality::eOff && ( !rayTracing.mPathTracingEnabled || denoiser.HasMemory() ),
             .mAmbientOcclusion = settings.mAmbientOcclusion.mMethod,
             .mGtaoDenoisePasses = settings.mAmbientOcclusion.mGtao.mDenoisePasses,
             .mScreenSpaceReflections = settings.mScreenSpaceReflections.mEnabled,
@@ -226,13 +292,21 @@ namespace mikoto::renderer {
             .mCloudShadowMapResolution = settings.mClouds.mShadowMapResolution,
             .mDenoiser = denoised,
             .mDenoiserBackend = denoiser.mBackend,
-            .mReconstructionGuides = reconstructionGuides,
-            .mMeshletView = IsMeshletView( settings.mView.mFinalImage ),
+            .mDenoiserComparison = denoiser.mComparison,
+            .mDenoiserHandOff = denoiser.mHandOffSamples > 0,
+            .mLightChange = denoiser.Uses( DenoiserBackend::eNrd ) && HasRayQueries(),
+            .mShowsGuides = denoiser.mShowsGuides,
+            .mMeshletView = GetMeshletDebugMode( settings.mView.mFinalImage ),
             .mSceneRadianceOutput = settings.mSceneRadianceOutput,
             .mOverlays = IsInfoOverlayShown( settings.mView ) || settings.mView.mGpuOverlay != GpuOverlayDetail::eOff,
             .mEnvironment = requirements.mEnvironment,
             .mSubsurface = requirements.mSubsurface,
             .mFog = requirements.mFog,
+            .mSmoke = requirements.mSmoke,
+            .mWeather = requirements.mWeather,
+            .mFogQuality = requirements.mFog || requirements.mSmoke ? settings.mFogQuality : FogQuality::eMedium,
+            .mGlassBehindAir = ( requirements.mFog || requirements.mSmoke || requirements.mHaze ) && !rayTracing.mPathTracingEnabled &&
+                GetSceneMultisampling( settings ) != rhi::Multisampling::eMsaaX1,
             .mCloudVolumes = requirements.mCloudVolumes,
             .mCloudLighting = requirements.mCloudLighting,
             .mWaterRefractionPlanes = requirements.mWaterRefractionPlanes,
@@ -240,7 +314,7 @@ namespace mikoto::renderer {
             .mGameUiLayers = requirements.mGameUiLayers,
             .mTransparency = {
                 .mOrderIndependent = settings.mTransparency.mMethod == TransparencyMethod::eOrderIndependent &&
-                    settings.mMultisampling == rhi::Multisampling::eMsaaX1 && !rayTracing.mPathTracingEnabled,
+                    GetSceneMultisampling( settings ) == rhi::Multisampling::eMsaaX1 && !rayTracing.mPathTracingEnabled,
                 .mCellSize = settings.mTransparency.mCellSize,
                 .mSlices = settings.mTransparency.mSlices,
                 .mColored = settings.mTransparency.mColored,
@@ -248,17 +322,18 @@ namespace mikoto::renderer {
             .mShaderRevision = RenderSystem::Get().GetShaderRevision(),
         };
 
-        // Backend options count only for the backend in use.
-        if ( denoiser.mBackend == DenoiserBackend::eNrd ) {
+        // Options count only for the denoisers in use.
+        if ( denoiser.Uses( DenoiserBackend::eNrd ) ) {
             key.mNrdType = denoiser.mType;
         }
-        else if ( denoiser.mBackend == DenoiserBackend::eOidn ) {
+
+        if ( denoiser.Uses( DenoiserBackend::eOidn ) ) {
             key.mOidnQuality = denoiser.mOidnQuality;
         }
-        else if ( denoiser.mBackend == DenoiserBackend::eDlss ) {
+
+        if ( denoiser.Uses( DenoiserBackend::eDlss ) ) {
             key.mDlssInputResolution = denoiser.mDlssInputResolution;
             key.mDlssPreset = denoiser.mDlssPreset;
-            key.mDlssHandOff = denoiser.mHandOffSamples > 0;
         }
 
         return key;
@@ -272,9 +347,15 @@ namespace mikoto::renderer {
 
         // Camera occlusion trims raster draw streams, never the tracing or shadow geometry.
         geometry.SetOcclusionCullingEnabled( key.mOcclusionCulling && !key.mPathTracing );
+        geometry.SetImpostorsEnabled( !key.mPathTracing );
+        geometry.SetVirtualGeometryEnabled( key.mVirtualGeometry );
+        geometry.SetComputeClustersEnabled( key.mComputeClusters );
+        geometry.SetPlantClustersEnabled( key.mPlantClusters );
+        state->mShadowMapping.SetVirtualGeometryEnabled( key.mVirtualGeometry, key.mPlantClusters );
+        state->mImpostorModule.SetGeometryManager( geometry );
 
-        // Path tracing keeps the forward guide passes; the visibility buffer is a raster optimization.
-        state->mRenderPrepass.SetVisibilityBufferEnabled( key.mVisibilityBuffer && !key.mPathTracing );
+        // Path tracing draws its few guides instead.
+        state->mRenderPrepass.SetVisibilityBufferEnabled( !key.mPathTracing );
         state->mPostEffectsPasses.SetGtaoSettings( mSettings.mAmbientOcclusion.mGtao );
         state->mPostEffectsPasses.SetCortaoSettings( mSettings.mAmbientOcclusion.mCortao );
         state->mPostEffectsPasses.SetSsaoSettings( mSettings.mAmbientOcclusion.mSsao );
@@ -293,11 +374,16 @@ namespace mikoto::renderer {
         state->mTransparencyModule.SetLayout( key.mTransparency );
         state->mShadowMapping.SetShadowMapsQuality( key.mShadowQuality );
         state->mShadowMapping.SetCascadedShadowsEnabled( key.mCascadedShadows );
+        state->mShadowMapping.SetShadowMethod( key.mShadowMethod );
+        state->mShadowMapping.SetAveraged( key.mTemporal );
         state->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
-        state->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
 
         // Hybrid overlays attach the viewport's single-sample depth even when raster MSAA is set.
         state->mGeometryShading.SetMultisampling( key.mPathTracing ? rhi::Multisampling::eMsaaX1 : key.mMultisampling );
+        state->mGeometryShading.SetColorStorageRequired( key.mTemporal );
+
+        // Averaging frames softens textures but also resolves finer ones.
+        geometry.SetMaterialMipBias( key.mTemporal && key.mTemporalQuality != TemporalQuality::eMedium ? kTemporalMipBias : 0.0f );
         state->mGeometryShading.SetEnvironmentAllocated( key.mEnvironment,
             key.mSceneRadianceOutput ? GeometryShadingModule::kCaptureSkyboxSize : GeometryShadingModule::kSkyboxSize );
 
@@ -328,8 +414,7 @@ namespace mikoto::renderer {
             state->mPathTracing->GetRayTracingModule().SetHair( &state->mHairModule );
         }
 
-        const auto finalImage{ mSettings.mView.mFinalImage };
-        state->mDebugPasses.SetMeshletDebugViewEnabled( key.mMeshletView, finalImage == FinalImageType::eMeshlets );
+        state->mDebugPasses.SetMeshletDebugMode( key.mMeshletView );
 
         state->mFrameGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
         state->mFrameGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
@@ -437,7 +522,6 @@ namespace mikoto::renderer {
         mRequirementCache.reset();
         mRequirementScene = nullptr;
         mRequirementChangesRevision = 0;
-        mRequirementFrame = 0;
     }
 
     auto ForwardRenderer::GetSubsurfaceRequirement( const scene::World *scene ) -> bool {
@@ -454,66 +538,79 @@ namespace mikoto::renderer {
         }
 
         const auto &changes{ scene->GetGeometryChanges() };
-        bool membershipChanged{};
-        const auto pending{ changes->GetChangesSince( mRequirementChangesRevision, membershipChanged ) };
+        bool isReset{};
+        const auto pending{ changes->GetChangesSince( mRequirementChangesRevision, isReset ) };
 
-        for ( const auto &change: pending ) {
-            membershipChanged |= change.mMembership;
+        const auto unbind{ [this]( MaterialRequirementBinding &binding ) {
+            if ( binding.mSource ) {
+                --mMaterialRequirements.at( binding.mSource ).mBindings;
+            }
+
+            binding = {};
+        } };
+
+        // Full entity handles tell a recycled index apart. Owning one handle per unique
+        // source also prevents pointer-identity reuse.
+        const auto bind{ [&]( const entt::entity entity, const scene::MaterialComponent *component ) {
+            const auto index{ entt::to_entity( entity ) };
+
+            if ( index >= mRequirementBindings.size() ) {
+                mRequirementBindings.resize( core::usize{ index } + 1 );
+            }
+
+            auto &binding{ mRequirementBindings[index] };
+
+            if ( !component ) {
+                if ( binding.mEntity == entity ) {
+                    unbind( binding );
+                }
+
+                return;
+            }
+
+            const auto &source{ component->GetMaterialReference() };
+
+            if ( binding.mEntity == entity && binding.mSource == source.GetPtr() ) {
+                return;
+            }
+
+            unbind( binding );
+            binding.mEntity = entity;
+            binding.mSource = source.GetPtr();
+
+            if ( source ) {
+                auto [entry, inserted]{ mMaterialRequirements.try_emplace( source.GetPtr() ) };
+
+                if ( inserted ) {
+                    entry->second.mSource = source;
+                }
+
+                ++entry->second.mBindings;
+            }
+        } };
+
+        const auto &registry{ scene->GetRegistry() };
+
+        if ( isReset ) {
+            for ( auto &binding: mRequirementBindings ) {
+                unbind( binding );
+            }
+
+            for ( const auto [entity, component]: registry.view<scene::MaterialComponent>().each() ) {
+                bind( entity, &component );
+            }
+        }
+        else {
+            // A moved object cannot change which materials need the allocation. Edits of the
+            // materials themselves show in their revisions below.
+            for ( const auto &change: pending ) {
+                if ( change.mMembership ) {
+                    bind( change.mEntity, registry.valid( change.mEntity ) ? registry.try_get<scene::MaterialComponent>( change.mEntity ) : nullptr );
+                }
+            }
         }
 
         mRequirementChangesRevision = changes->GetRevision();
-
-        if ( membershipChanged ) {
-            // A moved object or camera cannot change which materials need the allocation.
-            // Binding edits come through here; source edits use the material revisions below.
-            const auto frame{ ++mRequirementFrame };
-
-            for ( const auto [entity, component]: scene->GetRegistry().view<scene::MaterialComponent>().each() ) {
-                const auto index{ entt::to_entity( entity ) };
-
-                if ( index >= mRequirementBindings.size() ) {
-                    mRequirementBindings.resize( core::usize{ index } + 1 );
-                }
-
-                auto &binding{ mRequirementBindings[index] };
-                binding.mLastSeen = frame;
-                const auto &source{ component.GetMaterialReference() };
-
-                if ( binding.mEntity == entity && binding.mSource == source.GetPtr() ) {
-                    continue;
-                }
-
-                // Full entity handles tell a recycled index apart. Owning one handle per
-                // unique source also prevents pointer-identity reuse.
-                if ( binding.mSource ) {
-                    --mMaterialRequirements.at( binding.mSource ).mBindings;
-                }
-
-                binding.mEntity = entity;
-                binding.mSource = source.GetPtr();
-
-                if ( source ) {
-                    auto [entry, inserted]{ mMaterialRequirements.try_emplace( source.GetPtr() ) };
-
-                    if ( inserted ) {
-                        entry->second.mSource = source;
-                    }
-
-                    ++entry->second.mBindings;
-                }
-            }
-
-            // Removed components no longer appear in the walk above.
-            for ( auto &binding: mRequirementBindings ) {
-                if ( binding.mEntity != entt::null && binding.mLastSeen != frame ) {
-                    if ( binding.mSource ) {
-                        --mMaterialRequirements.at( binding.mSource ).mBindings;
-                    }
-
-                    binding = {};
-                }
-            }
-        }
 
         bool needsSubsurface{};
 
@@ -529,7 +626,9 @@ namespace mikoto::renderer {
 
             if ( surface && !surface->IsRevision( requirement.mRevision ) ) {
                 requirement.mRevision = surface->GetRevision();
+                // As UsesScreenSubsurface in base/Material_Helpers.slang.
                 requirement.mNeedsSubsurface = ( surface->GetFeatures() & material::kOpenPbrFeatureSubsurface ) != 0 &&
+                                              ( surface->GetFeatures() & material::kOpenPbrFeatureThinWalled ) == 0 &&
                                               surface->GetModel() == material::SurfaceModel::eOpenPbr && !surface->IsTransparent();
             }
 
@@ -553,14 +652,20 @@ namespace mikoto::renderer {
         const auto clouds{ registry && mSettings.mClouds.mEnabled
             ? glm::min( core::as<core::u32>( registry->view<scene::CloudComponent>().size() ), kMaxCloudVolumes ) : 0u };
 
+        auto *probeVolumes{ scene ? scene->GetRenderState()->FindExtension<ProbeVolumeWorld>() : nullptr };
+
         return SceneRequirements{
             .mEnvironment = skybox && skybox->HasRequiredTextures(),
             .mSubsurface = GetSubsurfaceRequirement( pathTracing ? nullptr : scene ),
-            .mFog = registry && !pathTracing && !registry->view<scene::FogComponent>().empty(),
+            .mFog = registry && !pathTracing && !( registry->view<scene::FogComponent>().empty() && registry->view<scene::WeatherComponent>().empty() ),
+            .mWeather = registry && !registry->view<scene::WeatherComponent>().empty(),
+            .mSmoke = registry && !pathTracing && !registry->view<scene::SmokeComponent>().empty(),
+            .mHaze = scene && scene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere && scene->GetAtmosphereSettings().mAerialPerspective,
             .mCloudVolumes = clouds,
             .mCloudLighting = clouds != 0 && ( !pathTracing || landscapes ),
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
             .mTerrainVirtualTexture = TerrainVirtualTexture::IsRequired( pathTracing ? nullptr : scene ),
+            .mProbeBake = probeVolumes && probeVolumes->GetBake(),
             // Kept once needed: menus open and close, and each change would rebuild the graph.
             .mGameUiLayers = mState->mKey.mGameUiLayers || GameUiModule::RequiresLayers( mInputs.mUiTarget ),
         };
@@ -592,12 +697,13 @@ namespace mikoto::renderer {
             scene->GetRenderState()->SynchronizeOrigin( mOriginRevision );
             mState->mIndirectIlluminationModule.ResetHistory();
             mState->mCloudsModule.ResetHistory();
-            mState->mVolumeModule.ResetHistory();
+            mState->mAir.ResetHistory();
+            mState->mTemporal.ResetHistory();
             ResetPathAccumulation();
 
             if ( mState->mRayTracingPass ) {
                 mState->mRayTracingPass->ResetAccumulation();
-                mState->mRayTracingPass->ResetReconstructionHistory();
+                mState->mRayTracingPass->ForgetLastFrame();
             }
         }
 
@@ -640,6 +746,7 @@ namespace mikoto::renderer {
 
         mState->mHairModule.PrepareWorldGraph();
         mState->mWaterSimulation.PrepareWorldGraph();
+        mState->mVolumeModule.PrepareWorldGraph( mInputs.mWorld, RenderSystem::Get().GetFrameIndex() );
         mState->mGeometryManagement.PrepareWorldGraph( RenderSystem::Get().GetFrameIndex() );
 
         for ( const auto &feature: mState->mFeatures ) {
@@ -652,6 +759,15 @@ namespace mikoto::renderer {
             } );
 
         mState->mRenderPrepass.PrepareWorld();
+
+        // The lights are known now, so their maps can be.
+        mState->mFrameGraph->PrepareResources(
+            [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
+                if ( const auto *shadows{ blackboard.TryGet<ShadowMapInfo>() } ) {
+                    mState->mShadowMapping.PrepareMaps( context, *shadows );
+                }
+            } );
+
         mViewPrepared = true;
     }
 
@@ -682,12 +798,14 @@ namespace mikoto::renderer {
 
         state.SetWorldState( scene ? scene->GetRenderState() : core::Ref<WorldRenderState>{} );
         state.SetCamera( camera );
+        state.mTextureRequests.SetWorld( scene ? MKT_ADDRESSOF( state.GetWorldState()->GetGeometry() ) : nullptr );
 
         state.mGuiModule.SetScene( scene );
         state.mGameUiModule.SetView( mInputs.mUiTarget, scene, camera );
         state.mRenderPrepass.SetScene( scene );
         state.mDecalModule.SetScene( scene );
         state.mReflectionProbeModule.SetScene( scene );
+        state.mAmbientLight.SetView( scene, camera );
         state.mWaterSimulation.SetScene( scene );
         state.mPostEffectsPasses.SetScene( scene );
         state.mGeometryManagement.SetScene( scene );
@@ -695,6 +813,7 @@ namespace mikoto::renderer {
         state.mDebugPasses.SetScene( scene );
         state.mTerrainModule.SetScene( scene );
         state.mGrassModule.SetScene( scene );
+        state.mImpostorModule.SetScene( scene );
         state.mGrassModule.SetTerrain( &state.mTerrainModule );
         state.mHairModule.SetScene( scene );
         state.mTextRendering.SetScene( scene );
@@ -720,6 +839,7 @@ namespace mikoto::renderer {
             state.mOverlayModule.SetDisplayAspect( viewportHeight > 0.0f ? viewportWidth / viewportHeight : 0.0f );
         }
         state.mCameraPass.SetCamera( camera );
+        state.mCameraPass.SetTime( scene ? scene->GetTime().mPreviewTime : 0.0 );
         state.mRenderPrepass.SetCamera( camera );
         state.mDecalModule.SetCamera( camera );
         state.mTextRendering.SetCamera( camera );
@@ -733,6 +853,7 @@ namespace mikoto::renderer {
         state.mPostEffectsPasses.SetCamera( camera );
         state.mGeometryManagement.SetCamera( camera );
         state.mDisplayEffectsModule.SetCamera( camera );
+        state.mFocusMeter.SetCamera( camera );
         state.mDepthOfFieldModule.SetCamera( camera );
         state.mWaterSimulation.SetCamera( camera );
         state.mTerrainModule.SetCamera( camera );
@@ -740,17 +861,67 @@ namespace mikoto::renderer {
         state.mHairModule.SetCamera( camera );
         state.mTransparencyModule.SetCamera( camera );
         state.mIndirectIlluminationModule.SetCamera( camera );
+
+        BindFilmShift();
+    }
+
+    // Temporal anti-aliasing's place on the film, for everything that draws or reads the scene's picture.
+    auto ForwardRenderer::BindFilmShift() -> void {
+        auto &state{ *mState };
+        state.mTemporal.Prepare( mInputs.mWorld, mInputs.mCamera, state.mKey.mTemporal && !ShowsRawBuffer( mSettings.mView.mFinalImage ) );
+
+        const auto shift{ state.mTemporal.GetFilmShiftMatrix() };
+        state.mCameraPass.SetFilmShift( shift );
+        state.mGeometryManagement.SetFilmShift( shift );
+        state.mIndirectIlluminationModule.SetFilmShift( shift );
+        state.mTextRendering.SetFilmShift( shift );
+        state.mDenoiserModule.SetFilmShift( state.mTemporal.GetFilmShift() );
+
+        if ( state.mRayTracingPass ) {
+            state.mRayTracingPass->SetFilmShift( shift );
+        }
     }
 
     auto ForwardRenderer::GetEnvironmentScale() const -> core::f32 {
         return mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f;
     }
 
+    // This view's denoiser settings with everything decided that depends on the device and on what is traced.
     auto ForwardRenderer::GetFrameDenoiserSettings() const -> DenoiserSettings {
         auto denoiser{ mSettings.mDenoiser };
         const auto &rayTracing{ mSettings.mRayTracing };
+        const bool pathTracing{ rayTracing.mPathTracingEnabled };
         denoiser.mValidation = mSettings.mView.mFinalImage == FinalImageType::eDenoiserValidation;
-        denoiser.mEnabled &= rayTracing.mPathTracingEnabled || rayTracing.mGlobalIlluminationEnabled || rayTracing.mReflectionsEnabled;
+        denoiser.mShowsGuides = pathTracing && IsDenoiserGuideView( mSettings.mView.mFinalImage );
+        denoiser.mEnabled &= pathTracing || rayTracing.TracesIndirectLight() || rayTracing.mReflectionsEnabled;
+
+        const auto withoutDlss{ MIKOTO_ENABLE_NRD ? DenoiserBackend::eNrd : DenoiserBackend::eOidn };
+
+        if ( denoiser.mBackend == DenoiserBackend::eAutomatic ) {
+            const auto support{ mDevice->GetDenoiserInputSizes( rhi::DenoiserDescription{
+                .mType = rhi::ImageDenoiserType::eDlssRayReconstruction,
+                .mOutputSize = GetRenderDimensions( mSettings.mResolution ),
+            } ).mSupport };
+            denoiser.mBackend = support == rhi::DenoiserSupport::eAvailable ? DenoiserBackend::eDlss : withoutDlss;
+        }
+
+        // DLSS works on whole pictures, and indirect light over raster shading is only a part of one.
+        if ( !pathTracing ) {
+            denoiser.mHandOffSamples = 0;
+
+            if ( denoiser.mBackend == DenoiserBackend::eDlss ) {
+                denoiser.mBackend = withoutDlss;
+            }
+
+            if ( denoiser.mComparison == DenoiserComparison::eDlss ) {
+                denoiser.mComparison = DenoiserComparison::eOff;
+            }
+        }
+
+        if ( !MIKOTO_ENABLE_OIDN || mDevice->GetGraphicsApi() != rhi::GraphicsAPI::eVulkan ) {
+            denoiser.mHandOffSamples = 0;
+        }
+
         return denoiser;
     }
 
@@ -768,14 +939,18 @@ namespace mikoto::renderer {
         state.mGeometryShading.SetRenderBackground( background );
         state.mAtmosModule.SetSkyVisible( background != SceneBackgroundType::eClearColor );
 
-        state.mGeometryShading.SetGamma( look.mGamma );
-        state.mCameraPass.SetGamma( look.mGamma );
-        state.mPostEffectsPasses.SetGamma( look.mGamma );
+        const auto exposure{ GetExposureScale( scene::GetViewExposure( mInputs.mWorld, mInputs.mCamera ),
+            mInputs.mCamera ? mInputs.mCamera->GetDepthOfFieldSettings().mAperture : scene::DepthOfFieldSettings{}.mAperture ) };
+        state.mCameraPass.SetExposure( exposure );
+        state.mTonemapModule.SetExposure( exposure );
 
-        state.mGeometryShading.SetExposure( look.mExposure );
-        state.mCameraPass.SetExposure( look.mExposure );
-        state.mPostEffectsPasses.SetExposure( look.mExposure );
-        state.mTonemapModule.SetExposure( look.mExposure );
+        // An automatic view's exposure is only known a few frames late, which is soon enough here.
+        const auto metered{ GetMeteredEv() };
+        const auto compensation{ scene::GetViewExposure( mInputs.mWorld, mInputs.mCamera ).mCompensation };
+        const auto seen{ metered ? scene::GetExposureScale( *metered, compensation ) : exposure };
+        state.mDenoiserModule.SetExposure( seen );
+        state.mTemporal.SetExposure( seen );
+        state.mTemporal.SetSharpness( mSettings.mTemporalAntiAliasing.mSharpness );
 
         // World environment.
         state.mTonemapModule.SetToneMapping( environment.mToneMapper );
@@ -785,11 +960,14 @@ namespace mikoto::renderer {
         SetSkyboxMaterial( environment.mSkybox );
 
         // Quality settings that need no new graph.
-        state.mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
         state.mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
         auto aberration{ mSettings.mChromaticAberration };
         aberration.mEnabled = aberration.mEnabled && !HasChromaticAberrationMaterial( mInputs.mWorld );
         state.mTonemapModule.SetChromaticAberration( aberration );
+
+        mFocus.Update( mInputs.mWorld, mInputs.mCamera, state.mFrameGraph ? state.mFocusMeter.GetDistance( *state.mFrameGraph ) : eastl::nullopt,
+            core::TimeService::Get()->GetTime() );
+        state.mDepthOfFieldModule.SetFocusDistance( mFocus.GetDistance() );
         state.mDepthOfFieldModule.SetQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
         state.mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
         state.mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
@@ -802,6 +980,13 @@ namespace mikoto::renderer {
 
         state.mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mInputs.mCullingDebugCamera : nullptr );
         state.mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
+
+        // Path tracing traces full meshes, and its guides must show the same surface.
+        const auto [width, height]{ rhi::InferDimensions( state.mKey.mResolution ) };
+        const core::f32 lodError{ state.mKey.mPathTracing ? 0.0f : mSettings.mLodError };
+        state.mGeometryManagement.SetLevelsOfDetail( lodError, core::uint2{ width, height }, mSettings.mView.mFreezeLods );
+        state.mGeometryManagement.SetClusterMemoryShare( mSettings.mClusterMemoryShare );
+        state.mWaterSimulation.GetRefraction().SetLodError( lodError );
         ApplyViewOptions();
     }
 
@@ -815,7 +1000,6 @@ namespace mikoto::renderer {
         state.mPresentationModule.SetFinalImageTarget( finalImage );
         state.mCameraPass.SetShadowDebugView( GetShadowDebugView( mSettings ) );
         state.mTonemapModule.SetLuminanceView( GetLuminanceView( finalImage ) );
-        state.mDebugPasses.SetMeshletDebugViewEnabled( IsMeshletView( finalImage ), finalImage == FinalImageType::eMeshlets );
         state.mDebugPasses.SetOverdrawDebugViewEnabled( finalImage == FinalImageType::eOverdraw );
         state.mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( finalImage == FinalImageType::ePostProcessVolumes );
 
@@ -990,7 +1174,19 @@ namespace mikoto::renderer {
         state.mPresentationModule.SetRadianceTarget( mInputs.mRadianceTarget, mInputs.mRadianceTargetInitialized );
         state.mGeometryManagement.SetStaticActorsOnly( mInputs.mStaticActorsOnly );
 
-        if ( state.mVolumeModule.Prepare( scene, mInputs.mCamera, environmentScale ) ) {
+        for ( const auto &feature: state.mFeatures ) {
+            feature->SetEnvironmentScale( environmentScale );
+        }
+
+        state.mWeather.Prepare( scene, mInputs.mCamera, environmentScale );
+        const bool volumesChanged{ state.mVolumeModule.Prepare( scene ) };
+
+        // A picture that gathers for long has to start again on other ground.
+        if ( state.mPathTracing && state.mWeather.HasChanged() ) {
+            state.mPathTracing->GetRayTracingModule().ResetAccumulation();
+        }
+
+        if ( volumesChanged ) {
             if ( state.mPathTracing ) {
                 state.mPathTracing->GetRayTracingModule().ResetAccumulation();
             }
@@ -1014,6 +1210,7 @@ namespace mikoto::renderer {
         }
         else {
             PrepareRasterFrame( environment, environmentScale );
+            PrepareAir( environmentScale );
         }
 
         // Takes effect from this frame; scheduling is rebuilt every Execute().
@@ -1024,6 +1221,7 @@ namespace mikoto::renderer {
         state.mFrameGraph->SetWorkloadBatchingEnabled( mSettings.mWorkloadBatchingEnabled );
         state.mFrameGraph->SetFineGrainedBarriersEnabled( mSettings.mFineGrainedBarriersEnabled );
         state.mGeometryManagement.ExecuteWorldGraph( RenderSystem::Get().GetFrameIndex() );
+        state.mVolumeModule.ExecuteWorldGraph( RenderSystem::Get().GetFrameIndex() );
 
         if ( !mCaptureFile.IsEmpty() && state.mCaptureModule.Arm( *state.mFrameGraph, mCaptureFile ) ) {
             mCaptureFile = {};
@@ -1044,6 +1242,7 @@ namespace mikoto::renderer {
         }
 
         state.mFrameGraph->ExecuteReadbacks();
+        state.mTextureRequests.Update();
 
         // The path tracer's automatic sample budget fills the GPU frame time the profiler measured.
         if ( state.mPathTracing ) {
@@ -1090,16 +1289,11 @@ namespace mikoto::renderer {
         pathTracing.SetBackground( GetSceneBackground( look.mClearFlags ), look.mSkyboxBlur );
         pathTracing.SetEnvironmentFaces( GetEnvironmentFaces() );
 
-        // A distant cloud must not disable denoising for every visible solid: raygen rejects
-        // only primary segments that hit a medium. A sampled lens still has no single
-        // surface guide for the whole view.
-        auto denoiser{ mSettings.mDenoiser };
-        denoiser.mValidation = mSettings.mView.mFinalImage == FinalImageType::eDenoiserValidation;
-        denoiser.mEnabled &= denoiser.mBackend != DenoiserBackend::eNrd ||
-                             !( camera->GetDepthOfFieldSettings().mEnabled && !camera->IsOrthographic() );
+        const auto denoiser{ GetFrameDenoiserSettings() };
         pathTracing.GetRayTracingModule().SetDenoiserSettings( denoiser );
         pathTracing.GetRayTracingModule().SetShutterOpen( mInputs.mShutterOpen );
-        pathTracing.Prepare( scene, camera, mSettings.mRayTracing, environment, environmentScale, look.mExposure, look.mGamma );
+        pathTracing.GetRayTracingModule().SetFocusDistance( mFocus.GetDistance() );
+        pathTracing.Prepare( scene, camera, mSettings.mRayTracing, environment, environmentScale );
         state.mDenoiserModule.SetSettings( denoiser );
         state.mDenoiserModule.Prepare( scene, camera, pathTracing.GetRayTracingModule() );
         return true;
@@ -1121,7 +1315,6 @@ namespace mikoto::renderer {
 
         if ( auto *rayTracing{ state.mRayTracingPass.get() } ) {
             const auto &atmosphere{ state.mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
-            const auto look{ camera ? camera->GetLook() : scene::CameraLook{} };
             rayTracing->SetAtmosphere( state.mAtmosModule.IsEnabled() ? &state.mAtmosModule.GetData() : nullptr,
                 { state.mFrameGraph->GetTexture( atmosphere.mTransmittance ),
                     state.mFrameGraph->GetTexture( atmosphere.mMultipleScattering ),
@@ -1139,15 +1332,40 @@ namespace mikoto::renderer {
                 raySettings.mAoSamplesPerFrame = sky->GetOcclusionSamplesPerFrame();
             }
 
-            auto denoiser{ mSettings.mDenoiser };
-            denoiser.mValidation = mSettings.mView.mFinalImage == FinalImageType::eDenoiserValidation;
+            const auto denoiser{ GetFrameDenoiserSettings() };
             rayTracing->SetDenoiserSettings( denoiser );
-            rayTracing->Prepare( scene, camera, raySettings, environment, environmentScale, look.mExposure, look.mGamma );
+            rayTracing->Prepare( scene, camera, raySettings, environment, environmentScale );
             state.mDenoiserModule.SetSettings( denoiser );
             state.mDenoiserModule.Prepare( scene, camera, *rayTracing );
         }
 
         PrepareSurfaceEnvironmentFrame( atmosphereChanged );
+    }
+
+    auto ForwardRenderer::PrepareAir( const core::f32 environmentScale ) -> void {
+        auto &state{ *mState };
+        const auto *scene{ mInputs.mWorld };
+        const bool hasAtmosphere{ state.mAtmosModule.IsEnabled() };
+        eastl::optional<core::float3> toSun{};
+
+        if ( hasAtmosphere ) {
+            toSun = core::float3{ state.mAtmosModule.GetData().mSunDirection };
+        }
+        else if ( const auto sun{ scene ? scene->FindSunLight() : eastl::nullopt } ) {
+            toSun = sun->mDirection;
+        }
+
+        state.mAir.Prepare( AirInputs{
+            .mWorld = scene,
+            .mCamera = mInputs.mCamera,
+            .mVolumes = &state.mVolumeModule,
+            .mToSun = toSun,
+            .mAmbientScale = environmentScale,
+            .mHasHaze = hasAtmosphere && scene->GetAtmosphereSettings().mAerialPerspective,
+            .mIsAtmosphere = hasAtmosphere,
+            .mAveragesFrames = state.mKey.mTemporal,
+            .mVolumesChanged = state.mVolumeModule.HasFogChanged(),
+        } );
     }
 
     auto ForwardRenderer::PrepareSurfaceEnvironmentFrame( const bool atmosphereChanged ) -> void {
@@ -1157,8 +1375,7 @@ namespace mikoto::renderer {
 
         if ( state.mKey.mCloudVolumes ) {
             state.mCloudsModule.SetSettings( mSettings.mClouds );
-            state.mCloudsModule.Prepare( scene, mInputs.mCamera, atmosphereEnabled ? &state.mAtmosModule.GetData() : nullptr,
-                scene && scene->GetAtmosphereSettings().mAerialPerspective );
+            state.mCloudsModule.Prepare( scene, mInputs.mCamera, atmosphereEnabled ? &state.mAtmosModule.GetData() : nullptr );
         }
 
         state.mGeometryShading.SetAtmosphereEnabled( atmosphereEnabled );
@@ -1191,7 +1408,11 @@ namespace mikoto::renderer {
         settings.mRayTracing.mPathTracingEnabled &= rayTracing;
         settings.mRayTracing.mShadowsEnabled &= rayTracing;
         settings.mRayTracing.mReflectionsEnabled &= rayTracing;
-        settings.mRayTracing.mGlobalIlluminationEnabled &= rayTracing;
+
+        if ( !rayTracing && settings.mRayTracing.mIndirectLighting == IndirectLighting::eRayTraced ) {
+            settings.mRayTracing.mIndirectLighting = IndirectLighting::eProbeVolumes;
+        }
+
         settings.mRayTracing.mAmbientOcclusionEnabled &= rayTracing;
 
         // The highest supported sample count no greater than requested; support can have gaps.
@@ -1205,8 +1426,6 @@ namespace mikoto::renderer {
             settings.mMultisampling = core::as<rhi::Multisampling>( core::as<core::u32>( settings.mMultisampling ) - 1 );
         }
 
-        // Guide images are an output choice; the denoiser then needs its guide passes.
-        settings.mDenoiser.mReconstructionGuides = IsReconstructionGuideView( settings.mView.mFinalImage );
         mSettings = settings;
     }
 
@@ -1239,7 +1458,7 @@ namespace mikoto::renderer {
     auto ForwardRenderer::ResetPathAccumulation() -> void {
         if ( mState->mPathTracing ) {
             mState->mPathTracing->ResetAccumulation();
-            mState->mPathTracing->GetRayTracingModule().ResetReconstructionHistory();
+            mState->mPathTracing->GetRayTracingModule().ForgetLastFrame();
         }
 
         ++mSettings.mDenoiser.mResetRevision;
@@ -1252,7 +1471,7 @@ namespace mikoto::renderer {
 
         if ( mState->mRayTracingPass ) {
             mState->mRayTracingPass->ResetAccumulation();
-            mState->mRayTracingPass->ResetReconstructionHistory();
+            mState->mRayTracingPass->ForgetLastFrame();
         }
     }
 
@@ -1287,6 +1506,14 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetDecalDiagnostics() const -> DecalDiagnostics {
         return mState->mDecalModule.GetDiagnostics();
+    }
+
+    auto ForwardRenderer::GetLightGridStatistics() const -> ClusterListStatistics {
+        return mState->mRenderPrepass.GetLightStatistics();
+    }
+
+    auto ForwardRenderer::GetSurfaceStatistics() const -> SurfaceStatistics {
+        return mState->mSurfaces.GetStatistics();
     }
 
     auto ForwardRenderer::GetSharedMaterialCount() const -> core::usize {
@@ -1337,6 +1564,11 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetTraceDimensions() const -> core::uint2 {
         return mState->mTraceDimensions;
+    }
+
+    auto ForwardRenderer::GetMeteredEv() const -> eastl::optional<core::f32> {
+        const auto *data{ mState && mState->mFrameGraph ? mState->mFrameGraph->GetBlackboard().TryGet<PostProcessModuleInfo>() : nullptr };
+        return data ? data->mMeteredEv : eastl::nullopt;
     }
 
     auto ForwardRenderer::GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> {

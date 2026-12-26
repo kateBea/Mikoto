@@ -14,13 +14,12 @@
 using Mikoto;
 
 /// <summary>
-/// Changes the weather of one tank: the keys 1 to 4 blend to a sea state over some seconds
-/// ( <see cref="Water.BlendTo"/> ), 5 to a state kept as an asset, and Q and E turn its wind.
+/// Changes the weather of one tank: to a sea state over some seconds ( <see cref="Water.BlendTo"/> ), or to one kept as an
+/// asset. Q and E turn its wind.
 /// </summary>
 public sealed class WeatherStation : Behaviour
 {
     public string TankName = "Weather tank";
-    public string HudName = "Sea HUD";
 
     [Tooltip("Relative to the project.")]
     public string AssetPath = "Assets/Seas/Old swell.mktsea";
@@ -31,57 +30,58 @@ public sealed class WeatherStation : Behaviour
     [Tooltip("Degrees per second.")]
     public float TurnSpeed = 30f;
 
-    private const float RefreshSeconds = 0.2f;
-
-    private static readonly Key[] StateKeys = [Key.Alpha1, Key.Alpha2, Key.Alpha3, Key.Alpha4];
+    private static readonly string[] Weathers = ["Calm", "Breeze", "Rough", "Storm", "Old swell"];
 
     private Water? _tank;
-    private Canvas? _hud;
-    private string _state = "Breeze";
-    private float _sinceRefresh;
+    private int _weather = 1;
+
+    private void Awake()
+    {
+        Demo.AddControls(panel =>
+        {
+            panel.Choice("Weather", Weathers, () => _weather, Blend, Key.Alpha1);
+            panel.Slider("Wind from", -180, 180, "°", () => _tank?.WindDirection ?? 0, angle => Turn(angle - (_tank?.WindDirection ?? 0)), 1);
+            panel.Readout("Wind", () => $"{_tank?.WindSpeed ?? 0:0} m/s");
+            panel.Readout("Waves", () => $"up to {_tank?.WaveHeight ?? 0:0.0} m");
+        });
+        Demo.AddKey("Q E", "Turn the wind");
+    }
 
     private void Start()
     {
         _tank = Actor.Find(TankName)?.GetComponent<Water>();
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
     }
 
     private void Update()
     {
-        if (_tank is null)
-        {
-            return;
-        }
-
-        for (int index = 0; index < StateKeys.Length; ++index)
-        {
-            if (Input.GetKeyDown(StateKeys[index]))
-            {
-                SeaState state = (SeaState)index;
-                _tank.BlendTo(state, BlendSeconds);
-                _state = state.ToString();
-            }
-        }
-
-        if (Input.GetKeyDown(Key.Alpha5))
-        {
-            _tank.BlendToAsset(AssetPath, BlendSeconds);
-            _state = "Old swell";
-        }
-
         float turn = (Input.GetKey(Key.E) ? 1f : 0f) - (Input.GetKey(Key.Q) ? 1f : 0f);
 
         if (turn != 0f)
         {
-            _tank.WindDirection = Mathf.Repeat(_tank.WindDirection + turn * TurnSpeed * Time.DeltaTime + 180f, 360f) - 180f;
+            Turn(turn * TurnSpeed * Time.DeltaTime);
         }
+    }
 
-        _sinceRefresh += Time.DeltaTime;
-
-        if (_sinceRefresh >= RefreshSeconds)
+    private void Turn(float degrees)
+    {
+        if (_tank is not null)
         {
-            _sinceRefresh = 0f;
-            _hud?.SetText("State", $"Weather tank: {_state}, wind {_tank.WindSpeed:0} m/s, waves up to {_tank.WaveHeight:0.0} m");
+            _tank.WindDirection = Mathf.Repeat(_tank.WindDirection + degrees + 180f, 360f) - 180f;
+        }
+    }
+
+    private void Blend(int weather)
+    {
+        _weather = weather;
+
+        // The last one is an asset, the others are the engine's own.
+        if (weather == Weathers.Length - 1)
+        {
+            _tank?.BlendToAsset(AssetPath, BlendSeconds);
+        }
+        else
+        {
+            _tank?.BlendTo((SeaState)weather, BlendSeconds);
         }
     }
 }

@@ -63,7 +63,8 @@ float4 AccumulateAov( uint image, uint2 pixel, float4 value, uint previousSample
     return ( history * float( previousSamples ) + value * float( samples ) ) / float( previousSamples + samples );
 }
 
-/** A reference render's first-hit AOVs ( Parameters.mAovImages.w != 0 ), written beside the beauty:
+/** Each pixel's first surface ( Parameters.mAovImages.w != 0 ), written beside the beauty for reference
+ *  renders and as OIDN's guides:
  *
  *    x  diffuse albedo, rgb, and the hit distance along the camera ray times coverage, a
  *    y  shading normal ( world ), xyz, and coverage, a: the share of samples that hit a surface
@@ -100,6 +101,24 @@ void RenderPathAovs( uint2 pixel, uint previousSamples, uint samples ) {
     RayImages[images.x][pixel] = AccumulateAov( images.x, pixel, float4( diffuse, depth ), previousSamples, samples );
     RayImages[images.y][pixel] = AccumulateAov( images.y, pixel, normal, previousSamples, samples );
     RayImages[images.z][pixel] = AccumulateAov( images.z, pixel, float4( specular, 1.0 ), previousSamples, samples );
+}
+
+// The same for hybrid lighting, whose first surface is raster's: the one its light is gathered at.
+void RenderHybridAovs( uint2 pixel, bool hasSurface, Surface surface, float3 toEye ) {
+    uint4 images = Parameters.mAovImages;
+    if ( images.w == 0 ) {
+        return;
+    }
+
+    float3 diffuse = float3( 0.0 );
+    float3 specular = float3( 0.0 );
+    if ( hasSurface ) {
+        GetSurfaceGuideAlbedos( surface, dot( surface.mNormal, toEye ), diffuse, specular );
+    }
+
+    RayImages[images.x][pixel] = float4( diffuse, hasSurface ? length( surface.mPosition - Parameters.mCamera.xyz ) : 0.0 );
+    RayImages[images.y][pixel] = hasSurface ? float4( surface.mNormal, 1.0 ) : float4( 0.0 );
+    RayImages[images.z][pixel] = float4( specular, 1.0 );
 }
 
 // Firefly clamp: a camera sample brighter than the cap is scaled down to it, by luminance so its
@@ -159,6 +178,13 @@ void RenderRawLighting( uint2 pixel ) {
     uint sampleCap = Parameters.mOptions.w;
     uint samples = isFullPathTracingEnabled ? min( Parameters.mFrame.y, sampleCap - min( previousSamples, sampleCap ) ) : Parameters.mFrame.y;
 
+    // Hybrid lighting may gather indirect light in fewer pixels; every pixel has its own direct light.
+    bool isIndirectPixel = isFullPathTracingEnabled || IsIndirectPixel( pixel );
+    uint2 indirectPixel = isFullPathTracingEnabled ? pixel : GetIndirectPixel( pixel );
+    if ( !isIndirectPixel ) {
+        samples = 0;
+    }
+
     // Adaptive sampling counts per pixel: a converged pixel takes no more samples and keeps its mean.
     uint statsImage = Parameters.mSamplingImages.x;
     bool isAdaptive = isFullPathTracingEnabled && Parameters.mSampling.z > 0.0 && statsImage != 0;
@@ -170,7 +196,7 @@ void RenderRawLighting( uint2 pixel ) {
     }
 
     bool hasHistory = previousSamples > 0;
-    float3 runningMean = hasHistory ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0 );
+    float3 runningMean = hasHistory ? RayTextures[Parameters.mHistory].Load( int3( indirectPixel, 0 ) ).rgb : float3( 0 );
     float fireflyCap = isFullPathTracingEnabled ? GetFireflyCap( runningMean, hasHistory ) : 0.0;
     float squaredLuminanceSum = 0.0;
 
@@ -189,11 +215,16 @@ void RenderRawLighting( uint2 pixel ) {
     if ( !isFullPathTracingEnabled ) {
         // Hybrid raster consumers need the nearest opaque receiver once per
         // pixel. Camera paths perform their own jittered primary intersection.
-        hasPrimarySurface = IntersectSurface( cameraOrigin, cameraDirection, RAY_MAX_DISTANCE, random, surface, hit, true );
+        hasPrimarySurface = IntersectFirstSurface( pixel, cameraOrigin, cameraDirection, random, surface, hit );
         if ( hasPrimarySurface && Parameters.mOptions.y != 0 ) {
             direct = SampleHybridDirectLighting( surface, -cameraDirection, random );
         }
+        RenderHybridAovs( pixel, hasPrimarySurface, surface, -cameraDirection );
+        WriteUpscaleGuides( pixel, hasPrimarySurface, surface, -cameraDirection );
     }
+
+    // Raster's indirect light ends in the radiance cache; a reference never does.
+    gRadianceCacheMode = isFullPathTracingEnabled ? kRadianceCacheOff : GetFrameRadianceCacheMode();
 
     float3 sum = float3( 0 );
     for ( uint sample = 0; sample < samples; ++sample ) {
@@ -274,7 +305,10 @@ void RenderRawLighting( uint2 pixel ) {
 
     // Full paths expose accumulated scene-linear radiance in both outputs;
     // raster hybrid mode keeps indirect and stationary direct histories separate.
-    RayImages[Parameters.mAuxiliary][pixel] = float4( lighting, 1 );
+    if ( isIndirectPixel ) {
+        RayImages[Parameters.mAuxiliary][indirectPixel] = float4( lighting, 1 );
+    }
+
     if ( isFullPathTracingEnabled ) {
         RayImages[Parameters.mOutput][pixel] = float4( lighting, 1 );
         RenderPathAovs( pixel, previousSamples, samples );

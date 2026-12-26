@@ -35,6 +35,7 @@
 #include <Scripting/Behaviour/ExecutionOrder.hh>
 #include <Scripting/Game/GameFlow.hh>
 #include <Scripting/Game/GameRecorder.hh>
+#include <Scripting/Game/GameRendering.hh>
 #include <Scripting/Game/GameSettings.hh>
 
 #include <Ui/RmlUiService.hh>
@@ -86,6 +87,7 @@ namespace mikoto::runtime {
         // The player's saved settings: the window and VSync now, quality below.
         scripting::GameSettings::SetProject( mProject->GetSceneRendererSettings() );
         scripting::GameSettings::Load();
+        scripting::GameRendering::SetProject( mProject->GetSceneRendererSettings() );
         scripting::GameSettings::SetWindow( mWindow );
 
         const auto& settings{ mProject->GetSceneRendererSettings() };
@@ -93,7 +95,7 @@ namespace mikoto::runtime {
             .SetName( "Game view" )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
             .SetRenderResolution( settings.mResolution )
-            .SetMultisampling( settings.mMultisampling )
+            .SetMultisampling( renderer::GetSceneMultisampling( settings ) )
             .Build();
         ApplyRendererSettings();
         mRenderer->Initialize();
@@ -108,8 +110,9 @@ namespace mikoto::runtime {
     auto RuntimeLayer::ApplyRendererSettings() -> void {
         auto settings{ mProject->GetSceneRendererSettings() };
         scripting::GameSettings::ApplyTo( settings );
+        scripting::GameRendering::ApplyTo( settings );
         mRenderer->ApplySettings( settings );
-        mSettingsRevision = scripting::GameSettings::GetRevision();
+        mSettingsRevision = scripting::GameSettings::GetRevision() + scripting::GameRendering::GetRevision();
     }
 
     auto RuntimeLayer::UpdateCamera() -> void {
@@ -170,7 +173,7 @@ namespace mikoto::runtime {
         scripting::GameRecorder::Submit( mRenderer->GetFinalImage() );
 
         // A settings menu's changes reach the renderer the frame after.
-        if ( mSettingsRevision != scripting::GameSettings::GetRevision() ) {
+        if ( mSettingsRevision != scripting::GameSettings::GetRevision() + scripting::GameRendering::GetRevision() ) {
             ApplyRendererSettings();
         }
 

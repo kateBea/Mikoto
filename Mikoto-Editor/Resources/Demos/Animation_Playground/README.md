@@ -12,6 +12,44 @@ The ground, steps and ramp use Surface material procedural checkerboards. Cell s
 
 Demo-local glTF files add normalization parents and reference the original shared prefab buffers/textures. The source assets and their licenses remain in Prefabs; no large mesh buffers are copied. The character and its materials are in the demos' Shared folder. Moving this demo somewhere else requires taking Shared and the editor's Prefabs and Previews folders along.
 
+## Stations
+
+### Stairs + foot IK
+
+Walk up the steps and down the ramp. I toggles the native two-bone foot IK. Checker size stays constant in world space.
+
+### Uneven ground
+
+Compare foot placement across low blocks. Swinging feet fade out of the constraint.
+
+### Aim IK
+
+The rig's LookAt goal follows the teal target. The idle clip continues under it.
+
+### Two-bone reach
+
+The rig's RightHand goal follows the target; shoulder and elbow bend to reach it.
+
+### Controller + crossfades
+
+Idle, walk and run cycle with exit-time transitions and a 0.35 second crossfade. Open this animator in the Animation Graph.
+
+### Imported idle + hover
+
+Two independent animators share a model. Each plays a different imported clip.
+
+### Shared skinning
+
+Deadpool's YMCA dance animates multiple skinned mesh primitives.
+
+### Walk cycle
+
+Miss Galaxy loops her imported walking animation with its original skin and materials.
+
+### Authored jump
+
+This exhibit loops the authored jump clip. Space blends into the player jump pose.
+
 ## Asset credits
 
 - Xbot: {"author":"nitwit.friends (https://sketchfab.com/nitwit.friends)","license":"CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)","source":"https://sketchfab.com/3d-models/xbot-multiple-animations-d96647512d9249b083d70e383944bdbf","title":"Xbot multiple animations"}

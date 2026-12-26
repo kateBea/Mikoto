@@ -181,7 +181,6 @@ namespace mikoto::renderer {
             shaders::ShaderCompiler::Get().ReleaseIdleContexts();
         }
 
-        // Submitted command lists retain the underlying buffer until their GPU work completes.
         mVideoBitstreams.Purge();
 
         const auto beforeAcquire{ std::chrono::steady_clock::now() };
@@ -212,6 +211,11 @@ namespace mikoto::renderer {
         }
 
         mContext->Present();
+        mFrameDebugger->Update();
+    }
+
+    auto RenderSystem::GetFrameDebugger() -> FrameDebugger & {
+        return *mFrameDebugger;
     }
 
 
@@ -265,6 +269,8 @@ namespace mikoto::renderer {
 
     auto RenderSystem::InitContext() -> void {
         MKT_BEGIN_PROFILER();
+
+        mFrameDebugger = eastl::make_unique<FrameDebugger>( GetRequestedFrameDebugger() );
 
         // The device's textures and the graph's barriers have to agree on it.
         const bool generalLayout{ mApi == rhi::GraphicsAPI::eVulkan && core::CVarRegistry::Get()->GetValue<bool>( "renderer.general_layout", false ) };
@@ -381,6 +387,12 @@ namespace mikoto::renderer {
         // A window always presents, whatever the setting says.
         if ( mWindow ) {
             requested |= Bits::WindowPresentation;
+        }
+
+        // RenderDoc hides video from Vulkan, and hands Direct3D 12's decoder textures that aren't the real ones.
+        if ( mFrameDebugger->GetType() == FrameDebuggerType::eRenderDoc && ( requested.Has( Bits::VideoDecoding ) || requested.Has( Bits::VideoEncoding ) ) ) {
+            requested &= ~( Bits::VideoDecoding | Bits::VideoEncoding );
+            MKT_CORE_LOGGER_INFO( "Videos are off while RenderDoc is loaded." );
         }
 
         return requested;

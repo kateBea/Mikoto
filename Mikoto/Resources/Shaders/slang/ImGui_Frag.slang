@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include "base/ImGui_Helpers.slang"
+#include "base/NormalMap_Helpers.slang"
+#include "base/Srgb_Helpers.slang"
 #include "base/Text_Helpers.slang"
 
 MKT_DECLARE_SAMPLERS samplers;
@@ -39,8 +41,27 @@ float4 GetLetterColor( ImGuiVaryings input ) {
     return float4( input.mColor.rgb, input.mColor.a * coverage );
 }
 
-float4 GetPictureColor( ImGuiVaryings input ) {
+// The texel as the window's image stores colours: encoded, and all three channels in use.
+float4 GetPictureTexel( ImGuiVaryings input ) {
     float4 texel = textures[NonUniformResourceIndex( parameters.mTextureID )].Sample( samplers[parameters.mSamplerID], input.mUv );
+
+    switch ( parameters.mEncoding ) {
+        case kImGuiLinearColor:
+            return float4( EncodeSrgb( texel.rgb ), texel.a );
+
+        case kImGuiNormalMap:
+            return float4( UnpackNormal( texel.xy ) * 0.5 + 0.5, 1.0 );
+
+        case kImGuiSingleChannel:
+            return float4( texel.rrr, 1.0 );
+
+        default:
+            return texel;
+    }
+}
+
+float4 GetPictureColor( ImGuiVaryings input ) {
+    float4 texel = GetPictureTexel( input );
 
     switch ( parameters.mChannels ) {
         case kImGuiRedChannel:

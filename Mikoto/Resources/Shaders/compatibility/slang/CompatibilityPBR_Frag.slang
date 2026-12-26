@@ -14,6 +14,7 @@
 
 #include "base/CompatibilitySurface.slang"
 #include "../../slang/base/Checkerboard_Helpers.slang"
+#include "../../slang/base/NormalMap_Helpers.slang"
 #include "base/CompatibilityLighting.slang"
 #include "base/CompatibilityIBL.slang"
 
@@ -102,7 +103,7 @@ float3 SurfaceNormal( SurfaceInput input ) {
     float3 bitangent = crossY * dtdx.y + crossX * dtdy.y;
     float scale = rsqrt( max( max( dot( tangent, tangent ), dot( bitangent, bitangent ) ), kEpsilon ) );
 
-    float3 sampleNormal = normalMap.Sample( materialSampler, uv ).xyz * 2.0 - 1.0;
+    float3 sampleNormal = UnpackNormal( normalMap.Sample( materialSampler, uv ).xy );
     sampleNormal.xy *= draw.Surface.z;
 
     return normalize( tangent * scale * sampleNormal.x + bitangent * scale * sampleNormal.y + normal * sampleNormal.z );
@@ -121,7 +122,7 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
     if ( draw.CheckerboardColorA.w != 0.0 ) {
         base.rgb *= CheckerboardColor( input.WorldPosition, fwidth( input.WorldPosition ),
             cross( ddx( input.WorldPosition ), ddy( input.WorldPosition ) ),
-            draw.CheckerboardColorA.rgb, draw.CheckerboardColorB, draw.CheckerboardOffset.xyz );
+            draw.CheckerboardColorA.rgb, draw.CheckerboardColorB, draw.CheckerboardOffset );
     }
     float3 normal = SurfaceNormal( input );
     float2 mr = metallicRoughness.Sample( materialSampler, SurfaceUV( input, draw.UVSets.y ) ).bg;
@@ -176,9 +177,9 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
 
     if ( frame.Environment.x > 0.0 && frame.Environment.w != 0.0 ) {
         float3 reflection = reflect( -view, normal );
-        float3 lighting = GetCompatibilityIBL( normal, reflection, nDotV, roughness, albedo, specular, frame.Environment.w ) * coatCover;
+        float3 lighting = GetCompatibilityIBL( input.WorldPosition, normal, reflection, nDotV, roughness, albedo, specular, frame.Environment.w ) * coatCover;
         if ( coatWeight > 0.0 ) {
-            lighting += coatWeight * GetCompatibilityIBL( normal, reflection, nDotV, coatRoughness, float3( 0.0 ), coatF0, frame.Environment.w );
+            lighting += coatWeight * GetCompatibilityIBL( input.WorldPosition, normal, reflection, nDotV, coatRoughness, float3( 0.0 ), coatF0, frame.Environment.w );
         }
         color += lighting * lerp( 1.0, ao, draw.Emission.w ) * frame.Environment.x;
     }

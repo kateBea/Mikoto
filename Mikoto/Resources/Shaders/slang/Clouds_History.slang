@@ -84,9 +84,9 @@ CloudHistory ReadCloudHistory( CloudsFrameData frame, float2 uv, float2 size, fl
     }
 
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    float3 origin;
-    float3 direction;
-    CloudCameraRay( camera, uv, origin, direction );
+    CameraRay ray = GetCameraRay( camera, uv );
+    float3 origin = ray.mOrigin;
+    float3 direction = ray.mDirection;
     float3 position = origin + direction * cloudDistance;
 
     // Undo the containing cloud's wind before projecting into the previous camera.

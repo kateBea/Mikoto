@@ -20,18 +20,11 @@
 #include "PunctualLighting_Helpers.slang"
 #include "LightInfo.slang"
 #include "Math_Helpers.slang"
+#include "NormalMap_Helpers.slang"
 
 // ============================================================================
 // Structures
 // ============================================================================
-struct SkyBoxParameters {
-    float mExposure;
-    float mGamma;
-    float mMaxReflectionLOD;
-    float mMaxMipLevel;
-    int mIsSkyboxActive;
-};
-
 struct DirectionalShadowMapInfo {
     float4x4 mLightView;
     float4x4 mLightProjection;
@@ -52,7 +45,7 @@ struct DirectionalShadowMapInfo {
 //
 // Ref: Schüler, "Normal Mapping Without Precomputed Tangents", http://www.thetenthplanet.de/archives/1180
 float3 GetNormalFromMap( Sampler2D normalMap, float2 uv, float3 inNormal, float3 worldPos, float normalScale = 1.0 ) {
-    float3 tangentNormal = normalMap.Sample( uv ).xyz * 2.0 - 1.0;
+    float3 tangentNormal = UnpackNormal( normalMap.Sample( uv ).xy );
 
     float3 q1 = ddx( worldPos );
     float3 q2 = ddy( worldPos );
@@ -70,7 +63,7 @@ float3 GetNormalFromMap( Sampler2D normalMap, float2 uv, float3 inNormal, float3
 float3 GetNormalFromMap( Texture2D normalMap, SamplerState normalMapSampler, float2 uv, float3 inNormal,
                          float3 worldPos, float normalScale = 1.0 ) {
     // Perturb normal, see http://www.thetenthplanet.de/archives/1180
-    float3 tangentNormal = normalMap.Sample( normalMapSampler, uv ).xyz * 2.0 - 1.0;
+    float3 tangentNormal = UnpackNormal( normalMap.Sample( normalMapSampler, uv ).xy );
     tangentNormal.xy *= normalScale;
 
     float3 q1 = ddx( worldPos );
@@ -110,7 +103,7 @@ void GetAnisotropicFrame( float3 n, float3 dPdx, float3 dPdy, float2 uvDx, float
 
 float3 GetNormalFromMapGrad( Texture2D normalMap, SamplerState normalMapSampler, float2 uv, float2 uvDx, float2 uvDy,
                              float3 inNormal, float3 positionDx, float3 positionDy, float normalScale = 1.0 ) {
-    float3 tangentNormal = normalMap.SampleGrad( normalMapSampler, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
+    float3 tangentNormal = UnpackNormal( normalMap.SampleGrad( normalMapSampler, uv, uvDx, uvDy ).xy );
     tangentNormal.xy *= normalScale;
 
     float3 N = normalize( inNormal );
@@ -135,7 +128,7 @@ float3 GetClearCoatNormalFromMap( Texture2D normalMap, SamplerState mapSampler,
     float3 tangent = dp2perp * duv1.x + dp1perp * duv2.x;
     float3 bitangent = dp2perp * duv1.y + dp1perp * duv2.y;
     float lengthSquared = max( dot( tangent, tangent ), dot( bitangent, bitangent ) );
-    float3 mapped = normalMap.Sample( mapSampler, uv ).xyz * 2.0 - 1.0;
+    float3 mapped = UnpackNormal( normalMap.Sample( mapSampler, uv ).xy );
     mapped.xy *= scale;
     if ( lengthSquared <= 1e-12 || scale == 0 ) {
         return n;
@@ -153,7 +146,7 @@ float3 GetClearCoatNormalFromMapGrad( Texture2D normalMap, SamplerState mapSampl
     float3 tangent = dp2perp * uvDx.x + dp1perp * uvDy.x;
     float3 bitangent = dp2perp * uvDx.y + dp1perp * uvDy.y;
     float lengthSquared = max( dot( tangent, tangent ), dot( bitangent, bitangent ) );
-    float3 mapped = normalMap.SampleGrad( mapSampler, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;
+    float3 mapped = UnpackNormal( normalMap.SampleGrad( mapSampler, uv, uvDx, uvDy ).xy );
     mapped.xy *= scale;
     if ( lengthSquared <= 1e-12 || scale == 0 ) {
         return n;
@@ -168,6 +161,12 @@ float LinearDepth( float depth, float2 planes ) {
     float z = depth * 2.0 - 1.0;
 
     return ( 2.0 * planes.x * planes.y ) / ( planes.y + planes.x - z * ( planes.y - planes.x ) );
+}
+
+// The depth view: near reads bright, the far plane black.
+float4 GetDepthViewColor( float viewDepth, float2 planes ) {
+    float shade = abs( 1.0 - ( viewDepth - planes.x ) / ( planes.y - planes.x ) );
+    return float4( shade.xxx, 1.0 );
 }
 
 // glTF emission: L_e = emissiveFactor * emissiveTexture * emissiveStrength.

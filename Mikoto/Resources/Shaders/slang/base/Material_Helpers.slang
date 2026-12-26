@@ -21,6 +21,7 @@
 #include "Checkerboard_Helpers.slang"
 #include "Memory_Helpers.slang"
 #include "MaterialGraph_Helpers.slang"
+#include "MaterialGraphView.slang"
 #include "SurfaceCoverage_Helpers.slang"
 #include "SurfaceShading_Helpers.slang"
 
@@ -69,8 +70,8 @@ struct RasterMaterialTextures : IMaterialTextures {
         TextureTransformRows transform = LoadMaterialTextureTransform( mMaterial, map );
         return materialTextures[NonUniformResourceIndex( texture )].SampleGrad( mSampler,
             GetTextureTransformUV( transform, second ? mUv1 : mUv0 ),
-            GetTextureTransformGradient( transform, second ? mUv1Dx : mUv0Dx ),
-            GetTextureTransformGradient( transform, second ? mUv1Dy : mUv0Dy ) );
+            WidenMaterialGradient( mMaterial, map, GetTextureTransformGradient( transform, second ? mUv1Dx : mUv0Dx ) ),
+            WidenMaterialGradient( mMaterial, map, GetTextureTransformGradient( transform, second ? mUv1Dy : mUv0Dy ) ) );
     }
 
     // A role's UV ( after its transform ) and its derivatives, for passes that sample on their own.
@@ -79,11 +80,11 @@ struct RasterMaterialTextures : IMaterialTextures {
     }
 
     float2 GetUvDx( uint map ) {
-        return GetMaterialTextureGradient( mMaterial, map, GetMaterialUvSet( mMaterial, map ) != 0 ? mUv1Dx : mUv0Dx );
+        return WidenMaterialGradient( mMaterial, map, GetMaterialTextureGradient( mMaterial, map, GetMaterialUvSet( mMaterial, map ) != 0 ? mUv1Dx : mUv0Dx ) );
     }
 
     float2 GetUvDy( uint map ) {
-        return GetMaterialTextureGradient( mMaterial, map, GetMaterialUvSet( mMaterial, map ) != 0 ? mUv1Dy : mUv0Dy );
+        return WidenMaterialGradient( mMaterial, map, GetMaterialTextureGradient( mMaterial, map, GetMaterialUvSet( mMaterial, map ) != 0 ? mUv1Dy : mUv0Dy ) );
     }
 };
 
@@ -111,7 +112,7 @@ OpenPbrPoint ResolveRasterOpenPbr( MaterialParameters material, RasterMaterialTe
         MaterialSurfaceDetail detail = LoadMaterialSurfaceDetail( material );
         if ( detail.mCheckerboardColorA.w != 0.0 ) {
             p.mBaseColor *= CheckerboardColor( position, positionFootprint, faceNormal, detail.mCheckerboardColorA.rgb,
-                detail.mCheckerboardColorB, detail.mCheckerboardOffset.xyz );
+                detail.mCheckerboardColorB, detail.mCheckerboardOffset );
         }
     }
     p.mBaseColor *= GetSurfaceGradientTint( material, textures.mUv0, position );
@@ -187,18 +188,16 @@ bool MaterialBackfaceDiscard( uint faceFlags, bool rasterFrontFacing ) {
 // in the depth, selection, and color passes.
 
 // The screen-space subsurface pass blurs OpenPBR's subsurface ( SubsurfaceLighting ): opaque OpenPBR
-// surfaces with subsurface ( their raster section holds the kernel's settings ).
+// surfaces with subsurface ( their raster section holds the kernel's settings ). Through a thin leaf light goes in one
+// place, so there is nothing to blur.
 bool UsesScreenSubsurface( MaterialParameters material ) {
     return GetSurfaceModel( material ) == SurfaceModelOpenPbr && HasOpenPbrFeature( material, OpenPbrFeatureSubsurface ) &&
-           HasMaterialFeature( material, MaterialFeatureRaster ) && material.mAlphaMode != AlphaModeBlend;
+           !HasOpenPbrFeature( material, OpenPbrFeatureThinWalled ) && HasMaterialFeature( material, MaterialFeatureRaster ) && material.mAlphaMode != AlphaModeBlend;
 }
 
-// How much of the blurred light replaces the sharp one: subsurface_color times subsurface_weight,
-// scaled by the kernel's strength and what its opacity leaves through.
-float3 GetScreenSubsurfaceWeight( MaterialParameters material ) {
-    MaterialVolume volume = LoadMaterialVolume( material );
-    float4 kernel = LoadMaterialRaster( material ).mScreenSubsurface;
-    return saturate( volume.mSubsurfaceColorWeight.rgb * volume.mSubsurfaceColorWeight.w ) * saturate( kernel.y * ( 1.0 - kernel.z ) );
+// How much of the spread light replaces the sharp one: subsurface_weight, scaled by the raster look's strength.
+float GetScreenSubsurfaceWeight( MaterialParameters material ) {
+    return saturate( LoadMaterialVolume( material ).mSubsurfaceColorWeight.w ) * LoadMaterialRaster( material ).mScreenSubsurface.x;
 }
 
 // Coverage passes take only the graph's opacity: it replaces geometry_opacity, texture included
@@ -320,6 +319,10 @@ float3 PullFloat3( uint64_t address, uint vertexID ) {
 VertexDescription PullPositionVertex( GeometryInstance mesh, uint vertexID ) {
     Pointer attributes = mesh.mAttributes;
     VertexDescription vertex = ( VertexDescription )0;
+    if ( mesh.mVirtual.mPage != 0 ) {
+        vertex.mPosition = LoadVirtualPosition( mesh.mVirtual, vertexID );
+        return vertex;
+    }
     if ( mesh.mSkinnedPositions != 0 ) {
         float4 position = ( ( BufferReference<float4> )mesh.mSkinnedPositions )[vertexID];
         vertex.mPosition = position.xyz;
@@ -337,11 +340,22 @@ VertexDescription PullPositionVertex( GeometryInstance mesh, uint vertexID ) {
     return vertex;
 }
 
+void SetVirtualAttributes( inout VertexDescription vertex, VirtualAttributes attributes ) {
+    vertex.mNormal = attributes.mNormal;
+    vertex.mColor = attributes.mColor;
+    vertex.mUv0 = attributes.mUv0;
+    vertex.mUv1 = attributes.mUv1;
+}
+
 // Read only the attributes required by geometry/depth evaluation. Avoiding the full shading
 // stream reduces bandwidth in early passes.
 VertexDescription PullDepthVertex( GeometryInstance mesh, uint vertexID ) {
     Pointer attributes = mesh.mAttributes;
     VertexDescription vertex = PullPositionVertex( mesh, vertexID );
+    if ( mesh.mVirtual.mPage != 0 ) {
+        SetVirtualAttributes( vertex, LoadVirtualAttributes( mesh.mVirtual, vertexID ) );
+        return vertex;
+    }
 
     // Keep alpha cutouts identical to shading, without fetching any normals.
     vertex.mUv0 = ( ( BufferReference<float2> )( attributes + mesh.mUv0Offset ) )[vertexID];
@@ -356,6 +370,11 @@ VertexDescription PullDepthVertex( GeometryInstance mesh, uint vertexID ) {
 VertexDescription PullShadingVertex( GeometryInstance mesh, uint vertexID ) {
     Pointer attributes = mesh.mAttributes;
     VertexDescription vertex = PullPositionVertex( mesh, vertexID );
+    if ( mesh.mVirtual.mPage != 0 ) {
+        SetVirtualAttributes( vertex, LoadVirtualAttributes( mesh.mVirtual, vertexID ) );
+        return vertex;
+    }
+
     vertex.mNormal = mesh.mSkinnedNormals != 0 ? 
         ( ( BufferReference<float4> )mesh.mSkinnedNormals )[vertexID].xyz : 
         PullFloat3( ( attributes + mesh.mNormalOffset ), vertexID );

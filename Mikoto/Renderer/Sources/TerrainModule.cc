@@ -29,9 +29,12 @@
 
 #include <Material/SkyboxMaterial.hh>
 
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
@@ -39,6 +42,7 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SurfaceModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Terrain/TerrainGrid.hh>
@@ -193,11 +197,11 @@ namespace mikoto::renderer {
         core::float4 mLighting{};
         core::uint4 mControls{};
         core::u64 mWeightBuffer{};
-        core::u64 mLightBuffer{};
         core::u64 mShadowBuffer{};
         core::u64 mVirtualTexture{};// TerrainVirtualRecord, or 0.
         core::u64 mHoles{};
         core::uint2 mHoleSize{};
+        core::uint2 mPadding{};
         TerrainFarGrass mGrass{};
         core::float4 mRelief{};
         material::ColorGradientSettings mElevationGradient{};
@@ -839,7 +843,6 @@ namespace mikoto::renderer {
         // HDR landscape composition uses raster light/shadow/IBL inputs in both
         // render paths. The optional LDR/debug overlay remains unlit.
         const auto *lighting{ hdr ? &b.Get<GeomShadingModuleInfo>() : nullptr };
-        const auto *lights{ hdr ? &b.Get<PrepassModuleInfo>() : nullptr };
         const auto *shadows{ hdr ? &b.Get<ShadowMapInfo>() : nullptr };
         const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
         const auto environment{ mScene->GetEnvironmentMaterial() };
@@ -848,21 +851,30 @@ namespace mikoto::renderer {
         eastl::vector<TerrainSurfaceData> surfaces{};
         eastl::vector<core::u64> contents{};
         eastl::vector<TerrainPaintMapHandle> paintSources{};
-        eastl::vector<asset::AssetID> usedTextures{};
         core::u32 paintOffset{};
 
-        const auto texture{ [&]( const asset::AssetRef<asset::Texture> &reference, bool *decodeSrgb = nullptr ) -> core::u32 {
+        for ( auto &request: mLayerRequests ) {
+            request.mIsUsed = false;
+        }
+
+        const auto texture{ [&]( const asset::AssetRef<asset::Texture> &reference, const asset::TextureKind kind, bool *decodeSrgb = nullptr ) -> core::u32 {
             if ( reference.GetPath().IsEmpty() ) {
                 return 0xffffffffu;
             }
-            usedTextures.push_back( reference.GetID() );
             auto request{ eastl::find_if( mLayerRequests.begin(), mLayerRequests.end(), [&]( const auto &item ) {
-                return item.mID == reference.GetID();
+                return item.mID == reference.GetID() && item.mKind == kind;
             } ) };
             if ( request == mLayerRequests.end() ) {
-                mLayerRequests.push_back( { reference.GetID(), asset::AssetRegistryService::Get()->Load<asset::Texture>( reference ) } );
+                mLayerRequests.push_back( {
+                    .mID = reference.GetID(),
+                    .mKind = kind,
+                    .mHandle = asset::AssetRegistryService::Get()->Load<asset::Texture>( reference, kind ),
+                } );
                 request = mLayerRequests.end() - 1;
             }
+
+            request->mIsUsed = true;
+
             if ( const auto asset{ request->mHandle.GetIfReady() } ) {
                 const auto resource{ asset->GetResource() };
                 if ( resource && resource->GetDimension() == rhi::TextureDimension::eTexture2D ) {
@@ -892,7 +904,10 @@ namespace mikoto::renderer {
                 target.mTintRoughness = { source.mTint, source.mRoughness };
                 target.mUVNormalSlope = { source.mUVScale, source.mNormalStrength, source.mSlopeInfluence };
                 target.mHeightRange = { source.mHeightRange, source.mIsAutomatic ? 1.0f : 0.0f, source.mRelief };
-                target.mTextures = { texture( source.mAlbedo, &decodeSrgb ), texture( source.mNormal ), texture( source.mHeight ), decodeSrgb ? 1u : 0u };
+                target.mTextures.x = texture( source.mAlbedo, asset::TextureKind::eColor, &decodeSrgb );
+                target.mTextures.y = texture( source.mNormal, asset::TextureKind::eNormal );
+                target.mTextures.z = texture( source.mHeight, asset::TextureKind::eMask );
+                target.mTextures.w = decodeSrgb ? 1u : 0u;
             }
             surface.mOptions = { settings.mBlendWidth, settings.mHeightBlendWidth, settings.mHeightBlendEnabled ? 1.0f : 0.0f, settings.mShowElevationColors ? 1.0f : 0.0f };
             const auto paint{ landscape.GetPaintMap() };
@@ -922,9 +937,8 @@ namespace mikoto::renderer {
 
             surface.mLighting.w = hdr ? 0.0f : 1.0f;
             if ( hdr ) {
-                surface.mLighting = { float( lights->mActiveLightCount ), ( atmosphere || ibl ) ? mScene->GetEnvironmentIntensity() : 0.0f,
+                surface.mLighting = { 0.0f, ( atmosphere || ibl ) ? mScene->GetEnvironmentIntensity() : 0.0f,
                     float( shadows->mRecordCount ), 0 };
-                surface.mLightBuffer = ctx.GetAddress( lights->mLightsBuffer );
                 surface.mShadowBuffer = ctx.GetAddress( shadows->mRecordsBuffer );
             }
 
@@ -970,7 +984,8 @@ namespace mikoto::renderer {
         }
 
         if ( mVirtualTexture ) {
-            if ( hdr ) {
+            // Once a frame, with the upload in front of the pass that samples it.
+            if ( hdr != mIsDeferred ) {
                 eastl::vector<TerrainVirtualTexture::Landscape> landscapes{};
 
                 for ( core::usize index{}; index < mTerrains.size(); ++index ) {
@@ -1016,8 +1031,8 @@ namespace mikoto::renderer {
         mGraphPayload.Upload( ctx, info.mSurfaces, surfaceBytes );
         ctx.Upload( info.mSurfaces, 0, surfaces.data(), surfaces.size() * sizeof( TerrainSurfaceData ) );
 
-        eastl::erase_if( mLayerRequests, [&]( const auto &request ) {
-            return eastl::find( usedTextures.begin(), usedTextures.end(), request.mID ) == usedTextures.end();
+        eastl::erase_if( mLayerRequests, []( const auto &request ) {
+            return !request.mIsUsed;
         } );
     }
 
@@ -1109,7 +1124,7 @@ namespace mikoto::renderer {
         // Nodes behind this frame's seed meshes are culled against the geometry module's Hi-Z,
         // when this graph built one before the terrain draws ( raster views with occlusion ).
         const auto *view{ graph.TryGetData<GeometryViewInfo>() };
-        const bool occlusion{ view && view->mOcclusion && view->mHiZFrame.mHandle != 0 && view->mHiZLevelCount > 0 };
+        const bool occlusion{ view && view->mOcclusion && view->mHiZ.mHandle != 0 };
         const auto hiZFrame{ occlusion ? view->mHiZFrame : FGBufferHandle{} };
 
         graph.AddTask( FGTask::Transfer( "Terrain_LodPrepare" )
@@ -1135,11 +1150,8 @@ namespace mikoto::renderer {
                 .Writes( info.mPatches );
 
             if ( occlusion ) {
-                task.Reads( hiZFrame );
-
-                for ( core::u32 level{}; level < view->mHiZLevelCount; ++level ) {
-                    task.Reads( view->mHiZLevels[level] );
-                }
+                task.Reads( hiZFrame )
+                    .Reads( view->mHiZ );
             }
 
             graph.AddTask( task
@@ -1215,36 +1227,33 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    auto TerrainModule::RegisterTerrainRendering( FrameGraph &graph, bool hdr, bool virtualTexture ) -> void {
+    auto TerrainModule::RegisterTerrainRendering( FrameGraph &graph, bool hdr ) -> void {
         auto &info{ graph.GetOrCreate<TerrainModuleInfo>() };
         const auto color{ hdr ? graph.GetData<GeomShadingModuleInfo>().mColorImage : graph.GetData<PresentationPassData>().mColorImage };
-
-        mVirtualTexture.reset();
-        if ( virtualTexture && hdr ) {
-            mVirtualTexture = eastl::make_unique<TerrainVirtualTexture>();
-            mVirtualTexture->RegisterResources( graph );
-        }
 
         auto task{ FGTask::Transfer( "Terrain_UploadSurfaces" ) };
         task.CopyDestination( info.mSurfaces )
             .CopyDestination( info.mPaintWeights );
 
-        if ( mVirtualTexture ) {
+        const bool samplesTexture{ mVirtualTexture && !mIsDeferred };
+
+        if ( samplesTexture ) {
             mVirtualTexture->DeclareUpload( task );
         }
 
-        graph.AddTask( task.Executes( [this, hdr]( TransferContext &ctx, core::Blackboard &b ) {
+        graph.AddTask( task.Executes( [this, hdr, samplesTexture]( TransferContext &ctx, core::Blackboard &b ) {
             UploadSurfaces( ctx, b, hdr );
 
-            if ( hdr && mVirtualTexture ) {
+            if ( samplesTexture ) {
                 mVirtualTexture->Upload( ctx, b );
             }
         } ) );
 
-        if ( mVirtualTexture ) {
+        if ( samplesTexture ) {
             mVirtualTexture->RegisterBake( graph, info.mSurfaces, info.mGrids, info.mHeights, info.mPaintWeights );
         }
 
+        // Water's refraction captures light the ground this way in every path.
         info.mPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Terrain_Plane" )
             .SetPipelineType( rhi::PipelineType::eGraphics )
@@ -1258,7 +1267,71 @@ namespace mikoto::renderer {
             .PushShader( "TerrainPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "TerrainPlane_Frag.slang", FGStageType::ePixel ) );
 
+        if ( mIsDeferred ) {
+            return;
+        }
+
         RegisterTerrainDrawPass( graph, color, hdr );
+
+        if ( mVirtualTexture ) {
+            mVirtualTexture->RegisterFeedback( graph );
+        }
+    }
+
+    auto TerrainModule::RegisterSurface( FrameGraph &graph ) -> void {
+        const auto &info{ graph.GetData<TerrainModuleInfo>() };
+
+        if ( mVirtualTexture ) {
+            mVirtualTexture->RegisterBake( graph, info.mSurfaces, info.mGrids, info.mHeights, info.mPaintWeights );
+        }
+
+        auto description{ FGPipelineDescription{}
+            .SetName( "Terrain_Surface" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( false )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .SetBlendEnable( false )
+            .PushShader( "TerrainPlane_Vert.slang", FGStageType::eVertex )
+            .PushShader( "TerrainSurface_Frag.slang", FGStageType::ePixel ) };
+        AddSurfaceFormats( description );
+        const auto pipeline{ graph.Create( description ) };
+
+        auto task{ FGTask::Raster( "Terrain_Surface" ) };
+        DeclareGroundReads( graph, task );
+        task.Reads( info.mElevationColors )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData );
+
+        if ( mVirtualTexture ) {
+            mVirtualTexture->DeclareSampling( task );
+        }
+
+        ReadDecals( task, graph );
+        ReadWeather( task, graph );
+        DrawIntoSurface( task, graph );
+        task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead );
+
+        graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
+            .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
+            if ( !mScene || !mCamera || mTerrains.empty() ) {
+                return;
+            }
+
+            const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+            auto targets{ RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
+                .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) };
+            AddSurfaceTargets( targets, b );
+
+            ctx.BeginRender( targets );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
+            ctx.Bind( pipeline );
+            DrawGround( ctx, b, {} );
+            ctx.EndRender();
+        } ) );
 
         if ( mVirtualTexture ) {
             mVirtualTexture->RegisterFeedback( graph );
@@ -1277,13 +1350,8 @@ namespace mikoto::renderer {
 
         auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry" ) };
 
-        task.Reads( FGPipelineStage::eVertexShader, info.mGrids )
-            .Reads( FGPipelineStage::eVertexShader, info.mHeights )
-            .Reads( info.mGrids )
-            .Reads( info.mHoles )
-            .Reads( FGPipelineStage::eVertexShader, info.mPatches )
-            .IndirectArguments( info.mPatchArguments )
-            .Reads( refraction ? layer.mFrame : info.mElevationColors );
+        DeclareGroundReads( graph, task );
+        task.Reads( refraction ? layer.mFrame : info.mElevationColors );
 
         if ( refraction ) {
             task.Reads( FGPipelineStage::eVertexShader, layer.mFrame );
@@ -1301,14 +1369,12 @@ namespace mikoto::renderer {
         // Decals and reflection probes on the ground, in the main view only.
         if ( hdr && !refraction ) {
             ReadDecals( task, graph );
+            ReadWeather( task, graph );
             ReadReflectionProbes( task, graph );
+            ReadAmbientLight( task, graph );
         }
 
-        task.Reads( FGPipelineStage::eVertexShader, info.mSurfaces )
-            .Reads( FGPipelineStage::eVertexShader, info.mPaintWeights )
-            .Reads( info.mSurfaces )
-            .Reads( info.mPaintWeights )
-            .Reads( refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData );
+        task.Reads( refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData );
 
         if ( hdr ) {
             // Register only resources produced by this rendering path.
@@ -1317,26 +1383,17 @@ namespace mikoto::renderer {
                 task.Reads( texture );
             }
 
-            task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
+            ReadLights( task, graph );
             const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-            task.Reads( shadows.mRecordsBuffer );
-            for ( const auto receiver: shadows.mGrassReceiverData ) {
-                if ( receiver.mHandle ) {
-                    task.Reads( receiver );
-                }
-            }
-            for ( const auto map: shadows.mMaps ) {
-                task.Reads( map );
-            }
+            ReadShadowMaps( task, shadows );
+
             for ( const auto receiver: shadows.mGrassReceiverData ) {
                 if ( receiver.mHandle ) {
                     task.Reads( receiver );
                 }
             }
 
-            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                DeclareCloudShadowReads( task, *clouds );
-            }
+            ReadAirShadow( task, graph );
         }
 
         task.Reads( FGPipelineStage::eVertexShader, refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData )
@@ -1363,50 +1420,91 @@ namespace mikoto::renderer {
 
             ctx.Bind( info.mPipeline );
 
-            TerrainParameters parameters{};
-            parameters.mGrids = ctx.GetAddress( info.mGrids );
-            parameters.mCamera = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) :
-                ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
-
-            core::usize paletteIndex{};
-            const auto colorAddress{ ctx.GetAddress( refraction ? layer.mFrame : info.mElevationColors ) };
-
-            for ( const auto &terrain: mTerrains ) {
-                const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
-                parameters.mTerrain = static_cast<core::u32>( paletteIndex );
-                parameters.mPatches = ctx.GetAddress( info.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
-                const auto lines{ landscape.IsGridVisible() ? TerrainDebugFlag::eGridLines : TerrainDebugFlag::eNone };
-                const auto vertices{ landscape.AreVerticesVisible() ? TerrainDebugFlag::eVertices : TerrainDebugFlag::eNone };
-                // The auxiliary pointer carries the clip plane in this pass, not an
-                // elevation-debug palette. Match kTerrainWaterRefractionPass.
-                constexpr core::u32 kWaterRefractionPass{ 1u << 31 };
-                parameters.mDebugFlags = refraction ? kWaterRefractionPass : core::as<core::u32>( lines ) | core::as<core::u32>( vertices );
-                parameters.mElevationColors = colorAddress + ( refraction ? 0 : paletteIndex * sizeof( TerrainElevationColors ) );
-                parameters.mSurface = ctx.GetAddress( info.mSurfaces ) + paletteIndex++ * sizeof( TerrainSurfaceData );
-
-                ctx.SetParameters( parameters );
-                ctx.DrawIndirect( DrawIndirectState{}
-                    .SetBuffer( info.mPatchArguments )
-                    .SetDrawCount( 1 )
-                    .SetFirstDraw( static_cast<core::u32>( paletteIndex - 1 ) ) );
-            }
+            DrawGround( ctx, b, layer );
             ctx.EndRender();
         } ) );
     }
 
-    auto TerrainModule::RegisterTerrainDepth( FrameGraph &graph ) -> void {
+    auto TerrainModule::DeclareGroundReads( FrameGraph &graph, FGTask &task ) const -> void {
+        const auto &info{ graph.GetData<TerrainModuleInfo>() };
+
+        task.Reads( FGPipelineStage::eVertexShader, info.mGrids )
+            .Reads( FGPipelineStage::eVertexShader, info.mHeights )
+            .Reads( info.mGrids )
+            .Reads( info.mHoles )
+            .Reads( FGPipelineStage::eVertexShader, info.mPatches )
+            .IndirectArguments( info.mPatchArguments )
+            .Reads( FGPipelineStage::eVertexShader, info.mSurfaces )
+            .Reads( FGPipelineStage::eVertexShader, info.mPaintWeights )
+            .Reads( info.mSurfaces )
+            .Reads( info.mPaintWeights );
+    }
+
+    // Every landscape with the bound pipeline, in the main view or a refraction capture's.
+    auto TerrainModule::DrawGround( RasterContext &ctx, core::Blackboard &b, const WaterRefractionLayer &layer ) const -> void {
+        const auto &info{ b.Get<TerrainModuleInfo>() };
+        const bool refraction{ layer.mFrame.mHandle != 0 };
+
+        TerrainParameters parameters{};
+        parameters.mGrids = ctx.GetAddress( info.mGrids );
+        parameters.mCamera = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) :
+            ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
+
+        core::usize paletteIndex{};
+        const auto colorAddress{ ctx.GetAddress( refraction ? layer.mFrame : info.mElevationColors ) };
+
+        for ( const auto &terrain: mTerrains ) {
+            const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
+            parameters.mTerrain = static_cast<core::u32>( paletteIndex );
+            parameters.mPatches = ctx.GetAddress( info.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
+            const auto lines{ landscape.IsGridVisible() ? TerrainDebugFlag::eGridLines : TerrainDebugFlag::eNone };
+            const auto vertices{ landscape.AreVerticesVisible() ? TerrainDebugFlag::eVertices : TerrainDebugFlag::eNone };
+            // The auxiliary pointer carries the clip plane in this pass, not an
+            // elevation-debug palette. Match kTerrainWaterRefractionPass.
+            constexpr core::u32 kWaterRefractionPass{ 1u << 31 };
+            parameters.mDebugFlags = refraction ? kWaterRefractionPass : core::as<core::u32>( lines ) | core::as<core::u32>( vertices );
+            parameters.mElevationColors = colorAddress + ( refraction ? 0 : paletteIndex * sizeof( TerrainElevationColors ) );
+            parameters.mSurface = ctx.GetAddress( info.mSurfaces ) + paletteIndex++ * sizeof( TerrainSurfaceData );
+
+            ctx.SetParameters( parameters );
+            ctx.DrawIndirect( DrawIndirectState{}
+                .SetBuffer( info.mPatchArguments )
+                .SetDrawCount( 1 )
+                .SetFirstDraw( static_cast<core::u32>( paletteIndex - 1 ) ) );
+        }
+    }
+
+    auto TerrainModule::RegisterTerrainDepth( FrameGraph &graph, const bool virtualTexture, const bool isDeferred ) -> void {
+        mIsDeferred = isDeferred;
+        mVirtualTexture.reset();
+
+        if ( virtualTexture ) {
+            mVirtualTexture = eastl::make_unique<TerrainVirtualTexture>();
+            mVirtualTexture->RegisterResources( graph );
+        }
+
         auto &info{ graph.GetOrCreate<TerrainModuleInfo>() };
         const auto [viewportWidth, viewportHeight]{ rhi::InferDimensions( mResolution ) };
 
         // Shadows need paint/placement before lighting exists. The later HDR
         // surface upload supplies lights/IBL without changing this buffer's size.
-        graph.AddTask( FGTask::Transfer( "Terrain_UploadShadowSurfaces" )
+        auto upload{ FGTask::Transfer( "Terrain_UploadShadowSurfaces" )
             .CopySource( info.mHeights )
             .CopyDestination( info.mSurfaces )
-            .CopyDestination( info.mPaintWeights )
-            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                UploadSurfaces( ctx, b, false );
-            } ) );
+            .CopyDestination( info.mPaintWeights ) };
+        const bool samplesTexture{ mVirtualTexture && mIsDeferred };
+
+        if ( samplesTexture ) {
+            mVirtualTexture->DeclareUpload( upload );
+        }
+
+        graph.AddTask( upload.Executes( [this, samplesTexture]( TransferContext &ctx, core::Blackboard &b ) {
+            UploadSurfaces( ctx, b, false );
+
+            if ( samplesTexture ) {
+                mVirtualTexture->Upload( ctx, b );
+            }
+        } ) );
 
         // Opaque terrain depth must exist before both Hi-Z and contact rays.
         // Reuse the terrain draw layout, but fetch positions only in this stage.

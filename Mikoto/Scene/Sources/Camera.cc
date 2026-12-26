@@ -23,28 +23,29 @@
 
 namespace mikoto::scene {
 
-    auto Camera::SetAutoExposureSettings( const AutoExposureSettings &settings ) -> void {
-        if ( settings.mEnabled != mAutoExposure.mEnabled || settings.mMetering != mAutoExposure.mMetering ) {
-            ResetAutoExposure();
+    auto Camera::SetExposureSettings( const ExposureSettings &settings ) -> void {
+        if ( settings.mMode != mExposure.mMode ) {
+            ResetExposure();
         }
-        mAutoExposure = settings;
-        SanitizeAutoExposure( mAutoExposure );
+
+        mExposure = settings;
+        SanitizeExposure( mExposure );
     }
 
-    auto Camera::ResetAutoExposure() -> void {
+    auto Camera::ResetExposure() -> void {
         // Render views copy the selected scene camera into a stable camera
         // object. A globally unique generation also detects a switch between
         // two source cameras whose local edit counts happen to match.
         static std::atomic<core::u64> generation{ 1 };
-        mAutoExposureRevision = generation.fetch_add( 1, std::memory_order_relaxed );
+        mExposureRevision = generation.fetch_add( 1, std::memory_order_relaxed );
     }
 
-    auto Camera::GetAutoExposureSettings() const -> const AutoExposureSettings & {
-        return mAutoExposure;
+    auto Camera::GetExposureSettings() const -> const ExposureSettings & {
+        return mExposure;
     }
 
-    auto Camera::GetAutoExposureRevision() const -> core::u64 {
-        return mAutoExposureRevision;
+    auto Camera::GetExposureRevision() const -> core::u64 {
+        return mExposureRevision;
     }
 
     auto Camera::SetLook( const CameraLook &look ) -> void {
@@ -220,7 +221,7 @@ namespace mikoto::scene {
           mTransform{ transform },
           mProjectionType{ projectionType } {
         MKT_BEGIN_PROFILER();
-        ResetAutoExposure();
+        ResetExposure();
         UpdateProjection();
     }
 

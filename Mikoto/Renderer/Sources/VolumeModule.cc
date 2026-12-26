@@ -22,14 +22,10 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/Volumes.hh>
-#include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
-#include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
+#include <Renderer/Smoke/SmokeWorld.hh>
 
-#include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
@@ -42,91 +38,11 @@ namespace mikoto::renderer {
 
     // https://alextardif.com/ParticipatingMedia.html
 
-    struct FogParameters {
-        SPointer mVolumes{};
-        SPointer mCamera{};
-        SPointer mFrame{};
-        SPointer mLights{};
-        SPointer mShadows{};
-        SPointer mClusters{};
-
-        u32 mLighting{};
-        u32 mExtinction{};
-        u32 mHistory{};
-        u32 mExtinctionHistory{};
-        u32 mRadiance{};
-        u32 mTransmittance{};
-        u32 mSource{};
-        u32 mDepth{};
-
-        u32 mSampler{};
-        u32 mLightCount{};
-        u32 mShadowCount{};
-        u32 mStage{};
-        u32 mIrradiance{};
-        f32 mAmbientScale{};
-        float2 mLightGridXY{};
-        f32 mLightGridZ{};
-        u32 mClusterCount{};
-    };
-
     struct VolumeEntry {
         u64 mID{};
         VolumeRecord mRecord{};
         VolumeMaterialHandle mMaterial{};
     };
-
-    static auto MakeFogParameters( PassContext &context, Blackboard &blackboard, u32 stage ) -> FogParameters {
-        const auto &fog{ blackboard.Get<FogModuleInfo>() };
-        const auto &prepass{ blackboard.Get<PrepassModuleInfo>() };
-        const auto &shadows{ blackboard.Get<ShadowMapInfo>() };
-
-        FogParameters parameters{
-            .mFrame = context.GetAddress( fog.mFrame ),
-            .mSampler = stage != 1 ? context.GetSampler( fog.mSampler ) : 0,
-            .mStage = stage
-        };
-
-        if ( stage == 0 ) {
-            parameters.mVolumes = context.GetAddress( blackboard.Get<VolumeModuleInfo>().mData );
-            parameters.mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
-            parameters.mLights = context.GetAddress( prepass.mLightsBuffer );
-            parameters.mShadows = context.GetAddress( shadows.mRecordsBuffer );
-            parameters.mClusters = context.GetAddress( prepass.mClusterBuffer );
-
-            parameters.mLighting = context.GetUAV( fog.mLighting );
-            parameters.mExtinction = context.GetUAV( fog.mExtinction );
-            parameters.mHistory = context.GetSRV( fog.mHistory );
-            parameters.mExtinctionHistory = context.GetSRV( fog.mExtinctionHistory );
-            parameters.mIrradiance = context.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mIrradianceCubeRT );
-
-            parameters.mLightCount = prepass.mActiveLightCount;
-            parameters.mShadowCount = shadows.mRecordCount;
-            parameters.mLightGridXY = float2{ prepass.mGridSize };
-            parameters.mLightGridZ = prepass.mGridSize.z;
-            parameters.mClusterCount = prepass.mClusterCount;
-        }
-        else if ( stage == 1 ) {
-            parameters.mLighting = context.GetSRV( fog.mLighting );
-            parameters.mExtinction = context.GetSRV( fog.mExtinction );
-
-            parameters.mRadiance = context.GetUAV( fog.mRadiance );
-            parameters.mTransmittance = context.GetUAV( fog.mTransmittance );
-        }
-        else if ( stage == 2 ) {
-            parameters.mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData );
-            parameters.mSource = context.GetSRV( fog.mSceneCopy );
-            parameters.mDepth = context.GetSRV( prepass.mPrepassDepthTarget );
-
-            parameters.mRadiance = context.GetSRV( fog.mRadiance );
-            parameters.mTransmittance = context.GetSRV( fog.mTransmittance );
-        }
-        else {
-            parameters.mSource = context.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mColorImage );
-        }
-
-        return parameters;
-    }
 
     static auto VolumeHash( const void *data, usize bytes ) -> u64 {
         u64 hash{ 1469598103934665603ull };
@@ -209,25 +125,101 @@ namespace mikoto::renderer {
         return result;
     }
 
-    VolumeModule::VolumeModule( RenderResolution resolution ) : mResolution{ resolution } {
+    // Fog, rain and snow in the air:
+    //
+    //   sigma = 3.912 / V + a R^0.67 + b S
+    //
+    // V is the distance at which a black thing is 2 % darker than the sky, R rain and S snow in millimetres of water
+    // per hour. Koschmieder 1924; Atlas 1953, "Optical Extinction by Rainfall"; snow takes several times as much.
+    static constexpr f32 kKoschmieder{ 3.912f };
+    static constexpr f32 kRainExtinction{ 2.5e-4f };
+    static constexpr f32 kRainPower{ 0.67f };
+    static constexpr f32 kSnowExtinction{ 1.6e-3f };
+    static constexpr f32 kWeatherAnisotropy{ 0.45f };
+
+    // The weather of the whole world thins out upwards, or no light would come through it: the thicker, the lower.
+    static constexpr f32 kWeatherReach{ 30'000.0f };
+    static constexpr f32 kWeatherDepth{ 2.0f }; // optical, from the ground to the sky
+    static constexpr f32 kLowestWeather{ 100.0f };
+    static constexpr f32 kHighestWeather{ 900.0f };
+
+    static auto GetWeatherExtinction( const WeatherState &state ) -> f32 {
+        const auto snow{ state.mPrecipitation * state.GetSnowShare() };
+        const auto fog{ state.mVisibility < kClearVisibility ? kKoschmieder / state.mVisibility : 0.0f };
+        return fog + kRainExtinction * glm::pow( state.mPrecipitation - snow, kRainPower ) + kSnowExtinction * snow;
+    }
+
+    static auto MakeWeatherRecord( const WeatherZone &zone, const f32 extinction ) -> VolumeRecord {
+        const auto world{ glm::inverse( zone.mWorldToBox ) };
+        const float3 dimensions{ zone.mIsEverywhere ? float3{ 2.0f * kWeatherReach } : 2.0f * zone.mHalfSize };
+        const auto place{ zone.mIsEverywhere ? glm::translate( float4x4{ 1.0f }, float3{ world[3] } ) : world };
+        const auto height{ glm::clamp( kWeatherDepth / extinction, kLowestWeather, kHighestWeather ) };
+        const auto model{ zone.mIsEverywhere ? static_cast<u32>( VolumeDensityModel::eExponentialHeight ) : kVolumeWeather };
+
+        VolumeRecord record{};
+        record.mWorldToLocal = glm::inverse( place * glm::scale( float4x4{ 1.0f }, dimensions ) );
+        record.mAbsorptionDensity = { extinction * ( 1.0f - zone.mState.mFogColor ), 1.0f };
+        record.mScatteringPhase = { extinction * zone.mState.mFogColor, kWeatherAnisotropy };
+        record.mDimensionsHeight = { dimensions, world[3].y };
+        record.mNoise.x = zone.mIsEverywhere ? 1.0f / height : zone.mBlendDistance;
+        record.mFlags = { zone.mIsEverywhere ? 1u : 0u, model, 1u, 1u };
+        record.mExtinctionMajorant = { float3{ extinction }, 1.0f };
+        return record;
+    }
+
+    auto ReadVolumes( FGTask &task, const FrameGraph &graph, const FGPipelineStage stage ) -> FGTask & {
+        if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+            task.Reads( stage, volumes->mData ).Reads( stage, volumes->mSmoke );
+        }
+
+        return task;
+    }
+
+    auto ReadVolumes( FGTask &task, const FrameGraph &graph ) -> FGTask & {
+        if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+            task.Reads( volumes->mData ).Reads( volumes->mSmoke );
+        }
+
+        return task;
+    }
+
+    VolumeModule::VolumeModule() {
         mData.resize( 16, 0 );
+
+        mNoSmoke = eastl::make_shared<FGSharedBufferStorage>();
+        mNoSmoke->mDescription = BufferCreateDescription{}
+            .SetName( "Smoke_Placeholder" )
+            .SetByteSize( 16 )
+            .SetBufferUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( HeapType::eDeviceLocal );
+        mNoSmoke->mIsUnused = true;
+    }
+
+    auto VolumeModule::PrepareWorldGraph( const World *scene, const u64 frame ) -> void {
+        auto *state{ scene ? scene->GetRenderState().GetPtr() : nullptr };
+        mSmoke = state ? state->FindExtension<SmokeWorld>() : nullptr;
+
+        if ( state && !mSmoke && !scene->GetRegistry().view<SmokeComponent>().empty() ) {
+            mSmoke = &state->GetExtension<SmokeWorld>();
+        }
+
+        if ( mSmoke ) {
+            mSmoke->Prepare( *scene, frame );
+        }
+    }
+
+    auto VolumeModule::ExecuteWorldGraph( const u64 frame ) -> void {
+        if ( mSmoke ) {
+            mSmoke->Execute( frame );
+        }
     }
 
     auto VolumeModule::GetData() const -> const eastl::vector<core::ubyte> & {
         return mData;
     }
 
-    auto VolumeModule::ResetHistory() -> void {
-        mHistoryValid = false;
-    }
-
-    auto VolumeModule::Prepare( const World *scene, const Camera *camera, f32 ambientScale ) -> bool {
+    auto VolumeModule::Prepare( const World *scene ) -> bool {
         MKT_BEGIN_PROFILER();
-
-        mHistoryValid &= mScene == scene && mCamera == camera && mAmbientScale == ambientScale;
-        mScene = scene;
-        mCamera = camera;
-        mAmbientScale = ambientScale;
 
         eastl::vector<VolumeEntry> entries{};
 
@@ -258,17 +250,57 @@ namespace mikoto::renderer {
             return a.mID < b.mID;
         } );
 
-        mCount = as<u32>( entries.size() );
+        mWeatherRecords.clear();
+
+        if ( scene ) {
+            for ( const auto &zone: scene->GetWeather().GetZones() ) {
+                if ( const auto extinction{ GetWeatherExtinction( zone.mState ) }; extinction > 0.0f ) {
+                    mWeatherRecords.push_back( MakeWeatherRecord( zone, extinction ) );
+                }
+            }
+        }
+
+        mSmokeRecords.clear();
+
+        if ( mSmoke ) {
+            for ( const auto &visible: mSmoke->GetVisible() ) {
+                mSmokeRecords.push_back( visible.mVolume->MakeRecord() );
+            }
+        }
+
+        mSmokeCount = as<u32>( mSmokeRecords.size() );
+        mCount = as<u32>( entries.size() + mWeatherRecords.size() ) + mSmokeCount;
+        mVolumeSet = entries.size() + mWeatherRecords.size();
+        mHasSampledShadowCasters = false;
         mMaterials.clear();
-        for ( const auto& entry: entries ) {
+
+        for ( const auto &entry: entries ) {
+            const auto &record{ entry.mRecord };
+            const bool isSampled{ record.mFlags.y > static_cast<u32>( VolumeDensityModel::eExponentialHeight ) || record.mGraph.mConnectedMask != 0 };
+            mHasSampledShadowCasters |= isSampled && record.mFlags.z != 0;
+            mVolumeSet = ( mVolumeSet ^ entry.mID ) * 1099511628211ull;
             mMaterials.push_back( entry.mMaterial );
         }
-        const usize headerBytes{ 16 + entries.size() * sizeof( VolumeRecord ) };
-        u64 payloadHash{ entries.size() };
+
+        for ( const auto &record: mWeatherRecords ) {
+            mHasSampledShadowCasters |= record.mFlags.y == kVolumeWeather;
+        }
+
+        for ( const auto &record: mSmokeRecords ) {
+            mHasSampledShadowCasters |= record.mFlags.z != 0;
+        }
+
+        // The weather follows fog, and smoke the weather.
+        const usize weatherBytes{ mWeatherRecords.size() * sizeof( VolumeRecord ) };
+        const usize fogBytes{ entries.size() * sizeof( VolumeRecord ) + weatherBytes };
+        const usize headerBytes{ 16 + fogBytes + mSmokeRecords.size() * sizeof( VolumeRecord ) };
+        u64 payloadHash{ mCount };
         for ( const auto &entry: entries ) {
             const auto size{ entry.mMaterial->GetGridDimensions() };
             payloadHash = ( payloadHash ^ entry.mMaterial->GetGridHash() ^ VolumeHash( &size, sizeof( size ) ) ) * 1099511628211ull;
         }
+        // A grid's numbers count from the start of the buffer, behind all records.
+        payloadHash = ( payloadHash ^ headerBytes ) * 1099511628211ull;
         const bool payloadChanged{ payloadHash != mPayloadHash || mGridOffsets.size() != entries.size() };
         if ( payloadChanged || mData.size() < headerBytes ) {
             mPayloadDirty = true;
@@ -300,6 +332,14 @@ namespace mikoto::renderer {
             std::memcpy( mData.data() + 16 + i * sizeof( VolumeRecord ), &entries[i].mRecord, sizeof( VolumeRecord ) );
         }
 
+        if ( !mWeatherRecords.empty() ) {
+            std::memcpy( mData.data() + 16 + fogBytes - weatherBytes, mWeatherRecords.data(), weatherBytes );
+        }
+
+        if ( !mSmokeRecords.empty() ) {
+            std::memcpy( mData.data() + 16 + fogBytes, mSmokeRecords.data(), mSmokeRecords.size() * sizeof( VolumeRecord ) );
+        }
+
         // Animated placement invalidates accumulation, but does not recopy or
         // rehash immutable voxel payloads or rebuild their majorant grids.
         u64 graphRevision{};
@@ -310,15 +350,34 @@ namespace mikoto::renderer {
         const bool changed{ hash != mHash };
         mHash = hash;
         mUploadDirty |= changed;
-        mHistoryValid &= !changed && mCount != 0;
+
+        const u64 fogHash{ VolumeHash( mData.data() + 16, fogBytes ) ^ payloadHash ^ graphRevision };
+        mHasFogChanged = fogHash != mFogHash;
+        mFogHash = fogHash;
 
         return changed;
     }
 
-    // Graph programs can change with what their textures have resident, so volumes ask every frame;
-    // without any, only a change ( the last one removed, a new buffer ) has to reach the GPU.
+    // Graph programs can change with what their textures have resident, and smoke can get a new buffer, so volumes
+    // ask every frame; without any, only a change ( the last one removed, a new buffer ) has to reach the GPU.
     auto VolumeModule::NeedsUpload() const -> bool {
-        return mUploadDirty || !mMaterials.empty();
+        return mUploadDirty || mCount != 0;
+    }
+
+    auto VolumeModule::AddSmokeAddress( const u64 address ) -> void {
+        const usize first{ 16 + ( mCount - mSmokeCount ) * sizeof( VolumeRecord ) };
+
+        for ( usize index{}; index < mSmokeCount; ++index ) {
+            VolumeRecord record{};
+            auto *place{ mData.data() + first + index * sizeof( VolumeRecord ) };
+            std::memcpy( &record, place, sizeof( record ) );
+            record.mGraphOptions.z = as<u32>( address & 0xffffffffull );
+            record.mGraphOptions.w = as<u32>( address >> 32u );
+            std::memcpy( place, &record, sizeof( record ) );
+        }
+
+        mUploadDirty |= mSmokeCount != 0 && address != mSmokeAddress;
+        mSmokeAddress = address;
     }
 
     auto VolumeModule::RegisterUpload( FrameGraph &graph ) -> void {
@@ -333,6 +392,10 @@ namespace mikoto::renderer {
             .SetSizeBytes( 16 )
             .SetHeapType( HeapType::eDeviceLocal ) );
 
+        info.mSmoke = graph.ImportBuffer( "Smoke_Voxels", [this] {
+            return mSmoke ? mSmoke->GetVoxels() : mNoSmoke;
+        } );
+
         info.mGraphSampler = graph.Create( FGSamplerDescription{}
             .SetName( "Volume_MaterialGraphSampler" )
             .SetFilter( rhi::SamplerFilter::eLinear )
@@ -341,6 +404,7 @@ namespace mikoto::renderer {
         // Allocate before the upload pass records barriers for the new storage.
         graph.AddTask( FGTask::Transfer( "Pass_Volumes_Prepare" )
             .CopyDestination( graph.GetData<VolumeModuleInfo>().mData )
+            .CopySource( graph.GetData<VolumeModuleInfo>().mSmoke )
             .RunsWhen( [this] { return NeedsUpload(); } )
             .Executes( [this]( TransferContext &context, Blackboard &b ) {
                 const auto& info{ b.Get<VolumeModuleInfo>() };
@@ -371,8 +435,8 @@ namespace mikoto::renderer {
                     std::memcpy( mData.data() + offset, &record, sizeof( record ) );
                 }
                 mResolvedGraphBindings = eastl::move( bindings );
+                AddSmokeAddress( context.GetAddress( info.mSmoke ) );
                 mUploadDirty |= mGraphPayload.HasChanges();
-                mHistoryValid &= !mGraphPayload.HasChanges();
                 if ( oldAddress != context.GetAddress( info.mData ) ) {
                     mPayloadDirty = mUploadDirty = true;
                 }
@@ -396,225 +460,6 @@ namespace mikoto::renderer {
                 mPayloadDirty = false;
 
                 mUploadDirty = false;
-            } ) );
-    }
-
-    auto VolumeModule::RegisterFog( FrameGraph &graph ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        // Design reference: Bart Wronski, SIGGRAPH 2014, "Volumetric Fog".
-        // Use separate lighting injection, integration and composition passes.
-        // Godot's implementation is the reference for temporal density/lighting history.
-        // https://github.com/godotengine/godot/blob/master/servers/rendering/renderer_rd/environment/fog.cpp
-        // https://bartwronski.com/wp-content/uploads/2014/08/bwronski_volumetric_fog_siggraph2014.pdf
-
-        const auto dimensions{ InferDimensions( mResolution ) };
-        const u32 width{ as<u32>( dimensions.first ) };
-        const u32 height{ as<u32>( dimensions.second ) };
-        mFogFrame.mGrid = uint4{ ( width + 15u ) / 16u, ( height + 15u ) / 16u, 64, 8 };
-        mHistoryValid = false;
-        auto &info{ graph.GetOrCreate<FogModuleInfo>() };
-        info.mFrame = graph.Create( FGBufferDescription{}
-            .SetName( "Fog_Frame" )
-            .SetSizeBytes( sizeof( FogFrameData ) )
-            .SetUsage( BufferUsageFlagsBits::Structured | BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( HeapType::eDeviceLocal ) );
-        auto volume{ FGTextureDescription{}
-            .SetWidth( mFogFrame.mGrid.x * mFogFrame.mGrid.w )
-            .SetHeight( mFogFrame.mGrid.y * mFogFrame.mGrid.w )
-            .SetFormat( Format::eRGBA16_FLOAT )
-            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess |
-                           TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::CopyDest ) };
-        info.mLighting = graph.Create( volume.SetName( "Fog_Lighting" ) );
-        info.mExtinction = graph.Create( volume.SetName( "Fog_Extinction" ) );
-        info.mHistory = graph.Create( volume.SetName( "Fog_LightingHistory" ) );
-        info.mExtinctionHistory = graph.Create( volume.SetName( "Fog_ExtinctionHistory" ) );
-        info.mRadiance = graph.Create( volume.SetName( "Fog_IntegratedRadiance" ) );
-        info.mTransmittance = graph.Create( volume.SetName( "Fog_IntegratedTransmittance" ) );
-        // Only alive between the scene copy and the composite.
-        info.mSceneCopy = graph.CreateTransient( FGTextureDescription{}
-            .SetName( "Fog_SceneCopy" )
-            .SetWidth( width )
-            .SetHeight( height )
-            .SetFormat( Format::eRGBA16_FLOAT )
-            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopyDest ) );
-        info.mSampler = graph.Create( FGSamplerDescription{}
-            .SetName( "Fog_VolumeSampler" )
-            .SetFilter( SamplerFilter::eLinear )
-            .SetWrap( SamplerWrapMode::eClampToEdge ) );
-
-        // Register after allocation so the graph sees the frame's copy-write edge.
-        graph.AddTask( FGTask::Transfer( "Pass_Fog_Upload" )
-            .CopyDestination( graph.GetData<FogModuleInfo>().mFrame )
-            .RunsWhen( [this] { return mCamera != nullptr; } )
-            .Executes( [this]( TransferContext &context, Blackboard &b ) {
-                const auto &fog{ b.Get<FogModuleInfo>() };
-                auto frame{ mFogFrame };
-                const f32 distance{ glm::max( mCamera->GetFarPlane(), 0.001f ) };
-                frame.mRange = float4{ 0.0f, distance, mFogFrame.mRange.y, mHistoryValid ? 0.9f : 0.0f };
-                frame.mTextures = uint4{ context.GetSRV( fog.mRadiance ), context.GetSRV( fog.mTransmittance ),
-                    context.GetSampler( fog.mSampler ), mCount };
-                context.Upload( fog.mFrame, 0, &frame, sizeof( frame ) );
-
-                mFogFrame.mPreviousViewProjection = mCamera->GetViewProjection();
-                mFogFrame.mPreviousInverseViewProjection = glm::inverse( mFogFrame.mPreviousViewProjection );
-                mFogFrame.mPreviousCamera = float4{ mCamera->GetPosition(), 1.0f };
-                mFogFrame.mRange.y = distance;
-                ++mFogFrame.mFrame.x;
-                mFogFrame.mFrame.y = mCamera->IsOrthographic();
-                mHistoryValid = mCount != 0;
-            } ) );
-
-        RegisterFogLighting( graph );
-        RegisterFogIntegration( graph );
-        RegisterFogComposite( graph );
-    }
-
-    auto VolumeModule::RegisterFogLighting( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Fog_Lighting" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "FogLighting_Comp.slang", FGStageType::eCompute ) ) };
-
-        const auto &fog{ graph.GetData<FogModuleInfo>() };
-
-        auto task{ FGTask::Compute( "Fog_Lighting" ) };
-
-        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-            DeclareCloudShadowReads( task, *clouds );
-        }
-
-        task.Reads( graph.GetData<VolumeModuleInfo>().mData )
-            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-            .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
-            .Reads( graph.GetData<PrepassModuleInfo>().mClusterBuffer )
-            .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
-            .Reads( graph.GetData<GeomShadingModuleInfo>().mIrradianceCubeRT )
-            .Reads( fog.mFrame )
-            .Reads( fog.mHistory )
-            .Reads( fog.mExtinctionHistory )
-            .Writes( fog.mLighting )
-            .Writes( fog.mExtinction );
-
-        for ( const auto map: graph.GetData<ShadowMapInfo>().mMaps ) {
-            task.Reads( map );
-        }
-
-        graph.AddTask( task.RunsWhen( [this] { return mCamera && mCount != 0; } )
-            .Executes( [this, pipeline]( ComputeContext &context, Blackboard &b ) {
-            context.Bind( pipeline );
-            auto parameters{ MakeFogParameters( context, b, 0 ) };
-            parameters.mAmbientScale = mAmbientScale;
-            context.SetParameters( parameters );
-            context.Dispatch( ( mFogFrame.mGrid.x + 3 ) / 4, ( mFogFrame.mGrid.y + 3 ) / 4, mFogFrame.mGrid.z / 4 );
-        } ) );
-    }
-
-    auto VolumeModule::RegisterFogIntegration( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Fog_Integration" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "FogIntegrate_Comp.slang", FGStageType::eCompute ) ) };
-
-        const auto &fog{ graph.GetData<FogModuleInfo>() };
-
-        graph.AddTask( FGTask::Compute( "Fog_Integration" )
-            .Reads( fog.mFrame )
-            .Reads( fog.mLighting )
-            .Reads( fog.mExtinction )
-            .Writes( fog.mRadiance )
-            .Writes( fog.mTransmittance )
-            .RunsWhen( [this] { return mCamera && mCount != 0; } )
-            .Executes( [this, pipeline]( ComputeContext &context, Blackboard &b ) {
-                context.Bind( pipeline );
-                context.SetParameters( MakeFogParameters( context, b, 1 ) );
-                context.Dispatch( ( mFogFrame.mGrid.x + 7 ) / 8, ( mFogFrame.mGrid.y + 7 ) / 8, 1 );
-            } ) );
-
-        // Ping-pong: this frame's froxel lighting becomes next frame's history by
-        // exchanging storage after Fog_Lighting, instead of copying both volumes.
-        graph.SwapTexturesAfterPass( "Fog_Lighting", fog.mLighting, fog.mHistory );
-        graph.SwapTexturesAfterPass( "Fog_Lighting", fog.mExtinction, fog.mExtinctionHistory );
-    }
-
-    auto VolumeModule::RegisterFogComposite( FrameGraph &graph ) -> void {
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Fog_Composite" )
-            .SetPipelineType( PipelineType::eGraphics )
-            .SetTopology( PrimitiveTopology::eTriangleList )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "FogComposite_Frag.slang", FGStageType::ePixel ) ) };
-
-        graph.AddTask( FGTask::Transfer( "Fog_SceneCopy" )
-            .CopySource( graph.GetData<GeomShadingModuleInfo>().mColorImage )
-            .CopyDestination( graph.GetData<FogModuleInfo>().mSceneCopy )
-            .RunsWhen( [this] { return mCamera && mCount != 0; } )
-            .Executes( [this]( TransferContext &context, Blackboard &b ) {
-                const auto [width, height]{ InferDimensions( mResolution ) };
-                const TextureSlice slice{ .mWidth = as<u32>( width ), .mHeight = as<u32>( height ), .mDepth = 1 };
-                context.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<FogModuleInfo>().mSceneCopy, slice );
-            } ) );
-
-        const auto &fog{ graph.GetData<FogModuleInfo>() };
-
-        auto task{ FGTask::Raster( "Fog_Composite" ) };
-
-        task.Reads( fog.mFrame )
-            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-            .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget );
-
-        for ( const auto texture: { fog.mSceneCopy, fog.mRadiance, fog.mTransmittance } ) {
-            task.Reads( texture );
-        }
-
-        task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
-
-        graph.AddTask( task.RunsWhen( [this] { return mCamera && mCount != 0; } )
-            .Executes( [this, pipeline]( RasterContext &context, Blackboard &b ) {
-            const auto [width, height]{ InferDimensions( mResolution ) };
-            context.SetParameters( MakeFogParameters( context, b, 2 ) );
-            context.BeginRender( RenderBeginDescription{}
-                .SetRenderArea( Rect{ as<i32>( width ), as<i32>( height ) } )
-                .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, Color{}, LoadOp::eClear ) );
-            context.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ width, height } ) );
-            context.Bind( pipeline );
-            context.Draw( 3 );
-            context.EndRender();
-        } ) );
-    }
-
-    auto VolumeModule::RegisterFogMultisample( FrameGraph &graph, Multisampling samples ) -> void {
-        // Seed all samples with the fogged opaque result before blending transparent
-        // surfaces. Their shader evaluates fog at each surface's own depth.
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Fog_Multisample" )
-            .SetPipelineType( PipelineType::eGraphics )
-            .SetTopology( PrimitiveTopology::eTriangleList )
-            .SetMultisampling( samples )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
-            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
-            .PushShader( "FogComposite_Frag.slang", FGStageType::ePixel ) ) };
-
-        const auto &shading{ graph.GetData<GeomShadingModuleInfo>() };
-
-        graph.AddTask( FGTask::Raster( "Fog_Multisample" )
-            .Reads( shading.mColorImage )
-            .ColorAttachment( shading.mRasterColorImage )
-            .Executes( [this, pipeline]( RasterContext &context, Blackboard &b ) {
-                const auto [width, height]{ InferDimensions( mResolution ) };
-                context.SetParameters( MakeFogParameters( context, b, 3 ) );
-                context.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( Rect{ as<i32>( width ), as<i32>( height ) } )
-                    .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mRasterColorImage, Color{}, LoadOp::eClear ) );
-                context.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ width, height } ) );
-                context.Bind( pipeline );
-                context.Draw( 3 );
-                context.EndRender();
             } ) );
     }
 }// namespace mikoto::renderer

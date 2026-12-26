@@ -18,6 +18,7 @@
 #include <EASTL/array.h>
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Engine/Layer.hh>
@@ -65,8 +66,17 @@ namespace mikoto::editor {
             core::i32 mSamplerIndex{ 0 };
         };
 
+        /** One mesh of the model on the graphics card. */
+        struct MeshBuffers {
+            renderer::rhi::BufferHandle mVertices{};
+            renderer::rhi::BufferHandle mIndices{};
+            core::u32 mVertexCount{};
+            core::u32 mIndexCount{};
+        };
+
     private:
         // [Internal usage]
+        auto UploadMeshes() -> void;
         auto UpdateCameraState( float ts ) -> void;
 
     private:
@@ -75,6 +85,7 @@ namespace mikoto::editor {
         renderer::rhi::IGpuDevice* mDevice{};
 
         asset::ModelHandle mModelHandle{};
+        eastl::vector<MeshBuffers> mMeshes{};
 
         core::Ref<scene::SceneCamera> mEditorCamera{};
 

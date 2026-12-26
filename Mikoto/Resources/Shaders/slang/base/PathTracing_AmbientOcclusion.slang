@@ -80,7 +80,7 @@ void RenderAmbientOcclusion( uint2 pixel ) {
     Surface surface;
     Hit hit;
     float sum = 0.0;
-    if ( IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, surface, hit, true ) ) {
+    if ( IntersectFirstSurface( pixel, origin, direction, random, surface, hit ) ) {
         for ( uint index = 0; index < count; ++index ) {
             float2 sample = random.Get2D();
             sum += AmbientOcclusion( surface, -direction, sample, Parameters.mOcclusion.w != 0,

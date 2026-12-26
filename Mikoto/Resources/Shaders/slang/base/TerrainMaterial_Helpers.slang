@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include "Srgb_Helpers.slang"
 #include "ColorGradient_Helpers.slang"
 #include "GrassFlow_Helpers.slang"
 #include "TerrainSurface_Helpers.slang"
@@ -46,11 +47,6 @@ struct TerrainLayerShading {
     float mRoughness;
     float3 mNormal;// input normal with the layers' normal-map detail
 };
-
-// sRGB decode for layers whose albedo is stored encoded ( mTextures.w bit 0 ).
-float3 TerrainLinearColor( float3 color ) {
-    return select( color <= .04045, color / 12.92, pow( ( color + .055 ) / 1.055, 2.4 ) );
-}
 
 float3 TerrainProjectionWeights( float3 normal ) {
     float3 weights = pow( abs( normal ), 4 );
@@ -95,7 +91,7 @@ TerrainLayerShading EvaluateTerrainLayers<S : ITerrainTextureSampler>( S texture
 
         if ( material.mTextures.x != 0xffffffffu ) {
             float3 sampled = TerrainTriplanar( textures, material.mTextures.x, world, dx, dy, n, material.mUVNormalSlope.xy ).rgb;
-            colors[layer] *= ( material.mTextures.w & 1u ) != 0 ? TerrainLinearColor( sampled ) : sampled;
+            colors[layer] *= ( material.mTextures.w & 1u ) != 0 ? DecodeSrgb( sampled ) : sampled;
         }
 
         if ( material.mTextures.z != 0xffffffffu ) {

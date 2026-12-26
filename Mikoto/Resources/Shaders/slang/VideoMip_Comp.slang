@@ -13,23 +13,21 @@
 // limitations under the License.
 
 // One level of a video frame's mip chain: each texel is the average of the 2 x 2 texels above
-// it, taken with one bilinear tap at their shared corner. The frame holds gamma-encoded colour,
+// it. The frame holds gamma-encoded colour,
 // so the average happens in linear light: decode with the 2.2 gamma, average, encode again.
 
 #include "base/Base.slang"
 #include "base/Memory_Helpers.slang"
 
-MKT_DECLARE_SAMPLERS samplers;
-MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) textures;
-MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float4> ) outputs;
+MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float4> ) levels;
 
 // Mirrors mediaplayer::PictureMipParameters ( MediaPlayer/Video/ScreenPicture.hh ).
 struct Parameters {
     float2 mInverseSize;// 1 / this level's size
-    uint mSource;       // the level above ( its mip 0 )
+    float2 mSourceSize;
+    uint mSource;       // the level above
     uint mTarget;
-    uint mSampler;      // linear clamp
-    uint3 mPadding;
+    uint2 mPadding;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
@@ -44,16 +42,14 @@ void main( uint3 pixel : SV_DispatchThreadID ) {
         return;
     }
 
-    // Four taps at the quarter points average the 2 x 2 block even when the source size is odd.
+    // The texels at the quarter points: the 2 x 2 block, and the nearest ones where the source size is odd.
     const float2 quarter = 0.25 * parameters.mInverseSize;
-    Texture2D<float4> source = textures[parameters.mSource];
-    SamplerState sampleState = samplers[parameters.mSampler];
-
     float3 sum = 0.0;
-    sum += pow( source.SampleLevel( sampleState, uv + float2( -quarter.x, -quarter.y ), 0.0 ).rgb, kMaterialGamma );
-    sum += pow( source.SampleLevel( sampleState, uv + float2( quarter.x, -quarter.y ), 0.0 ).rgb, kMaterialGamma );
-    sum += pow( source.SampleLevel( sampleState, uv + float2( -quarter.x, quarter.y ), 0.0 ).rgb, kMaterialGamma );
-    sum += pow( source.SampleLevel( sampleState, uv + float2( quarter.x, quarter.y ), 0.0 ).rgb, kMaterialGamma );
 
-    outputs[parameters.mTarget][pixel.xy] = float4( pow( sum * 0.25, 1.0 / kMaterialGamma ), 1.0 );
+    for ( uint corner = 0; corner < 4; ++corner ) {
+        const float2 side = float2( ( corner & 1 ) != 0 ? 1.0 : -1.0, ( corner & 2 ) != 0 ? 1.0 : -1.0 );
+        sum += pow( levels[parameters.mSource][uint2( ( uv + side * quarter ) * parameters.mSourceSize )].rgb, kMaterialGamma );
+    }
+
+    levels[parameters.mTarget][pixel.xy] = float4( pow( sum * 0.25, 1.0 / kMaterialGamma ), 1.0 );
 }

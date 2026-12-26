@@ -24,6 +24,7 @@
 //
 // which conserves energy at any step length, unlike adding S l per step.
 
+#include "base/AirLight.slang"
 #include "Clouds_Common.slang"
 
 static const float kCloudMaxRadiance = 60000.0;// Keeps the half-float history finite.
@@ -124,9 +125,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     float2 uv = nearLayer ? ( float2( CloudNearSamplePixel( frame, pixel ) ) + 0.5 ) / frame.mScreenSize
                           : ( float2( pixel ) + 0.5 ) / frame.mTraceSize;
-    float3 origin;
-    float3 direction;
-    CloudCameraRay( camera, uv, origin, direction );
+    CameraRay ray = GetCameraRay( camera, uv );
+    float3 origin = ray.mOrigin;
+    float3 direction = ray.mDirection;
 
     int2 fullPixel = clamp( int2( uv * frame.mScreenSize ), int2( 0 ), int2( frame.mScreenSize ) - 1 );
     float depth = cloudImages2D[parameters.mDepth].Load( int3( fullPixel, 0 ) ).r;
@@ -170,7 +171,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float minimumStep = CloudMinimumStep( frame );
     float staticOffset = CloudRandom( pixel.x * kCloudPixelSeed.x + pixel.y * kCloudPixelSeed.y );
     float animatedOffset = CloudJitter( frame, pixel, staticOffset );
-    bool aerialPerSegment = frame.mAerialEnabled != 0 && frame.mAerialModel == kCloudAerialPerSegment;
+    bool aerialPerSegment = frame.mAerialModel == kCloudAerialPerSegment;
 
     // Every segment sits on one grid along the ray, so skipping whole segments never moves samples.
     float nominalSpacing = max( minimumStep, max( end - start, 0 ) / max( frame.mViewSteps, 1u ) );
@@ -240,13 +241,11 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         float3 scattered = source * ( 1 - segment ) / max( sigmaT, kCloudMinimumExtinction );
         float middle = distance + segmentLength * 0.5;
 
-        // Aerial perspective per segment: the air in front of the segment dims its light
+        // Haze and fog per segment: the air in front of the segment dims its light
         // and adds its own in-scattering where the segment hides the background.
         if ( aerialPerSegment ) {
-            float3 air;
-            float3 airTransmittance;
-            CloudAerialPerspective( frame, uv, middle, air, airTransmittance );
-            radiance += transmittance * ( scattered * airTransmittance + air * ( 1 - segment ) );
+            AirLight air = GetAirLight( camera.mAir, camera, uv, middle );
+            radiance += transmittance * ( scattered * air.mTransmittance + air.mRadiance * ( 1 - segment ) );
         }
         else {
             radiance += transmittance * scattered;

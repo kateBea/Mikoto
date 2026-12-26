@@ -24,23 +24,21 @@ groupshared float mWeights[kExposureHistogramBins];
 // https://www.unrealengine.com/tech-blog/how-epic-games-is-handling-auto-exposure-in-4-25
 // https://placeholderart.wordpress.com/2014/12/15/implementing-a-physically-based-camera-automatic-exposure/
 // History belongs to this renderer/view and is advanced only by this GPU pass.
+// How much darker or brighter than neutral a scene of this brightness is shown.
+float GetNightAndDayStops( float ev ) {
+    const float stops[kNightAndDayPoints] = {
+        parameters.mNightAndDay.x, parameters.mNightAndDay.y, parameters.mNightAndDay.z, parameters.mNightAndDay.w,
+        parameters.mNightAndDayRest.x, parameters.mNightAndDayRest.y,
+    };
+
+    float position = clamp( ( ev - kNightAndDayFirstEv ) / kNightAndDayEvStep, 0.0, float( kNightAndDayPoints - 1 ) );
+    uint first = min( uint( position ), kNightAndDayPoints - 2 );
+    return lerp( stops[first], stops[first + 1], position - float( first ) );
+}
+
 [shader( "compute" )]
 [numthreads( kExposureHistogramBins, 1, 1 )]
 void main( uint index : SV_GroupIndex ) {
-    if ( parameters.mEnabled == 0 ) {
-        if ( index == 0 ) {
-            StoreBufferValue<float4>( parameters.mHistory, 0, float4( 0.0, 0.0, 1.0, 0.0 ) );
-        }
-        return;
-    }
-    if ( parameters.mMetering == kExposurePhysicalCamera ) {
-        if ( index == 0 ) {
-            float ev = clamp( GetPhysicalCameraEv100( parameters ), parameters.mMinimumEv, parameters.mMaximumEv );
-            float exposure = exp2( parameters.mCompensation - ev ) * parameters.mLensTransmission / kExposureSaturationCalibration / parameters.mPreExposure;
-            StoreBufferValue<float4>( parameters.mHistory, 0, float4( ev, ev, exposure, 0.0 ) );
-        }
-        return;
-    }
     float count = index == 0 ? 0.0 : float( ( ( BufferReference<uint> )parameters.mHistogram )[index] );
     mCumulative[index] = count;
     GroupMemoryBarrierWithGroupSync();
@@ -56,7 +54,7 @@ void main( uint index : SV_GroupIndex ) {
     float before = mCumulative[index] - count;
     float weight = max( 0.0, min( mCumulative[index], high ) - max( before, low ) );
     float binCenter = index == kExposureHistogramBins - 1 ? 1.0 : ( float( index ) - 0.5 ) / float( kExposureInteriorBins );
-    mWeightedLog[index] = weight * ( parameters.mMinimumLog + binCenter * parameters.mLogRange );
+    mWeightedLog[index] = weight * ( kExposureMinimumLog + binCenter * kExposureLogRange );
     mWeights[index] = weight;
     GroupMemoryBarrierWithGroupSync();
     for ( uint stride = kExposureHistogramBins / 2; stride > 0; stride >>= 1 ) {
@@ -80,9 +78,8 @@ void main( uint index : SV_GroupIndex ) {
         float blend = 1.0 - exp( -parameters.mDeltaTime * speed );
         float ev = clamp( parameters.mReset != 0 ? targetEv : lerp( previous.x, targetEv, blend ),
             parameters.mMinimumEv, parameters.mMaximumEv );
-        // Metered EV follows the standard reflected-light calibration. The key
-        // converts that EV back to unitless middle grey; compensation is in stops.
-        float exposure = parameters.mMiddleGrey * 100.0 / kExposureMeterCalibration * exp2( parameters.mCompensation - ev ) / parameters.mPreExposure;
+        // The curve follows the eased brightness, so night falls as slowly as the eye adapts.
+        float exposure = GetExposureScale( ev, parameters.mCompensation + GetNightAndDayStops( ev ), parameters.mPreExposure );
         StoreBufferValue<float4>( parameters.mHistory, 0, float4( ev, targetEv, exposure, luminance ) );
     }
 }

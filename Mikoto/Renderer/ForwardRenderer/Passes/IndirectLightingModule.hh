@@ -63,6 +63,8 @@ namespace mikoto::renderer {
 
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetSettings( const ScreenSpaceReflectionSettings& settings ) -> void;
+        /** Where this frame's picture lies on the film ( TemporalModule::GetFilmShiftMatrix ). */
+        auto SetFilmShift( const core::float4x4& shift ) -> void;
 
         /** Allocates the auxiliary PBR targets before opaque shading is registered. */
         auto RegisterSurfaceTargets( FrameGraph& graph, rhi::Multisampling samples ) -> void;
@@ -83,6 +85,7 @@ namespace mikoto::renderer {
         ScreenSpaceReflectionSettings mSettings{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
+        core::float4x4 mFilmShift{ 1.0f };
         core::float4x4 mPreviousViewProjection{ 1.0f };
         core::float4x4 mPreviousView{ 1.0f };
         core::float4x4 mPreviousProjection{ 1.0f };

@@ -58,6 +58,8 @@ namespace mikoto::renderer {
 
         virtual auto SetScene( const scene::World * /*scene*/ ) -> void {}
         virtual auto SetCamera( const scene::Camera * /*camera*/ ) -> void {}
+        /** How bright the sky lights things, 0 without its light. */
+        virtual auto SetEnvironmentScale( core::f32 /*scale*/ ) -> void {}
 
         /** Adds the feature's passes at @p stage; @p transparencyStage is the grid's
          * kTransparencyStage* for ViewFeatureStage::eTransparencyGrid. */

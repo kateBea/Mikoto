@@ -17,28 +17,29 @@
 
 #pragma once
 
-// CPU ShadowRecord has six slots; directional lights use four cascades plus two screen-space signals.
+// CPU ShadowRecord has six slots; directional lights use four for cascades and one for the grass contact.
 static const uint kShadowFaceCapacity = 6;
-static const uint kDirectionalVisibilitySlot = 4;
-static const uint kDirectionalReceiverSlot = 5;
-// Texture ID of a slot the frame did not fill ( soft shadows off ).
+static const uint kGrassContactSlot = 5;
+// Texture ID of a slot the frame did not fill.
 static const uint kMissingShadowTexture = 0xffffffffu;
 
-// The fixed 3x3 PCF kernel spans one texel on either side of the center.
+// The filter spans one texel on either side of the center.
 static const int kShadowPcfRadius = 1;
 
 struct ShadowRecord {
     float4x4 mViewProjection[kShadowFaceCapacity];
     float4 mCascadeSplits;
     float4 mPositionRange;
-    uint mTextureIDs[kShadowFaceCapacity]; // Directional: cascades 0..3, filtered visibility 4, receiver data (opaque depth in R) 5.
+    uint mTextureIDs[kShadowFaceCapacity]; // Directional: cascades 0..3, grass contact (opaque depth in R) 5.
     uint mFaceCount;
     int mLightType;
     // xy: constant/slope bias; directional meters, local normalized radius.
     float4 mBias;
+    uint64_t mPages;// ShadowPagesFrame of the sun, whose maps then hold only what isn't a mesh ( ShadowPages.slang ); 0 without
+    uint64_t mPadding;
 };
 
-// The 80-byte tail of ShadowRecord. Load this first, then fetch only the
+// The 96-byte tail of ShadowRecord. Load this first, then fetch only the
 // selected matrix from the buffer. Copying the six-matrix array into a local
 // record forces dynamically indexed temporary arrays into the pixel shader.
 struct ShadowMetadata {
@@ -50,6 +51,8 @@ struct ShadowMetadata {
     int mLightType;
     // xy: constant/slope bias; directional meters, local normalized radius.
     float4 mBias;
+    uint64_t mPages;
+    uint64_t mPadding;
 
     uint TextureID( uint face ) {
         // Scalar selection also avoids materializing a dynamically indexed
@@ -85,12 +88,16 @@ struct ShadowDrawParams {
     uint64_t mScene;
     uint64_t mInstances;
 
-    uint64_t mPositions;// position-only paths: arena ( float3 ) or deformation cache ( float4 ) base
+    uint64_t mPositions;// position-only paths: arena ( float3 ) or deformation cache ( float4 ) base; clusters: their list's head
     uint64_t mRecords;
     uint64_t mMaterials;
     uint mSampler;
     uint mRecord;
     uint mFace;
+    uint mCapacity;// clusters: entries their list has room for
+
+    uint64_t mPages;// ShadowPagesFrame, for casters drawn into its pages
+    uint mLevel;
     uint mPadding;
 };
 

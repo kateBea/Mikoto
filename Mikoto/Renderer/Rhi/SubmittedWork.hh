@@ -24,6 +24,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Rhi/CommandQueue.hh>
+#include <Renderer/Rhi/ResourceLifetimes.hh>
 
 namespace mikoto::renderer::rhi {
 
@@ -39,14 +40,18 @@ namespace mikoto::renderer::rhi {
          * Takes a submission the graphics API has accepted.
          * @param value The submission's value on the queue's timeline. Rises with every call.
          * @param submitInfo What was submitted.
+         * @param recordings The numbers of its command lists' recordings, where the device counts them.
          */
-        auto Add( core::u64 value, const SubmitInfo &submitInfo ) -> void;
+        auto Add( core::u64 value, const SubmitInfo &submitInfo, eastl::vector<core::u64> recordings = {} ) -> void;
 
-        /** Lets go of everything up to a value on the queue's timeline. Not under the queue's own lock. */
-        auto Collect( core::u64 completed ) -> void;
+        /**
+         * Lets go of everything up to a value on the queue's timeline. Not under the queue's own lock.
+         * @param lifetimes Hears that the recordings are over.
+         */
+        auto Collect( core::u64 completed, ResourceLifetimes *lifetimes = nullptr ) -> void;
 
         /** Lets go of everything, when the device is idle or will never answer again. */
-        auto Clear() -> void;
+        auto Clear( ResourceLifetimes *lifetimes = nullptr ) -> void;
 
         MKT_NODISCARD auto GetCount() const -> core::usize;
 
@@ -56,6 +61,7 @@ namespace mikoto::renderer::rhi {
             core::u64 mValue{};
             eastl::vector<CommandListHandle> mCommands{};
             eastl::vector<FenceHandle> mFences{};
+            eastl::vector<core::u64> mRecordings{};
         };
 
     private:

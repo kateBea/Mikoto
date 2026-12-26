@@ -15,51 +15,39 @@
 using Mikoto;
 
 /// <summary>
-/// The demo's camera operator. Keys 1 to 5 cut to a shot: the camera takes the pose of the actor
-/// "Shot N / camera" and focuses on "Shot N / near". F racks focus between the shot's near and far
-/// subjects; the arrows set focus and f-stop by hand, B changes the aperture's blades and G turns
-/// depth of field off and on.
+/// The demo's camera operator. It cuts to a shot: the camera takes the pose of the actor "Shot N / camera" and focuses on
+/// "Shot N / near". It racks focus between the shot's near and far subjects, and sets focus, f-stop, the aperture's blades and
+/// the renderer by hand.
 /// </summary>
-/// <remarks>Nothing changes while no key is used, so the path tracer keeps adding samples.</remarks>
+/// <remarks>Nothing changes while nothing is touched, so the path tracer keeps adding samples.</remarks>
 [RequireComponent(typeof(Camera))]
-public sealed class FocusPuller : Behaviour
+public sealed class FocusPuller : Behaviour, IDemoVisitor
 {
     /// <summary>A shot's title and lens. The lens is linked to the field of view, so a longer one frames tighter.</summary>
     private readonly record struct Shot(string Title, float FocalLength, float FStop);
 
     private static readonly Shot[] Shots =
     [
-        new("1  Focus rail", 50f, 1.8f),
-        new("2  Bokeh", 85f, 1.4f),
-        new("3  Through a fence", 50f, 1.8f),
-        new("4  Slightly out of focus", 50f, 4f),
-        new("5  Hair and glass", 85f, 2f),
+        new("Focus rail", 50f, 1.8f),
+        new("Bokeh", 85f, 1.4f),
+        new("Through a fence", 50f, 1.8f),
+        new("Slightly out of focus", 50f, 4f),
+        new("Hair and glass", 85f, 2f),
     ];
 
-    private static readonly Key[] ShotKeys = [Key.Alpha1, Key.Alpha2, Key.Alpha3, Key.Alpha4, Key.Alpha5];
-
-    /// <summary>What B steps through: a blade count and how round the blades leave the opening.</summary>
+    /// <summary>The choices of an aperture: a blade count and how round the blades leave the opening.</summary>
     private static readonly (string Name, int Count, float Curvature)[] Diaphragms =
-        [("5 straight blades", 5, 0f), ("6 straight blades", 6, 0f), ("7 curved blades", 7, 0.5f), ("round", 9, 1f)];
+        [("5 blades", 5, 0f), ("6 blades", 6, 0f), ("7 curved", 7, 0.5f), ("Round", 9, 1f)];
 
     private const float NearestFocus = 0.4f;
-    private const float FarthestFocus = 100f;
+    private const float FarthestFocus = 30f;
     private const float WidestFStop = 1.4f;
     private const float NarrowestFStop = 22f;
 
-    [Tooltip("Seconds F takes to move focus between the two subjects.")]
+    [Tooltip("Seconds a rack takes to move focus between the two subjects.")]
     public float RackSeconds = 1.5f;
 
-    [Tooltip("How fast the up and down arrows move focus: 1 multiplies the distance by e in a second.")]
-    public float FocusSpeed = 0.5f;
-
-    [Tooltip("Stops a second the left and right arrows change the aperture by.")]
-    public float StopSpeed = 1.5f;
-
-    public string HudName = "Depth of field HUD";
-
     private Camera _camera = null!;
-    private Canvas? _hud;
     private int _shot;
     private int _diaphragm;
     private bool _far;
@@ -67,47 +55,51 @@ public sealed class FocusPuller : Behaviour
     private float _to;
     private float _rack = 1f;
 
+    public Vector3 Position => Transform.Position;
+
+    public IReadOnlyList<DemoKey> Keys { get; } = [];
+
+    /// <summary>Cuts to the shot that was taken from there.</summary>
+    public void Visit(Vector3 position, Vector3 target) =>
+        Cut(Enumerable.Range(0, Shots.Length).MinBy(index => ((Actor.Find($"Shot {index + 1} / camera")?.Transform.Position ?? Vector3.Zero) - position).Magnitude));
+
+    private void Awake() => Demo.AddControls(panel =>
+    {
+        panel.Choice("Shot", Array.ConvertAll(Shots, shot => shot.Title), () => _shot, Cut, Key.Alpha1);
+        panel.Choice("Renderer", ["Raster", "Path tracing"], () => Rendering.PathTracing ? 1 : 0, choice => Rendering.PathTracing = choice == 1);
+        panel.Switch("Depth of field", () => _camera.DepthOfField, on => _camera.DepthOfField = on, Key.G);
+        panel.Button("Rack focus", BeginRack, Key.F);
+        panel.Slider("Focus", NearestFocus, FarthestFocus, "m", () => _camera.FocusDistance, Focus, 0.05f);
+        panel.Slider("f-stop", WidestFStop, NarrowestFStop, "", () => _camera.Aperture, stop => _camera.Aperture = stop, 0.1f);
+        panel.Choice("Blades", Array.ConvertAll(Diaphragms, blades => blades.Name), () => _diaphragm, Fit);
+        panel.Readout("Lens", () => $"{_camera.FocalLength:0} mm");
+    });
+
     private void Start()
     {
         _camera = GetComponent<Camera>()!;
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
         _camera.DepthOfField = true;
         Fit(0);
         Cut(0);
+        DemoVisitor.Current = this;
     }
 
-    private void Update()
+    private void OnDestroy() => DemoVisitor.Leave(this);
+
+    private void Update() => Rack();
+
+    private void BeginRack()
     {
-        for (int index = 0; index < Shots.Length; index++)
-        {
-            if (Input.GetKeyDown(ShotKeys[index]))
-            {
-                Cut(index);
-            }
-        }
+        _far = !_far;
+        _from = _camera.FocusDistance;
+        _to = DistanceTo(_far ? "far" : "near");
+        _rack = 0f;
+    }
 
-        if (Input.GetKeyDown(Key.G))
-        {
-            _camera.DepthOfField = !_camera.DepthOfField;
-            ShowState();
-        }
-
-        if (Input.GetKeyDown(Key.B))
-        {
-            Fit((_diaphragm + 1) % Diaphragms.Length);
-            ShowState();
-        }
-
-        if (Input.GetKeyDown(Key.F))
-        {
-            _far = !_far;
-            _from = _camera.FocusDistance;
-            _to = DistanceTo(_far ? "far" : "near");
-            _rack = 0f;
-        }
-
-        Rack();
-        AdjustByHand();
+    private void Focus(float distance)
+    {
+        _rack = 1f;
+        _camera.FocusDistance = distance;
     }
 
     private void Cut(int index)
@@ -125,7 +117,6 @@ public sealed class FocusPuller : Behaviour
         _camera.FocalLength = Shots[index].FocalLength;
         _camera.Aperture = Shots[index].FStop;
         _camera.FocusDistance = DistanceTo("near");
-        ShowState();
     }
 
     private void Fit(int index)
@@ -149,28 +140,7 @@ public sealed class FocusPuller : Behaviour
         _rack = Mathf.Clamp01(_rack + Time.DeltaTime / RackSeconds);
         float ease = _rack * _rack * (3f - 2f * _rack);
         _camera.FocusDistance = 1f / (1f / _from + (1f / _to - 1f / _from) * ease);
-        ShowState();
     }
-
-    private void AdjustByHand()
-    {
-        float focus = Held(Key.UpArrow) - Held(Key.DownArrow);
-        float stops = Held(Key.RightArrow) - Held(Key.LeftArrow);
-
-        if (focus == 0f && stops == 0f)
-        {
-            return;
-        }
-
-        _rack = 1f;
-        _camera.FocusDistance = Mathf.Clamp(_camera.FocusDistance * MathF.Exp(focus * FocusSpeed * Time.DeltaTime), NearestFocus, FarthestFocus);
-
-        // A stop halves the light: the f-number grows by the square root of two.
-        _camera.Aperture = Mathf.Clamp(_camera.Aperture * MathF.Pow(2f, 0.5f * stops * StopSpeed * Time.DeltaTime), WidestFStop, NarrowestFStop);
-        ShowState();
-    }
-
-    private static float Held(Key key) => Input.GetKey(key) ? 1f : 0f;
 
     /// <summary>The focus distance that makes a subject sharp: along the view, not straight to it.</summary>
     private float DistanceTo(string subject)
@@ -179,13 +149,5 @@ public sealed class FocusPuller : Behaviour
         Vector3 view = Transform.Forward * -1f;
         Vector3 offset = (Actor.Find($"Shot {_shot + 1} / {subject}")?.Transform.Position ?? Transform.Position + view * 3f) - Transform.Position;
         return Mathf.Clamp(Vector3.Dot(offset, view), NearestFocus, FarthestFocus);
-    }
-
-    private void ShowState()
-    {
-        _hud?.SetText("Shot", Shots[_shot].Title);
-        _hud?.SetText("Lens", _camera.DepthOfField
-            ? $"{_camera.FocalLength:0} mm    f/{_camera.Aperture:0.0}    focus {_camera.FocusDistance:0.00} m    {Diaphragms[_diaphragm].Name}"
-            : "Depth of field off");
     }
 }

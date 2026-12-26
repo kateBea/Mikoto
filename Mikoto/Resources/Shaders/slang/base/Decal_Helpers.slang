@@ -15,7 +15,7 @@
 // Projected decals, applied to a surface's material before lighting, the same way in every path:
 // forward shading, the visibility buffer, transparent surfaces that ask for them, terrain, and the
 // ray-traced and path-traced hit shading. Raster finds a pixel's decals through the view's cluster
-// grid ( ClusterItems_Helpers, binned by DecalCulling_Comp ); rays, which have no cluster, walk a
+// grid ( ClusterLists_Helpers, binned by DecalCulling_Comp ); rays, which have no cluster, walk a
 // small BVH over the decal boxes built on the CPU ( DecalModule ).
 //
 // This follows clustered decals as Godot 4 and id Tech 6 do them, with bindless textures in place
@@ -52,11 +52,11 @@
 
 #pragma once
 
-#include "ClusterItems_Helpers.slang"
-#include "ClusteringLights_Helpers.slang"
+#include "ClusterLists_Helpers.slang"
 #include "Memory_Helpers.slang"
+#include "NormalMap_Helpers.slang"
+#include "Srgb_Helpers.slang"
 
-static const uint kDecalMaxPerCluster = 32;
 // Decals a ray can gather at one point; beyond these the farthest in sort order are dropped.
 static const uint kDecalMaxPerHit = 16;
 static const uint kDecalBvhStackSize = 32;
@@ -83,13 +83,10 @@ static const uint kDecalAffectsTransparentBit = 1u << 8;
 // Colour stored in a UNORM format holding sRGB values: decoded here.
 static const uint kDecalDecodeBaseColorBit = 1u << 9;
 static const uint kDecalDecodeEmissionBit = 1u << 10;
-// Data ( normal, ORM ) stored in an sRGB format: the sampler decoded it, so it is encoded back.
-static const uint kDecalEncodeNormalBit = 1u << 11;
-static const uint kDecalEncodeOrmBit = 1u << 12;
 // The textures are atlases: mFrameRect picks the frame ( DecalFrames ).
-static const uint kDecalFrameBit = 1u << 13;
+static const uint kDecalFrameBit = 1u << 11;
 // A material decal: drawn into the DBuffer ( base/DecalBuffer_Helpers ), not by ApplyDecal.
-static const uint kDecalMaterialBit = 1u << 14;
+static const uint kDecalMaterialBit = 1u << 12;
 
 // Below this weight a decal changes nothing visible and is skipped.
 static const float kDecalMinWeight = 1.0 / 512.0;
@@ -114,14 +111,15 @@ struct DecalRecord {
 
 // Mirrors DecalFrame in DecalModule.hh. The float4 leads so the C++ and shader layouts agree.
 struct DecalFrame {
-    float4 mGridSize;     // the light clusters' grid ( x, y, z slices )
+    uint4 mGrid;          // the view's clusters across, down and in depth, and all of them; 0 without a grid
     uint64_t mRecords;    // DecalRecord[ mCount ], sorted by sort order
-    uint64_t mClusters;   // cluster item lists ( ClusterItems_Helpers ), kDecalMaxPerCluster each
+    uint64_t mLists;      // ClusterRange per cluster
+    uint64_t mIndices;    // the pool the ranges lie in
     uint64_t mBvh;        // DecalBvhNode[ mBvhNodes ], then uint record indices
     uint64_t mMaterials;  // PackedMaterial per decal material
     uint64_t mDecalBuffer;// the DBuffer's planes ( DecalBuffer_Helpers )
     uint mCount;
-    uint mClusterCount;
+    uint mCapacity;       // decal numbers the pool holds
     uint mBvhNodes;
     uint mMaterialDecals; // decals drawn through the DBuffer, boxes and meshes; 0 skips it
     uint mBufferWidth;
@@ -163,15 +161,6 @@ struct DecalReceiver {
 interface IDecalTextures {
     float4 SampleGrad( uint texture, uint sampler, float2 uv, float2 dx, float2 dy );
 };
-
-// IEC 61966-2-1 sRGB transfer functions: https://www.color.org/chardata/rgb/srgb.xalter
-float3 DecalSrgbToLinear( float3 value ) {
-    return select( value <= 0.04045, value / 12.92, pow( ( value + 0.055 ) / 1.055, 2.4 ) );
-}
-
-float3 DecalLinearToSrgb( float3 value ) {
-    return select( value <= 0.0031308, value * 12.92, 1.055 * pow( value, 1.0 / 2.4 ) - 0.055 );
-}
 
 DecalFrame LoadDecalFrame( uint64_t address ) {
     return LoadBufferValue<DecalFrame>( address, 0 );
@@ -289,7 +278,7 @@ bool ApplyDecal<T : IDecalTextures>( T textures, DecalRecord decal, DecalReceive
     if ( decal.mTextures[kDecalTextureBaseColor] != kDecalInvalidTexture ) {
         color = SampleDecalTexture( textures, decal, kDecalTextureBaseColor, uv, uvDx, uvDy );
         if ( ( decal.mFlags & kDecalDecodeBaseColorBit ) != 0 ) {
-            color.rgb = DecalSrgbToLinear( color.rgb );
+            color.rgb = DecodeSrgb( color.rgb );
         }
     }
 
@@ -307,9 +296,6 @@ bool ApplyDecal<T : IDecalTextures>( T textures, DecalRecord decal, DecalReceive
     float3 orm = float3( 1.0, decal.mFactors.w, decal.mFade.x );
     if ( needsOrm && decal.mTextures[kDecalTextureOrm] != kDecalInvalidTexture ) {
         orm = SampleDecalTexture( textures, decal, kDecalTextureOrm, uv, uvDx, uvDy ).rgb;
-        if ( ( decal.mFlags & kDecalEncodeOrmBit ) != 0 ) {
-            orm = DecalLinearToSrgb( orm );
-        }
     }
 
     if ( ( writes & kDecalChannelRoughness ) != 0 ) {
@@ -330,7 +316,7 @@ bool ApplyDecal<T : IDecalTextures>( T textures, DecalRecord decal, DecalReceive
         if ( decal.mTextures[kDecalTextureEmission] != kDecalInvalidTexture ) {
             emission = SampleDecalTexture( textures, decal, kDecalTextureEmission, uv, uvDx, uvDy ).rgb * decal.mTint.rgb;
             if ( ( decal.mFlags & kDecalDecodeEmissionBit ) != 0 ) {
-                emission = DecalSrgbToLinear( emission );
+                emission = DecodeSrgb( emission );
             }
         }
 
@@ -338,12 +324,7 @@ bool ApplyDecal<T : IDecalTextures>( T textures, DecalRecord decal, DecalReceive
     }
 
     if ( ( writes & kDecalChannelNormal ) != 0 && decal.mTextures[kDecalTextureNormal] != kDecalInvalidTexture ) {
-        float3 encoded = SampleDecalTexture( textures, decal, kDecalTextureNormal, uv, uvDx, uvDy ).rgb;
-        if ( ( decal.mFlags & kDecalEncodeNormalBit ) != 0 ) {
-            encoded = DecalLinearToSrgb( encoded );
-        }
-
-        float3 detail = encoded * 2.0 - 1.0;
+        float3 detail = UnpackNormal( SampleDecalTexture( textures, decal, kDecalTextureNormal, uv, uvDx, uvDy ).xy );
         detail.xy *= decal.mFactors.y;
 
         float3 n = surface.mNormal;
@@ -354,7 +335,7 @@ bool ApplyDecal<T : IDecalTextures>( T textures, DecalRecord decal, DecalReceive
 }
 
 // Raster: the decals binned into the pixel's cluster. viewPosition is the point in view space and
-// fragCoord its pixel position; the grid matches the lights' ( ComputeTileIndex ).
+// fragCoord its pixel position; the grid is the lights' ( GetPixelCluster ).
 void ApplyClusteredDecals<T : IDecalTextures>( T textures, uint64_t frameAddress, float3 viewPosition, float4 fragCoord,
     float2 planes, float2 screenDimensions, DecalReceiver receiver, uint channels, inout DecalSurface surface ) {
     if ( frameAddress == 0 || channels == 0 ) {
@@ -362,18 +343,14 @@ void ApplyClusteredDecals<T : IDecalTextures>( T textures, uint64_t frameAddress
     }
 
     DecalFrame frame = LoadDecalFrame( frameAddress );
-    if ( frame.mCount == 0 || frame.mClusters == 0 ) {
+    if ( frame.mCount == 0 || frame.mGrid.w == 0 ) {
         return;
     }
 
-    uint cluster = ComputeTileIndex( viewPosition, frame.mGridSize.xyz, planes, fragCoord, screenDimensions );
-    if ( cluster >= frame.mClusterCount ) {
-        return;
-    }
-
-    uint count = LoadClusterItemCount( frame.mClusters, kDecalMaxPerCluster, cluster );
-    for ( uint slot = 0; slot < count; ++slot ) {
-        uint index = LoadClusterItem( frame.mClusters, kDecalMaxPerCluster, cluster, slot );
+    uint cluster = GetPixelCluster( frame.mGrid.xyz, planes, screenDimensions, viewPosition, fragCoord.xy );
+    ClusterRange range = LoadClusterRange( frame.mLists, frame.mCapacity, cluster );
+    for ( uint slot = 0; slot < range.mCount; ++slot ) {
+        uint index = LoadClusterItem( frame.mIndices, range.mFirst + slot );
         if ( index >= frame.mCount ) {
             continue;
         }

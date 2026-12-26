@@ -47,6 +47,7 @@ namespace mikoto::editor::markdown {
     static constexpr core::f32 kListIndent{ 16.0f };
     static constexpr core::f32 kListMarkerWidth{ 16.0f };
     static constexpr core::usize kListIndentSpaces{ 2 };
+    static constexpr eastl::string_view kContinuation{ "  " };
     static constexpr core::f32 kBulletRadius{ 2.5f };
     // Where the bullet sits within the marker column.
     static constexpr core::f32 kBulletCenter{ 0.35f };
@@ -560,7 +561,25 @@ namespace mikoto::editor::markdown {
                 begin( Block::eList );
 
                 const auto depth{ line.find_first_not_of( kSpaces ) / kListIndentSpaces };
-                DrawListItem( fonts, static_cast<core::f32>( depth ) * kListIndent, marker, trimmed.substr( textStart ), color );
+                eastl::string item{ trimmed.substr( textStart ) };
+
+                // Indented lines below go on with it, up to the next item or block.
+                while ( index + 1 < lines.size() ) {
+                    const auto next{ lines[index + 1] };
+                    const auto nextTrimmed{ Trim( next ) };
+                    eastl::string_view nextMarker{};
+
+                    if ( nextTrimmed.empty() || !next.starts_with( kContinuation ) || nextTrimmed.starts_with( kFence ) || nextTrimmed.starts_with( kTableEdge ) ||
+                         ParseListItem( nextTrimmed, nextMarker ) != eastl::string_view::npos ) {
+                        break;
+                    }
+
+                    item += ' ';
+                    item.append( nextTrimmed.data(), nextTrimmed.size() );
+                    ++index;
+                }
+
+                DrawListItem( fonts, static_cast<core::f32>( depth ) * kListIndent, marker, item, color );
             }
             else {
                 // Lines of one paragraph join; Markdown breaks them where the width ends.

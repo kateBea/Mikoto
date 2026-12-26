@@ -24,12 +24,13 @@
 
 namespace mikoto::renderer {
     auto CompatibilityFrameModule::Prepare( const scene::World *scene, const scene::Camera *camera, const core::float4 &environment,
-        const CompatibilityAtmosphereModule &atmosphere, const CompatibilityShadowMatrices &shadowMatrices, core::u32 shadowLight ) -> void {
+        const CompatibilityAtmosphereModule &atmosphere, const CompatibilityShadowMatrices &shadowMatrices, core::u32 shadowLight, const ProbeVolumeShape &probes ) -> void {
         MKT_BEGIN_PROFILER();
 
         mConstants = CompatibilityFrameConstants{
             .mEnvironment = environment,
             .mShadowViewProjections = shadowMatrices,
+            .mProbes = probes,
         };
 
         if ( atmosphere.IsEnabled() ) {

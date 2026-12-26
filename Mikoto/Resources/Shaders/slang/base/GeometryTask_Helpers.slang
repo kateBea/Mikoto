@@ -17,7 +17,7 @@
 //
 //   task group g   -> job = jobs[ g ]          ( g = groupY * 65535 + groupX )
 //   task lane i    -> meshlet = job.first + i, kept if inside the frustum and not occluded
-//   mesh group k   -> payload.meshlets[ k ] of payload.slot
+//   mesh group k   -> payload.meshlets[ k ] of payload.instance
 //
 // Every geometry pass's push constants start with { scene, instances }: on the mesh path
 // "instances" is the class's job region ( GeometryJobHeader, then the jobs ).
@@ -29,10 +29,10 @@
 #include "Memory_Helpers.slang"
 #include "MeshletGeometry_Helpers.slang"
 
-MKT_DECLARE_TEXTURE_SRV( Texture2D<float> ) geometryTaskDepthLevels;
+MKT_DECLARE_TEXTURE_SRV( Texture2D<float> ) geometryTaskDepthPyramids;
 
 struct GeometryTaskPayload {
-    uint mSlot;
+    uint mInstance;// a draw entry: slot and level of detail
     uint mMeshlets[kGeometryTaskMeshlets];
 };
 
@@ -115,17 +115,7 @@ bool IsGeometryMeshletVisible( GeometryInstance instance, MeshletDescription mes
         return true;
     }
 
-    uint2 extent = maximumPixel - minimumPixel + 1;
-    uint level = min( uint( ceil( log2( float( max( extent.x, extent.y ) ) ) ) ), hiZ.mLevelCount - 1 );
-    uint2 first = minimumPixel >> level;
-    uint2 last = maximumPixel >> level;
-    uint texture = hiZ.mLevels[level];
-
-    float depth = geometryTaskDepthLevels[NonUniformResourceIndex( texture )].Load( int3( first, 0 ) );
-    depth = max( depth, geometryTaskDepthLevels[NonUniformResourceIndex( texture )].Load( int3( uint2( last.x, first.y ), 0 ) ) );
-    depth = max( depth, geometryTaskDepthLevels[NonUniformResourceIndex( texture )].Load( int3( uint2( first.x, last.y ), 0 ) ) );
-    depth = max( depth, geometryTaskDepthLevels[NonUniformResourceIndex( texture )].Load( int3( last, 0 ) ) );
-
+    float depth = GetFarthestDepth( geometryTaskDepthPyramids[hiZ.mPyramid], frame, minimumPixel, maximumPixel );
     return nearestDepth <= depth + kHiZDepthBias;
 }
 
@@ -138,7 +128,8 @@ struct GeometryMeshWork {
 
 GeometryMeshWork GetGeometryMeshWork( uint64_t scene, GeometryTaskPayload payload, uint group ) {
     GeometryMeshWork work;
-    work.mInstance = LoadGeometryInstance( LoadGeometryScene( scene ), payload.mSlot );
+    work.mInstance = LoadGeometryEntry( LoadGeometryScene( scene ), payload.mInstance );
+    work.mInstance.mFirstTriangle = 0;// meshlet triangles already carry their number in the mesh
     work.mMeshletIndex = payload.mMeshlets[group];
     work.mMeshlet = LoadGeometryMeshlet( work.mInstance, work.mMeshletIndex );
     return work;

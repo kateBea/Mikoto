@@ -58,7 +58,6 @@ namespace mikoto::renderer {
             FGTextureHandle mColor{};
             FGTextureHandle mChroma{};
             FGTextureHandle mOutput{};
-            eastl::fixed_vector<FGTextureHandle, mediaplayer::ScreenPicture::kMaxMipCount> mMips{};// scratch of levels 1.. ( index level - 1 )
 
             bool mNeedsComposing{};
         };
@@ -66,13 +65,11 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto Compose( ComputeContext &context ) -> void;
-        auto CopyMips( TransferContext &context ) -> void;
         auto RecordDecodeWork( VideoDecodeContext &context ) -> void;
         auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
-        auto PrepareMipCopyResources( FGNodeBuilder &builder ) -> void;
-        auto BuildMip( ComputeContext &context, core::u32 level ) -> void;
+        auto BuildMips( ComputeContext &context ) -> void;
         auto PrepareComposeResources( FGNodeBuilder &builder ) -> void;
-        auto PrepareMipResources( FGNodeBuilder &builder, core::u32 level ) -> void;
+        auto PrepareMipResources( FGNodeBuilder &builder ) -> void;
 
         /** Whether the frame is there: a video's still has to be decoded first. */
         MKT_NODISCARD static auto IsReady( const ScreenFrame &screen ) -> bool;

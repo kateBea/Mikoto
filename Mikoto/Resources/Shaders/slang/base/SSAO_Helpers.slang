@@ -18,7 +18,7 @@
 static const uint kSsaoGroupSize = 8;
 static const float kSsaoMinDistance = 1e-5;
 
-// The G-buffer clears view positions to z = 0: the sky has no surface to occlude.
+// The distance is 0 without a mesh: the sky has no surface to occlude.
 bool IsSsaoSurface( float viewZ ) {
     return viewZ < -kSsaoMinDistance;
 }

@@ -18,6 +18,8 @@
 
 #include <Core/Types.hh>
 
+#include <Renderer/ProbeVolumes/ProbeVolumeBake.hh>
+
 namespace mikoto::scene {
     class Camera;
     class World;
@@ -63,13 +65,15 @@ namespace mikoto::renderer {
         // The atmosphere's sun.
         core::float4 mSun{}; /**< Direction toward it, angular radius in W. */
         core::float4 mSunRadiance{}; /**< Of its disk. */
+
+        ProbeVolumeShape mProbes{}; /**< Baked light where the camera is; without bricks there is none. */
     };
 
     /** Gathers the camera and the active scene lights into the frame constants. */
     class CompatibilityFrameModule {
     public:
         auto Prepare( const scene::World *scene, const scene::Camera *camera, const core::float4 &environment,
-            const CompatibilityAtmosphereModule &atmosphere, const CompatibilityShadowMatrices &shadowMatrices, core::u32 shadowLight ) -> void;
+            const CompatibilityAtmosphereModule &atmosphere, const CompatibilityShadowMatrices &shadowMatrices, core::u32 shadowLight, const ProbeVolumeShape &probes ) -> void;
 
         MKT_NODISCARD auto GetConstants() const -> const CompatibilityFrameConstants & { return mConstants; }
 

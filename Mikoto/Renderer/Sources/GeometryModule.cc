@@ -25,6 +25,7 @@
 //   GeometryHiZ*         compute    depth pyramid
 //   GeometryCullFinal    compute    final + recovery streams, visibility history
 
+#include <bit>
 #include <cstring>
 #include <limits>
 
@@ -56,13 +57,14 @@ namespace mikoto::renderer {
         u64 mInstances{};
         u64 mRecovery{};
         u64 mRecoveryInstances{};
-        u64 mHistory{};
+        u64 mPartitions{};
         u64 mJobs{};
         u64 mJobCounts{};
         u64 mRecoveryJobs{};
         u64 mRecoveryJobCounts{};
         u64 mStatistics{};
-        u32 mSlotCount{};
+        u64 mImpostors{};
+        u32 mPadding{};
         u32 mMode{};
         u32 mCommandStride{};
         u32 mJobCapacity{};
@@ -110,6 +112,10 @@ namespace mikoto::renderer {
         return ( count + groupSize - 1 ) / groupSize;
     }
 
+    static auto GetHiZLevels( const uint2 &size ) -> u32 {
+        return static_cast<u32>( std::bit_width( eastl::max( size.x, size.y ) ) );
+    }
+
     static auto GetRecordUsage() -> rhi::BufferUsageFlags {
         return rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest;
     }
@@ -142,7 +148,8 @@ namespace mikoto::renderer {
 
     auto UseGeometryScene( FGTask &task, const GeometrySceneInfo &scene, FGPipelineStage stage ) -> void {
         for ( const auto buffer: { scene.mSceneBuffer, scene.mAttributeBuffer, scene.mMeshBuffer, scene.mInstanceBuffer, scene.mTransformBuffer,
-                  scene.mMaterialBuffer, scene.mMaterialDeformBuffer, scene.mPaletteBuffer, scene.mDeformationBuffer, scene.mWindBuffer } ) {
+                  scene.mMaterialBuffer, scene.mMaterialDeformBuffer, scene.mPaletteBuffer, scene.mDeformationBuffer, scene.mWindBuffer, scene.mImpostorBuffer,
+                  scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer } ) {
             task.Reads( stage, buffer );
         }
 
@@ -169,10 +176,8 @@ namespace mikoto::renderer {
                 .Reads( FGPipelineStage::eTaskShader, view.mCullView );
 
             // The seed draws build the Hi-Z, so only the later streams test meshlets against it.
-            if ( stream != GeometryStream::eSeed ) {
-                for ( u32 level{}; level < view.mHiZLevelCount; ++level ) {
-                    task.Reads( FGPipelineStage::eTaskShader, view.mHiZLevels[level] );
-                }
+            if ( stream != GeometryStream::eSeed && view.mHiZ.mHandle ) {
+                task.Reads( FGPipelineStage::eTaskShader, view.mHiZ );
             }
         }
     }
@@ -292,6 +297,8 @@ namespace mikoto::renderer {
         mInstances = CreateBuffer( graph, mName + "_Instances", 65'536 );
         mCounts = CreateBuffer( graph, mName + "_Counts", mMaxViews * kCountsPerView * sizeof( u32 ), rhi::BufferUsageFlagsBits::IndirectDraw );
 
+        mPartitions.Create( graph, mName );
+
         const auto resetPipeline{ CreatePipeline( graph, mName + "_ResetPipeline", "GeometryCullReset_Comp.slang" ) };
         const auto cullPipeline{ CreatePipeline( graph, mName + "_CullPipeline", "GeometryCull_Comp.slang" ) };
         const auto finalizePipeline{ CreatePipeline( graph, mName + "_FinalizePipeline", "GeometryCullFinalize_Comp.slang" ) };
@@ -301,6 +308,7 @@ namespace mikoto::renderer {
         upload.CopyDestination( mViewBuffer )
             .CopyDestination( mCommands )
             .CopyDestination( mInstances );
+        mPartitions.UsePrepare( upload );
 
         // The views come from CPU state that pass prepares.
         if ( after.mHandle ) {
@@ -328,6 +336,7 @@ namespace mikoto::renderer {
                 const auto views{ as<u32>( eastl::max<usize>( mViews.size(), 1 ) ) };
                 context.EnsureBufferCapacity( mCommands, eastl::max<usize>( usize{ views } * mDrawCount * 2 * sizeof( DrawIndexedIndirectCommand ), 64 ) );
                 context.EnsureBufferCapacity( mInstances, eastl::max<usize>( usize{ views } * mInstanceCapacity * sizeof( u32 ), 64 ) );
+                mPartitions.Prepare( context, info.mPartitionCount, info.mMeshesVisible ? as<u32>( mViews.size() ) : 0u );
 
                 if ( !mViews.empty() ) {
                     context.Upload( mViewBuffer, 0, mViews.data(), mViews.size() * sizeof( GeometryCullView ) );
@@ -360,20 +369,31 @@ namespace mikoto::renderer {
                 context.Dispatch( GetGroupCount( mDrawCount, kGeometryCullGroupSize ), as<u32>( mViews.size() ), 1 );
             } ) );
 
+        mPartitions.Register( graph, PartitionCullingDescription{
+            .mViews = mViewBuffer,
+            .mViewStride = sizeof( GeometryCullView ),
+            .mReads = { mReads.data(), mReads.size() },
+            .mCondition = mCondition,
+        } );
+
         auto task{ FGTask::Compute( mName + "_Cull" ) };
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
+        mPartitions.Use( task );
         task.Reads( drawBuffer )
-            .Reads( scene.mShadowLodBuffer )
+            .Reads( scene.mLodBuffer )
             .Reads( mViewBuffer )
             .ReadsWrites( mCommands )
             .Writes( mInstances );
 
+        for ( const auto buffer: mReads ) {
+            task.Reads( buffer );
+        }
+
         graph.AddTask( task.RunsWhen( mCondition )
             .Executes( [this, cullPipeline]( ComputeContext &context, Blackboard &blackboard ) {
             const auto &info{ blackboard.Get<GeometrySceneInfo>() };
-            const auto slots{ as<u32>( info.mInstanceSlotCount ) };
 
-            if ( mViews.empty() || mDrawCount == 0 || slots == 0 || !info.mMeshesVisible ) {
+            if ( mViews.empty() || mDrawCount == 0 || !info.mMeshesVisible ) {
                 return;
             }
 
@@ -384,11 +404,11 @@ namespace mikoto::renderer {
                 .mDraws = context.GetAddress( GetDrawBuffer( info ) ),
                 .mCommands = context.GetAddress( mCommands ),
                 .mInstances = context.GetAddress( mInstances ),
-                .mSlotCount = slots,
+                .mPartitions = mPartitions.GetList( context ),
                 .mMode = mSet == GeometryDrawSet::eLight ? kCullModeLight : kCullModeView,
                 .mCommandStride = mDrawCount * 2,
             } );
-            context.Dispatch( GetGroupCount( slots, kGeometryCullGroupSize ), as<u32>( mViews.size() ), 1 );
+            mPartitions.Dispatch( context );
         } ) );
 
         graph.AddTask( FGTask::Compute( mName + "_Finalize" )
@@ -414,6 +434,10 @@ namespace mikoto::renderer {
                 } );
                 context.Dispatch( GetGroupCount( mDrawCount, kGeometryCullGroupSize ), as<u32>( mViews.size() ), 1 );
             } ) );
+    }
+
+    auto GeometryViewBatch::SetReads( const eastl::span<const FGBufferHandle> buffers ) -> void {
+        mReads.assign( buffers.begin(), buffers.end() );
     }
 
     auto GeometryViewBatch::SetCondition( eastl::function<bool()> condition ) -> void {
@@ -511,6 +535,7 @@ namespace mikoto::renderer {
         if ( mWorldState != state ) {
             mWorldState = eastl::move( state );
             mWorld = &mWorldState->GetGeometry();
+            mClusterCulling.SetWorld( mWorld );
             mMaterials.clear();
             mDirtyMaterials.clear();
             mResidencyRevision = ~u64{};
@@ -536,9 +561,54 @@ namespace mikoto::renderer {
         mStaticActorsOnly = enabled;
     }
 
+    auto GeometryModule::SetFilmShift( const float4x4 &shift ) -> void {
+        mFilmShift = shift;
+    }
+
+    auto GeometryModule::GetImpostors() const -> eastl::span<const asset::ImpostorHandle> {
+        return mWorld ? eastl::span<const asset::ImpostorHandle>{ mWorld->mImpostors.data(), mWorld->mImpostors.size() } : eastl::span<const asset::ImpostorHandle>{};
+    }
+
+    auto GeometryModule::SetVirtualGeometryEnabled( bool enabled ) -> void {
+        mVirtualGeometryEnabled = enabled;
+    }
+
+    auto GeometryModule::SetPlantClustersEnabled( bool enabled ) -> void {
+        mPlantClustersEnabled = enabled;
+    }
+
+    auto GeometryModule::SetComputeClustersEnabled( bool enabled ) -> void {
+        mComputeClustersEnabled = enabled;
+    }
+
+    auto GeometryModule::SetClusterMemoryShare( f32 share ) -> void {
+        if ( mWorld ) {
+            mWorld->mClusters.SetMemoryShare( share );
+        }
+    }
+
+    auto GeometryModule::SetImpostorsEnabled( bool enabled ) -> void {
+        mImpostorsEnabled = enabled;
+    }
+
+    auto GeometryModule::SetMaterialMipBias( const f32 mips ) -> void {
+        mMaterialMipBias = mips;
+    }
+
     auto GeometryModule::SetOcclusionCullingEnabled( bool enabled ) -> void {
         mOcclusionHistoryValid &= mOcclusionCullingEnabled == enabled;
         mOcclusionCullingEnabled = enabled;
+    }
+
+    auto GeometryModule::SetLevelsOfDetail( f32 maximumError, uint2 size, bool frozen ) -> void {
+        mLodError = maximumError;
+        mLodSize = size;
+
+        if ( frozen && !mLodsFrozen && mCamera ) {
+            mFrozenViewProjection = mCamera->GetViewProjection();
+        }
+
+        mLodsFrozen = frozen && ( mLodsFrozen || mCamera );
     }
 
     auto GeometryModule::SetMeshesVisible( bool visible ) -> void {
@@ -571,6 +641,11 @@ namespace mikoto::renderer {
 
     auto GeometryModule::FindMeshAllocation( const MeshRenderData *mesh ) const -> const GeometryMeshAllocation * {
         return mWorld ? mWorld->mArena.Find( mesh ) : nullptr;
+    }
+
+    auto GeometryModule::GetResidentMesh( const MeshRenderDataHandle &mesh ) const -> MeshRenderDataHandle {
+        const auto *allocation{ FindMeshAllocation( mesh.GetPtr() ) };
+        return allocation ? mWorld->mArena.GetSource( allocation->mSlot ) : mesh;
     }
 
     auto GeometryModule::GetGeometryLayoutRevision() const -> u64 {
@@ -710,23 +785,35 @@ namespace mikoto::renderer {
                 return mWorld->mArena.*member;
             } );
         } };
+        const auto importClusters{ [&]( eastl::string_view name, auto member ) {
+            return graph.ImportBuffer( name, [this, member] {
+                return mWorld->mClusters.*member;
+            } );
+        } };
 
         // World storage: shared by every view of the world, created on first import.
         info.mAttributeBuffer = importArena( "GeometryAttributeArena", &GeometryArena::mAttributes );
         info.mIndexBuffer = importArena( "GeometryIndexArena", &GeometryArena::mIndices );
         info.mMeshBuffer = importArena( "GeometryMeshTable", &GeometryArena::mMeshTable );
-        info.mShadowLodBuffer = importArena( "GeometryShadowLodTable", &GeometryArena::mShadowLodTable );
+        info.mLodBuffer = importArena( "GeometryLodTable", &GeometryArena::mLodTable );
         info.mMeshletBuffer = mUseMeshShaders ? importArena( "GeometryMeshletArena", &GeometryArena::mMeshlets ) : FGBufferHandle{};
         info.mInstanceBuffer = import( "GeometryInstances", &GeometryWorld::mInstanceStorage );
         info.mTransformBuffer = import( "GeometryTransforms", &GeometryWorld::mTransformStorage );
+        info.mPreviousTransformBuffer = import( "GeometryPreviousTransforms", &GeometryWorld::mPreviousTransformStorage );
+        info.mPartitionBuffer = import( "GeometryPartitions", &GeometryWorld::mPartitionStorage );
+        info.mPartitionSlotBuffer = import( "GeometryPartitionSlots", &GeometryWorld::mPartitionSlotStorage );
         info.mMaterialDeformBuffer = import( "GeometryMaterialDeforms", &GeometryWorld::mMaterialDeformStorage );
-        info.mSubsurfaceBuffer = import( "GeometrySubsurfaceKernels", &GeometryWorld::mSubsurfaceStorage );
         info.mPaletteBuffer = import( "GeometryPalettes", &GeometryWorld::mPaletteStorage );
         info.mDeformationBuffer = import( "GeometryDeformationCache", &GeometryWorld::mDeformationStorage );
         info.mSimulationBuffer = import( "GeometrySimulation", &GeometryWorld::mSimulationStorage );
         info.mWindBuffer = import( "GeometryWind", &GeometryWorld::mWindStorage );
         info.mWindListBuffer = import( "GeometryWindInstances", &GeometryWorld::mWindListStorage );
         info.mWindFieldBuffer = import( "GeometryWindField", &GeometryWorld::mWindFieldStorage );
+        info.mImpostorBuffer = import( "GeometryImpostors", &GeometryWorld::mImpostorStorage );
+        info.mVirtualMeshBuffer = importClusters( "VirtualMeshes", &VirtualGeometryWorld::mMeshStorage );
+        info.mVirtualNodeBuffer = importClusters( "VirtualNodes", &VirtualGeometryWorld::mNodeStorage );
+        info.mVirtualGroupBuffer = importClusters( "VirtualGroups", &VirtualGeometryWorld::mGroupStorage );
+        info.mVirtualPageBuffer = importClusters( "VirtualPages", &VirtualGeometryWorld::mPageStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
         info.mLightDrawBuffer = import( "GeometryLightDraws", &GeometryWorld::mLightDrawStorage );
 
@@ -745,6 +832,7 @@ namespace mikoto::renderer {
             .SetName( "Geometry_MaterialSampler" )
             .SetMipLevels( 32.0f )
             .SetMaxAnisotropy( 8.0f )
+            .SetMipBias( mMaterialMipBias )
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eRepeat )
             .SetBorderColor( rhi::kColorWhite ) );
@@ -775,6 +863,12 @@ namespace mikoto::renderer {
             graph.RequestRebuild();
         }
 
+        if ( mVirtualGeometryEnabled ) {
+            world->mClusters.KeepAlive();
+        }
+
+        world->mMeshDetail.Request( this, BuildCullView( false ) );
+
         // Ray tracing builds bottom levels straight from the arenas.
         if ( mAccelerationBuildInput ) {
             world->RequireAccelerationBuildInput();
@@ -803,7 +897,13 @@ namespace mikoto::renderer {
         info.mLightDraws = &mWorld->mLightDraws;
         info.mDecalMeshDraws = &mWorld->mDecalMeshDraws;
         info.mInstanceSlotCount = as<u32>( mWorld->mInstances.size() );
+        info.mPartitionCount = mWorld->mPartitions.GetCount();
+        info.mCoverageInstanceCount = mWorld->mCoverageCount;
+        info.mWindCount = as<u32>( mWorld->mWindInstances.size() );
         info.mMeshesVisible = mMeshesVisible && mScene;
+
+        // From elsewhere one would look at the backs that were left out.
+        mClusterCulling.SetSkipsTurned( !mCullingDebugCamera && !mLodsFrozen );
 
         // What some material asks for a pass of its own: known here, so without any the pass does not run.
         mHasStylizedContours = false;
@@ -896,6 +996,7 @@ namespace mikoto::renderer {
             PackMaterialTextures( *surface, material, [&]( material::MapType type ) {
                 return PushTexture( context, surface->GetTexture( type ) );
             } );
+            ApplyTextureStreaming( *surface, material );
 
             // A screen's picture goes on top of its surface material.
             if ( state.mScreen ) {
@@ -965,19 +1066,13 @@ namespace mikoto::renderer {
             mBlendOrder[rank] = first + rank;
         }
 
-        // Blend draws hold one instance each: find their slots through the records.
-        for ( const auto slot: mWorld->mLiveInstances ) {
-            const auto &record{ mWorld->mRecords[slot] };
-
-            if ( record.mCameraDraw < first || record.mCameraDraw >= first + count ) {
-                continue;
-            }
-
+        for ( u32 rank{}; rank < count; ++rank ) {
+            const auto &record{ mWorld->mRecords[mWorld->mBlendSlots[rank]] };
             const auto center{ view * float4{ record.mCenter, 1.0f } };
             const f32 depth{ center.z != 0.0f ? -center.z : 0.0f };
             const auto bits{ eastl::bit_cast<u32>( depth ) };
             const auto ascending{ bits ^ ( ( bits & 0x80000000u ) ? 0xFFFFFFFFu : 0x80000000u ) };
-            mBlendKeys[record.mCameraDraw - first] = ( u64{ ascending ^ 0xFFFFFFFFu } << 32 ) | record.mObjectID;
+            mBlendKeys[rank] = ( u64{ ascending ^ 0xFFFFFFFFu } << 32 ) | record.mObjectID;
         }
 
         eastl::sort( mBlendOrder.begin(), mBlendOrder.end(), [&]( u32 left, u32 right ) {
@@ -995,11 +1090,18 @@ namespace mikoto::renderer {
         if ( camera ) {
             const auto planes{ GetFrustumPlanes( camera->GetViewProjection() ) };
             eastl::copy( planes.begin(), planes.end(), view.mPlanes.begin() );
-            view.mViewProjection = camera->GetViewProjection();
+            view.mViewProjection = mLodsFrozen ? mFrozenViewProjection : camera->GetViewProjection();
         }
+
+        view.mWidth = mLodSize.x;
+        view.mHeight = mLodSize.y;
+        view.mLodError = mLodError;
 
         view.mFlags = camera && mFrustumCullingEnabled ? kGeometryCullFrustumBit : 0u;
         view.mFlags |= mStaticActorsOnly ? kGeometryCullStaticActorsBit : 0u;
+        view.mFlags |= camera && mLodError > 0.0f ? kGeometryCullLodBit : 0u;
+        view.mFlags |= mPlantClustersEnabled ? kGeometryCullPlantsBit : 0u;
+        view.mFlags |= mImpostorsEnabled && !mWorld->mImpostorPlacements.empty() ? kGeometryCullCardsBit : 0u;
 
         if ( occlusion && !mCullingDebugCamera ) {
             view.mFlags |= kGeometryCullOcclusionBit;
@@ -1033,18 +1135,18 @@ namespace mikoto::renderer {
             .mPalettes = address( info.mPaletteBuffer ),
             .mDeformation = address( info.mDeformationBuffer ),
             .mWind = address( info.mWindBuffer ),
-            .mShadowLods = address( info.mShadowLodBuffer ),
+            .mLods = address( info.mLodBuffer ),
             .mInstanceCount = as<u32>( world.mInstances.size() ),
+            .mFrame = ++mViewFrame,
+            .mPartitions = address( info.mPartitionBuffer ),
+            .mPartitionSlots = address( info.mPartitionSlotBuffer ),
+            .mImpostors = address( info.mImpostorBuffer ),
+            .mVirtualMeshes = address( info.mVirtualMeshBuffer ),
+            .mVirtualNodes = address( info.mVirtualNodeBuffer ),
+            .mVirtualGroups = address( info.mVirtualGroupBuffer ),
+            .mVirtualPages = address( info.mVirtualPageBuffer ),
         };
         context.UploadValue( info.mSceneBuffer, 0, record );
-
-        u32 coverage{};
-
-        for ( const auto slot: world.mLiveInstances ) {
-            coverage += ( world.mRecords[slot].mFlags & kGeometryAlphaMask ) != 0 ? 1u : 0u;
-        }
-
-        info.mCoverageInstanceCount = coverage;
     }
 
     auto GeometryModule::PrepareStreams( TransferContext &context, Blackboard &blackboard ) -> void {
@@ -1068,10 +1170,26 @@ namespace mikoto::renderer {
             }
         }
 
+        // No cards yet, of two triangles for each row ( kImpostorCardVertices ).
+        static constexpr u32 kCardVertices{ 8 * 6 };
+        static constexpr eastl::array<u32, 4> kNoCards{ kCardVertices, 0, 0, 0 };
+        static_assert( sizeof( kNoCards ) == kGeometryImpostorHeaderBytes );
+
+        const auto cards{ world.mImpostorPlacements.empty() ? usize{ 1 } : world.mInstances.size() };
+        context.EnsureBufferCapacity( view.mImpostors, kGeometryImpostorHeaderBytes + cards * sizeof( u32 ) );
+        context.Upload( view.mImpostors, 0, kNoCards.data(), sizeof( kNoCards ) );
+
         view.mJobCapacity = table.mJobCapacity;
 
         if ( view.mHistory.mHandle && context.EnsureBufferCapacity( view.mHistory, eastl::max<usize>( world.mInstances.size() * sizeof( u32 ), 64 ) ) ) {
             mOcclusionHistoryValid = false;
+        }
+
+        const auto partitions{ mMeshesVisible ? world.mPartitions.GetCount() : 0u };
+        mFirstPartitions.Prepare( context, partitions, 1 );
+
+        if ( view.mOcclusion ) {
+            mFinalPartitions.Prepare( context, partitions, 1 );
         }
 
         SortBlendDraws();
@@ -1083,6 +1201,8 @@ namespace mikoto::renderer {
 
         auto cullView{ BuildCullView( view.mOcclusion ) };
         cullView.mHiZFrame = view.mHiZFrame.mHandle ? context.GetAddress( view.mHiZFrame ) : 0;
+        cullView.mHistory = view.mHistory.mHandle ? context.GetAddress( view.mHistory ) : 0;
+        cullView.mFlags |= view.mClusters ? kGeometryCullVirtualBit : 0u;
         context.UploadValue( view.mCullView, 0, cullView );
     }
 
@@ -1090,7 +1210,7 @@ namespace mikoto::renderer {
     // GeometryModule: camera culling
     // ------------------------------------------------------------------------------------
 
-    auto GeometryModule::RegisterViewLists( FrameGraph &graph ) -> void {
+    auto GeometryModule::RegisterViewLists( FrameGraph &graph, const uint2 &size ) -> void {
         auto &view{ graph.GetOrCreate<GeometryViewInfo>() };
         view.mOcclusion = mOcclusionCullingEnabled;
         view.mIndirectCount = mIndirectCount;
@@ -1111,6 +1231,7 @@ namespace mikoto::renderer {
         }
 
         view.mCullView = CreateBuffer( graph, "GeometryCullView", sizeof( GeometryCullView ) );
+        view.mImpostors = CreateBuffer( graph, "GeometryImpostorCards", 65'536, rhi::BufferUsageFlagsBits::IndirectDraw );
         view.mStatistics = CreateBuffer( graph, "GeometryCullStatistics", kGeometryCullStatisticCount * sizeof( u32 ) );
         view.mStatisticsReadback = graph.Create( FGBufferDescription{}
             .SetName( "GeometryCullStatistics_Readback" )
@@ -1122,14 +1243,58 @@ namespace mikoto::renderer {
         if ( mOcclusionCullingEnabled ) {
             view.mHistory = CreateBuffer( graph, "GeometryVisibilityHistory", 65'536 );
             view.mHiZFrame = CreateBuffer( graph, "GeometryHiZFrame", sizeof( GeometryHiZFrame ) );
+            mHiZSize = size;
+            view.mHiZ = graph.Create( FGTextureDescription{}
+                .SetName( "GeometryHiZ" )
+                .SetWidth( size.x )
+                .SetHeight( size.y )
+                .SetMipCount( GetHiZLevels( size ) )
+                .SetFormat( rhi::Format::eR32_FLOAT )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
         }
-
     }
 
-    auto GeometryModule::RegisterCameraCulling( FrameGraph &graph ) -> void {
+    auto GeometryModule::RegisterClusterCulling( FrameGraph &graph, VirtualPhase phase ) -> void {
+        auto &view{ graph.GetOrCreate<GeometryViewInfo>() };
+
+        if ( !mVirtualGeometryEnabled || ( phase == VirtualPhase::eSecond && !view.mOcclusion ) ) {
+            return;
+        }
+
+        if ( phase == VirtualPhase::eFirst ) {
+            view.mClusters = &mClusterCulling;
+            mClusterCulling.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
+                views.push_back( BuildCullView( false ) );
+            } );
+
+            if ( view.mOcclusion ) {
+                mClusterCulling.SetOcclusion( view.mHiZ, view.mHiZFrame, [this, pyramid = view.mHiZ]( TransferContext &context ) {
+                    auto last{ mLastHiZ };
+                    last.mEnabled = mOcclusionHistoryValid && !mCullingDebugCamera ? last.mEnabled : 0u;
+                    last.mPyramid = context.GetSRV( pyramid );
+                    return last;
+                } );
+            }
+
+            mClusterCulling.Register( graph, VirtualCullingDescription{
+                .mName = "Clusters",
+                .mHasOcclusion = view.mOcclusion,
+                .mListsSmall = mComputeClustersEnabled,
+            } );
+        }
+
+        mClusterCulling.RegisterPhase( graph, phase );
+
+        if ( phase == VirtualPhase::eSecond || !view.mOcclusion ) {
+            mClusterCulling.RegisterReadback( graph );
+        }
+    }
+
+    auto GeometryModule::RegisterCameraCulling( FrameGraph &graph, rhi::RenderResolution resolution ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        RegisterViewLists( graph );
+        const auto [width, height]{ rhi::InferDimensions( resolution ) };
+        RegisterViewLists( graph, uint2{ width, height } );
 
         mResetPipeline = CreatePipeline( graph, "GeometryCullReset_Pipeline", "GeometryCullReset_Comp.slang" );
         mCullPipeline = CreatePipeline( graph, "GeometryCull_Pipeline", "GeometryCull_Comp.slang" );
@@ -1137,11 +1302,21 @@ namespace mikoto::renderer {
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         const auto &view{ graph.GetData<GeometryViewInfo>() };
+        mFirstPartitions.Create( graph, mOcclusionCullingEnabled ? "GeometryCullSeed" : "GeometryCull" );
+
+        if ( mOcclusionCullingEnabled ) {
+            mFinalPartitions.Create( graph, "GeometryCullFinal" );
+        }
 
         // Stream storage, blend order and the cull view of this camera.
         {
             auto task{ FGTask::Transfer( "GeometryPrepareView" ) };
-            task.CopyDestination( view.mCullView ).CopyDestination( view.mBlendOrder );
+            task.CopyDestination( view.mCullView ).CopyDestination( view.mBlendOrder ).CopyDestination( view.mImpostors );
+            mFirstPartitions.UsePrepare( task );
+
+            if ( mOcclusionCullingEnabled ) {
+                mFinalPartitions.UsePrepare( task );
+            }
 
             for ( const auto &list: view.mStreams ) {
                 if ( list.mCommands.mHandle ) {
@@ -1236,6 +1411,8 @@ namespace mikoto::renderer {
                 .mInside = counts[as<usize>( GeometryCullStatistic::eInside )],
                 .mOccluded = counts[as<usize>( GeometryCullStatistic::eOccluded )],
                 .mVisible = counts[as<usize>( GeometryCullStatistic::eVisible )],
+                .mTriangles = counts[as<usize>( GeometryCullStatistic::eTriangles )],
+                .mFullTriangles = counts[as<usize>( GeometryCullStatistic::eFullTriangles )],
                 .mValid = true,
             };
         }, true );
@@ -1249,11 +1426,22 @@ namespace mikoto::renderer {
         // The camera's last cull counts: the final cull, or the only one without occlusion.
         const bool counts{ finalCull || !view.mOcclusion };
 
+        auto &partitions{ finalCull ? mFinalPartitions : mFirstPartitions };
+        partitions.Register( graph, PartitionCullingDescription{
+            .mViews = view.mCullView,
+            .mViewStride = sizeof( GeometryCullView ),
+            .mPyramid = finalCull ? view.mHiZ : FGTextureHandle{},
+            .mPyramidRecord = finalCull ? view.mHiZFrame : FGBufferHandle{},
+            .mStatistics = counts ? view.mStatistics : FGBufferHandle{},
+        } );
+
         auto task{ FGTask::Compute( name ) };
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
+        partitions.Use( task );
         task.Reads( scene.mCameraDrawBuffer )
             .Reads( view.mCullView )
             .ReadsWrites( list.mCommands )
+            .ReadsWrites( view.mImpostors )
             .Writes( list.mInstances );
 
         if ( counts ) {
@@ -1278,9 +1466,7 @@ namespace mikoto::renderer {
                 task.Writes( recovery.mJobs ).ReadsWrites( recovery.mCounts );
             }
 
-            for ( u32 level{}; level < view.mHiZLevelCount; ++level ) {
-                task.Reads( view.mHiZLevels[level] );
-            }
+            task.Reads( view.mHiZ );
         }
 
         graph.AddTask( task.Executes( [this, stream, finalCull, counts]( ComputeContext &context, Blackboard &blackboard ) {
@@ -1288,9 +1474,9 @@ namespace mikoto::renderer {
             const auto &view{ blackboard.Get<GeometryViewInfo>() };
             const auto &list{ view.mStreams[as<usize>( stream )] };
             const auto &recovery{ view.mStreams[as<usize>( GeometryStream::eRecovery )] };
-            const auto slots{ info.mInstanceSlotCount };
+            const auto &partitions{ finalCull ? mFinalPartitions : mFirstPartitions };
 
-            if ( slots == 0 || !info.mMeshesVisible ) {
+            if ( !info.mMeshesVisible ) {
                 return;
             }
 
@@ -1309,18 +1495,18 @@ namespace mikoto::renderer {
                 .mInstances = address( list.mInstances ),
                 .mRecovery = finalCull ? address( recovery.mCommands ) : 0,
                 .mRecoveryInstances = finalCull ? address( recovery.mInstances ) : 0,
-                .mHistory = address( view.mHistory ),
+                .mPartitions = partitions.GetList( context ),
                 .mJobs = mUseMeshShaders ? address( list.mJobs ) : 0,
                 .mJobCounts = mUseMeshShaders ? address( list.mCounts ) + 4 * sizeof( u32 ) : 0,
                 .mRecoveryJobs = mUseMeshShaders && finalCull ? address( recovery.mJobs ) : 0,
                 .mRecoveryJobCounts = mUseMeshShaders && finalCull ? address( recovery.mCounts ) + 4 * sizeof( u32 ) : 0,
                 .mStatistics = counts ? address( view.mStatistics ) : 0,
-                .mSlotCount = slots,
+                .mImpostors = mWorld->mImpostorPlacements.empty() || !mImpostorsEnabled ? 0 : address( view.mImpostors ),
                 .mMode = mode,
                 .mCommandStride = drawCount * 2,
                 .mJobCapacity = view.mJobCapacity,
             } );
-            context.Dispatch( GetGroupCount( slots, kGeometryCullGroupSize ), 1, 1 );
+            partitions.Dispatch( context );
 
             if ( finalCull ) {
                 mOcclusionHistoryValid = true;
@@ -1376,85 +1562,70 @@ namespace mikoto::renderer {
         } ) );
     }
 
-    auto GeometryModule::RegisterHiZ( FrameGraph &graph, uint2 size ) -> void {
-        auto &view{ graph.GetOrCreate<GeometryViewInfo>() };
+    auto GeometryModule::RegisterHiZ( FrameGraph &graph ) -> void {
+        const auto &view{ graph.GetData<GeometryViewInfo>() };
         mHiZPipeline = CreatePipeline( graph, "GeometryHiZBuild_Pipeline", "GeometryHiZBuild_Comp.slang" );
 
-        auto sourceSize{ size };
-        auto levelSize{ size };
+        const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
+        const auto size{ mHiZSize };
+        const auto levels{ GetHiZLevels( size ) };
 
-        // One texture per level keeps every reduction dependency explicit in the graph.
-        for ( u32 level{}; level < kGeometryHiZMaxLevels; ++level ) {
-            view.mHiZLevels[level] = graph.Create( FGTextureDescription{}
-                .SetName( string::Format( "GeometryHiZ_Level{}", level ) )
-                .SetWidth( levelSize.x )
-                .SetHeight( levelSize.y )
-                .SetFormat( rhi::Format::eR32_FLOAT )
-                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
+        graph.AddTask( FGTask::Compute( "GeometryHiZ_Build" )
+            .Reads( depth )
+            .Writes( view.mHiZ )
+            .Executes( [this, depth, pyramid = view.mHiZ, size, levels]( ComputeContext &context, Blackboard & ) {
+                struct Parameters {
+                    u32 mSource{};
+                    u32 mTarget{};
+                    uint2 mSourceSize{};
+                    uint2 mTargetSize{};
+                    u32 mCopy{};
+                };
 
-            const auto source{ level == 0 ? graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget : view.mHiZLevels[level - 1] };
-            const auto target{ view.mHiZLevels[level] };
+                context.Bind( mHiZPipeline );
 
-            graph.AddTask( FGTask::Compute( string::Format( "GeometryHiZ_Build{}", level ) )
-                .Reads( source )
-                .Writes( target )
-                .Executes( [this, source, target, sourceSize, levelSize, level]( ComputeContext &context, Blackboard & ) {
-                    struct Parameters {
-                        u32 mSource{};
-                        u32 mTarget{};
-                        uint2 mSourceSize{};
-                        uint2 mTargetSize{};
-                        u32 mCopy{};
-                    };
+                for ( u32 level{}; level < levels; ++level ) {
+                    if ( level > 0 ) {
+                        context.WaitForWrites( pyramid );
+                    }
 
-                    context.Bind( mHiZPipeline );
+                    const auto levelSize{ glm::max( size >> level, 1u ) };
+
                     context.SetParameters( Parameters{
-                        .mSource = context.GetSRV( source ),
-                        .mTarget = context.GetUAV( target ),
-                        .mSourceSize = sourceSize,
+                        .mSource = level == 0 ? context.GetSRV( depth ) : context.GetUAV( pyramid, level - 1 ),
+                        .mTarget = context.GetUAV( pyramid, level ),
+                        .mSourceSize = level == 0 ? size : glm::max( size >> ( level - 1 ), 1u ),
                         .mTargetSize = levelSize,
                         .mCopy = level == 0 ? 1u : 0u,
                     } );
                     context.Dispatch( GetGroupCount( levelSize.x, kHiZBuildGroupSize ), GetGroupCount( levelSize.y, kHiZBuildGroupSize ), 1 );
-                } ) );
-
-            view.mHiZLevelCount = level + 1;
-
-            if ( levelSize.x == 1 && levelSize.y == 1 ) {
-                break;
-            }
-
-            sourceSize = levelSize;
-            levelSize = ( levelSize + 1u ) / 2u;
-        }
+                }
+            } ) );
 
         auto task{ FGTask::Transfer( "GeometryHiZFrame_Upload" ) };
         task.CopyDestination( view.mHiZFrame );
 
-        graph.AddTask( task.Executes( [this, size]( TransferContext &context, Blackboard &blackboard ) {
+        graph.AddTask( task.Executes( [this, size, levels]( TransferContext &context, Blackboard &blackboard ) {
             const auto &view{ blackboard.Get<GeometryViewInfo>() };
-            GeometryHiZFrame frame{
-                .mViewProjection = mCamera ? mCamera->GetViewProjection() : float4x4{ 1.0f },
+            const GeometryHiZFrame frame{
+                .mViewProjection = mCamera ? mFilmShift * mCamera->GetViewProjection() : float4x4{ 1.0f },
                 .mDimensions = size,
-                .mLevelCount = view.mHiZLevelCount,
+                .mLevelCount = levels,
                 .mEnabled = mCamera && !mCullingDebugCamera ? 1u : 0u,
+                .mPyramid = context.GetSRV( view.mHiZ ),
             };
 
-            for ( u32 level{}; level < view.mHiZLevelCount; ++level ) {
-                frame.mLevels[level] = context.GetSRV( view.mHiZLevels[level] );
-            }
-
             context.UploadValue( view.mHiZFrame, 0, frame );
+            mLastHiZ = frame;
         } ) );
     }
 
-    auto GeometryModule::RegisterOcclusionCulling( FrameGraph &graph, rhi::RenderResolution resolution ) -> void {
+    auto GeometryModule::RegisterOcclusionCulling( FrameGraph &graph ) -> void {
         if ( !mOcclusionCullingEnabled ) {
             return;
         }
 
-        const auto dimensions{ rhi::InferDimensions( resolution ) };
-        RegisterHiZ( graph, uint2{ dimensions.first, dimensions.second } );
+        RegisterHiZ( graph );
         RegisterCull( graph, "GeometryCullFinal", GeometryStream::eFinal, true );
         RegisterFinalize( graph, GeometryStream::eFinal );
         RegisterFinalize( graph, GeometryStream::eRecovery );

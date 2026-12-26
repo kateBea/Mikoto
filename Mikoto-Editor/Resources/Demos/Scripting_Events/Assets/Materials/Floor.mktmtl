@@ -69,6 +69,7 @@ Material:
     Checkerboard:
       Enabled: true
       CellSize: 1
-      ColorA: [0.045, 0.048, 0.052]
-      ColorB: [0.3, 0.32, 0.34]
+      LineWidth: 0.02
+      ColorA: [0.22, 0.22, 0.2244]
+      ColorB: [0.13, 0.13, 0.1326]
       Offset: [0, 0, 0]

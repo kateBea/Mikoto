@@ -71,6 +71,7 @@ void main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,
         ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+    SetMaterialGraphView( graphInput, LoadBufferValue<CameraInfo>( parameters.mCameraBda, 0 ) );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mBasicSamplerID], GraphOpacity ) );
@@ -95,6 +96,6 @@ void main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         return;
     }
 
-    float3 filter = frame.mChannels > 1 ? material.mBaseColorWeight.rgb * DecodeMaterialColor( texel.rgb ) : float3( 0.0 );
+    float3 filter = frame.mChannels > 1 ? material.mBaseColorWeight.rgb * GetMaterialMapColor( material, MaterialMapBaseColor, texel.rgb ) : float3( 0.0 );
     TransparencySplat( frame, input.mPosition.xy, depth, TransparencyExtinction( alpha, filter ) );
 }

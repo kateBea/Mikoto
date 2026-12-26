@@ -42,6 +42,7 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Application/EditorRestart.hh>
 #include <Application/EditorFolders.hh>
 #include <Application/EditorPaths.hh>
 #include <Application/ModelImport.hh>
@@ -118,12 +119,10 @@
 
 namespace mikoto::editor {
 
-    // Shows the world's sky when it has one, otherwise the clear colour, exposed like a new camera.
+    // Shows the world's sky when it has one, otherwise the clear colour.
     static auto GetCameralessLook( const scene::World &world ) -> scene::CameraLook {
         const bool sky{ world.GetEnvironmentMaterial() || world.GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
         auto look{ kDefaultViewLook };
-        look.mGamma = scene::kDefaultCameraGamma;
-        look.mExposure = scene::kDefaultCameraExposure;
         look.mClearFlags = sky ? scene::CameraClearFlags::eSkybox : scene::CameraClearFlags::eClearColor;
         return look;
     }
@@ -509,11 +508,13 @@ namespace mikoto::editor {
             }
         }
 
-        auto look{ primary ? primary->GetCamera().GetLook() : GetCameralessLook( scene ) };
+        const auto look{ primary ? primary->GetCamera().GetLook() : GetCameralessLook( scene ) };
         const auto &view{ mContext.mEditorState->mViewSettings };
 
-        if ( view.mExposureOverride ) {
-            look.mExposure = view.mExposure;
+        auto exposure{ primary ? primary->GetCamera().GetExposureSettings() : scene::ExposureSettings{} };
+
+        if ( view.mFixedExposure ) {
+            exposure = { .mMode = scene::ExposureMode::eManual, .mManualEv = view.mFixedEv };
         }
 
         auto &editorCamera{ *mContext.mEditorCamera };
@@ -526,7 +527,7 @@ namespace mikoto::editor {
         auto lens{ primary ? primary->GetCamera().GetDepthOfFieldSettings() : scene::DepthOfFieldSettings{} };
         lens.mUsePhysicalLens = false;
         editorCamera.SetDepthOfFieldSettings( lens );
-        editorCamera.SetAutoExposureSettings( primary ? primary->GetCamera().GetAutoExposureSettings() : scene::kCameraAutoExposure );
+        editorCamera.SetExposureSettings( exposure );
     }
 
     auto EditorWorkspace::ActivateScene( scene::World *scene, const filesystem::Path &path ) -> void {
@@ -949,6 +950,10 @@ namespace mikoto::editor {
             DrawStartScreen();
         }
 
+        if ( auto startup{ TakeStartupProject() }; !startup.IsEmpty() ) {
+            OpenProject( eastl::move( startup ) );
+        }
+
         auto project{ mContext.mWorldSelector.Draw( mContext.mDevice, mContext.mWorkspacePosition, mContext.mWorkspaceSize, mContext.mEditorState->HasWorkspace() ) };
         if ( !project.IsEmpty() ) {
             OpenProject( eastl::move( project ) );
@@ -1033,6 +1038,7 @@ namespace mikoto::editor {
             ImGui::SameLine();
 
             if ( imgui::widget::AccentButton( MKT_LOC( "editor_layer_cancel" ).c_str(), buttonSize ) ) {
+                CancelRestart();
                 mContext.mPendingWorkspaceAction = WorkspaceAction::eNone;
                 mPendingWorkspacePath = filesystem::Path{};
                 ImGui::CloseCurrentPopup();

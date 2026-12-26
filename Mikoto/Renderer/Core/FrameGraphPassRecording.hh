@@ -30,6 +30,7 @@
 namespace mikoto::renderer {
 
     namespace rhi {
+        class DescriptorHeap;
         class IBuffer;
         class ICommandList;
         class IGpuDevice;
@@ -41,7 +42,6 @@ namespace mikoto::renderer {
     struct FrameGraphPass;
     struct FGNodeControl;
     class FGResourceManager;
-    class FrameGraphDescriptorAllocator;
 
     /** Push-constant writes are made of 32-bit values on every backend. */
     inline constexpr core::u32 kParameterAlignment{ 4 };
@@ -58,11 +58,11 @@ namespace mikoto::renderer {
      */
     class FGPassRecording final {
     public:
-        /** Bindless graphs pass their descriptor allocator and shared layout; graphs without
-         * bindless tables pass neither and bind fixed slots per draw (SetBinding).
+        /** Bindless graphs pass the shared layout; graphs without the device's descriptor heap pass
+         * none and bind fixed slots per draw (SetBinding).
          */
         FGPassRecording( FrameGraphPass &pass, const FGNodeControl &control, FGResourceManager &resources, rhi::IGpuDevice *device,
-            FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands,
+            rhi::IPipelineLayout *layout, rhi::ICommandList &commands,
             GpuProfiler *profiler );
 
         auto NoteLookUp( FGResourceHandle handle ) -> void;
@@ -121,7 +121,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetCommands() -> rhi::ICommandList &;
         MKT_NODISCARD auto GetResources() -> FGResourceManager &;
         MKT_NODISCARD auto GetLayout() -> rhi::IPipelineLayout &;
-        MKT_NODISCARD auto GetDescriptors() -> FrameGraphDescriptorAllocator &;
+        /** Where shaders find resources by number. Throws in a graph that binds fixed slots. */
+        MKT_NODISCARD auto GetDescriptors() -> rhi::DescriptorHeap &;
 
         /** Native objects behind graph handles, resolved at each use: storage can be
          * replaced, aliased or swapped between frames. Each lookup notes the use.
@@ -146,7 +147,6 @@ namespace mikoto::renderer {
 
         FGResourceManager &mResources;
         rhi::IGpuDevice *mDevice{};
-        FrameGraphDescriptorAllocator *mDescriptors{};
 
         rhi::IPipelineLayout *mLayout{};
         rhi::ICommandList &mCommands;

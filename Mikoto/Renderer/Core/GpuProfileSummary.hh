@@ -60,9 +60,16 @@ namespace mikoto::renderer {
 
         GpuTiming mFrame{};
         GpuTiming mOverlap{};
+        GpuTiming mWaiting{};
         eastl::array<GpuTiming, kGpuQueueCount> mBusy{};
 
         eastl::vector<GpuGroupSummary> mGroups{}; /**< In the order of the frame. */
+
+        /** The slowest and fastest the graphics card ran in these frames, in megahertz. Zero when unknown. */
+        core::f32 mLowestClock{};
+        core::f32 mHighestClock{};
+
+        bool mIsAlone{}; /**< The newest frame kept its passes apart ( GpuDetail::eAlone ). */
     };
 
     /**
@@ -77,6 +84,12 @@ namespace mikoto::renderer {
 
     /** The color of a group wherever it is shown. It never changes, however a list is sorted. */
     MKT_NODISCARD auto GetGpuGroupColor( eastl::string_view group ) -> core::float3;
+
+    /** How far two middle values can be apart by chance alone. A smaller difference says nothing. */
+    MKT_NODISCARD auto GetGpuNoise( const GpuTiming &first, const GpuTiming &second ) -> core::f64;
+
+    /** Whether the clocks of two groups of frames differ so much that their times can't be compared. */
+    MKT_NODISCARD auto HasClockMoved( core::f32 lowest, core::f32 highest ) -> bool;
 
     /** The middle, slow and worst of a list of times. Reorders it. */
     MKT_NODISCARD auto GetGpuTiming( eastl::span<core::f64> milliseconds ) -> GpuTiming;

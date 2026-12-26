@@ -28,8 +28,9 @@
 #pragma once
 
 #include "PathTracing_Bssrdf.slang"
+#include "PathTracing_Signals.slang"
 #include "Restir_Surface.slang"
-#include "RadianceCache.slang"
+#include "PathTracing_RadianceCache.slang"
 #if defined( MKT_PATH_GUIDING )
 #include "PathGuiding.slang"
 #endif
@@ -181,6 +182,15 @@ SampledSpectrum TracePathWithHitDistance(
     SampledSpectrum restirThroughput = SampledSpectrum( 0.0 );
     SampledSpectrum radianceBeforeRestirSample = SampledSpectrum( 0.0 );
 
+#if defined( MKT_HYBRID_SIGNALS )
+    // Raster drew the first surface, and this path is its bounce.
+    if ( gFirstBouncePdf > 0.0 ) {
+        isRecordingRestirSample = true;
+        restirPdf = gFirstBouncePdf;
+        restirThroughput = SampledSpectrum( 1.0 );
+    }
+#endif
+
     // ReSTIR PT ( RestirPT_Comp ): the first surface's reflected bounce goes on only to the light it
     // reaches straight away ( its emitter or sky hit, weighted against next-event estimation as
     // always ); every vertex after belongs to the PT passes. Transmission and subsurface walks stay here.
@@ -209,13 +219,32 @@ SampledSpectrum TracePathWithHitDistance(
 #endif
     bool hasRoughBounce = false;
 
+#if defined( MKT_SPLIT_SIGNALS )
+    SignalSplitter signals = ( SignalSplitter )0;
+#endif
+
     while ( true ) {
         // Intersection and medium segment: stop free flight at the nearest surface.
         // Find the surface first so medium sampling can stop at its boundary.
         Surface surface;
         Hit hit;
 
-        bool hasSurfaceIntersection = IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, surface, hit );
+        bool hasSurfaceIntersection;
+#if defined( MKT_KNOWN_FIRST_HIT )
+        if ( gFirstHit.mIsKnown && depth == 0 && nullCrossings == 0 ) {
+            surface = gFirstHit.mSurface;
+            hit = gFirstHit.mHit;
+            hasSurfaceIntersection = gFirstHit.mHasSurface;
+        }
+        else
+#endif
+        {
+            hasSurfaceIntersection = IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, surface, hit );
+        }
+
+#if defined( MKT_SPLIT_SIGNALS )
+        signals.RecordHitDistance( hasSurfaceIntersection ? min( hit.mDistance, kMaxDenoiserHitDistance ) : kMaxDenoiserHitDistance );
+#endif
 
         float catcherDistance;
         if ( isCameraPath && depth == 0 && nullCrossings == 0 && HitsShadowCatcher( origin, direction, hasSurfaceIntersection, hit.mDistance, catcherDistance ) ) {
@@ -237,7 +266,9 @@ SampledSpectrum TracePathWithHitDistance(
             // Delta tracking takes a varying number of steps: they draw from a generator seeded by
             // two fixed sampler dimensions ( PBRT VolPathIntegrator::Li ).
             PcgRng tracking = MakeSegmentRng( random.Get1D(), random.Get1D() );
-            hasMediumScatteringEvent = SampleSceneFog( origin, direction, hasSurfaceIntersection ? hit.mDistance : RAY_MAX_DISTANCE, tracking, lambda, distance, mediumWeight, fogMedium );
+            SampledSpectrum fire;
+            hasMediumScatteringEvent = SampleSceneFog( origin, direction, hasSurfaceIntersection ? hit.mDistance : RAY_MAX_DISTANCE, tracking, lambda, distance, mediumWeight, fire, fogMedium );
+            radiance += throughput * fire;
         }
         else {
             float2 mediumSample = random.Get2D();
@@ -343,16 +374,18 @@ SampledSpectrum TracePathWithHitDistance(
                 break;
             }
 
-            // The radiance cache stands in for the rest of the path: on the DLSS RR input after the
-            // first bounce, on an update path past the surfaces it records. Only where the bounce
+            // The radiance cache stands in for the rest of the path: after the first bounce ( raster has
+            // made it already ), on an update path past the surfaces it records. Only where the bounce
             // that arrived here covers a voxel, so the cache's blocks never show.
-            bool mayEndInCache = gRadianceCacheMode == kRadianceCacheQuery ? depth > 0
+            bool mayEndInCache = gRadianceCacheMode == kRadianceCacheQuery ? depth > 0 || !isCameraPath
                                                                            : gRadianceCacheMode == kRadianceCacheUpdate && cachePath.mCount == kRadianceCacheUpdateVertices;
 
             if ( mayEndInCache && CoversRadianceCacheVoxel( cacheFrame, surface.mPosition, hit.mDistance, previous.mBSDFPDF ) ) {
                 float3 cached;
+                float3 facing = GetFacingGeometricNormal( surface, direction );
+                float3 position = JitterRadianceCachePosition( cacheFrame, surface.mPosition, facing, float3( random.Get2D(), random.Get1D() ) );
 
-                if ( LookupRadianceCache( cacheFrame, surface.mPosition, GetFacingGeometricNormal( surface, direction ), cached ) ) {
+                if ( LookupRadianceCache( cacheFrame, position, facing, cached ) ) {
                     radiance += throughput * lambda.Illuminant( cached );
                     break;
                 }
@@ -418,9 +451,14 @@ SampledSpectrum TracePathWithHitDistance(
         bool hasSkippedDirectLighting = false;
 
         if ( isRestirVertex ) {
-            StoreRestirSurface( GetPathPixel(), surface, hit, view );
+            StoreRestirSurface( gRestirPixel, surface, hit, view );
             gWritesRestirSurface = false;
         }
+
+#if defined( MKT_SPLIT_SIGNALS )
+        // Everything gathered so far is left as it is; what this vertex scatters is what gets filtered.
+        bool isSignalVertex = signals.BeginVertex( surface, isMediumVertex, radiance );
+#endif
 
 #if defined( MKT_PATH_GUIDING )
         if ( isGuided && IsPathGuidingSurface( surface ) ) {
@@ -435,10 +473,22 @@ SampledSpectrum TracePathWithHitDistance(
                 SkipDirectLighting( random );
             }
             else {
-                radiance += throughput * SampleDirectLighting( surface, view, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
+                SampledSpectrum direct = throughput * SampleDirectLighting( surface, view, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
+                radiance += direct;
+#if defined( MKT_SPLIT_SIGNALS )
+                if ( isSignalVertex && !isSubsurfaceExit ) {
+                    signals.mDiffuse += direct * gDirectDiffuseShare;
+                }
+#endif
             }
 
             sample = SampleBSDF( surface, view, random, lambda );
+
+#if defined( MKT_SPLIT_SIGNALS )
+            if ( isSignalVertex && !isSubsurfaceExit ) {
+                signals.BeginBounce( GetDiffuseShare( surface, view, sample.mDirection, lambda, sample.mValue ), radiance );
+            }
+#endif
 
 #if defined( MKT_PATH_GUIDING )
             if ( gPathGuide.mActive ) {
@@ -485,6 +535,10 @@ SampledSpectrum TracePathWithHitDistance(
         if ( !isPathAlive ) {
             break;
         }
+
+#if defined( MKT_SPLIT_SIGNALS )
+        signals.EndVertex( sample.mIsTransmitted, radiance );
+#endif
 
         // ReSTIR GI takes the first surface's rough reflections; smooth surfaces, transmission and
         // subsurface walks keep their own bounce.
@@ -554,7 +608,7 @@ SampledSpectrum TracePathWithHitDistance(
             if ( vertex < cachePath.mCount ) {
                 SampledSpectrum gathered = radiance - cachePath.mRadianceBefore[vertex];
                 SampledSpectrum reflected = select( cachePath.mThroughput[vertex] > 0.0, gathered / max( cachePath.mThroughput[vertex], 1e-20 ), 0.0 );
-                AddRadianceCacheSample( cacheFrame, cachePath.mSlots[vertex], lambda.ToRgb( reflected ) );
+                AddRadianceCacheSample( cacheFrame, cachePath.mSlots[vertex], lambda.ToRgb( reflected ), min( vertex, kRadianceCacheMaxRank ) );
             }
         }
     }
@@ -562,9 +616,13 @@ SampledSpectrum TracePathWithHitDistance(
     if ( hasRestirSample ) {
         SampledSpectrum returned = radiance - radianceBeforeRestirSample;
         SampledSpectrum incoming = select( restirThroughput > 0.0, returned / max( restirThroughput, 1e-20 ), 0.0 );
-        StoreRestirGiSample( GetPathPixel(), restirPosition, restirNormal, lambda.ToRgb( incoming ), restirPdf );
+        StoreRestirGiSample( gRestirPixel, restirPosition, restirNormal, lambda.ToRgb( incoming ), restirPdf );
         radiance = radianceBeforeRestirSample;
     }
+
+#if defined( MKT_SPLIT_SIGNALS )
+    gPathSignals = signals.Finish( radiance, lambda );
+#endif
 
     return radiance;
 }

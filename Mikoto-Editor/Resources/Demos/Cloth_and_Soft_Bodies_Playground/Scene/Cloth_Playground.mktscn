@@ -24,6 +24,54 @@
   },
   "Objects": [
     {
+      "Type": 0,
+      "ID": 217,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -458,30 +506,18 @@
           0.025,
           0.035,
           1
-        ],
-        "Gamma": 2.2,
-        "Exposure": 1,
-        "AutoExposure": {
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
           "Enabled": true,
-          "Scope": 1,
-          "Metering": 0,
-          "VolumeEntityID": 0,
-          "MinimumEv": 14.827,
-          "MaximumEv": 31.253,
-          "Compensation": 0.0,
-          "LowPercentile": 0.02,
-          "HighPercentile": 0.98,
-          "SpeedUp": 3.0,
-          "SpeedDown": 1.0,
-          "MiddleGrey": 0.18,
-          "PerceivedLightness": 0.0,
-          "HistogramMinimum": -12.0,
-          "HistogramMaximum": 20.0,
-          "ShutterSeconds": 0.008,
-          "Iso": 100.0,
-          "LensTransmission": 0.78
+          "Fields": "{\"MoveSpeed\":8}"
         }
-      }
+      ]
     },
     {
       "Type": 3,
@@ -522,7 +558,7 @@
             -0.44,
             -0.62
           ],
-          "Illuminance": 640000,
+          "Illuminance": 120000,
           "CastShadows": true,
           "AngularRadius": 0.266
         }
@@ -2761,6 +2797,182 @@
         "OcclusionDistance": 50,
         "OcclusionSamplesPerFrame": 2
       }
+    },
+    {
+      "Type": 0,
+      "ID": 212,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 213,
+          "TagComponent": {
+            "Name": "Station / Flags",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -7.0,
+              3.0,
+              1.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Flags\",\"Order\":1,\"Size\":[16.0,13.0,31.0],\"Stand\":[-3.0,5.0,10.5],\"Target\":[3.0,8.0,-10.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 214,
+          "TagComponent": {
+            "Name": "Station / Tablecloths",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -1.1,
+              15.75
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Tablecloths\",\"Order\":2,\"Size\":[5.0,7.1,19.5],\"Stand\":[0.0,4.6,7.25],\"Target\":[0.0,2.5,-7.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 215,
+          "TagComponent": {
+            "Name": "Station / Drapes",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.0,
+              -0.1,
+              4.2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Drapes\",\"Order\":3,\"Size\":[3.0,4.2,8.4],\"Stand\":[0.0,2.7,2.7],\"Target\":[0.0,1.5,-2.7]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 216,
+          "TagComponent": {
+            "Name": "Station / Soft bodies",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              6.4,
+              0.0,
+              5.375
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Soft bodies\",\"Order\":4,\"Size\":[2.4,3.8,5.45],\"Stand\":[0.0,2.6,1.525],\"Target\":[0.0,1.2,-1.525]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

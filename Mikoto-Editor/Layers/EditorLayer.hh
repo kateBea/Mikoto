@@ -54,6 +54,8 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto UpdateEditorServices() -> void;
+        /** Photographs imported plants, and loads models again whose pictures are new. */
+        auto UpdateImpostors() -> void;
         auto RenderWorkspace( float timeStep ) -> void;
         auto DrawLoadingWorkspace( float timeStep ) -> void;
         auto UpdateWorkspaceViews( float timeStep ) -> void;

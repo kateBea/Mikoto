@@ -21,10 +21,10 @@
 //
 //   candidates: DI streams light-tree candidates into a reservoir ( RIS ); GI takes the trace's own
 //               bounce as its one candidate. Each is then reused temporally with last frame's final
-//               reservoirs, found through the DLSS motion of the hit
+//               reservoirs, found through the motion of the hit
 //   shading:    spatial reuse among the resampled neighbours, stored as this frame's final
 //               reservoir, then the exact BSDF and one shadow ray: f · Le · G · W for DI,
-//               f · cos · L · W for GI, added to the noisy colour DLSS RR denoises
+//               f · cos · L · W for GI, added to the noisy picture that gets denoised
 //
 // The trace writes each pixel's surface and leaves out the light ReSTIR adds ( Restir_Surface.slang ).
 
@@ -162,12 +162,12 @@ RTXDI_DISpatialResamplingParameters GetRestirSpatialParameters() {
 }
 
 // f · Le · G · W with the exact surface and BSDF, through one shadow ray.
-float3 ShadeRestirSample( uint2 pixel, RestirFrame frame, RAB_Surface surface, RTXDI_DIReservoir reservoir ) {
+RestirLight ShadeRestirSample( uint2 pixel, RestirFrame frame, RAB_Surface surface, RTXDI_DIReservoir reservoir ) {
     RAB_LightInfo light = RAB_LoadLightInfo( RTXDI_GetDIReservoirLightIndex( reservoir ), false );
     RAB_LightSample sample = RAB_SamplePolymorphicLight( light, surface, RTXDI_GetDIReservoirSampleUV( reservoir ) );
 
     if ( sample.mGeometry <= 0.0 || !any( sample.mRadiance > 0.0 ) ) {
-        return 0.0;
+        return ( RestirLight )0;
     }
 
     float3 view = surface.mRecord.mViewValid.xyz;
@@ -175,22 +175,24 @@ float3 ShadeRestirSample( uint2 pixel, RestirFrame frame, RAB_Surface surface, R
 
     SampledWavelengths lambda = RgbWavelengths();
     float bsdfPdf;
-    float3 reflected = EvaluateBSDF( exact, view, sample.mDirection, lambda, bsdfPdf ).xyz * GetScatteringCosine( exact, sample.mDirection );
+    SampledSpectrum scattered = EvaluateBSDF( exact, view, sample.mDirection, lambda, bsdfPdf );
+    float3 reflected = scattered.xyz * GetScatteringCosine( exact, sample.mDirection );
     float3 contribution = reflected * sample.mRadiance * sample.mGeometry * RTXDI_GetDIReservoirInvPdf( reservoir );
 
     if ( !any( contribution > 0.0 ) ) {
-        return 0.0;
+        return ( RestirLight )0;
     }
 
     float3 direction = sample.mDirection;
     float maximum = RAY_MAX_DISTANCE;
 
     if ( !sample.mIsInfinite && !GetShadowSegment( exact, sample.mPosition, direction, maximum ) ) {
-        return 0.0;
+        return ( RestirLight )0;
     }
 
     PathSampler random = StartPathSampler( pixel, frame.mFrameIndex, kRestirShadowSalt );
-    return contribution * ShadowTransmittance( exact, direction, maximum, LoadCameraMedia(), random, lambda ).xyz;
+    float3 arriving = contribution * ShadowTransmittance( exact, direction, maximum, LoadCameraMedia(), random, lambda ).xyz;
+    return MakeRestirLight( arriving, frame.mDiffuseImage != 0 ? GetDiffuseShare( exact, view, sample.mDirection, lambda, scattered ).xyz : float3( 0.0 ) );
 }
 
 void ShadeRestir( uint2 pixel, RestirFrame frame, RAB_Surface surface ) {
@@ -224,6 +226,10 @@ static const uint kRestirGiMaxAge = 30;
 static const uint kRestirGiSpatialSamples = 2;
 static const float kRestirGiNormalThreshold = 0.6;
 
+// Pixels per block and axis of the image that says where light changed.
+static const uint kRestirLightChangeBlock = 5;
+static const float kRestirLightChangeSensitivity = 4.0;
+
 // The trace's own bounce: one candidate, its weight the inverse of the BSDF's solid-angle density.
 RTXDI_GIReservoir LoadRestirGiCandidate( uint2 pixel, RestirFrame frame ) {
     RestirGiSample sample = LoadBufferValue<RestirGiSample>( frame.mGiSamples, GetRestirSurfaceIndex( frame, pixel ) * sizeof( RestirGiSample ) );
@@ -235,11 +241,34 @@ RTXDI_GIReservoir LoadRestirGiCandidate( uint2 pixel, RestirFrame frame ) {
     return RTXDI_MakeGIReservoir( sample.mPositionPdf.xyz, sample.mNormal.xyz, sample.mRadiance.rgb, sample.mPositionPdf.w );
 }
 
-RTXDI_GITemporalResamplingParameters GetRestirGiTemporalParameters() {
+/** How many frames of samples still count at a pixel: fewer where light just changed ( DenoiserLightChange_Comp ),
+ *  or a lamp that went out would go on lighting its surroundings. */
+uint GetRestirGiHistory( uint2 pixel ) {
+    DenoiserRayData data = GetDenoiserRayData();
+
+    if ( data.mHasLightProbes == 0 ) {
+        return kRestirGiMaxHistory;
+    }
+
+    int2 block = int2( pixel / kRestirLightChangeBlock );
+    int2 last = int2( ( data.mSize - 1 ) / kRestirLightChangeBlock );
+    float2 sum = 0.0;
+
+    for ( int y = -1; y <= 1; ++y ) {
+        for ( int x = -1; x <= 1; ++x ) {
+            sum += RayImages[data.mMotionImages.z][uint2( clamp( block + int2( x, y ), int2( 0 ), last ) )].xy;
+        }
+    }
+
+    float change = saturate( kRestirLightChangeSensitivity * sum.x / max( sum.y, 1e-4 ) );
+    return uint( round( lerp( float( kRestirGiMaxHistory ), 0.0, change ) ) );
+}
+
+RTXDI_GITemporalResamplingParameters GetRestirGiTemporalParameters( uint history ) {
     RTXDI_GITemporalResamplingParameters parameters = ( RTXDI_GITemporalResamplingParameters )0;
     parameters.depthThreshold = kRestirDepthThreshold;
     parameters.normalThreshold = kRestirGiNormalThreshold;
-    parameters.maxHistoryLength = kRestirGiMaxHistory;
+    parameters.maxHistoryLength = history;
     parameters.enableFallbackSampling = 1;
     parameters.biasCorrectionMode = RTXDI_BIAS_CORRECTION_BASIC;
     parameters.maxReservoirAge = kRestirGiMaxAge;
@@ -263,10 +292,12 @@ void ResampleRestirGiTemporally( uint2 pixel, RestirFrame frame, RAB_Surface sur
     if ( RAB_IsSurfaceValid( surface ) ) {
         reservoir = LoadRestirGiCandidate( pixel, frame );
 
-        if ( frame.mHistoryValid != 0 ) {
+        uint history = GetRestirGiHistory( pixel );
+
+        if ( frame.mHistoryValid != 0 && history > 0 ) {
             RTXDI_RandomSamplerState rng = RTXDI_InitRandomSampler( pixel, frame.mFrameIndex, kRestirGiTemporalSeed );
             reservoir = RTXDI_GITemporalResampling( pixel, surface, GetRestirMotion( surface ), GetRestirFinalArray( frame, true ), reservoir, rng,
-                GetRestirRuntimeParameters( frame ), reservoirs, GetRestirGiTemporalParameters() );
+                GetRestirRuntimeParameters( frame ), reservoirs, GetRestirGiTemporalParameters( history ) );
         }
     }
 
@@ -276,35 +307,43 @@ void ResampleRestirGiTemporally( uint2 pixel, RestirFrame frame, RAB_Surface sur
 // f · cos · L · W towards the reservoir's point, with the exact surface and BSDF, through one shadow
 // ray: a neighbour's point may be hidden from this surface. A sky sample stands at
 // kRestirSkyDistance and is tested along its direction to the scene's end.
-float3 ShadeRestirGiSample( uint2 pixel, RestirFrame frame, RAB_Surface surface, RTXDI_GIReservoir reservoir ) {
+RestirLight ShadeRestirGiSample( uint2 pixel, RestirFrame frame, RAB_Surface surface, RTXDI_GIReservoir reservoir ) {
     float3 view = surface.mRecord.mViewValid.xyz;
     Surface exact = EvaluateRestirSurface( surface );
     float3 toSample = reservoir.position - exact.mPosition;
     float distance = length( toSample );
 
     if ( distance <= 0.0 ) {
-        return 0.0;
+        return ( RestirLight )0;
     }
 
     float3 direction = toSample / distance;
     SampledWavelengths lambda = RgbWavelengths();
     float bsdfPdf;
-    float3 reflected = EvaluateBSDF( exact, view, direction, lambda, bsdfPdf ).xyz * GetScatteringCosine( exact, direction );
+    bool isDiffuseOnly = ( frame.mFlags & kRestirDiffuse ) != 0;
+    SampledSpectrum scattered = EvaluateBSDF( exact, view, direction, lambda, bsdfPdf, isDiffuseOnly ? DIFFUSE : ALL_LOBES );
+    float3 reflected = scattered.xyz * GetScatteringCosine( exact, direction );
     float3 contribution = reflected * reservoir.radiance * reservoir.weightSum;
 
     if ( !any( contribution > 0.0 ) ) {
-        return 0.0;
+        return ( RestirLight )0;
     }
 
     float maximum = RAY_MAX_DISTANCE;
     bool isSky = distance >= kRestirSkyDistance * 0.5;
 
     if ( !isSky && !GetShadowSegment( exact, reservoir.position, direction, maximum ) ) {
-        return 0.0;
+        return ( RestirLight )0;
     }
 
     PathSampler random = StartPathSampler( pixel, frame.mFrameIndex, kRestirGiShadowSalt );
-    return contribution * ShadowTransmittance( exact, direction, maximum, LoadCameraMedia(), random, lambda ).xyz;
+    float3 arriving = contribution * ShadowTransmittance( exact, direction, maximum, LoadCameraMedia(), random, lambda ).xyz;
+
+    if ( isDiffuseOnly ) {
+        return MakeRestirLight( arriving, float3( 1.0 ) );
+    }
+
+    return MakeRestirLight( arriving, frame.mDiffuseImage != 0 ? GetDiffuseShare( exact, view, direction, lambda, scattered ).xyz : float3( 0.0 ) );
 }
 
 void ShadeRestirGi( uint2 pixel, RestirFrame frame, RAB_Surface surface ) {

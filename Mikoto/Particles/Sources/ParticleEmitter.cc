@@ -86,6 +86,7 @@ namespace mikoto::particles {
         const auto length{ glm::length( mAxis ) };
         mAxis = length > kMinimumAxisLength ? mAxis / length : float3{ 0.0f, 1.0f, 0.0f };
         mPivot = glm::clamp( mPivot, float2{ 0.0f }, float2{ 1.0f } );
+        mFire = eastl::max( mFire, 0.0f );
         mAspect = eastl::clamp( mAspect, kMinAspect, kMaxAspect );
         mSoftness = eastl::clamp( mSoftness, kMinSoftness, kMaxSoftness );
         mFlipbookColumns = eastl::clamp( mFlipbookColumns, 1u, kMaxFlipbookCells );
@@ -98,6 +99,8 @@ namespace mikoto::particles {
         WriteKey( out, "Facing", mFacing, kFacingKeys );
         WriteKey( out, "Blend", mBlend, kBlendKeys );
         out << YAML::Key << "AfterDepthOfField" << YAML::Value << mAfterDepthOfField;
+        out << YAML::Key << "SixWayLight" << YAML::Value << mSixWayLight;
+        out << YAML::Key << "Fire" << YAML::Value << mFire;
         out << YAML::Key << "Axis" << YAML::Value << YAML::Flow << YAML::BeginSeq << mAxis.x << mAxis.y << mAxis.z << YAML::EndSeq;
         out << YAML::Key << "Pivot" << YAML::Value << YAML::Flow << YAML::BeginSeq << mPivot.x << mPivot.y << YAML::EndSeq;
         out << YAML::Key << "Aspect" << YAML::Value << mAspect;
@@ -121,6 +124,8 @@ namespace mikoto::particles {
         ReadKey( node, "Facing", mFacing, kFacingKeys );
         ReadKey( node, "Blend", mBlend, kBlendKeys );
         mAfterDepthOfField = node["AfterDepthOfField"].as<bool>( mAfterDepthOfField );
+        mSixWayLight = node["SixWayLight"].as<bool>( mSixWayLight );
+        mFire = node["Fire"].as<f32>( mFire );
 
         if ( const auto axis{ node["Axis"] }; axis && axis.IsSequence() && axis.size() == 3 ) {
             mAxis = float3{ axis[0].as<f32>(), axis[1].as<f32>(), axis[2].as<f32>() };

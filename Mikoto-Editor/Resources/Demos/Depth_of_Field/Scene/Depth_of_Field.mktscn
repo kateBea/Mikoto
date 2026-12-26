@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 509,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -17137,6 +17185,10 @@
       },
       "Children": [],
       "CameraComponent": {
+        "Exposure": {
+          "Mode": 1,
+          "ManualEv": 15.1
+        },
         "Projection": 1,
         "Fov": 22.89519252737121,
         "Near": 0.05,
@@ -17155,15 +17207,10 @@
           0.0,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
         "SkyboxBlur": 1,
-        "AutoExposure": {
-          "Enabled": false
-        },
         "DepthOfField": {
           "Enabled": true,
           "Aperture": 1.8,
@@ -17196,7 +17243,7 @@
       "Type": 0,
       "ID": 503,
       "TagComponent": {
-        "Name": "Depth of field HUD",
+        "Name": "Stations",
         "Visibility": true
       },
       "TransformComponent": {
@@ -17217,181 +17264,193 @@
         ],
         "Uniform Scale": false
       },
-      "Children": [],
-      "CanvasComponent": {
-        "Version": 2,
-        "Overlay": true,
-        "ReferenceSize": [
-          1920,
-          1080
-        ],
-        "WorldScale": 0.001,
-        "SortOrder": 10,
-        "Elements": [
-          {
-            "Id": 1,
-            "Parent": 0,
-            "Name": "Shot",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              40,
-              950
-            ],
-            "Size": [
-              1400,
-              34
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              1.0,
-              0.82,
-              0.55,
-              1
-            ],
-            "Text": "",
-            "FontSize": 26,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 504,
+          "TagComponent": {
+            "Name": "Station / Focus rail",
+            "Visibility": true
           },
-          {
-            "Id": 2,
-            "Parent": 0,
-            "Name": "Lens",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+          "TransformComponent": {
             "Position": [
-              40,
-              985
+              -36.0,
+              -0.5396,
+              2.0012
             ],
-            "Size": [
-              1400,
-              30
+            "Rotation": [
+              0,
+              0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
-              1
-            ],
-            "Text": "",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
+            "Uniform Scale": false
           },
-          {
-            "Id": 3,
-            "Parent": 0,
-            "Name": "Help",
-            "Type": 3,
-            "Interactable": false,
-            "Visible": true,
-            "Enabled": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Focus rail\",\"Order\":1,\"Size\":[3.0,3.1396,6.9976],\"Stand\":[0.0,1.6396,1.9988],\"Target\":[0.0,1.5,-1.9988]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 505,
+          "TagComponent": {
+            "Name": "Station / Bokeh",
+            "Visibility": true
+          },
+          "TransformComponent": {
             "Position": [
-              40,
-              1030
+              -18.0,
+              -0.25,
+              2.0
             ],
-            "Size": [
-              1400,
-              30
+            "Rotation": [
+              0,
+              0,
+              0
             ],
             "Scale": [
               1,
+              1,
               1
             ],
-            "Rotation": 0,
-            "Color": [
-              0.93,
-              0.95,
-              1.0,
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Bokeh\",\"Order\":2,\"Size\":[3.0,3.0,7.0],\"Stand\":[0.0,1.5,2.0],\"Target\":[0.0,1.5,-2.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 506,
+          "TagComponent": {
+            "Name": "Station / Through a fence",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -0.3,
+              2.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
               1
             ],
-            "Text": "1 - 5: shot    F: rack focus    Up / Down: focus    Left / Right: f-stop    B: blades    G: on / off",
-            "FontSize": 22,
-            "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "OutlineWidth": 2.0,
-            "OutlineColor": [
-              0.02,
-              0.02,
-              0.03,
-              0.85
-            ]
-          }
-        ]
-      }
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Through a fence\",\"Order\":3,\"Size\":[3.0,3.0,7.0],\"Stand\":[0.0,1.5,2.0],\"Target\":[0.0,1.5,-2.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 507,
+          "TagComponent": {
+            "Name": "Station / Slightly out of focus",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.0,
+              -0.8446,
+              2.0304
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Slightly out of focus\",\"Order\":4,\"Size\":[3.0,3.6946,6.9392],\"Stand\":[0.0,2.1946,1.9696],\"Target\":[0.0,1.5,-1.9696]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 508,
+          "TagComponent": {
+            "Name": "Station / Hair and glass",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              36.0,
+              -0.2,
+              2.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Hair and glass\",\"Order\":5,\"Size\":[3.0,3.0,7.0],\"Stand\":[0.0,1.5,2.0],\"Target\":[0.0,1.5,-2.0]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

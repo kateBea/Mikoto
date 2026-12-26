@@ -27,6 +27,20 @@
 
 namespace mikoto::scene {
 
+    static auto SerializeFocus( const CameraFocus &focus, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::Key << "Focus" << YAML::Value << YAML::BeginMap;
+        emitter << YAML::Key << "Mode" << YAML::Value << core::as<core::u32>( focus.mMode );
+        emitter << YAML::Key << "Actor" << YAML::Value << focus.mActor;
+        emitter << YAML::Key << "Joint" << YAML::Value << focus.mJoint.c_str();
+        emitter << YAML::Key << "Offset" << YAML::Value << focus.mOffset;
+        emitter << YAML::Key << "ScreenPoint" << YAML::Value << YAML::Flow << YAML::BeginSeq
+                << focus.mScreenPoint.x << focus.mScreenPoint.y << YAML::EndSeq;
+        emitter << YAML::Key << "ScreenRadius" << YAML::Value << focus.mScreenRadius;
+        emitter << YAML::Key << "Smoothing" << YAML::Value << focus.mSmoothing;
+        emitter << YAML::Key << "Delay" << YAML::Value << focus.mDelay;
+        emitter << YAML::EndMap;
+    }
+
     static auto SerializeComponent( const CameraComponent &cameraComponent, YAML::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << YAML::BeginMap;
@@ -43,8 +57,6 @@ namespace mikoto::scene {
             emitter << YAML::Key << "Viewport" << YAML::Value << mikoto::core::float3{ camera.GetViewPort().first, camera.GetViewPort().second, 0 };
             emitter << YAML::Key << "ClearFlags" << YAML::Value << static_cast<core::i32>( cameraComponent.GetClearFlags() );
             emitter << YAML::Key << "ClearColor" << YAML::Value << mikoto::core::float4{ cameraComponent.GetClearColor() };
-            emitter << YAML::Key << "Gamma" << YAML::Value << cameraComponent.GetGamma();
-            emitter << YAML::Key << "Exposure" << YAML::Value << cameraComponent.GetExposure();
             emitter << YAML::Key << "SkyboxBlur" << YAML::Value << cameraComponent.GetSkyboxBlur();
 
             const auto &settings{ camera.GetDepthOfFieldSettings() };
@@ -60,6 +72,7 @@ namespace mikoto::scene {
             emitter << YAML::Key << "BladeCount" << YAML::Value << settings.mBladeCount;
             emitter << YAML::Key << "BladeCurvature" << YAML::Value << settings.mBladeCurvature;
             emitter << YAML::Key << "BladeRotation" << YAML::Value << settings.mBladeRotation;
+            SerializeFocus( settings.mFocus, emitter );
             emitter << YAML::EndMap;
 
             const auto &vignette{ camera.GetVignetteSettings() };
@@ -77,7 +90,7 @@ namespace mikoto::scene {
             emitter << YAML::EndMap;
 
             emitter << YAML::Key << "FilmGrain" << YAML::Value << material::SerializeFilmGrain( camera.GetFilmGrainSettings() );
-            emitter << YAML::Key << "AutoExposure" << YAML::Value << SerializeAutoExposure( camera.GetAutoExposureSettings() );
+            emitter << YAML::Key << "Exposure" << YAML::Value << SerializeExposure( camera.GetExposureSettings() );
         }
 
         emitter << YAML::EndMap;
@@ -255,6 +268,29 @@ namespace mikoto::scene {
         return source;
     }
 
+    static auto DeserializeFocus( const YAML::Node &node ) -> CameraFocus {
+        CameraFocus focus{};
+
+        if ( !node ) {
+            return focus;
+        }
+
+        const auto mode{ node["Mode"].as<core::u32>( 0 ) };
+        focus.mMode = mode < core::as<core::u32>( CameraFocusMode::eCount ) ? core::as<CameraFocusMode>( mode ) : focus.mMode;
+        focus.mActor = node["Actor"].as<core::u64>( focus.mActor );
+        focus.mJoint = node["Joint"].as<std::string>( std::string{} ).c_str();
+        focus.mOffset = node["Offset"].as<core::float3>( focus.mOffset );
+
+        if ( const auto &point{ node["ScreenPoint"] }; point && point.IsSequence() && point.size() == 2 ) {
+            focus.mScreenPoint = { point[0].as<core::f32>( focus.mScreenPoint.x ), point[1].as<core::f32>( focus.mScreenPoint.y ) };
+        }
+
+        focus.mScreenRadius = node["ScreenRadius"].as<core::f32>( focus.mScreenRadius );
+        focus.mSmoothing = node["Smoothing"].as<core::f32>( focus.mSmoothing );
+        focus.mDelay = node["Delay"].as<core::f32>( focus.mDelay );
+        return focus;
+    }
+
     static auto DeserializeDepthOfField( const YAML::Node &depthOfField ) -> DepthOfFieldSettings {
         DepthOfFieldSettings settings{};
 
@@ -275,6 +311,7 @@ namespace mikoto::scene {
         settings.mBladeCurvature = depthOfField["BladeCurvature"].as<core::f32>(
             settings.mBladeCurvature );
         settings.mBladeRotation = depthOfField["BladeRotation"].as<core::f32>( settings.mBladeRotation );
+        settings.mFocus = DeserializeFocus( depthOfField["Focus"] );
         return settings;
     }
 
@@ -325,8 +362,7 @@ namespace mikoto::scene {
         const auto lens{ DeserializeDepthOfField( cameraNode["DepthOfField"] ) };
         const auto vignette{ DeserializeVignette( cameraNode["Vignette"] ) };
         const auto grain{ cameraNode["FilmGrain"] ? material::DeserializeFilmGrain( cameraNode["FilmGrain"] ) : FilmGrainSettings{} };
-        // A camera saved before auto exposure was the default meters as new cameras do.
-        const auto exposure{ cameraNode["AutoExposure"] ? DeserializeAutoExposure( cameraNode["AutoExposure"] ) : kCameraAutoExposure };
+        const auto exposure{ DeserializeExposure( cameraNode["Exposure"] ) };
 
         return [node = cameraNode, lens, vignette, grain, exposure]( ComponentTarget &target ) {
             auto &cameraComponent{ target.mActor.AddComponent<CameraComponent>() };
@@ -350,8 +386,6 @@ namespace mikoto::scene {
             cameraComponent.SetMainCamera( mainCamera );
             target.mHasMainCamera |= mainCamera;
             cameraComponent.SetFixedAspectRatio( node["FixedAspect"].as<bool>( false ) );
-            cameraComponent.SetGamma( node["Gamma"].as<core::f32>( 2.0f ) );
-            cameraComponent.SetExposure( node["Exposure"].as<core::f32>( 2.0f ) );
             cameraComponent.SetSkyboxBlur( node["SkyboxBlur"].as<core::f32>( 0.3f ) );
             cameraComponent.SetClearFlags( static_cast<CameraClearFlags>( node["ClearFlags"].as<core::i32>( 0 ) ) );
 
@@ -363,7 +397,7 @@ namespace mikoto::scene {
 
             camera.SetDepthOfFieldSettings( lens );
             camera.SetFilmGrainSettings( grain );
-            camera.SetAutoExposureSettings( exposure );
+            camera.SetExposureSettings( exposure );
             camera.SetVignetteSettings( vignette );
         };
     }
@@ -375,10 +409,14 @@ namespace mikoto::scene {
         }
 
         auto &camera{ references.mActor.GetComponent<CameraComponent>().GetCamera() };
-        auto exposure{ camera.GetAutoExposureSettings() };
+        auto exposure{ camera.GetExposureSettings() };
         exposure.mVolumeEntityID = references.mFind( exposure.mVolumeEntityID );
-        camera.SetAutoExposureSettings( exposure );
-        camera.ResetAutoExposure();
+        camera.SetExposureSettings( exposure );
+        camera.ResetExposure();
+
+        auto lens{ camera.GetDepthOfFieldSettings() };
+        lens.mFocus.mActor = references.mFind( lens.mFocus.mActor );
+        camera.SetDepthOfFieldSettings( lens );
     }
 
     auto AddCameraSerializers( ComponentSerializers &serializers ) -> void {

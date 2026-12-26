@@ -23,6 +23,7 @@
 #include <directx/d3d12.h>
 #include <wrl.h>
 
+#include <Renderer/Rhi/Buffer.hh>
 #include <Renderer/Rhi/QueryPool.hh>
 
 namespace mikoto::renderer::d3d12 {
@@ -40,6 +41,8 @@ namespace mikoto::renderer::d3d12 {
         /** Copies the values of written queries to the buffer. */
         auto RecordCopy( ID3D12GraphicsCommandList& commands, core::u32 first, core::u32 count ) const -> void;
 
+        /** Where the graphics card writes compacted sizes; Direct3D has no query heap for them. */
+        MKT_NODISCARD auto GetSizeBuffer() const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetHeap() const -> ID3D12QueryHeap*;
         MKT_NODISCARD auto GetNativeType() const -> D3D12_QUERY_TYPE;
         MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription& override;
@@ -57,6 +60,7 @@ namespace mikoto::renderer::d3d12 {
         core::u32 mNativeValueCount{ 1 }; /**< Values per query as Direct3D writes them. */
 
         Microsoft::WRL::ComPtr<ID3D12QueryHeap> mHeap{};
+        rhi::BufferHandle mSizeBuffer{};
         Microsoft::WRL::ComPtr<ID3D12Resource> mReadback{};
 
         rhi::QueryPoolDescription mDescription{};

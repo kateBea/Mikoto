@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <cmath>
+
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 
 namespace mikoto::renderer {
@@ -25,9 +27,10 @@ namespace mikoto::renderer {
     static constexpr auto kRadianceCacheUpdatePass{ "0" };
     static constexpr auto kRadianceCacheResolvePass{ "1" };
 
-    // The shader's groups: update paths one per kRadianceCacheUpdateBlock² pixels in 8 × 8 groups,
-    // the resolve one thread per slot in groups of 256.
-    static constexpr u32 kRadianceCacheUpdateBlock{ 5 };
+    // Paths that refresh the cache each frame, whatever the picture's size.
+    static constexpr u32 kRadianceCachePathsPerFrame{ 65536 };
+
+    // The shader's groups: update paths in 8 × 8 groups, the resolve one thread per slot in groups of 256.
     static constexpr u32 kRadianceCacheUpdateGroupSize{ 8 };
     static constexpr u32 kRadianceCacheResolveGroupSize{ 256 };
 
@@ -62,15 +65,22 @@ namespace mikoto::renderer {
         mRadianceCacheFrameCount = 0;
     }
 
-    // This frame's record. The first frame after the buffers are made, and the first after the
-    // scene's geometry changes, resets every slot instead of updating; the trace then has no cache.
+    // The smallest blocks of pixels, squared, that keep one path each within the frame's paths.
+    static auto GetUpdateBlock( const uint2 dimensions ) -> u32 {
+        const auto pixels{ as<f32>( dimensions.x ) * as<f32>( dimensions.y ) };
+        return eastl::max( as<u32>( std::ceil( std::sqrt( pixels / as<f32>( kRadianceCachePathsPerFrame ) ) ) ), 1u );
+    }
+
+    // This frame's record. The first frame after the buffers are made, and the first of another world, resets
+    // every slot instead of updating; the trace then has no cache. Things that move or change their light don't:
+    // voxels notice and forget by themselves.
     auto RayTracingModule::PrepareRadianceCacheUpload( TransferContext &context ) -> void {
-        if ( !mTracePassUsesRadianceCache || !mReconstructionPipeline.mHandle ) {
+        if ( !mTracePassUsesRadianceCache ) {
             mFrameConstants.mRadianceCache = 0;
             return;
         }
 
-        const bool reset{ mRadianceCacheFrameCount == 0 || mRadianceCacheGeometryRevision != mGeometryRevision };
+        const bool reset{ mRadianceCacheFrameCount == 0 || mRadianceCacheWorld != mSharedRay };
 
         mRadianceCacheFrame = RadianceCacheFrame{
             .mCamera = mFrameConstants.mCamera,
@@ -80,9 +90,10 @@ namespace mikoto::renderer {
             .mCapacity = kRadianceCacheCapacity,
             .mFrameIndex = mRadianceCacheFrameCount,
             .mReset = reset ? 1u : 0u,
+            .mUpdateBlock = GetUpdateBlock( mDimensions ),
         };
 
-        mRadianceCacheGeometryRevision = mGeometryRevision;
+        mRadianceCacheWorld = mSharedRay;
         ++mRadianceCacheFrameCount;
 
         mFrameUploads.UploadValue( mRadianceCacheFrameBuffer, 0, mRadianceCacheFrame );
@@ -100,7 +111,8 @@ namespace mikoto::renderer {
                 .Writes( stage, mRadianceCacheEntries );
         }
         else {
-            task.Reads( stage, mRadianceCacheKeys ).Reads( stage, mRadianceCacheEntries );
+            // The lookups are shared with the passes that write, and read through writable views.
+            task.ReadsStorage( stage, mRadianceCacheKeys ).ReadsStorage( stage, mRadianceCacheEntries );
         }
     }
 
@@ -120,15 +132,16 @@ namespace mikoto::renderer {
 
         // Sparse update paths through the path tracer.
         auto update{ FGTask::Compute( "RadianceCache_Update" ) };
-        DeclareSceneReads( update, stage, graph, atmosphere, true );
+        DeclareSceneReads( update, stage, graph, atmosphere, mTracePassUsesPathTracing );
         DeclareRadianceCacheBuffers( update, stage, true );
 
         graph.AddTask( update.Executes( [this]( ComputeContext &context, Blackboard & ) {
-            if ( !mCanTraceFrame || mRadianceCacheFrame.mReset != 0 ) {
+            if ( !IsTracing() || mRadianceCacheFrame.mReset != 0 ) {
                 return;
             }
 
-            const auto blocks{ ( mDimensions + uint2{ kRadianceCacheUpdateBlock - 1 } ) / kRadianceCacheUpdateBlock };
+            const auto block{ mRadianceCacheFrame.mUpdateBlock };
+            const auto blocks{ ( mDimensions + uint2{ block - 1 } ) / block };
             const auto groups{ ( blocks + uint2{ kRadianceCacheUpdateGroupSize - 1 } ) / kRadianceCacheUpdateGroupSize };
             context.Bind( mRadianceCacheUpdatePipeline );
             context.SetParameters( context.GetAddress( mFrameConstantsBuffer ) );

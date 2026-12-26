@@ -18,6 +18,8 @@
 #include <EASTL/fixed_vector.h>
 #include <EASTL/vector.h>
 
+#include <Application/SmokeInspector.hh>
+#include <Application/LodInspector.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/TerrainProperties.hh>
 #include <Application/UndoGestureTracker.hh>
@@ -138,6 +140,9 @@ namespace mikoto::editor {
         auto DrawSphereColliderComponentTab( scene::Actor &entity ) -> void;
         auto DrawOutlineComponentTab( scene::Actor &entity ) -> void;
         auto DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawProbeVolumeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSmokeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawWeatherComponentTab( scene::Actor &entity ) -> void;
         auto DrawSplineComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void;
         auto DrawCapsuleColliderComponentTab( scene::Actor &entity ) -> void;
@@ -163,9 +168,11 @@ namespace mikoto::editor {
 
         eastl::vector<MeshTexturePreview> mMeshTexturePreviews{};
         TerrainLayerPreviews mTerrainLayerPreviews{};
+        SmokeInspector mSmokeInspector{};
         eastl::string mTerrainConfigurationError{};
         core::u64 mTerrainConfigurationActor{};
         bool mMeshInfoDrawn{};
+        LodInspector mLodInspector{};
 
         const scene::World *mParticleScene{};
         core::u64 mParticleEntity{};

@@ -35,6 +35,8 @@ namespace mikoto::renderer {
         core::usize mAttributeOffset{}; /**< Bytes; each stream starts at this plus MeshRenderData::GetOffsets(). */
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
+        core::u32 mFirstLodIndex{}; /**< Those of the levels of detail ( MeshRenderData::GetLods() ). */
+        core::u32 mLodIndexCount{};
     };
 
     /** The meshes the compatibility renderer draws, in two graph-owned buffers bound as

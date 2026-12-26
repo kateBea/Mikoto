@@ -12,659 +12,351 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <algorithm>
-#include <cmath>
-#include <cstring>
-
 #include <Core/Exception.hh>
-#include <Core/String.hh>
 
 #include <Math/Math.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Denoising/DlssDenoiser.hh>
+#include <Renderer/Denoising/NrdDenoiser.hh>
+#include <Renderer/Denoising/OidnDenoiser.hh>
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
-#include <Renderer/ForwardRenderer/Passes/DlssModule.hh>
-#include <Renderer/ForwardRenderer/Passes/OidnModule.hh>
-
-#if MIKOTO_ENABLE_NRD
-#include <NRD.h>
-#endif
 
 namespace mikoto::renderer {
+    using namespace core;
     using namespace rhi;
 
-    auto DenoiserSettings::Sanitize() -> void {
-        if ( core::as<core::u32>( mDlssInputResolution ) > core::as<core::u32>( DlssInputResolution::eMaximum ) ) {
-            mDlssInputResolution = DlssInputResolution::eNative;
-        }
-        if ( mDlssPreset != rhi::RayReconstructionPreset::eDefault && mDlssPreset != rhi::RayReconstructionPreset::eD &&
-             mDlssPreset != rhi::RayReconstructionPreset::eE && mDlssPreset != rhi::RayReconstructionPreset::eF ) {
-            mDlssPreset = rhi::RayReconstructionPreset::eDefault;
+    static constexpr u32 kGroupSide{ 8 };
+
+    // A still view changes over to OIDN's picture within this many frames, so nothing pops.
+    static constexpr u32 kStillBlendFrames{ 8 };
+
+    static auto GetGroupCount( const u32 pixels ) -> u32 {
+        return ( pixels + kGroupSide - 1 ) / kGroupSide;
+    }
+
+    static auto CreateFrameDenoiser( const DenoiserBackend backend ) -> eastl::unique_ptr<IFrameDenoiser> {
+        switch ( backend ) {
+            case DenoiserBackend::eNrd:
+                return eastl::make_unique<NrdDenoiser>();
+            case DenoiserBackend::eDlss:
+                return eastl::make_unique<DlssDenoiser>();
+            case DenoiserBackend::eOidn:
+                return eastl::make_unique<OidnDenoiser>();
+            case DenoiserBackend::eAutomatic:
+                break;
         }
 
-        if ( mBackend != DenoiserBackend::eNrd && mBackend != DenoiserBackend::eOidn && mBackend != DenoiserBackend::eDlss ) {
-            mBackend = DenoiserBackend::eOidn;
+        MKT_THROW_RUNTIME_ERROR( "The automatic denoiser was not resolved." );
+    }
+
+    auto DenoiserSettings::Sanitize() -> void {
+        if ( as<u32>( mDlssInputResolution ) > as<u32>( DlssInputResolution::eMaximum ) ) {
+            mDlssInputResolution = DlssInputResolution::eNative;
         }
-        if ( static_cast<core::u32>( mOidnQuality ) > static_cast<core::u32>( OidnQuality::eHigh ) ) {
+
+        if ( mDlssPreset != RayReconstructionPreset::eDefault && mDlssPreset != RayReconstructionPreset::eD &&
+             mDlssPreset != RayReconstructionPreset::eE && mDlssPreset != RayReconstructionPreset::eF ) {
+            mDlssPreset = RayReconstructionPreset::eDefault;
+        }
+
+        if ( as<u32>( mBackend ) > as<u32>( DenoiserBackend::eAutomatic ) ) {
+            mBackend = DenoiserBackend::eAutomatic;
+        }
+
+        if ( as<u32>( mComparison ) > as<u32>( DenoiserComparison::eDlss ) ) {
+            mComparison = DenoiserComparison::eOff;
+        }
+
+        if ( as<u32>( mOidnQuality ) > as<u32>( OidnQuality::eHigh ) ) {
             mOidnQuality = OidnQuality::eHigh;
         }
+
         if ( mType != DenoiserType::eReblur && mType != DenoiserType::eRelax ) {
             mType = DenoiserType::eReblur;
         }
+
         mHistoryFrames = glm::clamp( mHistoryFrames, 1u, 63u );
         mFastHistoryFrames = glm::clamp( mFastHistoryFrames, 1u, mHistoryFrames );
         mAtrousIterations = glm::clamp( mAtrousIterations, 2u, 8u );
-        mDisocclusionThreshold = glm::clamp( mDisocclusionThreshold, .001f, .1f );
-        mSplitScreen = glm::clamp( mSplitScreen, 0.0f, 1.0f );
+        mDisocclusionThreshold = glm::clamp( mDisocclusionThreshold, 0.001f, 0.1f );
+        mComparisonLine = glm::clamp( mComparisonLine, 0.0f, 1.0f );
         mHandOffSamples = glm::min( mHandOffSamples, kMaxHandOffSamples );
     }
 
-    struct DenoiserModule::State {
-#if MIKOTO_ENABLE_NRD
-        struct Pipeline {
-            PipelineHandle mPipeline{};
-            BindingLayoutHandle mResources{};
-        };
-
-        struct Dispatch {
-            core::u32 mPipeline{};
-            core::u32 mX{};
-            core::u32 mY{};
-            eastl::vector<ExternalComputeTexture> mTextures{};
-            eastl::vector<core::ubyte> mConstants{};
-        };
-
-        // The SDK describes dispatches; Mikoto owns their GPU resources.
-        nrd::Instance *mInstance{};
-        IGpuDevice *mDevice{};
-        DenoiserInputs mInputs{};
-        eastl::vector<FGTextureHandle> mPermanent{};
-        eastl::vector<FGTextureHandle> mTransient{};
-        eastl::vector<Pipeline> mPipelines{};
-        eastl::vector<FGBufferHandle> mConstants{};
-        eastl::vector<Dispatch> mDispatches{};
-        BindingLayoutHandle mConstantLayout{};
-        eastl::array<SamplerHandle, 2> mSamplers{};
-        FGTextureHandle mDiffuse{};
-        FGTextureHandle mSpecular{};
-        FGTextureHandle mValidation{};
-        FGTextureHandle mConfidence{};
-
-        // Reprojection history belongs to this view and resets on camera cuts.
-        core::float4x4 mPreviousView{ 1 };
-        core::float4x4 mPreviousProjection{ 1 };
-        core::float3 mPreviousPosition{};
-        core::u64 mTopologyRevision{};
-        core::u64 mResetRevision{};
-        core::u64 mLightingRevision{};
-        core::u32 mReactiveFrames{};
-        core::f32 mHistoryConfidence{ 1.0f };
-        const scene::World *mScene{};
-        bool mRestart{ true };
-        bool mReady{};
-        core::u32 mConstantSlot{};
-        core::u32 mSamplerSlot{};
-        core::u32 mWidth{};
-        core::u32 mHeight{};
-
-        ~State();
-#endif
-    };
-
-#if MIKOTO_ENABLE_NRD
-    DenoiserModule::State::~State() {
-        if ( mInstance ) {
-            nrd::DestroyInstance( *mInstance );
+    auto DenoiserSettings::Uses( const DenoiserBackend backend ) const -> bool {
+        if ( !mEnabled ) {
+            return false;
         }
-    }
-#endif
 
-    DenoiserModule::DenoiserModule( RenderResolution resolution )
-        : DenoiserModule{ resolution, resolution } {
-    }
+        switch ( backend ) {
+            case DenoiserBackend::eNrd:
+                return mBackend == backend || mComparison == DenoiserComparison::eNrd;
+            case DenoiserBackend::eDlss:
+                return mBackend == backend || mComparison == DenoiserComparison::eDlss;
+            case DenoiserBackend::eOidn:
+                return mBackend == backend || mComparison == DenoiserComparison::eOidn || mHandOffSamples > 0;
+            case DenoiserBackend::eAutomatic:
+                return mBackend == backend;
+        }
 
-    DenoiserModule::DenoiserModule( RenderResolution inputResolution, RenderResolution viewportResolution )
-        : DenoiserModule{ GetRenderDimensions( inputResolution ), GetRenderDimensions( viewportResolution ) } {
-    }
-
-    DenoiserModule::DenoiserModule( core::uint2 inputSize, core::uint2 outputSize )
-        : mState{ eastl::make_unique<State>() },
-          mOidn{ eastl::make_unique<OidnModule>( inputSize ) },
-          mDlss{ eastl::make_unique<DlssModule>( inputSize, outputSize ) },
-          mInputSize{ inputSize } {
+        return false;
     }
 
-    DenoiserModule::~DenoiserModule() = default;
+    auto DenoiserSettings::HasMemory() const -> bool {
+        return Uses( DenoiserBackend::eNrd ) || Uses( DenoiserBackend::eDlss );
+    }
+
+    DenoiserModule::DenoiserModule( const RenderResolution resolution )
+        : DenoiserModule{ GetRenderDimensions( resolution ), GetRenderDimensions( resolution ) } {
+    }
+
+    DenoiserModule::DenoiserModule( const uint2 inputSize, const uint2 outputSize )
+        : mInputSize{ inputSize },
+          mOutputSize{ outputSize } {
+    }
 
     auto DenoiserModule::SetSettings( DenoiserSettings settings ) -> void {
         settings.Sanitize();
         mSettings = settings;
-        mOidn->SetSettings( settings );
-        mDlss->SetSettings( settings );
+
+        for ( auto &active: mDenoisers ) {
+            active.mDenoiser->SetSettings( settings );
+        }
+    }
+
+    auto DenoiserModule::SetExposure( const f32 exposure ) -> void {
+        mView.mExposure = exposure;
+    }
+
+    auto DenoiserModule::SetFilmShift( const float2 pixels ) -> void {
+        mView.mFilmShift = pixels;
+    }
+
+    auto DenoiserModule::Find( const DenoiserBackend backend ) const -> const IFrameDenoiser * {
+        for ( const auto &active: mDenoisers ) {
+            if ( active.mBackend == backend ) {
+                return active.mDenoiser.get();
+            }
+        }
+
+        return nullptr;
     }
 
     auto DenoiserModule::GetError() const -> const eastl::string & {
         static const eastl::string empty{};
-        if ( mSettings.mBackend == DenoiserBackend::eDlss ) {
-            return mDlss->GetError();
+
+        for ( const auto &active: mDenoisers ) {
+            if ( const auto &error{ active.mDenoiser->GetError() }; !error.empty() ) {
+                return error;
+            }
         }
-        return mSettings.mBackend == DenoiserBackend::eOidn ? mOidn->GetError() : empty;
+
+        return empty;
     }
 
     auto DenoiserModule::GetOutput() const -> FGTextureHandle {
-        if ( mSettings.mBackend == DenoiserBackend::eDlss && mDlss->GetOutput().mHandle ) {
-            return mDlss->GetOutput();
-        }
         return mOutput;
     }
 
     auto DenoiserModule::IsActive() const -> bool {
-        if ( mSettings.mBackend == DenoiserBackend::eDlss ) {
-            return mDlss->IsActive();
-        }
-        if ( mSettings.mBackend == DenoiserBackend::eOidn ) {
-            return mOidn->IsActive();
-        }
-#if MIKOTO_ENABLE_NRD
-        return mSettings.mEnabled && mState->mReady;
-#else
-        return false;
-#endif
+        const auto *denoiser{ Find( mSettings.mBackend ) };
+        return mSettings.mEnabled && denoiser && denoiser->HasOutput();
     }
 
-#if MIKOTO_ENABLE_NRD
-    static auto NrdFormat( nrd::Format format ) -> Format {
-        switch ( format ) {
-            case nrd::Format::R8_UNORM:
-                return Format::eR8_UNORM;
-            case nrd::Format::R8_SNORM:
-                return Format::eR8_SNORM;
-            case nrd::Format::R8_UINT:
-                return Format::eR8_UINT;
-            case nrd::Format::RG8_UNORM:
-                return Format::eRG8_UNORM;
-            case nrd::Format::RGBA8_UNORM:
-                return Format::eRGBA8_UNORM;
-            case nrd::Format::R16_SFLOAT:
-                return Format::eR16_FLOAT;
-            case nrd::Format::R16_UNORM:
-                return Format::eR16_UNORM;
-            case nrd::Format::R16_UINT:
-                return Format::eR16_UINT;
-            case nrd::Format::RG16_SFLOAT:
-                return Format::eRG16_FLOAT;
-            case nrd::Format::RG16_SNORM:
-                return Format::eRG16_SNORM;
-            case nrd::Format::RG16_UNORM:
-                return Format::eRG16_UNORM;
-            case nrd::Format::RGBA16_SFLOAT:
-                return Format::eRGBA16_FLOAT;
-            case nrd::Format::RGBA16_SNORM:
-                return Format::eRGBA16_SNORM;
-            case nrd::Format::R32_SFLOAT:
-                return Format::eR32_FLOAT;
-            case nrd::Format::R32_UINT:
-                return Format::eR32_UINT;
-            case nrd::Format::RG32_SFLOAT:
-                return Format::eRG32_FLOAT;
-            case nrd::Format::RGBA32_SFLOAT:
-                return Format::eRGBA32_FLOAT;
-            case nrd::Format::R10_G10_B10_A2_UNORM:
-                return Format::eR10G10B10A2_UNORM;
-            case nrd::Format::R11_G11_B10_UFLOAT:
-                return Format::eR11G11B10_FLOAT;
-            default:
-                MKT_THROW_RUNTIME_ERROR( "NRD requested an unsupported texture format." );
-        }
-    }
-
-    static auto NrdCheck( nrd::Result result ) -> void {
-        if ( result != nrd::Result::SUCCESS ) {
-            MKT_THROW_RUNTIME_ERROR( "NRD rejected its configuration or frame inputs." );
-        }
-    }
-#endif
-
-    auto DenoiserModule::RegisterPasses( FrameGraph &graph, IGpuDevice *device, bool pathTracing ) -> void {
+    auto DenoiserModule::RegisterPasses( FrameGraph &graph, IGpuDevice &device, const bool pathTracing ) -> void {
         const auto &rays{ graph.GetData<RayTracingInfo>() };
-        mOutput = pathTracing ? rays.mDirect : rays.mIndirect;
-        if ( mSettings.mBackend == DenoiserBackend::eDlss ) {
-            if ( pathTracing ) {
-                mDlss->RegisterPasses( graph, mSettings.mHandOffSamples > 0 ? mOidn.get() : nullptr );
+        mOutput = pathTracing ? rays.mDirect : rays.mTracedIndirect;
+
+        if ( !mSettings.mEnabled || !rays.mSignals.mColor.mHandle ) {
+            return;
+        }
+
+        // Raster's indirect light is denoised where it is traced, and spread over the picture after.
+        mFrame = DenoiserFrame{
+            .mSignals = rays.mSignals,
+            .mGuides = rays.mGuides,
+            .mLightChange = rays.mLightChange,
+            .mInputSize = mInputSize,
+            .mOutputSize = pathTracing ? mOutputSize : mInputSize,
+            .mIsPathTracing = pathTracing,
+        };
+
+        if ( pathTracing ) {
+            mOutput = graph.Create( FGTextureDescription{}
+                .SetName( "Denoiser_Output" )
+                .SetWidth( mFrame.mOutputSize.x )
+                .SetHeight( mFrame.mOutputSize.y )
+                .SetFormat( Format::eRGBA16_FLOAT )
+                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopySource ) );
+        }
+
+        if ( mSettings.Uses( DenoiserBackend::eOidn ) || mSettings.mComparison == DenoiserComparison::eAccumulated ) {
+            RegisterAccumulation( graph );
+        }
+
+        for ( const auto backend: { DenoiserBackend::eNrd, DenoiserBackend::eDlss, DenoiserBackend::eOidn } ) {
+            // DLSS works on whole pictures only.
+            if ( !mSettings.Uses( backend ) || ( backend == DenoiserBackend::eDlss && !pathTracing ) ) {
+                continue;
             }
-            return;
-        }
-        if ( mSettings.mBackend == DenoiserBackend::eOidn ) {
-            mOidn->RegisterPasses( graph, pathTracing );
-            return;
-        }
-#if MIKOTO_ENABLE_NRD
-        if ( !mSettings.mEnabled ) {
-            return;
-        }
-        auto &state{ *mState };
-        state.mDevice = device;
-        state.mInputs = graph.GetData<RayTracingInfo>().mDenoiser;
-        if ( !state.mInputs.mDiffuse.mHandle ) {
-            return;
+
+            auto &active{ mDenoisers.push_back() };
+            active.mBackend = backend;
+            active.mDenoiser = CreateFrameDenoiser( backend );
+            active.mDenoiser->SetSettings( mSettings );
+            active.mDenoiser->Initialize( graph, device, mFrame );
         }
 
-        // Match the selected NRD method to its native pipeline descriptions.
-        const nrd::DenoiserDesc denoiser{ 0, mSettings.mType == DenoiserType::eReblur ? nrd::Denoiser::REBLUR_DIFFUSE_SPECULAR : nrd::Denoiser::RELAX_DIFFUSE_SPECULAR };
-        const nrd::InstanceCreationDesc create{ {}, &denoiser, 1 };
-        NrdCheck( nrd::CreateInstance( create, state.mInstance ) );
-        const auto &instance{ *nrd::GetInstanceDesc( *state.mInstance ) };
-        const auto &offsets{ nrd::GetLibraryDesc()->spirvBindingOffsets };
-        const bool vulkan{ device->GetGraphicsApi() == GraphicsAPI::eVulkan };
-        state.mConstantSlot = vulkan ? offsets.constantBufferOffset : 0;
-        state.mSamplerSlot = vulkan ? offsets.samplerOffset : 0;
+        RegisterCompose( graph );
+    }
 
-        // Outputs and both NRD texture pools use the current view resolution.
-        const auto width{ mInputSize.x };
-        const auto height{ mInputSize.y };
-        state.mWidth = static_cast<core::u32>( width );
-        state.mHeight = static_cast<core::u32>( height );
-        const auto texture{ [&]( const char *name, Format format, core::u32 downsample = 1 ) {
-            return graph.Create( FGTextureDescription{}
-                .SetName( name )
-                .SetWidth( ( width + downsample - 1 ) / downsample )
-                .SetHeight( ( height + downsample - 1 ) / downsample )
-                .SetFormat( format )
-                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
+    auto DenoiserModule::RegisterAccumulation( FrameGraph &graph ) -> void {
+        mFrame.mAccumulated = graph.Create( FGTextureDescription{}
+            .SetName( "Denoiser_Accumulated" )
+            .SetWidth( mInputSize.x )
+            .SetHeight( mInputSize.y )
+            .SetFormat( Format::eRGBA32_FLOAT )
+            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
+
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Denoiser_AccumulatePipeline" )
+            .SetPipelineType( PipelineType::eCompute )
+            .PushShader( "Denoiser_Accumulate_Comp.slang", FGStageType::eCompute ) ) };
+
+        graph.AddTask( FGTask::Compute( "Denoiser_Accumulate" )
+            .Reads( mFrame.mSignals.mColor )
+            .Writes( mFrame.mAccumulated )
+            .Executes( [this, pipeline]( ComputeContext &context, Blackboard &blackboard ) {
+                // A finished picture stays as it is.
+                if ( !blackboard.Get<RayTracingInfo>().mTraceOutputsReady || mView.mAccumulationWeight <= 0.0f ) {
+                    return;
+                }
+
+                struct Parameters {
+                    u32 mSource{};
+                    u32 mAccumulation{};
+                    u32 mWidth{};
+                    u32 mHeight{};
+                    f32 mWeight{};
+                };
+
+                context.Bind( pipeline );
+                context.SetParameters( Parameters{
+                    .mSource = context.GetSRV( mFrame.mSignals.mColor ),
+                    .mAccumulation = context.GetUAV( mFrame.mAccumulated ),
+                    .mWidth = mInputSize.x,
+                    .mHeight = mInputSize.y,
+                    .mWeight = mView.mAccumulationWeight,
+                } );
+                context.Dispatch( GetGroupCount( mInputSize.x ), GetGroupCount( mInputSize.y ), 1 );
+            } ) );
+    }
+
+    auto DenoiserModule::GetComparedPicture() const -> FGTextureHandle {
+        const auto getOutput{ [this]( const DenoiserBackend backend ) {
+            const auto *denoiser{ Find( backend ) };
+            return denoiser && denoiser->HasOutput() ? denoiser->GetOutput() : FGTextureHandle{};
         } };
 
-        state.mDiffuse = texture( "Denoiser_Diffuse", Format::eRGBA16_FLOAT );
-        state.mSpecular = texture( "Denoiser_Specular", Format::eRGBA16_FLOAT );
-        state.mValidation = texture( "Denoiser_Validation", Format::eRGBA8_UNORM );
-        graph.GetOrCreate<DenoiserModuleInfo>().mValidation = state.mValidation;
-        state.mConfidence = texture( "Denoiser_Confidence", Format::eR8_UNORM );
-
-        for ( core::u32 i{}; i < instance.permanentPoolSize; ++i ) {
-            const auto &t{ instance.permanentPool[i] };
-            state.mPermanent.push_back( texture( string::Format( "Denoiser_History_{}", i ).c_str(), NrdFormat( t.format ), t.downsampleFactor ) );
+        switch ( mSettings.mComparison ) {
+            case DenoiserComparison::eOff:
+                return {};
+            case DenoiserComparison::eNoisy:
+                return mFrame.mSignals.mColor;
+            case DenoiserComparison::eAccumulated:
+                return mFrame.mAccumulated;
+            case DenoiserComparison::eNrd:
+                return getOutput( DenoiserBackend::eNrd );
+            case DenoiserComparison::eOidn:
+                return getOutput( DenoiserBackend::eOidn );
+            case DenoiserComparison::eDlss:
+                return getOutput( DenoiserBackend::eDlss );
         }
 
-        for ( core::u32 i{}; i < instance.transientPoolSize; ++i ) {
-            const auto &t{ instance.transientPool[i] };
-            state.mTransient.push_back( texture( string::Format( "Denoiser_Scratch_{}", i ).c_str(), NrdFormat( t.format ), t.downsampleFactor ) );
-        }
-
-        // Constants and samplers occupy a separate descriptor space from images.
-        BindingLayoutDescription constants{};
-        constants.SetRegisterSpace( instance.constantBufferAndSamplersSpaceIndex )
-            .SetShaderVisibility( ShaderFlagsBits::Compute );
-        constants.AddItem( BindingLayoutItem::ConstantBuffer( state.mConstantSlot ) );
-        for ( core::u32 i{}; i < 2; ++i ) {
-            constants.AddItem( BindingLayoutItem::Sampler( state.mSamplerSlot + i ) );
-        }
-
-        state.mConstantLayout = device->CreateBindingLayout( constants );
-        for ( core::u32 i{}; i < 2; ++i ) {
-            state.mSamplers[i] = device->CreateSampler( SamplerCreateDescription{}
-                .SetFilter( i == 0 ? SamplerFilter::eNearest : SamplerFilter::eLinear )
-                .SetWrap( SamplerWrapMode::eClampToEdge ) );
-        }
-
-        // Use the original SDK bytecode with the active RHI binding offsets.
-        for ( core::u32 i{}; i < instance.pipelinesNum; ++i ) {
-            const auto &source{ instance.pipelines[i] };
-            BindingLayoutDescription bindings{};
-            bindings.SetRegisterSpace( instance.resourcesSpaceIndex )
-                .SetShaderVisibility( ShaderFlagsBits::Compute );
-            for ( core::u32 range{}; range < source.resourceRangesNum; ++range ) {
-                const auto &r{ source.resourceRanges[range] };
-                for ( core::u32 j{}; j < r.descriptorsNum; ++j ) {
-                    BindingLayoutItem item{};
-                    item.mSlot = j + ( r.descriptorType == nrd::DescriptorType::TEXTURE ? offsets.textureOffset : offsets.storageTextureAndBufferOffset );
-                    item.mType = r.descriptorType == nrd::DescriptorType::TEXTURE ? ResourceType::eTexture_SRV : ResourceType::eTexture_UAV;
-                    bindings.AddItem( item );
-                }
-            }
-            State::Pipeline pipeline{};
-            pipeline.mResources = device->CreateBindingLayout( bindings );
-            auto layout{ device->CreatePipelineLayout( PipelineLayoutCreateDescription{}
-                .SetPushConstantSize( 0 )
-                .AddBindingLayout( pipeline.mResources )
-                .AddBindingLayout( state.mConstantLayout ) ) };
-            const auto &binary{ vulkan ? source.computeShaderSPIRV : source.computeShaderDXIL };
-            if ( !binary.bytecode || !binary.size ) {
-                MKT_THROW_RUNTIME_ERROR( "NRD shader binaries are missing for the active graphics API." );
-            }
-            auto shader{ device->CreateShader( ShaderModuleCreateDescription{}
-                .SetStage( ShaderType::eCompute )
-                .SetLanguage( vulkan ? ShaderLanguage::eSPIRV : ShaderLanguage::eDXIL )
-                .SetEntryPoint( instance.shaderEntryPoint )
-                .SetContents( const_cast<void *>( binary.bytecode ), binary.size ) ) };
-            pipeline.mPipeline = device->CreatePipeline( ComputePipelineDescription{}
-                .SetPipelineLayout( layout )
-                .SetComputeStage( shader ) );
-            state.mPipelines.push_back( eastl::move( pipeline ) );
-        }
-
-        // Each dispatch gets its own graph-uploaded constants, so neither dispatches nor
-        // frames in flight overwrite a uniform buffer still being consumed by the GPU.
-        const auto capacity{ glm::max( 128u, instance.descriptorPoolDesc.setsMaxNum ) };
-        const auto constantBytes{ ( instance.constantBufferMaxDataSize + 255u ) & ~255u };
-        for ( core::u32 i{}; i < capacity; ++i ) {
-            state.mConstants.push_back( graph.Create( FGBufferDescription{}
-                .SetName( string::Format( "Denoiser_Constants_{}", i ) )
-                .SetSizeBytes( constantBytes )
-                .SetHeapType( HeapType::eDeviceLocal )
-                .SetUsage( BufferUsageFlagsBits::Constant | BufferUsageFlagsBits::CopyDest ) ) );
-        }
-
-        // Upload only the constants requested by this frame's dispatch recipe.
-        {
-            auto task{ FGTask::Transfer( "Denoiser_Upload" ) };
-
-            for ( auto c: mState->mConstants ) {
-                task.CopyDestination( c );
-            }
-
-            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
-                for ( core::u32 i{}; i < mState->mDispatches.size(); ++i ) {
-                    const auto &bytes{ mState->mDispatches[i].mConstants };
-                    if ( !bytes.empty() ) {
-                        ctx.Upload( mState->mConstants[i], 0, bytes.data(), bytes.size() );
-                    }
-                }
-            } ) );
-        }
-
-        // Native confidence inputs make animated emissive lighting responsive.
-        const auto confidencePipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Denoiser_ConfidencePipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "Denoiser_Confidence.slang", FGStageType::eCompute ) ) };
-        graph.AddTask( FGTask::Compute( "Denoiser_Confidence" )
-            .Writes( mState->mConfidence )
-            .Executes( [this, confidencePipeline]( ComputeContext &context, core::Blackboard &blackboard ) {
-                if ( !mState->mReady || !blackboard.Get<RayTracingInfo>().mTraceOutputsReady ) {
-                    return;
-                }
-                struct Parameters {
-                    core::u32 mOutput{};
-                    core::u32 mWidth{};
-                    core::u32 mHeight{};
-                    core::f32 mConfidence{};
-                } parameters{};
-                parameters.mOutput = context.GetUAV( mState->mConfidence );
-                parameters.mWidth = mState->mWidth;
-                parameters.mHeight = mState->mHeight;
-                parameters.mConfidence = mState->mHistoryConfidence;
-                context.Bind( confidencePipeline );
-                context.SetParameters( parameters );
-                context.Dispatch( ( parameters.mWidth + 7 ) / 8, ( parameters.mHeight + 7 ) / 8, 1 );
-            } ) );
-
-        // Filtering owns the internal read/write transitions between SDK dispatches.
-        {
-            auto task{ FGTask::Compute( "Denoiser_Filter" ) };
-
-            for ( auto c: mState->mConstants ) {
-                task.Reads( FGPipelineStage::eConstantBuffer, c );
-            }
-
-            for ( auto t: mState->mInputs.Textures() ) {
-                if ( t.mHandle != mState->mInputs.mMotion.mHandle ) {
-                    task.Reads( t );
-                }
-            }
-
-            task.Reads( mState->mConfidence );
-            // REBLUR patches IN_MV in place. Keep a dedicated motion image in
-            // UAV state, with scoped SRV transitions for dispatches that read it.
-            task.Writes( mState->mInputs.mMotion );
-
-            for ( auto t: mState->mPermanent ) {
-                task.Writes( t );
-            }
-
-            for ( auto t: mState->mTransient ) {
-                task.Writes( t );
-            }
-
-            for ( auto t: { mState->mDiffuse, mState->mSpecular, mState->mValidation } ) {
-                task.Writes( t );
-            }
-
-            graph.AddTask( task.Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) {
-                auto &outputs{ b.Get<DenoiserModuleInfo>() };
-                outputs.mValidationReady = false;
-                if ( !mState->mReady || !b.Get<RayTracingInfo>().mTraceOutputsReady ) {
-                    mState->mRestart = true;
-                    mState->mReady = false;
-                    return;
-                }
-                for ( core::u32 i{}; i < mState->mDispatches.size(); ++i ) {
-                    const auto &d{ mState->mDispatches[i] };
-                    const auto &p{ mState->mPipelines[d.mPipeline] };
-                    ctx.DispatchExternalCompute( { mState->mDevice, p.mPipeline, p.mResources, mState->mConstantLayout,
-                        mState->mConstants[i], mState->mConstantSlot, d.mTextures, mState->mSamplers,
-                        mState->mSamplerSlot, { d.mX, d.mY, 1 } } );
-                }
-                outputs.mValidationReady = mSettings.mValidation;
-            } ) );
-        }
-
-        // Restore material factors and combine filtered lobes with the base signal.
-        auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "Denoiser_CompositePipeline" )
-            .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "Denoiser_Composite.slang", FGStageType::eCompute ) ) };
-        const auto target{ pathTracing ? graph.GetData<RayTracingInfo>().mDirect : graph.GetData<RayTracingInfo>().mIndirect };
-        {
-            auto task{ FGTask::Compute( "Denoiser_Composite" ) };
-
-            for ( auto t: { mState->mDiffuse, mState->mSpecular, mState->mInputs.mBase,
-                      mState->mInputs.mDiffuseFactor, mState->mInputs.mSpecularFactor } ) {
-                task.Reads( t );
-            }
-
-            task.Writes( target );
-
-            graph.AddTask( task.Executes( [this, target, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
-                if ( !mState->mReady || !b.Get<RayTracingInfo>().mTraceOutputsReady ) {
-                    mState->mRestart = true;
-                    mState->mReady = false;
-                    return;
-                }
-                struct Parameters {
-                    core::uint4 mInputs{};
-                    core::u32 mBase{};
-                    core::u32 mOutput{};
-                    core::u32 mWidth{};
-                    core::u32 mHeight{};
-                    core::u32 mMethod{};
-                    core::uint3 mPadding{};
-                } p{};
-                p.mInputs = { ctx.GetSRV( mState->mDiffuse ), ctx.GetSRV( mState->mSpecular ),
-                    ctx.GetSRV( mState->mInputs.mDiffuseFactor ), ctx.GetSRV( mState->mInputs.mSpecularFactor ) };
-                p.mBase = ctx.GetSRV( mState->mInputs.mBase );
-                p.mOutput = ctx.GetUAV( target );
-                p.mMethod = static_cast<core::u32>( mSettings.mType );
-                p.mWidth = mState->mWidth;
-                p.mHeight = mState->mHeight;
-                ctx.Bind( pipeline );
-                ctx.SetParameters( p );
-                ctx.Dispatch( ( p.mWidth + 7 ) / 8, ( p.mHeight + 7 ) / 8, 1 );
-            } ) );
-        }
-#endif
+        return {};
     }
 
-    auto DenoiserModule::Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void {
-        if ( mSettings.mBackend == DenoiserBackend::eDlss ) {
-            mDlss->Prepare( scene, camera, rays );
+    auto DenoiserModule::RegisterCompose( FrameGraph &graph ) -> void {
+        const auto sampler{ graph.Create( FGSamplerDescription{}
+            .SetName( "Denoiser_ComposeSampler" )
+            .SetFilter( SamplerFilter::eLinear )
+            .SetWrap( SamplerWrapMode::eClampToEdge ) ) };
 
-            // The hand-off's OIDN filters only once the still view has gathered enough samples.
-            if ( mSettings.mHandOffSamples > 0 ) {
-                mOidn->Prepare( rays );
-                mOidn->SetFilterEnabled( mDlss->IsHandingOff() );
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Denoiser_ComposePipeline" )
+            .SetPipelineType( PipelineType::eCompute )
+            .PushShader( "Denoiser_Compose_Comp.slang", FGStageType::eCompute ) ) };
+
+        auto task{ FGTask::Compute( "Denoiser_Compose" ) };
+        task.Reads( mFrame.mSignals.mColor )
+            .Writes( mOutput );
+
+        if ( mFrame.mAccumulated.mHandle ) {
+            task.Reads( mFrame.mAccumulated );
+        }
+
+        for ( const auto &active: mDenoisers ) {
+            if ( active.mDenoiser->GetOutput().mHandle ) {
+                task.Reads( active.mDenoiser->GetOutput() );
             }
-            return;
-        }
-        if ( mSettings.mBackend == DenoiserBackend::eOidn ) {
-            mOidn->Prepare( rays );
-            return;
-        }
-#if MIKOTO_ENABLE_NRD
-        auto &state{ *mState };
-        state.mReady = false;
-        state.mDispatches.clear();
-        if ( !state.mInstance || !mSettings.mEnabled || !camera || !rays.IsReady() ) {
-            state.mRestart = true;
-            return;
         }
 
-        // Current and previous camera transforms define world-space reprojection.
-        nrd::CommonSettings common{};
-        const auto view{ camera->GetViewMatrix() };
-        const auto projection{ camera->GetProjection() };
-        const bool cut{ state.mRestart || state.mScene != scene || state.mTopologyRevision != rays.GetTopologyRevision() ||
-                        state.mResetRevision != mSettings.mResetRevision || glm::distance( state.mPreviousPosition, camera->GetPosition() ) > 10.0f ||
-                        glm::length( core::float4{ projection[0] - state.mPreviousProjection[0] } ) > .1f ||
-                        glm::dot( core::float3{ glm::inverse( view )[2] }, core::float3{ glm::inverse( state.mPreviousView )[2] } ) < .5f };
-
-        std::memcpy( common.worldToViewMatrix, &view, sizeof( view ) );
-        std::memcpy( common.viewToClipMatrix, &projection, sizeof( projection ) );
-        std::memcpy( common.worldToViewMatrixPrev, cut ? &view : &state.mPreviousView, sizeof( view ) );
-        std::memcpy( common.viewToClipMatrixPrev, cut ? &projection : &state.mPreviousProjection, sizeof( projection ) );
-        common.resourceSize[0] = common.resourceSizePrev[0] = common.rectSize[0] = common.rectSizePrev[0] = static_cast<uint16_t>( state.mWidth );
-        common.resourceSize[1] = common.resourceSizePrev[1] = common.rectSize[1] = common.rectSizePrev[1] = static_cast<uint16_t>( state.mHeight );
-        common.motionVectorScale[0] = common.motionVectorScale[1] = common.motionVectorScale[2] = 1;
-        common.isMotionVectorInWorldSpace = true;
-        common.frameIndex = rays.GetTraceFrameIndex();
-        common.denoisingRange = 500000;
-        common.accumulationMode = cut ? nrd::AccumulationMode::CLEAR_AND_RESTART : nrd::AccumulationMode::CONTINUE;
-        common.disocclusionThreshold = mSettings.mDisocclusionThreshold;
-        common.splitScreen = mSettings.mSplitScreen;
-        common.enableValidation = mSettings.mValidation;
-        common.isHistoryConfidenceAvailable = true;
-
-        if ( mSettings.mResponsiveHistory && !cut && state.mLightingRevision != rays.GetLightingRevision() ) {
-            state.mReactiveFrames = 3;
-        }
-        else if ( state.mReactiveFrames ) {
-            --state.mReactiveFrames;
-        }
-        if ( !mSettings.mResponsiveHistory || cut ) {
-            state.mReactiveFrames = 0;
-        }
-        state.mHistoryConfidence = state.mReactiveFrames ? 0.15f : 1.0f;
-        const auto historyFrames{ state.mReactiveFrames ? glm::min( mSettings.mHistoryFrames, 8u ) : mSettings.mHistoryFrames };
-        const auto fastHistoryFrames{ glm::min( mSettings.mFastHistoryFrames, historyFrames ) };
-        NrdCheck( nrd::SetCommonSettings( *state.mInstance, common ) );
-
-        // History and spatial filtering controls differ between REBLUR and RELAX.
-        if ( mSettings.mType == DenoiserType::eReblur ) {
-            nrd::ReblurSettings settings{};
-            settings.diffusePrepassBlurRadius = 12.0f;
-            settings.specularPrepassBlurRadius = 16.0f;
-            settings.maxBlurRadius = 16.0f;
-            settings.convergenceSettings.b = state.mReactiveFrames ? 1.0f : 0.2f;
-            settings.maxAccumulatedFrameNum = historyFrames;
-            settings.maxFastAccumulatedFrameNum = fastHistoryFrames;
-            settings.historyFixFrameNum = glm::min( 3u, fastHistoryFrames - 1 );
-            settings.hitDistanceReconstructionMode = nrd::HitDistanceReconstructionMode::AREA_3X3;
-            settings.enableAntiFirefly = mSettings.mAntiFirefly;
-            NrdCheck( nrd::SetDenoiserSettings( *state.mInstance, 0, &settings ) );
-        }
-        else {
-            nrd::RelaxSettings settings{};
-            settings.diffuseMaxAccumulatedFrameNum = settings.specularMaxAccumulatedFrameNum = historyFrames;
-            settings.diffuseMaxFastAccumulatedFrameNum = settings.specularMaxFastAccumulatedFrameNum = fastHistoryFrames;
-            settings.historyFixFrameNum = glm::min( 3u, fastHistoryFrames - 1 );
-            settings.atrousIterationNum = mSettings.mAtrousIterations;
-            settings.hitDistanceReconstructionMode = nrd::HitDistanceReconstructionMode::AREA_3X3;
-            settings.enableAntiFirefly = mSettings.mAntiFirefly;
-            NrdCheck( nrd::SetDenoiserSettings( *state.mInstance, 0, &settings ) );
-        }
-
-        // Resolve SDK semantic resources into frame-graph handles for this frame.
-        const nrd::DispatchDesc *dispatches{};
-        uint32_t count{};
-        const nrd::Identifier identifier{ 0 };
-        NrdCheck( nrd::GetComputeDispatches( *state.mInstance, &identifier, 1, dispatches, count ) );
-        if ( count > state.mConstants.size() ) {
-            MKT_THROW_RUNTIME_ERROR( "NRD exceeded its advertised dispatch budget." );
-        }
-        const auto &offsets{ nrd::GetLibraryDesc()->spirvBindingOffsets };
-        for ( core::u32 i{}; i < count; ++i ) {
-            const auto &source{ dispatches[i] };
-            State::Dispatch d{};
-            d.mPipeline = source.pipelineIndex;
-            d.mX = source.gridWidth;
-            d.mY = source.gridHeight;
-            if ( source.constantBufferDataSize ) {
-                d.mConstants.assign( source.constantBufferData, source.constantBufferData + source.constantBufferDataSize );
+        graph.AddTask( task.Executes( [this, sampler, pipeline]( ComputeContext &context, Blackboard &blackboard ) {
+            if ( !blackboard.Get<RayTracingInfo>().mTraceOutputsReady ) {
+                return;
             }
-            core::u32 srv{};
-            core::u32 uav{};
-            for ( core::u32 j{}; j < source.resourcesNum; ++j ) {
-                const auto &r{ source.resources[j] };
-                FGTextureHandle texture{};
-                bool internal{};
-                switch ( r.type ) {
-                    case nrd::ResourceType::IN_DIFF_CONFIDENCE:
-                    case nrd::ResourceType::IN_SPEC_CONFIDENCE:
-                        texture = state.mConfidence;
-                        break;
-                    case nrd::ResourceType::IN_MV:
-                        texture = state.mInputs.mMotion;
-                        internal = true;
-                        break;
-                    case nrd::ResourceType::IN_NORMAL_ROUGHNESS:
-                        texture = state.mInputs.mNormalRoughness;
-                        break;
-                    case nrd::ResourceType::IN_VIEWZ:
-                        texture = state.mInputs.mViewZ;
-                        break;
-                    case nrd::ResourceType::IN_DIFF_RADIANCE_HITDIST:
-                        texture = state.mInputs.mDiffuse;
-                        break;
-                    case nrd::ResourceType::IN_SPEC_RADIANCE_HITDIST:
-                        texture = state.mInputs.mSpecular;
-                        break;
-                    case nrd::ResourceType::OUT_DIFF_RADIANCE_HITDIST:
-                        texture = state.mDiffuse;
-                        internal = true;
-                        break;
-                    case nrd::ResourceType::OUT_SPEC_RADIANCE_HITDIST:
-                        texture = state.mSpecular;
-                        internal = true;
-                        break;
-                    case nrd::ResourceType::OUT_VALIDATION:
-                        texture = state.mValidation;
-                        internal = true;
-                        break;
-                    case nrd::ResourceType::PERMANENT_POOL:
-                        texture = state.mPermanent.at( r.indexInPool );
-                        internal = true;
-                        break;
-                    case nrd::ResourceType::TRANSIENT_POOL:
-                        texture = state.mTransient.at( r.indexInPool );
-                        internal = true;
-                        break;
-                    default:
-                        MKT_THROW_RUNTIME_ERROR( "NRD requested an unbound input signal." );
-                }
-                const bool storage{ r.descriptorType == nrd::DescriptorType::STORAGE_TEXTURE };
-                d.mTextures.push_back( { texture, storage ? offsets.storageTextureAndBufferOffset + uav++ : offsets.textureOffset + srv++, storage, internal } );
-            }
-            state.mDispatches.push_back( eastl::move( d ) );
-        }
 
-        // Commit the camera history only after every dispatch has been prepared.
-        state.mPreviousView = view;
-        state.mPreviousProjection = projection;
-        state.mPreviousPosition = camera->GetPosition();
-        state.mScene = scene;
-        state.mTopologyRevision = rays.GetTopologyRevision();
-        state.mResetRevision = mSettings.mResetRevision;
-        state.mLightingRevision = rays.GetLightingRevision();
-        state.mRestart = false;
-        state.mReady = true;
-#endif
+            // A denoiser that is still starting up leaves the noisy picture.
+            const auto *denoiser{ Find( mSettings.mBackend ) };
+            const auto *still{ Find( DenoiserBackend::eOidn ) };
+            const auto noisy{ mFrame.mAccumulated.mHandle ? mFrame.mAccumulated : mFrame.mSignals.mColor };
+            const auto picture{ denoiser && denoiser->HasOutput() ? denoiser->GetOutput() : noisy };
+            const auto compared{ GetComparedPicture() };
+            const bool isStill{ mStillFrames != 0 && still && still->HasOutput() };
+
+            struct Parameters {
+                u32 mPicture{};
+                u32 mStill{};
+                u32 mCompared{};
+                u32 mOutput{};
+                u32 mSampler{};
+                u32 mWidth{};
+                u32 mHeight{};
+                f32 mStillWeight{};
+                f32 mLine{};
+            };
+
+            context.Bind( pipeline );
+            context.SetParameters( Parameters{
+                .mPicture = context.GetSRV( picture ),
+                .mStill = isStill ? context.GetSRV( still->GetOutput() ) : 0,
+                .mCompared = compared.mHandle ? context.GetSRV( compared ) : 0,
+                .mOutput = context.GetUAV( mOutput ),
+                .mSampler = context.GetSampler( sampler ),
+                .mWidth = mFrame.mOutputSize.x,
+                .mHeight = mFrame.mOutputSize.y,
+                .mStillWeight = isStill ? as<f32>( mStillFrames ) / as<f32>( kStillBlendFrames ) : 0.0f,
+                .mLine = compared.mHandle ? mSettings.mComparisonLine : 0.0f,
+            } );
+            context.Dispatch( GetGroupCount( mFrame.mOutputSize.x ), GetGroupCount( mFrame.mOutputSize.y ), 1 );
+        } ) );
+    }
+
+    auto DenoiserModule::Prepare( const scene::World *world, const scene::Camera *camera, const RayTracingModule &rays ) -> void {
+        mView.mWorld = world;
+        mView.mCamera = camera;
+        mView.mRays = MKT_ADDRESSOF( rays );
+        mView.mAccumulationWeight = rays.GetAccumulationWeight();
+
+        // A still view hands over to OIDN once enough samples are in.
+        const bool isHandingOver{ mFrame.mIsPathTracing && mSettings.mBackend != DenoiserBackend::eOidn && mSettings.mHandOffSamples > 0 &&
+                                  rays.GetSampleProgress().mSamples >= mSettings.mHandOffSamples };
+        mStillFrames = isHandingOver ? glm::min( mStillFrames + 1, kStillBlendFrames ) : 0;
+        mView.mFiltersStillPicture = isHandingOver || mSettings.mBackend == DenoiserBackend::eOidn || mSettings.mComparison == DenoiserComparison::eOidn;
+
+        for ( auto &active: mDenoisers ) {
+            active.mDenoiser->Prepare( mView );
+        }
     }
 }// namespace mikoto::renderer

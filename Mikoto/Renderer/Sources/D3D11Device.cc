@@ -256,7 +256,15 @@ namespace mikoto::renderer::d3d11 {
         mDeviceContextDeferred->End( pool->GetQuery( index ) );
     }
 
-    auto CommandList::Build( rhi::IAccelerationStructure * ) -> void {
+    auto CommandList::Build( eastl::span<const rhi::AccelStructureBuild> ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
+    }
+
+    auto CommandList::Compact( rhi::IAccelerationStructure *, rhi::IAccelerationStructure * ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
+    }
+
+    auto CommandList::WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure *const>, rhi::IQueryPool *, core::u32 ) -> void {
         MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
     }
 
@@ -1477,6 +1485,10 @@ namespace mikoto::renderer::d3d11 {
         return mDriverVersion;
     }
 
+    auto Device::GetClocks() const -> rhi::GpuClocks {
+        return mClocks.Read();
+    }
+
     auto Device::Initialize() -> void {
         MKT_BEGIN_PROFILER();
         UINT deviceFlags{ D3D11_CREATE_DEVICE_FLAG::D3D11_CREATE_DEVICE_BGRA_SUPPORT };
@@ -1526,6 +1538,7 @@ namespace mikoto::renderer::d3d11 {
         if ( SUCCEEDED( mAdapter->GetDesc( &desc ) ) ) {
             eastl::wstring wideDeviceName{ desc.Description };
             mDeviceName = string::FromWChar( wideDeviceName.c_str() );
+            mClocks.Open( static_cast<core::u64>( static_cast<core::u32>( desc.AdapterLuid.HighPart ) ) << 32 | desc.AdapterLuid.LowPart );
         }
 
         mQueue = core::Ref<Queue>::New( renderer::rhi::QueueType::eGraphics,
@@ -1874,11 +1887,15 @@ namespace mikoto::renderer::d3d11 {
         return renderer::rhi::DescriptorTableHandle::CreateEmpty();
     }
 
-    auto Device::ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool {
-        return false;
+    auto Device::ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle, core::u32, rhi::DescriptorTableIndex ) -> void {
+        // This backend does not allocate bindless descriptor table indices.
     }
 
-    auto Device::ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle, core::u32, rhi::DescriptorTableIndex ) -> void {
+    auto Device::GetDescriptorHeap() -> rhi::DescriptorHeap * {
+        return nullptr;
+    }
+
+    auto Device::WriteDescriptorTable( rhi::DescriptorTableHandle, rhi::DescriptorTableIndex, const rhi::BindingTableItem & ) -> void {
         // This backend does not allocate bindless descriptor table indices.
     }
 
@@ -1943,7 +1960,7 @@ namespace mikoto::renderer::d3d11 {
             core::u64 currentVramUsage{ memInfo.CurrentUsage };// Bytes currently used
             core::u64 vramBudget{ memInfo.Budget };            // OS recommended VRAM limit
 
-            return core::as<core::usize>( vramBudget - currentVramUsage );
+            return vramBudget > currentVramUsage ? core::as<core::usize>( vramBudget - currentVramUsage ) : 0;
         }
 
         return 0;
@@ -2025,6 +2042,15 @@ namespace mikoto::renderer::d3d11 {
         graphicsPipeline->Initialize( this );
 
         return graphicsPipeline;
+    }
+
+    auto Device::Retire( const rhi::DeviceObject &object ) -> void {
+        // Direct3D 11 keeps what its commands use.
+        delete &object;
+    }
+
+    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
+        return {};
     }
 
     auto Device::RunGarbageCollection() -> void {

@@ -125,6 +125,8 @@ namespace mikoto::renderer::vulkan {
         network.width = mDescription.mInputSize.x;
         network.height = mDescription.mInputSize.y;
         network.hdr = true;
+        network.albedo = mDescription.mHasGuides;
+        network.normal = mDescription.mHasGuides;
         network.quality = static_cast<vkoidn::Quality>( mDescription.mQuality );
         result = vkoidn::Denoiser::create( *mState->mOidnContext, mState->mCreationCommands, network, mState->mOidn );
         MKT_VK_CHECK( vkEndCommandBuffer( mState->mCreationCommands ) );
@@ -199,6 +201,10 @@ namespace mikoto::renderer::vulkan {
         if ( mDescription.mType == ImageDenoiserType::eOidn ) {
             vkoidn::DenoiseInputs inputs{};
             inputs.colorView.view = dispatch.mColor->GetNativeHandle( ObjectType::Vk_ImageView );
+            if ( mDescription.mHasGuides ) {
+                inputs.albedoView.view = dispatch.mDiffuseAlbedo->GetNativeHandle( ObjectType::Vk_ImageView );
+                inputs.normalView.view = dispatch.mNormalRoughness->GetNativeHandle( ObjectType::Vk_ImageView );
+            }
             inputs.outputView.view = dispatch.mOutput->GetNativeHandle( ObjectType::Vk_ImageView );
             inputs.outputView.format = GetFormat( dispatch.mOutput->GetFormat() );
             const auto result{ mState->mOidn->cmdDenoise( commands, inputs ) };
@@ -212,13 +218,14 @@ namespace mikoto::renderer::vulkan {
 #endif
 #if MIKOTO_ENABLE_DLSS
         DlssEvaluation evaluation{};
-        const eastl::array<ITexture *, 6> inputs{
+        const eastl::array<ITexture *, kDlssInputCount> inputs{
             dispatch.mColor,
             dispatch.mDiffuseAlbedo,
             dispatch.mSpecularAlbedo,
             dispatch.mNormalRoughness,
             dispatch.mDepth,
             dispatch.mMotion,
+            dispatch.mSpecularHitDistance,
         };
         for ( core::usize index{}; index < inputs.size(); ++index ) {
             auto *texture{ inputs[index] };
@@ -240,6 +247,7 @@ namespace mikoto::renderer::vulkan {
         evaluation.mJitterX = dispatch.mFrame.mJitter.x;
         evaluation.mJitterY = dispatch.mFrame.mJitter.y;
         evaluation.mFrameTimeMilliseconds = dispatch.mFrame.mFrameTimeMilliseconds;
+        evaluation.mExposure = dispatch.mFrame.mExposure;
         evaluation.mReset = dispatch.mFrame.mReset;
         const auto result{ mState->mDlss.Evaluate( commands, evaluation ) };
         if ( result == DlssEvaluationResult::eSuccess ) {

@@ -31,7 +31,6 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
-#include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
 namespace mikoto::renderer {
 
@@ -39,6 +38,7 @@ namespace mikoto::renderer {
     using namespace mikoto::renderer::rhi;
 
     // FNV-1a ( Fowler, Noll and Vo ): change detection for records, transforms and grids.
+    static constexpr f32 kCoverageSteps{ 64.0f };
     static constexpr u64 kHashOffset{ 1469598103934665603ull };
     static constexpr u64 kHashPrime{ 1099511628211ull };
 
@@ -150,7 +150,7 @@ namespace mikoto::renderer {
         return mSettings.mTraceResolution == CloudTraceResolution::eNearQuarter;
     }
 
-    auto CloudsModule::Prepare( const scene::World *scene, const scene::Camera *camera, const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
+    auto CloudsModule::Prepare( const scene::World *scene, const scene::Camera *camera, const AtmosphereData *atmosphere ) -> void {
         MKT_BEGIN_PROFILER();
 
         mHistoryValid &= mScene == scene && mCamera == camera && scene && camera;
@@ -178,7 +178,7 @@ namespace mikoto::renderer {
 
         GatherClouds();
         GatherGrids();
-        PrepareFrame( atmosphere, aerialPerspective );
+        PrepareFrame( atmosphere );
 
         mResetLighting |= mFrame.mSunDirection != previousSun || mFrame.mSunColor != previousSunColor;
         mFrame.mResetLighting = mResetLighting ? 1u : 0u;
@@ -376,7 +376,9 @@ namespace mikoto::renderer {
         record.mErosionFrequency = settings.mErosionScale;
         record.mErosion = settings.mErosion;
 
-        record.mCoverage = settings.mCoverage;
+        // The weather of the whole world decides how much of the sky they cover. In steps: another coverage is another shape.
+        const auto weather{ mScene->GetWeather().GetStateAt( float3{ world[3] } ) };
+        record.mCoverage = weather.mCloudCoverage >= 0.0f ? glm::round( weather.mCloudCoverage * kCoverageSteps ) / kCoverageSteps : settings.mCoverage;
         record.mDetailType = settings.mCloudDetailType;
         record.mDistanceScale = shortest / inverseScale;
         record.mProfileDepth = settings.mCloudProfileDepth;
@@ -473,7 +475,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto CloudsModule::PrepareFrame( const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
+    auto CloudsModule::PrepareFrame( const AtmosphereData *atmosphere ) -> void {
         const auto previousCamera{ mFrame.mCamera };
         const auto previousTime{ mFrame.mTime };
         const f32 time{ as<f32>( mScene->GetTime().mSimulationTime ) };
@@ -519,7 +521,6 @@ namespace mikoto::renderer {
         mFrame.mSunSteps = mSettings.mSunSteps;
         mFrame.mViewSteps = mSettings.mMaxSteps;
         mFrame.mAtmosphereEnabled = atmosphere ? 1u : 0u;
-        mFrame.mAerialEnabled = atmosphere && aerialPerspective ? 1u : 0u;
         mFrame.mCastSurfaceShadows = mSettings.mCastSurfaceShadows ? 1u : 0u;
 
         mFrame.mPhaseModel = as<u32>( mSettings.mPhaseModel );
@@ -625,7 +626,7 @@ namespace mikoto::renderer {
             .SetWrap( SamplerWrapMode::eRepeat ) );
 
         const auto storage{ TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess };
-        const auto volume{ [&]( const eastl::string &name, uint3 size, u32 mips = 1, TextureUsageFlags extra = {} ) {
+        const auto volume{ [&]( const eastl::string &name, uint3 size, u32 mips = 1 ) {
             return graph.Create( FGTextureDescription{}
                 .SetName( name.c_str() )
                 .SetWidth( size.x )
@@ -634,14 +635,11 @@ namespace mikoto::renderer {
                 .SetDimensions( TextureDimension::eTexture3D )
                 .SetMipCount( mips )
                 .SetFormat( Format::eRGBA16_FLOAT )
-                .SetUsage( storage | extra ) );
+                .SetUsage( storage ) );
         } };
 
-        info.mDetailNoise = volume( "Clouds_DetailNoise", uint3{ kCloudDetailNoiseSide }, kCloudDetailNoiseMipCount, TextureUsageFlagsBits::CopyDest );
+        info.mDetailNoise = volume( "Clouds_DetailNoise", uint3{ kCloudDetailNoiseSide }, kCloudDetailNoiseMipCount );
         info.mShapeNoise = volume( "Clouds_ShapeNoise", uint3{ kCloudShapeNoiseSide } );
-
-        // One scratch volume, the size of mip 1, builds every mip in turn; graph copies place it.
-        info.mNoiseMipScratch = volume( "Clouds_NoiseMipScratch", uint3{ kCloudDetailNoiseSide / 2 }, 1, TextureUsageFlagsBits::CopySource );
 
         info.mWeatherMap = graph.Create( FGTextureDescription{}
             .SetName( "Clouds_WeatherMap" )
@@ -825,18 +823,7 @@ namespace mikoto::renderer {
             const auto &atmosphere{ b.Get<AtmosphereModuleInfo>() };
             mFrame.mAtmosphere = ctx.GetAddress( atmosphere.mParameters );
             mFrame.mAtmosphereTransmittance = ctx.GetSRV( atmosphere.mTransmittance );
-            mFrame.mAerialRadiance = ctx.GetSRV( atmosphere.mAerialRadiance );
-            mFrame.mAerialTransmittance = ctx.GetSRV( atmosphere.mAerialTransmittance );
             mFrame.mAtmosphereSampler = ctx.GetSampler( atmosphere.mSampler );
-        }
-
-        mFrame.mFogFrame = 0;
-
-        if ( const auto *fog{ b.TryGet<FogModuleInfo>() } ) {
-            mFrame.mFogFrame = ctx.GetAddress( fog->mFrame );
-            mFrame.mFogRadiance = ctx.GetSRV( fog->mRadiance );
-            mFrame.mFogTransmittance = ctx.GetSRV( fog->mTransmittance );
-            mFrame.mFogSampler = ctx.GetSampler( fog->mSampler );
         }
 
         const auto fieldSize{ GetFieldSize( mSettings.mFieldResolution ) };

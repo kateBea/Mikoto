@@ -30,6 +30,24 @@ namespace mikoto::renderer {
         core::f32 mDensityMultiplier{ 1 }; /**< Restores density values above the normalized voxel range. */
     };
 
+    /** Where the values of a VDB file are, in its own space. */
+    struct VdbExtent {
+        core::float3 mMinimum{};
+        core::float3 mMaximum{};
+        core::f32 mVoxelSize{};              /**< the finest channel's */
+        eastl::vector<core::f32> mPeaks{};   /**< the highest value of each channel */
+        bool mIsEmpty{ true };
+    };
+
+    /** A box of voxels to fill from a VDB file. */
+    struct VdbSampling {
+        core::float3 mOrigin{}; /**< the middle of the first voxel, in the file's space */
+        core::float3 mStepX{};  /**< from one voxel to the next along each side of the box */
+        core::float3 mStepY{};
+        core::float3 mStepZ{};
+        core::uint3 mSize{};
+    };
+
     /**
      * CPU authoring interchange; imported grids retain no VDB trees or file storage.
      * VDB operations require MIKOTO_ENABLE_OPENVDB (cloud-authoring); TGA import does not.
@@ -51,6 +69,12 @@ namespace mikoto::renderer {
          * @throws On read errors, missing required channels, level sets, non-affine transforms or disabled OpenVDB.
          */
         MKT_NODISCARD static auto ImportVdb( const filesystem::Path &path, const CloudVolumeImportSettings &settings = {} ) -> CloudImportedVolume;
+
+        /** @throws As ImportVdb does. A file without any values is empty, not an error. */
+        MKT_NODISCARD static auto GetVdbExtent( const filesystem::Path &path, const eastl::vector<eastl::string> &grids ) -> VdbExtent;
+
+        /** The channels' values at the voxels of a box, x fastest, then y; not below 0. @throws As ImportVdb does. */
+        MKT_NODISCARD static auto SampleVdb( const filesystem::Path &path, const eastl::vector<eastl::string> &grids, const VdbSampling &sampling ) -> eastl::vector<eastl::vector<core::f32>>;
 
         /**
          * Imports matching numbered TGA siblings of path in numeric order, without gamma conversion.

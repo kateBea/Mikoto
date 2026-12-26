@@ -32,22 +32,20 @@ public sealed class GroundSteps : Behaviour
     [Range(0f, 0.5f)]
     public float PitchScatter = 0.12f;
 
-    public string HudName = "Workshop HUD";
-
     private const float FootHeight = 1.4f;
     private const float LongestStep = 2f;
 
     private readonly Random _random = new(39);
     private AudioSource? _audio;
-    private Canvas? _hud;
     private Vector3 _last;
     private float _walked;
     private string _ground = "";
 
+    private void Awake() => Demo.AddControls(panel => panel.Readout("Ground", () => _ground), 1);
+
     private void Start()
     {
         _audio = GetComponent<AudioSource>();
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
         _last = Transform.Position;
     }
 
@@ -58,7 +56,7 @@ public sealed class GroundSteps : Behaviour
         _last = position;
         moved.Y = 0f;
 
-        ShowGround(GetGround(position));
+        _ground = GetGround(position);
 
         // A jump or a reset isn't a walk.
         if (moved.Magnitude > LongestStep)
@@ -91,16 +89,5 @@ public sealed class GroundSteps : Behaviour
 
         _audio.Pitch = 1f + ((float)_random.NextDouble() * 2f - 1f) * PitchScatter;
         _audio.PlayClip($"{ClipFolder}/{_ground}.wav");
-    }
-
-    private void ShowGround(string ground)
-    {
-        if (ground == _ground)
-        {
-            return;
-        }
-
-        _ground = ground;
-        _hud?.SetText("Ground", $"Ground: {_ground}");
     }
 }

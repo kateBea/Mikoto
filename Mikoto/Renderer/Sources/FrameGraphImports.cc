@@ -1351,8 +1351,6 @@ namespace mikoto::renderer {
                 ++entry;
                 continue;
             }
-            // Command lists retain their native resources. Descriptor entries are
-            // released by the existing fence retirement after all earlier readers.
             // Retired imports must not accumulate as culling inputs.
             for ( auto &[name, pass]: mNodeControl->mNodes ) {
                 pass.mUndeclaredUses.erase( handle );

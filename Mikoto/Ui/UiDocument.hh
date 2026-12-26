@@ -83,6 +83,7 @@ namespace mikoto::ui {
         auto SetFormValue( eastl::string_view id, eastl::string_view value ) -> void;
 
         auto Focus( eastl::string_view id ) -> void;
+        auto ScrollTo( eastl::string_view id ) -> void;
 
         auto ProcessEvent( Rml::Event &event ) -> void override;
 

@@ -24,7 +24,7 @@
 
 #include <Memory/BufferSpan.hh>
 
-#include <Renderer/Rhi/DeviceObject.hh>
+#include <Renderer/Rhi/ShaderResource.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
 
@@ -124,6 +124,7 @@ namespace mikoto::renderer::rhi {
     struct SamplerCreateDescription {
         core::f32 mMipLevels{ 1.0f };
         core::f32 mMaxAnisotropy{ 1.0f };
+        core::f32 mMipBias{}; /**< in mips; below zero is sharper */
 
         CompareOp mCompareOp{ CompareOp::eNever };
 
@@ -139,6 +140,7 @@ namespace mikoto::renderer::rhi {
 
         auto SetMipLevels( float mipLevels ) -> SamplerCreateDescription &;
         auto SetMaxAnisotropy( float anisotropy ) -> SamplerCreateDescription &;
+        auto SetMipBias( float mips ) -> SamplerCreateDescription &;
 
         auto SetBorderColor( const Color &color ) -> SamplerCreateDescription &;
 
@@ -162,9 +164,9 @@ namespace mikoto::renderer::rhi {
     /**
      * Backend-independent interface for immutable sampler state.
      */
-    class ISampler : public DeviceObject {
+    class ISampler : public ShaderResource {
     public:
-        using DeviceObject::Initialize;
+        using ShaderResource::Initialize;
 
         /**
          * Returns the minification filter.
@@ -213,7 +215,7 @@ namespace mikoto::renderer::rhi {
     /**
      * Backend-independent interface for a GPU texture.
      */
-    class ITexture : public DeviceObject {
+    class ITexture : public ShaderResource {
     public:
         /**
          * Returns the texture format.

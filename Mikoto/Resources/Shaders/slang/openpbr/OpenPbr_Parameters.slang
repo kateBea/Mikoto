@@ -22,17 +22,11 @@
 
 #include "../base/MaterialGraph_Helpers.slang"
 #include "../base/MaterialParameters.slang"
+#include "../base/Srgb_Helpers.slang"
 
-// IEC 61966-2-1 sRGB decoding ( piecewise, not a pure gamma ), the one decoder for colour textures:
-//
-//   c <= 0.04045:  c / 12.92,   otherwise ( ( c + 0.055 ) / 1.055 )^2.4
-static const float kSrgbLinearLimit = 0.04045;
-static const float kSrgbLinearSlope = 12.92;
-static const float kSrgbOffset = 0.055;
-static const float kSrgbExponent = 2.4;
-
-float3 DecodeMaterialColor( float3 encoded ) {
-    return select( encoded <= kSrgbLinearLimit, encoded / kSrgbLinearSlope, pow( ( encoded + kSrgbOffset ) / ( 1.0 + kSrgbOffset ), kSrgbExponent ) );
+/** A color map's texel in linear light. The hardware decodes sRGB formats, the shader the others. */
+float3 GetMaterialMapColor( MaterialParameters material, uint map, float3 texel ) {
+    return ( ( material.mLinearMaps >> map ) & 1u ) != 0 ? texel : DecodeSrgb( texel );
 }
 
 /** OpenPBR's parameters at a point, RGB. Names follow the specification's. */
@@ -102,7 +96,8 @@ OpenPbrPoint ResolveOpenPbrPoint<T : IMaterialTextures>( MaterialParameters mate
     T textures, float4 vertexColor ) {
     OpenPbrPoint p;
     float4 base = textures.Sample( MaterialMapBaseColor, GetMaterialTexture( material, MaterialMapBaseColor ) );
-    p.mBaseColor = material.mBaseColorWeight.rgb * DecodeMaterialColor( base.rgb ) * vertexColor.rgb;
+    float3 baseTint = GetMaterialMapColor( material, MaterialMapBaseColor, base.rgb ) * vertexColor.rgb;
+    p.mBaseColor = material.mBaseColorWeight.rgb * baseTint;
     p.mBaseWeight = material.mBaseColorWeight.w;
     p.mOpacity = saturate( material.mEmission.w * base.a * vertexColor.a );
 
@@ -116,11 +111,11 @@ OpenPbrPoint ResolveOpenPbrPoint<T : IMaterialTextures>( MaterialParameters mate
 
     p.mSpecularWeight = max( material.mSpecularColorWeight.w * textures.Sample( MaterialMapSpecularWeight, GetMaterialTexture( material, MaterialMapSpecularWeight ) ).a, 0.0 );
     p.mSpecularColor = material.mSpecularColorWeight.rgb *
-                       DecodeMaterialColor( textures.Sample( MaterialMapSpecularColor, GetMaterialTexture( material, MaterialMapSpecularColor ) ).rgb );
+                       GetMaterialMapColor( material, MaterialMapSpecularColor, textures.Sample( MaterialMapSpecularColor, GetMaterialTexture( material, MaterialMapSpecularColor ) ).rgb );
     p.mSpecularAnisotropy = layers.mAnisotropy.x;
     p.mSpecularRotation = layers.mAnisotropy.y;
 
-    p.mEmission = material.mEmission.rgb * DecodeMaterialColor( textures.Sample( MaterialMapEmission, GetMaterialTexture( material, MaterialMapEmission ) ).rgb );
+    p.mEmission = material.mEmission.rgb * GetMaterialMapColor( material, MaterialMapEmission, textures.Sample( MaterialMapEmission, GetMaterialTexture( material, MaterialMapEmission ) ).rgb );
 
     p.mCoatWeight = saturate( layers.mCoatColorWeight.w * textures.Sample( MaterialMapCoatWeight, GetMaterialTexture( material, MaterialMapCoatWeight ) ).r );
     p.mCoatColor = layers.mCoatColorWeight.rgb;
@@ -131,7 +126,7 @@ OpenPbrPoint ResolveOpenPbrPoint<T : IMaterialTextures>( MaterialParameters mate
     p.mCoatRotation = layers.mAnisotropy.w;
 
     p.mFuzzWeight = layers.mFuzzColorWeight.w;
-    p.mFuzzColor = layers.mFuzzColorWeight.rgb * DecodeMaterialColor( textures.Sample( MaterialMapFuzzColor, GetMaterialTexture( material, MaterialMapFuzzColor ) ).rgb );
+    p.mFuzzColor = layers.mFuzzColorWeight.rgb * GetMaterialMapColor( material, MaterialMapFuzzColor, textures.Sample( MaterialMapFuzzColor, GetMaterialTexture( material, MaterialMapFuzzColor ) ).rgb );
     p.mFuzzRoughness = saturate( layers.mFuzzFilm.x * textures.Sample( MaterialMapFuzzRoughness, GetMaterialTexture( material, MaterialMapFuzzRoughness ) ).a );
 
     p.mThinFilmWeight = layers.mFuzzFilm.y;
@@ -149,7 +144,7 @@ OpenPbrPoint ResolveOpenPbrPoint<T : IMaterialTextures>( MaterialParameters mate
     p.mThinWalled = volume.mTransmissionScatter.w != 0.0;
 
     p.mSubsurfaceWeight = volume.mSubsurfaceColorWeight.w;
-    p.mSubsurfaceColor = volume.mSubsurfaceColorWeight.rgb;
+    p.mSubsurfaceColor = volume.mSubsurfaceColorWeight.rgb * ( HasOpenPbrFeature( material, OpenPbrFeatureTexturedSubsurface ) ? baseTint : float3( 1.0 ) );
     p.mSubsurfaceRadius = volume.mSubsurfaceRadius.rgb;
     p.mSubsurfaceAnisotropy = volume.mSubsurfaceRadius.w;
     return p;

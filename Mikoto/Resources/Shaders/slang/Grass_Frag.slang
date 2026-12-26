@@ -12,15 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Shade the blade or imported tuft using material coverage, grass color variation and
-// directional lighting. Canopy-map visibility and nearby contact shadows complement analytical
+// Shade the blade or imported tuft using material coverage, grass color variation and the
+// lights around it. Canopy-map visibility and nearby contact shadows complement analytical
 // blade self-shadowing.
 
+#include "base/AmbientLight.slang"
 #include "base/PunctualLighting_Helpers.slang"
 #include "base/Atmosphere_Helpers.slang"
 #include "base/Clouds_Shadow.slang"
 #include "base/Grass_Helpers.slang"
+#include "base/Srgb_Helpers.slang"
 #include "base/TerrainLighting_Helpers.slang"
+#include "base/Weather.slang"
 
 // Match GrassVaryings in Grass_Vert before adding pixel-only system inputs.
 // Putting SV_IsFrontFace before SV_Position shifts the DXIL position register,
@@ -40,8 +43,7 @@ float4 main( float3 world : TEXCOORD0, float3 normal : TEXCOORD1,
         if ( source.mMesh.z != 0xffffffffu ) {
             textureColor = terrainTextures[source.mMesh.z].Sample( terrainSamplers[surface.mControls.x], shape.yw );
             if ( source.mMesh.w != 0 ) {
-                float3 encoded = max( textureColor.rgb, 0 );
-                textureColor.rgb = encoded <= .04045 ? encoded / 12.92 : pow( ( encoded + .055 ) / 1.055, 2.4 );
+                textureColor.rgb = DecodeSrgb( max( textureColor.rgb, 0 ) );
             }
         }
         if ( source.mMaterialOptions.y != 0 ) {
@@ -55,30 +57,28 @@ float4 main( float3 world : TEXCOORD0, float3 normal : TEXCOORD1,
     float angle = ( shape.y * 2 - 1 ) * 3.14159265 * source.mLighting.z * ( 1 - source.mMaterialOptions.z );
     float3 n = normalize( normal * cos( angle ) + cross( tangent, normal ) * sin( angle ) ) * ( front ? 1 : -1 );
     float3 view = GrassFlowNormalize( camera.mViewPosition.xyz - world, n );
-    float depth = -mul( camera.mViewMatrix, float4( world, 1 ) ).z;
+    float3 viewPosition = mul( camera.mViewMatrix, float4( world, 1 ) ).xyz;
+    float3 receiverNormal = GetReceiverNormal( world, n );
+
+    // Blades bend under snow, which stays on their upper part.
+    if ( camera.mWeather != 0 ) {
+        WeatherFrame weather = LoadBufferValue<WeatherFrame>( camera.mWeather, 0 );
+        float depth = GetWeatherAt( weather, world ).mSnowDepth;
+        float2 ignored;
+        depth = depth > 0.0 ? GetSnowDepth( weather, world, depth, ignored ) * GetShelter( weather, world, float3( 0.0, 1.0, 0.0 ) ) : 0.0;
+        albedo = lerp( albedo, float3( 0.89, 0.91, 0.94 ), saturate( depth / 0.06 ) * smoothstep( 0.05, 0.6, height ) );
+    }
+
     float3 color = 0;
     float canopyDepth = ( 1 - height ) * ( 1 - height );
     float selfShadow = saturate( asfloat( source.mControl.y ) );
     float roughness = lerp( clamp( source.mTipColor.a, .25, 1 ), 1,
         smoothstep( source.mView.y, source.mView.x, length( camera.mViewPosition.xyz - world ) ) );
-    for ( uint index = 0; index < uint( surface.mLighting.x ); ++index ) {
-        LightInfo light = LoadBufferValue<LightInfo>( surface.mLightBuffer, index * sizeof( LightInfo ) );
-        if ( light.mActiveLightType == LIGHT_TYPE_INACTIVE || light.mActiveLightType == LIGHT_TYPE_AREA ) {
-            continue;
-        }
-        float3 delta = light.mPosition.xyz - world;
-        float distance = max( length( delta ), .001 );
-        float3 l = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? normalize( -light.mDirection.xyz ) : delta / distance;
-        // Color × intensity in shader units, with the point/spot falloff ( PunctualLighting_Helpers.slang ).
-        float attenuation = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? 1 : GetPunctualAttenuation( light, delta );
-        float3 incoming = light.mDiffuse.rgb * light.mIntensity * attenuation;
-        if ( light.mDirection.w > .5 && camera.mAtmosphere != 0 ) {
-            AtmosphereData atmosphere = LoadBufferValue<AtmosphereData>( camera.mAtmosphere, 0 );
-            incoming = AtmosSurfaceSun( atmosphere, world, terrainTextures[camera.mAtmosphereTransmittance], terrainSamplers[camera.mAtmosphereSampler] );
-        }
-        if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
-            incoming *= CloudSurfaceShadow( camera.mClouds, world, l );
-        }
+    LightIterator lights = GetLights( camera, viewPosition, position );
+    LightInfo light;
+    while ( GetNextLight( lights, world, light ) ) {
+        IncomingLight arriving = GetIncomingLight( light, camera, world );
+        float3 l = arriving.mDirection;
         float diffuse = saturate( dot( n, l ) * .5 + .5 );
         float visibility = exp( -selfShadow * canopyDepth * .6 / max( abs( l.y ), .2 ) );
         float3 backLight = -l + n * .3;
@@ -86,14 +86,15 @@ float4 main( float3 world : TEXCOORD0, float3 normal : TEXCOORD1,
         float3 halfVector = GrassFlowNormalize( l + view, n );
         float exponent = exp2( lerp( 7, 2, roughness ) );
         float sheen = .035 * ( exponent + 2 ) / ( 2 * 3.14159265 ) * pow( saturate( dot( n, halfVector ) ), exponent ) * height;
-        color += incoming * ( albedo * ( diffuse + transmission ) / 3.14159265 + sheen ) * visibility *
-            TerrainSunShadow( surface, light, world, n, depth, position.xyz, true );
+        color += arriving.mIlluminance * ( albedo * ( diffuse + transmission ) / 3.14159265 + sheen ) * visibility *
+            GetLightShadow( surface.mShadowBuffer, uint( surface.mLighting.z ), light, world, receiverNormal, -viewPosition.z, position.xyz, GrassContact::eGrass );
     }
     if ( surface.mEnvironment.x != 0xffffffffu ) {
         float3 skyNormal = normalize( float3( n.x, abs( n.y ) + .35, n.z ) );
         float3 irradiance = terrainEnvironments[surface.mEnvironment.x].SampleLevel( terrainSamplers[surface.mEnvironment.z], skyNormal, 0 ).rgb;
+        float3 ambient = GetAmbientLight( camera.mAmbientLight, world, skyNormal, irradiance * surface.mLighting.y );
         float ao = lerp( 1, saturate( height * 2 + .3 ), saturate( source.mRootColor.a ) );
-        color += albedo * irradiance * surface.mLighting.y * ao / 3.14159265;
+        color += albedo * ambient * ao;
     }
     return float4( max( color, 0 ), 1 );
 }

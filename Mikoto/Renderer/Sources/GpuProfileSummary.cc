@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cmath>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/hash_map.h>
 #include <EASTL/sort.h>
@@ -24,6 +26,7 @@ namespace mikoto::renderer {
     using namespace core;
 
     static constexpr f64 kSlowShare{ 0.95 };
+    static constexpr f32 kClockTolerance{ 1.05f }; /**< Clocks always move a little. */
 
     // Apart from each other also with a color vision deficiency; the names tell them apart anyway.
     static constexpr float3 kGroupColors[]{
@@ -125,6 +128,26 @@ namespace mikoto::renderer {
         };
     }
 
+    auto GetGpuNoise( const GpuTiming &first, const GpuTiming &second ) -> f64 {
+        constexpr f64 kSmallest{ .01 };      // Milliseconds: about what a timestamp is worth.
+        constexpr f64 kSmallestShare{ .01 }; // Of the time itself: what drifts slower than the frames measured.
+        constexpr f64 kSlowDeviations{ 1.645 };  // From the middle to nineteen of twenty.
+        constexpr f64 kMedianError{ 1.253 };     // Of a middle value, against that of a mean.
+        constexpr f64 kConfidence{ 2.0 };
+
+        const auto getVariance{ []( const GpuTiming &timing ) {
+            const auto deviation{ ( timing.mSlow - timing.mMedian ) / kSlowDeviations * kMedianError };
+            return deviation * deviation / static_cast<f64>( eastl::max( timing.mFrames, 1u ) );
+        } };
+
+        return eastl::max( { kSmallest, kSmallestShare * eastl::max( first.mMedian, second.mMedian ),
+            kConfidence * std::sqrt( getVariance( first ) + getVariance( second ) ) } );
+    }
+
+    auto HasClockMoved( const f32 lowest, const f32 highest ) -> bool {
+        return lowest > 0.0f && highest > lowest * kClockTolerance;
+    }
+
     auto GetGpuGroupColor( const eastl::string_view group ) -> float3 {
         return kGroupColors[eastl::hash<eastl::string_view>{}( group ) % eastl::size( kGroupColors )];
     }
@@ -145,6 +168,7 @@ namespace mikoto::renderer {
         GpuProfileSummary summary{ .mFrameCount = static_cast<u32>( captures.size() ) };
         eastl::vector<f64> frames{};
         eastl::vector<f64> overlaps{};
+        eastl::vector<f64> waits{};
         eastl::array<eastl::vector<f64>, kGpuQueueCount> busy{};
 
         eastl::vector<Accumulator> groups{};
@@ -164,6 +188,13 @@ namespace mikoto::renderer {
             const auto *measured{ capture.FindView( view ) };
             frames.push_back( view == GpuView::kNone ? capture.mMilliseconds : measured ? measured->mMilliseconds : 0.0 );
             overlaps.push_back( capture.mOverlap );
+            waits.push_back( capture.mWaiting );
+            summary.mIsAlone = capture.mIsAlone;
+
+            if ( const auto clock{ capture.mClocks.mCore }; clock > 0.0f ) {
+                summary.mLowestClock = summary.mLowestClock > 0.0f ? eastl::min( summary.mLowestClock, clock ) : clock;
+                summary.mHighestClock = eastl::max( summary.mHighestClock, clock );
+            }
 
             for ( usize queue{}; queue < kGpuQueueCount; ++queue ) {
                 busy[queue].push_back( capture.mBusy[queue] );
@@ -225,6 +256,7 @@ namespace mikoto::renderer {
 
         summary.mFrame = GetGpuTiming( frames );
         summary.mOverlap = GetGpuTiming( overlaps );
+        summary.mWaiting = GetGpuTiming( waits );
 
         for ( usize queue{}; queue < kGpuQueueCount; ++queue ) {
             summary.mBusy[queue] = GetGpuTiming( busy[queue] );

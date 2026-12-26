@@ -175,6 +175,17 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::Format::eBGRA8_UNORM:
                 return VK_FORMAT_B8G8R8A8_UNORM;
 
+            // No format leaves alpha out; views read it as it is.
+            case renderer::rhi::Format::eBGRX8_UNORM:
+                return VK_FORMAT_B8G8R8A8_UNORM;
+
+            // 8-bit UNORM, read as linear light
+            case renderer::rhi::Format::eSRGBA8_UNORM:
+                return VK_FORMAT_R8G8B8A8_SRGB;
+            case renderer::rhi::Format::eSBGRA8_UNORM:
+            case renderer::rhi::Format::eSBGRX8_UNORM:
+                return VK_FORMAT_B8G8R8A8_SRGB;
+
             // 8-bit SNORM
             case renderer::rhi::Format::eR8_SNORM:
                 return VK_FORMAT_R8_SNORM;
@@ -262,7 +273,13 @@ namespace mikoto::renderer::vulkan {
             case renderer::rhi::Format::eRGBA32_SINT:
                 return VK_FORMAT_R32G32B32A32_SINT;
 
-            // Packed formats
+            // Packed formats. Vulkan names the highest bits first, the others the lowest.
+            case renderer::rhi::Format::eBGRA4_UNORM:
+                return VK_FORMAT_A4R4G4B4_UNORM_PACK16;
+            case renderer::rhi::Format::eB5G6R5_UNORM:
+                return VK_FORMAT_R5G6B5_UNORM_PACK16;
+            case renderer::rhi::Format::eB5G5R5A1_UNORM:
+                return VK_FORMAT_A1R5G5B5_UNORM_PACK16;
             case renderer::rhi::Format::eR10G10B10A2_UNORM:
                 return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
 

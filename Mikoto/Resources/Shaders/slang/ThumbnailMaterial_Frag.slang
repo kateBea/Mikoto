@@ -82,6 +82,8 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
         input.mColor, ddx( input.mUv0 ), ddy( input.mUv0 ), worldDx, worldDy );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
 
+    graphInput.mCameraVector = normalize( scene.mCamera.xyz - input.mWorld );
+
     // A skybox: its faces seen along the normal, through its graph.
     if ( draw.mPreview == kPreviewEquirectangular || draw.mPreview == kPreviewCubeFaces ) {
         float4 sky = float4( PreviewSkyColor( draw, normal ), 1 );

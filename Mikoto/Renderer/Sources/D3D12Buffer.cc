@@ -295,7 +295,7 @@ namespace mikoto::renderer::d3d12 {
         MKT_BEGIN_PROFILER();
 
         if ( mSrvDescriptorIndex != kInvalidDescriptorIndex ) {
-            mResources->mResourceDescriptorHeap->ReleaseDescriptors( mSrvDescriptorIndex, 2 );
+            mResources->mResourceDescriptorHeap->Release( mSrvDescriptorIndex, 2 );
             mSrvDescriptorIndex = kInvalidDescriptorIndex;
         }
 
@@ -367,9 +367,7 @@ namespace mikoto::renderer::d3d12 {
 
         if ( mHeapType != renderer::rhi::HeapType::eReadback && !mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureStorage ) ) {
             // Paired raw views give shader references a stable read/write identity.
-            // Caller-owned command recordings retain the buffer, so these
-            // slots remain valid through those recordings' final GPU use.
-            mSrvDescriptorIndex = mResources->mResourceDescriptorHeap->AllocateDescriptors( 2 );
+            mSrvDescriptorIndex = mResources->mResourceDescriptorHeap->Allocate( 2 );
             auto cpu{ mResources->mResourceDescriptorHeap->GetCpuHandle( mSrvDescriptorIndex ) };
             CreateSRV( cpu.ptr, {}, renderer::rhi::ResourceType::eRawBuffer_SRV );
 
@@ -380,21 +378,9 @@ namespace mikoto::renderer::d3d12 {
         }
 
         if ( !mUploadContents.IsEmpty() ) {
-            core::u64 fenceValue{ 0 };
-            renderer::rhi::FenceHandle fence{ mDevice->CreateFence( fenceValue++ ) };
-            renderer::rhi::CommandListHandle cmd{ mDevice->CreateCommandList( renderer::rhi::QueueType::eTransfer ) };
-            cmd->Open( { .mScopeName = string::Format( "Buffer upload: {}", mDebugName ) } );
-            cmd->Write( this, mUploadContents->GetData(), mUploadContents->GetSize() );
-            cmd->Close();
-
-            // Signal fenceValue on one fence on completion of these
-            // commands, then we wait for that completion this blocks the caller
-            // but client should ideally offload this task to worker threads
-            const auto submitInfo{ renderer::rhi::SubmitInfo{}
-                .AddSignal( fence, fenceValue )
-                .AddCommandList( cmd ) };
-            mDevice->GetQueue( renderer::rhi::QueueType::eTransfer )->ExecuteCommandLists( submitInfo );
-            ( void )fence->Wait( fenceValue, eastl::numeric_limits<core::u64>::max() );
+            core::checked_cast<Device*>( mDevice )->GetUploads().Submit( rhi::QueueType::eTransfer, string::Format( "Buffer upload: {}", mDebugName ), mUploadContents->GetSize(), [this]( rhi::ICommandList& commands ) {
+                commands.Write( this, mUploadContents->GetData(), mUploadContents->GetSize() );
+            } );
         }
 
         if ( !mKeepInitializerResources ) {

@@ -1,0 +1,45 @@
+# Smoke, steam and fire that are simulated while you play: they drift with the wind, go around things and are lit from all sides.
+{
+  "Version": 1,
+  "Project": "Smoke Lab",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Smoke_Lab.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 2,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true,
+    "FogQuality": 2
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -4.5,
+      3.0,
+      8.0
+    ],
+    "Direction": [
+      -0.0711,
+      -0.0711,
+      -0.9949
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 1000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

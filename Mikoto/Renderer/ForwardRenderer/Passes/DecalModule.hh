@@ -31,6 +31,7 @@
 #include <Assets/AssetTexture.hh>
 #include <Material/SurfaceMaterial.hh>
 
+#include <Renderer/ForwardRenderer/Passes/ClusterLists.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
@@ -45,46 +46,27 @@ namespace mikoto::scene {
 namespace mikoto::renderer {
 
     // Mirrors base/Decal_Helpers.slang.
-    inline constexpr core::u32 kDecalMaxPerCluster{ 32 };
     inline constexpr core::u32 kDecalInvalidTexture{ 0xFFFFFFFFu };
     inline constexpr core::u32 kDecalAffectsTransparentBit{ 1u << 8 };
     inline constexpr core::u32 kDecalDecodeBaseColorBit{ 1u << 9 };
     inline constexpr core::u32 kDecalDecodeEmissionBit{ 1u << 10 };
-    inline constexpr core::u32 kDecalEncodeNormalBit{ 1u << 11 };
-    inline constexpr core::u32 kDecalEncodeOrmBit{ 1u << 12 };
-    inline constexpr core::u32 kDecalFrameBit{ 1u << 13 };
-    inline constexpr core::u32 kDecalMaterialBit{ 1u << 14 };
+    inline constexpr core::u32 kDecalFrameBit{ 1u << 11 };
+    inline constexpr core::u32 kDecalMaterialBit{ 1u << 12 };
 
     /** The DBuffer ( base/DecalBuffer_Helpers.slang ): four planes of one entry per pixel, in bytes. */
     inline constexpr core::u32 kDecalBufferPlaneCount{ 4 };
     inline constexpr eastl::array<core::u32, kDecalBufferPlaneCount> kDecalBufferPlaneBytes{ 4, 8, 8, 8 };
     inline constexpr core::u32 kDecalBufferGroupSize{ 8 };
 
-    /**
-     * The most decals a view draws: the nearest are kept. Matches kDecalMaxCount in
-     * base/DecalCulling_Helpers.slang, which sizes the binning's per-cluster masks.
-     */
+    /** The most decals a view draws: the nearest are kept. */
     inline constexpr core::u32 kMaxDecals{ 4096 };
-    inline constexpr core::u32 kDecalMaskBits{ 32 };
-    inline constexpr core::u32 kDecalMaskWords{ ( kMaxDecals + kDecalMaskBits - 1 ) / kDecalMaskBits };
     /** Leaves of the rays' decal BVH hold at most this many boxes. */
     inline constexpr core::u32 kDecalBvhLeafSize{ 4 };
-    /** The binning passes' group size ( base/DecalCulling_Helpers.slang ). */
-    inline constexpr core::u32 kDecalCullingGroupSize{ 64 };
-
-    /** The binning's statistics, one word each ( kDecalStat* in base/DecalCulling_Helpers.slang ). */
-    enum class DecalClusterStatistic : core::u32 {
-        eMostInCluster, /**< the most decals that touched one cluster */
-        eFullClusters, /**< clusters that touched more than kDecalMaxPerCluster: the rest are not drawn there */
-        eCount,
-    };
 
     /** The decals of the last frame read back, for the Stats panel. */
     struct DecalDiagnostics {
         core::u32 mDecals{};       /**< decals drawn */
         core::u32 mMostInCluster{}; /**< the most that touched one cluster */
-        core::u32 mFullClusters{}; /**< clusters that dropped decals past kDecalMaxPerCluster */
-        core::u32 mClusterCapacity{ kDecalMaxPerCluster };
         bool mValid{};             /**< a raster frame's binning has been read back */
     };
 
@@ -113,19 +95,20 @@ namespace mikoto::renderer {
         core::u32 mMaterial{}; /**< kDecalMaterialBit: its row of DecalFrame::mMaterials */
     };
 
-    /** The float4 leads: glm's float4 aligns to 4 bytes, std430 to 16, so it sits where both agree. */
+    /** The uint4 leads: glm's vectors align to 4 bytes, std430 to 16, so it sits where both agree. */
     struct alignas( 16 ) DecalFrame {
-        core::float4 mGridSize{};
+        core::uint4 mGrid{}; /**< the view's clusters across, down and in depth, and all of them; 0 without a grid */
 
         // Buffer addresses.
         core::u64 mRecords{};
-        core::u64 mClusters{};
+        core::u64 mLists{};         /**< ClusterLists::GetLists */
+        core::u64 mIndices{};       /**< ClusterLists::GetIndices */
         core::u64 mBvh{};
         core::u64 mMaterials{};     /**< MeshMaterialInfo per decal material, then their graph programs */
         core::u64 mDecalBuffer{};   /**< the DBuffer's planes, one after another */
 
         core::u32 mCount{};
-        core::u32 mClusterCount{};
+        core::u32 mCapacity{};      /**< entries mIndices has room for */
         core::u32 mBvhNodes{};
 
         // The DBuffer.
@@ -149,11 +132,8 @@ namespace mikoto::renderer {
         FGBufferHandle mRecords{};
 
         // Binning into clusters.
-        FGBufferHandle mClusters{}; /**< per-cluster lists, written by the binning */
-        FGBufferHandle mMasks{};   /**< the binning's per-cluster decal bitmasks, kDecalMaskWords each */
-
-        FGBufferHandle mClusterStats{};        /**< DecalClusterStatistic words, written by the binning */
-        FGBufferHandle mClusterStatsReadback{}; /**< their copy for the CPU */
+        FGBufferHandle mLists{};
+        FGBufferHandle mIndices{};
 
         FGBufferHandle mBvh{};     /**< nodes, then record indices */
         FGBufferHandle mMaterials{}; /**< the decal materials ( DecalFrame::mMaterials ) */
@@ -167,10 +147,6 @@ namespace mikoto::renderer {
         // DBuffer passes.
         FGPipelineHandle mDecalBufferPipeline{};
         FGPipelineHandle mMeshDecalPipeline{};
-        FGPipelineHandle mClearPipeline{};
-
-        FGPipelineHandle mCullingPipeline{};
-        FGPipelineHandle mCompactPipeline{};
     };
 
     /** Declares that a task reads the decals: it then runs after their upload and binning. */
@@ -202,7 +178,7 @@ namespace mikoto::renderer {
         auto RegisterDecalBuffer( FrameGraph &graph, rhi::RenderResolution resolution ) -> void;
 
         MKT_NODISCARD auto GetDecalCount() const -> core::u32;
-        MKT_NODISCARD auto GetDiagnostics() const -> const DecalDiagnostics &;
+        MKT_NODISCARD auto GetDiagnostics() const -> DecalDiagnostics;
 
     private:
         // [Internal types]
@@ -228,7 +204,7 @@ namespace mikoto::renderer {
 
         /** A decal texture, loaded in the background on first use and shared by every decal using
          * the file; empty until it has loaded, or when it cannot. */
-        auto GetTexture( const filesystem::Path &path ) -> rhi::TextureHandle;
+        auto GetTexture( const filesystem::Path &path, asset::TextureKind kind ) -> rhi::TextureHandle;
 
         /** Packs this frame's decal materials and their graph programs into the material buffer. */
         auto UploadMaterials( TransferContext &ctx, FGBufferHandle buffer ) -> core::u64;
@@ -259,7 +235,7 @@ namespace mikoto::renderer {
         core::u32 mMaterialDecals{};
         core::u32 mMeshDecals{};
 
-        DecalDiagnostics mDiagnostics{};
+        ClusterLists mClusterLists{};
 
         core::u32 mBufferWidth{};
         core::u32 mBufferHeight{};

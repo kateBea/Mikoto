@@ -72,19 +72,22 @@ namespace mikoto::renderer {
         const auto &mesh{ *entry.mSource };
         const auto bytes{ AlignUp( mesh.GetAttributes().size(), kAttributeAlignment ) };
         const auto indices{ core::as<core::u32>( mesh.GetIndices().size() ) };
+        const auto lodIndices{ core::as<core::u32>( mesh.GetLodIndices().size() ) };
 
         entry.mRange = CompatibilityMeshRange{
             .mAttributeOffset = mAttributeEnd,
             .mFirstIndex = core::as<core::u32>( mIndexEnd ),
             .mIndexCount = indices,
+            .mFirstLodIndex = core::as<core::u32>( mIndexEnd ) + indices,
+            .mLodIndexCount = lodIndices,
         };
         entry.mPlaced = true;
         entry.mUploaded = false;
 
         mAttributeEnd += bytes;
-        mIndexEnd += indices;
+        mIndexEnd += indices + lodIndices;
         mLiveAttributeBytes += bytes;
-        mLiveIndices += indices;
+        mLiveIndices += indices + lodIndices;
     }
 
     auto CompatibilityMeshArena::Repack() -> void {
@@ -104,7 +107,7 @@ namespace mikoto::renderer {
             if ( mFrame - entry->second.mLastFrame > kEvictionFrames ) {
                 if ( entry->second.mPlaced ) {
                     mLiveAttributeBytes -= AlignUp( entry->second.mSource->GetAttributes().size(), kAttributeAlignment );
-                    mLiveIndices -= entry->second.mRange.mIndexCount;
+                    mLiveIndices -= entry->second.mRange.mIndexCount + entry->second.mRange.mLodIndexCount;
                 }
 
                 entry = mEntries.erase( entry );
@@ -168,6 +171,10 @@ namespace mikoto::renderer {
 
             context.Upload( mAttributes, range.mAttributeOffset, attributes.data(), attributes.size() );
             context.Upload( mIndices, core::usize{ range.mFirstIndex } * sizeof( core::u32 ), indices.data(), indices.size_bytes() );
+
+            if ( const auto lodIndices{ mesh->GetLodIndices() }; !lodIndices.empty() ) {
+                context.Upload( mIndices, core::usize{ range.mFirstLodIndex } * sizeof( core::u32 ), lodIndices.data(), lodIndices.size_bytes() );
+            }
         }
     }
 

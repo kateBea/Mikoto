@@ -16,8 +16,6 @@ public sealed class GemGame : Behaviour
     [Tooltip("Where Enter puts the player.")]
     public Actor? StartPoint;
 
-    public string HudName = "Game HUD";
-
     private enum State
     {
         Ready,
@@ -27,24 +25,26 @@ public sealed class GemGame : Behaviour
     }
 
     private State _state = State.Ready;
-    private Canvas? _hud;
+    private string _message = "walk into the arena and press Enter";
     private PlayerHealth? _health;
     private float _timeLeft;
 
+    private void Awake() => Demo.AddControls(panel =>
+    {
+        panel.Button("Start the gem game", Begin, Key.Return);
+        panel.Readout("Game", () => _message);
+        panel.Readout("Gems left", () => CountGems().ToString());
+        panel.Readout("Time", () => $"{MathF.Ceiling(_timeLeft):0} s");
+        panel.Readout("Lives", () => (_health?.Lives ?? 0).ToString());
+    });
+
     private void Start()
     {
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
         _health = Player?.GetComponent<PlayerHealth>();
-        Show("Walk into the arena and press Enter", "", "", "");
     }
 
     private void Update()
     {
-        if (Input.GetKeyDown(Key.Return))
-        {
-            Begin();
-        }
-
         if (_state != State.Playing)
         {
             return;
@@ -63,14 +63,12 @@ public sealed class GemGame : Behaviour
             _state = State.Lost;
         }
 
-        string message = _state switch
+        _message = _state switch
         {
-            State.Won => "You win! Enter plays again",
-            State.Lost => lives <= 0 ? "The turrets got you. Enter tries again" : "Time is up. Enter tries again",
-            _ => "",
+            State.Won => "you win",
+            State.Lost => lives <= 0 ? "the turrets got you" : "time is up",
+            _ => "collect the gems",
         };
-
-        Show(message, $"Gems left: {left}", $"Time: {MathF.Ceiling(_timeLeft):0}", $"Lives: {lives}");
     }
 
     private void Begin()
@@ -93,6 +91,7 @@ public sealed class GemGame : Behaviour
         }
 
         _state = State.Playing;
+        _message = "collect the gems";
     }
 
     private int CountGems()
@@ -111,13 +110,5 @@ public sealed class GemGame : Behaviour
         }
 
         return count;
-    }
-
-    private void Show(string message, string gems, string time, string lives)
-    {
-        _hud?.SetText("Message", message);
-        _hud?.SetText("Gems", gems);
-        _hud?.SetText("Time", time);
-        _hud?.SetText("Lives", lives);
     }
 }

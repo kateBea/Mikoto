@@ -183,6 +183,14 @@ namespace mikoto::scripting::api {
         EditQuality( [&]( GameSettingsValues &values ) { values.mRayTracedShadows = value && Settings::IsRayTracingSupported(); } );
     }
 
+    auto GameSettings::GetIndirectLightQuality() -> IndirectLightQuality {
+        return Convert<IndirectLightQuality>( Settings::Get().mIndirectLightQuality );
+    }
+
+    auto GameSettings::SetIndirectLightQuality( IndirectLightQuality value ) -> void {
+        EditQuality( [&]( GameSettingsValues &values ) { values.mIndirectLightQuality = Convert<GameIndirectLightQuality>( value ); } );
+    }
+
     auto GameSettings::GetIsRayTracingSupported() -> bool {
         return Settings::IsRayTracingSupported();
     }

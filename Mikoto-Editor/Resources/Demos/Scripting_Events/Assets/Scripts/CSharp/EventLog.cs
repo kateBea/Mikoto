@@ -15,7 +15,7 @@
 using Mikoto;
 
 /// <summary>
-/// The HUD's list of what happened, newest last. Other scripts write to it; it adds the
+/// The interface's list of what happened, newest last. Other scripts write to it; it adds the
 /// application's own messages: focus, pause and quit, and scenes that load.
 /// </summary>
 public sealed class EventLog : Behaviour
@@ -25,7 +25,6 @@ public sealed class EventLog : Behaviour
     private static EventLog? _instance;
 
     private readonly Queue<string> _lines = new();
-    private Canvas _hud = null!;
 
     public static void Write(string line)
     {
@@ -35,7 +34,8 @@ public sealed class EventLog : Behaviour
     private void Awake()
     {
         _instance = this;
-        _hud = GetComponent<Canvas>()!;
+        Demo.AddControls(panel => panel.Readout("What happened", () => string.Join('\n', _lines)), 1);
+        Demo.AddKey("Left mouse", "Click things");
     }
 
     private void OnApplicationFocus(bool hasFocus)
@@ -53,7 +53,7 @@ public sealed class EventLog : Behaviour
         Add($"OnSceneLoaded( \"{path}\" )");
     }
 
-    // The HUD goes with the game, so this one is for the Console.
+    // The interface goes with the game, so this one is for the Console.
     private void OnApplicationQuit()
     {
         Debug.Log("OnApplicationQuit: the place to save");
@@ -71,13 +71,6 @@ public sealed class EventLog : Behaviour
         while (_lines.Count > LineCount)
         {
             _lines.Dequeue();
-        }
-
-        string[] lines = _lines.ToArray();
-
-        for (int index = 0; index < LineCount; ++index)
-        {
-            _hud.SetText($"Line {index}", index < lines.Length ? lines[index] : "");
         }
     }
 }

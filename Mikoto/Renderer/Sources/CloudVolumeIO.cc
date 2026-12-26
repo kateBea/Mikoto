@@ -17,6 +17,7 @@
 #include <cmath>
 #include <filesystem>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <regex>
 #include <vector>
@@ -67,6 +68,7 @@ namespace mikoto::renderer {
 
         CloudVdbSampler( const CloudVdbChannel& channel,
             const openvdb::Vec3d& worldOrigin, const openvdb::Vec3d& worldStep );
+        CloudVdbSampler( const CloudVdbChannel& channel, const VdbSampling& sampling );
 
         MKT_NODISCARD auto GetValue( uint3 coordinate, f32 fallback ) const -> f32;
     };
@@ -96,6 +98,18 @@ namespace mikoto::renderer {
         } else {
             mDouble = std::make_unique<openvdb::DoubleGrid::ConstAccessor>( channel.mDouble->tree() );
         }
+    }
+
+    static auto ToVdb( const float3& value ) -> openvdb::Vec3d {
+        return { value.x, value.y, value.z };
+    }
+
+    CloudVdbSampler::CloudVdbSampler( const CloudVdbChannel& channel, const VdbSampling& sampling )
+        : CloudVdbSampler{ channel, ToVdb( sampling.mOrigin ), openvdb::Vec3d{ 0.0 } } {
+        const auto& transform{ channel.GetGrid().transform() };
+        mStepX = transform.worldToIndex( ToVdb( sampling.mOrigin + sampling.mStepX ) ) - mOrigin;
+        mStepY = transform.worldToIndex( ToVdb( sampling.mOrigin + sampling.mStepY ) ) - mOrigin;
+        mStepZ = transform.worldToIndex( ToVdb( sampling.mOrigin + sampling.mStepZ ) ) - mOrigin;
     }
 
     auto CloudVdbSampler::GetValue( uint3 coordinate, f32 fallback ) const -> f32 {
@@ -317,6 +331,92 @@ namespace mikoto::renderer {
         }
 
         return result;
+#else
+        MKT_THROW_RUNTIME_ERROR( "Native VDB import requires MIKOTO_ENABLE_OPENVDB at configuration time." );
+#endif
+    }
+
+#if MIKOTO_ENABLE_OPENVDB
+    static auto ReadVdbChannels( const filesystem::Path &path, const eastl::vector<eastl::string> &grids ) -> eastl::vector<CloudVdbChannel> {
+        openvdb::initialize();
+        openvdb::io::File file{ path.GetC_Str() };
+        file.open( false );
+        eastl::vector<CloudVdbChannel> channels{};
+
+        for ( const auto &grid: grids ) {
+            channels.push_back( ReadVdbChannel( file, grid, {}, true ) );
+        }
+
+        file.close();
+        return channels;
+    }
+#endif
+
+    auto CloudVolumeIO::GetVdbExtent( const filesystem::Path &path, const eastl::vector<eastl::string> &grids ) -> VdbExtent {
+#if MIKOTO_ENABLE_OPENVDB
+        VdbExtent extent{};
+        extent.mVoxelSize = std::numeric_limits<f32>::max();
+
+        for ( const auto &channel: ReadVdbChannels( path, grids ) ) {
+            f32 peak{};
+            const auto measure{ [&peak]( const auto &grid ) {
+                for ( auto value{ grid.cbeginValueOn() }; value; ++value ) {
+                    peak = std::max( peak, static_cast<f32>( *value ) );
+                }
+            } };
+
+            if ( channel.mFloat ) {
+                measure( *channel.mFloat );
+            }
+            else {
+                measure( *channel.mDouble );
+            }
+
+            extent.mPeaks.push_back( peak );
+
+            if ( channel.GetGrid().activeVoxelCount() == 0 ) {
+                continue;
+            }
+
+            const auto domain{ GetVdbDomain( { &channel } ) };
+            const auto size{ channel.GetGrid().voxelSize() };
+            const float3 minimum{ domain.min().x(), domain.min().y(), domain.min().z() };
+            const float3 maximum{ domain.max().x(), domain.max().y(), domain.max().z() };
+            extent.mMinimum = extent.mIsEmpty ? minimum : glm::min( extent.mMinimum, minimum );
+            extent.mMaximum = extent.mIsEmpty ? maximum : glm::max( extent.mMaximum, maximum );
+            extent.mVoxelSize = std::min( extent.mVoxelSize, static_cast<f32>( std::min( { size.x(), size.y(), size.z() } ) ) );
+            extent.mIsEmpty = false;
+        }
+
+        return extent;
+#else
+        MKT_THROW_RUNTIME_ERROR( "Native VDB import requires MIKOTO_ENABLE_OPENVDB at configuration time." );
+#endif
+    }
+
+    auto CloudVolumeIO::SampleVdb( const filesystem::Path &path, const eastl::vector<eastl::string> &grids, const VdbSampling &sampling ) -> eastl::vector<eastl::vector<f32>> {
+#if MIKOTO_ENABLE_OPENVDB
+        const auto &size{ sampling.mSize };
+        eastl::vector<eastl::vector<f32>> values{};
+
+        for ( const auto &channel: ReadVdbChannels( path, grids ) ) {
+            auto &target{ values.push_back() };
+            target.resize( usize{ size.x } * size.y * size.z );
+
+            tbb::parallel_for( tbb::blocked_range<u32>{ 0, size.z }, [&]( const tbb::blocked_range<u32> &slices ) {
+                const CloudVdbSampler sampler{ channel, sampling };
+
+                for ( u32 z{ slices.begin() }; z < slices.end(); ++z ) {
+                    for ( u32 y{}; y < size.y; ++y ) {
+                        for ( u32 x{}; x < size.x; ++x ) {
+                            target[x + usize{ size.x } * ( y + usize{ size.y } * z )] = std::max( sampler.GetValue( { x, y, z }, 0.0f ), 0.0f );
+                        }
+                    }
+                }
+            } );
+        }
+
+        return values;
 #else
         MKT_THROW_RUNTIME_ERROR( "Native VDB import requires MIKOTO_ENABLE_OPENVDB at configuration time." );
 #endif

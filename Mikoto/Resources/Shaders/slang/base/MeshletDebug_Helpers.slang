@@ -33,6 +33,7 @@ struct MeshletDebugParameters {
     Pointer mMaterials;
     uint mColorSeed;
     uint mSampler;
+    uint mShowLods;// color by level of detail
 };
 
 struct MeshletDebugVertex {
@@ -45,6 +46,7 @@ struct MeshletDebugVertex {
     float3 mGraphNormal : TEXCOORD11;
     float3 mGraphPosition : TEXCOORD12;
     float4 mGraphColor : TEXCOORD13;
+    nointerpolation uint mLod : TEXCOORD14;
     float4 mPosition : SV_Position;
 };
 
@@ -60,7 +62,8 @@ MeshletDebugVertex GetMeshletDebugVertex( MeshletDebugParameters parameters, uin
     output.mPosition = CameraClipPosition( worldPosition, camera );
     output.mMaterialIndex = mesh.mMaterialIndex;
     output.mFaceFlags = mesh.mFaceFlags;
-    output.mMeshletTriangleIds = mesh.mMeshletTriangleIds;
+    output.mMeshletTriangleIds = mesh.mMeshletTriangleIds + mesh.mFirstTriangle * sizeof( uint );
+    output.mLod = mesh.mLod;
     output.mUv0 = vertex.mUv0;
     output.mUv1 = vertex.mUv1;
     output.mVertexAlpha = vertex.mColor.a;

@@ -37,6 +37,7 @@
 #include <Assets/Asset.hh>
 #include <Assets/Utility.hh>
 #include <Assets/Importer.hh>
+#include <Assets/Impostor.hh>
 
 #include <Material/SurfaceMaterial.hh>
 
@@ -94,6 +95,15 @@ namespace mikoto::asset {
         eWeights,
     };
 
+    /** Whether a model is replaced by pictures of itself far away, and where. */
+    struct ImpostorSettings {
+        bool mIsEnabled{ true }; /**< where it has any */
+        bool mBakesOnImport{};   /**< for plants: the editor takes them when they're missing or older than the model */
+        core::f32 mScreenHeight{ 0.06f }; /**< of the view's height: 64 of 1080 lines */
+
+        MKT_NODISCARD auto operator==( const ImpostorSettings & ) const -> bool = default;
+    };
+
     /** What to take from a model file and how, saved beside the model. */
     struct ImportConfiguration {
         // Mesh options
@@ -102,6 +112,9 @@ namespace mikoto::asset {
 
         /** One mesh per material instead of one per node; skinned and animated meshes stay apart. */
         bool mCombineMeshes{ false };
+
+        /** Dense meshes also as clusters of triangles, drawn at about one triangle a pixel ( renderer::VirtualMesh ). */
+        bool mVirtualGeometry{ false };
 
         // Animations options
         bool mImportSkeletons{ true };
@@ -115,6 +128,10 @@ namespace mikoto::asset {
         // Materials options
         bool mImportTextures{ true };
         bool mImportMaterials{ true };
+
+        /** Not part of the cooked model: they only choose among its levels. */
+        renderer::MeshLodSettings mLods{};
+        ImpostorSettings mImpostor{};
 
         /** Persists settings for future streaming and reloads.
          * @param model Source model path whose adjacent .mktimport file is written.
@@ -171,22 +188,20 @@ namespace mikoto::asset {
     /** A mesh's vertices and what goes with them. */
     struct MeshCreateDescription {
         renderer::MeshRenderDataHandle mRenderData{};
-        renderer::rhi::BufferHandle mVertices{};
-        renderer::rhi::BufferHandle mIndices{};
 
         core::float4x4 mTransform{};
         eastl::string_view mName{};
         material::SurfaceMaterialDescription mProperties{};
         core::u32 mMaterialSourceIndex{ ~core::u32{} };
-        /** CPU geometry is retained once per mesh for collision cooking. */
-        std::vector<core::float3> mCollisionVertices{};
-        std::vector<core::u32> mCollisionIndices{};
+        /** Where the vertices rest once the skeleton has placed them; empty when that is where they are. */
+        eastl::vector<core::float3> mRestPositions{};
 
         // Skin.
         std::vector<animation::SkinningVertex> mSkinningVertices{};
         animation::MeshSkinBinding mSkinBinding{};
 
         bool mHasGeometry{ true };
+        bool mIsLevel{};
 
         /** Lights and cameras a node carries instead of geometry. */
         eastl::optional<PunctualLightDescription> mPunctualLight{};
@@ -195,8 +210,6 @@ namespace mikoto::asset {
         auto SetName( eastl::string_view name ) -> MeshCreateDescription&;
         auto SetTransform( const core::float4x4& t ) -> MeshCreateDescription&;
         auto SetMaterial( const material::SurfaceMaterialDescription& mat ) -> MeshCreateDescription&;
-        auto SetVertices( renderer::rhi::BufferHandle vertices ) -> MeshCreateDescription&;
-        auto SetIndices( renderer::rhi::BufferHandle indices ) -> MeshCreateDescription&;
     };
 
     /** One mesh, light or camera of a model, with its place in the model. */
@@ -208,6 +221,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto HasGeometry() const -> bool;
         MKT_NODISCARD auto IsLight() const -> bool;
         MKT_NODISCARD auto IsCamera() const -> bool;
+        /** A level of detail of another node, whose mesh it shares: scenes made before levels name it. */
+        MKT_NODISCARD auto IsLevel() const -> bool;
         /** Borrowed imported lens data, or no value for a non-camera node. */
         MKT_NODISCARD auto GetCameraDescription() const -> const eastl::optional<ModelCameraDescription>&;
         MKT_NODISCARD auto GetPunctualLight() const -> const eastl::optional<PunctualLightDescription>&;
@@ -220,16 +235,11 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto GetMeshIndex() const -> core::usize;
         MKT_NODISCARD auto GetTransform() const -> const core::float4x4&;
-        MKT_NODISCARD auto GetIndexBuffer() -> renderer::rhi::BufferHandle;
-        MKT_NODISCARD auto GetVertexBuffer() -> renderer::rhi::BufferHandle;
-
-        MKT_NODISCARD auto GetIndexBuffer() const -> renderer::rhi::BufferHandle;
-        MKT_NODISCARD auto GetVertexBuffer() const -> renderer::rhi::BufferHandle;
-
         MKT_NODISCARD auto GetMaterialSourceIndex() const -> core::u32;
         MKT_NODISCARD auto GetSkinBinding() const -> const animation::MeshSkinBinding&;
-        MKT_NODISCARD auto GetCollisionIndices() const -> const std::vector<core::u32>&;
-        MKT_NODISCARD auto GetCollisionVertices() const -> const std::vector<core::float3>&;
+        /** The mesh at rest on the processor, for collision, picking and baking. Lives as long as the node. */
+        MKT_NODISCARD auto GetCollisionIndices() const -> eastl::span<const core::u32>;
+        MKT_NODISCARD auto GetCollisionVertices() const -> eastl::span<const core::float3>;
         MKT_NODISCARD auto GetProperties() const -> const material::SurfaceMaterialDescription&;
         MKT_NODISCARD auto GetSkinningVertices() const -> const std::vector<animation::SkinningVertex>&;
         MKT_NODISCARD auto GetTransformedBounds( const core::float4x4& transform ) const -> math::Bounds;
@@ -238,8 +248,6 @@ namespace mikoto::asset {
         eastl::string mName{};
         core::usize mMeshIndex{};
 
-        renderer::rhi::BufferHandle mIndices{};
-        renderer::rhi::BufferHandle mVertices{};
         renderer::MeshRenderDataHandle mRenderData{};
 
         material::SurfaceMaterialDescription mProperties{};
@@ -247,10 +255,9 @@ namespace mikoto::asset {
 
         core::float4x4 mTransform{ 1.0f }; // Identity by default
 
-        // Processor copy, for collision and picking.
-        std::vector<core::float3> mCollisionVertices{};
+        // Only where the skeleton moves the vertices ( MeshCreateDescription::mRestPositions ).
+        eastl::vector<core::float3> mRestPositions{};
         math::PointBoundsTree mBoundsTree;
-        std::vector<core::u32> mCollisionIndices{};
 
         // Skin.
         std::vector<animation::SkinningVertex> mSkinningVertices{};
@@ -258,6 +265,7 @@ namespace mikoto::asset {
         animation::SkinningBounds mSkinningBounds{};
 
         bool mHasGeometry{ true };
+        bool mIsLevel{};
 
         // Lights and cameras a node carries instead of geometry.
         eastl::optional<PunctualLightDescription> mPunctualLight{};
@@ -316,6 +324,13 @@ namespace mikoto::asset {
          */
         MKT_NODISCARD auto GetAnimations( core::u32 rig = 0 ) const -> const AnimationList&;
 
+        /** Shows the model as pictures below a share of the view's height; before anyone draws it. */
+        auto SetImpostor( ImpostorHandle impostor, core::f32 screenHeight ) -> void;
+        MKT_NODISCARD auto GetImpostor() const -> const ImpostorHandle&;
+        MKT_NODISCARD auto GetImpostorScreenHeight() const -> core::f32;
+        /** The node whose actor brings the card for all of them: the first with a mesh. */
+        MKT_NODISCARD auto GetImpostorCarrier() const -> core::usize;
+
         /** Stable model-local indices used by MeshSkinBinding::mRigIndex. */
         MKT_NODISCARD auto GetRigs() const -> const eastl::vector<ModelRig>&;
 
@@ -330,6 +345,9 @@ namespace mikoto::asset {
 
         // ( Mesh index, mesh node )
         ankerl::unordered_dense::map<core::u32, MeshNode> mMeshes{};
+
+        ImpostorHandle mImpostor{};
+        core::f32 mImpostorScreenHeight{};
 
     private:
         // Only the factory can construct models

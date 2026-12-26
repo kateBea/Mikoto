@@ -21,6 +21,7 @@
 #include "Memory_Helpers.slang"
 #include "Camera_Helpers.slang"
 #include "Luminance.slang"
+#include "SurfaceGuides.slang"
 
 // Stachowiak / Uludag, SIGGRAPH 2015. The normalized BRDF/PDF estimator is the
 // important distinction from blurring mirror reflections after tracing.

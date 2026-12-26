@@ -14,6 +14,7 @@
 
 #include <Core/Profiler.hh>
 
+#include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/DeviceObject.hh>
 
 namespace mikoto::renderer::rhi {
@@ -34,6 +35,15 @@ namespace mikoto::renderer::rhi {
         MKT_BEGIN_PROFILER();
         mDevice = device;
         Initialize();
+    }
+
+    auto DeviceObject::OnUnreferenced() const noexcept -> void {
+        if ( !mDevice || mIsDestroyedAtOnce ) {
+            delete this;
+            return;
+        }
+
+        mDevice->Retire( *this );
     }
 
     auto DeviceObject::SetDebugName( eastl::string_view name ) -> void {

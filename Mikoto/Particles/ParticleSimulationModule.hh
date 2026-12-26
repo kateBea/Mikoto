@@ -52,6 +52,8 @@ namespace mikoto::particles {
         core::uint4 mOptions{};       /**< Facing, blend, material graph index, flipbook mode. */
         core::uint4 mFlipbook{};      /**< Columns, rows, cycles bits, whether drawn after depth of field. */
 
+        core::float4 mSixWay{};      /**< Whether two textures hold light from six sides, brightness of the fire. */
+
         core::uint4 mTextures{ kInvalidParticleTextureIndex }; /**< Descriptors of the GPU texture slots. */
         material::ColorGradientSettings mGradient{};
     };
@@ -62,6 +64,7 @@ namespace mikoto::particles {
         renderer::FGBufferHandle mRecords{};
         renderer::FGBufferHandle mSprites{};
         renderer::FGBufferHandle mSlotSprites{};
+        renderer::FGBufferHandle mLights{}; /**< light from six sides per record ( ParticleLight_Comp ) */
 
         // Draw order: alpha by depth, then additive.
         renderer::FGBufferHandle mAlphaKeys{};
@@ -81,6 +84,7 @@ namespace mikoto::particles {
         renderer::FGPipelineHandle mGatherPipeline{};
         renderer::FGPipelineHandle mSortPipeline{};
         renderer::FGPipelineHandle mCollisionPipeline{};
+        renderer::FGPipelineHandle mLightPipeline{};
 
         // Draws.
         renderer::FGPipelineHandle mAlphaPipeline{};
@@ -109,6 +113,7 @@ namespace mikoto::particles {
 
         auto SetScene( const scene::World *scene ) -> void override;
         auto SetCamera( const scene::Camera *camera ) -> void override;
+        auto SetEnvironmentScale( core::f32 scale ) -> void override;
 
         /** Sorted: alpha then additive billboards over the scene. Order-independent: alpha
          * billboards into the transparency targets; RegisterAdditivePass draws the rest. */
@@ -146,6 +151,7 @@ namespace mikoto::particles {
         auto RegisterSortPasses( renderer::FrameGraph &graph ) -> void;
         auto RegisterGatherPasses( renderer::FrameGraph &graph ) -> void;
         auto RegisterCollisionPasses( renderer::FrameGraph &graph ) -> void;
+        auto RegisterLightPass( renderer::FrameGraph &graph ) -> void;
 
         auto GatherParticles( renderer::TransferContext &context ) -> void;
         auto UploadAppearance( renderer::TransferContext &context, renderer::FGBufferHandle buffer ) -> void;
@@ -174,6 +180,8 @@ namespace mikoto::particles {
         // The view has a pass after depth of field, and some emitter draws in it this frame.
         bool mAfterDepthOfField{};
         bool mDrawsAfterDepthOfField{};
+        bool mHasSixWayLight{}; // this frame
+        core::f32 mEnvironmentScale{};
 
         // One material graph binding per sprite record.
         renderer::MaterialGraphPayload mGraphPayload{};

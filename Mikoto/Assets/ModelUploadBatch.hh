@@ -31,13 +31,7 @@ namespace mikoto::asset {
     public:
         explicit ModelUploadBatch( renderer::rhi::IGpuDevice& device );
 
-        /** Copies the data now and uploads it with the batch. Afterward the buffer is ready for the given usage. */
-        auto Write( 
-            renderer::rhi::BufferHandle buffer, 
-            const void* data, core::usize size,
-            const renderer::rhi::ResourceUsage& usage ) -> void;
-
-        /** The same for a new texture, which can then be sampled. */
+        /** Copies a new texture's data now and uploads it with the batch. Afterward it can be sampled. */
         auto Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void;
 
         /** Submits what is left and waits until the graphics card has all of it. */

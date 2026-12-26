@@ -185,6 +185,10 @@ namespace mikoto::material::graph {
         NodeEmitter mEmit{}; /**< Null for nodes the compiler expands itself ( functions, static switches ). */
     };
 
+    /** An eyeball: the iris lies behind the cornea and moves against it as the view changes. */
+    inline constexpr eastl::string_view kEyeNode{ "Procedural.Eye" };
+    inline constexpr eastl::string_view kEyeColorPin{ "Color" };
+
     // Node types the compiler handles itself.
     inline constexpr eastl::string_view kFunctionCallNode{ "Function.Call" };
     inline constexpr eastl::string_view kCollectionScalarNode{ "Parameter.CollectionScalar" };

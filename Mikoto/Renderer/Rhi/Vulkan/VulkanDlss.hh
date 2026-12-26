@@ -98,9 +98,12 @@ namespace mikoto::renderer::vulkan {
         VkImageLayout mLayout{ VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
     };
 
+    /** The colour and its guides, DlssInputs::GetTextures(). */
+    inline constexpr std::size_t kDlssInputCount{ 7 };
+
     struct DlssEvaluation {
         // Same order as DlssInputs::GetTextures(). Output is viewport-sized.
-        std::array<DlssImage, 6> mInputs{};
+        std::array<DlssImage, kDlssInputCount> mInputs{};
         DlssImage mOutput{};
 
         // The view.
@@ -110,6 +113,7 @@ namespace mikoto::renderer::vulkan {
         float mJitterX{};
         float mJitterY{};
         float mFrameTimeMilliseconds{};
+        float mExposure{ 1.0f };
 
         bool mReset{};
     };

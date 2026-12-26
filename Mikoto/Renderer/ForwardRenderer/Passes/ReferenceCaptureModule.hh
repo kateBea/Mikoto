@@ -26,7 +26,7 @@
 
 namespace mikoto::renderer {
 
-    /** A reference render's first-hit AOVs: RGBA32F at the trace size, running means like the
+    /** Every pixel's first surface, for reference renders and as OIDN's guides: RGBA32F at the trace size, running means like the
      *  accumulation ( RenderPathAovs in PathTracing_Pixel.slang ). Empty handles when not traced. */
     struct PathAovs {
         FGTextureHandle mAlbedoDepth{}; /**< diffuse albedo; alpha the hit distance times coverage */

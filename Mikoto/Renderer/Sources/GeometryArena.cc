@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Mesh residency: allocation, eviction and repacking of the shared geometry arenas,
-// and the GPU mesh and shadow-LOD tables that describe them.
+// and the GPU mesh and level-of-detail tables that describe them.
 
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -31,8 +31,33 @@ namespace mikoto::renderer {
     // Meshes no view has drawn for this many scene preparations are evicted.
     static constexpr u64 kEvictionDelay{ 120 };
 
-    static auto AlignUp( usize value, usize alignment ) -> usize {
-        return ( value + alignment - 1 ) / alignment * alignment;
+    // An arena of which less than half is in use, and more than this unused, is packed again.
+    static constexpr usize kMostUnusedBytes{ 64ull * 1024 * 1024 };
+
+    static constexpr u32 kTriangleCorners{ 3 };
+
+    static auto GetUnits( const usize bytes, const usize alignment ) -> u32 {
+        return as<u32>( ( bytes + alignment - 1 ) / alignment );
+    }
+
+    static auto Allocate( RangeAllocator &ranges, const u32 count ) -> u32 {
+        if ( count == 0 ) {
+            return 0;
+        }
+
+        auto first{ ranges.Allocate( count ) };
+
+        if ( !first ) {
+            ranges.Grow( ranges.GetCapacity() + count );
+            first = ranges.Allocate( count );
+        }
+
+        return *first;
+    }
+
+    static auto IsWasteful( const RangeAllocator &ranges, const usize unitBytes ) -> bool {
+        const auto unused{ ranges.GetCapacity() - ranges.GetUsed() };
+        return unused > ranges.GetUsed() && unused * unitBytes > kMostUnusedBytes;
     }
 
     static auto GetArenaDescription( eastl::string_view name, usize bytes, rhi::BufferUsageFlags extra = rhi::BufferUsageFlagsBits::None,
@@ -76,7 +101,7 @@ namespace mikoto::renderer {
         mIndices->mDescription = GetArenaDescription( "GeometryIndexArena", initialBytes, rhi::BufferUsageFlagsBits::Index, rhi::Format::eR32_UINT );
         mMeshlets->mDescription = GetArenaDescription( "GeometryMeshletArena", initialTableBytes );
         mMeshTable->mDescription = GetArenaDescription( "GeometryMeshTable", initialTableBytes );
-        mShadowLodTable->mDescription = GetArenaDescription( "GeometryShadowLodTable", initialTableBytes );
+        mLodTable->mDescription = GetArenaDescription( "GeometryLodTable", initialTableBytes );
     }
 
     auto GeometryArena::Acquire( const MeshRenderDataHandle &mesh ) -> u32 {
@@ -101,11 +126,10 @@ namespace mikoto::renderer {
             mRecords.emplace_back();
         }
 
-        mEntries[slot] = Entry{ .mSource = mesh };
+        mEntries[slot] = Entry{ .mSource = mesh, .mFullMesh = mesh };
         mEntries[slot].mAllocation.mSlot = slot;
         mSlots.emplace( mesh.GetPtr(), slot );
 
-        // A reused slot sits inside the packed ranges: append past the end instead.
         Place( slot );
         ++mLayoutRevision;
 
@@ -126,12 +150,60 @@ namespace mikoto::renderer {
         return mRecords[slot];
     }
 
-    auto GeometryArena::GetSource( u32 slot ) const -> const MeshRenderData * {
-        return mEntries[slot].mSource.GetPtr();
+    auto GeometryArena::GetSource( u32 slot ) const -> const MeshRenderDataHandle & {
+        return mEntries[slot].mSource;
+    }
+
+    auto GeometryArena::GetFullMesh( u32 slot ) const -> const MeshRenderDataHandle & {
+        return mEntries[slot].mFullMesh;
+    }
+
+    auto GeometryArena::GetFirstLevel( u32 slot ) const -> u32 {
+        return mEntries[slot].mFirstLevel;
+    }
+
+    auto GeometryArena::UseVersion( u32 slot, u32 level, const MeshRenderDataHandle &version ) -> void {
+        auto &entry{ mEntries[slot] };
+
+        if ( entry.mSource != entry.mFullMesh ) {
+            mSlots.erase( entry.mSource.GetPtr() );
+        }
+
+        Release( slot );
+        entry.mSource = version;
+        entry.mFirstLevel = level;
+        mSlots.insert_or_assign( version.GetPtr(), slot );
+        Place( slot );
+        ++mLayoutRevision;
+    }
+
+    auto GeometryArena::UseFullMesh( u32 slot ) -> bool {
+        if ( mEntries[slot].mFirstLevel == 0 ) {
+            return false;
+        }
+
+        UseVersion( slot, 0, MeshRenderDataHandle{ mEntries[slot].mFullMesh } );
+        return true;
     }
 
     auto GeometryArena::GetSlotCount() const -> u32 {
         return as<u32>( mEntries.size() );
+    }
+
+    auto GeometryArena::GetMemory() const -> GeometryArenaMemory {
+        const auto measure{ []( const MeshRenderData &mesh ) {
+            return mesh.GetAttributes().size() + ( mesh.GetIndices().size() + mesh.GetLodIndices().size() ) * sizeof( u32 );
+        } };
+        GeometryArenaMemory memory{};
+
+        for ( const auto &entry: mEntries ) {
+            if ( entry.mSource ) {
+                memory.mUsedBytes += measure( *entry.mSource );
+                memory.mFullBytes += measure( *entry.mFullMesh );
+            }
+        }
+
+        return memory;
     }
 
     auto GeometryArena::Touch( u32 slot, u64 revision ) -> void {
@@ -149,17 +221,31 @@ namespace mikoto::renderer {
 
             if ( entry.mSource && revision - entry.mLastSeen >= kEvictionDelay ) {
                 mSlots.erase( entry.mSource.GetPtr() );
+                mSlots.erase( entry.mFullMesh.GetPtr() );
+                Release( slot );
                 entry = {};
                 mRecords[slot] = {};
                 mDirtyRecords.push_back( slot );
                 mFreeSlots.push_back( slot );
-                mRepack = true;
+                mLodsDirty = true;
             }
         }
     }
 
     auto GeometryArena::Refresh( u32 slot ) -> void {
         mRefreshed.push_back( slot );
+    }
+
+    auto GeometryArena::SetVirtualMesh( u32 slot, u32 virtualMesh ) -> void {
+        if ( mEntries[slot].mVirtualMesh != virtualMesh ) {
+            mEntries[slot].mVirtualMesh = virtualMesh;
+            mRecords[slot].mVirtualMesh = virtualMesh;
+            mDirtyRecords.push_back( slot );
+        }
+    }
+
+    auto GeometryArena::GetVirtualMesh( u32 slot ) const -> u32 {
+        return mEntries[slot].mVirtualMesh;
     }
 
     auto GeometryArena::RequestRepack() -> void {
@@ -171,7 +257,7 @@ namespace mikoto::renderer {
     }
 
     auto GeometryArena::IsUploadPending() const -> bool {
-        return mUploadAll || !mDirtyRecords.empty() || !mRefreshed.empty() || mShadowLodsDirty ||
+        return mUploadAll || !mDirtyRecords.empty() || !mRefreshed.empty() || mLodsDirty ||
                eastl::any_of( mEntries.begin(), mEntries.end(), []( const Entry &entry ) {
                    return entry.mSource && !entry.mUploaded;
                } );
@@ -180,17 +266,17 @@ namespace mikoto::renderer {
     auto GeometryArena::Clear() -> void {
         mEntries.clear();
         mRecords.clear();
-        mShadowLods.clear();
+        mLods.clear();
         mFreeSlots.clear();
         mDirtyRecords.clear();
         mRefreshed.clear();
         mSlots.clear();
-        mAttributeBytes = 0;
-        mIndexCount = 0;
-        mMeshletBytes = 0;
+        mAttributeRanges.Reset( 0 );
+        mIndexRanges.Reset( 0 );
+        mMeshletRanges.Reset( 0 );
         mRepack = false;
         mMeshletsResident = false;
-        mShadowLodsDirty = true;
+        mLodsDirty = true;
         mUploadAll = true;
         ++mLayoutRevision;
     }
@@ -200,14 +286,19 @@ namespace mikoto::renderer {
         const auto &source{ *entry.mSource };
         auto &allocation{ entry.mAllocation };
 
-        const auto attributeStart{ AlignUp( mAttributeBytes, kGeometryAttributeAlignment ) };
-        const auto meshletStart{ AlignUp( mMeshletBytes, kGeometryMeshletAlignment ) };
-        const auto indexCount{ source.GetIndices().size() + source.GetShadowIndices().size() };
+        const auto place{ []( RangeAllocator &ranges, const u32 count ) {
+            return Range{ .mFirst = Allocate( ranges, count ), .mCount = count };
+        } };
+        entry.mAttributes = place( mAttributeRanges, GetUnits( source.GetAttributes().size(), kGeometryAttributeAlignment ) );
+        entry.mIndices = place( mIndexRanges, as<u32>( source.GetIndices().size() + source.GetLodIndices().size() ) );
+        entry.mMeshlets = place( mMeshletRanges, GetUnits( source.GetMeshletData().size(), kGeometryMeshletAlignment ) );
 
-        if ( attributeStart + source.GetAttributes().size() > kGeometryAttributeBudget ||
-             ( mIndexCount + indexCount ) * sizeof( u32 ) > kGeometryIndexBudget ) {
+        if ( mAttributeRanges.GetCapacity() * kGeometryAttributeAlignment > kGeometryAttributeBudget ||
+             mIndexRanges.GetCapacity() * sizeof( u32 ) > kGeometryIndexBudget ) {
             MKT_THROW_RUNTIME_ERROR( "Scene geometry arena capacity exceeded. Increase the geometry budgets." );
         }
+
+        const auto attributeStart{ entry.mAttributes.mFirst * kGeometryAttributeAlignment };
 
         // Static meshes omit the four skinning streams; their offsets stay zero.
         const usize streams{ source.IsSkinned() ? kMeshStreamCount : as<usize>( MeshStream::Joints0 ) };
@@ -217,18 +308,23 @@ namespace mikoto::renderer {
             allocation.mStreamOffsets[stream] = as<u32>( attributeStart + source.GetOffsets()[stream] );
         }
 
-        allocation.mFirstIndex = as<u32>( mIndexCount );
+        allocation.mFirstIndex = entry.mIndices.mFirst;
         allocation.mIndexCount = as<u32>( source.GetIndices().size() );
-        allocation.mShadowFirstIndex = allocation.mFirstIndex + allocation.mIndexCount;
-        allocation.mMeshletOffset = as<u32>( meshletStart );
-
-        mAttributeBytes = attributeStart + source.GetAttributes().size();
-        mIndexCount += indexCount;
-        mMeshletBytes = meshletStart + source.GetMeshletData().size();
+        allocation.mFirstLodIndex = allocation.mFirstIndex + allocation.mIndexCount;
+        allocation.mMeshletOffset = as<u32>( entry.mMeshlets.mFirst * kGeometryMeshletAlignment );
 
         entry.mUploaded = false;
-        mShadowLodsDirty = true;
+        mLodsDirty = true;
         WriteRecord( slot );
+    }
+
+    auto GeometryArena::Release( u32 slot ) -> void {
+        const auto &entry{ mEntries[slot] };
+        mAttributeRanges.Free( entry.mAttributes.mFirst, entry.mAttributes.mCount );
+        mIndexRanges.Free( entry.mIndices.mFirst, entry.mIndices.mCount );
+        mMeshletRanges.Free( entry.mMeshlets.mFirst, entry.mMeshlets.mCount );
+        mRepack |= IsWasteful( mAttributeRanges, kGeometryAttributeAlignment ) || IsWasteful( mIndexRanges, sizeof( u32 ) ) ||
+                   IsWasteful( mMeshletRanges, kGeometryMeshletAlignment );
     }
 
     auto GeometryArena::WriteRecord( u32 slot ) -> void {
@@ -261,6 +357,8 @@ namespace mikoto::renderer {
             .mMeshletVertices = allocation.mMeshletOffset + as<u32>( meshlets.mVertices ),
             .mMeshletTriangles = allocation.mMeshletOffset + as<u32>( meshlets.mTriangles ),
             .mMeshletTriangleIds = allocation.mMeshletOffset + as<u32>( meshlets.mTriangleMeshletIds ),
+            .mVirtualMesh = entry.mVirtualMesh,
+            .mFullTriangles = as<u32>( entry.mFullMesh->GetIndices().size() / kTriangleCorners ),
         };
 
         mDirtyRecords.push_back( slot );
@@ -268,9 +366,9 @@ namespace mikoto::renderer {
 
     auto GeometryArena::Layout() -> void {
         // Compact every live range in slot order; uploads restore their contents.
-        mAttributeBytes = 0;
-        mIndexCount = 0;
-        mMeshletBytes = 0;
+        mAttributeRanges.Reset( 0 );
+        mIndexRanges.Reset( 0 );
+        mMeshletRanges.Reset( 0 );
 
         for ( u32 slot{}; slot < mEntries.size(); ++slot ) {
             if ( mEntries[slot].mSource ) {
@@ -289,13 +387,19 @@ namespace mikoto::renderer {
 
         if ( mRepack ) {
             Layout();
+        }
 
+        const auto attributeBytes{ mAttributeRanges.GetCapacity() * kGeometryAttributeAlignment };
+        const auto indexBytes{ mIndexRanges.GetCapacity() * sizeof( u32 ) };
+        const auto meshletBytes{ mMeshletRanges.GetCapacity() * kGeometryMeshletAlignment };
+
+        if ( mRepack ) {
             // Shrink to the live payload; the upload pass refills every range.
-            context.ReplaceBufferStorage( info.mAttributeBuffer, mAttributeBytes );
-            context.ReplaceBufferStorage( info.mIndexBuffer, mIndexCount * sizeof( u32 ) );
+            context.ReplaceBufferStorage( info.mAttributeBuffer, attributeBytes );
+            context.ReplaceBufferStorage( info.mIndexBuffer, indexBytes );
 
             if ( info.mMeshletBuffer.mHandle ) {
-                context.ReplaceBufferStorage( info.mMeshletBuffer, mMeshletBytes );
+                context.ReplaceBufferStorage( info.mMeshletBuffer, meshletBytes );
             }
 
             mMeshletsResident = false;
@@ -303,10 +407,10 @@ namespace mikoto::renderer {
         }
 
         // Growth replaces storage without copying: everything is uploaded again.
-        bool moved{ context.EnsureBufferCapacity( info.mAttributeBuffer, mAttributeBytes ) };
-        moved |= context.EnsureBufferCapacity( info.mIndexBuffer, mIndexCount * sizeof( u32 ) );
+        bool moved{ context.EnsureBufferCapacity( info.mAttributeBuffer, attributeBytes ) };
+        moved |= context.EnsureBufferCapacity( info.mIndexBuffer, indexBytes );
 
-        if ( info.mMeshletBuffer.mHandle && context.EnsureBufferCapacity( info.mMeshletBuffer, mMeshletBytes ) ) {
+        if ( info.mMeshletBuffer.mHandle && context.EnsureBufferCapacity( info.mMeshletBuffer, meshletBytes ) ) {
             mMeshletsResident = false;
         }
 
@@ -318,33 +422,36 @@ namespace mikoto::renderer {
             }
         }
 
-        if ( mShadowLodsDirty ) {
-            mShadowLods.clear();
+        if ( mLodsDirty ) {
+            mLods.clear();
 
             for ( u32 slot{}; slot < mEntries.size(); ++slot ) {
                 const auto &entry{ mEntries[slot] };
                 auto &record{ mRecords[slot] };
 
-                record.mShadowLodOffset = as<u32>( mShadowLods.size() );
-                record.mShadowLodCount = 0;
+                record.mLodOffset = as<u32>( mLods.size() );
+                record.mLodCount = 0;
 
                 if ( !entry.mSource ) {
                     continue;
                 }
 
-                for ( const auto &lod: entry.mSource->GetShadowLods() ) {
-                    mShadowLods.push_back( GeometryShadowLod{
-                        .mFirstIndex = entry.mAllocation.mShadowFirstIndex + lod.mFirstIndex,
+                for ( const auto &lod: entry.mSource->GetLods() ) {
+                    mLods.push_back( GeometryLod{
+                        .mFirstIndex = entry.mAllocation.mFirstLodIndex + lod.mFirstIndex,
                         .mIndexCount = lod.mIndexCount,
                         .mError = lod.mError,
+                        .mScreenHeight = lod.mScreenHeight,
+                        .mFirstMeshlet = lod.mFirstMeshlet,
+                        .mMeshletCount = lod.mMeshletCount,
                     } );
                 }
 
-                record.mShadowLodCount = as<u32>( entry.mSource->GetShadowLods().size() );
+                record.mLodCount = as<u32>( entry.mSource->GetLods().size() );
                 mDirtyRecords.push_back( slot );
             }
 
-            context.EnsureBufferCapacity( info.mShadowLodBuffer, eastl::max<usize>( 1, mShadowLods.size() ) * sizeof( GeometryShadowLod ) );
+            context.EnsureBufferCapacity( info.mLodBuffer, eastl::max<usize>( 1, mLods.size() ) * sizeof( GeometryLod ) );
         }
 
         if ( mUploadAll ) {
@@ -386,13 +493,13 @@ namespace mikoto::renderer {
             const auto base{ allocation.mStreamOffsets[position] - source.GetOffsets()[position] };
             const auto attributes{ source.GetAttributes() };
             const auto indices{ source.GetIndices() };
-            const auto shadowIndices{ source.GetShadowIndices() };
+            const auto lodIndices{ source.GetLodIndices() };
 
             context.Upload( info.mAttributeBuffer, base, attributes.data(), attributes.size() );
             context.Upload( info.mIndexBuffer, usize{ allocation.mFirstIndex } * sizeof( u32 ), indices.data(), indices.size_bytes() );
 
-            if ( !shadowIndices.empty() ) {
-                context.Upload( info.mIndexBuffer, usize{ allocation.mShadowFirstIndex } * sizeof( u32 ), shadowIndices.data(), shadowIndices.size_bytes() );
+            if ( !lodIndices.empty() ) {
+                context.Upload( info.mIndexBuffer, usize{ allocation.mFirstLodIndex } * sizeof( u32 ), lodIndices.data(), lodIndices.size_bytes() );
             }
 
             copyMeshlets( entry );
@@ -434,10 +541,10 @@ namespace mikoto::renderer {
             context.Upload( info.mMeshBuffer, usize{ first } * sizeof( GeometryMeshRecord ), mRecords.data() + first, count * sizeof( GeometryMeshRecord ) );
         } );
 
-        if ( mShadowLodsDirty && !mShadowLods.empty() ) {
-            context.Upload( info.mShadowLodBuffer, 0, mShadowLods.data(), mShadowLods.size() * sizeof( GeometryShadowLod ) );
+        if ( mLodsDirty && !mLods.empty() ) {
+            context.Upload( info.mLodBuffer, 0, mLods.data(), mLods.size() * sizeof( GeometryLod ) );
         }
 
-        mShadowLodsDirty = false;
+        mLodsDirty = false;
     }
 }// namespace mikoto::renderer

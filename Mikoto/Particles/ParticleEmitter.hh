@@ -58,6 +58,13 @@ namespace mikoto::particles {
         ParticleFlipbookMode mFlipbookMode{ ParticleFlipbookMode::eByAge };
         core::f32 mFlipbookCycles{ 1.0f }; /**< Times the cells play over the life ( by-age mode ). */
 
+        /**
+         * The material's first two textures hold smoke lit from six sides, as EmberGen and Houdini write it:
+         * ( right, top, back, opacity ) and ( left, bottom, front, fire ), both linear. Sun, lamps and sky then light it.
+         */
+        bool mSixWayLight{};
+        core::f32 mFire{ 4'000.0f }; /**< Nits where the second texture's fire is hottest. */
+
         MKT_NODISCARD auto GetFlipbookCells() const -> core::u32;
 
         auto Sanitize() -> void;

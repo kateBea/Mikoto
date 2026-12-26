@@ -7,6 +7,7 @@
 #include "base/Camera_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 #include "base/GTAO_Helpers.slang"
+#include "base/SurfaceGuides.slang"
 
 struct Parameters {
     uint64_t mCamera;
@@ -97,8 +98,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float2 uv = ( float2( pixel ) + 0.5 ) * reciprocalSize;
     float3 center = GetGtaoViewPosition( uv, positiveDepth * kGtaoDepthBias, camera.mInverseProjection, isOrthographic );
     float3 viewDirection = isOrthographic ? float3( 0, 0, 1 ) : normalize( -center );
-    float3 encodedNormal = gtaoSources[parameters.mNormals].Load( int3( pixel, 0 ) ).xyz;
-    float3 normal = normalize( mul( (float3x3)camera.mViewMatrix, encodedNormal * 2.0 - 1.0 ) );
+    float3 normal = normalize( mul( ( float3x3 )camera.mViewMatrix, LoadGuideNormal( gtaoSources[parameters.mNormals], int2( pixel ) ) ) );
     float2 noise = GetGtaoSpatialNoise( pixel );
 
     float effectRadius = parameters.mRadius * parameters.mRadiusMultiplier;

@@ -20,6 +20,7 @@
 
 #include "base/Luminance.slang"
 #include "base/ReflectionProbe_Helpers.slang"
+#include "base/SurfaceGuides.slang"
 
 // Matches DebugParams in ReflectionProbeModule.cc.
 struct DebugParams {
@@ -133,7 +134,7 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
     }
 
     float3 world = CameraWorldFromDepth( camera, ndc, depth );
-    float3 normal = normalize( textures[parameters.mNormals].Load( int3( pixel, 0 ) ).xyz * 2.0 - 1.0 );
+    float3 normal = LoadGuideNormal( textures[parameters.mNormals], int2( pixel ) );
     float4 fragCoord = float4( uv * camera.mScreenDimensions.xy, depth, 1.0 );
     ReflectionProbeSet probes = GetPixelReflectionProbes( camera, viewPosition, fragCoord );
 

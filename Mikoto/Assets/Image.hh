@@ -33,16 +33,27 @@ namespace mikoto::asset {
     enum class ImageFormat {
         eInvalid = -1,
 
-        eCompressed_BC1,    //
-        eCompressed_BC2,    //
-        eCompressed_BC3,    //
-        eCompressed_BC4,    //
-        eCompressed_BC5,    //
-        eCompressed_BC6,    //
-        eCompressed_BC7,    /**< Compressed formats that will get loaded with ktx2 */
+        eCompressed_BC1,
+        eCompressed_BC2,
+        eCompressed_BC3,
+        eCompressed_BC4,    /**< one channel, half a byte per texel */
+        eCompressed_BC5,    /**< two channels */
+        eCompressed_BC6,    /**< light, without opacity */
+        eCompressed_BC7,    /**< color, with or without opacity */
 
         eRGBA8_UINT,        /**< 8 bits per channel */
         eRGBA32_FLOAT,      /**< 32-bit floating point */
+    };
+
+    /** What a texture's numbers mean. Decides its format, its smaller levels and how a sampler reads it. */
+    enum class TextureKind : core::u8 {
+        eImage,  /**< A picture shown as it is: interface, sprites, previews. */
+        eColor,  /**< A surface's color, read as linear light. */
+        eNormal, /**< A tangent-space normal: two channels, the third rebuilt in the shader ( UnpackNormal ). */
+        eMask,   /**< One channel, read from red: roughness, metalness, height. */
+        ePacked, /**< Several independent channels, such as occlusion, roughness and metalness. */
+        eData,   /**< Numbers that may not change: lookup tables. Never compressed, no smaller levels. */
+        eCount,
     };
 
     /** The faces of a cube. */
@@ -69,6 +80,9 @@ namespace mikoto::asset {
         core::u32 mMipCount{ 1 };
 
         ImageFormat mFormat{ ImageFormat::eRGBA8_UINT };
+        TextureKind mKind{ TextureKind::eImage };
+        /** Compressed in a hurry; a better version is worth making ( RefineTextureImage ). */
+        bool mIsPreview{};
 
         ~Image() override = default;
     };

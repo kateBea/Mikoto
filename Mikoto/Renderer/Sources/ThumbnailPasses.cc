@@ -70,7 +70,7 @@ namespace mikoto::renderer {
         for ( core::usize index{}; index < mModel->GetMeshNodeCount(); ++index ) {
             const auto& mesh{ mModel->GetMeshNode( index ) };
 
-            if ( !mesh.GetVertexBuffer() || !mesh.GetIndexBuffer() || mesh.GetCollisionIndices().empty() ) {
+            if ( mesh.GetCollisionIndices().empty() || mesh.IsLevel() ) {
                 continue;
             }
 
@@ -133,6 +133,18 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( "Model has no renderable GPU preview geometry." );
         }
 
+        // The smallest sphere around the middle of the box, not of its corners.
+        const core::float3 middle{ ( minimum + maximum ) * 0.5f };
+        core::f32 radius{};
+
+        for ( const auto& previewMesh: mMeshes ) {
+            for ( const auto& vertex: previewMesh.mMesh->GetCollisionVertices() ) {
+                radius = glm::max( radius, glm::distance( middle, core::float3{ previewMesh.mMesh->GetTransform() * core::float4{ vertex, 1.0f } } ) );
+            }
+        }
+
+        mSphere = core::float4{ middle, radius };
+
         const core::float3 extent{ maximum - minimum };
         const core::f32 scale{ 2.0f / eastl::max( eastl::max( extent.x, extent.y ), eastl::max( extent.z, 0.001f ) ) };
         const core::float3 origin{ ( minimum.x + maximum.x ) * 0.5f, minimum.y, ( minimum.z + maximum.z ) * 0.5f };
@@ -170,10 +182,33 @@ namespace mikoto::renderer {
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
+        const auto geometryBuffer{ [&graph]( const core::cstr name, const core::usize bytes ) {
+            return graph.Create( FGBufferDescription{}
+                .SetName( name )
+                .SetSizeBytes( bytes )
+                .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
+                .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
+        } };
+
+        auto geometry{ FGTask::Transfer( "Preview.Geometry" ) };
+
         for ( auto& mesh: mMeshes ) {
-            mesh.mVertices = graph.ImportBuffer( mesh.mMesh->GetVertexBuffer() );
-            mesh.mIndices = graph.ImportBuffer( mesh.mMesh->GetIndexBuffer() );
+            const auto& data{ *mesh.mMesh->GetRenderData() };
+            mesh.mVertices = geometryBuffer( "Preview.Vertices", data.GetVertexCount() * sizeof( asset::VertexDescription_Std430Alignment ) );
+            mesh.mIndices = geometryBuffer( "Preview.Indices", data.GetIndices().size_bytes() );
+            geometry.CopyDestination( mesh.mVertices ).CopyDestination( mesh.mIndices );
         }
+
+        graph.AddTask( geometry.Executes( [this]( TransferContext& context, core::Blackboard& ) {
+            for ( const auto& mesh: mMeshes ) {
+                const auto& data{ *mesh.mMesh->GetRenderData() };
+                const auto vertices{ data.GetVertices() };
+                const auto indices{ data.GetIndices() };
+                context.Upload( mesh.mVertices, 0, vertices.data(), vertices.size() * sizeof( vertices.front() ) );
+                context.Upload( mesh.mIndices, 0, indices.data(), indices.size_bytes() );
+            }
+        } ) );
+        graph.SetExecutionPolicy( "Preview.Geometry", FGExecutionPolicy::eOnce );
 
         graph.AddTask( FGTask::Transfer( "Preview.Upload" )
             .CopyDestination( mSceneBuffer )
@@ -524,6 +559,160 @@ namespace mikoto::renderer {
             } ) );
     }
 
+    // Drawn at twice the size, which smooths the edges once the pictures are shrunk.
+    static constexpr core::u32 kImpostorScale{ 2 };
+
+    auto ThumbnailPasses::GetImpostorSide() const -> core::u32 {
+        return mImpostor.mDescription.mGrid * mImpostor.mDescription.mViewResolution * kImpostorScale;
+    }
+
+    auto ThumbnailPasses::RegisterImpostor( FrameGraph& graph, const asset::ImpostorDescription& description ) -> void {
+        mImpostor.mDescription = description;
+        const auto side{ GetImpostorSide() };
+
+        const auto createTarget{ [&]( const core::cstr name, const rhi::Format format, const rhi::TextureUsageFlags usage ) {
+            return graph.Create( FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( side )
+                .SetHeight( side )
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetFormat( format )
+                .SetUsage( usage ) );
+        } };
+        const auto createReadback{ [&]( const core::cstr name ) {
+            return graph.Create( FGBufferDescription{}
+                .SetName( name )
+                .SetSizeBytes( core::usize{ side } * side * 4 )
+                .SetUsage( rhi::BufferUsageFlagsBits::CopyDest )
+                .SetHeapType( rhi::HeapType::eReadback ) );
+        } };
+
+        mImpostor.mColor = createTarget( "Impostor.Color", rhi::Format::eRGBA8_UNORM, rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::CopySource );
+        mImpostor.mSurface = createTarget( "Impostor.Surface", rhi::Format::eRGBA8_UNORM, rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::CopySource );
+        mImpostor.mDepth = createTarget( "Impostor.Depth", rhi::Format::eD32, rhi::TextureUsageFlagsBits::DepthTarget );
+        mImpostor.mColorReadback = createReadback( "Impostor.ColorReadback" );
+        mImpostor.mSurfaceReadback = createReadback( "Impostor.SurfaceReadback" );
+        mImpostor.mFrame = graph.Create( FGBufferDescription{}
+            .SetName( "Impostor.Frame" )
+            .SetSizeBytes( sizeof( ImpostorBakeFrame ) )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+
+        mSampler = graph.Create( FGSamplerDescription{}
+            .SetName( "Impostor.Repeat" )
+            .SetMipLevels( 16.0f )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
+        mClampSampler = mSampler;
+        mImpostor.mPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Impostor.Pictures" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( true )
+            .SetBlendEnable( false )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .AddColorFormat( rhi::Format::eRGBA8_UNORM )
+            .AddColorFormat( rhi::Format::eRGBA8_UNORM )
+            .PushShader( "ImpostorBake_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ImpostorBake_Frag.slang", FGStageType::ePixel ) );
+
+        graph.AddTask( FGTask::Transfer( "Impostor.Upload" )
+            .CopyDestination( mImpostor.mFrame )
+            .Executes( [this]( TransferContext& context, core::Blackboard& ) {
+                // Previews scale and move the model onto their stage; the sphere goes with it.
+                const core::float3 center{ mNormalization * core::float4{ core::float3{ mSphere }, 1.0f } };
+
+                context.UploadValue( mImpostor.mFrame, 0, ImpostorBakeFrame{
+                    .mSphere = core::float4{ center, mSphere.w * glm::length( core::float3{ mNormalization[0] } ) },
+                    .mGrid = mImpostor.mDescription.mGrid,
+                    .mUpperHalfOnly = mImpostor.mDescription.mUpperHalfOnly ? 1u : 0u,
+                } );
+            } ) );
+
+        auto task{ FGTask::Raster( "Impostor.Pictures" ) };
+        DeclareGeometryReads( task );
+        graph.AddTask( task
+            .Reads( FGPipelineStage::eVertexShader, mImpostor.mFrame )
+            .Reads( FGPipelineStage::ePixelShader, mImpostor.mFrame )
+            .ColorAttachment( mImpostor.mColor )
+            .ColorAttachment( mImpostor.mSurface )
+            .DepthAttachment( mImpostor.mDepth )
+            .Executes( [this]( RasterContext& context, core::Blackboard& ) {
+                DrawImpostor( context );
+            } ) );
+
+        graph.AddTask( FGTask::Transfer( "Impostor.Readback" )
+            .CopySource( mImpostor.mColor )
+            .CopySource( mImpostor.mSurface )
+            .CopyDestination( mImpostor.mColorReadback )
+            .CopyDestination( mImpostor.mSurfaceReadback )
+            .KeepAlive()
+            .Executes( [this]( TransferContext& context, core::Blackboard& ) {
+                context.CopyTextureToBuffer( mImpostor.mColor, mImpostor.mColorReadback );
+                context.CopyTextureToBuffer( mImpostor.mSurface, mImpostor.mSurfaceReadback );
+            } ) );
+    }
+
+    auto ThumbnailPasses::DrawImpostor( RasterContext& context ) -> void {
+        const auto side{ static_cast<core::i32>( GetImpostorSide() ) };
+        const auto picture{ static_cast<core::f32>( mImpostor.mDescription.mViewResolution * kImpostorScale ) };
+        const auto grid{ static_cast<core::i32>( mImpostor.mDescription.mGrid ) };
+
+        context.BeginRender( RenderBeginDescription{}
+            .SetRenderArea( rhi::Rect{ side, side } )
+            .AddRenderTarget( mImpostor.mColor, rhi::kColorTransparent )
+            .AddRenderTarget( mImpostor.mSurface, rhi::kColorTransparent )
+            .AddDepthTarget( mImpostor.mDepth ) );
+        context.Bind( mImpostor.mPipeline );
+
+        auto parameters{ ParametersFor( context, 1 ) };
+        parameters.mScene = context.GetAddress( mImpostor.mFrame );
+
+        for ( core::i32 view{}; view < grid * grid; ++view ) {
+            const auto left{ static_cast<core::f32>( view % grid ) * picture };
+            const auto top{ static_cast<core::f32>( view / grid ) * picture };
+            context.SetViewport( rhi::ViewportState{}
+                .AddViewportAndScissorRect( rhi::Viewport{ left, left + picture, top, top + picture, 0.0f, 1.0f } ) );
+            parameters.mMode = static_cast<core::u32>( view );
+
+            for ( core::u32 index{}; index < mMeshes.size(); ++index ) {
+                parameters.mDrawIndex = index;
+                context.SetParameters( parameters );
+                context.Draw( static_cast<core::u32>( mMeshes[index].mMesh->GetCollisionIndices().size() ) );
+            }
+        }
+
+        context.EndRender();
+    }
+
+    auto ThumbnailPasses::ReadImpostor( const FGResourceManager& resources ) const -> asset::ImpostorPictures {
+        const auto* color{ static_cast<const core::ubyte*>( resources.GetBufferMappedAddress( mImpostor.mColorReadback ) ) };
+        const auto* surface{ static_cast<const core::ubyte*>( resources.GetBufferMappedAddress( mImpostor.mSurfaceReadback ) ) };
+
+        if ( !color || !surface ) {
+            MKT_THROW_RUNTIME_ERROR( "Impostor readback is not mapped." );
+        }
+
+        const auto bytes{ core::usize{ GetImpostorSide() } * GetImpostorSide() * 4 };
+        core::f32 roughness{};
+
+        for ( const auto& mesh: mMeshes ) {
+            roughness += mesh.mMaterial->GetOpenPbr().mSpecular.mRoughness / static_cast<core::f32>( mMeshes.size() );
+        }
+
+        return asset::ImpostorPictures{
+            .mDescription = mImpostor.mDescription,
+            .mScale = kImpostorScale,
+            .mColor = eastl::vector<core::ubyte>( color, color + bytes ),
+            .mSurface = eastl::vector<core::ubyte>( surface, surface + bytes ),
+            .mCenter = core::float3{ mSphere },
+            .mRadius = mSphere.w,
+            .mRoughness = roughness,
+        };
+    }
+
     auto ThumbnailPasses::DeclareGeometryReads( FGTask& task ) const -> void {
         task.Reads( FGPipelineStage::eVertexShader, mPaletteBuffer )
             .Reads( FGPipelineStage::eVertexShader, mSceneBuffer )
@@ -630,6 +819,7 @@ namespace mikoto::renderer {
             auto& material{ physical ? *physical : *mesh.mMaterial };
 
             material.UpdateTextureResidency();
+            material.RequestTextures();
 
             auto& data{ mDrawData[index] };
             data = {};

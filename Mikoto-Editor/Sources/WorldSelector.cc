@@ -17,6 +17,8 @@
 
 #include <imgui.h>
 
+#include <yaml-cpp/yaml.h>
+
 #include <EASTL/utility.h>
 #include <EASTL/sort.h>
 #include <EASTL/algorithm.h>
@@ -37,6 +39,7 @@
 #include <ImGui/IconsMaterialDesign.h>
 
 #include <Application/EditorPaths.hh>
+#include <Application/MarkdownView.hh>
 #include <Application/PreviewImage.hh>
 #include <Panels/WorldSelector.hh>
 
@@ -48,6 +51,10 @@ namespace mikoto::editor {
 
     static constexpr core::f32 kPreviewAspectRatio{ 16.0f / 9.0f };
     static constexpr core::f32 kCardPreferredWidth{ 200.0f };
+
+    static constexpr core::cstr kGroupsFile{ "Groups.yaml" };
+    static constexpr core::cstr kGuideFile{ "README.md" };
+    static constexpr core::cstr kLastGroupKey{ "world_group_more" };
 
 
     static auto DrawWorkspaceBackdrop( ImVec2 workspaceMin, ImVec2 workspaceSize ) -> void {
@@ -121,7 +128,31 @@ namespace mikoto::editor {
         return projects;
     }
 
+    auto WorldSelector::LoadGroups() -> void {
+        mGroups.clear();
+        const auto file{ GetEditorPaths().mDemos / kGroupsFile };
+
+        try {
+            const auto document{ YAML::LoadFile( file.string() ) };
+
+            for ( const auto& entry: document["Groups"] ) {
+                Group group{ .mTitleKey = entry["Title"].as<std::string>().c_str() };
+
+                for ( const auto& demo: entry["Demos"] ) {
+                    group.mDemos.push_back( demo.as<std::string>().c_str() );
+                }
+
+                mGroups.push_back( eastl::move( group ) );
+            }
+        } catch ( const YAML::Exception& error ) {
+            MKT_CORE_LOGGER_WARN( "World selector: cannot read '{}': {}", file.string(), error.what() );
+        }
+
+        mGroups.push_back( { .mTitleKey = kLastGroupKey } );
+    }
+
     auto WorldSelector::Refresh() -> void {
+        LoadGroups();
         auto projects{ FindDemoProjects() };
         mWorlds.clear();
         mWorlds.reserve( projects.size() );
@@ -139,8 +170,26 @@ namespace mikoto::editor {
                 .mDescriptionKey = "world_demo_" + stem + "_description"
             };
             eastl::replace( world.mFallbackTitle.begin(), world.mFallbackTitle.end(), '_', ' ' );
+
+            // Its group is the first that names its folder, or the last.
+            const eastl::string folder{ world.mProject.GetPathTyped<std::filesystem::path>().parent_path().filename().string().c_str() };
+
+            for ( world.mGroup = 0; world.mGroup + 1 < mGroups.size(); ++world.mGroup ) {
+                const auto& demos{ mGroups[world.mGroup].mDemos };
+
+                if ( const auto place{ eastl::find( demos.begin(), demos.end(), folder ) }; place != demos.end() ) {
+                    world.mPlace = core::as<core::usize>( place - demos.begin() );
+                    break;
+                }
+            }
+
             mWorlds.push_back( eastl::move( world ) );
         }
+
+        // Those outside of a group stay in alphabetical order.
+        eastl::stable_sort( mWorlds.begin(), mWorlds.end(), []( const World& left, const World& right ) {
+            return left.mGroup == right.mGroup ? left.mPlace < right.mPlace : left.mGroup < right.mGroup;
+        } );
 
         if ( !FindSelection() ) {
             mSelectedProject = {};
@@ -268,14 +317,21 @@ namespace mikoto::editor {
             const core::f32 spacing{ ImGui::GetStyle().ItemSpacing.x };
             const core::i32 columns{ eastl::max( 1, core::as<core::i32>( ( availableWidth + spacing ) / ( kCardPreferredWidth + spacing ) ) ) };
             const core::f32 cardWidth{ ( availableWidth + spacing ) / columns - spacing };
-            core::i32 visible{};
+            core::i32 column{};
+            const Group* group{};
 
             for ( auto& world: mWorlds ) {
                 if ( !PassesFilter( world ) ) {
                     continue;
                 }
 
-                if ( visible % columns != 0 ) {
+                if ( const auto* own{ &mGroups[world.mGroup] }; own != group ) {
+                    group = own;
+                    column = 0;
+                    ImGui::SeparatorText( MKT_LOC( group->mTitleKey ).c_str() );
+                }
+
+                if ( column % columns != 0 ) {
                     ImGui::SameLine();
                 }
 
@@ -283,10 +339,10 @@ namespace mikoto::editor {
                     openProject = world.mProject;
                 }
 
-                ++visible;
+                ++column;
             }
 
-            if ( visible == 0 ) {
+            if ( !group ) {
                 ImGui::TextDisabled( "%s", MKT_LOC( mWorlds.empty() ? "world_selector_empty" : "world_selector_no_matches" ).c_str() );
             }
         }
@@ -367,8 +423,14 @@ namespace mikoto::editor {
                     }
 
                     ImGui::Spacing();
-                    ImGui::TextWrapped( "%s", GetTitle( *world ).c_str() );
-                    ImGui::TextWrapped( "%s", GetDescription( *world ).c_str() );
+
+                    // The guide begins with the title and what the demo shows.
+                    if ( const auto& guide{ LoadGuide( *world ) }; !guide.empty() ) {
+                        markdown::Draw( guide );
+                    } else {
+                        ImGui::TextWrapped( "%s", GetTitle( *world ).c_str() );
+                        ImGui::TextWrapped( "%s", GetDescription( *world ).c_str() );
+                    }
 
                     ImGui::Spacing();
                     ImGui::TextDisabled( "%s", MKT_LOC( "world_selector_location" ).c_str() );
@@ -407,7 +469,8 @@ namespace mikoto::editor {
     }
 
     auto WorldSelector::PassesFilter( const World& world ) const -> bool {
-        return mSearch.PassFilter( GetTitle( world ).c_str() );
+        const auto text{ GetTitle( world ) + "\n" + GetDescription( world ) };
+        return mSearch.PassFilter( text.c_str() );
     }
 
     auto WorldSelector::GetTitle( const World& world ) -> const eastl::string& {
@@ -421,6 +484,19 @@ namespace mikoto::editor {
         // Keep newly added demos browsable before a description is added to the localization catalogs.
         static const eastl::string fallbackKey{ "world_selector_bundled_demo" };
         return description == world.mDescriptionKey ? MKT_LOC( fallbackKey ) : description;
+    }
+
+    auto WorldSelector::LoadGuide( World& world ) -> const eastl::string& {
+        if ( !world.mGuideChecked ) {
+            world.mGuideChecked = true;
+            const filesystem::Path guide{ world.mProject.GetPathTyped<std::filesystem::path>().parent_path() / kGuideFile };
+
+            if ( guide.IsFile() ) {
+                world.mGuide = filesystem::FileHandle::New( guide )->GetContentsString();
+            }
+        }
+
+        return world.mGuide;
     }
 
     auto WorldSelector::LoadPreview( World& world, IGpuDevice* device ) -> const TextureHandle& {

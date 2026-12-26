@@ -22,7 +22,6 @@
 namespace mikoto::material {
 
     auto SanitizeColorCorrection( ColorCorrectionSettings &settings ) -> void {
-        settings.mExposure = std::clamp( settings.mExposure, -20.0f, 20.0f );
         settings.mTemperature = std::clamp( settings.mTemperature, -1.0f, 1.0f );
         settings.mTint = std::clamp( settings.mTint, -1.0f, 1.0f );
         settings.mRed = glm::clamp( settings.mRed, core::float3{ -2.0f }, core::float3{ 2.0f } );
@@ -69,7 +68,6 @@ namespace mikoto::material {
     auto SerializeColorCorrection( const ColorCorrectionSettings &settings ) -> YAML::Node {
         YAML::Node node{};
         node["Enabled"] = settings.mEnabled;
-        node["Exposure"] = settings.mExposure;
         node["Temperature"] = settings.mTemperature;
         node["Tint"] = settings.mTint;
         for ( core::u32 channel{}; channel < 3; ++channel ) {
@@ -90,7 +88,6 @@ namespace mikoto::material {
             return settings;
         }
         settings.mEnabled = node["Enabled"].as<bool>( settings.mEnabled );
-        settings.mExposure = node["Exposure"].as<core::f32>( settings.mExposure );
         settings.mTemperature = node["Temperature"].as<core::f32>( settings.mTemperature );
         settings.mTint = node["Tint"].as<core::f32>( settings.mTint );
         if ( const auto value{ node["Red"] } ) {

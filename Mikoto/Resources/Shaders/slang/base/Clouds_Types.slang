@@ -156,7 +156,7 @@ struct CloudsFrameData {
     uint mViewSteps;
     uint mResetLighting;
     uint mAtmosphereEnabled;
-    uint mAerialEnabled;
+    uint mAerialModel;// 0 the air at the cloud's mean distance, 1 per march segment.
 
     uint mLocalLightCount;
     uint mBoltCount;
@@ -174,27 +174,20 @@ struct CloudsFrameData {
     uint mPhaseModel;// 38b: 0 the two-lobe Henyey-Greenstein, 1 the droplet ( HG + Draine ) fit.
 
     uint mAtmosphereTransmittance;
-    uint mAerialRadiance;
-    uint mAerialTransmittance;
     uint mAtmosphereSampler;
+    uint mAmbientModel;// 0 the constant sky colour, 1 sky and ground irradiance from the atmosphere.
+    uint mJitterModel; // 0 golden-ratio rotation, 1 interleaved gradient noise, 2 spatiotemporal blue noise.
 
-    uint mFogRadiance;
-    uint mFogTransmittance;
-    uint mFogSampler;
-    uint mAmbientModel;// 38c: 0 the constant sky colour, 1 sky and ground irradiance from the atmosphere.
+    float mNearDetailFootprint;// Metres per detail texel below which near-camera detail fades in.
+    float mSplitDistance;      // Near/far split distance in metres, 0 when off.
+    float2 mNearTraceSize;     // Texels of the near layer's trace, 0 when one march covers everything.
 
-    uint mAerialModel;// 38d: 0 at the cloud's mean distance, 1 per march segment.
-    uint mJitterModel;// 0 golden-ratio rotation, 1 interleaved gradient noise, 2 spatiotemporal blue noise.
-    float mNearDetailFootprint;// 38f: metres per detail texel below which near-camera detail fades in.
-    float mSplitDistance;      // 38e: near/far split distance in metres, 0 when off.
-
-    float2 mNearTraceSize;// Texels of the near layer's trace, 0 when one march covers everything.
-    uint2 mNearSample;    // The pixel of every block the near layer traces this frame.
-
+    uint2 mNearSample;   // The pixel of every block the near layer traces this frame.
     float mLayerDistance;// Metres where the near layer ends and the far one starts.
     float mEdgeSharpness;// How fast density rises from a cloud's edge, 0 to 1.
-    float mBaseFlatness; // How flat the bases of sky layers are, 0 to 1.
-    float mBaseDarkness; // How much ambient light the bases lose, 0 to 1.
+
+    float mBaseFlatness;// How flat the bases of sky layers are, 0 to 1.
+    float mBaseDarkness;// How much ambient light the bases lose, 0 to 1.
 
     uint64_t mModels;
     uint64_t mInteractions;
@@ -202,7 +195,6 @@ struct CloudsFrameData {
     uint64_t mMeshShadows;
     uint64_t mBolts;
     uint64_t mAtmosphere;
-    uint64_t mFogFrame;
     uint64_t mDistanceFields;// Packed conservative skip distances, one byte per field voxel.
     uint64_t mTerrainGrids;
     uint64_t mTerrainBounds;

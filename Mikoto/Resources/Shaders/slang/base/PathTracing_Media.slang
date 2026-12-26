@@ -273,8 +273,9 @@ bool HasSceneMedia() {
 // then classify it as scattering, absorption or a null event. Majorants bound density while null
 // events preserve unbiased continuation.
 bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRng random, SampledWavelengths lambda,
-    out float distance, out SampledSpectrum weight, out uint mediumIndex ) {
+    out float distance, out SampledSpectrum weight, out SampledSpectrum emission, out uint mediumIndex ) {
     distance = maximum;
+    emission = 0.0;
     weight = 1.0;
     mediumIndex = kInvalidVolumeIndex;
     uint count = GetSceneVolumeCount();
@@ -354,6 +355,11 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRn
             float3 scatteringCoefficient = GetVolumeScattering( medium, position, density );
             coefficients = GetMediumCoefficients( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz - scatteringCoefficient,
                                                   scatteringCoefficient, lambda );
+
+            // Fire: every candidate, null events too, gives its share of the light sent out along the way.
+            if ( density > 0.0 && medium.mNoise.x > 0.0 && IsSmoke( medium ) ) {
+                emission += weight * lambda.Illuminant( density * GetSmokeEmission( medium, SampleSmoke( medium, position ).mHeat ) ) / majorant;
+            }
         }
         SampledSpectrum scattering = coefficients.mScattering * density / majorant;
         SampledSpectrum absorption = ( coefficients.mExtinction - coefficients.mScattering ) * density / majorant;
@@ -440,6 +446,13 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
     float3 origin = GetOffsetRayOrigin( surface, direction );
     SampledSpectrum transmittance = SampledSpectrum( 1 );
 
+    // A solid occluder makes the connection zero regardless of the media on the way, and is cheap to
+    // find. Only boundaries of volumes are walked in order.
+    RayObstacles obstacles = FindObstacles( origin, direction, maximum, random );
+    if ( obstacles.mIsBlocked ) {
+        return SampledSpectrum( 0 );
+    }
+
     // Ratio tracking draws a varying count of numbers from a generator hashed from the shadow ray,
     // as PBRT's VolPathIntegrator::SampleLd does, so it takes no sampler dimensions.
     PcgRng tracking = MakePcgRng( HashDirection( origin ), HashDirection( direction ) );
@@ -447,10 +460,11 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
     for ( uint crossing = 0; crossing < kPathBoundaryCrossingLimit; ++crossing ) {
         Surface boundary;
         Hit hit;
-        bool hasBoundaryIntersection = IntersectSurface( origin, direction, maximum, random, boundary, hit, false, true );
+        bool hasBoundaryIntersection = obstacles.mCrossesVolume && IntersectSurface( origin, direction, maximum, random, boundary, hit, false, true );
 
-        // A real occluder makes the connection zero regardless of its fog transmittance.
-        if ( hasBoundaryIntersection && !IsNullMediumBoundary( boundary, media ) ) {
+        // Anything else still met is a blended surface that already let the ray pass.
+        bool isMediumBoundary = hasBoundaryIntersection && boundary.mIsSolidVolume;
+        if ( isMediumBoundary && !IsNullMediumBoundary( boundary, media ) ) {
             return SampledSpectrum( 0 );
         }
 
@@ -463,7 +477,7 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
         if ( !hasBoundaryIntersection ) {
             return transmittance;
         }
-        if ( !CrossMediumBoundary( media, boundary ) ) {
+        if ( isMediumBoundary && !CrossMediumBoundary( media, boundary ) ) {
             return SampledSpectrum( 0 );
         }
         float3 next = GetOffsetRayOrigin( boundary, direction );

@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/#3-reconstructing-the-final-image
-// https://github.com/bentoBAUX/Separable-Subsurface-Scattering-in-Unity-6
 
 // Recombine scattered diffuse illumination with the remaining surface lighting. The MSAA
 // variant preserves per-sample surface coverage during composition.
@@ -27,7 +25,7 @@ struct Parameters {
     uint mSpecular;
     uint mAmbient;
     uint mScene;
-    uint mPadding;
+    uint mMetadata;
 };
 
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) images;
@@ -48,12 +46,14 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
     if ( !UsesScreenSubsurface( material ) || LoadMaterialRaster( material ).mScreenSubsurface.x <= 0 ) {
         return scene;
     }
-    float3 weight = GetScreenSubsurfaceWeight( material );
-    if ( !any( weight > 0 ) ) {
+    float weight = GetScreenSubsurfaceWeight( material );
+    if ( weight <= 0.0 ) {
         return scene;
     }
 
     float3 diffuse = lerp( original.rgb, images[parameters.mFiltered].Load( pixel ).rgb, weight );
-    float3 sharp = images[parameters.mSpecular].Load( pixel ).rgb + images[parameters.mAmbient].Load( pixel ).rgb;
-    return float4( diffuse + sharp, scene.a );
+    float4 specular = images[parameters.mSpecular].Load( pixel );
+    float3 color = float3( images[parameters.mMetadata].Load( pixel ).yz, specular.a );
+    float3 sharp = specular.rgb + images[parameters.mAmbient].Load( pixel ).rgb;
+    return float4( diffuse * color + sharp, scene.a );
 }

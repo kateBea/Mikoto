@@ -22,8 +22,14 @@
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
+#include <Filesystem/FileSystem.hh>
+
+#include <Logging/Logger.hh>
+
 #include <Text/LocalizationService.hh>
 
+#include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
 #include <Panels/PassVisualizerPanel.hh>
@@ -160,6 +166,24 @@ namespace mikoto::editor {
         mGraph.Build( builder );
     }
 
+    auto PassVisualizerPanel::ShowPass( const eastl::string_view name ) -> void {
+        SetVisible( true );
+        ImGui::SetWindowFocus( GetHeaderName().data() );
+        mGraph.Select( name );
+    }
+
+    auto PassVisualizerPanel::SaveAsDot() const -> void {
+        const auto path{ filesystem::SaveFileDialog( "FrameGraph.dot", { { MKT_LOC( "pass_visualizer_dot_file" ).c_str(), "dot" } } ) };
+
+        if ( !path.IsEmpty() ) {
+            const auto text{ mGraph.ToDot() };
+
+            if ( !filesystem::ReplaceFileContents( path, text.data(), text.size() ) ) {
+                MKT_CORE_LOGGER_ERROR( "{} could not be written", path.GetC_Str() );
+            }
+        }
+    }
+
     auto PassVisualizerPanel::OnRender( float ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -177,6 +201,12 @@ namespace mikoto::editor {
                 Capture();
             }
 
+            if ( imgui::widget::IconButton( "##SaveAsDot", ICON_MD_SAVE_ALT, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) ) {
+                SaveAsDot();
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "pass_visualizer_save_dot" ).c_str() );
+            ImGui::SameLine();
             mGraph.RenderContents();
         }
 

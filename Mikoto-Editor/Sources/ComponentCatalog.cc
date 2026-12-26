@@ -100,6 +100,9 @@ namespace mikoto::editor {
             MakeEntry<scene::TilemapComponent>( eRendering, "TilemapComponent", "Tilemap", "inspector_tilemap" ),
             MakeEntry<scene::DecalComponent>( eRendering, "DecalComponent", "Decal", "inspector_decal" ),
             MakeEntry<scene::ReflectionProbeComponent>( eRendering, "ReflectionProbeComponent", "Reflection probe", "inspector_reflection_probe" ),
+            MakeEntry<scene::SmokeComponent>( eRendering, "SmokeComponent", "Smoke", "inspector_smoke" ),
+            MakeEntry<scene::WeatherComponent>( eRendering, "WeatherComponent", "Weather", "inspector_weather" ),
+            MakeEntry<scene::ProbeVolumeComponent>( eRendering, "ProbeVolumeComponent", "Probe volume", "inspector_probe_volume" ),
             MakeEntry<scene::SplineComponent>( eRendering, "SplineComponent", "Spline", "inspector_spline" ),
 
             MakeEntry<scene::RigidBodyComponent>( ePhysics, "RigidBodyComponent", "Rigid body", "component_menu_rigid_body" ),

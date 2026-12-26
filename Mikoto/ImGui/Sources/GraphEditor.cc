@@ -20,6 +20,7 @@
 #include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
+#include <Core/DotGraph.hh>
 #include <Core/Profiler.hh>
 
 #include <ImGui/Theme.hh>
@@ -156,6 +157,58 @@ namespace mikoto::imgui {
         if ( changed ) {
             mFitDelay = 2;
         }
+    }
+
+    auto GraphEditor::Select( const eastl::string_view name ) -> void {
+        mWantedNode = name;
+        mFilter.Clear();
+    }
+
+    auto GraphEditor::ToDot() const -> eastl::string {
+        MKT_BEGIN_PROFILER();
+        core::DotGraph graph{ mName };
+        ankerl::unordered_dense::map<eastl::string, core::DotGraph::NodeID> nodes{};
+
+        for ( const auto& node: mNodes ) {
+            if ( Matches( node ) ) {
+                nodes.emplace( node.mKey, graph.AddNode( node.mDisplayName + "\n" + node.mType ) );
+            }
+        }
+
+        for ( const auto& node: mNodes ) {
+            const auto target{ nodes.find( node.mKey ) };
+
+            if ( target == nodes.end() ) {
+                continue;
+            }
+
+            for ( const auto& dependency: node.mDependencies ) {
+                const auto source{ nodes.find( dependency ) };
+                const auto* producer{ eastl::find_if( mNodes.begin(), mNodes.end(), [&dependency]( const auto& candidate ) {
+                    return candidate.mKey == dependency;
+                } ) };
+
+                if ( source == nodes.end() || producer == mNodes.end() ) {
+                    continue;
+                }
+
+                eastl::string label{};
+
+                for ( const auto& written: producer->mResources ) {
+                    const bool isTaken{ written.mWrite && eastl::any_of( node.mResources.begin(), node.mResources.end(), [&written]( const auto& used ) {
+                        return used.mHandle == written.mHandle;
+                    } ) };
+
+                    if ( isTaken ) {
+                        label += ( label.empty() ? "" : "\n" ) + written.mName;
+                    }
+                }
+
+                ( void )graph.AddEdge( source->second, target->second, label );
+            }
+        }
+
+        return graph.ToDot();
     }
 
     auto GraphEditor::Matches( const GraphNode& node ) const -> bool {
@@ -565,6 +618,17 @@ namespace mikoto::imgui {
 
         if ( mLayoutRequested ) {
             Layout();
+        }
+
+        const auto* wanted{ eastl::find_if( mNodes.begin(), mNodes.end(), [this]( const auto& node ) {
+            return node.mKey == mWantedNode;
+        } ) };
+
+        // After the layout, or the view would move to where the node was.
+        if ( !mWantedNode.empty() && !mFitRequested && wanted != mNodes.end() ) {
+            ed::SelectNode( wanted->mID );
+            ed::NavigateToSelection( false, 0.0f );
+            mWantedNode.clear();
         }
 
         for ( const auto& node: mNodes ) {

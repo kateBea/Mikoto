@@ -19,6 +19,28 @@ Open `Scene/Sea_States.mktscn` and press Play. Walk with WASD ( Shift runs, Spac
 - **The stairs** in the calm tank: no wall holds the water back, only two *Dry areas*. Look up at the surface and out into the water.
 - **The boats** stay dry inside while they roll.
 
+## Stations
+
+### Calm
+
+3 m/s of wind and hardly any swell: ripples that catch the light, no foam. The stairs lead below the surface: a dry area keeps the water out, without any wall.
+
+### Breeze
+
+9 m/s. The first white crests, and foam that trails behind them until it fades. New water starts like this.
+
+### Storm
+
+22 m/s over 300 km of sea, and an old swell under it. Long waves run in parallel, short ones every way. The foam lies in streaks and drops fly off the crests.
+
+### Change the weather
+
+Choose the weather under *Try it* or with 1 to 5: calm, breeze, rough, storm, and a sea state kept as an asset ( `Assets/Seas/Old swell.mktsea` ). Q and E turn the wind. A change takes ten seconds and the waves go on without a break ( Water.BlendTo ).
+
+### Below the sea
+
+You stand under water, and it's dry: a DryArea cuts the surface, the underwater look and buoyancy together. Step out of it and you're in the sea.
+
 ## Try it in the editor
 
 - Open the **Water** panel ( Rendering ) and select a tank: change its sea state, watch the wave profile, or show height, slope, foam or cascades instead of the shading.

@@ -17,15 +17,19 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
+#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
@@ -46,14 +50,13 @@ namespace mikoto::renderer {
         mExposure = exposure;
     }
 
-    auto CameraModule::SetGamma( float value ) -> void {
-        MKT_BEGIN_PROFILER();
-        mGamma = value;
-    }
-
     auto CameraModule::SetCamera( const scene::Camera *camera ) -> void {
         MKT_BEGIN_PROFILER();
         mCamera = camera;
+    }
+
+    auto CameraModule::SetTime( const core::f64 seconds ) -> void {
+        mCameraData.mTime = static_cast<core::f32>( seconds );
     }
 
     auto CameraModule::RegisterCameraSetupPass( FrameGraph &graph ) -> void {
@@ -82,8 +85,8 @@ namespace mikoto::renderer {
             task.CopySource( volumes->mData );
         }
 
-        if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
-            task.CopySource( fog->mFrame );
+        if ( const auto *air{ graph.TryGetData<AirInfo>() } ) {
+            task.CopySource( air->mFrame );
         }
 
         if ( const auto *hair{ graph.TryGetData<HairModuleInfo>() } ) {
@@ -99,26 +102,31 @@ namespace mikoto::renderer {
             task.CopySource( decals->mFrame );
         }
 
+        if ( const auto *ambient{ graph.TryGetData<AmbientLightInfo>() } ) {
+            task.CopySource( ambient->mFrame );
+        }
+
+        if ( const auto *weather{ graph.TryGetData<WeatherInfo>() } ) {
+            task.CopySource( weather->mFrame );
+        }
+
         graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
             const auto &data{ b.Get<CameraModuleInfo>() };
 
             auto dimensions{ InferDimensions( mResolution ) };
-            mCameraData.mProjection = mCamera->GetProjection();
             mCameraData.mView = mCamera->GetViewMatrix();
-            mCameraData.mInverseProjection = glm::inverse( mCamera->GetProjection() );
+            SetProjection( mFilmShift * mCamera->GetProjection() );
 
             mCameraData.mPlaneBounds = core::float4{ mCamera->GetNearPlane(), mCamera->GetFarPlane(), .0f, .0f };
             mCameraData.mScreenDimensions = core::float4{ dimensions.first, dimensions.second, .0f, .0f };
             mCameraData.mCameraPosition = core::float4{ mCamera->GetPosition(), 1.0f };
-            // Inverted in double precision: in float the camera's position, mixed into the
-            // projection's large terms, costs millimetres of reconstructed position. Shaders that
-            // need the receiver exactly ( shadow visibility ) go through view space instead.
-            mCameraData.mInverseViewProjection = core::float4x4{ glm::inverse( glm::dmat4{ mCameraData.mProjection } * glm::dmat4{ mCameraData.mView } ) };
 
-            mCameraData.mGamma = mGamma;
             mCameraData.mExposure = mExposure;
             mCameraData.mVolumes = b.Contains<VolumeModuleInfo>() ? ctx.GetAddress( b.Get<VolumeModuleInfo>().mData ) : 0;
-            mCameraData.mFogFrame = b.Contains<FogModuleInfo>() ? ctx.GetAddress( b.Get<FogModuleInfo>().mFrame ) : 0;
+
+            const auto *air{ b.TryGet<AirInfo>() };
+            mCameraData.mAir = air ? ctx.GetAddress( air->mFrame ) : 0;
+            mCameraData.mFogShadow = air && air->mShadowFrame.mHandle ? ctx.GetAddress( air->mShadowFrame ) : 0;
 
             mCameraData.mClouds = b.Contains<CloudsModuleInfo>() ? ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ) : 0;
 
@@ -142,6 +150,15 @@ namespace mikoto::renderer {
             const auto *probes{ b.TryGet<ReflectionProbeModuleInfo>() };
             mCameraData.mReflectionProbes = probes ? ctx.GetAddress( probes->mFrame ) : 0;
 
+            const auto *ambient{ b.TryGet<AmbientLightInfo>() };
+            mCameraData.mAmbientLight = ambient ? ctx.GetAddress( ambient->mFrame ) : 0;
+
+            const auto *lights{ b.TryGet<PrepassModuleInfo>() };
+            mCameraData.mLights = lights && lights->mLightGrid.mHandle ? ctx.GetAddress( lights->mLightGrid ) : 0;
+
+            const auto *weather{ b.TryGet<WeatherInfo>() };
+            mCameraData.mWeather = weather && weather->mModule->IsVisible() ? ctx.GetAddress( weather->mFrame ) : 0;
+
             const auto &tables{ b.Get<OpenPbrTablesInfo>() };
             for ( core::usize table{}; table < tables.mTables.size(); ++table ) {
                 mCameraData.mOpenPbrTables[table] = ctx.GetSRV( tables.mTables[table] );
@@ -157,6 +174,31 @@ namespace mikoto::renderer {
 
             ctx.UploadValue( data.mCameraData, 0, mCameraData );
         } ) );
+    }
+
+    auto CameraModule::RegisterSteadyCamera( FrameGraph &graph ) -> void {
+        graph.AddTask( FGTask::Transfer( "CameraInfo_Steady" )
+            .CopyDestination( graph.GetData<CameraModuleInfo>().mCameraData )
+            .RunsWhen( [this] { return mCamera != nullptr; } )
+            .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
+                SetProjection( mCamera->GetProjection() );
+                context.UploadValue( blackboard.Get<CameraModuleInfo>().mCameraData, 0, mCameraData );
+            } ) );
+    }
+
+    auto CameraModule::SetFilmShift( const core::float4x4 &shift ) -> void {
+        mFilmShift = shift;
+    }
+
+    // The projection and what follows from it and the view.
+    auto CameraModule::SetProjection( const core::float4x4 &projection ) -> void {
+        mCameraData.mProjection = projection;
+        mCameraData.mInverseProjection = glm::inverse( projection );
+
+        // Inverted in double precision: in float the camera's position, mixed into the
+        // projection's large terms, costs millimetres of reconstructed position. Shaders that
+        // need the receiver exactly ( shadow visibility ) go through view space instead.
+        mCameraData.mInverseViewProjection = core::float4x4{ glm::inverse( glm::dmat4{ projection } * glm::dmat4{ mCameraData.mView } ) };
     }
 
     auto CameraModule::SetShadowDebugView( const ShadowDebugView view ) -> void {

@@ -6,19 +6,46 @@ Open `Scene/Terrain_Workshop.mktscn` and press Play. Walk with WASD ( Shift runs
 
 | Key | What it does |
 | --- | --- |
-| **F** | Throw a shell; it digs a burnt crater where it lands |
+| **T** | Throw a shell; it digs a burnt crater where it lands |
 | **G** | Raise a mound in front of you |
 
 ## The stations
 
-1. **Falloffs**: the Sculpt brush with its four falloff shapes.
-2. **Brush shapes**: a Pattern brush ( ripples ) and an Alpha brush ( boulders ).
-3. **Stamps**: a peak, a crater, a volcano, a mesa and terraces, one click each.
-4. **Erosion**: the same hill as it was stamped, after Thermal erosion and after Hydro erosion.
-5. **Flatten and Ramp**: a level place and the way up to it.
-6. **Visibility**: a hole in the ground with a cellar under it.
-7. **Eight layers**: strips of sand, dirt, gravel, rock, mud, snow and burnt ground between the grass. The footsteps change with them, and the layers with *Relief* have real bumps close to the camera.
-8. **Craters**: shells land here by themselves for a while.
+### Falloffs
+
+One Sculpt brush, four falloffs: smooth, linear, spherical and tip. Falloff says how much of the brush fades out, and the shape says how.
+
+### Brush shapes
+
+First an image tiled over the ground ( Pattern: ripples ), then one that sets the whole brush's shape ( Alpha: boulders ), turned and scaled per stroke.
+
+### Stamps
+
+One click each with a height: a peak, a crater, a volcano, a mesa and terraces. [ and ] turn the stamp before you press.
+
+### Erosion
+
+The same hill three times: as it was stamped, after Thermal erosion let its steep sides slide down, and after Hydro erosion let rain cut gullies into it.
+
+### Flatten and Ramp
+
+Flatten brought this ground to 12 meters; Ramp joined it to the road, click to click.
+
+### Visibility
+
+Visibility opens the ground: see it, fall and trace rays through it. Take the stairs into the cellar.
+
+### Eight layers
+
+Strips of sand, dirt, gravel, rock, mud, snow and burnt ground between the grass. The footsteps change with them, and the layers with *Relief* have real bumps close to the camera.
+
+### Craters
+
+Shells fall here for a while. Terrain.Sculpt takes the ground away and Terrain.Paint burns it; you, the grass and the collision follow at once.
+
+### Terrain workshop
+
+Everything here was made with the Landscape panel's tools. Follow the road. T throws a shell that digs a crater, G raises a mound in front of you. The road and the dry river are edit layers: hide one in the panel and the ground closes again.
 
 ## Try it in the editor
 

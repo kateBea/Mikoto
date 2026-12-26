@@ -572,6 +572,13 @@ namespace mikoto::editor {
         changed |= imgui::widget::ToggleSwitch( ParticleControlRow( "draw_after_depth_of_field" ).c_str(), sprite.mAfterDepthOfField );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_draw_after_depth_of_field_tooltip" ).c_str() );
 
+        changed |= imgui::widget::ToggleSwitch( ParticleControlRow( "particle_six_way_light" ).c_str(), sprite.mSixWayLight );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_six_way_light_tooltip" ).c_str() );
+
+        if ( sprite.mSixWayLight ) {
+            changed |= DrawFloatProperty( ParticleControlRow( "particle_six_way_fire" ), &sprite.mFire, { 0.0f, 1'000'000.0f }, "%.0f", true );
+        }
+
         if ( sprite.mFacing == particles::ParticleFacing::eFixedAxis ) {
             changed |= DrawFloatVectorProperty( ParticleControlRow( "particle_sprite_axis" ), &sprite.mAxis.x, 3, { -1, 1 }, "%.3f", true );
         }

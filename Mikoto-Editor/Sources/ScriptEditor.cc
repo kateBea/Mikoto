@@ -25,6 +25,7 @@
 
 #include <imgui.h>
 
+#include <Application/EditorRestart.hh>
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/ScriptEditor.hh>
@@ -857,6 +858,9 @@ namespace mikoto::editor {
 
             if ( goesOn && next ) {
                 next();
+            }
+            else {
+                CancelRestart();
             }
         }
     }

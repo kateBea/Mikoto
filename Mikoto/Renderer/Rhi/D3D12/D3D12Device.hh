@@ -37,11 +37,16 @@
 #include <Renderer/Rhi/Fence.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/SubmittedWork.hh>
+#include <Renderer/Rhi/ResourceUploads.hh>
 #include <Renderer/Rhi/CommandList.hh>
 #include <Renderer/Rhi/QueryPool.hh>
 #include <Renderer/Rhi/ShaderTable.hh>
 #include <Renderer/Rhi/GpuAllocator.hh>
 #include <Renderer/Rhi/CrashReporter.hh>
+#include <Renderer/Rhi/DescriptorHeap.hh>
+#include <Renderer/Rhi/IndexPool.hh>
+#include <Renderer/Rhi/RecordedUsages.hh>
+#include <Renderer/Rhi/ResourceLifetimes.hh>
 
 #if defined(MIKOTO_PLATFORM_WINDOWS)
 
@@ -170,141 +175,69 @@ namespace mikoto::renderer::d3d12 {
         ankerl::unordered_dense::map<rhi::IBuffer*, eastl::fixed_vector<eastl::unique_ptr<GpuUploadAllocation>, kMaxSubAllocations>> mSubAllocations{};
     };
 
-    // https://github.com/microsoft/DirectXTK12/wiki/DescriptorHeap
     // https://learn.microsoft.com/en-us/windows/win32/direct3d12/hardware-support
-    // https://3dgep.blogspot.com/2016/02/a-journey-through-directx-12-dynamic.html
-    // https://logins.github.io/graphics/2020/07/31/DX12ResourceHandling.html
     // https://diligentgraphics.com/diligent-engine/architecture/d3d12/managing-descriptor-heaps/
-    class IDescriptorHeap : public core::INonCopyable, public core::INonMoveable {
+
+    /**
+     * Descriptors of render targets or depth targets, which only the processor reads. Grows page by page;
+     * a page never moves, so a handle stays right while other threads record.
+     */
+    class AttachmentHeap final : public core::INonCopyable, public core::INonMoveable {
     public:
-        virtual auto AllocateDescriptor() -> DescriptorIndex = 0;
-        virtual auto AllocateDescriptors( core::u32 count ) -> DescriptorIndex = 0;
+        explicit AttachmentHeap( ID3D12Device2& device, D3D12_DESCRIPTOR_HEAP_TYPE type, eastl::string_view name );
 
-        virtual auto ReleaseDescriptor( DescriptorIndex index ) -> void = 0;
-        virtual auto ReleaseDescriptors( DescriptorIndex baseIndex, core::u32 count ) -> void = 0;
+        auto Release( DescriptorIndex index ) -> void;
+        MKT_NODISCARD auto Allocate() -> DescriptorIndex;
 
-        MKT_NODISCARD virtual auto GetHeap() const -> ID3D12DescriptorHeap* = 0;
-        MKT_NODISCARD virtual auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE = 0;
-        MKT_NODISCARD virtual auto GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE = 0;
-
-        MKT_NODISCARD virtual auto GetShaderVisibleHeap() const -> ID3D12DescriptorHeap* = 0;
-        MKT_NODISCARD virtual auto GetCpuHandleShaderVisible( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE = 0;
-
-        virtual ~IDescriptorHeap() = default;
-
-    protected:
-        IDescriptorHeap() = default;
-    };
-
-    class StaticDescriptorHeap final : public IDescriptorHeap {
-    public:
-        explicit StaticDescriptorHeap( renderer::rhi::IGpuDevice* device, eastl::string_view debugName = "" );
-
-        auto CopyToShaderVisibleHeap( DescriptorIndex index, core::u32 count = 1 ) -> void;
-
-        auto AllocateDescriptor() -> DescriptorIndex override;
-        auto AllocateDescriptors( core::u32 count ) -> DescriptorIndex override;
-
-        auto ReleaseDescriptor( DescriptorIndex index ) -> void override;
-        auto ReleaseDescriptors( DescriptorIndex baseIndex, core::u32 count ) -> void override;
-
-        auto AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE heapType, core::u32 numDescriptors, bool shaderVisible ) -> HRESULT;
-
-        MKT_NODISCARD auto GetHeap() const -> ID3D12DescriptorHeap* override;
-        MKT_NODISCARD auto GetHeapType() const -> D3D12_DESCRIPTOR_HEAP_TYPE;
-        MKT_NODISCARD auto GetShaderVisibleHeap() const -> ID3D12DescriptorHeap* override;
-        MKT_NODISCARD auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
-        MKT_NODISCARD auto GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE override;
-        MKT_NODISCARD auto GetCpuHandleShaderVisible( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
+        MKT_NODISCARD auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE;
 
     private:
-        // [Internal usage]
-        auto Grow( core::u32 minRequiredSize ) -> HRESULT;
+        // [Internal types]
+        static constexpr core::u32 kPageSize{ 256 };
 
     private:
-        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mHeap{};
-        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mShaderVisibleHeap{};
-
-        D3D12_DESCRIPTOR_HEAP_TYPE mHeapType{ D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV };
-
-        D3D12_CPU_DESCRIPTOR_HANDLE mStartCpuHandle{};
-        D3D12_CPU_DESCRIPTOR_HANDLE mStartCpuHandleShaderVisible{};
-        D3D12_GPU_DESCRIPTOR_HANDLE mStartGpuHandleShaderVisible{};
-
-        core::u32 mStride{};
-        core::u32 mNumDescriptors{};
-
-        eastl::vector<bool> mAllocatedDescriptors{};
-
-        DescriptorIndex mSearchStart{};
-        core::u32 mNumAllocatedDescriptors{};
-
         ID3D12Device2* mDevice{};
+        D3D12_DESCRIPTOR_HEAP_TYPE mType{};
+        core::u32 mStride{};
+        eastl::string mName{};
 
         mutable std::mutex mMutex{};
-        eastl::vector<eastl::pair<DescriptorIndex, Microsoft::WRL::ComPtr<ID3D12DescriptorHeap>>> mCpuPages{};
-
-        // Debug
-        eastl::string mDebugName{};
+        rhi::IndexPool mIndices{};
+        eastl::vector<Microsoft::WRL::ComPtr<ID3D12DescriptorHeap>> mPages{};
     };
 
-    // For shader model 6_6 global resources and samplers
-    class DynamicDescriptorHeap final : public IDescriptorHeap {
+    /** The one heap of its kind that shaders see. Handed out in ranges, for tables with fixed slots. */
+    class ShaderDescriptorHeap final : public core::INonCopyable, public core::INonMoveable {
     public:
-        explicit DynamicDescriptorHeap( renderer::rhi::IGpuDevice* device, eastl::string_view debugName = "" );
+        explicit ShaderDescriptorHeap( ID3D12Device2& device, D3D12_DESCRIPTOR_HEAP_TYPE type, core::u32 capacity, eastl::string_view name );
 
-        auto AllocateDescriptor() -> DescriptorIndex override;
-        auto ReleaseDescriptor( DescriptorIndex index ) -> void override;
+        auto Release( DescriptorIndex first, core::u32 count = 1 ) -> void;
+        MKT_NODISCARD auto Allocate( core::u32 count = 1 ) -> DescriptorIndex;
 
-        auto AllocateDescriptors( core::u32 count ) -> DescriptorIndex override;
-        auto ReleaseDescriptors( DescriptorIndex baseIndex, core::u32 count ) -> void override;
-
-        auto AllocateResources( D3D12_DESCRIPTOR_HEAP_TYPE heapType, core::usize capacity ) -> HRESULT;
-
-        MKT_NODISCARD auto GetShaderVisibleHeap() const -> ID3D12DescriptorHeap* override;
-        MKT_NODISCARD auto GetCpuHandleShaderVisible( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
-
-        MKT_NODISCARD auto GetHeap() const -> ID3D12DescriptorHeap* override;
-        MKT_NODISCARD auto GetHeapType() const -> D3D12_DESCRIPTOR_HEAP_TYPE;
-        MKT_NODISCARD auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
-        MKT_NODISCARD auto GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE override;
-
-        ~DynamicDescriptorHeap() override = default;
+        MKT_NODISCARD auto GetHeap() const -> ID3D12DescriptorHeap*;
+        MKT_NODISCARD auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE;
+        MKT_NODISCARD auto GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE;
 
     private:
-        core::usize mCapacity{};
-        core::usize mDescriptorStride{};
-
-        std::mutex mIndicesMutex{};
-        eastl::vector<eastl::pair<DescriptorIndex, core::u32>> mFreeRanges{};
-
-        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mShaderHeap{};
-
-        D3D12_DESCRIPTOR_HEAP_TYPE mHeapType{ D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV };
-
-        D3D12_CPU_DESCRIPTOR_HANDLE mStartCpuHandle{};
-        D3D12_GPU_DESCRIPTOR_HANDLE mStartGpuHandle{};
-
-        ID3D12Device2* mDevice{};
+        core::u32 mStride{};
+        core::u32 mCapacity{};
 
         std::mutex mMutex{};
+        eastl::vector<eastl::pair<DescriptorIndex, core::u32>> mFreeRanges{};// first and count, in order
 
-        // Debug
-        eastl::string mDebugName{};
+        Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> mHeap{};
+        D3D12_CPU_DESCRIPTOR_HANDLE mStartCpuHandle{};
+        D3D12_GPU_DESCRIPTOR_HANDLE mStartGpuHandle{};
     };
 
     class DeviceResources {
     public:
-        eastl::unique_ptr<StaticDescriptorHeap> mRenderTargetViewHeap{};
-        eastl::unique_ptr<StaticDescriptorHeap> mDepthStencilViewHeap{};
+        eastl::unique_ptr<AttachmentHeap> mRenderTargetViewHeap{};
+        eastl::unique_ptr<AttachmentHeap> mDepthStencilViewHeap{};
 
-        // Commented for now until I implement path for shader model pre 6.6
-        //eastl::unique_ptr<StaticDescriptorHeap> mShaderResourceViewHeap{};
-        //eastl::unique_ptr<StaticDescriptorHeap> mSamplerHeap{};
-
-        // For shader model 6.6
-        eastl::unique_ptr<DynamicDescriptorHeap> mSamplerDescriptorHeap{};
-        eastl::unique_ptr<DynamicDescriptorHeap> mResourceDescriptorHeap{};
+        // Shader model 6.6 indexes these directly.
+        eastl::unique_ptr<ShaderDescriptorHeap> mSamplerDescriptorHeap{};
+        eastl::unique_ptr<ShaderDescriptorHeap> mResourceDescriptorHeap{};
     };
 
     class BindingLayout final : public renderer::rhi::IBindingLayout {
@@ -397,8 +330,6 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit DescriptorTable( rhi::BindingLayoutHandle setLayout, DeviceResources& resources );
 
-        auto ReleaseIndex( rhi::DescriptorTableIndex index, rhi::ResourceType type, core::u32 slot ) -> void override;
-
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         auto UnRegisterIndex( DescriptorIndex index, rhi::ResourceType type, core::u32 slot ) -> void;
@@ -426,11 +357,9 @@ namespace mikoto::renderer::d3d12 {
         auto Initialize() -> void override;
 
     private:
-        mutable ankerl::unordered_dense::map<core::u64, rhi::DeviceObjectHandle> mResources{};
-
         DeviceResources* mDeviceResources{};
         rhi::BindingLayoutHandle mBindingLayout{};
-        mutable std::mutex mDescriptorMutex{};
+        std::mutex mDescriptorMutex{};
         ankerl::unordered_dense::map<core::u32, ankerl::unordered_dense::set<DescriptorIndex>> mSamplerIndices{};
         ankerl::unordered_dense::map<core::u32, ankerl::unordered_dense::set<DescriptorIndex>> mResourceIndices{};
     };
@@ -564,36 +493,6 @@ namespace mikoto::renderer::d3d12 {
         renderer::rhi::Color mSubmissionLabelColor{};
     };
 
-    struct RecordedTextureUsage {
-        rhi::TextureSubresourceSet mSubresources{};
-        rhi::ResourceUsage mUsage{};
-    };
-
-    struct RecordedResource {
-        rhi::DeviceObjectHandle mResource{};
-        eastl::optional<rhi::ResourceUsage> mUsage{};
-        eastl::vector<RecordedTextureUsage> mTextureUsages{};
-    };
-
-    /** References and fine-grained uses owned by one command-buffer recording. */
-    class CommandListResources {
-    public:
-        auto Clear() -> void;
-        auto Reserve( core::usize count ) -> void;
-        auto Retain( const rhi::DeviceObject* resource ) -> void;
-        auto Record( const rhi::BarrierDescription& barriers ) -> void;
-
-        /** Returns only usage recorded here; first imports need an explicit source scope. */
-        MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
-
-        /** Returns a covering texture use, or no value for unknown/mixed subresources. */
-        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage>;
-        MKT_NODISCARD auto GetSize() const -> core::usize;
-
-    private:
-        ankerl::unordered_dense::map<const rhi::DeviceObject*, RecordedResource> mResources{};
-    };
-
     struct RecordingContext {
         rhi::CommandListStatistics mStatistics{};
 
@@ -610,10 +509,9 @@ namespace mikoto::renderer::d3d12 {
         eastl::shared_ptr<tracy::D3D12QueueCtx> mGpuProfiler{};
 #endif
 
-        // Resources that I'm currently using,
-        // I keep a strong reference to them to avoid
-        // destroying them while this command buffer is still being executed
-        CommandListResources mResources{};
+        // Its number in the device's ResourceLifetimes; zero once it ended.
+        core::u64 mNumber{};
+        rhi::RecordedUsages mUsages{};
 
         // Suballocations that I'm currently using
         eastl::fixed_vector<GpuUploadAllocation*, 10> mInFlightSubAllocations{};
@@ -718,12 +616,17 @@ namespace mikoto::renderer::d3d12 {
         auto WriteTimestamp( rhi::IQueryPool* pool, core::u32 index ) -> void override;
 
         // Initial immutable build, including any unbuilt BLAS dependencies.
-        auto Build( rhi::IAccelerationStructure* structure ) -> void override;
+        auto Build( eastl::span<const rhi::AccelStructureBuild> builds ) -> void override;
+        auto Compact( rhi::IAccelerationStructure* source, rhi::IAccelerationStructure* destination ) -> void override;
+        auto WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure* const> structures, rhi::IQueryPool* pool, core::u32 first ) -> void override;
 
         auto ClearState() -> void;
 
-        auto ReleaseCompletedResources() -> void;
+        auto ReleaseCompletedResources() -> void override;
         auto MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void;
+
+        /** The last recording's number in the device's ResourceLifetimes. */
+        MKT_NODISCARD auto GetRecording() const -> core::u64;
 
         MKT_NODISCARD auto GetCrashMarkers() const -> eastl::span<const rhi::CrashLog::Marker>;
 
@@ -766,7 +669,11 @@ namespace mikoto::renderer::d3d12 {
 
     private:
         // [Internal usage]
-        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
+        /** Lets go of what a finished recording needed. */
+        auto ClearState( RecordingContext& context ) -> void;
+
+        /** Every command that names an object asks: is this recording, and does somebody still hold the object? */
+        auto CheckUse( const rhi::DeviceObject* resource ) const -> void;
 
         /** Calls @p record with a context's native list, whose interface depends on the queue; for what
          * every kind of list can do. */
@@ -776,13 +683,17 @@ namespace mikoto::renderer::d3d12 {
         /** Throws when a native list closed with an invalid call in it. */
         auto CheckRecording( HRESULT result ) const -> void;
 
-        /** Checks a query for this recording, and keeps its pool alive. */
+        /** Checks a query for this recording. */
         auto GetQueryPool( rhi::IQueryPool* pool, core::u32 index ) -> const QueryPool&;
 
         /** Brings the values of this recording's queries to where the CPU reads them. */
         auto CopyQueries() -> void;
 
         auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
+        /** Builds that share a scratch buffer, between two barriers. */
+        auto BuildTogether( eastl::span<const rhi::AccelStructureBuild> builds ) -> void;
+        /** Orders builds, copies and size queries of acceleration structures with everything around them. */
+        auto SetAccelStructureBarrier() -> void;
         auto PrepareRayTracing( rhi::DeviceObject& resource ) -> ID3D12GraphicsCommandList7*;
 
         auto CommitBarriers() -> void;
@@ -813,7 +724,7 @@ namespace mikoto::renderer::d3d12 {
         GpuUploadManager* mUploadManager{};
 
         rhi::IBuffer* mIndirectBuffer{};
-        // Retained by the recording's resource list; cleared on Open and non-ray binds.
+        // Cleared on Open and non-ray binds.
         rhi::RayTracingPipeline* mBoundRayTracingPipeline{};
         rhi::IShaderTable* mBoundShaderTable{};
 
@@ -888,6 +799,7 @@ namespace mikoto::renderer::d3d12 {
 
         auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
+        auto Retire( const rhi::DeviceObject& object ) -> void override;
         auto RunGarbageCollection() -> void override;
 
         auto WaitIdle() -> void override;
@@ -948,8 +860,9 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto CreateDescriptorTableLayout( const rhi::DescriptorTableLayoutDescription& desc ) -> renderer::rhi::BindingLayoutHandle override;
 
         MKT_NODISCARD auto CreateDescriptorTable( rhi::BindingLayoutHandle layout ) -> rhi::DescriptorTableHandle override;
-        MKT_NODISCARD auto ResizeDescriptorTable( rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool override;
         MKT_NODISCARD auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, const rhi::BindingTableItem& item ) -> rhi::DescriptorTableIndex override;
+        auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, rhi::DescriptorTableIndex index, const rhi::BindingTableItem& item ) -> void override;
+        MKT_NODISCARD auto GetDescriptorHeap() -> rhi::DescriptorHeap* override;
 
         MKT_NODISCARD auto CreateSwapChain( const rhi::SwapChainDescription& description ) -> rhi::SwapChainHandle override;
 
@@ -975,7 +888,11 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetClocks() const -> rhi::GpuClocks override;
         MKT_NODISCARD auto GetCrashDiagnostics() -> rhi::ICrashDiagnostics& override;
+        MKT_NODISCARD auto GetUploads() -> rhi::ResourceUploads&;
+        MKT_NODISCARD auto GetLifetimes() -> rhi::ResourceLifetimes&;
+        MKT_NODISCARD auto GetLifetimeStatistics() const -> rhi::LifetimeStatistics override;
         MKT_NODISCARD auto GetCrashReporter() -> rhi::CrashReporter&;
 
         // D3D12 Specifics
@@ -999,10 +916,6 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetFramesInFlight() const -> core::u32;
         MKT_NODISCARD auto GetShaderCompiler() const -> const ShaderCompiler&;
         MKT_NODISCARD auto GetPipelineLibrary() -> PipelineLibrary&;
-
-        // Every command list, so that WaitIdle can drop what finished recordings still refer to.
-        auto RegisterCommandList( CommandList* commandList ) -> void;
-        auto UnregisterCommandList( CommandList* commandList ) -> void;
 
         static auto CALLBACK DebugMessageCallback(
                 D3D12_MESSAGE_CATEGORY,
@@ -1031,6 +944,7 @@ namespace mikoto::renderer::d3d12 {
         eastl::string mVendorID{};
         eastl::string mDeviceName{};
         eastl::string mDriverVersion{};
+        rhi::AdapterClocks mClocks{};
 
         renderer::rhi::GraphicsAPI mApi{};
         rhi::CrashReporter mCrashReporter;
@@ -1060,11 +974,11 @@ namespace mikoto::renderer::d3d12 {
         DeviceResources mResourceHeaps{};
         eastl::unique_ptr<rhi::IGpuAllocator> mGpuAllocator{};
         eastl::unique_ptr<GpuUploadManager> mUploadManager{};
+        rhi::ResourceUploads mUploads{ *this };
+        rhi::ResourceLifetimes mLifetimes{};
+        rhi::DescriptorHeap mDescriptorHeap{ *this };
         eastl::unique_ptr<ShaderCompiler> mShaderCompiler{};
         eastl::unique_ptr<PipelineLibrary> mPipelineLibrary{};
-
-        std::mutex mCommandListsMutex{};
-        ankerl::unordered_dense::set<CommandList*> mCommandLists{};
 
         ankerl::unordered_dense::map<renderer::rhi::QueueType, core::Ref<Queue>> mQueues{};
 

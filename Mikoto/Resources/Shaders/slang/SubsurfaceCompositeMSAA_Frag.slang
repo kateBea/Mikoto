@@ -39,8 +39,8 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
     if ( !UsesScreenSubsurface( material ) || LoadMaterialRaster( material ).mScreenSubsurface.x <= 0 ) {
         discard;
     }
-    float3 weight = GetScreenSubsurfaceWeight( material );
-    if ( !any( weight > 0 ) ) {
+    float weight = GetScreenSubsurfaceWeight( material );
+    if ( weight <= 0.0 ) {
         discard;
     }
 
@@ -50,6 +50,7 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,
         ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+    SetMaterialGraphView( graphInput, LoadBufferValue<CameraInfo>( parameters.mCamera, 0 ) );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     if ( input.mDrawIdentity != 0 ) {
         SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
@@ -67,9 +68,11 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
     }
 
     float3 diffuse = lerp( original.rgb, images[parameters.mFiltered].Load( pixel ).rgb, weight );
-    float3 sharp = images[parameters.mSpecular].Load( pixel ).rgb + images[parameters.mAmbient].Load( pixel ).rgb;
+    float4 specular = images[parameters.mSpecular].Load( pixel );
+    float3 color = float3( images[parameters.mMetadata].Load( pixel ).yz, specular.a );
+    float3 sharp = specular.rgb + images[parameters.mAmbient].Load( pixel ).rgb;
 
     // The rasterizer/depth attachment select the covered samples. Transparency
     // is rendered afterwards, and only then is the scene color resolved.
-    return float4( diffuse + sharp, 1.0 );
+    return float4( diffuse * color + sharp, 1.0 );
 }

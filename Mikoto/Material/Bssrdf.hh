@@ -46,6 +46,9 @@ namespace mikoto::material {
      */
     MKT_NODISCARD auto GetSingleScatteringAlbedo( const core::float3& albedo, core::f32 g, core::f32 eta ) -> core::float3;
 
+    /** The color a volume of single-scattering albedo rho shows, one channel. */
+    MKT_NODISCARD auto GetEffectiveAlbedo( core::f32 rho, core::f32 g, core::f32 eta ) -> core::f32;
+
     /** The radial profile and its CDF for single-scattering albedo rho, in optical units. */
     MKT_NODISCARD auto BuildBssrdfProfile( const core::float3& rho, core::f32 g, core::f32 eta ) -> BssrdfProfile;
 

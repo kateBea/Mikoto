@@ -58,8 +58,10 @@
 #include <Project/Project.hh>
 #include <Project/ProjectSerializer.hh>
 
+#include <Renderer/Core/FrameDebugger.hh>
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 #include <Renderer/Core/SceneRenderer.hh>
+#include <Renderer/Core/ImpostorBaker.hh>
 #include <Renderer/Core/ThumbnailRenderer.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -165,6 +167,10 @@ namespace mikoto::editor {
         eastl::function<void( const particles::ParticleEffectHandle & )> mEditParticleEffect{};
         eastl::function<void( const filesystem::Path & )> mOpenScene{};
         eastl::function<void( const filesystem::Path & )> mOpenProject{};
+        eastl::function<void( eastl::string_view )> mShowPass{}; /**< In the Pass Visualizer, by the pass's name. */
+
+        /** Closes the editor and starts it again with a debugger watching. Asks to save first. */
+        eastl::function<void( renderer::FrameDebuggerType )> mRestartWithDebugger{};
 
         // Viewport and texture settings.
         eastl::function<void( scene::ProjectionType )> mRequestEditorProjection{};
@@ -242,9 +248,9 @@ namespace mikoto::editor {
             renderer::ArmatureDebugMode mArmatureDebugMode{ renderer::ArmatureDebugMode::eDisabled };
             bool mSelectRoot{};
 
-            /** The editor view's own exposure instead of the main camera's. */
-            bool mExposureOverride{};
-            core::f32 mExposure{ 1.0f };
+            /** The editor view keeps one EV100 instead of the main camera's exposure: for placing lights. */
+            bool mFixedExposure{};
+            core::f32 mFixedEv{ 15.0f };
 
             core::f32 mLineWidth{ 1.0f };
             /** Ctrl's steps for the gizmo and G, R, S. */
@@ -290,6 +296,9 @@ namespace mikoto::editor {
         /** How large each project's cache may get; zero for no limit ( Preferences > Cache ). */
         static constexpr core::u32 kDefaultCacheLimitGigabytes{ 20 };
         core::u32 mCacheLimitGigabytes{ kDefaultCacheLimitGigabytes };
+
+        /** What textures may take in graphics memory ( Preferences > Project assets ). */
+        asset::ResidencySettings mTextureResidency{};
 
         bool mShowStatusDateTime{ true };
 
@@ -344,6 +353,9 @@ namespace mikoto::editor {
         /** The decal awaiting "Place on surface": the viewport moves it to the next surface clicked. */
         core::u64 mDecalPlacementID{};
 
+        /** The camera waiting for its focus: the next surface clicked in the viewport is in focus. */
+        core::u64 mFocusPickID{};
+
         /**
          * Model roots placed in the editor, until their materials are checked for duplicates
          * ( MaterialMergePrompt ).
@@ -383,6 +395,11 @@ namespace mikoto::editor {
         renderer::ISceneRenderer *mGameRenderer{};
         renderer::ISceneRenderer *mEditorRenderer{};
         renderer::ThumbnailRenderer *mThumbnailRenderer{};
+        renderer::ImpostorBaker *mImpostorBaker{};
+        /** Imported plants that wait for their pictures ( asset::ImpostorSettings::mBakesOnImport ). */
+        eastl::vector<asset::AssetHandle<asset::Model>> mImpostorQueue{};
+        /** Changes when import settings of models were saved for several at once. */
+        core::u64 mImportSettingsRevision{};
         renderer::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};
 
 

@@ -6,14 +6,37 @@ Open `Scene/Scripting_Events.mktscn` and press Play. Walk with WASD ( Shift runs
 
 ## Stations
 
-1. **Pointer.** `OnMouseEnter`, `OnMouseExit`, `OnMouseDown`, `OnMouseDrag`, `OnMouseUp`. Point at the blocks, press one, and drag to turn it.
-2. **In view.** `OnBecameVisible`, `OnBecameInvisible`. Look away from the statue and back.
-3. **Pushing.** `OnControllerColliderHit`. Walk into the crates.
-4. **Breaking joint.** `OnJointBreak`. Each click on the weight adds 15 kg until the rope breaks; a new one holds it after a few seconds.
-5. **Finished playing.** `OnAudioFinished`, `OnParticleSystemStopped`. Click a bell: each starts the next. The burst starts again elsewhere once its last particle is gone. ( `OnVideoFinished` works the same for a video. )
-6. **Hierarchy.** `OnTransformParentChanged`, `OnTransformChildrenChanged`. Click an orb to attach it to the turning basket, and again to let it go.
-7. **Other languages.** C# reads and changes the fields of a Lua behaviour, and gives the cube a C# and a Lua behaviour while the game runs. Click the console.
-8. **Layers that collide.** Click the console: the balls' layer and the gate's stop colliding, so the balls fall through.
+### Pointer
+
+`OnMouseEnter`, `OnMouseExit`, `OnMouseDown`, `OnMouseDrag`, `OnMouseUp`. Point at the blocks, press one, and drag to turn it.
+
+### In view
+
+`OnBecameVisible`, `OnBecameInvisible`. Look away from the statue and back.
+
+### Pushing
+
+OnControllerColliderHit comes for everything your character touches. Walk into the crates.
+
+### Breaking joint
+
+`OnJointBreak`. Each click on the weight adds 15 kg until the rope breaks; a new one holds it after a few seconds.
+
+### Finished playing
+
+`OnAudioFinished`, `OnParticleSystemStopped`. Click a bell: each starts the next. The burst starts again elsewhere once its last particle is gone. ( `OnVideoFinished` works the same for a video. )
+
+### Hierarchy
+
+`OnTransformParentChanged`, `OnTransformChildrenChanged`. Click an orb to attach it to the turning basket, and again to let it go.
+
+### Other languages
+
+C# reads and changes the fields of a Lua behaviour, and gives the cube a C# and a Lua behaviour while the game runs. Click the console.
+
+### Layers that collide
+
+Click the console: the balls' layer and the gate's stop colliding, so the balls fall through.
 
 The application's own messages show in the list too: click another window for `OnApplicationFocus`, minimize the built game for `OnApplicationPause`. `OnApplicationQuit` writes to the Console when Play ends.
 

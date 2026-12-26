@@ -694,14 +694,16 @@ namespace mikoto::renderer::opengl {
         return renderer::rhi::DescriptorTableHandle::CreateEmpty();
     }
 
-    auto Device::ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle, core::u32, bool ) -> bool {
-        Unsupported( "bindless descriptor tables" );
-
-        return false;
-    }
-
     auto Device::ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle, core::u32, rhi::DescriptorTableIndex ) -> void {
         MKT_BEGIN_PROFILER();
+        // This backend does not allocate bindless descriptor table indices.
+    }
+
+    auto Device::GetDescriptorHeap() -> rhi::DescriptorHeap * {
+        return nullptr;
+    }
+
+    auto Device::WriteDescriptorTable( rhi::DescriptorTableHandle, rhi::DescriptorTableIndex, const rhi::BindingTableItem & ) -> void {
         // This backend does not allocate bindless descriptor table indices.
     }
 
@@ -814,6 +816,15 @@ namespace mikoto::renderer::opengl {
         glDebugMessageControl( GL_DONT_CARE, GL_DONT_CARE, GL_DONT_CARE, 0, nullptr, GL_TRUE );
     }
 
+    auto Device::Retire( const rhi::DeviceObject &object ) -> void {
+        // The destructors leave the GL names to the context's thread ( DeviceState::Collect ).
+        delete &object;
+    }
+
+    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
+        return {};
+    }
+
     auto Device::RunGarbageCollection() -> void {
         if ( mState ) {
             // Another window may have used its own context since the last frame.
@@ -856,6 +867,10 @@ namespace mikoto::renderer::opengl {
 
     auto Device::GetDriverVersion() const -> eastl::string_view {
         return mVersion;
+    }
+
+    auto Device::GetClocks() const -> rhi::GpuClocks {
+        return {};
     }
 
     auto Device::GetQueryCapabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities {
@@ -1593,7 +1608,15 @@ namespace mikoto::renderer::opengl {
         // This backend has no explicit queue-family ownership to transfer.
     }
 
-    auto CommandList::Build( rhi::IAccelerationStructure * ) -> void {
+    auto CommandList::Build( eastl::span<const rhi::AccelStructureBuild> ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
+    }
+
+    auto CommandList::Compact( rhi::IAccelerationStructure *, rhi::IAccelerationStructure * ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
+    }
+
+    auto CommandList::WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure *const>, rhi::IQueryPool *, core::u32 ) -> void {
         MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
     }
 

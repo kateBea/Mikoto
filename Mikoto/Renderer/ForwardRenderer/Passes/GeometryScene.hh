@@ -37,6 +37,9 @@
 #include <Renderer/Core/MeshRenderData.hh>
 
 #include <Renderer/ForwardRenderer/Passes/GeometryArena.hh>
+#include <Renderer/ForwardRenderer/Passes/InstancePartitions.hh>
+#include <Renderer/VirtualGeometry/MeshDetail.hh>
+#include <Renderer/VirtualGeometry/VirtualGeometryWorld.hh>
 
 #include <Scene/Components/ScreenContent.hh>
 
@@ -92,7 +95,7 @@ namespace mikoto::renderer {
 
     /** Which draw set an instance belongs to in light views. */
     enum class GeometryLightPath : core::u32 {
-        eStatic,  /**< opaque, arena positions: instanced per (mesh, shadow LOD), position-only */
+        eStatic,  /**< opaque, arena positions: instanced per (mesh, level of detail), position-only */
         eCached,  /**< opaque, deformation cache positions: one draw per instance, position-only */
         eGeneral, /**< everything else: instanced per mesh, full vertex pulling */
         eCount
@@ -120,7 +123,9 @@ namespace mikoto::renderer {
      *   materials    one packed MeshMaterialInfo per material revision; views add descriptors
      *   deformation  skinning palettes, simulated surfaces ( soft bodies, cloth ) and cached
      *                deformation jobs ( skinning, displacement, simulation )
-     *   draw tables  camera and light draw sets, rebuilt only when membership or class changes
+     *   draw tables  camera and light draw sets: instances join and leave the draws of their mesh,
+     *                and the tables are built again only when they lack a draw or room in one
+     *   partitions   near instances together, which views test before each one of them
      *
      * Preparation runs once per world change on the CPU; the first view to execute after it
      * records the uploads and deformation, later views find them current.
@@ -134,7 +139,6 @@ namespace mikoto::renderer {
             const material::SurfaceMaterial *mSurface{};
 
             core::u64 mRevision{ ~core::u64{} }; /**< packed parameters' source revision */
-            core::u64 mLastSeen{};
 
             MeshMaterialInfo mParameters{};       /**< descriptor-free; views resolve textures */
             core::u32 mClass{};                   /**< GeometryClass from the alpha mode */
@@ -146,7 +150,7 @@ namespace mikoto::renderer {
             bool mHasGraph{};
             bool mWind{};
             bool mDisplacement{};
-            bool mSubsurface{};
+            bool mKeepsMesh{}; /**< a later pass draws its meshes once more, which must be the same triangles then: no clusters */
 
             /**
              * What a screen shows on top of the surface material ( ResolveScreenMaterial ); each
@@ -176,6 +180,30 @@ namespace mikoto::renderer {
             }
         };
 
+        /** The instances of a mesh that a draw table draws together, whatever their levels of detail. */
+        enum class DrawGroupKind : core::u32 {
+            eCameraOpaque,
+            eCameraMask,
+            eLightStatic,
+            eLightGeneral,
+            eCount,
+        };
+        struct DrawGroup {
+            core::u32 mDraw{ kGeometryInvalidIndex }; /**< of the full mesh; the other levels follow */
+            core::u32 mCount{};
+            core::u32 mCapacity{};
+            bool mGrows{}; /**< ran out of room before: gets some to spare */
+        };
+
+        /** Where an instance is drawn. */
+        struct DrawPlaces {
+            core::u32 mCameraGroup{ kGeometryInvalidIndex }; /**< in mDrawGroups */
+            core::u32 mLightGroup{ kGeometryInvalidIndex };
+            bool mHasOwnDraws{}; /**< blended, deformed or a mesh decal: draws of its own, which only new tables make */
+
+            auto operator==( const DrawPlaces &other ) const -> bool = default;
+        };
+
         /** An actor's place in the instance buffer. */
         struct InstanceSlot {
             entt::entity mEntity{ entt::null };
@@ -190,6 +218,13 @@ namespace mikoto::renderer {
             core::u32 mSimulation{ kGeometryInvalidIndex }; /**< simulated surface */
             core::u32 mWindSlot{ kGeometryInvalidIndex };
 
+            // In the draw tables, once it is listed.
+            DrawPlaces mDraws{};
+            core::u32 mLivePlace{ kGeometryInvalidIndex };    /**< in mLiveInstances */
+            core::u32 mDynamicPlace{ kGeometryInvalidIndex }; /**< in mDynamicInstances */
+            core::u32 mMeshletJobs{}; /**< what it adds to those of its class */
+            bool mIsCoverage{};       /**< counts in mCoverageCount */
+
             core::u32 mObjectID{};
             core::u32 mDecalLayers{}; /**< scene::kDecalLayer*: the decals this instance receives */
 
@@ -200,6 +235,11 @@ namespace mikoto::renderer {
             bool mShadowOnly{}; /**< only light views draw it ( MeshComponent::IsShadowOnly ) */
             core::u32 mDecalChannels{}; /**< the channels a DBuffer mesh decal writes */
             bool mDynamic{}; /**< re-examined every preparation (skinned, deformed mesh, video, capture) */
+
+            // The world bounds of a posed mesh, from its joints ( MeshNode::GetSkinnedBounds ).
+            core::float3 mPosedCenter{};
+            core::float3 mPosedExtent{};
+            bool mHasPosedBounds{};
         };
 
         /**
@@ -216,7 +256,6 @@ namespace mikoto::renderer {
             core::RefConst<asset::Model> mModel{};
 
             core::u64 mPoseRevision{ ~core::u64{} };
-            core::u64 mLastSeen{};
 
             // Its range in the packed palettes.
             core::u32 mOffset{ kGeometryInvalidIndex }; /**< first matrix of the range */
@@ -233,11 +272,15 @@ namespace mikoto::renderer {
             core::u32 mSimulation{ kGeometryInvalidIndex }; /**< simulated positions, or invalid */
 
             core::u32 mVertexCount{};
-            core::u32 mOffset{}; /**< first float4 of positions; normals follow mVertexCount later */
+            core::u32 mOffset{}; /**< first float4 of positions; normals follow, then last frame's positions */
 
             core::u64 mInputRevision{ ~core::u64{} };
             core::u64 mDeformedRevision{};
-            core::u64 mLastSeen{};
+
+            // The positions of the frame before, for motion.
+            bool mHasPrevious{}; /**< the cache holds this job's last positions */
+            bool mMoved{};       /**< they differ from the current ones until it runs once more */
+            bool mIsUnused{};    /**< no instance needs it any more */
         };
         /**
          * ( animator, node ) -> palette. Core's eastl::pair hash does not instantiate, so
@@ -326,11 +369,13 @@ namespace mikoto::renderer {
         eastl::vector<InstanceSlot> mInstances{};
         eastl::vector<GeometryInstanceRecord> mRecords{};
         eastl::vector<eastl::array<core::float4, 3>> mTransforms{};
+        eastl::vector<eastl::array<core::float4, 3>> mPreviousTransforms{}; /**< a frame ago; the same where nothing moved */
+        eastl::vector<core::u32> mMovedInstances{};                          /**< where the two differ */
 
         // Slot bookkeeping.
         eastl::vector<core::u32> mEntitySlots{}; /**< entity index -> slot */
         eastl::vector<core::u32> mFreeInstances{};
-        eastl::vector<core::u32> mLiveInstances{}; /**< slots in deterministic order, rebuilt with membership */
+        eastl::vector<core::u32> mLiveInstances{}; /**< slots, in no order */
 
         eastl::vector<core::u32> mMeshUsers{};    /**< live instances per arena slot */
         eastl::vector<core::u32> mDynamicInstances{};
@@ -342,7 +387,6 @@ namespace mikoto::renderer {
         // Materials.
         eastl::vector<MaterialSlot> mMaterials{};
         eastl::vector<GeometryMaterialDeform> mMaterialDeforms{};
-        eastl::vector<material::SubsurfaceKernel> mSubsurfaceKernels{};
 
         // Slot bookkeeping.
         ankerl::unordered_dense::map<const material::IMaterial *, core::u32> mMaterialSlots{};
@@ -381,9 +425,29 @@ namespace mikoto::renderer {
         // Draw tables.
         GeometryDrawTable mCameraDraws{};
         GeometryDrawTable mLightDraws{};
+
+        eastl::vector<DrawGroup> mDrawGroups{};      /**< a DrawGroupKind of each mesh */
+        eastl::vector<core::u32> mBlendSlots{};      /**< the instance of each blended camera draw */
+        eastl::array<core::u32, 2> mMeshletJobs{};   /**< that all opaque and all mask instances together may emit */
+        core::u32 mCoverageCount{};                  /**< mask and blended instances */
+
+        InstancePartitions mPartitions{};
+
+        // Pictures of far models, and how each mesh stands in its model.
+        eastl::vector<asset::ImpostorHandle> mImpostors{};
+        eastl::vector<GeometryImpostorPlacement> mImpostorPlacements{};
+        ankerl::unordered_dense::map<const asset::Impostor *, core::u32> mImpostorNumbers{};
+        ankerl::unordered_dense::map<const asset::MeshNode *, core::u32> mImpostorPlaces{};
+        bool mImpostorsDirty{};
         eastl::vector<GeometryDecalMeshDraw> mDecalMeshDraws{}; /**< DBuffer mesh decals ( kGeometryDecalBufferBit ) */
 
         GeometryArena mArena{};
+        VirtualGeometryWorld mClusters{};
+        MeshDetail mMeshDetail{};
+
+        /** Center and extent of what looked different at the last preparation, before and after, for shadows that are kept. */
+        eastl::vector<core::float4> mCasterChanges{};
+        core::u64 mCasterChangeFrame{}; /**< counts the preparations */
         eastl::shared_ptr<SceneGeometryCache> mSharedCache{};
 
         // Revisions. Preparation advances only when the world changed.
@@ -391,30 +455,35 @@ namespace mikoto::renderer {
         core::u64 mUploadedRevision{ ~core::u64{} };
 
         core::u64 mContentRevision{};   /**< any record, transform or deformation change */
-        core::u64 mMembershipRevision{}; /**< instance set, mesh or class changes */
 
         core::RevisionTracked::Revision mChangesCursor{};
         core::u64 mPreparedWorldRevision{ ~core::u64{} };
         const scene::World *mPreparedWorld{};
 
         bool mRebuild{ true };
-        bool mMembershipDirty{ true };
+
+        // Materials, palettes and deformation jobs without instances go together, now and then.
+        bool mHasReleased{};
+        core::u64 mNextSweep{}; /**< by mCasterChangeFrame */
 
         // Pending GPU writes, drained by Upload.
         eastl::vector<core::u32> mDirtyRecords{};
         eastl::vector<core::u32> mDirtyTransforms{};
+        eastl::vector<core::u32> mDirtyPreviousTransforms{};
         eastl::vector<core::u32> mDirtyMaterialDeforms{};
-        eastl::vector<core::u32> mDirtySubsurface{};
         eastl::vector<core::u32> mDirtyPalettes{}; /**< palette slots */
 
         bool mDrawTablesDirty{ true };
         bool mWindListDirty{ true };
+        bool mWindHistoryStale{ true }; /**< the wind buffer's last samples belong to other instances */
 
         // Instances and materials.
         eastl::shared_ptr<FGSharedBufferStorage> mInstanceStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mTransformStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mPreviousTransformStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mPartitionStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mPartitionSlotStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mMaterialDeformStorage{ eastl::make_shared<FGSharedBufferStorage>() };
-        eastl::shared_ptr<FGSharedBufferStorage> mSubsurfaceStorage{ eastl::make_shared<FGSharedBufferStorage>() };
 
         // Deformation and wind.
         eastl::shared_ptr<FGSharedBufferStorage> mPaletteStorage{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -422,6 +491,7 @@ namespace mikoto::renderer {
         eastl::shared_ptr<FGSharedBufferStorage> mSimulationStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mWindStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mWindListStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mImpostorStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mWindFieldStorage{ eastl::make_shared<FGSharedBufferStorage>() };
 
         eastl::shared_ptr<FGSharedBufferStorage> mCameraDrawStorage{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -435,7 +505,18 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto Clear() -> void;
-        auto RetireUnused() -> void;
+        auto RetireInstances() -> void;
+        auto SweepUnused() -> void;
+
+        // Draw tables: what an instance takes part in, and keeping the tables that way.
+        MKT_NODISCARD auto FindDrawPlaces( core::u32 slot ) const -> DrawPlaces;
+        MKT_NODISCARD auto CanJoin( const DrawPlaces &places ) -> bool;
+        auto List( core::u32 slot ) -> void;
+        auto Unlist( core::u32 slot ) -> void;
+        auto UpdateListing( core::u32 slot ) -> void;
+        auto UpdateImpostor( core::u32 slot ) -> void;
+        MKT_NODISCARD auto CountMeshletJobs( core::u32 mesh ) const -> core::u32;
+        MKT_NODISCARD auto GetBounds( core::u32 slot ) const -> InstancePartitions::Bounds;
         auto Queue( entt::entity entity ) -> void;
 
         auto UploadWind( TransferContext &context, const GeometrySceneInfo &info ) const -> void;
@@ -444,7 +525,7 @@ namespace mikoto::renderer {
         auto UploadSceneRecord( TransferContext &context, const GeometrySceneInfo &info ) const -> void;
 
         /** Samples the wind field at the root of every foliage instance. */
-        auto SampleWind( ComputeContext &context, const GeometrySceneInfo &info ) const -> void;
+        auto SampleWind( ComputeContext &context, const GeometrySceneInfo &info ) -> void;
 
         /** Dispatches pending deformation jobs ( palette, displacement or mesh changes only ). */
         auto Deform( ComputeContext &context, const GeometrySceneInfo &info ) -> void;
@@ -460,8 +541,9 @@ namespace mikoto::renderer {
         auto UploadPalettes( TransferContext &context, FGBufferHandle buffer ) -> void;
 
         auto BuildDrawTables() -> void;
-        auto ScheduleJobs( bool retire ) -> void;
+        auto ScheduleJobs() -> void;
         auto RefreshMaterial( core::u32 slot ) -> bool;
+        auto NoteCaster( const GeometryInstanceRecord &record ) -> void;
         auto WriteInstance( core::u32 slot, const SceneGeometryCache::Entry &derived ) -> void;
 
         MKT_NODISCARD auto ResolveInstance( entt::entity entity ) -> core::u32;

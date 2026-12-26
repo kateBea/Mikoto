@@ -38,22 +38,49 @@ namespace mikoto::renderer {
     using namespace mikoto::scene;
     using namespace mikoto::renderer::rhi;
 
+    static constexpr core::u32 kMissingTexture{ ~core::u32{} };
+
+    // Texels around a point light's face that only the filter reads.
+    static constexpr core::f32 kPointShadowBorder{ 2.0f };
+
+    // How cascades divide the shadow distance: mostly by ratios, so texels keep the same size on screen.
+    static constexpr core::f32 kFirstSplitDistance{ 1.0f };// Meters.
+    static constexpr core::f32 kSplitLogarithmicShare{ .85f };
+
     ShadowMappingModule::ShadowMappingModule( ShadowMapQuality quality ) {
         SetShadowMapsQuality( quality );
     }
 
-    auto CreateShadowCasterPipelines( FrameGraph &graph, const char *prefix ) -> ShadowCasterPipelines {
-        const auto base{ FGPipelineDescription{}
+    static auto GetShadowPipelineDescription() -> FGPipelineDescription {
+        return FGPipelineDescription{}
             .SetPipelineType( rhi::PipelineType::eGraphics )
             .SetTopology( rhi::PrimitiveTopology::eTriangleList )
             .SetCullMode( rhi::CullMode::eNone )
             .SetDepthTest( true )
             .SetDepthWrite( true )
             .SetBlendEnable( false )
-            .SetDepthFormat( rhi::Format::eD32 ) };
+            .SetDepthFormat( rhi::Format::eD32 );
+    }
 
+    static auto CreateShadowClusterPipelines( FrameGraph &graph ) -> ShadowClusterPipelines {
+        const auto create{ [&]( const char *name, const char *mesh, const char *pixel ) {
+            return graph.Create( GetShadowPipelineDescription()
+                .SetName( name )
+                .PushShader( mesh, FGStageType::eMesh )
+                .PushShader( pixel, FGStageType::ePixel ) );
+        } };
+
+        return ShadowClusterPipelines{
+            .mLocal = { create( "ShadowClusters_Opaque", "VirtualShadowOpaque_Mesh.slang", "ShadowOpaque_Frag.slang" ),
+                create( "ShadowClusters_Coverage", "VirtualShadowCoverage_Mesh.slang", "DirLightShadows_Frag.slang" ) },
+            .mDirectional = { create( "ShadowClusters_DirectionalOpaque", "VirtualShadowOpaqueDirectional_Mesh.slang", "ShadowOpaqueDirectional_Frag.slang" ),
+                create( "ShadowClusters_DirectionalCoverage", "VirtualShadowCoverage_Mesh.slang", "DirLightShadowsDirectional_Frag.slang" ) },
+        };
+    }
+
+    auto CreateShadowCasterPipelines( FrameGraph &graph, const char *prefix ) -> ShadowCasterPipelines {
         const auto create{ [&]( const char *name, const char *vertex, const char *pixel ) {
-            auto description{ base };
+            auto description{ GetShadowPipelineDescription() };
             description.SetName( string::Format( "{}_{}", prefix, name ) )
                 .PushShader( vertex, FGStageType::eVertex )
                 .PushShader( pixel, FGStageType::ePixel );
@@ -79,8 +106,8 @@ namespace mikoto::renderer {
         return pipelines;
     }
 
-    auto DrawShadowCasters( RasterContext &context, const GeometrySceneInfo &scene, const GeometryViewBatch &casters,
-        core::u32 view, const ShadowCasterPipelines &pipelines, bool directional, ShadowDrawParameters &parameters ) -> core::u32 {
+    auto DrawShadowCasters( RasterContext &context, const GeometrySceneInfo &scene, const GeometryViewBatch &casters, const core::u32 view,
+        const eastl::array<FGPipelineHandle, kGeometryLightPathCount> &pipelines, ShadowDrawParameters &parameters ) -> core::u32 {
         if ( !scene.mLightDraws ) {
             return 0;
         }
@@ -93,7 +120,6 @@ namespace mikoto::renderer {
         const auto arenaPositions{ context.GetAddress( scene.mAttributeBuffer ) };
         const auto cachedPositions{ context.GetAddress( scene.mDeformationBuffer ) };
         const auto &table{ *scene.mLightDraws };
-        const auto &paths{ directional ? pipelines.mDirectional : pipelines.mLocal };
         core::u32 submitted{};
 
         for ( core::u32 path{}; path < kGeometryLightPathCount; ++path ) {
@@ -105,13 +131,42 @@ namespace mikoto::renderer {
 
             parameters.mPositions = path == core::as<core::u32>( GeometryLightPath::eCached ) ? cachedPositions : arenaPositions;
 
-            context.Bind( paths[path] );
+            context.Bind( pipelines[path] );
             context.SetParameters( parameters );
             casters.Draw( context, scene, view, static_cast<GeometryLightPath>( path ) );
             submitted += draws;
         }
 
         return submitted;
+    }
+
+    auto DrawShadowClusters( RasterContext &context, const VirtualCulling &clusters, const core::u32 view, const eastl::array<FGPipelineHandle, 2> &pipelines,
+        ShadowDrawParameters &parameters ) -> void {
+        parameters.mCapacity = clusters.GetCapacity();
+
+        for ( const auto list: { VirtualList::eOpaque, VirtualList::eMask } ) {
+            parameters.mInstances = clusters.GetClusters( context, VirtualPhase::eFirst, view, list );
+            parameters.mPositions = clusters.GetHead( context, VirtualPhase::eFirst, view, list );
+            context.Bind( pipelines[core::as<core::usize>( list )] );
+            context.SetParameters( parameters );
+            clusters.Draw( context, VirtualPhase::eFirst, view, list );
+        }
+    }
+
+    auto ReadShadowMaps( FGTask &task, const ShadowMapInfo &shadows ) -> void {
+        task.Reads( shadows.mRecordsBuffer );
+
+        for ( const auto map: shadows.mMaps ) {
+            if ( map.mHandle ) {
+                task.Reads( map );
+            }
+        }
+
+        for ( const auto pages: { shadows.mPages.mFrame, shadows.mPages.mTable, shadows.mPages.mPool } ) {
+            if ( pages.mHandle ) {
+                task.Reads( pages );
+            }
+        }
     }
 
     auto HasShadowLight( const scene::World *world, const LightType type, const core::u32 slot ) -> bool {
@@ -128,6 +183,8 @@ namespace mikoto::renderer {
     auto ShadowMappingModule::SetScene( const scene::World* scene ) -> void {
         MKT_BEGIN_PROFILER();
         mScene = scene;
+        mClusters.SetWorld( scene ? &scene->GetRenderState()->GetGeometry() : nullptr );
+        mPages.SetScene( scene );
     }
 
     auto ShadowMappingModule::SetCamera( const scene::Camera* camera ) -> void {
@@ -143,24 +200,35 @@ namespace mikoto::renderer {
             return;
         }
 
-        core::u32 dimensions{ 1024 };
-
+        // The sun gets the largest maps: its shadows cover the most of the picture.
         switch ( quality ) {
             case ShadowMapQuality::eLow:
-                dimensions = 512;
-                break;
-            case ShadowMapQuality::eMedium:
-                dimensions = 1024;
+                mDirectionalSize = 1024;
                 break;
             case ShadowMapQuality::eHigh:
-                dimensions = 4096;
+                mDirectionalSize = 4096;
                 break;
             default:
+                mDirectionalSize = 2048;
                 break;
         }
 
-        mDirectionalSize = mSpotSize = dimensions;
-        mPointSize = glm::max( 256u, mDirectionalSize / 2 );
+        mSpotSize = mDirectionalSize / 2;
+        mPointSize = mDirectionalSize / 4;
+        mPages.SetQuality( quality );
+    }
+
+    auto ShadowMappingModule::SetShadowMethod( const ShadowMethod method ) -> void {
+        if ( mRegistered ) {
+            MKT_CORE_LOGGER_WARN( "The shadow method must be set before registering the frame graph." );
+            return;
+        }
+
+        mMethod = method;
+    }
+
+    auto ShadowMappingModule::SetAveraged( const bool enabled ) -> void {
+        mPages.SetAveraged( enabled );
     }
 
     auto ShadowMappingModule::SetCascadedShadowsEnabled( bool enabled ) -> void {
@@ -170,6 +238,12 @@ namespace mikoto::renderer {
         }
 
         mDirectionalCascadeCount = enabled ? kDirectionalCascades : 1u;
+    }
+
+    auto ShadowMappingModule::SetVirtualGeometryEnabled( bool enabled, bool withPlants ) -> void {
+        mVirtualGeometryEnabled = enabled;
+        mPlantClustersEnabled = withPlants;
+        mPages.SetVirtualGeometryEnabled( enabled, withPlants );
     }
 
     auto ShadowMappingModule::SetCascadeRotationEnabled( bool enabled ) -> void {
@@ -187,7 +261,7 @@ namespace mikoto::renderer {
     }
 
     auto ShadowMappingModule::SetShadowMappDistance( core::f32 distance ) -> void {
-        mCascadesDistance = math::Clamp( distance, 200.0f, 1000.0f );
+        mCascadesDistance = math::Clamp( distance, kMinimumShadowDistance, kMaximumShadowDistance );
     }
 
     auto ShadowMappingModule::SetShadowLodMaxError( core::f32 texels ) -> void {
@@ -210,31 +284,33 @@ namespace mikoto::renderer {
         info.mRecordsBuffer = graph.Create( FGBufferDescription{}
             .SetName( "ShadowRecords" )
             .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetElementsSize( kMaxShadowRecords, sizeof( ShadowMapParameters ) )
+            .SetElementsSize( kMaxShadowRecords + kShadowPageRecords, sizeof( ShadowMapParameters ) )
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
 
         graph.AddTask( FGTask::Transfer( "ShadowMaps_Upload" )
             // Orders the CPU light snapshot before the shadow records and caster views.
-            .CopySource( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
+            .CopySource( graph.GetData<PrepassModuleInfo>().mLightReaches )
             .CopyDestination( info.mRecordsBuffer )
             .Executes( [this]( TransferContext& ctx, core::Blackboard& b ) {
                 UploadShadowMaps( ctx, b );
             } ) );
     }
 
-    auto ShadowMappingModule::RegisterShadowMaps( FrameGraph& graph ) -> void {
+    auto ShadowMappingModule::RegisterShadowMaps( FrameGraph& graph, const core::uint2 resolution ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto& info = graph.GetOrCreate<ShadowMapInfo>();
-        
+        mResolution = resolution;
+
         info.mDirectionalSize = mDirectionalSize;
         info.mDirectionalCascadeCount = mDirectionalCascadeCount;
         
-        const auto create = [&]( core::cstr kind, core::u32 light, core::u32 face, core::u32 size ) {
+        // A texel each until a light needs them ( PrepareMaps ): a scene with one sun must not pay for fifteen lights.
+        const auto create = [&]( core::cstr kind, core::u32 light, core::u32 face ) {
             const auto texture = graph.Create( FGTextureDescription{}
                 .SetName( string::Format( "{}Shadow_{}_{}", kind, light, face ) )
-                .SetWidth( size )
-                .SetHeight( size )
+                .SetWidth( 1 )
+                .SetHeight( 1 )
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
                 .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
                 .SetUsage( renderer::rhi::TextureUsageFlagsBits::DepthTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
@@ -243,18 +319,16 @@ namespace mikoto::renderer {
             return texture;
         };
 
-        // TODO: grow on demand
-        // Construct maps for each type
         for ( core::u32 light = 0; light < kMaxShadowLightsPerType; ++light ) {
             for ( core::u32 face = 0; face < mDirectionalCascadeCount; ++face ) {
-                info.mDirectional[light][face] = create( "Directional", light, face, mDirectionalSize );
+                info.mDirectional[light][face] = create( "Directional", light, face );
             }
 
             for ( core::u32 face = 0; face < 6; ++face ) {
-                info.mPoint[light][face] = create( "Point", light, face, mPointSize );
+                info.mPoint[light][face] = create( "Point", light, face );
             }
 
-            info.mSpot[light] = create( "Spot", light, 0, mSpotSize );
+            info.mSpot[light] = create( "Spot", light, 0 );
         }
 
         info.mPipelines = CreateShadowCasterPipelines( graph, "ShadowMapping" );
@@ -266,6 +340,27 @@ namespace mikoto::renderer {
             BuildCasterViews( views );
         } );
         info.mViews = &mCasters;
+
+        if ( mVirtualGeometryEnabled ) {
+            info.mClusterPipelines = CreateShadowClusterPipelines( graph );
+            mClusters.SetCondition( [this] { return HasShadows(); } );
+            mClusters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
+                BuildCasterViews( views );
+            } );
+            mClusters.Register( graph, VirtualCullingDescription{
+                .mName = "ShadowClusters",
+                .mMaximumViews = core::as<core::u32>( kMaxShadowViews ),
+                .mIsLight = true,
+                .mAfter = info.mRecordsBuffer,
+            } );
+            mClusters.RegisterPhase( graph, VirtualPhase::eFirst );
+            mClusters.RegisterReadback( graph );
+        }
+
+        if ( mMethod == ShadowMethod::eVirtual ) {
+            mPages.Register( graph, graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, info.mRecordsBuffer, resolution );
+            info.mPages = graph.GetData<ShadowPagesInfo>();
+        }
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         auto render{ FGTask::Raster( "ShadowMaps_Render" ) };
@@ -281,175 +376,34 @@ namespace mikoto::renderer {
             .IndexBuffer( scene.mIndexBuffer )
             .Reads( FGPipelineStage::ePixelShader, scene.mMaterialBuffer );
 
+        if ( mVirtualGeometryEnabled ) {
+            UseGeometryScene( render, scene, FGPipelineStage::eMeshShader );
+            render.Reads( FGPipelineStage::eMeshShader, info.mRecordsBuffer );
+            mClusters.Use( render, FGPipelineStage::eMeshShader );
+        }
+
         graph.AddTask( render.RunsWhen( [this] { return HasShadows(); } )
             .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
             RenderShadowMaps( ctx, b );
         } ) );
     }
 
-    auto ShadowMappingModule::RegisterDirectionalVisibility( FrameGraph& graph, rhi::RenderResolution resolution ) -> void {
-        // Tardif's screen-space soft-shadow chain, adapted to compute passes and one
-        // visibility image per directional light so shadowing never darkens IBL or other lights.
-        // https://alextardif.com/shadowmapping.html
-        const auto dimensions{ InferDimensions( resolution ) };
-        const core::u32 imageWidth{ as<core::u32>( dimensions.first ) };
-        const core::u32 imageHeight{ as<core::u32>( dimensions.second ) };
-        const auto pipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "ShadowMaps_VisibilityPipeline" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "ShadowVisibility_Comp.slang", FGStageType::eCompute ) ) };
-
-        enum class VisibilityStage : core::u32 {
-            eEvaluate,
-            eDownsample,
-            eBlurHorizontal,
-            eBlurVertical,
-            eUpsample
-        };
-
-        struct VisibilityParameters {
-            core::u64 mCamera{};
-            core::u32 mRecords{};
-            core::u32 mRecord{};
-            core::u32 mDepth{};
-            core::u32 mInput{ ~core::u32{} };
-            core::u32 mOutput{};
-            core::u32 mStage{};
-            core::float3 mToLight{};
-            core::u32 mRawVisibility{ ~core::u32{} };
-        };
-
-        const eastl::array<core::cstr, 5> stageNames{
-            "Visibility", "Downsample", "BlurHorizontal", "BlurVertical", "Upsample"
-        };
-        auto& shadows{ graph.GetOrCreate<ShadowMapInfo>() };
-
-        // Keep a sampled receiver-depth snapshot separate from the later read-only
-        // depth attachment. Material passes can then sample it without changing that attachment's layout.
-        const auto receiverPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "ShadowMaps_ReceiverDataPipeline" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "ShadowReceiverDepth_Comp.slang", FGStageType::eCompute ) ) };
-        shadows.mVisibilityDepth = graph.Create( FGTextureDescription{}
-            .SetName( "ShadowMaps_ReceiverDepth" )
-            .SetWidth( imageWidth )
-            .SetHeight( imageHeight )
-            .SetFormat( rhi::Format::eRGBA32_FLOAT )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
-
-        graph.AddTask( FGTask::Compute( "ShadowMaps_ReceiverDepth" )
-            .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-            .Writes( graph.GetData<ShadowMapInfo>().mVisibilityDepth )
-            .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
-            .RunsWhen( [this] { return HasShadowLight( mScene, LightType::eDirectional ); } )
-            .Executes( [receiverPipeline, imageWidth, imageHeight]( ComputeContext &ctx, core::Blackboard &b ) {
-                const auto& data{ b.Get<ShadowMapInfo>() };
-
-                if ( eastl::all_of( data.mDirectionalRecords.begin(), data.mDirectionalRecords.end(),
-                         []( core::u32 record ) {
-                             return record == ~core::u32{};
-                         } ) ) {
-                    return;
-                }
-
-                struct Parameters {
-                    core::u32 mDepth{};
-                    core::u32 mOutput{};
-                } parameters{
-                    .mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
-                    .mOutput = ctx.GetUAV( data.mVisibilityDepth ),
-                };
-                ctx.Bind( receiverPipeline );
-                ctx.SetParameters( parameters );
-                ctx.Dispatch( ( imageWidth + 7 ) / 8, ( imageHeight + 7 ) / 8, 1 );
-            } ) );
-
+    auto ShadowMappingModule::PrepareMaps( FGResourcePreparationContext &context, const ShadowMapInfo &info ) const -> void {
         for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-            eastl::array<FGTextureHandle, 5> images{};
-
-            for ( core::u32 index{}; index < images.size(); ++index ) {
-                const bool fullResolution{ index == 0 || index == 4 };
-                const core::u32 width{ fullResolution ? imageWidth : ( imageWidth + 1 ) / 2 };
-                const core::u32 height{ fullResolution ? imageHeight : ( imageHeight + 1 ) / 2 };
-                images[index] = graph.Create( FGTextureDescription{}
-                    .SetName( string::Format( "ShadowMaps_{}_{}", stageNames[index], light ) )
-                    .SetWidth( width )
-                    .SetHeight( height )
-                    .SetFormat( rhi::Format::eR16_FLOAT )
-                    .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
+            if ( HasShadowLight( mScene, LightType::eDirectional, light ) ) {
+                for ( core::u32 face{}; face < mDirectionalCascadeCount; ++face ) {
+                    context.ResizeTexture( info.mDirectional[light][face], mDirectionalSize, mDirectionalSize );
+                }
             }
 
-            shadows.mDirectionalVisibility[light] = images.back();
-
-            for ( core::u32 index{}; index < images.size(); ++index ) {
-                const auto stage{ static_cast<VisibilityStage>( index ) };
-                const auto output{ images[index] };
-                const auto input{ index ? images[index - 1] : FGTextureHandle{} };
-                const auto raw{ images.front() };
-                const bool fullResolution{ index == 0 || index == 4 };
-                const core::u32 width{ fullResolution ? imageWidth : ( imageWidth + 1 ) / 2 };
-                const core::u32 height{ fullResolution ? imageHeight : ( imageHeight + 1 ) / 2 };
-
-                const auto& data{ graph.GetData<ShadowMapInfo>() };
-
-                auto task{ FGTask::Compute( string::Format( "ShadowMaps_{}_{}", stageNames[index], light ) ) };
-
-                task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                    .Reads( data.mVisibilityDepth )
-                    .Writes( output );
-
-                if ( stage == VisibilityStage::eEvaluate ) {
-                    task.Reads( data.mRecordsBuffer );
-
-                    // Hair's opacity shadow maps darken the sun's visibility ( HairModule ).
-                    if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() } ) {
-                        hair->DeclareReads( task );
-                    }
-
-                    for ( const auto map: data.mDirectional[light] ) {
-                        if ( map.mHandle ) {
-                            task.Reads( map );
-                        }
-                    }
+            if ( HasShadowLight( mScene, LightType::ePoint, light ) ) {
+                for ( const auto face: info.mPoint[light] ) {
+                    context.ResizeTexture( face, mPointSize, mPointSize );
                 }
-                else {
-                    task.Reads( input );
+            }
 
-                    if ( stage == VisibilityStage::eUpsample ) {
-                        task.Reads( raw );
-                    }
-                }
-
-                graph.AddTask( task.RunsWhen( [this, light] { return mSoftShadowsEnabled && HasShadowLight( mScene, LightType::eDirectional, light ); } )
-                    .Executes( [this, stage, light, input, raw, output, pipeline, width, height]( ComputeContext& ctx, core::Blackboard& b ) {
-                    const auto& data{ b.Get<ShadowMapInfo>() };
-
-                    if ( data.mDirectionalRecords[light] == ~core::u32{} ) {
-                        return;
-                    }
-
-                    VisibilityParameters parameters{
-                        .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                        .mRecords = ctx.GetSRV( data.mRecordsBuffer ),
-                        .mRecord = data.mDirectionalRecords[light],
-                        .mDepth = ctx.GetSRV( data.mVisibilityDepth ),
-                        .mOutput = ctx.GetUAV( output ),
-                        .mStage = as<core::u32>( stage ),
-                        .mToLight = data.mDirectionalToLight[light]
-                    };
-
-                    if ( input.mHandle ) {
-                        parameters.mInput = ctx.GetSRV( input );
-                    }
-
-                    if ( stage == VisibilityStage::eUpsample ) {
-                        parameters.mRawVisibility = ctx.GetSRV( raw );
-                    }
-
-                    ctx.Bind( pipeline );
-                    ctx.SetParameters( parameters );
-                    ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
-                } ) );
+            if ( HasShadowLight( mScene, LightType::eSpot, light ) ) {
+                context.ResizeTexture( info.mSpot[light], mSpotSize, mSpotSize );
             }
         }
     }
@@ -464,10 +418,14 @@ namespace mikoto::renderer {
         shadows.mRecordCount = 0;
         shadows.mDirectionalRecords.fill( ~core::u32{} );
         shadows.mDirectionalRefreshMasks.fill( 0 );
+        shadows.mLocalViews.clear();
+        shadows.mHasPages = false;
         mDiagnostics = {};
         ++mFrameIndex;
+        bool hasPages{};
 
         if ( !mScene || !lights.mCpuLights ) {
+            mPages.Skip();
             return;
         }
 
@@ -476,7 +434,24 @@ namespace mikoto::renderer {
         shadows.mRecordCount = glm::min( lights.mShadowRecordCount, kMaxShadowRecords );
         const auto add = [&]( core::u32 record, core::u32 face, FGTextureHandle texture, core::u32 size ) {
             records[record].mTextureIDs[face] = ctx.GetSRV( texture );
-            mViews.push_back( { texture, record, face, size } );
+            mViews.push_back( View{
+                .mTarget = texture,
+                .mRecord = record,
+                .mFace = face,
+                .mSize = size,
+                .mHasMeshes = records[record].mPages == 0,
+            } );
+
+            if ( records[record].mLightType != core::as<core::i32>( LightType::eDirectional ) ) {
+                shadows.mLocalViews.push_back( LocalShadowView{
+                    .mTarget = texture,
+                    .mRecord = record,
+                    .mFace = face,
+                    .mSize = size,
+                    .mViewProjection = records[record].mViewProjection[face],
+                    .mPositionRange = records[record].mPositionRange,
+                } );
+            }
         };
 
         for ( core::u32 index = 0; index < lights.mActiveLightCount; ++index ) {
@@ -516,14 +491,25 @@ namespace mikoto::renderer {
                 shadows.mDirectionalRecords[slot] = id;
                 shadows.mDirectionalToLight[slot] = -core::float3{ light.mDirection };
 
-                // Cascades occupy slots 0..3. The remaining directional-only slots
-                // publish the filtered visibility and its receiver depth without enlarging draw constants.
-                const auto visibility{ shadows.mDirectionalVisibility[slot] };
-                record.mTextureIDs[4] = mSoftShadowsEnabled && visibility.mHandle ? ctx.GetSRV( visibility ) : ~core::u32{};
-                const auto receivers{ shadows.mGrassReceiverData[slot] };
-                record.mTextureIDs[5] = receivers.mHandle    ? ctx.GetSRV( receivers )
-                                        : visibility.mHandle ? ctx.GetSRV( shadows.mVisibilityDepth )
-                                                             : ~core::u32{};
+                // One sun has a virtual shadow map: the first.
+                if ( mMethod == ShadowMethod::eVirtual && !hasPages ) {
+                    hasPages = true;
+                    eastl::array<core::float4x4, kShadowPageLevels> matrices{};
+                    mPages.Prepare( *mCamera, LightView( {}, core::float3( light.mDirection ) ), light.mPadding, mResolution, matrices );
+                    record.mPages = ctx.GetAddress( shadows.mPages.mFrame );
+
+                    for ( core::u32 level{}; level < kShadowPageLevels; ++level ) {
+                        records[kMaxShadowRecords + level / kShadowRecordFaces].mViewProjection[level % kShadowRecordFaces] = matrices[level];
+                    }
+
+                    ctx.Upload( shadows.mRecordsBuffer, kMaxShadowRecords * sizeof( ShadowMapParameters ), records.data() + kMaxShadowRecords,
+                        kShadowPageRecords * sizeof( ShadowMapParameters ) );
+                }
+
+                // Cascades occupy slots 0..3; the last one holds the contact shadow of grass, with its receivers.
+                const auto contact{ shadows.mGrassReceiverData[slot] };
+                record.mTextureIDs[4] = kMissingTexture;
+                record.mTextureIDs[5] = contact.mHandle ? ctx.GetSRV( contact ) : kMissingTexture;
 
                 // A reused cascade keeps the projection its map was drawn with.
                 // Any change to the light or the cascade fit redraws all of them.
@@ -559,7 +545,7 @@ namespace mikoto::renderer {
                 cache.mIsValid = true;
             }
             else if ( light.mActiveLightType == core::as<core::i32>( LightType::ePoint ) ) {
-                const auto matrices = PointShadowMatrices( float3( light.mPosition ), light.mRadius );
+                const auto matrices = PointShadowMatrices( float3( light.mPosition ), light.mRadius, mPointSize );
                 record.mFaceCount = 6;
 
                 for ( core::u32 face = 0; face < 6; ++face ) {
@@ -573,13 +559,21 @@ namespace mikoto::renderer {
                 add( id, 0, shadows.mSpot[slot], mSpotSize );
             }
 
-            // z: source radius (local) or tan(solar half-angle); w: PCSS enable.
+            // z: source radius (local) or tan(solar half-angle).
             record.mBias.z = light.mPadding;
-            record.mBias.w = mSoftShadowsEnabled ? 1.0f : 0.0f;
+
             if ( record.mFaceCount ) {
                 ++mDiagnostics.mMappedLights[light.mActiveLightType];
             }
         }
+
+        shadows.mHasPages = hasPages;
+
+        if ( !hasPages ) {
+            mPages.Skip();
+        }
+
+        mDiagnostics.mPages = mPages.GetStatistics();
 
         if ( shadows.mRecordCount ) {
             ctx.Upload( shadows.mRecordsBuffer, 0, records.data(), shadows.mRecordCount * sizeof( ShadowMapParameters ) );
@@ -590,9 +584,17 @@ namespace mikoto::renderer {
         // Each light's actual clip volume, including the upstream depth padding of
         // directional cascades. Camera visibility is not a caster test.
         for ( const auto &view: mViews ) {
-            auto cull{ MakeGeometryCullView( mRecords[view.mRecord].mViewProjection[view.mFace], kGeometryCullShadowLodBit ) };
-            cull.mShadowResolution = view.mSize;
-            cull.mShadowError = mShadowLodMaxError;
+            auto cull{ MakeGeometryCullView( mRecords[view.mRecord].mViewProjection[view.mFace],
+                kGeometryCullLodBit | ( mVirtualGeometryEnabled ? kGeometryCullVirtualBit : 0u ) | ( mPlantClustersEnabled ? kGeometryCullPlantsBit : 0u ) ) };
+            cull.mWidth = view.mSize;
+            cull.mHeight = view.mSize;
+            cull.mLodError = mShadowLodMaxError;
+
+            // Nothing is inside: its place in the batch stays, so that views and maps count alike.
+            if ( !view.mHasMeshes ) {
+                cull.mPlanes.fill( core::float4{ 0.0f, 0.0f, 0.0f, -1.0f } );
+            }
+
             views.push_back( cull );
         }
     }
@@ -629,7 +631,16 @@ namespace mikoto::renderer {
 
             // Directional maps store the rasterizer's projected depth; local lights export radial depth.
             const bool directional{ mRecords[view.mRecord].mLightType == core::as<core::i32>( LightType::eDirectional ) };
-            mDiagnostics.mSubmittedBatches += DrawShadowCasters( ctx, scene, mCasters, index, shadows.mPipelines, directional, params );
+
+            if ( view.mHasMeshes ) {
+                mDiagnostics.mSubmittedBatches += DrawShadowCasters( ctx, scene, mCasters, index,
+                    directional ? shadows.mPipelines.mDirectional : shadows.mPipelines.mLocal, params );
+
+                if ( mVirtualGeometryEnabled && mClusters.IsActive() ) {
+                    DrawShadowClusters( ctx, mClusters, index, directional ? shadows.mClusterPipelines.mDirectional : shadows.mClusterPipelines.mLocal, params );
+                }
+            }
+
             ++mDiagnostics.mSubmittedMaps;
 
             ctx.EndRender();
@@ -649,15 +660,19 @@ namespace mikoto::renderer {
         return glm::lookAtRH( position, position + direction, up );
     }
 
-    auto ShadowMappingModule::PointShadowMatrices( core::float3 position, core::f32 radius ) -> eastl::array<core::float4x4, 6> {
+    auto ShadowMappingModule::PointShadowMatrices( core::float3 position, core::f32 radius, core::u32 size ) -> eastl::array<core::float4x4, 6> {
         MKT_BEGIN_PROFILER();
         const eastl::array<core::float3, 6> directions{ { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } } };
         const eastl::array<core::float3, 6> ups{ { { 0, -1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, -1, 0 }, { 0, -1, 0 } } };
 
         const core::f32 farPlane = eastl::max( radius, .02f );
         const core::f32 nearPlane = eastl::max( .001f, farPlane * .001f );
-        const auto projection{ glm::perspectiveRH_ZO( glm::radians( 90.0f ), 1.0f, nearPlane, farPlane ) };
-        
+
+        // Wider than a quarter turn by a border the filter can reach into, so it never needs the next face.
+        const auto texels{ core::as<core::f32>( size ) };
+        const auto angle{ 2.0f * glm::atan( texels / ( texels - 2.0f * kPointShadowBorder ) ) };
+        const auto projection{ glm::perspectiveRH_ZO( angle, 1.0f, nearPlane, farPlane ) };
+
         eastl::array<core::float4x4, 6> result{};
 
         for ( core::usize i{}; i < 6; ++i ) {
@@ -718,9 +733,12 @@ namespace mikoto::renderer {
         const auto rotation{ LightView( {}, direction ) };
         core::f32 previous{ nearPlane };
 
+        // The first map starts splitting at a meter: hardly anything is closer, and what is uses it too.
+        const core::f32 first{ glm::clamp( kFirstSplitDistance, nearPlane, glm::max( nearPlane, end * .5f ) ) };
+
         for ( core::u32 cascade = 0; cascade < mDirectionalCascadeCount; ++cascade ) {
             const core::f32 fraction = core::f32( cascade + 1 ) / mDirectionalCascadeCount;
-            const core::f32 split = .7f * nearPlane * glm::pow( end / nearPlane, fraction ) + .3f * ( nearPlane + ( end - nearPlane ) * fraction );
+            const core::f32 split = glm::mix( first + ( end - first ) * fraction, first * glm::pow( end / first, fraction ), kSplitLogarithmicShare );
 
             result.splits[cascade] = split;
             

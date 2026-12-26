@@ -17,9 +17,27 @@
 namespace mikoto::renderer {
 
     auto FGCachedBottomLevel::CanReuse( const FGAccelerationGeometry &geometry ) const -> bool {
-        return geometry.mRevision && mRevision == geometry.mRevision && mStructure &&
+        return geometry.mRevision && mRevision == geometry.mRevision && mShape == geometry.mShape && mStructure &&
                mIndexCount == geometry.mIndexCount && mVertexCount == geometry.mVertexCount &&
                mVertexStride == geometry.mVertexStride;
+    }
+
+    auto FGCachedBottomLevel::CanUpdate( const FGAccelerationGeometry &geometry, const rhi::BufferHandle &vertices, const rhi::BufferHandle &indices ) const -> bool {
+        return mStructure && mShape != 0 && mShape == geometry.mShape && mVertices == vertices && mIndices == indices && mFirstIndex == geometry.mFirstIndex &&
+               mIndexCount == geometry.mIndexCount && mVertexOffset == geometry.mVertexOffset && mVertexCount == geometry.mVertexCount &&
+               mVertexStride == geometry.mVertexStride && mOpacityMicromap == geometry.mOpacityMicromap;
+    }
+
+    auto FGSharedAccelerationStorage::HasCompactedSizes() const -> bool {
+        for ( const auto &pending: mCompactions ) {
+            eastl::vector<core::u64> sizes( pending.mStructures.size() );
+
+            if ( pending.mSizes->Read( 0, sizes ) ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     auto FGResource::GetBarrierHistory() -> FGBarrierHistory & {
@@ -143,6 +161,11 @@ namespace mikoto::renderer {
         return *this;
     }
 
+    auto FGSamplerDescription::SetMipBias( float mips ) -> FGSamplerDescription & {
+        mMipBias = mips;
+        return *this;
+    }
+
     auto FGSamplerDescription::SetMipLevels( float mipLevels ) -> FGSamplerDescription & {
         MKT_BEGIN_PROFILER();
         mMipLevels = mipLevels;
@@ -215,6 +238,11 @@ namespace mikoto::renderer {
     auto FGPipelineDescription::SetPolygonMode( renderer::rhi::PolygonMode mode ) -> FGPipelineDescription & {
         MKT_BEGIN_PROFILER();
         mPolygonMode = mode;
+        return *this;
+    }
+
+    auto FGPipelineDescription::SetAlphaToCoverage( bool enabled ) -> FGPipelineDescription & {
+        mAlphaToCoverage = enabled;
         return *this;
     }
 
@@ -449,6 +477,11 @@ namespace mikoto::renderer {
 
     auto FGDenoiserDescription::SetOutputSize( core::uint2 value ) -> FGDenoiserDescription & {
         mOutputSize = value;
+        return *this;
+    }
+
+    auto FGDenoiserDescription::SetGuides( bool provided ) -> FGDenoiserDescription & {
+        mHasGuides = provided;
         return *this;
     }
 

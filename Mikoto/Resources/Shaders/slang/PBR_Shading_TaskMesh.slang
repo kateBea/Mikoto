@@ -30,17 +30,9 @@ struct DrawParams {
 
     Pointer mMaterialsPtr;
 
-    Pointer mClusterPtr;
-    Pointer mLightsPtr;
-
-    float2 mGridSize1;
-    float mGridSizeZ;
     uint mRayIndirect;
-
-    uint mClusterBufferSize;
-    uint mLightsBufferSize;
-
-    uint mEnableSsao;
+    float mSsaoIntensity;
+    uint mSsaoTextureID;
 
     uint mBrdfColorTargetID;
     uint mPrefilterCubeRtID;
@@ -48,8 +40,6 @@ struct DrawParams {
 
     uint mSamplerCubeID;
     uint mSamplerBasicID;
-
-    uint mActiveLightCount;
 
     uint mPrefilterMipLevelsAndSkybox;
     float mScaleIblAmbient;

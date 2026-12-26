@@ -38,7 +38,6 @@
 namespace mikoto::editor {
 
     // Display gamma of the showcase view.
-    static constexpr core::f32 kShowcaseGamma{ 2.2f };
     using namespace core;
     using namespace renderer;
     using namespace renderer::rhi;
@@ -131,10 +130,9 @@ namespace mikoto::editor {
             stage = "compiling path tracing frame graph";
             mRenderer->Initialize();
             mCamera.SetLook( scene::CameraLook{
-                .mGamma = kShowcaseGamma,
-                .mExposure = mExposure,
                 .mClearFlags = scene::CameraClearFlags::eSkybox,
             } );
+            mCamera.SetExposureSettings( scene::MakePreviewExposure( mExposure ) );
 
             // Only the showcase's own lights.
             mScene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eSceneLightsOnly );
@@ -162,9 +160,7 @@ namespace mikoto::editor {
             }
 
             if ( ImGui::SliderFloat( imgui::widget::LocalizedLabel( "editor_path_trace_debug_module_exposure", "Exposure" ).c_str(), &mExposure, 0.1f, 5.0f ) ) {
-                auto look{ mCamera.GetLook() };
-                look.mExposure = mExposure;
-                mCamera.SetLook( look );
+                mCamera.SetExposureSettings( scene::MakePreviewExposure( mExposure ) );
             }
 
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "editor_path_trace_debug_module_restart", "Restart" ).c_str() ) ) {

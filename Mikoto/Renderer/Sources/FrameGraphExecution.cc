@@ -135,12 +135,6 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( "Frame graph must be compiled before execution." );
         }
 
-        CollectRetiredResources();
-
-        if ( mDescriptorAllocator ) {
-            mDescriptorAllocator->BeginFrame( mFenceValue );
-        }
-
         core::Timer timer{ false };
         auto lap{ [&timer, elapsed = core::f64{}]() mutable {
             const auto now{ timer.GetCurrentProgress( core::TimeUnit::eMilliseconds ) };
@@ -151,6 +145,12 @@ namespace mikoto::renderer {
 
         mExecutedPassCount = 0;
         mRecordedThisFrame = false;
+
+        // Nothing may run beside a pass that is measured alone.
+        if ( const bool isAlone{ mGpuProfiler && mGpuProfiler->IsMeasuringAlone() }; isAlone != mIsMeasuredAlone ) {
+            mIsMeasuredAlone = isAlone;
+            mFrameOrderDirty = true;
+        }
 
         // Resolve once before declarations inspect concrete addresses or recording
         // starts. No renderer-side slot rebinding or pipeline recompilation is needed.
@@ -273,6 +273,11 @@ namespace mikoto::renderer {
                 const auto &resource{ mResourceManager->Get( handle ) };
 
                 if ( ( resource.mType != FGResourceType::eTexture && resource.mType != FGResourceType::eBuffer ) || !resource.mResource ) {
+                    computeEligible = false;
+                }
+
+                // What another graph wrote on the graphics queue this frame is only safe there.
+                if ( resource.mSharedBuffer && !resource.mSharedBuffer->mIsUnused ) {
                     computeEligible = false;
                 }
 
@@ -546,6 +551,32 @@ namespace mikoto::renderer {
         }
     }
 
+    auto FrameGraph::GetOutputSize( const FrameGraphPass &pass ) const -> core::uint2 {
+        core::uint2 largest{};
+
+        // A pass declares its output with the graph, or anew each frame.
+        const auto consider{ [&]( const FGResourceHandle handle ) {
+            const auto found{ mNodeControl->mResources.find( handle ) };
+            const auto *texture{ found != mNodeControl->mResources.end() ? eastl::any_cast<FGTextureDescription>( &found->second.mDescription ) : nullptr };
+
+            if ( texture && core::u64{ texture->mWidth } * texture->mHeight > core::u64{ largest.x } * largest.y ) {
+                largest = { texture->mWidth, texture->mHeight };
+            }
+        } };
+
+        for ( const auto handle: pass.mWriteResources ) {
+            consider( handle );
+        }
+
+        for ( const auto &[handle, usage]: pass.mFrameResourceUsages ) {
+            if ( usage.mAccess == FGResourceAccess::eWrite || usage.mAccess == FGResourceAccess::eWriteConcurrent ) {
+                consider( handle );
+            }
+        }
+
+        return largest;
+    }
+
     auto FrameGraph::RecordPass( core::u32 index, const FGBatch &batch ) -> FGWorkload {
         auto &pass{ *mFramePasses[index] };
         rhi::CommandListHandle list{ batch.mCommands };
@@ -554,7 +585,7 @@ namespace mikoto::renderer {
         pass.mCommandList = list;
 
         // Built per execution: the pass's contexts are views over it.
-        FGPassRecording recording{ pass, *mNodeControl, *mResourceManager, mDevice, mDescriptorAllocator.get(), mPipelineLayout.GetPtr(), commands, mGpuProfiler };
+        FGPassRecording recording{ pass, *mNodeControl, *mResourceManager, mDevice, mPipelineLayout.GetPtr(), commands, mGpuProfiler };
 
 #if defined( MIKOTO_ENABLE_TRACY )
         // Attribute CPU command recording to the pass declaration. GPU zones belong to
@@ -576,8 +607,8 @@ namespace mikoto::renderer {
         }
 #endif
 
-        if ( mGpuProfiler ) {
-            mGpuProfiler->BeginScope( commands, pass.mName, pass.mGroup );
+        if ( mGpuProfiler && mGpuProfiler->IsMeasuringPasses() ) {
+            mGpuProfiler->BeginScope( commands, pass.mName, pass.mGroup, GetOutputSize( pass ) );
         }
 
         // The pass's statistics include the barriers it records: those of its whole
@@ -668,7 +699,7 @@ namespace mikoto::renderer {
                 return;
         }
 
-        auto table{ mDescriptorAllocator->GetDescriptorTable() };
+        auto table{ mDevice->GetDescriptorHeap()->GetTable() };
 
         for ( const auto bindPoint: bindPoints ) {
             commands.BindPipelineResources( rhi::BindResourcesDescription{}
@@ -781,13 +812,6 @@ namespace mikoto::renderer {
         mRecorder->Submit( mSchedule, *mScheduler, mFence, submissionFenceValue );
         mScheduler->Execute();
 
-        // A replacement may happen during this recording. Its old descriptor stays
-        // intact until the fence covering the entire recording completes. Cached
-        // indices for unchanged resources remain allocated.
-        for ( auto &resource: mResourceManager->GetReplacedResources() ) {
-            mRetiredResources.push_back( { eastl::move( resource ), submissionFenceValue } );
-        }
-
         ProcessReadbackTasks( submissionFenceValue );
     }
 
@@ -802,7 +826,7 @@ namespace mikoto::renderer {
         const auto *graphicsQueue{ mDevice->GetQueue( rhi::QueueType::eGraphics ) };
         const auto *computeQueue{ mDevice->GetQueue( rhi::QueueType::eCompute ) };
 
-        return mAsyncComputeEnabled && computeQueue && computeQueue != graphicsQueue;
+        return mAsyncComputeEnabled && !mIsMeasuredAlone && computeQueue && computeQueue != graphicsQueue;
     }
 
     auto FrameGraph::IsAsyncComputeEnabled() const -> bool {

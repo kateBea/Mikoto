@@ -36,20 +36,19 @@ struct ShadowOpaqueDirectionalOutput {
     nointerpolation uint mFaceFlags : TEXCOORD0;
 };
 
-// A static caster drawn at a simplified shadow LOD may stand up to that LOD's error off the
+// A static caster drawn at a simplified level may stand up to that LOD's error off the
 // surface it replaces, above it as often as below. A few millimetres of depth bias cannot cover
 // centimetres of error, so a coarse road would shadow itself. Moved that far away from the light,
 // the caster can no longer cover the full-detail receiver it stands for; the cost is at most the
-// same distance of light at the contact, and SelectShadowLod keeps the error under half a texel.
+// same distance of light at the contact, and SelectLod keeps the error under half a texel.
 float GetShadowLodStandOff( ShadowDrawParams draw, uint instance, GeometryInstance mesh ) {
-    return GetGeometryShadowLodError( LoadGeometryScene( draw.mScene ), mesh, GetGeometryDrawShadowLod( draw.mInstances, instance ) );
+    return GetGeometryLodError( LoadGeometryScene( draw.mScene ), mesh, GetGeometryDrawLod( draw.mInstances, instance ) );
 }
 
 // clip = ViewProjection_face * foliage( M p ). Directional depth is already the rasterizer's
 // projected z, so this exports no world position, radial-depth metadata or material/coverage
 // attributes.
-ShadowOpaqueDirectionalOutput GetOpaqueDirectionalShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
-    GeometryInstance mesh = LoadDrawInstance( draw.mScene, draw.mInstances, instance );
+ShadowOpaqueDirectionalOutput GetOpaqueDirectionalShadowOutput( float4 position, GeometryInstance mesh, float standOff, ShadowDrawParams draw ) {
     float4 world = mul( mesh.mTransform, position );
     world.xyz = DeformFoliagePosition( world.xyz, mesh );
 
@@ -64,19 +63,19 @@ ShadowOpaqueDirectionalOutput GetOpaqueDirectionalShadowOutput( float4 position,
     // away from the light. Never clamped per vertex: a vertex clamped to the far plane bends
     // the depth its whole triangle interpolates ( a 3 km ground of two triangles turned into
     // a caster over the scene ); the rasterizer clips what passes the far plane.
-    float standOff = GetShadowLodStandOff( draw, instance, mesh );
     output.mPosition.z += standOff * length( viewProjection[2].xyz );
 
     return output;
 }
 
+ShadowOpaqueDirectionalOutput GetOpaqueDirectionalShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
+    GeometryInstance mesh = LoadDrawInstance( draw.mScene, draw.mInstances, instance );
+    return GetOpaqueDirectionalShadowOutput( position, mesh, GetShadowLodStandOff( draw, instance, mesh ), draw );
+}
+
 // Point and spot lights also export the world position and light record: their fragment
 // shader writes the radial distance to the light, divided by its range, as depth.
-ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
-    // Position storage and static/cached selection are known before this read.
-    // The mesh record supplies only transform, winding and foliage deformation;
-    // no member of it determines the address of the preceding position fetch.
-    GeometryInstance mesh = LoadDrawInstance( draw.mScene, draw.mInstances, instance );
+ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, GeometryInstance mesh, float standOff, ShadowDrawParams draw ) {
     float4 world = mul( mesh.mTransform, position );
     world.xyz = DeformFoliagePosition( world.xyz, mesh );
 
@@ -84,7 +83,6 @@ ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, Shadow
     ShadowMetadata light = LoadBufferValue<ShadowMetadata>( draw.mRecords, draw.mRecord * sizeof( ShadowRecord ) + ShadowMetadataOffset );
 
     // Radial depth: away from the light is along the ray from it.
-    float standOff = GetShadowLodStandOff( draw, instance, mesh );
     float3 fromLight = world.xyz - light.mPositionRange.xyz;
     float lightDistance = length( fromLight );
 
@@ -100,4 +98,12 @@ ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, Shadow
     output.mFaceFlags = mesh.mFaceFlags;
 
     return output;
+}
+
+ShadowOpaqueOutput GetOpaqueShadowOutput( float4 position, uint instance, ShadowDrawParams draw ) {
+    // Position storage and static/cached selection are known before this read.
+    // The mesh record supplies only transform, winding and foliage deformation;
+    // no member of it determines the address of the preceding position fetch.
+    GeometryInstance mesh = LoadDrawInstance( draw.mScene, draw.mInstances, instance );
+    return GetOpaqueShadowOutput( position, mesh, GetShadowLodStandOff( draw, instance, mesh ), draw );
 }

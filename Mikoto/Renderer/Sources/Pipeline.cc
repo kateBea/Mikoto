@@ -109,6 +109,11 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
+    auto GraphicsPipelineDescription::SetAlphaToCoverage( bool enabled ) -> GraphicsPipelineDescription& {
+        mAlphaToCoverage = enabled;
+        return *this;
+    }
+
     auto GraphicsPipelineDescription::SetMultisampling( Multisampling msaa ) -> GraphicsPipelineDescription& {
         MKT_BEGIN_PROFILER();
         mMultisampling = msaa;

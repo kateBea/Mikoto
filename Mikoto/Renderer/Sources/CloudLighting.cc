@@ -418,7 +418,7 @@ namespace mikoto::renderer {
                 ctx.SetViewport( ViewportState{}.AddViewportAndScissorRect( Viewport{ 0, f32( view.mSize ), 0, f32( view.mSize ), 0, 1 } ) );
 
                 // Records below the capacity are sun maps; local lights store radial depth.
-                ( void )DrawShadowCasters( ctx, scene, mCasters, view.mView, pipelines, view.mRecord < mCapacity, parameters );
+                ( void )DrawShadowCasters( ctx, scene, mCasters, view.mView, view.mRecord < mCapacity ? pipelines.mDirectional : pipelines.mLocal, parameters );
                 ctx.EndRender();
             }
         } ) );

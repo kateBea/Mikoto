@@ -108,7 +108,7 @@ namespace mikoto::renderer::vulkan {
         mMultisampleInfo.rasterizationSamples = GetSampleCount( mDesc.mMultisampling );// TODO: fallback to device max supported
         mMultisampleInfo.minSampleShading = 1.0f;                                      // Optional
         mMultisampleInfo.pSampleMask = nullptr;                                        // Optional
-        mMultisampleInfo.alphaToCoverageEnable = VK_FALSE;                             // Optional
+        mMultisampleInfo.alphaToCoverageEnable = mDesc.mAlphaToCoverage ? VK_TRUE : VK_FALSE;
         mMultisampleInfo.alphaToOneEnable = VK_FALSE;                                  // Optional
 
         // [Depth]

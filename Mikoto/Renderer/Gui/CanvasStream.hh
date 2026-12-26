@@ -68,6 +68,7 @@ namespace mikoto::renderer {
         core::float2 mTargetSize{};
         bool mIsEncoded{ true }; /**< the target holds encoded colours; false for scene radiance */
         core::u64 mTexts{};     /**< address of the CanvasTextRecords */
+        core::u64 mCamera{};    /**< address of the CameraData, for text in the scene ( MKT_CANVAS_IN_SCENE ) */
     };
 
     /**

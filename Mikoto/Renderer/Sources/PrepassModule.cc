@@ -17,6 +17,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtx/compatibility.hpp>
+#include <EASTL/algorithm.h>
 
 #include <Assets/ImageProcessing.hh>
 #include <Assets/Utility.hh>
@@ -38,6 +39,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
 #include <Scene/Components/ScreenContent.hh>
@@ -46,6 +48,15 @@
 #include <Scene/World.hh>
 
 namespace mikoto::renderer {
+
+    // Threads per group of LightCullingAABBGen_Comp, across and down.
+    static constexpr core::u32 kClusterGroupSize{ 8 };
+
+    // Matches ClusterBounds in base/ClusterGrid_Helpers.slang.
+    struct ClusterBounds {
+        core::float4 mCenter{};
+        core::float4 mHalfSize{};
+    };
 
     using namespace mikoto::core;
     using namespace mikoto::scene;
@@ -187,16 +198,13 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER();
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
 
-        auto gpuBufferDesc{ FGBufferDescription{}
-            .SetName( "LightCullingAABBGen_Clusters" )
-            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured )
-            .SetElementsSize( mNumClusters, MKT_SIZEOF( ClusterParameters ) )
-            .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
-        info.mClusterBuffer = graph.Create( gpuBufferDesc );
-        info.mClusterCount = mNumClusters;
-
-        // Known at registration, for the passes that index the clusters before light culling runs ( decals ).
-        info.mGridSize = core::float4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f };
+        // Known at registration, for the passes that index the clusters before the lights are sorted ( decals ).
+        info.mClusterGrid = GetClusterGrid( rhi::GetRenderDimensions( mResolution ) );
+        info.mClusterBounds = graph.Create( FGBufferDescription{}
+            .SetName( "LightCulling_ClusterBounds" )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured )
+            .SetElementsSize( info.mClusterGrid.w, sizeof( ClusterBounds ) )
+            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
         auto pipelineBuilder{ FGPipelineDescription{}
             .SetName( "AABBCluster_Pipeline" )
@@ -207,26 +215,26 @@ namespace mikoto::renderer {
         const auto &camera{ graph.GetData<CameraModuleInfo>() };
 
         graph.AddTask( FGTask::Compute( "ClusterAabbConstruct" )
-            .Writes( info.mClusterBuffer )
+            .Writes( info.mClusterBounds )
             .Reads( camera.mCameraData )
-            .Executes( [this]( ComputeContext &ctx, core::Blackboard &blackboard ) -> void {
+            .Executes( []( ComputeContext &ctx, core::Blackboard &blackboard ) -> void {
                 const auto &aabbData{ blackboard.Get<PrepassModuleInfo>() };
                 const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
 
                 struct ComputeParams {
-                    core::float4 mGridSize{};
-                    core::u64 mAabbBuffer{};
+                    core::uint4 mGrid{};
+                    core::u64 mBounds{};
                     core::u64 mCameraInfoBuffer{};
                 } params{
-                    .mGridSize = glm::vec4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f },
-                    .mAabbBuffer = ctx.GetAddress( aabbData.mClusterBuffer ),
+                    .mGrid = aabbData.mClusterGrid,
+                    .mBounds = ctx.GetAddress( aabbData.mClusterBounds ),
                     .mCameraInfoBuffer = ctx.GetAddress( cameraData.mCameraData )
                 };
 
                 ctx.SetParameters( params );
                 ctx.Bind( aabbData.mAabbGenPipeline );
 
-                ctx.Dispatch( mGridSizeX, mGridSizeY, mGridSizeZ );
+                ctx.Dispatch( ( params.mGrid.x + kClusterGroupSize - 1 ) / kClusterGroupSize, ( params.mGrid.y + kClusterGroupSize - 1 ) / kClusterGroupSize, params.mGrid.z );
             } ) );
     }
 
@@ -235,93 +243,93 @@ namespace mikoto::renderer {
 
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
 
-        auto gpuBufferDesc{ FGBufferDescription{}
-            .SetName( "LightCulling_Clusters" )
-            .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured | renderer::rhi::BufferUsageFlagsBits::CopyDest )
-            .SetSizeBytes( MKT_SIZEOF( LightParameters ) )
-            .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
-        info.mLightsBuffer = graph.Create( gpuBufferDesc );
+        const auto lightBuffer{ [&]( const char *name, const usize bytes ) {
+            return graph.Create( FGBufferDescription{}
+                .SetName( name )
+                .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
+                .SetSizeBytes( bytes )
+                .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+        } };
+        info.mLightReaches = lightBuffer( "LightCulling_Reaches", sizeof( LightReach ) );
+        info.mLightDetails = lightBuffer( "LightCulling_Details", sizeof( LightDetails ) );
+
+        mLightLists.CreateResources( graph, "LightCulling" );
+        info.mLightLists = mLightLists.GetLists();
+        info.mLightIndices = mLightLists.GetIndices();
+
+        info.mLightGrid = graph.Create( FGBufferDescription{}
+            .SetName( "LightCulling_Frame" )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetSizeBytes( sizeof( LightGridFrame ) )
+            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
 
         info.mAreaEmissionSampler = graph.Create( FGSamplerDescription{}
             .SetName( "AreaLight_EmissionSampler" )
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetMipLevels( 32.0f )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
-        info.mLightsBufferCount = kMaxActiveLights;
 
-        auto pipelineBuilder{ FGPipelineDescription{}
-            .SetName( "LightCulling_Pipeline" )
-            .SetPipelineType( renderer::rhi::PipelineType::eCompute )
-            .PushShader( "LightCulling_Comp.slang", FGStageType::eCompute ) };
-        info.mLightCullingPipeline = graph.Create( pipelineBuilder );
+        auto prepare{ FGTask::Transfer( "LightCulling_Prepare" )
+            .CopyDestination( info.mLightReaches )
+            .CopyDestination( info.mLightDetails ) };
+        mLightLists.DeclareResize( prepare );
 
-        graph.AddTask( FGTask::Transfer( "LightCulling_Prepare" )
-            .CopyDestination( info.mLightsBuffer )
-            .Executes( [this]( TransferContext &ctx, core::Blackboard &blackboard ) -> void {
+        graph.AddTask( prepare.Executes( [this]( TransferContext &ctx, core::Blackboard &blackboard ) -> void {
                 auto &data{ blackboard.Get<PrepassModuleInfo>() };
                 const auto *atmosphere{ blackboard.TryGet<AtmosphereModuleInfo>() };
-                SetupLightList( ctx, data.mLightsBuffer, data.mAreaEmissionSampler, atmosphere ? atmosphere->mSunLight : eastl::nullopt );
+                SetupLightList( ctx, data.mAreaEmissionSampler, atmosphere ? atmosphere->mSunLight : eastl::nullopt );
+
+                const auto count{ eastl::max( mActiveLights, 1u ) };
+                ( void )ctx.EnsureBufferCapacity( data.mLightReaches, count * sizeof( LightReach ) );
+                ( void )ctx.EnsureBufferCapacity( data.mLightDetails, count * sizeof( LightDetails ) );
+                mLightLists.Resize( ctx, data.mClusterGrid.w );
 
                 data.mActiveLightCount = mActiveLights;
                 data.mCpuLights = mLights.data();
                 data.mShadowRecordCount = 0;
 
-                for ( core::u32 i{}; i < mActiveLights; ++i ) {
-                    if ( mLights[i].mShadowIndex >= 0 ) {
-                        ++data.mShadowRecordCount;
-                    }
+                // Records keep their place from the whole scene's lights, of which only some are here.
+                for ( const auto &light: mLights ) {
+                    data.mShadowRecordCount = eastl::max( data.mShadowRecordCount, core::as<core::u32>( light.mShadowIndex + 1 ) );
                 }
             } ) );
 
         graph.AddTask( FGTask::Transfer( "LightCulling_Upload" )
-            .CopyDestination( info.mLightsBuffer )
+            .CopyDestination( info.mLightReaches )
+            .CopyDestination( info.mLightDetails )
+            .CopyDestination( info.mLightGrid )
+            .CopySource( info.mLightLists )
+            .CopySource( info.mLightIndices )
             .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<PrepassModuleInfo>() };
+
+                context.UploadValue( info.mLightGrid, 0, LightGridFrame{
+                    .mLists = context.GetAddress( info.mLightLists ),
+                    .mIndices = context.GetAddress( info.mLightIndices ),
+                    .mReaches = context.GetAddress( info.mLightReaches ),
+                    .mDetails = context.GetAddress( info.mLightDetails ),
+                    .mGrid = info.mClusterGrid,
+                    .mSunCount = mSunCount,
+                    .mViewCount = mViewLightCount,
+                    .mLightCount = mActiveLights,
+                    .mCapacity = mLightLists.GetCapacity(),
+                } );
+
                 if ( mActiveLights != 0 ) {
-                    const auto &info{ blackboard.Get<PrepassModuleInfo>() };
-                    context.Upload( info.mLightsBuffer, 0, mLights.data(), mActiveLights * MKT_SIZEOF( LightParameters ) );
+                    context.UploadArray( info.mLightReaches, 0, mLightReaches );
+                    context.UploadArray( info.mLightDetails, 0, mLightDetails );
                 }
             } ) );
 
-        const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
-
-        graph.AddTask( FGTask::Compute( "LightCulling_Compute" )
-            .Writes( info.mClusterBuffer )
-            .Reads( cameraData.mCameraData )
-            .Reads( info.mLightsBuffer )
-            .Executes( [this]( ComputeContext &ctx, core::Blackboard &blackboard ) -> void {
-                const auto &cameraData{ blackboard.Get<CameraModuleInfo>() };
-                auto &lightingData{ blackboard.Get<PrepassModuleInfo>() };
-
-                lightingData.mGridSize = core::float4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f };
-
-                struct ComputeParams {
-                    core::float4 mGridSize{};
-
-                    SPointer mLightsPtr{};
-                    SPointer mClustersPtr{};
-                    SPointer mCameraInfoPtr{};
-
-                    core::u32 mClusterCount{};
-                    core::u32 mActiveLightCount{};
-                } params{
-                    .mGridSize = lightingData.mGridSize,
-
-                    .mLightsPtr = ctx.GetAddress( lightingData.mLightsBuffer ),
-                    .mClustersPtr = ctx.GetAddress( lightingData.mClusterBuffer ),
-                    .mCameraInfoPtr = ctx.GetAddress( cameraData.mCameraData ),
-
-                    .mClusterCount = lightingData.mClusterCount,
-                    .mActiveLightCount = mActiveLights
-                };
-                ctx.SetParameters( params );
-                ctx.Bind( lightingData.mLightCullingPipeline );
-
-                // Large light sets share each cluster's tests across a group.
-                // Small sets keep one lane per cluster to avoid group overhead.
-                const auto workgroupCount{ mActiveLights <= kLightCullingGroupSize ? ( mNumClusters + kLightCullingGroupSize - 1 ) / kLightCullingGroupSize : mNumClusters };
-
-                ctx.Dispatch( workgroupCount, 1, 1 );
-            } ) );
+        mLightLists.RegisterBinning( graph, ClusterBinningDescription{
+            .mShader = "LightCulling_Comp.slang",
+            .mReads = [reaches = info.mLightReaches, details = info.mLightDetails]( FGTask &task ) {
+                task.Reads( reaches )
+                    .Reads( details );
+            },
+            .mItems = info.mLightGrid,
+            .mItemCount = [this] { return mViewLightCount - mSunCount; },
+        } );
     }
 
     // LightParameters.mAreaEmission.z on a point or spot light: an IES profile in the emission slot
@@ -420,10 +428,6 @@ namespace mikoto::renderer {
         eastl::array<core::u32, 3> shadowSlots{};
 
         for ( auto &lightEntity: lightsView ) {
-            if ( lightsCount >= kMaxActiveLights ) {
-                break;
-            }
-
             const scene::TagComponent &tag{ registry.get<scene::TagComponent>( lightEntity ) };
             const scene::LightComponent &lightComp{ registry.get<scene::LightComponent>( lightEntity ) };
             const scene::TransformComponent &transformCom{ registry.get<scene::TransformComponent>( lightEntity ) };
@@ -560,6 +564,8 @@ namespace mikoto::renderer {
                             uboLight.mAreaEmissionUv = float4{ 1.0f, 1.0f, 0.0f, 0.0f };
                         }
                         else if ( sourceMaterial ) {
+                            sourceMaterial->RequestTextures();
+
                             if ( !( sourceMaterial->IsTextureUsed( map ) && sourceMaterial->HasTexture( map ) ) ) {
                                 map = material::MapType::eBaseColor;
                             }
@@ -608,7 +614,7 @@ namespace mikoto::renderer {
         // Reuse the regular point-light path for ground/character illumination.
         // The flash state is shared with the cloud shader; no helper scene entities.
         for ( const auto [entity, cloud, tag, transform]: registry.view<CloudComponent, TagComponent, TransformComponent>().each() ) {
-            if ( !tag.IsActive() || lightsCount >= kMaxActiveLights ) {
+            if ( !tag.IsActive() ) {
                 continue;
             }
 
@@ -647,38 +653,138 @@ namespace mikoto::renderer {
         common.mPreparedSettingsRevision = state->GetRevision();
     }
 
+    // How far a light reaches from its position, its own shape included.
+    static auto GetLightReach( const LightParameters &light ) -> f32 {
+        if ( light.mActiveLightType != as<i32>( LightType::eAreaLight ) ) {
+            return light.mRadius;
+        }
+
+        // The extents of the shapes, as in LightCulling_Comp.slang.
+        const auto shape{ static_cast<AreaLightShape>( as<u32>( light.mPosition.w ) ) };
+        const f32 extent{ shape == AreaLightShape::eRectangle ? glm::length( float2{ light.mAreaAxisX.w, light.mAreaAxisY.w } ) :
+            ( shape == AreaLightShape::eTube ? light.mAreaAxisX.w : 0.0f ) + light.mPadding };
+        return light.mRadius + extent;
+    }
+
+    // Whether a sphere touches a clip volume. The rows of the matrix are its planes: for a point p
+    // inside, w +- x, w +- y, z and w - z of M p are all positive.
+    static auto IsSphereInside( const float4x4 &viewProjection, const float3 &center, const f32 radius ) -> bool {
+        const auto rows{ glm::transpose( viewProjection ) };
+        const eastl::array<float4, 6> planes{ rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1], rows[3] - rows[1], rows[2], rows[3] - rows[2] };
+
+        return eastl::all_of( planes.begin(), planes.end(), [&]( const float4 &plane ) {
+            return glm::dot( float3{ plane }, center ) + plane.w >= -radius * glm::length( float3{ plane } );
+        } );
+    }
+
     auto PrepassModule::SetupLightList(
-        TransferContext &ctx, FGBufferHandle lightBuffer,
-        FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void {
+        TransferContext &ctx, FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
+        mLights.clear();
+        mLightReaches.clear();
+        mLightDetails.clear();
+        mSunCount = 0;
+        mViewLightCount = 0;
         mActiveLights = 0;
 
         if ( !mScene ) {
             return;
         }
 
-        auto state{ mScene->GetRenderState() };
-        const auto &common{ state->GetLights() };
+        const auto &common{ mScene->GetRenderState()->GetLights() };
 
         // Only descriptor-bearing records are view-local. Transform extraction,
         // area-emitter geometry, shadow slot assignment and lightning run once.
-        mLights = common.mLights;
-        mActiveLights = core::as<core::u32>( mLights.size() );
-        for ( core::u32 index{}; index < mActiveLights; ++index ) {
-            auto &light{ mLights[index] };
-            if ( light.mActiveLightType == core::as<core::i32>( LightType::eDirectional ) ) {
+        const auto append{ [&]( core::usize index ) {
+            auto &light{ mLights.emplace_back( common.mLights[index] ) };
+
+            if ( light.mActiveLightType == as<i32>( LightType::eDirectional ) ) {
                 light.mDirection.w = sunLight && common.mActorIDs[index] == *sunLight ? 1.0f : 0.0f;
             }
+
             if ( const auto &texture{ common.mEmissionTextures[index] } ) {
                 light.mAreaEmission.x = ctx.GetExternalSRV( texture );
                 light.mAreaEmission.y = ctx.GetSampler( emissionSampler );
             }
+        } };
+
+        // The order of LightGridFrame: suns, lights in the view, lights only a wider capture sees.
+        // Everything else lights nothing this frame.
+        mCaptureLights.clear();
+
+        for ( core::usize index{}; index < common.mLights.size(); ++index ) {
+            if ( common.mLights[index].mActiveLightType == as<i32>( LightType::eDirectional ) ) {
+                append( index );
+            }
         }
 
-        if ( mActiveLights != 0 ) {
-            ctx.EnsureBufferCapacity( lightBuffer, mActiveLights * MKT_SIZEOF( LightParameters ) );
+        mSunCount = as<u32>( mLights.size() );
+
+        const auto view{ mCamera ? mCamera->GetViewProjection() : float4x4{ 1.0f } };
+        const auto capture{ glm::scale( float4x4{ 1.0f }, float3{ 1.0f / kWaterRefractionGuardBand, 1.0f / kWaterRefractionGuardBand, 1.0f } ) * view };
+
+        for ( core::usize index{}; index < common.mLights.size() && mLights.size() < kMaxActiveLights; ++index ) {
+            const auto &light{ common.mLights[index] };
+
+            if ( light.mActiveLightType == as<i32>( LightType::eDirectional ) ) {
+                continue;
+            }
+
+            const float3 position{ light.mPosition };
+            const f32 reach{ GetLightReach( light ) };
+
+            if ( !mCamera || IsSphereInside( view, position, reach ) ) {
+                append( index );
+            }
+            else if ( IsSphereInside( capture, position, reach ) ) {
+                mCaptureLights.push_back( index );
+            }
         }
+
+        mViewLightCount = as<u32>( mLights.size() );
+
+        for ( const auto index: mCaptureLights ) {
+            append( index );
+        }
+
+        mActiveLights = as<u32>( mLights.size() );
+
+        for ( const auto &light: mLights ) {
+            mLightReaches.push_back( {
+                .mPosition = light.mPosition,
+                .mDirection = light.mDirection,
+                .mCutOff = light.mCutOff,
+                .mOuterCutOff = light.mOuterCutOff,
+                .mRadius = light.mRadius,
+                .mActiveLightType = light.mActiveLightType,
+            } );
+            mLightDetails.push_back( {
+                .mDiffuse = light.mDiffuse,
+                .mAreaAxisX = light.mAreaAxisX,
+                .mAreaAxisY = light.mAreaAxisY,
+                .mAreaEmission = light.mAreaEmission,
+                .mAreaEmissionUv = light.mAreaEmissionUv,
+                .mIntensity = light.mIntensity,
+                .mShadowIndex = light.mShadowIndex,
+                .mShadowSlot = light.mShadowSlot,
+                .mPadding = light.mPadding,
+            } );
+        }
+    }
+
+    auto PrepassModule::GetLightStatistics() const -> const ClusterListStatistics & {
+        return mLightLists.GetStatistics();
+    }
+
+    auto ReadLights( FGTask &task, const FrameGraph &graph ) -> void {
+        const auto &info{ graph.GetData<PrepassModuleInfo>() };
+
+        task.Reads( info.mLightLists )
+            .Reads( info.mLightIndices )
+            .Reads( info.mLightReaches )
+            .Reads( info.mLightDetails )
+            .Reads( info.mLightGrid );
     }
 
     auto PrepassModule::SetGBufferGeometryEnabled( bool enabled ) -> void {
@@ -695,21 +801,21 @@ namespace mikoto::renderer {
         auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
         auto dimensions{ InferDimensions( mResolution ) };
 
-        // Raster guides are render targets; the visibility resolve stores them from compute.
+        // Drawn here, or stored by a compute shader from the visibility buffer ( SurfaceModule ).
         auto guideUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource };
 
         if ( info.mVisibilityBufferEnabled ) {
             guideUsage |= renderer::rhi::TextureUsageFlagsBits::UnorderedAccess;
         }
 
-        auto positionDesc{ FGTextureDescription{}
-            .SetName( "GBuffer_Position" )
+        auto distanceDesc{ FGTextureDescription{}
+            .SetName( "GBuffer_Distance" )
             .SetWidth( core::as<core::i32>( dimensions.first ) )
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetUsage( guideUsage )
-            .SetFormat( renderer::rhi::Format::eRGBA32_FLOAT ) };
-        info.mGBufferPositionTarget = graph.Create( positionDesc );
+            .SetFormat( renderer::rhi::Format::eR32_FLOAT ) };
+        info.mGBufferDistanceTarget = graph.Create( distanceDesc );
 
         auto normalDesc{ FGTextureDescription{}
             .SetName( "GBuffer_Normal" )
@@ -739,10 +845,7 @@ namespace mikoto::renderer {
             .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT ) };
         info.mGBufferEmissiveTarget = graph.Create( emissiveDesc );
 
-        // Same targets and consumers; the guides come from the visibility IDs
-        // instead of a third raster of the scene.
         if ( info.mVisibilityBufferEnabled ) {
-            RegisterVisibilityResolve( graph );
             return;
         }
 
@@ -756,7 +859,7 @@ namespace mikoto::renderer {
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .SetDepthWrite( false )
             .SetDepthTest( true )
-            .AddColorFormat( renderer::rhi::Format::eRGBA32_FLOAT )
+            .AddColorFormat( renderer::rhi::Format::eR32_FLOAT )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
             .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
             .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
@@ -770,7 +873,7 @@ namespace mikoto::renderer {
         auto task{ FGTask::Raster( "GBuffer" ) };
 
         task.ColorAttachment( info.mGBufferColorTarget )
-            .ColorAttachment( info.mGBufferPositionTarget )
+            .ColorAttachment( info.mGBufferDistanceTarget )
             .ColorAttachment( info.mGBufferNormalTarget )
             .ColorAttachment( info.mGBufferContourTarget )
             .ColorAttachment( info.mGBufferEmissiveTarget );
@@ -809,7 +912,7 @@ namespace mikoto::renderer {
             const auto graphicsState{ RenderBeginDescription{}
                 .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
                 .AddDepthTarget( prepassData.mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
-                .AddRenderTarget( prepassData.mGBufferPositionTarget, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear )
+                .AddRenderTarget( prepassData.mGBufferDistanceTarget, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear )
                 .AddRenderTarget( prepassData.mGBufferNormalTarget, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear )
                 .AddRenderTarget( prepassData.mGBufferColorTarget, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear )
                 .AddRenderTarget( prepassData.mGBufferEmissiveTarget, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear )
@@ -849,7 +952,7 @@ namespace mikoto::renderer {
         // longer depends on mesh shaders.
         info.mVisibilityBufferEnabled = mVisibilityBufferRequested;
 
-        // Color attachment for debugging. The visibility resolve writes it in compute.
+        // The depth view. From the visibility buffer a compute shader writes it.
         auto colorUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource };
 
         if ( info.mVisibilityBufferEnabled ) {
@@ -931,6 +1034,228 @@ namespace mikoto::renderer {
         }
     }
 
+    auto PrepassModule::RegisterClusterDepth( FrameGraph &graph, VirtualPhase phase ) -> void {
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+        const auto &view{ graph.GetData<GeometryViewInfo>() };
+        const auto &camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+        auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
+
+        if ( !view.mClusters || ( phase == VirtualPhase::eSecond && !view.mOcclusion ) ) {
+            return;
+        }
+
+        MKT_ASSERT( info.mVisibilityBufferEnabled, "Clusters are only drawn into the visibility buffer." );
+
+        if ( phase == VirtualPhase::eFirst ) {
+            const auto create{ [&]( const char *name, const char *pixel ) {
+                return graph.Create( FGPipelineDescription{}
+                    .SetName( name )
+                    .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
+                    .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
+                    .SetDepthFormat( renderer::rhi::Format::eD32 )
+                    .SetCullMode( renderer::rhi::CullMode::eNone )
+                    .SetDepthWrite( true )
+                    .SetDepthTest( true )
+                    .AddColorFormat( renderer::rhi::Format::eRG32_UINT )
+                    .PushShader( "VirtualVisibility_Mesh.slang", FGStageType::eMesh )
+                    .PushShader( pixel, FGStageType::ePixel ) );
+            } };
+            info.mClusterPipelines = { create( "VisibilityBuffer_Clusters", "VisibilityBuffer_OpaqueFrag.slang" ),
+                create( "VisibilityBuffer_CoverageClusters", "VisibilityBuffer_Frag.slang" ) };
+        }
+
+        auto task{ FGTask::Raster( phase == VirtualPhase::eFirst ? "DepthPrePass_Clusters" : "DepthPrePass_ClustersRecovery" ) };
+        task.ColorAttachment( info.mVisibilityTarget )
+            .DepthAttachment( info.mPrepassDepthTarget )
+            .Reads( FGPipelineStage::ePixelShader, scene.mMaterialBuffer )
+            .Reads( FGPipelineStage::eMeshShader, camera );
+        UseGeometryScene( task, scene, FGPipelineStage::eMeshShader );
+        view.mClusters->Use( task, FGPipelineStage::eMeshShader );
+
+        graph.AddTask( task.RunsWhen( [clusters = view.mClusters] { return clusters->IsActive(); } )
+            .Executes( [this, phase]( RasterContext &context, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<PrepassModuleInfo>() };
+                const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+                const auto &clusters{ *blackboard.Get<GeometryViewInfo>().mClusters };
+
+                if ( !scene.mMeshesVisible ) {
+                    return;
+                }
+
+                // Matches VirtualVisibilityParameters ( VirtualVisibility_Mesh.slang ).
+                struct DrawParameters {
+                    core::u64 mScene{};
+                    core::u64 mInstances{};
+                    core::u64 mCamera{};
+                    core::u64 mMaterials{};
+                    core::u32 mSampler{};
+                    core::u32 mCapacity{};
+                    core::u64 mHead{};
+                } parameters{
+                    .mScene = context.GetAddress( scene.mSceneBuffer ),
+                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mMaterials = context.GetAddress( scene.mMaterialBuffer ),
+                    .mSampler = context.GetSampler( scene.mMaterialSampler ),
+                    .mCapacity = clusters.GetCapacity(),
+                };
+
+                const auto [width, height]{ InferDimensions( mResolution ) };
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                    .AddDepthTarget( info.mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
+                    .AddRenderTarget( info.mVisibilityTarget, renderer::rhi::Color{ 0, 0, 0, 0 }, renderer::rhi::LoadOp::eLoad ) );
+                context.SetViewport( renderer::rhi::ViewportState{}
+                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( width ), core::as<core::f32>( height ) ) ) );
+
+                for ( const auto list: { VirtualList::eOpaque, VirtualList::eMask } ) {
+                    parameters.mInstances = clusters.GetClusters( context, phase, 0, list );
+                    parameters.mHead = clusters.GetHead( context, phase, 0, list );
+                    context.Bind( info.mClusterPipelines[core::as<core::usize>( list )] );
+                    context.SetParameters( parameters );
+                    clusters.Draw( context, phase, 0, list );
+                }
+
+                context.EndRender();
+            } ) );
+
+        if ( view.mClusters->ListsSmall() ) {
+            RegisterSmallClusters( graph, phase );
+        }
+    }
+
+    auto PrepassModule::RegisterSmallClusters( FrameGraph &graph, const VirtualPhase phase ) -> void {
+        constexpr core::usize kPixelBytes{ sizeof( core::u64 ) };
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+        const auto &camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+        const auto *clusters{ graph.GetData<GeometryViewInfo>().mClusters };
+        auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
+        const auto [width, height]{ InferDimensions( mResolution ) };
+        const core::uint2 size{ width, height };
+
+        if ( phase == VirtualPhase::eFirst ) {
+            const auto createCompute{ [&]( const char *name, const char *shader ) {
+                return graph.Create( FGPipelineDescription{}
+                    .SetName( name )
+                    .SetPipelineType( renderer::rhi::PipelineType::eCompute )
+                    .PushShader( shader, FGStageType::eCompute ) );
+            } };
+
+            info.mSmallClusterTarget = graph.Create( FGBufferDescription{}
+                .SetName( "SmallClusters_Target" )
+                .SetSizeBytes( core::usize{ size.x } * size.y * kPixelBytes )
+                .SetUsage( renderer::rhi::BufferUsageFlagsBits::Structured )
+                .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) );
+            info.mSmallClusterClearPipeline = createCompute( "SmallClusters_ClearPipeline", "VirtualRasterClear_Comp.slang" );
+            info.mSmallClusterPipeline = createCompute( "SmallClusters_Pipeline", "VirtualRaster_Comp.slang" );
+            info.mSmallClusterMergePipeline = graph.Create( FGPipelineDescription{}
+                .SetName( "SmallClusters_MergePipeline" )
+                .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
+                .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
+                .SetDepthFormat( renderer::rhi::Format::eD32 )
+                .SetCullMode( renderer::rhi::CullMode::eNone )
+                .SetDepthWrite( true )
+                .SetDepthTest( true )
+                .AddColorFormat( renderer::rhi::Format::eRG32_UINT )
+                .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+                .PushShader( "VirtualRasterMerge_Frag.slang", FGStageType::ePixel ) );
+        }
+
+        auto draw{ FGTask::Compute( phase == VirtualPhase::eFirst ? "SmallClusters" : "SmallClustersRecovery" ) };
+        draw.Reads( camera ).ReadsWrites( info.mSmallClusterTarget );
+        UseGeometryScene( draw, scene, FGPipelineStage::eComputeShader );
+        clusters->Use( draw, FGPipelineStage::eComputeShader );
+
+        graph.AddTask( draw.RunsWhen( [clusters] { return clusters->IsActive(); } )
+            .Executes( [clusters, phase, size]( ComputeContext &context, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<PrepassModuleInfo>() };
+                const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+                const auto target{ context.GetAddress( info.mSmallClusterTarget ) };
+
+                // The second phase adds to what the first drew: merging that again changes nothing.
+                if ( phase == VirtualPhase::eFirst ) {
+                    constexpr core::u32 kClearGroupSize{ 8 };
+
+                    // Matches Parameters of VirtualRasterClear_Comp.slang.
+                    struct ClearParameters {
+                        core::u64 mTarget{};
+                        core::uint2 mSize{};
+                    } parameters{ .mTarget = target, .mSize = size };
+
+                    context.Bind( info.mSmallClusterClearPipeline );
+                    context.SetParameters( parameters );
+                    context.Dispatch( ( size.x + kClearGroupSize - 1 ) / kClearGroupSize, ( size.y + kClearGroupSize - 1 ) / kClearGroupSize, 1 );
+                    context.WaitForBufferWrites();
+                }
+
+                if ( !scene.mMeshesVisible ) {
+                    return;
+                }
+
+                // Matches Parameters of VirtualRaster_Comp.slang.
+                struct DrawParameters {
+                    core::u64 mScene{};
+                    core::u64 mClusters{};
+                    core::u64 mHead{};
+                    core::u64 mCamera{};
+                    core::u64 mTarget{};
+                    core::u32 mFirstEntry{};
+                    core::u32 mCapacity{};
+                    core::uint2 mSize{};
+                } parameters{
+                    .mScene = context.GetAddress( scene.mSceneBuffer ),
+                    .mClusters = clusters->GetClusters( context, phase, 0, VirtualList::eSmall ),
+                    .mHead = clusters->GetHead( context, phase, 0, VirtualList::eSmall ),
+                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mTarget = target,
+                    .mFirstEntry = clusters->GetFirstEntry( phase, 0, VirtualList::eSmall ),
+                    .mCapacity = clusters->GetCapacity(),
+                    .mSize = size,
+                };
+
+                context.Bind( info.mSmallClusterPipeline );
+                context.SetParameters( parameters );
+                clusters->Draw( context, phase, 0, VirtualList::eSmall );
+            } ) );
+
+        auto merge{ FGTask::Raster( phase == VirtualPhase::eFirst ? "SmallClusters_Merge" : "SmallClusters_MergeRecovery" ) };
+        merge.ColorAttachment( info.mVisibilityTarget )
+            .DepthAttachment( info.mPrepassDepthTarget )
+            .Reads( FGPipelineStage::ePixelShader, info.mSmallClusterTarget )
+            .Reads( FGPipelineStage::ePixelShader, clusters->GetAllClusters() );
+
+        graph.AddTask( merge.RunsWhen( [clusters] { return clusters->IsActive(); } )
+            .Executes( [clusters, size]( RasterContext &context, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<PrepassModuleInfo>() };
+
+                if ( !blackboard.Get<GeometrySceneInfo>().mMeshesVisible ) {
+                    return;
+                }
+
+                // Matches Parameters of VirtualRasterMerge_Frag.slang.
+                struct MergeParameters {
+                    core::u64 mTarget{};
+                    core::u64 mClusters{};
+                    core::u32 mWidth{};
+                    core::u32 mPadding{};
+                } parameters{
+                    .mTarget = context.GetAddress( info.mSmallClusterTarget ),
+                    .mClusters = context.GetAddress( clusters->GetAllClusters() ),
+                    .mWidth = size.x,
+                };
+
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( size.x ), core::as<core::i32>( size.y ) } )
+                    .AddDepthTarget( info.mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
+                    .AddRenderTarget( info.mVisibilityTarget, renderer::rhi::Color{ 0, 0, 0, 0 }, renderer::rhi::LoadOp::eLoad ) );
+                context.SetViewport( renderer::rhi::ViewportState{}
+                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( size.x ), core::as<core::f32>( size.y ) ) ) );
+                context.Bind( info.mSmallClusterMergePipeline );
+                context.SetParameters( parameters );
+                context.Draw( 3 );
+                context.EndRender();
+            } ) );
+    }
+
     auto PrepassModule::RegisterDepthStream( FrameGraph &graph, const char *name, GeometryStream stream, bool clear ) -> void {
         const auto &prepassData{ graph.GetData<PrepassModuleInfo>() };
         const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
@@ -974,7 +1299,7 @@ namespace mikoto::renderer {
             const auto load{ clear ? renderer::rhi::LoadOp::eClear : renderer::rhi::LoadOp::eLoad };
 
             // The debug color clears to black; hardware depth uses ordinary Z (far = 1).
-            // The visibility IDs clear to zero; the resolve treats far depth as empty.
+            // The visibility IDs clear to zero; later passes treat far depth as empty.
             ctx.BeginRender( RenderBeginDescription{}
                 .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
                 .AddDepthTarget( prepassData.mPrepassDepthTarget, load )
@@ -1001,84 +1326,6 @@ namespace mikoto::renderer {
             }
 
             ctx.EndRender();
-        } ) );
-    }
-
-    auto PrepassModule::RegisterVisibilityResolve( FrameGraph &graph ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-        auto &info{ graph.GetOrCreate<PrepassModuleInfo>() };
-
-        info.mVisibilityResolvePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "VisibilityBuffer_ResolvePipeline" )
-            .SetPipelineType( renderer::rhi::PipelineType::eCompute )
-            .PushShader( "VisibilityBufferResolve_Comp.slang", FGStageType::eCompute ) );
-
-        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-        const auto &cameraPassData{ graph.GetData<CameraModuleInfo>() };
-
-        auto task{ FGTask::Compute( "VisibilityBuffer_Resolve" ) };
-
-        for ( const auto target: { info.mGBufferPositionTarget, info.mGBufferNormalTarget,
-                  info.mGBufferColorTarget, info.mGBufferEmissiveTarget,
-                  info.mGBufferContourTarget, info.mDepthPrepassColorTarget } ) {
-            task.Writes( target );
-        }
-
-        task.Reads( info.mVisibilityTarget )
-            .Reads( info.mPrepassDepthTarget )
-            .Reads( cameraPassData.mCameraData );
-
-        // The resolve re-fetches each pixel's triangle: scene tables plus its indices.
-        UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
-        task.Reads( scene.mIndexBuffer );
-
-        graph.AddTask( task.Executes( [this]( ComputeContext &ctx, core::Blackboard &b ) -> void {
-            const auto &prepassData{ b.Get<PrepassModuleInfo>() };
-            const auto &scene{ b.Get<GeometrySceneInfo>() };
-            const auto &cameraPassData{ b.Get<CameraModuleInfo>() };
-
-            // Same condition as the forward G-buffer pass: guides are cleared
-            // when neither material previews nor contours need geometry.
-            const bool geometryEnabled{ mGBufferGeometryEnabled || scene.mHasStylizedContours };
-
-            // Matches VisibilityBufferResolve_Comp VisibilityResolveParameters.
-            struct Parameters {
-                core::u64 mScene{};
-                core::u64 mCamera{};
-                core::u64 mMaterials{};
-                core::u32 mVisibility{};
-                core::u32 mDepth{};
-                core::u32 mPosition{};
-                core::u32 mNormal{};
-                core::u32 mColor{};
-                core::u32 mEmissive{};
-                core::u32 mContour{};
-                core::u32 mDepthColor{};
-                core::u32 mSampler{};
-                core::u32 mGeometryEnabled{};
-            } parameters{
-                .mScene = ctx.GetAddress( scene.mSceneBuffer ),
-                .mCamera = ctx.GetAddress( cameraPassData.mCameraData ),
-                .mMaterials = ctx.GetAddress( scene.mMaterialBuffer ),
-                .mVisibility = ctx.GetSRV( prepassData.mVisibilityTarget ),
-                .mDepth = ctx.GetSRV( prepassData.mPrepassDepthTarget ),
-                .mPosition = ctx.GetUAV( prepassData.mGBufferPositionTarget ),
-                .mNormal = ctx.GetUAV( prepassData.mGBufferNormalTarget ),
-                .mColor = ctx.GetUAV( prepassData.mGBufferColorTarget ),
-                .mEmissive = ctx.GetUAV( prepassData.mGBufferEmissiveTarget ),
-                .mContour = ctx.GetUAV( prepassData.mGBufferContourTarget ),
-                .mDepthColor = ctx.GetUAV( prepassData.mDepthPrepassColorTarget ),
-                .mSampler = ctx.GetSampler( scene.mMaterialSampler ),
-                .mGeometryEnabled = geometryEnabled ? 1u : 0u,
-            };
-
-            const auto dimensions{ InferDimensions( mResolution ) };
-            const core::u32 width{ core::as<core::u32>( dimensions.first ) };
-            const core::u32 height{ core::as<core::u32>( dimensions.second ) };
-
-            ctx.Bind( prepassData.mVisibilityResolvePipeline );
-            ctx.SetParameters( parameters );
-            ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
         } ) );
     }
 }// namespace mikoto::renderer

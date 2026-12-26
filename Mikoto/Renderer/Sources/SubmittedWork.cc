@@ -21,10 +21,11 @@
 
 namespace mikoto::renderer::rhi {
 
-    auto SubmittedWork::Add( const core::u64 value, const SubmitInfo &submitInfo ) -> void {
+    auto SubmittedWork::Add( const core::u64 value, const SubmitInfo &submitInfo, eastl::vector<core::u64> recordings ) -> void {
         Submission submission{
             .mValue = value,
             .mCommands = { submitInfo.mCommands.begin(), submitInfo.mCommands.end() },
+            .mRecordings = eastl::move( recordings ),
         };
 
         submission.mFences.reserve( submitInfo.mWaits.size() + submitInfo.mSignals.size() );
@@ -41,7 +42,7 @@ namespace mikoto::renderer::rhi {
         mSubmissions.push_back( eastl::move( submission ) );
     }
 
-    auto SubmittedWork::Collect( const core::u64 completed ) -> void {
+    auto SubmittedWork::Collect( const core::u64 completed, ResourceLifetimes *lifetimes ) -> void {
         MKT_BEGIN_PROFILER();
         eastl::vector<Submission> finished{};
 
@@ -54,12 +55,20 @@ namespace mikoto::renderer::rhi {
             }
         }
 
+        if ( lifetimes ) {
+            for ( const auto &submission: finished ) {
+                for ( const auto recording: submission.mRecordings ) {
+                    lifetimes->EndRecording( recording );
+                }
+            }
+        }
+
         // Without the lock: the last handle to a list destroys it here.
         finished.clear();
     }
 
-    auto SubmittedWork::Clear() -> void {
-        Collect( eastl::numeric_limits<core::u64>::max() );
+    auto SubmittedWork::Clear( ResourceLifetimes *lifetimes ) -> void {
+        Collect( eastl::numeric_limits<core::u64>::max(), lifetimes );
     }
 
     auto SubmittedWork::GetCount() const -> core::usize {

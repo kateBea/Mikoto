@@ -130,9 +130,9 @@ namespace mikoto::renderer {
     // =================================================
 
     FGPassRecording::FGPassRecording( FrameGraphPass &pass, const FGNodeControl &control, FGResourceManager &resources, rhi::IGpuDevice *device,
-        FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands,
+        rhi::IPipelineLayout *layout, rhi::ICommandList &commands,
         GpuProfiler *profiler )
-        : mPass{ pass }, mControl{ control }, mResources{ resources }, mDevice{ device }, mDescriptors{ descriptors }, mLayout{ layout }, mCommands{ commands }, mGpuProfiler{ profiler } {
+        : mPass{ pass }, mControl{ control }, mResources{ resources }, mDevice{ device }, mLayout{ layout }, mCommands{ commands }, mGpuProfiler{ profiler } {
     }
 
     auto FGPassRecording::GetGpuProfiler() const -> GpuProfiler * {
@@ -147,12 +147,14 @@ namespace mikoto::renderer {
         return mResources;
     }
 
-    auto FGPassRecording::GetDescriptors() -> FrameGraphDescriptorAllocator & {
-        if ( !mDescriptors ) {
-            MKT_THROW_LOGIC_ERROR( "This frame graph has no bindless table; bind resources by slot." );
+    auto FGPassRecording::GetDescriptors() -> rhi::DescriptorHeap & {
+        auto *heap{ mDevice->GetDescriptorHeap() };
+
+        if ( !heap ) {
+            MKT_THROW_LOGIC_ERROR( "This device has no descriptor heap; bind resources by slot." );
         }
 
-        return *mDescriptors;
+        return *heap;
     }
 
     auto FGPassRecording::GetLayout() -> rhi::IPipelineLayout & {
@@ -168,7 +170,7 @@ namespace mikoto::renderer {
     }
 
     auto FGPassRecording::IsBindless() const -> bool {
-        return mDescriptors != nullptr;
+        return mLayout != nullptr;
     }
 
     auto FGPassRecording::GetCommands() -> rhi::ICommandList & {
@@ -409,11 +411,11 @@ namespace mikoto::renderer {
     }
 
     auto PassContext::GetSRV( FGTextureHandle texture ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateTextureIndex_SRV( mRecording.LookUpTexture( texture ) );
+        return mRecording.GetDescriptors().GetIndex( *mRecording.LookUpTexture( texture ) );
     }
 
     auto PassContext::GetSRV( FGBufferHandle buffer ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateBufferIndex_SRV( mRecording.LookUpBuffer( buffer ) );
+        return mRecording.GetDescriptors().GetIndex( *mRecording.LookUpBuffer( buffer ) );
     }
 
     auto PassContext::GetSRV( FGAccelerationStructureHandle structure ) -> core::u32 {
@@ -422,22 +424,22 @@ namespace mikoto::renderer {
         auto &resource{ mRecording.GetResources().Get( structure.mHandle ) };
         auto *native{ core::checked_cast<rhi::IAccelerationStructure *>( resource.mResource.GetPtr() ) };
 
-        return mRecording.GetDescriptors().AllocateAccelerationStructureIndex( native );
+        return mRecording.GetDescriptors().GetIndex( *native );
     }
 
-    auto PassContext::GetUAV( FGTextureHandle texture ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateTextureIndex_UAV( mRecording.LookUpTexture( texture ) );
+    auto PassContext::GetUAV( FGTextureHandle texture, core::u32 mip ) -> core::u32 {
+        return mRecording.GetDescriptors().GetStorageIndex( *mRecording.LookUpTexture( texture ), mip );
     }
 
     auto PassContext::GetUAV( FGBufferHandle buffer ) -> core::u32 {
-        return mRecording.GetDescriptors().AllocateBufferIndex_UAV( mRecording.LookUpBuffer( buffer ) );
+        return mRecording.GetDescriptors().GetStorageIndex( *mRecording.LookUpBuffer( buffer ) );
     }
 
     auto PassContext::GetSampler( FGSamplerHandle sampler ) -> core::u32 {
         auto &resource{ mRecording.GetResources().Get( sampler.mHandle ) };
         auto *native{ core::checked_cast<rhi::ISampler *>( resource.mResource.GetPtr() ) };
 
-        return mRecording.GetDescriptors().AllocateSamplerIndex( native );
+        return mRecording.GetDescriptors().GetIndex( *native );
     }
 
     auto PassContext::GetExternalSRV( rhi::TextureHandle texture ) -> core::u32 {
@@ -445,7 +447,7 @@ namespace mikoto::renderer {
             MKT_THROW_INVALID_ARGUMENT( "An external texture index requires a texture." );
         }
 
-        return mRecording.GetDescriptors().AllocateExternalTextureIndex( texture.GetPtr() );
+        return mRecording.GetDescriptors().GetIndex( *texture );
     }
 
     auto PassContext::BeginDebugLabel( const eastl::string_view name ) -> void {
@@ -543,7 +545,7 @@ namespace mikoto::renderer {
             return;
         }
 
-        auto table{ mRecording.GetDescriptors().GetDescriptorTable() };
+        auto table{ mRecording.GetDescriptors().GetTable() };
         auto &commands{ mRecording.GetCommands() };
 
         // Graphics, compute and ray tracing keep separate binding state: bind the
@@ -611,6 +613,29 @@ namespace mikoto::renderer {
     auto ComputeContext::DispatchIndirect( FGBufferHandle arguments, core::u32 offset ) -> void {
         mRecording.PrepareWork();
         mRecording.GetCommands().DispatchIndirect( mRecording.GetBuffer( arguments ), offset );
+    }
+
+    auto ComputeContext::WaitForWrites( FGTextureHandle texture ) -> void {
+        mRecording.GetCommands().SetBarrier( rhi::BarrierDescription{}.AddTexture( rhi::TextureBarrierDescription{}
+            .SetTexture( mRecording.GetTexture( texture ) )
+            .SetSubresourceSet( rhi::kAllSubResources )
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::ComputeShader )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::ShaderStorageWrite )
+            .SetBeforeLayout( rhi::TextureLayoutBits::UnorderedAccess )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::ComputeShader )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::ShaderStorageRead | rhi::BarrierAccessFlagsBits::ShaderStorageWrite )
+            .SetAfterLayout( rhi::TextureLayoutBits::UnorderedAccess ) ) );
+    }
+
+    auto ComputeContext::WaitForBufferWrites() -> void {
+        rhi::BarrierDescription barrier{};
+        barrier.mMemory.push_back( rhi::MemoryBarrierDescription{
+            .mStageBefore = rhi::PipelineStageFlagsBits::ComputeShader,
+            .mAccessBefore = rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
+            .mStageAfter = rhi::PipelineStageFlagsBits::ComputeShader,
+            .mAccessAfter = rhi::BarrierAccessFlagsBits::ShaderStorageRead | rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
+        } );
+        mRecording.GetCommands().SetBarrier( barrier );
     }
 
     auto ComputeContext::DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void {
@@ -709,6 +734,7 @@ namespace mikoto::renderer {
             .mNormalRoughness = texture( dispatch.mNormalRoughness ),
             .mDepth = texture( dispatch.mDepth ),
             .mMotion = texture( dispatch.mMotion ),
+            .mSpecularHitDistance = texture( dispatch.mSpecularHitDistance ),
             .mOutput = texture( dispatch.mOutput ),
             .mFrame = dispatch.mFrame,
         };
@@ -768,6 +794,49 @@ namespace mikoto::renderer {
         }
     }
 
+    // A structure whose boxes only follow is built anew after this many frames, at most twice as many.
+    static constexpr core::u32 kRefitsBeforeRebuild{ 120 };
+    static constexpr core::u32 kMaxRebuildsPerFrame{ 4 };
+    static constexpr core::usize kMaxCompactionsPerBuild{ 65536 };
+
+    // Replaces bottom levels by copies without the room a build has to leave. NVIDIA names savings of up to about half.
+    static auto CompactBottomLevels( rhi::IGpuDevice &device, rhi::ICommandList &commands, FGSharedAccelerationStorage &storage ) -> void {
+        eastl::hash_map<const rhi::IAccelerationStructure *, rhi::AccelStructureHandle> copies{};
+
+        for ( auto pending{ storage.mCompactions.begin() }; pending != storage.mCompactions.end(); ) {
+            eastl::vector<core::u64> sizes( pending->mStructures.size() );
+
+            if ( !pending->mSizes->Read( 0, sizes ) ) {
+                ++pending;
+                continue;
+            }
+
+            // Most of them may be gone from the scene by now.
+            for ( auto &entry: storage.mBottomLevels ) {
+                const auto found{ eastl::find( pending->mStructures.begin(), pending->mStructures.end(), entry.mStructure ) };
+
+                if ( found == pending->mStructures.end() || copies.find( entry.mStructure.GetPtr() ) != copies.end() ) {
+                    continue;
+                }
+
+                auto copy{ device.CreateAccelStructure( rhi::AccelStructureCreateDescription{
+                    .mType = rhi::AccelStructureType::eBottomLevel,
+                    .mCompactedSize = core::as<core::usize>( sizes[found - pending->mStructures.begin()] ),
+                } ) };
+                commands.Compact( entry.mStructure.GetPtr(), copy.GetPtr() );
+                copies.emplace( entry.mStructure.GetPtr(), eastl::move( copy ) );
+            }
+
+            pending = storage.mCompactions.erase( pending );
+        }
+
+        for ( auto &entry: storage.mBottomLevels ) {
+            if ( const auto copy{ copies.find( entry.mStructure.GetPtr() ) }; copy != copies.end() ) {
+                entry.mStructure = copy->second;
+            }
+        }
+    }
+
     auto RayTracingContext::BuildAccelerationStructures(
         FGAccelerationStructureHandle handle,
         eastl::span<const FGAccelerationSource> sources,
@@ -794,72 +863,96 @@ namespace mikoto::renderer {
             resource.mSharedAcceleration = eastl::make_shared<FGSharedAccelerationStorage>();
         }
 
-        auto &cached{ resource.mSharedAcceleration->mBottomLevels };
-        cached.resize( geometries.size() );
+        auto &storage{ *resource.mSharedAcceleration };
+        CompactBottomLevels( *device, commands, storage );
 
-        rhi::AccelStructureCreateDescription top{
-            .mType = rhi::AccelStructureType::eTopLevel
-        };
+        auto &cached{ storage.mBottomLevels };
+        const auto previous{ eastl::move( cached ) };
+        cached.clear();
+        cached.reserve( geometries.size() );
 
-        top.mInstances.reserve( geometries.size() );
-
-        // Instances of the same local shape (equal nonzero revision and index count)
-        // share one BLAS: N copies of a rock are one build and one allocation, placed
-        // N times by the TLAS. Seed the table with last build's structures so a shape
-        // keeps its BLAS while its instances are added, removed or reordered.
-        eastl::hash_map<core::u64, const FGCachedBottomLevel *> shared{};
-        const auto previous{ cached };
+        // Last build's structures, by what they hold and by the shape they follow. Instances of the same
+        // shape share one: N copies of a rock are one build and one allocation, placed N times by the top
+        // level. A shape keeps its own while instances are added, removed or reordered.
+        eastl::hash_map<core::u64, FGCachedBottomLevel> byRevision{};
+        eastl::hash_map<core::u64, FGCachedBottomLevel> byShape{};
 
         for ( const auto &entry: previous ) {
             if ( entry.mRevision && entry.mStructure ) {
-                shared.emplace( entry.mRevision, &entry );
+                byRevision.emplace( entry.mRevision, entry );
+            }
+
+            if ( entry.mShape && entry.mStructure ) {
+                byShape.emplace( entry.mShape, entry );
             }
         }
 
-        // Rebuild changed local shapes; instance transforms belong to the TLAS.
-        // https://docs.vulkan.org/guide/latest/extensions/ray_tracing.html
+        rhi::AccelStructureCreateDescription top{ .mType = rhi::AccelStructureType::eTopLevel };
+        top.mInstances.reserve( geometries.size() );
+        eastl::vector<rhi::AccelStructureBuild> builds{};
+        FGPendingCompaction compaction{};
+        core::u32 rebuilds{};
+
         for ( core::usize slot{}; slot < geometries.size(); ++slot ) {
             const auto &geometry{ geometries[slot] };
-            auto &entry{ cached[slot] };
-            const auto match{ geometry.mRevision ? shared.find( geometry.mRevision ) : shared.end() };
+            const auto same{ geometry.mRevision ? byRevision.find( geometry.mRevision ) : byRevision.end() };
+            auto &entry{ cached.emplace_back() };
 
-            if ( entry.CanReuse( geometry ) ) {
-                shared[geometry.mRevision] = &entry;
-            }
-            else if ( match != shared.end() && match->second->CanReuse( geometry ) ) {
-                // Same local shape as another instance: reuse its built structure.
-                entry = *match->second;
+            if ( same != byRevision.end() && same->second.CanReuse( geometry ) ) {
+                entry = same->second;
             }
             else {
                 MKT_ASSERT( geometry.mSource < buffers.size(), "Acceleration geometry names a missing source" );
-
                 const auto &[vertexBuffer, indexBuffer]{ buffers[geometry.mSource] };
-                CheckAccelerationGeometry( geometry, slot, vertexBuffer, indexBuffer );
-                const rhi::AccelStructureCreateDescription bottom{
-                    .mType = rhi::AccelStructureType::eBottomLevel,
-                    .mVertices = vertexBuffer,
-                    .mIndices = indexBuffer,
-                    .mVertexCount = geometry.mVertexCount,
-                    .mVertexStride = geometry.mVertexStride,
-                    .mIndexCount = geometry.mIndexCount,
-                    .mVertexOffset = geometry.mVertexOffset,
-                    .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 ),
-                    .mOpacityMicromap = geometry.mOpacityMicromap
-                };
+                const auto kept{ geometry.mShape ? byShape.find( geometry.mShape ) : byShape.end() };
 
-                auto structure{ device->CreateAccelStructure( bottom ) };
-                commands.Build( structure.GetPtr() );
+                if ( kept != byShape.end() && kept->second.CanUpdate( geometry, vertexBuffer, indexBuffer ) ) {
+                    entry = kept->second;
 
-                entry = FGCachedBottomLevel{
-                    .mRevision = geometry.mRevision,
-                    .mIndexCount = geometry.mIndexCount,
-                    .mVertexCount = geometry.mVertexCount,
-                    .mVertexStride = geometry.mVertexStride,
-                    .mStructure = eastl::move( structure )
-                };
+                    // Boxes that only follow grow loose over time. A few at most are built anew per frame, and
+                    // shapes that started together don't get there together.
+                    const auto limit{ kRefitsBeforeRebuild + core::as<core::u32>( geometry.mShape % kRefitsBeforeRebuild ) };
+                    const bool isRefit{ geometry.mUpdate == rhi::AccelStructureUpdate::eRefit && ( entry.mRefits < limit || rebuilds == kMaxRebuildsPerFrame ) };
+                    rebuilds += geometry.mUpdate == rhi::AccelStructureUpdate::eRefit && !isRefit ? 1 : 0;
+                    entry.mRefits = isRefit ? entry.mRefits + 1 : 0;
+                    entry.mRevision = geometry.mRevision;
+                    builds.push_back( { .mStructure = entry.mStructure.GetPtr(), .mIsRefit = isRefit } );
+                }
+                else {
+                    CheckAccelerationGeometry( geometry, slot, vertexBuffer, indexBuffer );
+                    entry = FGCachedBottomLevel{
+                        .mRevision = geometry.mRevision,
+                        .mShape = geometry.mShape,
+                        .mVertices = vertexBuffer,
+                        .mIndices = indexBuffer,
+                        .mFirstIndex = geometry.mFirstIndex,
+                        .mIndexCount = geometry.mIndexCount,
+                        .mVertexOffset = geometry.mVertexOffset,
+                        .mVertexCount = geometry.mVertexCount,
+                        .mVertexStride = geometry.mVertexStride,
+                        .mOpacityMicromap = geometry.mOpacityMicromap,
+                        .mStructure = device->CreateAccelStructure( rhi::AccelStructureCreateDescription{
+                            .mType = rhi::AccelStructureType::eBottomLevel,
+                            .mVertices = vertexBuffer,
+                            .mIndices = indexBuffer,
+                            .mVertexCount = geometry.mVertexCount,
+                            .mVertexStride = geometry.mVertexStride,
+                            .mIndexCount = geometry.mIndexCount,
+                            .mVertexOffset = geometry.mVertexOffset,
+                            .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 ),
+                            .mOpacityMicromap = geometry.mOpacityMicromap,
+                            .mUpdate = geometry.mUpdate,
+                        } ),
+                    };
+                    builds.push_back( { .mStructure = entry.mStructure.GetPtr() } );
+
+                    if ( !geometry.mShape && compaction.mStructures.size() < kMaxCompactionsPerBuild ) {
+                        compaction.mStructures.push_back( entry.mStructure );
+                    }
+                }
 
                 if ( geometry.mRevision ) {
-                    shared[geometry.mRevision] = &entry;
+                    byRevision[geometry.mRevision] = entry;
                 }
             }
 
@@ -867,11 +960,37 @@ namespace mikoto::renderer {
                 .mBottomLevel = entry.mStructure,
                 .mTransform = geometry.mTransform,
                 .mInstanceID = geometry.mInstanceID,
-                .mMask = geometry.mMask } );
+                .mMask = geometry.mMask,
+                .mIsDoubleSided = geometry.mIsDoubleSided,
+                .mIsOpaque = geometry.mIsOpaque,
+            } );
+        }
+
+        // All bottom levels side by side, then the scene of them.
+        // https://developer.nvidia.com/blog/best-practices-for-using-nvidia-rtx-ray-tracing-updated/
+        commands.Build( builds );
+
+        if ( !compaction.mStructures.empty() ) {
+            compaction.mSizes = device->CreateQueryPool( rhi::QueryPoolDescription{
+                .mType = rhi::QueryType::eCompactedSize,
+                .mCount = core::as<core::u32>( compaction.mStructures.size() ),
+            } );
+        }
+
+        if ( compaction.mSizes ) {
+            eastl::vector<rhi::IAccelerationStructure *> structures{};
+
+            for ( auto &structure: compaction.mStructures ) {
+                structures.push_back( structure.GetPtr() );
+            }
+
+            commands.WriteCompactedSizes( structures, compaction.mSizes.GetPtr(), 0 );
+            storage.mCompactions.push_back( eastl::move( compaction ) );
         }
 
         auto structure{ device->CreateAccelStructure( top ) };
-        commands.Build( structure.GetPtr() );
+        const rhi::AccelStructureBuild scene{ .mStructure = structure.GetPtr() };
+        commands.Build( { &scene, 1 } );
 
         // Publishing the result keeps descriptor allocation lazy until its first shader use.
         resources.SetResource( handle.mHandle, structure );

@@ -24,6 +24,10 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/ForwardRenderer/Passes/TemporalModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
@@ -43,27 +47,38 @@ namespace mikoto::renderer {
 
     // Strands thinner than this many pixels are widened to it; their coverage becomes opacity.
     static constexpr f32 kMinimumStrandPixels{ 1.0f };
+    // Cards: below this share of their screen size they are alone, and below this many pixels some are left out.
+    static constexpr f32 kCardsAlone{ 0.8f };
+    static constexpr f32 kFullCardsPixels{ 96.0f };
+    static constexpr f32 kFewestCards{ 0.1f };
+
+    static constexpr usize kInitialLightBytes{ 1'024 };
+    static constexpr u32 kMaximumGroupsPerAxis{ 65'535 };
 
     // Matches HairRasterParameters in base/HairRaster_Helpers.slang.
     struct HairRasterParameters {
         u64 mPositions{};
         u64 mGrooms{};
-        u64 mDensity{};
         u64 mCamera{};
-        u64 mLights{};
-        u64 mShadows{};
+        u64 mLight{};
+        u64 mPrevious{};
+        u64 mTemporal{};
+        u64 mCards{};
+        u64 mSides{};
         u32 mGroom{};
-        u32 mDrawn{};
+        u32 mCount{};
+        u32 mPoints{};
         u32 mStride{ 1 };
         f32 mWidthScale{ 1.0f };
         f32 mMinimumPixels{ kMinimumStrandPixels };
-        u32 mLightCount{};
-        u32 mShadowRecords{};
-        f32 mEnvironmentIntensity{};
-        uint4 mEnvironment{ ~0u, ~0u, 0u, 0u };// irradiance cube, sampler, enabled
-        u32 mTransmittance{};                  // read by the depth pass
-        u32 mStage{};                          // kTransparencyStage*
-        u32 mActor{};                          // the groom's number in an actor mask
+        u32 mFirstLight{};
+        u32 mTransmittance{};// read by the depth pass
+        u32 mStage{};        // kTransparencyStage*
+        u32 mActor{};        // the groom's number in an actor mask
+        u32 mPicture{};
+        u32 mSampler{};
+        f32 mFade{ 1.0f };
+        u32 mPadding{};
     };
 
     // True when the box lies entirely outside one clip plane.
@@ -140,15 +155,34 @@ namespace mikoto::renderer {
         auto &info{ graph.GetOrCreate<HairModuleInfo>() };
         info.mModule = this;
 
-        static constexpr cstr kNames[kHairStorageCount]{
-            "Hair_Rest", "Hair_Positions", "Hair_Previous", "Hair_Strands", "Hair_Guides", "Hair_Grooms", "Hair_Frames", "Hair_Density"
-        };
-
         for ( u32 index{}; index < kHairStorageCount; ++index ) {
-            info.mBuffers[index] = graph.ImportBuffer( kNames[index], [this, index] {
+            info.mBuffers[index] = graph.ImportBuffer( kHairStorageNames[index], [this, index] {
                 return mWorld ? mWorld->GetStorage( static_cast<HairStorage>( index ) ) : mPlaceholders[index];
             } );
         }
+
+        info.mSampler = graph.Create( FGSamplerDescription{}
+            .SetName( "Hair_CardSampler" )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) );
+        info.mLight = graph.Create( FGBufferDescription{}
+            .SetName( "Hair_Light" )
+            .SetSizeBytes( kInitialLightBytes )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+
+        // Which strands this frame draws, for every pass, and room for their light.
+        graph.AddTask( FGTask::Transfer( "Hair_Select" )
+            .CopyDestination( info.mLight )
+            .RunsWhen( [this] { return HasHair(); } )
+            .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
+                SelectDraws();
+                const auto points{ mDraws.empty() ? 0u : mDraws.back().mFirstLight + mDraws.back().mPoints };
+
+                if ( points != 0 ) {
+                    (void)context.EnsureBufferCapacity( blackboard.Get<HairModuleInfo>().mLight, usize{ points } * sizeof( u32 ) );
+                }
+            } ) );
     }
 
     auto HairModule::HasHair() const -> bool {
@@ -162,18 +196,19 @@ namespace mikoto::renderer {
     auto HairModule::SelectDraws( eastl::vector<HairDraw> &draws, bool shadows ) const -> u32 {
         draws.clear();
         u32 strands{};
+        u32 points{};
 
         if ( !mWorld || !mCamera ) {
             return strands;
         }
 
-        const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+        const auto [viewWidth, viewHeight]{ rhi::InferDimensions( mResolution ) };
         const auto &projection{ mCamera->GetProjection() };
         const auto viewProjection{ mCamera->GetViewProjection() };
         const float3 eye{ mCamera->GetPosition() };
 
         // Pixels per world unit at unit distance: half the viewport over tan( fov / 2 ).
-        const f32 pixelsPerUnit{ 0.5f * as<f32>( height ) * projection[1][1] };
+        const f32 pixelsPerUnit{ 0.5f * as<f32>( viewHeight ) * projection[1][1] };
         const f32 nearest{ glm::max( mCamera->GetNearPlane(), std::numeric_limits<f32>::epsilon() ) };
 
         const auto &grooms{ mWorld->GetGrooms() };
@@ -190,6 +225,33 @@ namespace mikoto::renderer {
             const f32 distance{ glm::max( glm::distance( eye, glm::clamp( eye, groom.mMinimum, groom.mMaximum ) ), nearest ) };
             const f32 pixels{ 2.0f * groom.mWorldRootRadius * pixelsPerUnit / distance };
 
+            // Small on screen, cards take over; in between both are there, each with its share.
+            const auto height{ groom.mHeight * 0.5f * projection[1][1] / distance };
+            const auto cards{ !shadows && groom.mCards && groom.mCardScreenSize > 0.0f
+                ? 1.0f - glm::smoothstep( kCardsAlone, 1.0f, height / groom.mCardScreenSize ) : 0.0f };
+
+            if ( cards > 0.0f ) {
+                const auto count{ as<u32>( groom.mCards->mCards.size() ) };
+                const auto wanted{ glm::clamp( height * as<f32>( viewHeight ) / kFullCardsPixels, kFewestCards, 1.0f ) };
+                const u32 drawn{ glm::clamp( as<u32>( std::ceil( wanted * as<f32>( count ) ) ), 1u, count ) };
+                draws.push_back( HairDraw{
+                    .mGroom = index,
+                    .mDrawn = drawn,
+                    .mStride = GetHairStrandStride( count, drawn ),
+                    .mWidthScale = as<f32>( count ) / as<f32>( drawn ),
+                    .mVertexCount = drawn * ( groom.mCards->mPointsPerCard - 1 ) * kVerticesPerSegment,
+                    .mPoints = drawn * groom.mCards->mPointsPerCard,
+                    .mFirstLight = points,
+                    .mIsCards = true,
+                    .mFade = cards,
+                } );
+                points += draws.back().mPoints;
+            }
+
+            if ( cards >= 1.0f ) {
+                continue;
+            }
+
             f32 fraction{ 1.0f };
 
             if ( groom.mStrandPixels > 0.0f && pixels < groom.mStrandPixels ) {
@@ -204,7 +266,11 @@ namespace mikoto::renderer {
                 .mStride = GetHairStrandStride( groom.mStrandCount, drawn ),
                 .mWidthScale = as<f32>( groom.mStrandCount ) / as<f32>( drawn ),
                 .mVertexCount = drawn * ( groom.mPointsPerStrand - 1 ) * kVerticesPerSegment,
+                .mPoints = drawn * groom.mPointsPerStrand,
+                .mFirstLight = points,
+                .mFade = 1.0f - cards,
             } );
+            points += draws.back().mPoints;
 
             strands += drawn;
         }
@@ -219,22 +285,44 @@ namespace mikoto::renderer {
         return HairRasterParameters{
             .mPositions = ctx.GetAddress( hair.Get( HairStorage::ePositions ) ),
             .mGrooms = ctx.GetAddress( hair.Get( HairStorage::eGrooms ) ),
-            .mDensity = ctx.GetAddress( hair.Get( HairStorage::eDensity ) ),
             .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
         };
     }
 
-    auto HairModule::DrawStrands( RasterContext &ctx, HairRasterParameters parameters ) const -> void {
+    auto HairModule::DrawStrands( RasterContext &ctx, const Blackboard &blackboard, HairRasterParameters parameters ) const -> void {
         for ( const auto &draw: mDraws ) {
-            DrawStrands( ctx, parameters, draw );
+            DrawStrands( ctx, blackboard, parameters, draw );
         }
     }
 
-    auto HairModule::DrawStrands( RasterContext &ctx, HairRasterParameters parameters, const HairDraw &draw ) -> void {
+    auto HairModule::DrawStrands( RasterContext &ctx, const Blackboard &blackboard, HairRasterParameters parameters, const HairDraw &draw ) const -> void {
+        const auto &hair{ blackboard.Get<HairModuleInfo>() };
+        const auto &groom{ mWorld->GetGrooms()[draw.mGroom] };
         parameters.mGroom = draw.mGroom;
-        parameters.mDrawn = draw.mDrawn;
         parameters.mStride = draw.mStride;
         parameters.mWidthScale = draw.mWidthScale;
+        parameters.mFirstLight = draw.mFirstLight;
+        parameters.mFade = draw.mFade;
+
+        if ( draw.mIsCards ) {
+            const u64 first{ u64{ groom.mFirstCardPoint } * sizeof( float4 ) };
+            parameters.mPositions = ctx.GetAddress( hair.Get( HairStorage::eCardPositions ) ) + first;
+            parameters.mSides = ctx.GetAddress( hair.Get( HairStorage::eCardSides ) ) + first;
+            parameters.mCards = ctx.GetAddress( hair.Get( HairStorage::eCards ) ) + u64{ groom.mFirstCard } * sizeof( HairCardRecord );
+            parameters.mPrevious = 0;
+            parameters.mCount = as<u32>( groom.mCards->mCards.size() );
+            parameters.mPoints = groom.mCards->mPointsPerCard;
+            parameters.mPicture = ctx.GetExternalSRV( groom.mCards->GetTexture( *RenderSystem::Get()->GetGpuDevice() ) );
+            parameters.mSampler = ctx.GetSampler( hair.mSampler );
+        }
+        else {
+            const u64 first{ u64{ groom.mFirstPoint } * sizeof( float4 ) };
+            parameters.mPositions += first;
+            parameters.mPrevious += parameters.mPrevious != 0 ? first : 0;
+            parameters.mCount = groom.mStrandCount;
+            parameters.mPoints = groom.mPointsPerStrand;
+        }
+
         ctx.SetParameters( parameters );
         ctx.Draw( draw.mVertexCount );
     }
@@ -253,7 +341,8 @@ namespace mikoto::renderer {
 
     // Declares what Hair_Vert reads.
     static auto UseStrands( FGTask &task, const HairModuleInfo &data, FGBufferHandle camera ) -> void {
-        for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), camera } ) {
+        for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), data.Get( HairStorage::eCards ),
+                  data.Get( HairStorage::eCardPositions ), data.Get( HairStorage::eCardSides ), camera } ) {
             task.Reads( FGPipelineStage::eVertexShader, buffer );
         }
     }
@@ -292,11 +381,6 @@ namespace mikoto::renderer {
 
         graph.AddTask( task.RunsWhen( [this] { return HasHair(); } )
             .Executes( [this, stage, width, height]( RasterContext &ctx, Blackboard &b ) {
-            // The occupancy pass comes first in the frame: it picks the draws for every pass.
-            if ( stage == kTransparencyStageOccupancy ) {
-                SelectDraws();
-            }
-
             if ( mDraws.empty() || !mScene ) {
                 return;
             }
@@ -309,7 +393,7 @@ namespace mikoto::renderer {
 
             auto parameters{ GetStrandParameters( ctx, b ) };
             parameters.mStage = stage;
-            DrawStrands( ctx, parameters );
+            DrawStrands( ctx, b, parameters );
             ctx.EndRender();
         } ) );
     }
@@ -339,33 +423,18 @@ namespace mikoto::renderer {
 
         const auto &data{ graph.GetData<HairModuleInfo>() };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
-        const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
 
         auto task{ FGTask::Raster( "Hair_Render" ) };
         UseStrands( task, data, camera );
-
-        task.Reads( data.Get( HairStorage::eGrooms ) )
-            .Reads( data.Get( HairStorage::eDensity ) )
+        task.Reads( FGPipelineStage::eVertexShader, data.mLight )
             .Reads( camera )
-            .Reads( transparency.mFrame )
-            .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
-            .Reads( lighting.mIrradianceCubeRT );
+            .Reads( transparency.mFrame );
 
         if ( transparency.mOrderIndependent ) {
             task.Reads( transparency.mWarp )
                 .Reads( transparency.mTransmittance )
                 .Reads( transparency.mOpaque );
-        }
-
-        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-        task.Reads( shadows.mRecordsBuffer );
-
-        for ( const auto map: shadows.mMaps ) {
-            task.Reads( map );
-        }
-
-        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-            DeclareCloudShadowReads( task, *clouds );
+            ReadAirLight( task, graph );
         }
 
         task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
@@ -373,16 +442,10 @@ namespace mikoto::renderer {
             .ColorAttachment( transparency.mExtinctionTarget );
 
         const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-        const bool grid{ transparency.mOrderIndependent };
 
         graph.AddTask( task.RunsWhen( [this] { return HasHair(); } )
-            .Executes( [this, width, height, grid]( RasterContext &ctx, Blackboard &b ) {
+            .Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
             MKT_BEGIN_PROFILER();
-
-            // With the grid, its occupancy pass already picked this frame's draws.
-            if ( !grid ) {
-                SelectDraws();
-            }
 
             if ( mDraws.empty() || !mScene ) {
                 return;
@@ -390,35 +453,168 @@ namespace mikoto::renderer {
 
             const auto &hair{ b.Get<HairModuleInfo>() };
             const auto &targets{ b.Get<TransparencyModuleInfo>() };
-            const auto &prepass{ b.Get<PrepassModuleInfo>() };
-            const auto &shading{ b.Get<GeomShadingModuleInfo>() };
-            const auto &shadowMaps{ b.Get<ShadowMapInfo>() };
 
             // The targets were cleared by TransparencyModule::RegisterClear; other clients add to them.
             ctx.BeginRender( RenderBeginDescription{}
                 .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
                 .AddRenderTarget( targets.mAccumulation, rhi::Color{ 0.0f }, rhi::LoadOp::eLoad )
                 .AddRenderTarget( targets.mExtinctionTarget, rhi::Color{ 0.0f }, rhi::LoadOp::eLoad )
-                .AddDepthTarget( prepass.mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+                .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
             ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
             ctx.Bind( hair.mRenderPipeline );
 
+            auto parameters{ GetStrandParameters( ctx, b ) };
+            parameters.mLight = ctx.GetAddress( hair.mLight );
+            parameters.mStage = kTransparencyStageShade;
+            DrawStrands( ctx, b, parameters );
+            ctx.EndRender();
+        } ) );
+    }
+
+    auto HairModule::RegisterHairShading( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<HairModuleInfo>() };
+        info.mShadePipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Hair_Shade" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "HairShade_Comp.slang", FGStageType::eCompute ) );
+
+        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+
+        auto task{ FGTask::Compute( "Hair_Shade" ) };
+        task.Reads( info.Get( HairStorage::ePositions ) )
+            .Reads( info.Get( HairStorage::eGrooms ) )
+            .Reads( info.Get( HairStorage::eDensity ) )
+            .Reads( info.Get( HairStorage::eLooks ) )
+            .Reads( info.Get( HairStorage::eCardPositions ) )
+            .Reads( info.Get( HairStorage::eCardLooks ) )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Reads( graph.GetData<GeomShadingModuleInfo>().mIrradianceCubeRT )
+            .Writes( info.mLight );
+
+        ReadLights( task, graph );
+        ReadAmbientLight( task, graph );
+        ReadAirShadow( task, graph );
+
+        ReadShadowMaps( task, shadows );
+
+        if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() } ) {
+            task.Reads( atmosphere->mParameters )
+                .Reads( atmosphere->mTransmittance );
+        }
+
+        graph.AddTask( task.RunsWhen( [this] { return HasHair(); } )
+            .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
+            if ( mDraws.empty() || !mScene ) {
+                return;
+            }
+
+            // Matches HairShadeParameters in HairShade_Comp.slang.
+            struct Parameters {
+                u64 mPositions{};
+                u64 mGrooms{};
+                u64 mDensity{};
+                u64 mCamera{};
+                u64 mShadows{};
+                u64 mLooks{};
+                u64 mLight{};
+                u32 mGroom{};
+                u32 mStrands{};
+                u32 mPoints{};
+                u32 mCount{};
+                u32 mStride{};
+                u32 mFirstLight{};
+                u32 mShadowRecords{};
+                u32 mDispatchWidth{};
+                u32 mIrradiance{ ~0u };
+                u32 mSampler{};
+                f32 mEnvironmentIntensity{};
+            };
+
             // Image-based ambient light, as the terrain decides it.
             const auto source{ mScene->GetEnvironmentLightingSource() };
-            const bool atmosphere{ source == scene::EnvironmentLightingSource::eAtmosphere };
-            const bool environment{ atmosphere || ( source == scene::EnvironmentLightingSource::eEnvironmentMap && mScene->GetEnvironmentMaterial() ) };
+            const bool hasEnvironment{ source == scene::EnvironmentLightingSource::eAtmosphere ||
+                                       ( source == scene::EnvironmentLightingSource::eEnvironmentMap && mScene->GetEnvironmentMaterial() ) };
+
+            const auto &hair{ blackboard.Get<HairModuleInfo>() };
+            const auto &shading{ blackboard.Get<GeomShadingModuleInfo>() };
+            const auto &shadows{ blackboard.Get<ShadowMapInfo>() };
+            Parameters parameters{
+                .mGrooms = context.GetAddress( hair.Get( HairStorage::eGrooms ) ),
+                .mDensity = context.GetAddress( hair.Get( HairStorage::eDensity ) ),
+                .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                .mShadows = context.GetAddress( shadows.mRecordsBuffer ),
+                .mLight = context.GetAddress( hair.mLight ),
+                .mShadowRecords = shadows.mRecordCount,
+            };
+
+            if ( hasEnvironment ) {
+                parameters.mIrradiance = context.GetSRV( shading.mIrradianceCubeRT );
+                parameters.mSampler = context.GetSampler( shading.mSkyboxCubeSampler );
+                parameters.mEnvironmentIntensity = mScene->GetEnvironmentIntensity();
+            }
+
+            context.Bind( hair.mShadePipeline );
+
+            for ( const auto &draw: mDraws ) {
+                const u32 groups{ ( draw.mPoints + kHairGroupSize - 1 ) / kHairGroupSize };
+                const u32 across{ eastl::min( groups, kMaximumGroupsPerAxis ) };
+                const auto &groom{ mWorld->GetGrooms()[draw.mGroom] };
+                const u64 first{ draw.mIsCards ? groom.mFirstCardPoint : groom.mFirstPoint };
+                parameters.mPositions = context.GetAddress( hair.Get( draw.mIsCards ? HairStorage::eCardPositions : HairStorage::ePositions ) ) + first * sizeof( float4 );
+                parameters.mLooks = context.GetAddress( hair.Get( draw.mIsCards ? HairStorage::eCardLooks : HairStorage::eLooks ) ) + first * sizeof( uint2 );
+                parameters.mStrands = draw.mIsCards ? as<u32>( groom.mCards->mCards.size() ) : groom.mStrandCount;
+                parameters.mPoints = draw.mIsCards ? groom.mCards->mPointsPerCard : groom.mPointsPerStrand;
+                parameters.mGroom = draw.mGroom;
+                parameters.mCount = draw.mPoints;
+                parameters.mStride = draw.mStride;
+                parameters.mFirstLight = draw.mFirstLight;
+                parameters.mDispatchWidth = across * kHairGroupSize;
+                context.SetParameters( parameters );
+                context.Dispatch( across, ( groups + across - 1 ) / across, 1 );
+            }
+        } ) );
+    }
+
+    auto HairModule::RegisterHairMotion( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<HairModuleInfo>() };
+        info.mMotionPipeline = graph.Create( GetStrandPipeline( "Hair_Motion" )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .PushShader( "HairMotion_Frag.slang", FGStageType::ePixel ) );
+
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+        const auto &temporal{ graph.GetData<TemporalModuleInfo>() };
+
+        auto task{ FGTask::Raster( "Hair_Motion" ) };
+        UseStrands( task, info, camera );
+        task.Reads( FGPipelineStage::eVertexShader, info.Get( HairStorage::ePreviousFrame ) )
+            .Reads( camera )
+            .Reads( temporal.mFrame )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .ColorAttachment( temporal.mMotion );
+
+        const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+
+        graph.AddTask( task.RunsWhen( [this] { return HasHair(); } )
+            .Executes( [this, width, height]( RasterContext &ctx, Blackboard &b ) {
+            if ( mDraws.empty() || !mScene ) {
+                return;
+            }
+
+            const auto &hair{ b.Get<HairModuleInfo>() };
+            const auto &temporal{ b.Get<TemporalModuleInfo>() };
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
+                .AddRenderTarget( temporal.mMotion, rhi::Color{ 0.0f }, rhi::LoadOp::eLoad )
+                .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( width ), as<f32>( height ) ) ) );
+            ctx.Bind( hair.mMotionPipeline );
 
             auto parameters{ GetStrandParameters( ctx, b ) };
-            parameters.mLights = ctx.GetAddress( prepass.mLightsBuffer );
-            parameters.mShadows = ctx.GetAddress( shadowMaps.mRecordsBuffer );
-            parameters.mLightCount = prepass.mActiveLightCount;
-            parameters.mShadowRecords = shadowMaps.mRecordCount;
-            parameters.mEnvironmentIntensity = environment ? mScene->GetEnvironmentIntensity() : 0.0f;
-            parameters.mEnvironment = environment ? uint4{ ctx.GetSRV( shading.mIrradianceCubeRT ), ctx.GetSampler( shading.mSkyboxCubeSampler ), 1u, 0u }
-                                                  : uint4{ ~0u, ~0u, 0u, 0u };
-            parameters.mStage = kTransparencyStageShade;
-
-            DrawStrands( ctx, parameters );
+            parameters.mPrevious = ctx.GetAddress( hair.Get( HairStorage::ePreviousFrame ) );
+            parameters.mTemporal = ctx.GetAddress( temporal.mFrame );
+            DrawStrands( ctx, b, parameters );
             ctx.EndRender();
         } ) );
     }
@@ -456,7 +652,7 @@ namespace mikoto::renderer {
 
             auto parameters{ GetStrandParameters( ctx, b ) };
             parameters.mTransmittance = ctx.GetSRV( b.Get<TransparencyModuleInfo>().mExtinctionTarget );
-            DrawStrands( ctx, parameters );
+            DrawStrands( ctx, b, parameters );
             ctx.EndRender();
         } ) );
     }
@@ -485,14 +681,14 @@ namespace mikoto::renderer {
             parameters.mActor = mask.mGetValue( mWorld->GetGrooms()[draw.mGroom].mEntity );
 
             if ( parameters.mActor != 0 ) {
-                DrawStrands( context, parameters, draw );
+                DrawStrands( context, blackboard, parameters, draw );
             }
         }
     }
 
     // Keep in sync with base/HairShadow_Helpers.slang.
     struct HairShadowParameters {
-        float4 mToLight{};
+        float4 mLight{}; /**< toward the sun, w 0; or a light's position and range */
         u64 mPositions{};
         u64 mGrooms{};
         u64 mRecords{};
@@ -527,7 +723,7 @@ namespace mikoto::renderer {
     // Opacity shadow maps ( base/HairOpacityShadow_Helpers ) for the first shadowed sun: per cascade,
     // a depth pass keeps the strand nearest the light and an additive pass sums the strands' optical
     // depth. Every groom near or out of view is drawn, at the camera's level of detail, every frame
-    // ( strands move even when the cascade's casters are cached ). Local lights do not take hair yet.
+    // ( strands move even when the cascade's casters are cached ).
     auto HairModule::RegisterHairShadows( FrameGraph &graph ) -> void {
         auto &opacity{ graph.GetOrCreate<HairOpacityInfo>() };
 
@@ -647,7 +843,7 @@ namespace mikoto::renderer {
             constexpr u32 size{ HairOpacityInfo::kResolution };
 
             HairShadowParameters parameters{
-                .mToLight = float4{ glm::normalize( shadows.mDirectionalToLight[light] ), 0.0f },
+                .mLight = float4{ glm::normalize( shadows.mDirectionalToLight[light] ), 0.0f },
                 .mPositions = ctx.GetAddress( hair.Get( HairStorage::ePositions ) ),
                 .mGrooms = ctx.GetAddress( hair.Get( HairStorage::eGrooms ) ),
                 .mRecords = ctx.GetAddress( shadows.mRecordsBuffer ),
@@ -689,4 +885,92 @@ namespace mikoto::renderer {
         } ) );
     }
 
+    // Point and spot lights hold hair as they hold meshes: the nearest thing per texel. A strand
+    // thinner than a texel covers its share of them ( HairLocalShadow_Frag ).
+    auto HairModule::RegisterHairLocalShadows( FrameGraph &graph ) -> void {
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Hair_LocalShadowPipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( true )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .PushShader( "HairShadow_Vert.slang", FGStageType::eVertex )
+            .PushShader( "HairLocalShadow_Frag.slang", FGStageType::ePixel ) ) };
+
+        const auto &data{ graph.GetData<HairModuleInfo>() };
+        const auto &shadow{ graph.GetData<ShadowMapInfo>() };
+
+        auto task{ FGTask::Raster( "Hair_LocalShadows" ) };
+
+        for ( const auto buffer: { data.Get( HairStorage::ePositions ), data.Get( HairStorage::eGrooms ), shadow.mRecordsBuffer } ) {
+            task.Reads( FGPipelineStage::eVertexShader, buffer );
+        }
+
+        for ( u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
+            task.DepthAttachment( shadow.mSpot[light] );
+
+            for ( const auto face: shadow.mPoint[light] ) {
+                task.DepthAttachment( face );
+            }
+        }
+
+        const auto hasLocalShadows{ [this] {
+            return HasHair() && ( HasShadowLight( mScene, LightType::ePoint ) || HasShadowLight( mScene, LightType::eSpot ) );
+        } };
+
+        graph.AddTask( task.RunsWhen( hasLocalShadows ).Executes( [this, pipeline]( RasterContext &ctx, Blackboard &b ) {
+            const auto &hair{ b.Get<HairModuleInfo>() };
+            const auto &shadows{ b.Get<ShadowMapInfo>() };
+
+            eastl::vector<HairDraw> draws{};
+            ( void )SelectDraws( draws, true );
+
+            HairShadowParameters parameters{
+                .mPositions = ctx.GetAddress( hair.Get( HairStorage::ePositions ) ),
+                .mGrooms = ctx.GetAddress( hair.Get( HairStorage::eGrooms ) ),
+                .mRecords = ctx.GetAddress( shadows.mRecordsBuffer ),
+            };
+
+            for ( const auto &view: shadows.mLocalViews ) {
+                const auto isReached{ [&]( const HairDraw &draw ) {
+                    const auto &groom{ mWorld->GetGrooms()[draw.mGroom] };
+                    const float3 light{ view.mPositionRange };
+                    const auto nearest{ glm::clamp( light, groom.mMinimum, groom.mMaximum ) };
+                    return glm::distance( light, nearest ) < view.mPositionRange.w && !IsOutsideView( view.mViewProjection, groom.mMinimum, groom.mMaximum );
+                } };
+
+                if ( eastl::none_of( draws.begin(), draws.end(), isReached ) ) {
+                    continue;
+                }
+
+                const auto size{ as<i32>( view.mSize ) };
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ size, size } )
+                    .AddDepthTarget( view.mTarget, rhi::LoadOp::eLoad ) );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( size ), as<f32>( size ) ) ) );
+                ctx.Bind( pipeline );
+
+                parameters.mLight = view.mPositionRange;
+                parameters.mRecord = view.mRecord;
+                parameters.mFace = view.mFace;
+                parameters.mMapSize = as<f32>( view.mSize );
+
+                for ( const auto &draw: draws ) {
+                    if ( !isReached( draw ) ) {
+                        continue;
+                    }
+
+                    parameters.mGroom = draw.mGroom;
+                    parameters.mStride = draw.mStride;
+                    parameters.mWidthScale = draw.mWidthScale;
+                    ctx.SetParameters( parameters );
+                    ctx.Draw( draw.mVertexCount );
+                }
+
+                ctx.EndRender();
+            }
+        } ) );
+    }
 }// namespace mikoto::renderer

@@ -18,5 +18,9 @@
 
 [shader( "fragment" )]
 uint main( HairVaryings input ) : SV_Target0 {
+    if ( parameters.mCards != 0 && GetHairFragment( input ).mCoverage < 0.25 ) {
+        discard;
+    }
+
     return parameters.mActor;
 }

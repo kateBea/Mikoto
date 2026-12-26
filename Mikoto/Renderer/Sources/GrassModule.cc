@@ -29,6 +29,9 @@
 
 #include <Material/SkyboxMaterial.hh>
 
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
@@ -286,7 +289,7 @@ namespace mikoto::renderer {
                         if ( binding.mMapType == material::MapType::eBaseColor ) {
                             custom.mInlineTexture = binding.mTexture;
                             if ( !path.IsEmpty() ) {
-                                custom.mTexture = asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path } );
+                                custom.mTexture = asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, asset::TextureKind::eColor );
                             }
                             break;
                         }
@@ -298,7 +301,7 @@ namespace mikoto::renderer {
                 auto resource{ custom.mInlineTexture };
                 if ( custom.mTexture.GetRef().GetID() ) {
                     if ( custom.mTexture.GetState() == asset::AssetState::eUnloaded ) {
-                        custom.mTexture = asset::AssetRegistryService::Get()->Load<asset::Texture>( custom.mTexture.GetRef() );
+                        custom.mTexture = asset::AssetRegistryService::Get()->Load<asset::Texture>( custom.mTexture.GetRef(), asset::TextureKind::eColor );
                     }
                     const auto loaded{ custom.mTexture.GetIfReady() };
                     if ( !loaded ) {
@@ -985,16 +988,13 @@ namespace mikoto::renderer {
         task.Reads( data.mGrassDescriptions )
             .Reads( data.mTerrainSurfaces )
             .IndirectArguments( data.mGrassArguments )
-            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-            .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+        ReadLights( task, graph );
+        ReadAmbientLight( task, graph );
         const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
         task.Reads( lighting.mIrradianceCubeRT );
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-        task.Reads( shadows.mRecordsBuffer );
-
-        for ( const auto map: shadows.mMaps ) {
-            task.Reads( map );
-        }
+        ReadShadowMaps( task, shadows );
 
         for ( const auto receiver: shadows.mGrassReceiverData ) {
             if ( receiver.mHandle ) {
@@ -1002,9 +1002,8 @@ namespace mikoto::renderer {
             }
         }
 
-        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-            DeclareCloudShadowReads( task, *clouds );
-        }
+        ReadAirShadow( task, graph );
+        ReadWeather( task, graph );
 
         task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .ColorAttachment( lighting.mColorImage );

@@ -18,7 +18,13 @@
 #include <EASTL/span.h>
 #include <EASTL/vector.h>
 
+#include <ankerl/unordered_dense.h>
+
+#include <Assets/GroomCards.hh>
+
 #include <Core/Types.hh>
+
+#include <Material/SurfaceMaterial.hh>
 
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Core/MeshRenderData.hh>
@@ -71,12 +77,20 @@ namespace mikoto::renderer {
         /** Gathers this frame's opaque and blended draws and marks their meshes in the arena.
          * @param hoverID is outlined with @p selection.
          */
+        /** Which levels of detail the next Prepare chooses.
+         * @param maximumError Of a simpler mesh, in pixels; zero draws full meshes. */
+        auto SetLevelsOfDetail( core::f32 maximumError, core::uint2 size ) -> void;
+
         auto Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID, const OutlineSet &selection,
             const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void;
 
         /** Declares the arena buffers a pass that draws meshes reads. */
         auto DeclareMeshReads( FGTask &task ) const -> void;
         auto Clear() -> void;
+
+        /** Hair as its cards in the pose it was made in: this renderer has no strands and no simulation. */
+        auto PrepareHair( const scene::World &scene, core::u32 hoverID, const OutlineSet &selection, const OutlineSet &outlines,
+            CompatibilityMeshArena &meshes ) -> void;
 
         /** Opaque, then blended draws over their depth-writing pre-pass, sorted back to front. */
         auto DrawScene( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityEnvironmentModule &environment,
@@ -105,6 +119,7 @@ namespace mikoto::renderer {
             core::f32 mDepth{};// View-space depth of the mesh's sort center.
             core::u32 mOutline{};// PackCompatibilityOutline
             core::u32 mPalette{ kNoPalette };// Index in mPalettes for a posed skin.
+            core::u32 mLevel{};// Of detail; 0 is the full mesh.
 
             MKT_NODISCARD auto IsSkinned() const -> bool { return mPalette != kNoPalette; }
         };
@@ -147,10 +162,21 @@ namespace mikoto::renderer {
         Pipelines mSelectionPipelines{};
         Pipelines mShadowPipelines{};
 
+        // A groom's cards as a mesh, for as long as it has the same ones.
+        struct HairMesh {
+            asset::GroomCardsHandle mCards{};
+            core::u64 mRevision{};
+            MeshRenderDataHandle mMesh{};
+            material::SurfaceMaterialHandle mSurface{};
+        };
+        ankerl::unordered_dense::map<core::u64, HairMesh> mHair{};
+
         eastl::vector<Draw> mOpaque{};
         eastl::vector<Draw> mTransparent{};// Sorted back to front.
         eastl::vector<CompatibilityJointPalette> mPalettes{};
         bool mHasOutlines{};
+        core::f32 mLodError{};
+        core::uint2 mLodSize{};
     };
 }// namespace mikoto::renderer
 

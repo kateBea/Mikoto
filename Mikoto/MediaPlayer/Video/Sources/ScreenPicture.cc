@@ -132,19 +132,7 @@ namespace mikoto::mediaplayer {
             .SetHeight( height )
             .SetMipCount( levels )
             .SetFormat( format )
-            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopyDest ) );
-
-        mMipScratch.clear();
-
-        for ( u32 level{ 1 }; level < levels; ++level ) {
-            const auto size{ GetMipSize( level ) };
-            mMipScratch.push_back( mDevice->CreateTexture( TextureCreateDescription{}
-                .SetName( "Screen picture mip" )
-                .SetWidth( size.x )
-                .SetHeight( size.y )
-                .SetFormat( format )
-                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopySource ) ) );
-        }
+            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
 
         mComposedGeneration = 0;
         mHasPicture = false;
@@ -222,16 +210,12 @@ namespace mikoto::mediaplayer {
         return GetGroupCount( GetMipSize( level ) );
     }
 
-    auto ScreenPicture::GetMipScratch( const u32 level ) const -> TextureHandle {
-        return level >= 1 && level <= mMipScratch.size() ? mMipScratch[level - 1] : TextureHandle{};
-    }
-
-    auto ScreenPicture::MakeMipParameters( const u32 level, const u32 source, const u32 target, const u32 sampler ) const -> PictureMipParameters {
+    auto ScreenPicture::MakeMipParameters( const u32 level, const u32 source, const u32 target ) const -> PictureMipParameters {
         return PictureMipParameters{
             .mInverseSize = 1.0f / float2{ GetMipSize( level ) },
+            .mSourceSize = GetMipSize( level - 1 ),
             .mSource = source,
             .mTarget = target,
-            .mSampler = sampler,
         };
     }
 }// namespace mikoto::mediaplayer

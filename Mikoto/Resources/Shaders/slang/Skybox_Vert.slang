@@ -42,8 +42,6 @@ struct DrawParams {
     uint mBackGroundType;// Prefilter map, Original skybox, clear color
 
     uint mMaxMipLevel;
-    float mExposure;
-    float mGamma;
 };
 
 MKT_DECLARE_STRUCTURED_SRV buffers;

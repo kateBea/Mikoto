@@ -53,7 +53,7 @@ namespace mikoto::asset {
 
     private:
         // [Internal usage]
-        auto ConstructModel( CookedModel& model, const filesystem::Path& source, bool loadTextures ) -> ModelHandle;
+        auto ConstructModel( CookedModel& model, const filesystem::Path& source, const ImportConfiguration& options, bool loadTextures ) -> ModelHandle;
 
     private:
         renderer::rhi::IGpuDevice* mDevice{ nullptr };

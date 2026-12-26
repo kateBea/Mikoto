@@ -24,7 +24,7 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D<float> ) sources;
 MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float> ) targets;
 
 struct Parameters {
-    uint mSource;
+    uint mSource;// the depth for the first level, else the level above in targets
     uint mTarget;
     uint2 mSourceSize;
     uint2 mTargetSize;
@@ -40,15 +40,19 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
 
-    // Level zero is an exact depth copy. Ceil-divided later levels retain the
-    // odd final row/column; clamping duplicates edge samples without losing holes.
-    uint2 first = parameters.mCopy != 0 ? pixel : pixel * 2;
-    float depth = sources[parameters.mSource].Load( int3( first, 0 ) );
-    if ( parameters.mCopy == 0 ) {
-        uint2 last = parameters.mSourceSize - 1;
-        depth = max( depth, sources[parameters.mSource].Load( int3( min( first + uint2( 1, 0 ), last ), 0 ) ) );
-        depth = max( depth, sources[parameters.mSource].Load( int3( min( first + uint2( 0, 1 ), last ), 0 ) ) );
-        depth = max( depth, sources[parameters.mSource].Load( int3( min( first + uint2( 1, 1 ), last ), 0 ) ) );
+    if ( parameters.mCopy != 0 ) {
+        targets[parameters.mTarget][pixel] = sources[parameters.mSource].Load( int3( pixel, 0 ) );
+        return;
+    }
+
+    // A mip rounds an odd size down, so its last row and column also cover the one left over.
+    uint2 first = pixel * 2;
+    uint2 last = select( pixel + 1 == parameters.mTargetSize, parameters.mSourceSize - 1, first + 1 );
+    float depth = 0.0;
+    for ( uint y = first.y; y <= last.y; ++y ) {
+        for ( uint x = first.x; x <= last.x; ++x ) {
+            depth = max( depth, targets[parameters.mSource][uint2( x, y )] );
+        }
     }
     targets[parameters.mTarget][pixel] = depth;
 }

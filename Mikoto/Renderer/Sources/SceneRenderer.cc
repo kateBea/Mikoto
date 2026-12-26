@@ -154,13 +154,39 @@ namespace mikoto::renderer {
         gtao.mDenoiseStrength = glm::clamp( gtao.mDenoiseStrength, 0.0f, 1.0f );
     }
 
+    auto GetSceneMultisampling( const SceneRenderSettings &settings ) -> rhi::Multisampling {
+        return settings.mAntiAliasing == AntiAliasing::eMsaa ? settings.mMultisampling : rhi::Multisampling::eMsaaX1;
+    }
+
+    auto GetShadingPath( const SceneRenderSettings &settings ) -> ShadingPath {
+        return GetSceneMultisampling( settings ) == rhi::Multisampling::eMsaaX1 ? settings.mShadingPath : ShadingPath::eForward;
+    }
+
     auto SceneRenderSettings::Sanitize() -> void {
+        if ( mAntiAliasing >= AntiAliasing::eCount ) {
+            mAntiAliasing = AntiAliasing::eTemporal;
+        }
+
+        if ( mTemporalAntiAliasing.mQuality >= TemporalQuality::eCount ) {
+            mTemporalAntiAliasing.mQuality = TemporalQuality::eHigh;
+        }
+
+        mTemporalAntiAliasing.mSharpness = glm::clamp( mTemporalAntiAliasing.mSharpness, 0.0f, 1.0f );
+
         if ( static_cast<unsigned>( mDepthOfFieldQuality ) > static_cast<unsigned>( DepthOfFieldQuality::eCinematic ) ) {
             mDepthOfFieldQuality = DepthOfFieldQuality::eHigh;
         }
 
+        if ( static_cast<unsigned>( mFogQuality ) > static_cast<unsigned>( FogQuality::eEpic ) ) {
+            mFogQuality = FogQuality::eMedium;
+        }
+
         if ( static_cast<unsigned>( mShadowQuality ) > static_cast<unsigned>( ShadowMapQuality::eHigh ) ) {
             mShadowQuality = ShadowMapQuality::eMedium;
+        }
+
+        if ( mShadowMethod >= ShadowMethod::eCount ) {
+            mShadowMethod = ShadowMethod::eConventional;
         }
 
         mRayTracing.Sanitize();
@@ -210,7 +236,9 @@ namespace mikoto::renderer {
 
         SanitizeAmbientOcclusion( mAmbientOcclusion );
 
-        mShadowDistance = glm::clamp( mShadowDistance, 200.0f, 1000.0f );
+        mShadowDistance = glm::clamp( mShadowDistance, kMinimumShadowDistance, kMaximumShadowDistance );
+        mLodError = glm::clamp( mLodError, 0.0f, kMaximumLodError );
+        mClusterMemoryShare = glm::clamp( mClusterMemoryShare, kSmallestClusterMemoryShare, kLargestClusterMemoryShare );
         mChromaticAberration = mChromaticAberration.Clamped();
         mSelectionOutlineWidth = glm::clamp( mSelectionOutlineWidth, kMinOutlineWidth, kMaxOutlineWidth );
 

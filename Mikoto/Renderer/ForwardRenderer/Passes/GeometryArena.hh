@@ -27,6 +27,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/GeometryTypes.hh>
 #include <Renderer/Core/MeshRenderData.hh>
+#include <Renderer/VirtualGeometry/RangeAllocator.hh>
 
 namespace mikoto::renderer {
 
@@ -38,20 +39,26 @@ namespace mikoto::renderer {
         eastl::array<core::u32, kMeshStreamCount> mStreamOffsets{}; /**< bytes into the attribute arena */
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
-        core::u32 mShadowFirstIndex{};
+        core::u32 mFirstLodIndex{};
         core::u32 mMeshletOffset{}; /**< bytes into the meshlet arena */
         core::u32 mSlot{ kGeometryInvalidIndex };
+    };
+
+    /** What the meshes of an arena take. */
+    struct GeometryArenaMemory {
+        core::usize mUsedBytes{};
+        core::usize mFullBytes{}; /**< if each were there from its full level on */
     };
 
     /** World-owned residency of mesh data in three shared arenas:
      *
      *   attributes   each mesh's packed MeshRenderData streams, starting 48-byte aligned
-     *   indices      mesh-local u32 indices, then the mesh's shadow-LOD index stream
+     *   indices      mesh-local u32 indices, then those of its levels of detail
      *   meshlets     the mesh's meshlet blob (descriptions, vertex remap, triangles)
      *
-     * plus the GPU mesh table (GeometryMeshRecord per slot) and the shadow-LOD table.
-     * Slots are stable while a mesh stays resident; ranges move only when the arenas
-     * repack, which bumps the layout revision.
+     * plus the GPU mesh table (GeometryMeshRecord per slot) and the table of levels of detail.
+     * Slots are stable while a mesh stays resident; ranges move only when the arenas repack
+     * or a mesh is exchanged for a version from another level on, which bumps the layout revision.
      */
     class GeometryArena {
     public:
@@ -65,6 +72,14 @@ namespace mikoto::renderer {
         auto Refresh( core::u32 slot ) -> void;
         auto RequestRepack() -> void;
 
+        /** Views may draw the mesh as clusters: @p virtualMesh is its place among them + 1, or 0. */
+        auto SetVirtualMesh( core::u32 slot, core::u32 virtualMesh ) -> void;
+
+        /** Holds a mesh from level @p level on from now, as @p version, which MeshRenderData::CreateFromLevel made. */
+        auto UseVersion( core::u32 slot, core::u32 level, const MeshRenderDataHandle &version ) -> void;
+        /** @return True when it wasn't the full mesh. */
+        auto UseFullMesh( core::u32 slot ) -> bool;
+
         /** Records every pending upload: new meshes, refreshed streams, table rows. */
         auto Upload( TransferContext &context, const GeometrySceneInfo &info ) -> void;
 
@@ -72,14 +87,19 @@ namespace mikoto::renderer {
 
         /** The mesh's slot, allocating its ranges on first use. */
         MKT_NODISCARD auto Acquire( const MeshRenderDataHandle &mesh ) -> core::u32;
-        /** The resident allocation of @p mesh, or nullptr. */
+        /** The resident allocation of @p mesh, given as a whole or as the version held, or nullptr. */
         MKT_NODISCARD auto Find( const MeshRenderData *mesh ) const -> const GeometryMeshAllocation *;
         MKT_NODISCARD auto Get( core::u32 slot ) const -> const GeometryMeshAllocation &;
         MKT_NODISCARD auto GetRecord( core::u32 slot ) const -> const GeometryMeshRecord &;
-        MKT_NODISCARD auto GetSource( core::u32 slot ) const -> const MeshRenderData *;
+        /** The version of the mesh whose data the arenas hold. */
+        MKT_NODISCARD auto GetSource( core::u32 slot ) const -> const MeshRenderDataHandle &;
+        MKT_NODISCARD auto GetFullMesh( core::u32 slot ) const -> const MeshRenderDataHandle &;
+        MKT_NODISCARD auto GetFirstLevel( core::u32 slot ) const -> core::u32;
+        MKT_NODISCARD auto GetVirtualMesh( core::u32 slot ) const -> core::u32;
         MKT_NODISCARD auto GetSlotCount() const -> core::u32;
+        MKT_NODISCARD auto GetMemory() const -> GeometryArenaMemory;
 
-        /** Sizes the arenas and tables before recording. Repacks when slots were freed.
+        /** Sizes the arenas and tables before recording. Repacks when most of an arena is unused.
          * @return True when any live range moved (consumers re-read offsets).
          */
         MKT_NODISCARD auto Prepare( FGResourcePreparationContext &context, const GeometrySceneInfo &info ) -> bool;
@@ -93,15 +113,28 @@ namespace mikoto::renderer {
         eastl::shared_ptr<FGSharedBufferStorage> mIndices{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mMeshlets{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mMeshTable{ eastl::make_shared<FGSharedBufferStorage>() };
-        eastl::shared_ptr<FGSharedBufferStorage> mShadowLodTable{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mLodTable{ eastl::make_shared<FGSharedBufferStorage>() };
 
     private:
         // [Internal types]
+        struct Range {
+            core::u32 mFirst{};
+            core::u32 mCount{};
+        };
+
         struct Entry {
-            MeshRenderDataHandle mSource{};
+            MeshRenderDataHandle mSource{}; /**< what the ranges hold: the full mesh, or it from a level on */
+            MeshRenderDataHandle mFullMesh{};
+            core::u32 mFirstLevel{};
+
             GeometryMeshAllocation mAllocation{};
+            Range mAttributes{};
+            Range mIndices{};
+            Range mMeshlets{};
+
             core::u64 mLastSeen{};
             core::u64 mUploadedRevision{ ~core::u64{} };
+            core::u32 mVirtualMesh{};
             bool mUploaded{};
         };
 
@@ -109,12 +142,13 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto Layout() -> void;
         auto Place( core::u32 slot ) -> void;
+        auto Release( core::u32 slot ) -> void;
         auto WriteRecord( core::u32 slot ) -> void;
 
     private:
         eastl::vector<Entry> mEntries{};
         eastl::vector<GeometryMeshRecord> mRecords{};
-        eastl::vector<GeometryShadowLod> mShadowLods{};
+        eastl::vector<GeometryLod> mLods{};
 
         eastl::vector<core::u32> mFreeSlots{};
         eastl::vector<core::u32> mDirtyRecords{};
@@ -122,15 +156,15 @@ namespace mikoto::renderer {
 
         ankerl::unordered_dense::map<const MeshRenderData *, core::u32> mSlots{};
 
-        // How much of each arena is in use.
-        core::usize mAttributeBytes{};
-        core::usize mIndexCount{};
-        core::usize mMeshletBytes{};
+        // Each arena's ranges, in units of its alignment.
+        RangeAllocator mAttributeRanges{};
+        RangeAllocator mIndexRanges{};
+        RangeAllocator mMeshletRanges{};
 
         // What the next upload has to do.
         core::u64 mLayoutRevision{};
         bool mRepack{};
-        bool mShadowLodsDirty{};
+        bool mLodsDirty{};
         bool mUploadAll{};
         bool mMeshletsResident{};
     };

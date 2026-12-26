@@ -23,6 +23,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <Core/Core.hh>
+#include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -34,6 +35,15 @@ namespace mikoto::editor {
     struct GpuProfileDocument {
         eastl::string mDevice{};
         eastl::string mGraphicsApi{};
+        eastl::string mDriver{};
+
+        // The scene view then. Files of older versions don't say.
+        eastl::string mScene{};
+        core::uint2 mResolution{};
+        core::float3 mCameraPosition{};
+        core::float3 mCameraRotation{};
+        eastl::string mSettings{}; /**< The renderer's settings and the camera's, as a project file has them. */
+
         eastl::vector<renderer::GpuFrameCapture> mFrames{}; /**< Newest first. */
     };
 

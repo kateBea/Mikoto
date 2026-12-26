@@ -29,7 +29,7 @@
 #define MIKOTO_REFLECTION_PROBE_HELPERS
 
 #include "Camera_Helpers.slang"
-#include "ClusteringLights_Helpers.slang"
+#include "ClusterGrid_Helpers.slang"
 #include "Memory_Helpers.slang"
 
 static const uint kReflectionProbeFaceCount = 6;
@@ -59,12 +59,11 @@ struct ReflectionProbeRecord {
 
 // Mirrors ReflectionProbeFrame in ReflectionProbeModule.hh: records in priority order, at most 64.
 struct ReflectionProbeFrame {
-    float4 mGridSize;    // the view's cluster grid
+    uint4 mGrid;         // the view's clusters across, down and in depth, and all of them; 0 without a grid
     uint64_t mRecords;
     uint64_t mClusters;  // uint2 per cluster: a bit per record that touches it ( ReflectionProbeCulling_Comp )
     uint mCount;
-    uint mClusterCount;  // 0 without a grid
-    uint mPadding[2];
+    uint mPadding[3];
 };
 
 // The probes to look at for one shading point: a bit per record, lowest first.
@@ -133,14 +132,14 @@ ReflectionProbeSet GetPixelReflectionProbes( CameraInfo camera, float3 viewPosit
 
     ReflectionProbeFrame frame = LoadBufferValue<ReflectionProbeFrame>( camera.mReflectionProbes, 0 );
 
-    if ( frame.mClusterCount == 0 ) {
+    if ( frame.mGrid.w == 0 ) {
         return GetAllReflectionProbes( camera.mReflectionProbes );
     }
 
-    uint cluster = ComputeTileIndex( viewPosition, frame.mGridSize.xyz, camera.mPlanes.xy, fragCoord, camera.mScreenDimensions.xy );
+    uint cluster = GetPixelCluster( frame.mGrid.xyz, camera.mPlanes.xy, camera.mScreenDimensions.xy, viewPosition, fragCoord.xy );
     ReflectionProbeSet probes = { frame.mRecords, uint2( 0 ) };
 
-    if ( frame.mCount > 0 && cluster < frame.mClusterCount ) {
+    if ( frame.mCount > 0 ) {
         probes.mMask = LoadBufferValue<uint2>( frame.mClusters, cluster * sizeof( uint2 ) );
     }
 

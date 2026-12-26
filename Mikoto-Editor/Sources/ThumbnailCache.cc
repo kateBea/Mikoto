@@ -48,6 +48,7 @@
 #include <Assets/MeshFactory.hh>
 #include <Assets/AssetTexture.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 
 #include <Material/Utility.hh>
 #include <Material/MaterialGraphRuntime.hh>
@@ -190,10 +191,12 @@ namespace mikoto::editor {
         bool mAnimationPreview{};
     };
 
+    // Sharp on a thumbnail, and quick to load.
+    static constexpr core::u32 kPreviewTextureSize{ 1024 };
+
     MKT_NODISCARD static auto IsAnyTextureLoading( const eastl::vector<asset::AssetHandle<asset::Texture>>& requests ) -> bool {
         return eastl::any_of( requests.begin(), requests.end(), []( const auto& request ) {
-            const auto state{ request.GetState() };
-            return state == asset::AssetState::eQueued || state == asset::AssetState::eLoading;
+            return !asset::AssetRegistryService::Get()->IsTextureSettled( request, kPreviewTextureSize );
         } );
     }
 
@@ -351,7 +354,7 @@ namespace mikoto::editor {
             return { {}, {}, slot, {}, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ source }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
         }
 
-        auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source, asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() ), 512, 512 ) };
+        auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source ), 512, 512 ) };
         image = SavePreview( image, slot );
         return { image, asset::ModelHandle::CreateEmpty(), slot };
     }
@@ -799,7 +802,9 @@ namespace mikoto::editor {
                             for ( core::usize mesh{}; mesh < entry.mReadyModel->GetMeshNodeCount(); ++mesh ) {
                                 for ( const auto& [path, binding]: entry.mReadyModel->GetMeshNode( mesh ).GetProperties().mTextureBindings ) {
                                     if ( !binding.mTexture && !path.IsEmpty() ) {
-                                        entry.mTextureRequests.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{ .mPath = path, .mPriority = LoadPriority::eBackground } ) );
+                                        auto load{ material::GetTextureLoad( binding.mMapType, path ) };
+                                        load.mPriority = LoadPriority::eBackground;
+                                        entry.mTextureRequests.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( eastl::move( load ) ) );
                                     }
                                 }
                             }

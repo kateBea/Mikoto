@@ -19,6 +19,8 @@
 #include <Core/Core.hh>
 #include <Text/LocalizationService.hh>
 
+#include <Application/DenoiserWidgets.hh>
+
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
@@ -26,11 +28,14 @@
 
 namespace mikoto::editor {
 
+    // In font sizes.
+    static constexpr core::f32 kComparisonWidth{ 16.0f };
+
     enum class RenderOutputGroup {
         eGeneral,
         eLightClusters,
         eShadows,
-        eDlssInputs,
+        eDenoiserInputs,
         eNrdPreview
     };
 
@@ -53,7 +58,18 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eWireframe, "editor_layer_wireframe", "Wireframe", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eMeshlets, "renderer_output_meshlets", "Meshlets (mesh shader)", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eMeshletsIndexed, "renderer_output_meshlets_indexed", "Meshlets (indexed reference)", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eLevelsOfDetail, "renderer_output_levels_of_detail", "Levels of detail", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eVisibilityBuffer, "renderer_output_visibility_buffer", "Visibility buffer", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eVirtualClusters, "renderer_output_virtual_clusters", "Virtual geometry: Clusters", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eVirtualGroups, "renderer_output_virtual_groups", "Virtual geometry: Groups", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eVirtualLevels, "renderer_output_virtual_levels", "Virtual geometry: Levels of detail", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eTriangleSize, "renderer_output_triangle_size", "Triangle size", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eShadowPages, "renderer_output_shadow_pages", "Virtual shadow map: Pages", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eMotion, "renderer_output_motion", "Motion", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eTextureStreaming, "renderer_output_texture_streaming", "Texture streaming", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eAmbientLight, "renderer_output_ambient_light", "Light around surfaces", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eRadianceCache, "renderer_output_radiance_cache", "Radiance cache", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eRadianceCacheState, "renderer_output_radiance_cache_state", "Radiance cache: source and age", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::ePostProcessVolumes, "fx_volume_debug", "Post-process volumes", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eOverdraw, "editor_layer_overdraw", "Mesh overdraw", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eDepthPrepass, "editor_layer_depth", "Depth", RenderOutputGroup::eGeneral },
@@ -71,62 +87,20 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eLightContributionOverlay, "editor_layer_light_contribution_overlay", "Light contribution: Overlay", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eReflectionProbes, "renderer_output_reflection_probes", "Reflection probes: Reflections", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eReflectionProbeCoverage, "renderer_output_reflection_probe_coverage", "Reflection probes: Coverage", RenderOutputGroup::eLightClusters },
-        { renderer::FinalImageType::eShadowPath, "editor_layer_shadow_path", "Shadow path", RenderOutputGroup::eShadows },
-        { renderer::FinalImageType::eDlssNoisyColor, "renderer_output_noisy_hdr", "Noisy HDR", RenderOutputGroup::eDlssInputs },
-        { renderer::FinalImageType::eDlssDiffuseAlbedo, "renderer_output_diffuse_albedo", "Diffuse albedo", RenderOutputGroup::eDlssInputs },
-        { renderer::FinalImageType::eDlssSpecularAlbedo, "renderer_output_specular_albedo", "Specular albedo", RenderOutputGroup::eDlssInputs },
-        { renderer::FinalImageType::eDlssNormalRoughness, "editor_layer_normals", "Normals", RenderOutputGroup::eDlssInputs },
-        { renderer::FinalImageType::eDlssDepth, "editor_layer_depth", "Depth", RenderOutputGroup::eDlssInputs },
-        { renderer::FinalImageType::eDlssMotion, "renderer_output_motion_vectors", "Motion vectors", RenderOutputGroup::eDlssInputs },
-        { renderer::FinalImageType::eDlssRoughness, "renderer_output_roughness", "Roughness", RenderOutputGroup::eDlssInputs },
+        { renderer::FinalImageType::eDenoiserColor, "renderer_output_noisy_hdr", "Noisy HDR", RenderOutputGroup::eDenoiserInputs },
+        { renderer::FinalImageType::eDenoiserDiffuseAlbedo, "renderer_output_diffuse_albedo", "Diffuse albedo", RenderOutputGroup::eDenoiserInputs },
+        { renderer::FinalImageType::eDenoiserSpecularAlbedo, "renderer_output_specular_albedo", "Specular albedo", RenderOutputGroup::eDenoiserInputs },
+        { renderer::FinalImageType::eDenoiserNormalRoughness, "editor_layer_normals", "Normals", RenderOutputGroup::eDenoiserInputs },
+        { renderer::FinalImageType::eDenoiserDepth, "editor_layer_depth", "Depth", RenderOutputGroup::eDenoiserInputs },
+        { renderer::FinalImageType::eDenoiserMotion, "renderer_output_motion_vectors", "Motion vectors", RenderOutputGroup::eDenoiserInputs },
+        { renderer::FinalImageType::eDenoiserRoughness, "renderer_output_roughness", "Roughness", RenderOutputGroup::eDenoiserInputs },
         { renderer::FinalImageType::eDenoiserValidation, "renderer_output_validation", "Validation", RenderOutputGroup::eNrdPreview },
     };
-
-    // Shadow path legend: the tints PBR_Shading_Frag multiplies into the image
-    // ( kShadowPath*Color there ), fast path first.
-    struct ShadowPathLegendEntry {
-        ImVec4 mColor{};
-        const char *mKey{};
-    };
-
-    static constexpr ShadowPathLegendEntry kShadowPathLegend[]{
-        { ImVec4{ 0.15f, 0.85f, 0.25f, 1.0f }, "editor_layer_shadow_path_image" },
-        { ImVec4{ 0.95f, 0.85f, 0.1f, 1.0f }, "editor_layer_shadow_path_near_miss" },
-        { ImVec4{ 0.95f, 0.15f, 0.1f, 1.0f }, "editor_layer_shadow_path_nearer" },
-        { ImVec4{ 0.85f, 0.2f, 0.9f, 1.0f }, "editor_layer_shadow_path_missing" },
-        { ImVec4{ 0.1f, 0.9f, 0.95f, 1.0f }, "editor_layer_shadow_path_outside" },
-        { ImVec4{ 0.2f, 0.35f, 1.0f, 1.0f }, "editor_layer_shadow_path_soft_off" },
-        { ImVec4{ 1.0f, 1.0f, 1.0f, 1.0f }, "editor_layer_shadow_path_not_camera" },
-        { ImVec4{ 0.15f, 0.15f, 0.15f, 1.0f }, "editor_layer_shadow_path_none" },
-    };
-
-    // What the view shows, then one swatch per colour, each swatch a text line high.
-    static auto DrawShadowPathLegend() -> void {
-        ImGui::TextWrapped( "%s", MKT_LOC( "editor_layer_shadow_path_help" ).c_str() );
-        ImGui::Spacing();
-
-        constexpr ImGuiColorEditFlags swatchFlags{ ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoDragDrop };
-        const float swatch{ ImGui::GetTextLineHeight() };
-
-        for ( const auto &entry: kShadowPathLegend ) {
-            ImGui::PushID( entry.mKey );
-            ImGui::ColorButton( "##Swatch", entry.mColor, swatchFlags, ImVec2{ swatch, swatch } );
-            ImGui::SameLine();
-            ImGui::TextUnformatted( MKT_LOC( entry.mKey ).c_str() );
-            ImGui::PopID();
-        }
-    }
-
-    auto DrawRenderOutputLegend( const renderer::ISceneRenderer &renderer ) -> void {
-        if ( renderer.GetSettings().mView.mFinalImage == renderer::FinalImageType::eShadowPath ) {
-            DrawShadowPathLegend();
-        }
-    }
 
     // Guide images repeat general labels ( Normals, Depth ): their group names them apart.
     static auto GetAgentName( const RenderOutputChoice &choice ) -> eastl::string {
         switch ( choice.mGroup ) {
-            case RenderOutputGroup::eDlssInputs: return eastl::string{ "DLSS inputs: " } + choice.mFallback;
+            case RenderOutputGroup::eDenoiserInputs: return eastl::string{ "Denoiser inputs: " } + choice.mFallback;
             case RenderOutputGroup::eNrdPreview: return eastl::string{ "Denoiser: " } + choice.mFallback;
             default: return choice.mFallback;
         }
@@ -159,11 +133,6 @@ namespace mikoto::editor {
     auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string {
         const auto settings{ renderer.GetSettings() };
         const auto type{ settings.mView.mFinalImage };
-        const auto &denoiser{ settings.mDenoiser };
-        if ( type == renderer::FinalImageType::eTonemap_Output && denoiser.mBackend == renderer::DenoiserBackend::eNrd &&
-             GetDiagnostics( renderer ).IsDenoiserActive() && denoiser.mSplitScreen > 0 ) {
-            return imgui::widget::LocalizedLabel( "renderer_output_raw_filtered_split", "Raw / filtered split" );
-        }
         for ( const auto &choice: kRenderOutputChoices ) {
             if ( choice.mType == type ) {
                 return imgui::widget::LocalizedLabel( choice.mKey, choice.mFallback );
@@ -180,14 +149,26 @@ namespace mikoto::editor {
                                device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) };
         const bool meshShaders{ device->IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders ) &&
             device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders ) };
-        const bool dlssInputs{ MIKOTO_ENABLE_DLSS && settings.mRayTracing.mPathTracingEnabled };
-        const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.mBackend == renderer::DenoiserBackend::eNrd && GetDiagnostics( renderer ).IsDenoiserActive() };
-        const bool visibilityBuffer{ settings.mVisibilityBufferEnabled && !settings.mRayTracing.mPathTracingEnabled };
+        const bool denoiserInputs{ settings.mRayTracing.mPathTracingEnabled };
+        const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.Uses( renderer::DenoiserBackend::eNrd ) && GetDiagnostics( renderer ).IsDenoiserActive() };
+        const bool visibilityBuffer{ !settings.mRayTracing.mPathTracingEnabled };
+        const bool motion{ settings.mAntiAliasing == renderer::AntiAliasing::eTemporal && !settings.mRayTracing.mPathTracingEnabled };
+        const bool ambientLight{ visibilityBuffer && settings.mRayTracing.mIndirectLighting != renderer::IndirectLighting::eEnvironment };
+        const bool radianceCache{ visibilityBuffer && rayTracing && ( settings.mRayTracing.mReflectionsEnabled ||
+                                                                      settings.mRayTracing.mIndirectLighting == renderer::IndirectLighting::eRayTraced ) };
+        const bool clusters{ visibilityBuffer && meshShaders && settings.mVirtualGeometryEnabled && renderer::GetShadingPath( settings ) == renderer::ShadingPath::eDeferred };
+        const bool shadowPages{ visibilityBuffer && settings.mShadowMethod == renderer::ShadowMethod::eVirtual };
+        const auto isClusterView{ []( const renderer::FinalImageType type ) {
+            return type >= renderer::FinalImageType::eVirtualClusters && type <= renderer::FinalImageType::eVirtualLevels;
+        } };
+        const auto isCacheView{ []( const renderer::FinalImageType type ) {
+            return type == renderer::FinalImageType::eRadianceCache || type == renderer::FinalImageType::eRadianceCacheState;
+        } };
         RenderOutputGroup group{};
         for ( const auto &choice: kRenderOutputChoices ) {
             if ( group != choice.mGroup ) {
                 group = choice.mGroup;
-                if ( group == RenderOutputGroup::eDlssInputs ) {
+                if ( group == RenderOutputGroup::eDenoiserInputs ) {
                     ImGui::SeparatorText( MKT_LOC( "renderer_output_dlss_inputs" ).c_str() );
                 }
                 else if ( group == RenderOutputGroup::eNrdPreview ) {
@@ -198,10 +179,17 @@ namespace mikoto::editor {
                 }
             }
 
-            const bool available{ ( choice.mGroup != RenderOutputGroup::eDlssInputs || dlssInputs ) &&
+            const bool available{ ( choice.mGroup != RenderOutputGroup::eDenoiserInputs || denoiserInputs ) &&
                                   ( choice.mGroup != RenderOutputGroup::eNrdPreview || nrdPreview ) &&
                                   ( choice.mType != renderer::FinalImageType::eMeshlets || meshShaders ) &&
                                   ( choice.mType != renderer::FinalImageType::eVisibilityBuffer || visibilityBuffer ) &&
+                                  ( choice.mType != renderer::FinalImageType::eTextureStreaming || visibilityBuffer ) &&
+                                  ( choice.mType != renderer::FinalImageType::eTriangleSize || visibilityBuffer ) &&
+                                  ( !isClusterView( choice.mType ) || clusters ) &&
+                                  ( choice.mType != renderer::FinalImageType::eShadowPages || shadowPages ) &&
+                                  ( choice.mType != renderer::FinalImageType::eAmbientLight || ambientLight ) &&
+                                  ( !isCacheView( choice.mType ) || radianceCache ) &&
+                                  ( choice.mType != renderer::FinalImageType::eMotion || motion ) &&
                                   ( choice.mType != renderer::FinalImageType::eRayTracedAmbientOcclusion || rayTracing ) };
             // Normals/Depth occur both in the GBuffer and RR guide sections. Use
             // the output enum as the ID in every popup, independently of its label.
@@ -219,8 +207,35 @@ namespace mikoto::editor {
             if ( choice.mType == renderer::FinalImageType::eMeshlets || choice.mType == renderer::FinalImageType::eMeshletsIndexed ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "renderer_output_meshlets_help" ).c_str() );
             }
+            else if ( choice.mType == renderer::FinalImageType::eLevelsOfDetail ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_levels_of_detail_help" ).c_str() );
+            }
             else if ( choice.mType == renderer::FinalImageType::eVisibilityBuffer ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_visibility_buffer_help" ).c_str() );
+            }
+            else if ( isClusterView( choice.mType ) ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_virtual_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eTriangleSize ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_triangle_size_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eShadowPages ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_shadow_pages_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eTextureStreaming ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_texture_streaming_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eAmbientLight ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_ambient_light_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eRadianceCache ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_radiance_cache_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eRadianceCacheState ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_radiance_cache_state_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eMotion ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_motion_help" ).c_str() );
             }
             else if ( choice.mType == renderer::FinalImageType::eLuminance ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_luminance_help" ).c_str() );
@@ -255,23 +270,19 @@ namespace mikoto::editor {
             else if ( choice.mType == renderer::FinalImageType::eReflectionProbeCoverage ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_reflection_probe_coverage_help" ).c_str() );
             }
-            else if ( choice.mType == renderer::FinalImageType::eShadowPath && imgui::widget::BeginItemTooltip() ) {
-                DrawShadowPathLegend();
-                imgui::widget::EndItemTooltip();
-            }
             ImGui::EndDisabled();
             ImGui::PopID();
         }
 
         bool changed{};
-        ImGui::BeginDisabled( !nrdPreview );
-        if ( ImGui::MenuItem( MKT_LOC( "renderer_output_raw_filtered_split" ).c_str(), nullptr, denoiser.mSplitScreen > 0 ) ) {
-            denoiser.mSplitScreen = denoiser.mSplitScreen > 0 ? 0.0f : 0.5f;
-            changed = true;
+        ImGui::BeginDisabled( !denoiser.mEnabled );
+
+        if ( ImGui::BeginMenu( MKT_LOC( "denoiser_compare" ).c_str() ) ) {
+            ImGui::SetNextItemWidth( ImGui::GetFontSize() * kComparisonWidth );
+            changed |= DrawDenoiserComparisonChoice( denoiser );
+            ImGui::EndMenu();
         }
-        if ( denoiser.mSplitScreen > 0 ) {
-            changed |= ImGui::SliderFloat( InlineLabel( MKT_LOC( "renderer_output_split_position" ), ImGui::CalcItemWidth() ).c_str(), &denoiser.mSplitScreen, 0.0f, 1.0f, "%.2f" );
-        }
+
         ImGui::EndDisabled();
         if ( changed ) {
             settings.mView.mFinalImage = renderer::FinalImageType::eTonemap_Output;

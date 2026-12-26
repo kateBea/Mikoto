@@ -20,7 +20,6 @@
 #include "Memory_Helpers.slang"
 
 // Geometry application of the diffuse-only compositor, before MSAA resolve.
-// https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/#3-reconstructing-the-final-image
 struct SubsurfaceCompositeParameters {
     Pointer mScene;
     Pointer mInstances;

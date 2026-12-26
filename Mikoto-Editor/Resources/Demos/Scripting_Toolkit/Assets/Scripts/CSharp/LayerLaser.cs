@@ -15,49 +15,44 @@
 using Mikoto;
 
 /// <summary>
-/// Station 3, layers. The laser fires down the lane through a ghost block ( layer Ignore
+/// "Layers". The laser fires down the lane through a ghost block ( layer Ignore
 /// Raycast ), a glass pane ( layer Glass ) and a target ( layer Targets ) to the wall behind
-/// ( Default ). L cycles the ray's layer mask, and the beam stops at the first body on a layer
+/// ( Default ). The choice sets the ray's layer mask, and the beam stops at the first body on a layer
 /// the mask includes. Project Settings › Tags and layers names the layers.
 /// </summary>
 public sealed class LayerLaser : Behaviour
 {
     private const float HitDotRadius = 0.12f;
 
-    public Key CycleKey = Key.L;
-
     [Tooltip("How far the laser reaches, in metres.")]
     public float Range = 30f;
-
-    [Header("Scene")]
-    public string HudName = "Toolkit HUD";
 
     private static readonly Color BeamColor = new(1f, 0.2f, 0.25f);
     private static readonly Color HitColor = new(1f, 0.9f, 0.3f);
 
-    // What each mode is called, and its mask, built from the layers' names in Start.
+    // What each mode is called, and its mask, built from the layers' names in Awake.
     private readonly List<(string Name, int Mask)> _modes = [];
     private int _mode;
-    private Canvas? _hud;
+    private string _result = "";
 
-    private void Start()
+    private void Awake()
     {
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
-        _modes.Add(("default ( all but Ignore Raycast )", LayerMask.DefaultRaycastLayers));
+        _modes.Add(("All but Ignore Raycast", LayerMask.DefaultRaycastLayers));
         _modes.Add(("Targets only", LayerMask.GetMask("Targets")));
         _modes.Add(("Default only", LayerMask.GetMask("Default")));
         _modes.Add(("Glass and Targets", LayerMask.GetMask("Glass, Targets")));
         _modes.Add(("Everything", LayerMask.Everything));
+
+        Demo.AddControls(panel =>
+        {
+            panel.Choice("Laser hits", [.. _modes.Select(mode => mode.Name)], () => _mode, mode => _mode = mode);
+            panel.Readout("Hit", () => _result);
+        }, 2);
     }
 
     private void Update()
     {
-        if (Input.GetKeyDown(CycleKey))
-        {
-            _mode = (_mode + 1) % _modes.Count;
-        }
-
-        var (name, mask) = _modes[_mode];
+        int mask = _modes[_mode].Mask;
         Vector3 origin = Transform.Position;
         Vector3 direction = -Transform.Forward;
         string result = "nothing";
@@ -77,6 +72,6 @@ public sealed class LayerLaser : Behaviour
             Debug.DrawRay(origin, direction * Range, BeamColor);
         }
 
-        _hud?.SetText("Layers", $"3  Layers, mask {name}: hits {result}    L: next mask");
+        _result = result;
     }
 }

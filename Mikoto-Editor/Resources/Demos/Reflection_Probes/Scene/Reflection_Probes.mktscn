@@ -7,6 +7,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 113,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -2107,7 +2155,7 @@
       "TransformComponent": {
         "Position": [
           -13.0,
-          5.2,
+          4.5,
           -4.8
         ],
         "Rotation": [
@@ -2116,8 +2164,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.0,
+          1.0352,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2161,9 +2209,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -15.55,
-          5.8500000000000005,
-          -4.7
+          -13.0,
+          4.409,
+          -4.69
         ],
         "Rotation": [
           0,
@@ -2179,75 +2227,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  A box probe",
+        "Contents": "A box probe",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 45,
-      "TagComponent": {
-        "Name": "room / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -15.55,
-          5.5,
-          -4.7
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The room's probe covers it with a box: the floor and the\nsphere reflect the red and blue walls and the light strip.\nParallax correction projects the cube onto the room's box,\nso the reflections line up with the walls.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2270,7 +2264,7 @@
       "TransformComponent": {
         "Position": [
           0.0,
-          5.2,
+          4.5,
           -4.8
         ],
         "Rotation": [
@@ -2279,8 +2273,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.0,
+          0.8376,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2324,9 +2318,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -2.55,
-          5.8500000000000005,
-          -4.7
+          0.0,
+          4.409,
+          -4.69
         ],
         "Rotation": [
           0,
@@ -2342,75 +2336,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  No probe",
+        "Contents": "No probe",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 48,
-      "TagComponent": {
-        "Name": "no probe / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.55,
-          5.5,
-          -4.7
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The same room without a probe: every reflection falls back\nto the sky, which glows through the walls. This is what\nprobes fix: indoor reflections need indoor captures.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -2433,7 +2373,7 @@
       "TransformComponent": {
         "Position": [
           13.0,
-          5.2,
+          4.5,
           -4.8
         ],
         "Rotation": [
@@ -2442,8 +2382,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.0,
+          1.7528,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -2487,9 +2427,9 @@
       },
       "TransformComponent": {
         "Position": [
-          10.45,
-          5.8500000000000005,
-          -4.7
+          13.0,
+          4.409,
+          -4.69
         ],
         "Rotation": [
           0,
@@ -2505,75 +2445,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  Parallax correction off",
+        "Contents": "Parallax correction off",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 51,
-      "TagComponent": {
-        "Name": "no parallax / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          10.45,
-          5.5,
-          -4.7
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Box projection off: the cube is treated as infinitely far,\nlike the sky. The reflections slide as you walk and float\noff the walls. Fine for big outdoor probes, wrong indoors.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3717,7 +3603,7 @@
       "TransformComponent": {
         "Position": [
           -13.0,
-          1.3,
+          2.041,
           4.4
         ],
         "Rotation": [
@@ -3726,8 +3612,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.0,
+          1.6982,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -3771,9 +3657,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -15.55,
-          1.9499999999999997,
-          4.5
+          -13.0,
+          1.95,
+          4.51
         ],
         "Rotation": [
           0,
@@ -3789,75 +3675,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  Realtime, every frame",
+        "Contents": "Realtime, every frame",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 76,
-      "TagComponent": {
-        "Name": "realtime / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -15.55,
-          1.5999999999999999,
-          4.5
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The probe recaptures every frame, all six faces at once\n( Time slicing: No time slicing ), so the sphere follows the\ntotem without lag. That is six scene renders a frame:\nuse it sparingly, small, or with time slicing.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -3880,7 +3712,7 @@
       "TransformComponent": {
         "Position": [
           0.0,
-          1.3,
+          2.041,
           4.4
         ],
         "Rotation": [
@@ -3889,8 +3721,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.0,
+          1.7125,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -3934,9 +3766,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -2.55,
-          1.9499999999999997,
-          4.5
+          0.0,
+          1.95,
+          4.51
         ],
         "Rotation": [
           0,
@@ -3952,75 +3784,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "5  Realtime, via scripting",
+        "Contents": "Realtime, via scripting",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 79,
-      "TagComponent": {
-        "Name": "scripted / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.55,
-          1.5999999999999999,
-          4.5
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "The block moves every three seconds and its script calls\nReflectionProbe.RenderProbe(). The reflection updates only\nthen, so the cost comes only when the scene changes.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4043,7 +3821,7 @@
       "TransformComponent": {
         "Position": [
           13.0,
-          1.3,
+          2.041,
           4.4
         ],
         "Rotation": [
@@ -4052,8 +3830,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.0,
+          0.952,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4097,9 +3875,9 @@
       },
       "TransformComponent": {
         "Position": [
-          10.45,
-          1.9499999999999997,
-          4.5
+          13.0,
+          1.95,
+          4.51
         ],
         "Rotation": [
           0,
@@ -4115,75 +3893,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "6  Roughness",
+        "Contents": "Roughness",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 82,
-      "TagComponent": {
-        "Name": "roughness / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          10.45,
-          1.5999999999999999,
-          4.5
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "One 512 probe, five steel spheres from mirror to rough.\nEach rougher sphere reads a blurrier mip of the probe's\nprefiltered cube, the same way the sky is filtered.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4341,169 +4065,6 @@
     },
     {
       "Type": 5,
-      "ID": 86,
-      "TagComponent": {
-        "Name": "intro / wall",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0.0,
-          1.3,
-          16.5
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          2.8,
-          1.1,
-          0.08
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../../Shared/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 1
-      },
-      "BoxColliderComponent": {
-        "HalfExtents": [
-          1,
-          1,
-          1
-        ],
-        "Offset": [
-          0,
-          0,
-          0
-        ],
-        "Trigger": false
-      },
-      "RigidBodyComponent": {
-        "BodyType": 0,
-        "Mass": 1.0,
-        "UseGravity": false,
-        "Friction": 0.8,
-        "Restitution": 0.0
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 87,
-      "TagComponent": {
-        "Name": "intro / heading",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.55,
-          2.0500000000000003,
-          16.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Reflection probes",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
-        "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 88,
-      "TagComponent": {
-        "Name": "intro / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.55,
-          1.7000000000000004,
-          16.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Each probe captures the scene around it into a cubemap.\nShiny surfaces inside its influence reflect it in place of the\nsky. Select a probe to see its volumes: blue is the influence,\nwhite the proxy shape it projects onto.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 5,
       "ID": 89,
       "TagComponent": {
         "Name": "courtyard / wall",
@@ -4513,7 +4074,7 @@
       "TransformComponent": {
         "Position": [
           -7.0,
-          1.3,
+          2.141,
           16.5
         ],
         "Rotation": [
@@ -4522,8 +4083,8 @@
           0
         ],
         "Scale": [
-          2.8,
-          1.1,
+          0.8012,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -4567,9 +4128,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -9.55,
-          2.0500000000000003,
-          16.6
+          -7.0,
+          2.05,
+          16.61
         ],
         "Rotation": [
           0,
@@ -4585,75 +4146,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "7  Blending",
+        "Contents": "Blending",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.2,
-        "WorldSize": 0.2,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.3,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 91,
-      "TagComponent": {
-        "Name": "courtyard / text",
-        "Visibility": true,
-        "Static": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -9.55,
-          1.7000000000000004,
-          16.6
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "A wide courtyard box probe ( priority 0, no parallax )\ncovers the yard up to the rooms' fronts. The room probes\n( priority 1 ) take over inside, fading over 0.8 m around\neach doorway. Room 2 has neither, so it sees the sky.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.1,
-        "WorldSize": 0.1,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -4888,8 +4395,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.0,
-        "Exposure": 0.4,
         "Vignette": {
           "Enabled": false
         },
@@ -4898,6 +4403,565 @@
       "AudioListenerComponent": {
         "Enabled": true
       }
+    },
+    {
+      "Type": 5,
+      "ID": 97,
+      "TagComponent": {
+        "Name": "realtime / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.5482,
+          0.8705,
+          4.38
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 98,
+      "TagComponent": {
+        "Name": "realtime / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.4518,
+          0.8705,
+          4.38
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 99,
+      "TagComponent": {
+        "Name": "scripted / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.5625,
+          0.8705,
+          4.38
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 100,
+      "TagComponent": {
+        "Name": "scripted / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.5625,
+          0.8705,
+          4.38
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 101,
+      "TagComponent": {
+        "Name": "roughness / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.198,
+          0.8705,
+          4.38
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 102,
+      "TagComponent": {
+        "Name": "roughness / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.802,
+          0.8705,
+          4.38
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.8705,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 103,
+      "TagComponent": {
+        "Name": "courtyard / wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.6512,
+          0.9205,
+          16.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 104,
+      "TagComponent": {
+        "Name": "courtyard / wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.3488,
+          0.9205,
+          16.48
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          0.9205,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 105,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 106,
+          "TagComponent": {
+            "Name": "Station / A box probe",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -13.0,
+              0.0,
+              -1.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"A box probe\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 107,
+          "TagComponent": {
+            "Name": "Station / No probe",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              -1.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"No probe\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 108,
+          "TagComponent": {
+            "Name": "Station / Parallax correction off",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              13.0,
+              0.0,
+              -1.3
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Parallax correction off\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 109,
+          "TagComponent": {
+            "Name": "Station / Realtime, every frame",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -13.0,
+              0.0,
+              7.9
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Realtime, every frame\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 110,
+          "TagComponent": {
+            "Name": "Station / Realtime, via scripting",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              7.9
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Realtime, via scripting\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 111,
+          "TagComponent": {
+            "Name": "Station / Roughness",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              13.0,
+              0.0,
+              7.9
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Roughness\",\"Order\":6,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 112,
+          "TagComponent": {
+            "Name": "Station / Blending",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -7.0,
+              0.0,
+              20.0
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Blending\",\"Order\":7,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

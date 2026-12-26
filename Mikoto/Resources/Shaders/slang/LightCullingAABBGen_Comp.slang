@@ -12,20 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Build a view-space AABB for each screen tile and logarithmic depth slice. Light culling tests
+// Build a view-space AABB for each screen tile and depth slice. Light culling tests
 // light bounds against these cluster volumes.
 
 #pragma once
 
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
-#include "base/ClusteringLights_Helpers.slang"
+#include "base/ClusterGrid_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 
 struct ClusteredParams {
-    float4 mGridSize;
-
-    RWBufferReference<Cluster> mClustersPtr;
+    uint4 mGrid;// clusters across, down and in depth, and all of them
+    uint64_t mBounds;
     BufferReference<CameraInfo> mCameraInfoPtr;
 };
 
@@ -51,34 +50,25 @@ float3 SliceCorner( float2 pixel, float depth, CameraInfo camera ) {
 }
 
 [shader( "compute" )]
-[numthreads( 1, 1, 1 )]
-void main( uint3 groupID : SV_GroupID ) {
-    uint3 grid = uint3( parameters.mGridSize.xyz );
-    if ( any( groupID >= grid ) ) {
+[numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
+void main( uint3 cluster : SV_DispatchThreadID ) {
+    uint3 grid = parameters.mGrid.xyz;
+    if ( any( cluster >= grid ) ) {
         return;
     }
 
     CameraInfo camera = parameters.mCameraInfoPtr[0];
 
-    uint tileIndex =
-        groupID.x +
-        groupID.y * grid.x +
-        groupID.z * grid.x * grid.y;
-
-    float2 tileSize = camera.mScreenDimensions.xy / parameters.mGridSize.xy;
+    float2 tileSize = camera.mScreenDimensions.xy / float2( grid.xy );
 
     // Tile in screen-space: keep all four corners when building the bounds.
-    float2 minTileScreen = float2( groupID.xy ) * tileSize;
-    float2 maxTileScreen = ( float2( groupID.xy ) + 1 ) * tileSize;
+    float2 minTileScreen = float2( cluster.xy ) * tileSize;
+    float2 maxTileScreen = ( float2( cluster.xy ) + 1 ) * tileSize;
     float2 topRightScreen = float2( maxTileScreen.x, minTileScreen.y );
     float2 bottomLeftScreen = float2( minTileScreen.x, maxTileScreen.y );
 
-    // Depth slice slicing: distribute the planes logarithmically from near to far.
-    float nearZ = max( camera.mPlanes.x, 1e-4 );
-    float farZ = max( camera.mPlanes.y, nearZ + 1e-4 );
-
-    float planeNear = nearZ * pow( farZ / nearZ, float( groupID.z ) / grid.z );
-    float planeFar = nearZ * pow( farZ / nearZ, float( groupID.z + 1 ) / grid.z );
+    float planeNear = GetClusterSliceDepth( cluster.z, grid.z, camera.mPlanes.xy );
+    float planeFar = GetClusterSliceDepth( cluster.z + 1, grid.z, camera.mPlanes.xy );
 
     // Intersection points on the near slice plane, in view space.
     float3 minPointNear = SliceCorner( minTileScreen, planeNear, camera );
@@ -102,13 +92,8 @@ void main( uint3 groupID : SV_GroupID ) {
     float3 minimum = min( nearMin, farMin );
     float3 maximum = max( nearMax, farMax );
 
-    // Store the cluster AABB and reset its light count without writing the light list.
-    ClusterHeader cluster = ( ClusterHeader )0;
-    cluster.mMinPoint = float4( minimum, 0 );
-    cluster.mMaxPoint = float4( maximum, 0 );
-    cluster.mCenter = float4( ( minimum + maximum ) * .5, 0 );
-    cluster.mCount = 0;
-    cluster.mPadding[0] = 0;
-
-    StoreBufferValue<ClusterHeader>( parameters.mClustersPtr.address, tileIndex * sizeof( Cluster ), cluster );
+    ClusterBounds bounds;
+    bounds.mCenter = float4( ( minimum + maximum ) * 0.5, 0.0 );
+    bounds.mHalfSize = float4( ( maximum - minimum ) * 0.5, 0.0 );
+    StoreBufferValue<ClusterBounds>( parameters.mBounds, GetClusterIndex( cluster.xy, cluster.z, grid ) * sizeof( ClusterBounds ), bounds );
 }

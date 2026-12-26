@@ -29,6 +29,54 @@
   ],
   "Objects": [
     {
+      "Type": 0,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "ID": 1,
       "Type": 5,
       "TagComponent": {
@@ -101,7 +149,7 @@
             -0.44,
             -0.62
           ],
-          "Illuminance": 640000,
+          "Illuminance": 120000,
           "CastShadows": true,
           "AngularRadius": 0.266
         }
@@ -153,6 +201,197 @@
         ],
         "WindSpeed": 8
       }
+    },
+    {
+      "ID": 4,
+      "Type": 0,
+      "TagComponent": {
+        "Name": "Game camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          1.7,
+          0.0
+        ],
+        "Rotation": [
+          26.251,
+          -133.6468,
+          0.0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 60,
+        "Near": 0.1,
+        "Far": 60000,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "SkyboxBlur": 0,
+        "ClearFlags": 2
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":60}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 6,
+          "TagComponent": {
+            "Name": "Station / Towards the sun",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -5.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Towards the sun\",\"Order\":1,\"Size\":[900.0,1500.0,900.0],\"Stand\":[0.0,6.7,0.0],\"Target\":[65.0,51.0,62.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 7,
+          "TagComponent": {
+            "Name": "Station / Away from the sun",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -5.0,
+              1000.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Away from the sun\",\"Order\":2,\"Size\":[900.0,1500.0,900.0],\"Stand\":[0.0,6.7,0.0],\"Target\":[-65.0,50.0,-62.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 8,
+          "TagComponent": {
+            "Name": "Station / Above the layer",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              2500.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Above the layer\",\"Order\":3,\"Size\":[9000.0,3000.0,9000.0],\"Stand\":[0.0,1500.0,0.0],\"Target\":[-900.0,1150.0,-900.0]}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

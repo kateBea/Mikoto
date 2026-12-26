@@ -12,13 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Strands into a sun cascade. Each segment is a quad facing the light, Hair_Vert's construction
+// Strands into a shadow map. Each segment is a quad facing the light, Hair_Vert's construction
 // with the light direction in place of the eye: corners at the segment's points, offset by half
 // the width along s = normalize( T x L ). A strand thinner than a shadow texel is widened to one,
 // and its true width over the drawn one becomes the strand's coverage of its texels, which the
-// opacity passes turn into depth ( HairOpacityDepth_Frag ) and optical depth ( HairOpacity_Frag ).
+// passes turn into depth ( HairOpacityDepth_Frag, HairLocalShadow_Frag ) and optical depth
+// ( HairOpacity_Frag ).
 //
-// The cascade is orthographic, so a texel spans 2 / ( size |row_0( M )| ) world units along x.
+// A texel spans 2 w / ( size |row_0( M )| ) world units along x, w being 1 in a sun cascade.
 
 #include "base/HairShadow_Helpers.slang"
 
@@ -48,18 +49,22 @@ HairShadowVaryings main( uint vertex : SV_VertexID ) {
     float3 after = LoadBufferValue<float4>( parameters.mPositions, ( first + min( point + 1, points - 1 ) ) * sizeof( float4 ) ).xyz;
     float3 tangent = normalize( after - before + 1e-9 );
 
-    float3 across = cross( tangent, parameters.mToLight.xyz );
+    float3 toLight = parameters.mLight.w > 0.0 ? normalize( parameters.mLight.xyz - current.xyz ) : parameters.mLight.xyz;
+    float3 across = cross( tangent, toLight );
     across = dot( across, across ) > 1e-12 ? normalize( across ) : float3( 1, 0, 0 );
 
-    float texel = 2.0 / max( parameters.mMapSize * length( float3( lightMatrix[0][0], lightMatrix[0][1], lightMatrix[0][2] ) ), 1e-6 );
+    float distance = max( mul( lightMatrix, float4( current.xyz, 1.0 ) ).w, 0.0 );
+    float texel = 2.0 * distance / max( parameters.mMapSize * length( float3( lightMatrix[0][0], lightMatrix[0][1], lightMatrix[0][2] ) ), 1e-6 );
     float width = 2.0 * current.w * parameters.mWidthScale;
-    float coverage = saturate( width / texel );
+    float coverage = saturate( width / max( texel, 1e-9 ) );
     width = max( width, texel );
 
     float3 world = current.xyz + across * ( side * 0.5 * width );
 
     HairShadowVaryings output;
     output.mCoverage = coverage;
+    output.mWorld = world;
+    output.mStrand = strand;
     output.mPosition = mul( lightMatrix, float4( world, 1.0 ) );
     return output;
 }

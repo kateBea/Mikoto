@@ -13,30 +13,27 @@ public sealed class PlayerAura : Behaviour
     [Tooltip("Seconds the aura takes to rise or fade.")]
     public float FadeSeconds = 0.5f;
 
-    public string HudName = "Demo HUD";
-
     private ParticleSystem _particles = null!;
     private AudioSource? _audio;
-    private Canvas? _hud;
     private bool _on;
     private float _strength;
+
+    private void Awake() => Demo.AddControls(panel => panel.Switch("Aura", () => _on, Turn, Key.Q), 1);
 
     private void Start()
     {
         _particles = GetComponent<ParticleSystem>()!;
         _audio = GetComponent<AudioSource>();
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
+    }
+
+    private void Turn(bool on)
+    {
+        _on = on;
+        _audio?.PlayClip("Assets/Audio/Aura.wav");
     }
 
     private void Update()
     {
-        if (Input.GetKeyDown(Key.Q))
-        {
-            _on = !_on;
-            _audio?.PlayClip("Assets/Audio/Aura.wav");
-            _hud?.SetText("Aura", _on ? "Aura: on" : "Aura: off");
-        }
-
         float goal = _on ? 1f : 0f;
 
         if (_strength != goal)

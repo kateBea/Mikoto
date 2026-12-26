@@ -15,7 +15,7 @@
 using Mikoto;
 
 /// <summary>
-/// Station 1, debug drawing. A fan of rays turns around the post; each frame they are drawn with
+/// "Debug drawing". A fan of rays turns around the post; each frame they are drawn with
 /// no duration, so they last that frame only: green to what they hit, with a dot there, red to
 /// their full length when they miss. Behind the player a breadcrumb is dropped with a duration,
 /// so the trail fades out on its own.
@@ -47,23 +47,21 @@ public sealed class DebugScanner : Behaviour
 
     public float BreadcrumbRadius = 0.12f;
 
-    [Header("Scene")]
-    public string HudName = "Toolkit HUD";
-
     private static readonly Color HitColor = new(0.2f, 1f, 0.35f);
     private static readonly Color MissColor = new(1f, 0.25f, 0.2f);
     private static readonly Color HeadColor = new(0.3f, 0.85f, 1f);
     private static readonly Color BreadcrumbColor = new(1f, 0.85f, 0.4f);
 
     private Actor? _player;
-    private Canvas? _hud;
     private float _angle;
     private double _nextBreadcrumb;
+    private int _hits;
+
+    private void Awake() => Demo.AddControls(panel => panel.Readout("Scanner", () => $"{_hits} of {RayCount} rays hit something"));
 
     private void Start()
     {
         _player = Actor.FindWithTag("Player");
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
     }
 
     private void Update()
@@ -97,6 +95,6 @@ public sealed class DebugScanner : Behaviour
             _nextBreadcrumb = Time.Elapsed + BreadcrumbInterval;
         }
 
-        _hud?.SetText("Scanner", $"1  Scanner: {hits} of {RayCount} rays hit something");
+        _hits = hits;
     }
 }

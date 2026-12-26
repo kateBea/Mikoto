@@ -24,12 +24,13 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) hairTextures;
 
 // Opacity above which the hair writes depth.
 static const float kDepthOpacity = 0.5;
+static const float kCardOpacity = 0.25;// of a card's texel, too
 
 [shader( "fragment" )]
 void main( HairVaryings input ) {
     float sum = hairTextures[parameters.mTransmittance].Load( int3( int2( input.mPosition.xy ), 0 ) ).r;
 
-    if ( 1.0 - exp( -sum ) < kDepthOpacity ) {
+    if ( 1.0 - exp( -sum ) < kDepthOpacity || ( parameters.mCards != 0 && GetHairFragment( input ).mCoverage < kCardOpacity ) ) {
         discard;
     }
 }

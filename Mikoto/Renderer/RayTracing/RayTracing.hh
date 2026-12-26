@@ -34,8 +34,20 @@
 
 namespace mikoto::renderer {
 
-    /** How many paths per pixel each frame traces ( vk_gltf_renderer's Auto SPP ): a fixed count, or as
-     *  many as fit the level's frame time once the view holds still. */
+    /** Where the light comes from that bounced off other things before it reached a surface. Saved by number. */
+    enum class IndirectLighting : core::u8 {
+        eEnvironment,  /**< the sky and reflection probes */
+        eProbeVolumes, /**< baked beforehand ( ProbeVolumeComponent ), on every device */
+        eRayTraced,    /**< live, where the graphics card traces rays */
+    };
+
+    /** How finely ray-traced indirect light is gathered. Reflections follow. Saved by number. */
+    enum class IndirectLightingQuality : core::u8 {
+        eFast,     /**< from a volume of light around the camera ( AmbientLightModule ), no rays for pixels */
+        eBalanced, /**< one pixel of four, the rest from their neighbors */
+        eBest,     /**< every pixel */
+    };
+
     /** What resamples the real-time mode's indirect light: nothing, the first bounce ( ReSTIR GI ), or whole paths ( ReSTIR PT ). */
     enum class RestirIndirectMode : core::u8 {
         eOff,
@@ -89,7 +101,6 @@ namespace mikoto::renderer {
 
         bool mShadowsEnabled{};
         bool mReflectionsEnabled{};
-        bool mGlobalIlluminationEnabled{};
         bool mAmbientOcclusionEnabled{};
 
         bool mUseCosineWeightedAoSampling{ true };
@@ -98,6 +109,10 @@ namespace mikoto::renderer {
 
         core::u32 mShadowSamplesPerFrame{ 1 };
         core::u32 mReflectionMaxBounces{ 4 };
+
+        /** Chosen for a project; only its quality is the player's choice. */
+        IndirectLighting mIndirectLighting{ IndirectLighting::eEnvironment };
+        IndirectLightingQuality mIndirectQuality{ IndirectLightingQuality::eBalanced };
 
         /** Shared indirect sampling budget for hybrid reflections and diffuse GI. */
         core::u32 mRayGiSamplesPerFrame{ 1 };
@@ -173,9 +188,9 @@ namespace mikoto::renderer {
         RestirIndirectMode mRestirIndirectMode{};
 
         /**
-         * A world-space radiance cache for the real-time mode ( RadianceCache_Comp ): the DLSS RR
-         * input's paths end in it after a bounce wide enough, so indirect light needs fewer bounces
-         * and less noise. Same requirements as ReSTIR.
+         * Paths seen through a denoiser end in a world-space cache of bounced light ( RadianceCache_Comp )
+         * after a bounce wide enough, so indirect light needs fewer bounces and has less noise. Same
+         * requirements as ReSTIR. Raster's ray-traced indirect light always uses it.
          */
         bool mRadianceCacheEnabled{};
 
@@ -185,6 +200,9 @@ namespace mikoto::renderer {
          * where light arrives through small openings, and costs time per bounce.
          */
         bool mPathGuidingEnabled{};
+
+        /** Whether raster traces rays for diffuse indirect light at each pixel. */
+        MKT_NODISCARD auto TracesIndirectLight() const -> bool;
 
         auto Sanitize() -> void;
     };
@@ -200,6 +218,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kRayHitPayloadBytes{ 20 };// Hit in PathTracing_Common.slang.
     inline constexpr core::u32 kOcclusionHistoryLimit{ 4096 };
     inline constexpr core::u32 kHybridHistoryLimit{ 256 };
+    /** Half-resolution indirect light: pixels per pixel of it and axis. */
+    inline constexpr core::u32 kIndirectScale{ 2 };
 
     /**
      * Shape streams in MeshStream order (position, normal, colour, UV0, UV1), stored as
@@ -330,7 +350,7 @@ namespace mikoto::renderer {
         core::float4 mFoliageShape{};
         core::float4 mFoliageWind{};
 
-        const material::SurfaceMaterial *mMaterialSource{};
+        material::SurfaceMaterialHandle mMaterialSource{};
 
         core::u32 mSlot{ ~0u }; /**< raster instance slot, for GPU deformation */
         core::u32 mDecalLayers{}; /**< the decal layers it receives ( scene::kDecalLayer* ) */
@@ -378,6 +398,7 @@ namespace mikoto::renderer {
         core::u32 mColumns{};
         core::u32 mRows{};
         RaySurfaceKind mKind{};
+        bool mHasHoles{}; /**< rays pass where the surface is open ( landscape holes ) */
     };
 
     /** The addresses of everything ray-tracing shaders read about a scene. */

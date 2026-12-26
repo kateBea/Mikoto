@@ -38,7 +38,7 @@ struct Parameters {
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
-MKT_DECLARE_TEXTURE_SRV( Texture2D<float> ) hiZLevels;
+MKT_DECLARE_TEXTURE_SRV( Texture2D<float> ) hiZPyramids;
 
 // Nodes hidden behind this frame's seed meshes ( the geometry module's Hi-Z, built before the
 // terrain draws ) are dropped with their subtree. The test is GeometryCull_Comp's IsOccluded
@@ -72,17 +72,7 @@ bool TerrainNodeOccluded( float3 lower, float3 upper ) {
         return false;
     }
 
-    uint2 extent = maximumPixel - minimumPixel + 1;
-    uint level = min( uint( ceil( log2( float( max( extent.x, extent.y ) ) ) ) ), hiZ.mLevelCount - 1 );
-    uint2 first = minimumPixel >> level;
-    uint2 last = maximumPixel >> level;
-    uint texture = hiZ.mLevels[level];
-
-    float depth = hiZLevels[NonUniformResourceIndex( texture )].Load( int3( first, 0 ) );
-    depth = max( depth, hiZLevels[NonUniformResourceIndex( texture )].Load( int3( uint2( last.x, first.y ), 0 ) ) );
-    depth = max( depth, hiZLevels[NonUniformResourceIndex( texture )].Load( int3( uint2( first.x, last.y ), 0 ) ) );
-    depth = max( depth, hiZLevels[NonUniformResourceIndex( texture )].Load( int3( last, 0 ) ) );
-
+    float depth = GetFarthestDepth( hiZPyramids[hiZ.mPyramid], frame, minimumPixel, maximumPixel );
     return nearestDepth > depth + kHiZDepthBias;
 }
 

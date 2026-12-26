@@ -247,9 +247,8 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    auto DebugModule::SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void {
-        mMeshletDebugViewEnabled = enabled;
-        mUseMeshShaderDebugView = useMeshShader;
+    auto DebugModule::SetMeshletDebugMode( MeshletDebugMode mode ) -> void {
+        mMeshletDebugMode = mode;
     }
 
     auto DebugModule::RegisterMeshletDebugView( FrameGraph &graph ) -> void {
@@ -257,7 +256,7 @@ namespace mikoto::renderer {
 
         // Selecting/leaving this diagnostic rebuilds the graph. Normal rendering
         // keeps neither these attachments nor the two diagnostic pipelines alive.
-        if ( !mMeshletDebugViewEnabled ) {
+        if ( mMeshletDebugMode == MeshletDebugMode::eOff ) {
             return;
         }
 
@@ -291,7 +290,7 @@ namespace mikoto::renderer {
         // ( GeometryTask_Amp culls meshlets ); the indexed reference keeps the vertex path.
         auto pipelines{ CreateGeometryPipelines( graph, scene, "Meshlets", pipeline, "MeshletDebug_Vert.slang", "MeshletDebug_TaskMesh.slang" ) };
 
-        if ( !mUseMeshShaderDebugView ) {
+        if ( mMeshletDebugMode == MeshletDebugMode::eMeshletsIndexed ) {
             pipelines.mMesh = {};
         }
 
@@ -318,7 +317,7 @@ namespace mikoto::renderer {
         }
 
         graph.AddTask( task.Executes( [this, pipelines]( RasterContext &context, core::Blackboard &blackboard ) {
-            if ( !mMeshletDebugViewEnabled ) {
+            if ( mMeshletDebugMode == MeshletDebugMode::eOff ) {
                 return;
             }
 
@@ -334,10 +333,12 @@ namespace mikoto::renderer {
                 core::u64 mMaterials{};
                 core::u32 mColorSeed{};
                 core::u32 mSampler{};
+                core::u32 mShowLods{};
             } parameters{
                 .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
                 .mMaterials = context.GetAddress( scene.mMaterialBuffer ),
                 .mSampler = context.GetSampler( scene.mMaterialSampler ),
+                .mShowLods = mMeshletDebugMode == MeshletDebugMode::eLevelsOfDetail ? 1u : 0u,
             };
 
             const auto dimensions{ rhi::InferDimensions( mResolution ) };
@@ -348,8 +349,8 @@ namespace mikoto::renderer {
             context.SetViewport( rhi::ViewportState{}
                 .AddViewportAndScissorRect( rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-            // Meshlets exist only where mesh shaders do; the view stays cleared otherwise.
-            if ( scene.mMeshletBuffer.mHandle ) {
+            // Meshlets exist only where mesh shaders do; their views stay cleared otherwise.
+            if ( scene.mMeshletBuffer.mHandle || mMeshletDebugMode == MeshletDebugMode::eLevelsOfDetail ) {
                 const auto addresses{ GetGeometryAddresses( context, scene, view, GeometryStream::eFinal ) };
 
                 for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {

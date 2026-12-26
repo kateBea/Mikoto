@@ -30,6 +30,8 @@
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
 
+#include <Material/Bssrdf.hh>
+#include <Material/Graph/MaterialNodeLibrary.hh>
 #include <Material/Graph/MaterialPaths.hh>
 #include <Material/SurfaceMaterial.hh>
 
@@ -65,6 +67,46 @@ namespace mikoto::material {
         }
 
         return MapType::eInvalid;
+    }
+
+    auto GetTextureLoad( const MapType type, const filesystem::Path &path ) -> asset::TextureLoadDescription {
+        return asset::TextureLoadDescription{
+            .mPath = path,
+            .mKind = GetTextureKind( type ),
+            .mIsStreamed = true,
+        };
+    }
+
+    auto GetTextureKind( const MapType type ) -> asset::TextureKind {
+        switch ( type ) {
+            case MapType::eBaseColor:
+            case MapType::eSpecularColor:
+            case MapType::eSpecularWeight: // its alpha; the same file often holds the color
+            case MapType::eFuzzColor:
+            case MapType::eFuzzRoughness: // likewise
+            case MapType::eEmission:
+                return asset::TextureKind::eColor;
+
+            case MapType::eNormal:
+            case MapType::eCoatNormal:
+                return asset::TextureKind::eNormal;
+
+            case MapType::eMetalness:
+            case MapType::eRoughness:
+            case MapType::eTransmissionWeight:
+            case MapType::eHeight:
+                return asset::TextureKind::eMask;
+
+            case MapType::eMetalnessRoughness:
+            case MapType::eCoatWeight:
+            case MapType::eCoatRoughness:
+            case MapType::eThinFilmThickness:
+            case MapType::eOcclusion:
+                return asset::TextureKind::ePacked;
+
+            default:
+                return asset::TextureKind::eImage;
+        }
     }
 
     template<usize Count>
@@ -103,6 +145,8 @@ namespace mikoto::material {
           mHeightMapping{ other.mHeightMapping },
           mColorGradient{ other.mColorGradient },
           mDecalChannels{ other.mDecalChannels },
+          mIsWeatherReceiver{ other.mIsWeatherReceiver },
+          mPorosity{ other.mPorosity },
           mBloom{ other.mBloom },
           mUvTransform{ other.mUvTransform },
           mTextureTransforms{ other.mTextureTransforms },
@@ -143,7 +187,7 @@ namespace mikoto::material {
                 else {
                     const asset::AssetRef<asset::Texture> reference{ path };
                     SetTexture( texture.mMapType, asset::AssetRegistryService::Get()->Create(
-                                                      reference, core::Ref<asset::Texture>::New( texture.mTexture, reference ) ) );
+                                                      reference, core::Ref<asset::Texture>::New( texture.mTexture, reference, GetTextureKind( texture.mMapType ) ) ) );
                 }
             }
             else if ( !path.IsEmpty() ) {
@@ -349,9 +393,8 @@ namespace mikoto::material {
     auto SurfaceMaterial::ApplySubsurfacePreset( const u32 preset ) -> void {
         // PBRT's measured skin and milk coefficients ( reduced scattering and absorption in mm⁻¹,
         // g = 0 ), turned into OpenPBR's subsurface inputs: the mean free path 1 / sigma_t as the
-        // radius ( green channel, in metres ) with the other channels as its scale, and the single-
-        // scattering albedo sigma_s / sigma_t as the colour. The colour approximates the multiple-
-        // scattering albedo OpenPBR means; it is close for these highly scattering media.
+        // radius, its longest channel in metres with the others as its scale, and the colour the
+        // volume shows ( GetEffectiveAlbedo ).
         // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/media.cpp
         static constexpr float3 scattering[]{ { .74f, .88f, 1.01f }, { 1.09f, 1.59f, 1.79f }, { 2.19f, 2.62f, 3.f }, { 2.55f, 3.21f, 3.77f } };
         static constexpr float3 absorption[]{ { .032f, .17f, .48f }, { .013f, .070f, .145f }, { .0021f, .0041f, .0071f }, { .0011f, .0024f, .014f } };
@@ -367,34 +410,84 @@ namespace mikoto::material {
         auto parameters{ mOpenPbr };
         parameters.mBase.mMetalness = 0.0f;
         parameters.mSubsurface.mWeight = 1.0f;
-        parameters.mSubsurface.mColor = scattering[preset] / extinction;
-        parameters.mSubsurface.mRadius = meanFreePath.g * kMetresPerMillimetre;
-        parameters.mSubsurface.mRadiusScale = meanFreePath / glm::max( meanFreePath.r, glm::max( meanFreePath.g, meanFreePath.b ) );
+
+        const float3 albedo{ scattering[preset] / extinction };
+
+        for ( i32 channel{}; channel < 3; ++channel ) {
+            parameters.mSubsurface.mColor[channel] = GetEffectiveAlbedo( albedo[channel], 0.0f, parameters.mSpecular.mIor );
+        }
+
+        // A texture holds the color already.
+        if ( IsTextureUsed( MapType::eBaseColor ) && !GetTexturePath( MapType::eBaseColor ).IsEmpty() ) {
+            parameters.mSubsurface.mColor = float3{ 1.0f };
+        }
+
+        const f32 longest{ glm::max( meanFreePath.r, glm::max( meanFreePath.g, meanFreePath.b ) ) };
+        parameters.mSubsurface.mIsTextured = true;
+        parameters.mSubsurface.mRadius = longest * kMetresPerMillimetre;
+        parameters.mSubsurface.mRadiusScale = meanFreePath / longest;
         parameters.mSubsurface.mScatterAnisotropy = 0.0f;
         SetOpenPbr( parameters );
     }
 
+    auto SurfaceMaterial::ApplySkinPreset() -> void {
+        // Skin 1 of the measured presets.
+        ApplySubsurfacePreset( 0 );
+
+        auto parameters{ mOpenPbr };
+        parameters.mSpecular.mWeight = 1.0f;
+        parameters.mSpecular.mIor = 1.4f;
+        parameters.mSpecular.mRoughness = 0.5f;
+        parameters.mCoat.mWeight = 0.25f;
+        parameters.mCoat.mIor = 1.4f;
+        parameters.mCoat.mRoughness = 0.28f;
+        parameters.mCoat.mDarkening = 0.0f;
+        SetOpenPbr( parameters );
+    }
+
+    auto SurfaceMaterial::ApplyEyePreset() -> void {
+        auto parameters{ mOpenPbr };
+        parameters.mBase.mMetalness = 0.0f;
+        parameters.mTransmission.mWeight = 0.0f;
+        parameters.mSubsurface.mWeight = 0.0f;
+
+        // The white and the iris are moist and rough under a smooth film of tears.
+        parameters.mSpecular.mIor = 1.376f;
+        parameters.mSpecular.mRoughness = 0.35f;
+        parameters.mCoat.mWeight = 1.0f;
+        parameters.mCoat.mIor = 1.376f;
+        parameters.mCoat.mRoughness = 0.02f;
+        parameters.mCoat.mDarkening = 0.0f;
+        SetOpenPbr( parameters );
+
+        auto &state{ *GetGraph() };
+
+        if ( state.IsInstance() || state.HasGraph() ) {
+            return;
+        }
+
+        static constexpr float2 kEyePosition{ -760.0f, 0.0f };
+        static constexpr float2 kSurfacePosition{ -380.0f, 0.0f };
+
+        auto document{ graph::MaterialDocument::CreateDefault( graph::MaterialDomain::eSurface ) };
+        const auto output{ document.FindOutputNode()->mID };
+        const auto eye{ document.AddNode( graph::kEyeNode, kEyePosition ) };
+        const auto surface{ document.AddNode( graph::kOpenPbrSurfaceNode, kSurfacePosition ) };
+        document.Connect( eye, graph::kEyeColorPin, surface, graph::kOpenPbrBaseColorPin );
+        document.Connect( surface, graph::kOpenPbrSurfaceOutput, output, "Surface" );
+        state.SetDocument( eastl::move( document ) );
+        state.Apply();
+        BumpRevision();
+    }
+
     auto SurfaceMaterial::SetSubsurface( const SubsurfaceSettings &settings ) -> void {
-        SubsurfaceSettings value{ settings };
-        // Keep the screen-space blur and transmission within what the raster kernel supports.
-        value.mScatterScale = glm::clamp( value.mScatterScale, 0.0f, 10.0f );
-        value.mStrength = glm::clamp( value.mStrength, 0.0f, 1.0f );
-        value.mOpacity = glm::clamp( value.mOpacity, 0.0f, 1.0f );
-        value.mNear = glm::clamp( value.mNear, float3{ 0.001f }, float3{ 10.0f } );
-        value.mFar = glm::clamp( value.mFar, value.mNear, float3{ 10.0f } );
-        value.mNearWeight = glm::clamp( value.mNearWeight, 0.0f, 1.0f );
-        value.mDepthRejection = glm::clamp( value.mDepthRejection, 0.0f, 1.0f );
-        value.mThickness = glm::clamp( value.mThickness, 0.0f, 100.0f );
-        value.mTranslucency = glm::clamp( value.mTranslucency, 0.0f, 1.0f );
-        value.mSamples = glm::clamp( value.mSamples, 7, 65 ) | 1;
+        const SubsurfaceSettings value{
+            .mStrength = glm::clamp( settings.mStrength, 0.0f, 1.0f ),
+            .mTranslucency = glm::clamp( settings.mTranslucency, 0.0f, 1.0f ),
+            .mThickness = glm::max( settings.mThickness, 0.0f ),
+        };
 
-        const bool same{ mSubsurface.mScatterScale == value.mScatterScale && mSubsurface.mStrength == value.mStrength &&
-                         mSubsurface.mOpacity == value.mOpacity && mSubsurface.mNear == value.mNear && mSubsurface.mFar == value.mFar &&
-                         mSubsurface.mNearWeight == value.mNearWeight && mSubsurface.mDepthRejection == value.mDepthRejection &&
-                         mSubsurface.mThickness == value.mThickness &&
-                         mSubsurface.mTranslucency == value.mTranslucency && mSubsurface.mSamples == value.mSamples };
-
-        if ( !same ) {
+        if ( !( mSubsurface == value ) ) {
             mSubsurface = value;
             BumpRevision();
         }
@@ -536,6 +629,22 @@ namespace mikoto::material {
         return mDecalChannels;
     }
 
+    auto SurfaceMaterial::SetIsWeatherReceiver( const bool value ) -> void {
+        Assign( mIsWeatherReceiver, value );
+    }
+
+    auto SurfaceMaterial::IsWeatherReceiver() const -> bool {
+        return mIsWeatherReceiver;
+    }
+
+    auto SurfaceMaterial::SetPorosity( const f32 value ) -> void {
+        Assign( mPorosity, value > 1.0f ? kAutomaticPorosity : glm::max( value, 0.0f ) );
+    }
+
+    auto SurfaceMaterial::GetPorosity() const -> f32 {
+        return mPorosity;
+    }
+
     auto SurfaceMaterial::EnableBloom( const bool enable ) -> void {
         Assign( mBloom, enable );
     }
@@ -569,6 +678,18 @@ namespace mikoto::material {
 
     auto SurfaceMaterial::SetTexture( const MapType type, const asset::AssetHandle<asset::Texture> &texture ) -> void {
         const auto resource{ texture.GetIfReady() };
+
+        // Loaded for another use, a picture of it for instance: the role loads the file its own way.
+        // Neither does a whole texture stay when it could be streamed.
+        const auto isFitting{ [&] {
+            return resource && resource->GetKind() == GetTextureKind( type ) && ( resource->IsStreamed() || !asset::AssetRegistryService::Get()->CanStreamTextures() );
+        } };
+
+        if ( !texture.GetRef().GetPath().IsEmpty() && !isFitting() ) {
+            SetTextureReference( type, texture.GetRef().GetPath() );
+            return;
+        }
+
         mStreamedTextures[type] = { texture.GetRef(), texture };
         mTextures[type] = resource ? resource->GetResource() : renderer::rhi::TextureHandle{};
         BumpRevision();
@@ -628,7 +749,7 @@ namespace mikoto::material {
             }
 
             if ( binding.mRequest.GetState() == asset::AssetState::eUnloaded ) {
-                binding.mRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>( binding.mReference );
+                binding.mRequest = asset::AssetRegistryService::Get()->Load<asset::Texture>( GetTextureLoad( type, binding.mReference.GetPath() ) );
             }
 
             const auto asset{ binding.mRequest.GetIfReady() };
@@ -639,6 +760,41 @@ namespace mikoto::material {
                 BumpRevision();
             }
         }
+    }
+
+    auto SurfaceMaterial::RequestTextures( const u32 size ) -> void {
+        for ( auto &[type, binding]: mStreamedTextures ) {
+            if ( !IsTextureUsed( type ) ) {
+                continue;
+            }
+
+            if ( auto texture{ binding.mRequest.GetIfReady() } ) {
+                texture->Request( size );
+            }
+        }
+    }
+
+    auto SurfaceMaterial::GetTextureFadeSize( const MapType type ) const -> f32 {
+        const auto found{ mStreamedTextures.find( type ) };
+        const auto texture{ found != mStreamedTextures.end() ? found->second.mRequest.GetIfReady() : Ref<asset::Texture>{} };
+
+        return texture ? texture->GetFadeSize() : 0.0f;
+    }
+
+    auto SurfaceMaterial::GetMissingTextureLevels() const -> eastl::optional<u32> {
+        eastl::optional<u32> missing{};
+
+        for ( const auto &[type, binding]: mStreamedTextures ) {
+            const auto texture{ IsTextureUsed( type ) ? binding.mRequest.GetIfReady() : Ref<asset::Texture>{} };
+
+            if ( texture && texture->IsStreamed() ) {
+                const auto first{ texture->GetFirstLevel() };
+                const auto wanted{ eastl::min( first, texture->FindLevel( texture->GetRequestedSize() ) ) };
+                missing = eastl::max( missing.value_or( 0 ), first - wanted );
+            }
+        }
+
+        return missing;
     }
 
     auto SurfaceMaterial::HasTexture( const MapType type ) const -> bool {
@@ -783,6 +939,8 @@ namespace mikoto::material {
         surface["CoatNormalScale"] = mCoatNormalScale;
         surface["OcclusionStrength"] = mOcclusionStrength;
         surface["DecalChannels"] = mDecalChannels;
+        surface["ReceivesWeather"] = mIsWeatherReceiver;
+        surface["Porosity"] = mPorosity;
         surface["Bloom"] = mBloom;
         surface["HeightMapping"]["Mode"] = static_cast<u32>( mHeightMapping.mMode );
         surface["HeightMapping"]["Scale"] = mHeightMapping.mScale;
@@ -793,6 +951,7 @@ namespace mikoto::material {
         surface["Checkerboard"]["ColorA"] = WriteFloat3( mCheckerboard.mColorA );
         surface["Checkerboard"]["ColorB"] = WriteFloat3( mCheckerboard.mColorB );
         surface["Checkerboard"]["Offset"] = WriteFloat3( mCheckerboard.mOffset );
+        surface["Checkerboard"]["LineWidth"] = mCheckerboard.mLineWidth;
         surface["FoliageWind"]["Enabled"] = mFoliageWind.mEnabled;
         surface["FoliageWind"]["Height"] = mFoliageWind.mHeight;
         surface["FoliageWind"]["RootHeight"] = mFoliageWind.mRootHeight;
@@ -812,16 +971,9 @@ namespace mikoto::material {
         raster["CellBands"] = mShading.mCellBands;
         raster["ContourColor"] = WriteFloat3( mShading.mContourColor );
         raster["ContourWidth"] = mShading.mContourWidth;
-        raster["Subsurface"]["ScatterScale"] = mSubsurface.mScatterScale;
         raster["Subsurface"]["Strength"] = mSubsurface.mStrength;
-        raster["Subsurface"]["Opacity"] = mSubsurface.mOpacity;
-        raster["Subsurface"]["Near"] = WriteFloat3( mSubsurface.mNear );
-        raster["Subsurface"]["Far"] = WriteFloat3( mSubsurface.mFar );
-        raster["Subsurface"]["NearWeight"] = mSubsurface.mNearWeight;
-        raster["Subsurface"]["DepthRejection"] = mSubsurface.mDepthRejection;
-        raster["Subsurface"]["Thickness"] = mSubsurface.mThickness;
-        raster["Subsurface"]["Translucency"] = mSubsurface.mTranslucency;
-        raster["Subsurface"]["Samples"] = mSubsurface.mSamples;
+        raster["Subsurface"]["LightThrough"] = mSubsurface.mTranslucency;
+        raster["Subsurface"]["ThicknessMetres"] = mSubsurface.mThickness;
 
         // Every role with a texture, or with a transform or UV set worth keeping.
         for ( usize index{}; index < kMapTypeCount; ++index ) {
@@ -896,6 +1048,8 @@ namespace mikoto::material {
             SetCoatNormalScale( surface["CoatNormalScale"].as<f32>( mCoatNormalScale ) );
             SetOcclusionStrength( surface["OcclusionStrength"].as<f32>( mOcclusionStrength ) );
             SetDecalChannels( surface["DecalChannels"].as<u32>( mDecalChannels ) );
+            SetIsWeatherReceiver( surface["ReceivesWeather"].as<bool>( mIsWeatherReceiver ) );
+            SetPorosity( surface["Porosity"].as<f32>( mPorosity ) );
             EnableBloom( surface["Bloom"].as<bool>( mBloom ) );
 
             if ( const auto height{ surface["HeightMapping"] } ) {
@@ -914,6 +1068,7 @@ namespace mikoto::material {
                 ReadFloat3( checker["ColorA"], value.mColorA );
                 ReadFloat3( checker["ColorB"], value.mColorB );
                 ReadFloat3( checker["Offset"], value.mOffset );
+                value.mLineWidth = checker["LineWidth"].as<f32>( value.mLineWidth );
                 SetCheckerboard( value );
             }
 
@@ -945,16 +1100,9 @@ namespace mikoto::material {
 
             if ( const auto subsurface{ raster["Subsurface"] } ) {
                 SubsurfaceSettings value{ mSubsurface };
-                value.mScatterScale = subsurface["ScatterScale"].as<f32>( value.mScatterScale );
                 value.mStrength = subsurface["Strength"].as<f32>( value.mStrength );
-                value.mOpacity = subsurface["Opacity"].as<f32>( value.mOpacity );
-                ReadFloat3( subsurface["Near"], value.mNear );
-                ReadFloat3( subsurface["Far"], value.mFar );
-                value.mNearWeight = subsurface["NearWeight"].as<f32>( value.mNearWeight );
-                value.mDepthRejection = subsurface["DepthRejection"].as<f32>( value.mDepthRejection );
-                value.mThickness = subsurface["Thickness"].as<f32>( value.mThickness );
-                value.mTranslucency = subsurface["Translucency"].as<f32>( value.mTranslucency );
-                value.mSamples = subsurface["Samples"].as<i32>( value.mSamples );
+                value.mTranslucency = subsurface["LightThrough"].as<f32>( value.mTranslucency );
+                value.mThickness = subsurface["ThicknessMetres"].as<f32>( value.mThickness );
                 SetSubsurface( value );
             }
         }
@@ -1104,6 +1252,8 @@ namespace mikoto::material {
         mHeightMapping = other.mHeightMapping;
         mColorGradient = other.mColorGradient;
         mDecalChannels = other.mDecalChannels;
+        mIsWeatherReceiver = other.mIsWeatherReceiver;
+        mPorosity = other.mPorosity;
         mBloom = other.mBloom;
         mUvTransform = other.mUvTransform;
         mTextureTransforms = other.mTextureTransforms;

@@ -52,7 +52,8 @@ namespace mikoto::renderer {
         if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
             task.Reads( decals->mFrame )
                 .Reads( decals->mRecords )
-                .Reads( decals->mClusters )
+                .Reads( decals->mLists )
+                .Reads( decals->mIndices )
                 .Reads( decals->mBvh )
                 .Reads( decals->mDecalBuffer );
         }
@@ -72,20 +73,37 @@ namespace mikoto::renderer {
         return static_cast<core::u32>( mRecords.size() );
     }
 
-    auto DecalModule::GetDiagnostics() const -> const DecalDiagnostics & {
-        return mDiagnostics;
+    auto DecalModule::GetDiagnostics() const -> DecalDiagnostics {
+        const auto &statistics{ mClusterLists.GetStatistics() };
+
+        return DecalDiagnostics{
+            .mDecals = GetDecalCount(),
+            .mMostInCluster = statistics.mMostInCluster,
+            .mValid = statistics.mCapacity > 0,
+        };
     }
 
-    auto DecalModule::GetTexture( const filesystem::Path &path ) -> rhi::TextureHandle {
+    static auto GetTextureKind( const scene::DecalTexture slot ) -> asset::TextureKind {
+        switch ( slot ) {
+            case scene::DecalTexture::eNormal:
+                return asset::TextureKind::eNormal;
+            case scene::DecalTexture::eOrm:
+                return asset::TextureKind::ePacked;
+            default:
+                return asset::TextureKind::eColor;
+        }
+    }
+
+    auto DecalModule::GetTexture( const filesystem::Path &path, const asset::TextureKind kind ) -> rhi::TextureHandle {
         if ( path.IsEmpty() ) {
             return {};
         }
 
-        const auto key{ path.GetPathTyped<std::string>() };
+        const auto key{ std::format( "{}|{}", path.GetPathTyped<std::string>(), static_cast<core::u32>( kind ) ) };
         auto found{ mTextures.find( key ) };
 
         if ( found == mTextures.end() ) {
-            auto handle{ asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, rhi::TextureDimension::eTexture2D ) };
+            auto handle{ asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, kind ) };
             found = mTextures.emplace( key, eastl::move( handle ) ).first;
         }
 
@@ -96,7 +114,6 @@ namespace mikoto::renderer {
     // The texture's bindless index, and whether its values need converting ( the record's flags ).
     struct DecalTextureBinding {
         core::u32 mIndex{ kDecalInvalidTexture };
-        bool mSrgbFormat{};
         bool mUnormFormat{};
     };
 
@@ -108,7 +125,6 @@ namespace mikoto::renderer {
         const auto &format{ rhi::GetFormatInfo( texture->GetFormat() ) };
         return {
             .mIndex = ctx.GetExternalSRV( texture ),
-            .mSrgbFormat = format.mIsSRGB,
             .mUnormFormat = !format.mIsSRGB && format.mKind != rhi::FormatKind::Float,
         };
     }
@@ -148,7 +164,7 @@ namespace mikoto::renderer {
         record.mFlags |= look.mFrames.mSource != scene::DecalFrameSource::eNone ? kDecalFrameBit : 0u;
         record.mLayers = decal.mLayers & scene::kDecalLayersAll;
 
-        // Colour in UNORM holding sRGB is decoded in the shader; data in an sRGB format is encoded back.
+        // Colour the hardware does not decode is decoded in the shader.
         const auto texture = [&]( scene::DecalTexture slot ) {
             return BindTexture( ctx, textures[static_cast<core::usize>( slot )] );
         };
@@ -160,8 +176,6 @@ namespace mikoto::renderer {
         record.mTextures = { baseColor.mIndex, normal.mIndex, orm.mIndex, emission.mIndex };
         record.mFlags |= baseColor.mUnormFormat ? kDecalDecodeBaseColorBit : 0u;
         record.mFlags |= emission.mUnormFormat ? kDecalDecodeEmissionBit : 0u;
-        record.mFlags |= normal.mSrgbFormat ? kDecalEncodeNormalBit : 0u;
-        record.mFlags |= orm.mSrgbFormat ? kDecalEncodeOrmBit : 0u;
 
         return record;
     }
@@ -197,7 +211,8 @@ namespace mikoto::renderer {
             const auto &look{ playback.GetLook( decal ) };
             DecalTextureSet textures{};
             for ( core::usize slot{}; slot < scene::kDecalTextureCount; ++slot ) {
-                textures[slot] = GetTexture( look.GetTexture( static_cast<scene::DecalTexture>( slot ) ) );
+                const auto role{ static_cast<scene::DecalTexture>( slot ) };
+                textures[slot] = GetTexture( look.GetTexture( role ), GetTextureKind( role ) );
             }
 
             auto record{ MakeRecord( ctx, box, decal, look, textures, opacity, seconds ) };
@@ -300,6 +315,7 @@ namespace mikoto::renderer {
             auto &source{ *mMaterialSources[mMaterialRowSources[row]] };
             auto &info{ mMaterialRows[row] };
             info = PackMaterialInfo( source );
+            source.RequestTextures();
 
             if ( !source.GetGraph()->GetProgram().mInstructions.empty() ) {
                 info.mGraph = mGraphPayload.Append( ctx, source.GetGraph()->GetProgram() );
@@ -442,8 +458,9 @@ namespace mikoto::renderer {
 
         info.mFrame = buffer( "Decal_Frame", sizeof( DecalFrame ) );
         info.mRecords = buffer( "Decal_Records", sizeof( DecalRecord ) );
-        info.mClusters = buffer( "Decal_Clusters", ( 1 + kDecalMaxPerCluster ) * sizeof( core::u32 ) );
-        info.mMasks = buffer( "Decal_ClusterMasks", kDecalMaskWords * sizeof( core::u32 ) );
+        mClusterLists.CreateResources( graph, "Decal" );
+        info.mLists = mClusterLists.GetLists();
+        info.mIndices = mClusterLists.GetIndices();
         info.mBvh = buffer( "Decal_Bvh", kInitialBvhBytes );
         info.mMaterials = buffer( "Decal_Materials", sizeof( MeshMaterialInfo ) );
         info.mDecalBuffer = buffer( "Decal_DBuffer", kDecalBufferPlaneBytes[0] );
@@ -453,18 +470,18 @@ namespace mikoto::renderer {
             .SetMipLevels( 32.0f )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
-        graph.AddTask( FGTask::Transfer( "Decal_Upload" )
+        auto upload{ FGTask::Transfer( "Decal_Upload" )
             .CopyDestination( info.mFrame )
             .CopyDestination( info.mRecords )
-            .CopyDestination( info.mClusters )
-            .CopyDestination( info.mMasks )
             .CopyDestination( info.mBvh )
             .CopyDestination( info.mMaterials )
-            .CopyDestination( info.mDecalBuffer )
-            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
+            .CopyDestination( info.mDecalBuffer ) };
+        mClusterLists.DeclareResize( upload );
+
+        graph.AddTask( upload.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
                 const auto &data{ b.Get<DecalModuleInfo>() };
                 const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
-                const core::u32 clusterCount{ prepass ? prepass->mClusterCount : 0 };
+                const auto grid{ prepass ? prepass->mClusterGrid : core::uint4{} };
 
                 Gather( ctx, data.mSampler );
                 BuildBvh();
@@ -482,8 +499,7 @@ namespace mikoto::renderer {
                     ctx.UploadArray( data.mBvh, 0, mBvhBytes );
                 }
 
-                ( void )ctx.EnsureBufferCapacity( data.mClusters, std::max( clusterCount, 1u ) * ( 1 + kDecalMaxPerCluster ) * sizeof( core::u32 ) );
-                ( void )ctx.EnsureBufferCapacity( data.mMasks, std::max( clusterCount, 1u ) * kDecalMaskWords * sizeof( core::u32 ) );
+                mClusterLists.Resize( ctx, grid.w );
 
                 const auto materials{ UploadMaterials( ctx, data.mMaterials ) };
 
@@ -501,14 +517,15 @@ namespace mikoto::renderer {
                 }
 
                 const DecalFrame frame{
-                    .mGridSize = prepass ? prepass->mGridSize : core::float4{},
+                    .mGrid = grid,
                     .mRecords = ctx.GetAddress( data.mRecords ),
-                    .mClusters = clusterCount > 0 ? ctx.GetAddress( data.mClusters ) : 0,
+                    .mLists = ctx.GetAddress( data.mLists ),
+                    .mIndices = ctx.GetAddress( data.mIndices ),
                     .mBvh = mNodes.empty() ? 0 : ctx.GetAddress( data.mBvh ),
                     .mMaterials = materials,
                     .mDecalBuffer = decalBuffer ? ctx.GetAddress( data.mDecalBuffer ) : 0u,
                     .mCount = static_cast<core::u32>( mRecords.size() ),
-                    .mClusterCount = clusterCount,
+                    .mCapacity = mClusterLists.GetCapacity(),
                     .mBvhNodes = static_cast<core::u32>( mNodes.size() ),
                     .mMaterialDecals = decalBuffer ? bufferDecals : 0u,
                     .mBufferWidth = mBufferWidth,
@@ -520,156 +537,18 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    // The binning's push constants ( DecalCullingParams in base/DecalCulling_Helpers.slang ).
-    struct DecalCullingParams {
-        core::u64 mClusters{};
-        core::u64 mCamera{};
-        core::u64 mFrame{};
-        core::u64 mMasks{};
-        core::u64 mStats{};
-        core::u32 mClusterCount{};
-        core::u32 mDecalCount{};
-    };
-
-    static auto GetGroupCount( core::u32 items ) -> core::u32 {
-        return ( items + kDecalCullingGroupSize - 1 ) / kDecalCullingGroupSize;
-    }
-
     auto DecalModule::RegisterCulling( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto &info{ graph.GetData<DecalModuleInfo>() };
 
-        // Three passes ( base/DecalCulling_Helpers.slang ): clear the cluster masks, scatter each decal
-        // into the clusters it touches, then turn each cluster's mask into its ordered list.
-        auto &info{ graph.GetOrCreate<DecalModuleInfo>() };
-        const auto pipeline = [&]( const char *name, const char *shader ) {
-            return graph.Create( FGPipelineDescription{}
-                .SetName( name )
-                .SetPipelineType( rhi::PipelineType::eCompute )
-                .PushShader( shader, FGStageType::eCompute ) );
-        };
-        info.mClearPipeline = pipeline( "Decal_CullingClear", "DecalCullingClear_Comp.slang" );
-        info.mCullingPipeline = pipeline( "Decal_Culling", "DecalCulling_Comp.slang" );
-        info.mCompactPipeline = pipeline( "Decal_CullingCompact", "DecalCullingCompact_Comp.slang" );
-
-        constexpr auto kStatisticCount{ static_cast<core::u32>( DecalClusterStatistic::eCount ) };
-        info.mClusterStats = graph.Create( FGBufferDescription{}
-            .SetName( "Decal_ClusterStats" )
-            .SetElementsSize( kStatisticCount, sizeof( core::u32 ) )
-            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource )
-            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
-        info.mClusterStatsReadback = graph.Create( FGBufferDescription{}
-            .SetName( "Decal_ClusterStatsReadback" )
-            .SetElementsSize( kStatisticCount, sizeof( core::u32 ) )
-            .SetUsage( rhi::BufferUsageFlagsBits::CopyDest )
-            .SetHeapType( rhi::HeapType::eReadback ) );
-
-        const auto &decals{ graph.GetData<DecalModuleInfo>() };
-        const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
-        const auto &camera{ graph.GetData<CameraModuleInfo>() };
-
-        const auto parameters = [this]( ComputeContext &ctx, core::Blackboard &b ) {
-            const auto &data{ b.Get<DecalModuleInfo>() };
-            const auto &prepassData{ b.Get<PrepassModuleInfo>() };
-            const auto &cameraData{ b.Get<CameraModuleInfo>() };
-
-            return DecalCullingParams{
-                .mClusters = ctx.GetAddress( prepassData.mClusterBuffer ),
-                .mCamera = ctx.GetAddress( cameraData.mCameraData ),
-                .mFrame = ctx.GetAddress( data.mFrame ),
-                .mMasks = ctx.GetAddress( data.mMasks ),
-                .mStats = ctx.GetAddress( data.mClusterStats ),
-                .mClusterCount = prepassData.mClusterCount,
-                .mDecalCount = static_cast<core::u32>( mRecords.size() ),
-            };
-        };
-
-        const auto active = [this]( core::Blackboard &b ) {
-            return !mRecords.empty() && b.Get<PrepassModuleInfo>().mClusterCount != 0;
-        };
-
-        graph.AddTask( FGTask::Compute( "Decal_CullingClear" )
-            .Writes( decals.mMasks )
-            .Writes( decals.mClusterStats )
-            .RunsWhen( [this] { return HasDecals(); } )
-            .Executes( [parameters, active]( ComputeContext &ctx, core::Blackboard &b ) -> void {
-                if ( !active( b ) ) {
-                    return;
-                }
-
-                const auto params{ parameters( ctx, b ) };
-                ctx.SetParameters( params );
-                ctx.Bind( b.Get<DecalModuleInfo>().mClearPipeline );
-                ctx.Dispatch( GetGroupCount( params.mClusterCount * kDecalMaskWords ), 1, 1 );
-            } ) );
-
-        graph.AddTask( FGTask::Compute( "Decal_Culling" )
-            .Writes( decals.mMasks )
-            .Reads( decals.mFrame )
-            .Reads( decals.mRecords )
-            .Reads( prepass.mClusterBuffer )
-            .Reads( camera.mCameraData )
-            .RunsWhen( [this] { return HasDecals(); } )
-            .Executes( [parameters, active]( ComputeContext &ctx, core::Blackboard &b ) -> void {
-                if ( !active( b ) ) {
-                    return;
-                }
-
-                const auto params{ parameters( ctx, b ) };
-                ctx.SetParameters( params );
-                ctx.Bind( b.Get<DecalModuleInfo>().mCullingPipeline );
-                ctx.Dispatch( GetGroupCount( params.mDecalCount ), 1, 1 );
-            } ) );
-
-        graph.AddTask( FGTask::Compute( "Decal_CullingCompact" )
-            .Writes( decals.mClusters )
-            .Writes( decals.mClusterStats )
-            .Reads( decals.mMasks )
-            .Reads( decals.mFrame )
-            .RunsWhen( [this] { return HasDecals(); } )
-            .Executes( [parameters, active]( ComputeContext &ctx, core::Blackboard &b ) -> void {
-                if ( !active( b ) ) {
-                    return;
-                }
-
-                const auto params{ parameters( ctx, b ) };
-                ctx.SetParameters( params );
-                ctx.Bind( b.Get<DecalModuleInfo>().mCompactPipeline );
-                ctx.Dispatch( GetGroupCount( params.mClusterCount ), 1, 1 );
-            } ) );
-
-        // The statistics for the Stats panel. Nothing in the graph reads the copy: keep it alive.
-        graph.AddTask( FGTask::Transfer( "Decal_ClusterStatsCopy" )
-            .CopySource( decals.mClusterStats )
-            .CopyDestination( decals.mClusterStatsReadback )
-            .KeepAlive()
-            .RunsWhen( [this] { return HasDecals(); } )
-            .Executes( [active]( TransferContext &ctx, core::Blackboard &b ) -> void {
-                if ( active( b ) ) {
-                    const auto &data{ b.Get<DecalModuleInfo>() };
-                    ctx.CopyBuffer( data.mClusterStats, data.mClusterStatsReadback );
-                }
-            } ) );
-
-        graph.RegisterReadback( [this]( core::Blackboard &b, const FGResourceManager &manager ) {
-            // Without decals the binning does not run, and its last words are stale.
-            if ( mRecords.empty() ) {
-                mDiagnostics = DecalDiagnostics{ .mValid = true };
-                return;
-            }
-
-            const auto *words{ static_cast<const core::u32 *>( manager.GetBufferMappedAddress( b.Get<DecalModuleInfo>().mClusterStatsReadback ) ) };
-
-            if ( !words ) {
-                return;
-            }
-
-            mDiagnostics = DecalDiagnostics{
-                .mDecals = GetDecalCount(),
-                .mMostInCluster = words[static_cast<core::usize>( DecalClusterStatistic::eMostInCluster )],
-                .mFullClusters = words[static_cast<core::usize>( DecalClusterStatistic::eFullClusters )],
-                .mValid = true,
-            };
-        }, true );
+        mClusterLists.RegisterBinning( graph, ClusterBinningDescription{
+            .mShader = "DecalCulling_Comp.slang",
+            .mIsSorted = true,
+            .mReads = [records = info.mRecords]( FGTask &task ) { task.Reads( records ); },
+            .mItems = info.mFrame,
+            .mItemCount = [this] { return GetDecalCount(); },
+            .mRunsWhen = [this] { return HasDecals(); },
+        } );
     }
 
     auto DecalModule::RegisterDecalBuffer( FrameGraph &graph, rhi::RenderResolution resolution ) -> void {
@@ -715,18 +594,19 @@ namespace mikoto::renderer {
 
         RegisterMeshDecalIds( graph );
 
-        // Material decals over the prepass's surfaces: its depth, and the decal layers its colour's
-        // alpha carries ( ZPass_Frag, VisibilityBufferResolve_Comp ). DBuffer mesh decals come back
+        // Material decals over the prepass's surfaces: its depth, and the decal layers of what the
+        // visibility buffer names. DBuffer mesh decals come back
         // from their IDs: the scene tables plus the triangle's indices.
         auto task{ FGTask::Compute( "Decal_DBuffer" ) };
         task.Writes( decals.mDecalBuffer )
             .Reads( decals.mFrame )
             .Reads( decals.mRecords )
-            .Reads( decals.mClusters )
+            .Reads( decals.mLists )
+            .Reads( decals.mIndices )
             .Reads( decals.mMaterials )
             .Reads( decals.mMeshDecalIds )
             .Reads( prepass.mPrepassDepthTarget )
-            .Reads( prepass.mDepthPrepassColorTarget )
+            .Reads( prepass.mVisibilityTarget )
             .Reads( camera.mCameraData );
 
         UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
@@ -747,7 +627,7 @@ namespace mikoto::renderer {
                     core::u64 mCamera{};
                     core::u64 mScene{};
                     core::u32 mDepth{};
-                    core::u32 mReceivers{};
+                    core::u32 mVisibility{};
                     core::u32 mMeshDecalIds{};
                     core::u32 mSampler{};
                 } params{
@@ -755,7 +635,7 @@ namespace mikoto::renderer {
                     .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
                     .mScene = ctx.GetAddress( b.Get<GeometrySceneInfo>().mSceneBuffer ),
                     .mDepth = ctx.GetSRV( prepassData.mPrepassDepthTarget ),
-                    .mReceivers = ctx.GetSRV( prepassData.mDepthPrepassColorTarget ),
+                    .mVisibility = ctx.GetSRV( prepassData.mVisibilityTarget ),
                     .mMeshDecalIds = ctx.GetSRV( data.mMeshDecalIds ),
                     .mSampler = ctx.GetSampler( data.mSampler ),
                 };

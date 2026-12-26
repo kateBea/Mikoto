@@ -103,26 +103,8 @@ namespace mikoto::editor {
             .AddRenderTarget( mColorImage, renderer::rhi::Color{ 1.0f, 0.2f, 0.4f, 1.0f } ) };
 
         // Resource barriers must be recorded before dynamic rendering begins.
-        for ( core::u32 meshIndex{}; meshIndex < mModelHandle->GetMeshNodeCount(); ++meshIndex ) {
-            asset::MeshNode* mesh{ MKT_ADDRESSOF( mModelHandle->GetMeshNode( meshIndex ) ) };
-
-            if ( !mesh->HasGeometry() ) {
-                continue;
-            }
-
-            mCommandList->SetBarrier( renderer::rhi::BarrierDescription{}
-            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
-            .SetBuffer( mesh->GetIndexBuffer().GetPtr() )
-            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
-            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::VertexInput )
-            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::IndexRead ) )
-            .AddBuffer( renderer::rhi::BufferBarrierDescription{}
-            .SetBuffer( mesh->GetVertexBuffer().GetPtr() )
-            .SetBeforeStage( renderer::rhi::PipelineStageFlagsBits::AllCommands )
-            .SetBeforeAccess( renderer::rhi::BarrierAccessFlagsBits::MemoryWrite )
-            .SetAfterStage( renderer::rhi::PipelineStageFlagsBits::VertexInput )
-            .SetAfterAccess( renderer::rhi::BarrierAccessFlagsBits::VertexAttributeRead ) ) );
+        if ( mMeshes.empty() ) {
+            UploadMeshes();
         }
 
         // Both targets are cleared, so discard their previous contents while
@@ -155,17 +137,11 @@ namespace mikoto::editor {
             .AddResourceSet( 1, mDescriptorTable.GetPtr() ) };
         mCommandList->BindPipelineResources( bindingDescription );
 
-        for ( core::u32 meshIndex{}; meshIndex < mModelHandle->GetMeshNodeCount(); ++meshIndex ) {
-            asset::MeshNode* mesh{ MKT_ADDRESSOF( mModelHandle->GetMeshNode( meshIndex ) ) };
-
-            if ( !mesh->HasGeometry() ) {
-                continue;
-            }
-
-            mCommandList->BindIndexBuffer( mesh->GetIndexBuffer().GetPtr() );
+        for ( auto& mesh: mMeshes ) {
+            mCommandList->BindIndexBuffer( mesh.mIndices.GetPtr() );
             mCommandList->BindVertexBuffer( renderer::rhi::VertexBufferBinding{}
                 .SetBufferBinding( 0 )
-                .SetBuffer( mesh->GetVertexBuffer().GetPtr() )
+                .SetBuffer( mesh.mVertices.GetPtr() )
                 .SetElementStride( MKT_SIZEOF( asset::VertexDescription_Std430Alignment ) ) );
 
             mCommandList->SetViewportState( renderer::rhi::ViewportState{}
@@ -174,8 +150,8 @@ namespace mikoto::editor {
             // Issue draw call
             const auto drawArguments{ renderer::rhi::DrawArguments{}
                 .SetInstanceCount( 1000 )
-                .SetIndexCount( mesh->GetIndexBuffer()->GetSizeBytes() / MKT_SIZEOF( core::u32 ) )
-                .SetVertexCount( mesh->GetVertexBuffer()->GetSizeBytes() / MKT_SIZEOF( asset::VertexDescription_Std430Alignment ) ) };
+                .SetIndexCount( mesh.mIndexCount )
+                .SetVertexCount( mesh.mVertexCount ) };
             mCommandList->DrawIndexed( drawArguments );
         }
 
@@ -356,6 +332,46 @@ namespace mikoto::editor {
         mModelHandle = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( "Resources/Shapes/cone/scene.gltf" ).Get();
     }
 
+    auto EditorDebugLayer::UploadMeshes() -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto upload{ [this]( const void* data, const core::usize bytes, const BufferUsageFlags usage, const BarrierAccessFlags access ) {
+            auto description{ BufferCreateDescription{}
+                .SetBufferUsage( usage | BufferUsageFlagsBits::CopyDest )
+                .SetHeapType( HeapType::eDeviceLocal )
+                .SetFormat( Format::eR32_UINT ) };
+            description.mElementSize = bytes;
+
+            auto buffer{ mDevice->CreateBuffer( description ) };
+            mCommandList->Write( buffer.GetPtr(), data, bytes );
+            mCommandList->SetBarrier( BarrierDescription{}.AddBuffer( BufferBarrierDescription{}
+                .SetBuffer( buffer.GetPtr() )
+                .SetBeforeStage( PipelineStageFlagsBits::Copy )
+                .SetBeforeAccess( BarrierAccessFlagsBits::TransferWrite )
+                .SetAfterStage( PipelineStageFlagsBits::VertexInput )
+                .SetAfterAccess( access ) ) );
+            return buffer;
+        } };
+
+        for ( core::u32 index{}; index < mModelHandle->GetMeshNodeCount(); ++index ) {
+            const auto& data{ mModelHandle->GetMeshNode( index ).GetRenderData() };
+
+            if ( !data ) {
+                continue;
+            }
+
+            const auto vertices{ data->GetVertices() };
+            const auto indices{ data->GetIndices() };
+
+            mMeshes.push_back( MeshBuffers{
+                .mVertices = upload( vertices.data(), vertices.size() * sizeof( vertices.front() ), BufferUsageFlagsBits::Vertex, BarrierAccessFlagsBits::VertexAttributeRead ),
+                .mIndices = upload( indices.data(), indices.size_bytes(), BufferUsageFlagsBits::Index, BarrierAccessFlagsBits::IndexRead ),
+                .mVertexCount = data->GetVertexCount(),
+                .mIndexCount = core::as<core::u32>( indices.size() ),
+            } );
+        }
+    }
+
     auto EditorDebugLayer::UpdateCameraState( float ts ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -409,6 +425,7 @@ namespace mikoto::editor {
 
         mBindingSetHandle.Reset();
 
+        mMeshes.clear();
         mModelHandle.Reset();
 
         mCommandList.Reset();

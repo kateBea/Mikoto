@@ -43,6 +43,7 @@
 #include <Assets/MeshFactory.hh>
 #include <Assets/FontFactory.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 #include <Assets/AssetRegistryService.hh>
 
 #include <Material/Utility.hh>
@@ -58,6 +59,9 @@
 #include <Particles/ParticleEmitter.hh>
 
 namespace mikoto::asset {
+
+    // The side of a compressed block.
+    static constexpr core::u32 kBlockTexels{ 4 };
 
     using namespace mikoto::core;
     using namespace mikoto::audio;
@@ -208,6 +212,9 @@ namespace mikoto::asset {
             mStreamingSystem->Initialize();
         }
 
+        mResidencySystem = eastl::make_unique<ResidencySystem>( *mGpuDevice );
+        mTextureRefiner.Initialize();
+
         // Material graph compiler
         material::graph::MaterialGraphState::SetFunctionResolver( [this]( eastl::string_view path ) {
             return LoadMaterialFunction( path );
@@ -295,7 +302,42 @@ namespace mikoto::asset {
             // OpenGL resource creation requires the context owned by the engine thread.
             // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-wglmakecurrent
             mStreamingSystem->Update( mGpuDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eOpenGL ) );
+            mResidencySystem->Update( mStreamingSystem->GetRegistry<Texture>() );
+            mStreamingSystem->SetGpuMemoryShort( mResidencySystem->IsMemoryShort() );
         }
+    }
+
+    auto AssetRegistryService::SetResidencySettings( const ResidencySettings &settings ) -> void {
+        mResidencySystem->SetSettings( settings );
+    }
+
+    auto AssetRegistryService::CanStreamTextures() const -> bool {
+        return IsTextureCompressionEnabled() && mResidencySystem->CanStream();
+    }
+
+    auto AssetRegistryService::GetResidencySettings() const -> ResidencySettings {
+        return mResidencySystem->GetSettings();
+    }
+
+    auto AssetRegistryService::IsTextureSettled( const AssetHandle<Texture> &texture, const core::u32 size ) -> bool {
+        const auto state{ texture.GetState() };
+
+        if ( state == AssetState::eQueued || state == AssetState::eLoading ) {
+            return false;
+        }
+
+        auto loaded{ texture.GetIfReady() };
+
+        if ( !loaded ) {
+            return true;
+        }
+
+        loaded->Request( size );
+        return mResidencySystem->IsSettled( *loaded, size );
+    }
+
+    auto AssetRegistryService::GetResidencyStatistics() const -> ResidencyStatistics {
+        return mResidencySystem->GetStatistics();
     }
 
     auto AssetRegistryService::GetStreamingStatistics() const -> AssetStreamingStatistics {
@@ -317,6 +359,14 @@ namespace mikoto::asset {
         // initialized before attempting to shut it down
         MKT_CORE_LOGGER_INFO( "Shutting down AssetRegistryService..." );
 
+
+        mTextureRefiner.Shutdown();
+
+        // Its loads write into textures the streaming system owns.
+        if ( mResidencySystem ) {
+            mResidencySystem->Shutdown();
+            mResidencySystem.reset();
+        }
 
         if ( mStreamingSystem ) {
             mStreamingSystem->Shutdown();
@@ -360,6 +410,7 @@ namespace mikoto::asset {
             return;
         }
 
+        mTextureRefiner.Clear();
         mStreamingSystem->GetRegistry<Sprite>().Clear();
         mStreamingSystem->GetRegistry<Skybox>().Clear();
         mStreamingSystem->GetRegistry<Animation>().Clear();
@@ -372,6 +423,10 @@ namespace mikoto::asset {
         if ( mIsInitialized ) {
             LoadDummyAssets();
         }
+    }
+
+    auto AssetRegistryService::RefineTexture( const filesystem::Path &source, const TextureKind kind ) -> void {
+        mTextureRefiner.Add( source, kind );
     }
 
     auto AssetRegistryService::IsTextureCompressionEnabled() const -> bool {
@@ -717,8 +772,15 @@ namespace mikoto::asset {
         mStreamingSystem->GetRegistry<ScriptSource>().Invalidate( filesystem::Path{ path.GetAbsolute() } );
     }
 
-    auto AssetRegistryService::CreateTextureResource( const filesystem::Path& path ) -> renderer::rhi::TextureHandle {
-        asset::ImageHandle image{ PrepareImageForUpload( LoadTextureImage( path, IsTextureCompressionEnabled() ), *mGpuDevice ) };
+    auto AssetRegistryService::CreateTextureResource( const TextureLoadDescription& description ) -> renderer::rhi::TextureHandle {
+        const filesystem::Path path{ description.mPath.GetAbsolute() };
+        const auto source{ LoadTextureImage( path, description.mKind, IsTextureCompressionEnabled() ) };
+
+        if ( source && source->mIsPreview ) {
+            RefineTexture( path, description.mKind );
+        }
+
+        const auto image{ PrepareImageForUpload( source, *mGpuDevice ) };
 
         if ( image.IsEmpty() ) {
             return renderer::rhi::TextureHandle::CreateEmpty();
@@ -754,6 +816,69 @@ namespace mikoto::asset {
         return texture;
     }
 
+    auto AssetRegistryService::CreateStreamedTexture( const TextureLoadDescription &description ) -> core::Ref<Texture> {
+        const filesystem::Path path{ description.mPath.GetAbsolute() };
+        auto cooked{ OpenTextureFile( path, description.mKind ) };
+
+        if ( !cooked ) {
+            // Never loaded before: this cooks a preview into the cache.
+            ( void )LoadTextureImage( path, description.mKind, true );
+            cooked = OpenTextureFile( path, description.mKind );
+        }
+
+        if ( !cooked || ( IsBlockCompressed( cooked->mFile.GetFormat() ) && !mGpuDevice->SupportsBCTextureCompression() ) ) {
+            return {};
+        }
+
+        if ( cooked->mIsPreview ) {
+            RefineTexture( path, description.mKind );
+        }
+
+        const auto &file{ cooked->mFile };
+        const bool hasBlocks{ IsBlockCompressed( file.GetFormat() ) };
+        eastl::vector<TextureStreamLevel> levels{};
+
+        for ( core::u32 level{}; level < file.GetLevelCount(); ++level ) {
+            const auto width{ file.GetWidth( level ) };
+            const auto height{ file.GetHeight( level ) };
+
+            levels.push_back( {
+                .mSize = eastl::max( width, height ),
+                .mBytes = file.GetBytes( level ),
+                .mCanBeFirst = !hasBlocks || ( width % kBlockTexels == 0 && height % kBlockTexels == 0 ),
+            } );
+        }
+
+        // The first level that is small enough to begin with.
+        core::u32 firstLevel{};
+
+        while ( firstLevel < levels.size() && ( levels[firstLevel].mSize > ResidencySystem::kFirstSize || !levels[firstLevel].mCanBeFirst ) ) {
+            ++firstLevel;
+        }
+
+        // Small already, or no size but its own to start at.
+        if ( firstLevel == 0 || firstLevel == levels.size() || !levels.front().mCanBeFirst ) {
+            return {};
+        }
+
+        auto image{ file.Read( firstLevel ) };
+        image->mKind = description.mKind;
+
+        auto resource{ mGpuDevice->CreateTexture( DescribeTexture( *image )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::ShaderResource ) ) };
+
+        if ( !resource ) {
+            return {};
+        }
+
+        resource->SetDebugName( string::Format( "Texture: {}", path.GetC_Str() ) );
+
+        auto texture{ core::Ref<Texture>::New( eastl::move( resource ), AssetRef<Texture>{ path }, description.mKind ) };
+        texture->SetStream( { file.GetWidth(), file.GetHeight() }, eastl::move( levels ), firstLevel );
+
+        return texture;
+    }
+
     auto AssetRegistryService::LoadTexture( const filesystem::Path& uri, renderer::rhi::TextureDimension dimension ) -> renderer::rhi::TextureHandle {
         MKT_BEGIN_PROFILER();
         auto desc{ TextureLoadDescription{}
@@ -774,7 +899,7 @@ namespace mikoto::asset {
 
         if ( description.mDimension == renderer::rhi::TextureDimension::eTexture2D ) {
             RegisterMetadata( path, AssetType::eTexture );
-            return CreateTextureResource( path );
+            return CreateTextureResource( description );
         }
 
         return renderer::rhi::TextureHandle::CreateEmpty();
@@ -909,8 +1034,14 @@ namespace mikoto::asset {
     }
 
     auto AssetRegistryService::ImportAsset( const TextureLoadDescription &description ) -> core::Ref<Texture> {
+        if ( description.mIsStreamed && CanStreamTextures() ) {
+            if ( auto texture{ CreateStreamedTexture( description ) } ) {
+                return texture;
+            }
+        }
+
         auto resource{ LoadTexture( description ) };
-        return resource ? core::Ref<Texture>::New( eastl::move( resource ), AssetRef<Texture>{ DescriptionPath( description ) } ) : core::Ref<Texture>{};
+        return resource ? core::Ref<Texture>::New( eastl::move( resource ), AssetRef<Texture>{ DescriptionPath( description ) }, description.mKind ) : core::Ref<Texture>{};
     }
 
     auto AssetRegistryService::ImportAsset( const AudioLoadDescription &description ) -> core::Ref<AudioClip> {

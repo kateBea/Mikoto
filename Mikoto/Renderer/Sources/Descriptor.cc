@@ -363,6 +363,11 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
+    auto SamplerCreateDescription::SetMipBias( float mips ) -> SamplerCreateDescription & {
+        mMipBias = mips;
+        return *this;
+    }
+
     auto SamplerCreateDescription::SetMipLevels( float mipLevels ) -> SamplerCreateDescription & {
         MKT_BEGIN_PROFILER();
         mMipLevels = mipLevels;

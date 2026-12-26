@@ -37,6 +37,7 @@ namespace mikoto::renderer::rhi {
         ePerformance,         /**< Hardware counters, VK_KHR_performance_query. Not exposed. */
         eIntelPerformance,    /**< Hardware counters, VK_INTEL_performance_query. Not exposed. */
         eElapsedTimer,        /**< The time between begin and end. One value in ticks. OpenGL. */
+        eCompactedSize,       /**< How many bytes a compacted acceleration structure needs. Vulkan and Direct3D 12. */
         eCount
     };
 

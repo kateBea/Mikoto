@@ -12,135 +12,216 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Evaluate density and incident illumination in each camera froxel. Geometry and medium
-// visibility attenuate the lights before scattering is stored for integration.
-
-#include "base/PunctualLighting_Helpers.slang"
-#include "base/AreaLighting_Helpers.slang"
-#include "base/Clouds_Shadow.slang"
-#include "Fog_Common.slang"
-
-// Lighting injection and temporal reprojection reference:
+// Fills the fog's grid with what the air scatters towards the camera and what it takes away. Everything in a cell
+// is added up first and lit once, so overlapping volumes cost little more than one.
+//
+// Wronski, "Volumetric Fog", SIGGRAPH 2014.
+// https://bartwronski.com/wp-content/uploads/2014/08/bwronski_volumetric_fog_siggraph2014.pdf
+// History after Godot's volumetric fog.
 // https://github.com/godotengine/godot/blob/master/servers/rendering/renderer_rd/shaders/environment/volumetric_fog_process.glsl
 
-[numthreads( kVolumeGroupSide, kVolumeGroupSide, kVolumeGroupSide )] void main( uint3 cell : SV_DispatchThreadID ) {
-    FogFrameData frame = LoadBufferValue<FogFrameData>( parameters.mFrame, 0 );
-    if ( any( cell >= frame.mGrid.xyz ) ) {
-        return;
-    }
-    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    uint random = cell.x * 1973u + cell.y * 9277u + cell.z * 26699u + frame.mFrame.x * 31847u;
-    float2 uv = ( float2( cell.xy ) + 0.5 ) / float2( frame.mGrid.xy );
-    float3 origin;
-    float3 direction;
-    FogCameraRay( camera.mInverseViewProjection, camera.mViewPosition.xyz, camera.mProjection[3][3] != 0.0, uv, origin, direction );
-    float distance = FogSliceDistance( cell.z + 0.05 + 0.9 * FogRandom( random ), frame );
-    float3 position = origin + distance * direction;
-    float3 source = 0.0;
-    float3 extinction = 0.0;
-    float3 ambient = 0.0;
-    if ( parameters.mAmbientScale > 0.0 ) {
-        // Isotropic ambient approximation from the renderer's convolved environment.
-        // Direct lights retain each medium's anisotropic phase function below.
-        const float3 directions[kCubemapFaceCount] = { float3( 1, 0, 0 ), float3( -1, 0, 0 ), float3( 0, 1, 0 ),
-            float3( 0, -1, 0 ), float3( 0, 0, 1 ), float3( 0, 0, -1 ) };
-        for ( uint face = 0; face < kCubemapFaceCount; ++face ) {
-            ambient += cubemaps[parameters.mIrradiance].SampleLevel( samplers[parameters.mSampler], directions[face], 0.0 ).rgb;
+#include "Fog_Common.slang"
+
+struct Parameters {
+    uint64_t mFrame;
+    uint64_t mCamera;
+    uint64_t mShadows;
+    uint mShadowCount;
+    uint mLighting;
+    uint mExtinction;
+    uint mSun;// kNoAirTexture without sharp shafts
+    uint mHistory;
+    uint mExtinctionHistory;
+    uint mSunHistory;
+    uint mIrradiance;
+    uint mSampler;
+    float mAmbientScale;
+};
+
+MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
+
+// A cell whose lamps got this much brighter or darker forgets what it was: a flash leaves no ghost.
+static const float kSuddenChange = 0.5;
+
+/** Everything in one cell, whatever it came from. Coefficients per metre. */
+struct FogCell {
+    float3 mScattering;
+    float3 mExtinction;
+    float mAnisotropy; // the mean, weighted by scattering
+    float mShadowed;   // the share of the scattering that receives shadows
+};
+
+/** The light in a cell, per unit of scattering. */
+struct FogLight {
+    float3 mRadiance;
+    float3 mSun;          // what the shadowed sun would add without anything in its way
+    float mSunVisibility; // how much of it is there
+    float mLampBrightness;// of all lamps at the cell's centre, without shadows: it changes only when they do
+};
+
+float FogRandom( inout uint state ) {
+    state = state * 747796405u + 2891336453u;
+    uint value = ( ( state >> ( ( state >> 28u ) + 4u ) ) ^ state ) * 277803737u;
+    value = ( value >> 22u ) ^ value;
+    return float( value >> 8u ) / 16777216.0;
+}
+
+FogCell GatherFog( uint64_t data, CameraRay ray, float begin, float end, float distance ) {
+    FogCell cell = ( FogCell )0;
+    float3 position = ray.mOrigin + distance * ray.mDirection;
+    float weight = 0.0;
+
+    for ( uint index = 0; index < VolumeCount( data ); ++index ) {
+        VolumeRecord medium = LoadVolume( data, index );
+        if ( IsSmoke( medium ) ) {
+            continue;// much finer than the grid: SmokeRender_Comp draws it
         }
-        // Mikoto's irradiance cubemap is already normalized by pi for diffuse shading.
-        ambient *= parameters.mAmbientScale / 6.0;
-    }
 
-    // Reuse surface clusters, including exact membership masks for dense cells.
-    float3 viewPosition = mul( camera.mViewMatrix, float4( position, 1.0 ) ).xyz;
-    uint clusterIndex = ComputeTileIndex( viewPosition, float3( parameters.mLightGridXY, parameters.mLightGridZ ), camera.mPlanes.xy,
-        float4( uv * camera.mScreenDimensions.xy, 0.0, 1.0 ), camera.mScreenDimensions.xy );
-    bool hasCluster = clusterIndex < parameters.mClusterCount;
-    ClusterHeader cluster = (ClusterHeader)0;
-    if ( hasCluster ) {
-        cluster = LoadClusterHeader( parameters.mClusters, clusterIndex );
-    }
-
-    for ( uint index = 0; index < VolumeCount( parameters.mVolumes ); ++index ) {
-        VolumeRecord medium = LoadVolume( parameters.mVolumes, index );
-        float density = VolumeDensity( parameters.mVolumes, medium, position );
-        float3 scattering = GetVolumeScattering( medium, position, density );
-        extinction += density * ( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz );
-        if ( density <= 0.0 || !any( scattering > 0.0 ) ) {
+        float density = GetVolumeMeanDensity( data, medium, ray.mOrigin, ray.mDirection, begin, end, distance );
+        if ( density <= 0.0 ) {
             continue;
         }
-        source += density * scattering * ambient;
-        ClusterLightIterator lights = GetClusterLightIterator( parameters.mClusters, clusterIndex,
-            cluster, parameters.mLightCount, hasCluster );
-        uint lightIndex;
-        while ( GetNextClusterLight( lights, lightIndex ) ) {
-            if ( lightIndex >= parameters.mLightCount ) {
-                continue;
-            }
 
-            LightInfo light = LoadBufferValue<LightInfo>( parameters.mLights, lightIndex * sizeof( LightInfo ) );
-            if ( light.mActiveLightType == LIGHT_TYPE_INACTIVE ) {
-                continue;
-            }
-            bool directional = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL;
-            float3 toLight = directional ? -light.mDirection.xyz : light.mPosition.xyz - position;
-            float lightDistance = directional ? 1e30 : length( toLight );
-            if ( lightDistance <= 1e-6 || dot( toLight, toLight ) <= 1e-12 ) {
-                continue;
-            }
-            float3 incoming = normalize( toLight );
-            float attenuation = 1.0;
-            float3 emission = 1;
-            if ( !directional ) {
-                // Falloff, and the cone for spots ( PunctualLighting_Helpers.slang ).
-                attenuation = GetPunctualAttenuation( light, toLight );
-            }
-            if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
-                // Dominant-direction approximation for volumetric lighting; surface shading uses the full shape below.
-                AreaLightSample area = SampleAreaLight( light, position, incoming, incoming, 1.0 );
-                incoming = area.mDiffuseDirection;
-                attenuation = area.mIrradiance;
-                if ( light.mAreaEmission.x != 0xffffffffu ) {
-                    emission = AreaDiffuseTexture( light, position, incoming,
-                        textures[NonUniformResourceIndex( light.mAreaEmission.x )], samplers[NonUniformResourceIndex( light.mAreaEmission.y )] );
-                }
-            }
-            if ( attenuation <= 0.0 ) {
-                continue;
-            }
-            float3 visibility = 1.0;
-            if ( medium.mFlags.w != 0 ) {
-                float geometryVisibility = FogGeometryVisibility( light, position, camera );
-                if ( geometryVisibility <= 0.0 ) {
-                    continue;
-                }
+        float3 scattering = density * GetVolumeScattering( medium, position, density );
+        float share = dot( scattering, float3( 1.0 ) );
+        cell.mScattering += scattering;
+        cell.mExtinction += density * ( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz );
+        cell.mAnisotropy += share * medium.mScatteringPhase.w;
+        cell.mShadowed += medium.mFlags.w != 0 ? share : 0.0;
+        weight += share;
+    }
 
-                visibility = geometryVisibility * FogLightTransmittance( position, incoming, lightDistance );
-            }
-            if ( directional ) {
-                visibility *= CloudSurfaceShadow( camera.mClouds, position, incoming );
-            }
-            source += density * scattering * light.mDiffuse.rgb * emission * light.mIntensity * attenuation * visibility *
-                      VolumePhaseHG( dot( -direction, incoming ), medium.mScatteringPhase.w );
+    if ( weight > 0.0 ) {
+        cell.mAnisotropy /= weight;
+        cell.mShadowed /= weight;
+    }
+
+    return cell;
+}
+
+FogLight LightFog( FogCell fog, CameraInfo camera, float3 position, float3 centre, float3 direction, float2 uv ) {
+    float3 viewPosition = mul( camera.mViewMatrix, float4( position, 1.0 ) ).xyz;
+    float4 screenPosition = float4( uv * camera.mScreenDimensions.xy, 0.0, 1.0 );
+    FogLight result = ( FogLight )0;
+    bool hasSun = false;
+
+    LightIterator lights = GetLights( camera, viewPosition, screenPosition );
+    LightInfo light;
+
+    while ( GetNextLight( lights, position, light ) ) {
+        AirIlluminance incoming;
+        bool isReached = GetAirIlluminance( camera, light, position, incoming );
+        bool isLamp = !incoming.mIsSun && light.mActiveLightType != LIGHT_TYPE_AREA;
+
+        if ( isLamp ) {
+            result.mLampBrightness += dot( light.mDiffuse.rgb * light.mIntensity, float3( 1.0 / 3.0 ) ) * GetPunctualAttenuation( light, light.mPosition.xyz - centre );
+        }
+
+        if ( !isReached ) {
+            continue;
+        }
+
+        float3 arriving = incoming.mValue * VolumePhaseHG( dot( -direction, incoming.mIncoming ), fog.mAnisotropy );
+
+        if ( incoming.mIsSun ) {
+            arriving *= CloudSurfaceShadow( camera.mClouds, position, incoming.mIncoming );
+        }
+
+        float geometryVisibility = 1.0;
+
+        if ( fog.mShadowed > 0.0 ) {
+            geometryVisibility = MediumGeometryVisibility( light, position, camera, parameters.mShadows, parameters.mShadowCount );
+            arriving *= lerp( float3( 1.0 ), GetFogTransmittance( camera, position, incoming.mIncoming, incoming.mDistance, incoming.mIsSun ), fog.mShadowed );
+        }
+
+        if ( incoming.mIsSun && light.mShadowIndex >= 0 && !hasSun ) {
+            result.mSun = arriving * fog.mShadowed;
+            result.mSunVisibility = geometryVisibility;
+            hasSun = true;
+        }
+
+        result.mRadiance += arriving * lerp( 1.0, geometryVisibility, fog.mShadowed );
+    }
+
+    return result;
+}
+
+// The light from all around, the same in every direction: of the place itself where the scene has bounced light,
+// else the sky's mean.
+float3 GetFogAmbient( uint64_t ambientLight, float3 position ) {
+    if ( parameters.mAmbientScale <= 0.0 ) {
+        return float3( 0.0 );
+    }
+
+    return GetAmbientLight( ambientLight, position, float3( 0.0 ), parameters.mAmbientScale * GetSkyMean( parameters.mIrradiance, parameters.mSampler ) );
+}
+
+// Where a point was in the last frame's grid; w is 0 where that frame didn't show it.
+float4 GetPreviousCell( FogFrame frame, float3 position ) {
+    float4 clip = mul( frame.mPreviousViewProjection, float4( position, 1.0 ) );
+    float2 uv = float2( clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5 );
+    float3 offset = position - frame.mPreviousCamera.xyz;
+    float distance = frame.mPreviousCamera.w != 0.0 ? dot( offset, frame.mPreviousForward.xyz ) : length( offset );
+
+    if ( clip.w <= 0.0 || any( uv < 0.0 ) || any( uv > 1.0 ) || distance <= 0.0 || distance >= frame.mPreviousForward.w ) {
+        return float4( 0.0 );
+    }
+
+    AirFrame previous = frame.mAir;
+    previous.mRange.y = frame.mPreviousForward.w;
+    return float4( uv, GetFogSlice( previous, distance ) / float( previous.mGrid.z ), 1.0 );
+}
+
+[shader( "compute" )]
+[numthreads( kVolumeGroupSide, kVolumeGroupSide, kVolumeGroupSide )]
+void main( uint3 cell : SV_DispatchThreadID ) {
+    FogFrame frame = LoadBufferValue<FogFrame>( parameters.mFrame, 0 );
+    if ( any( cell >= frame.mAir.mGrid.xyz ) ) {
+        return;
+    }
+
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+    uint random = cell.x * 1973u + cell.y * 9277u + cell.z * 26699u + frame.mFrameIndex * 31847u;
+    float2 uv = ( float2( cell.xy ) + 0.5 ) / float2( frame.mAir.mGrid.xy );
+    CameraRay ray = GetCameraRay( camera, uv );
+    float begin = GetFogSliceDistance( frame.mAir, float( cell.z ) );
+    float end = GetFogSliceDistance( frame.mAir, float( cell.z ) + 1.0 );
+    float distance = lerp( begin, end, 0.05 + 0.9 * FogRandom( random ) );
+    float3 position = ray.mOrigin + distance * ray.mDirection;
+
+    FogCell fog = GatherFog( camera.mVolumes, ray, begin, end, distance );
+    FogLight light = ( FogLight )0;
+    float3 source = 0.0;
+
+    if ( any( fog.mScattering > 0.0 ) ) {
+        light = LightFog( fog, camera, position, ray.mOrigin + 0.5 * ( begin + end ) * ray.mDirection, ray.mDirection, uv );
+        source = fog.mScattering * ( GetFogAmbient( camera.mAmbientLight, position ) + light.mRadiance );
+    }
+
+    float4 lighting = float4( source, light.mLampBrightness );
+    float4 extinction = float4( fog.mExtinction, 0.0 );
+    float4 sun = float4( fog.mScattering * light.mSun, light.mSunVisibility );
+    float4 previous = frame.mHistoryWeight > 0.0 ? GetPreviousCell( frame, position ) : float4( 0.0 );
+
+    if ( previous.w > 0.0 ) {
+        SamplerState sampler = samplers[parameters.mSampler];
+        float4 oldLighting = volumes[parameters.mHistory].SampleLevel( sampler, previous.xyz, 0.0 );
+        float brighter = max( lighting.a, oldLighting.a );
+        bool isSudden = abs( lighting.a - oldLighting.a ) > kSuddenChange * brighter && brighter * dot( fog.mScattering, float3( 1.0 ) ) > 1e-8;
+        float weight = isSudden ? 0.0 : frame.mHistoryWeight;
+
+        lighting.rgb = lerp( lighting.rgb, oldLighting.rgb, weight );
+        extinction.rgb = lerp( extinction.rgb, volumes[parameters.mExtinctionHistory].SampleLevel( sampler, previous.xyz, 0.0 ).rgb, weight );
+
+        if ( parameters.mSun != kNoAirTexture ) {
+            sun = lerp( sun, volumes[parameters.mSunHistory].SampleLevel( sampler, previous.xyz, 0.0 ), weight );
         }
     }
 
-    if ( frame.mRange.w > 0.0 ) {
-        float4 clip = mul( frame.mPreviousViewProjection, float4( position, 1.0 ) );
-        float2 oldUV = float2( clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5 );
-        if ( clip.w > 0.0 && all( oldUV >= 0.0 ) && all( oldUV <= 1.0 ) ) {
-            float3 oldOrigin;
-            float3 oldDirection;
-            FogCameraRay( frame.mPreviousInverseViewProjection, frame.mPreviousCamera.xyz, frame.mFrame.y != 0, oldUV, oldOrigin, oldDirection );
-            float oldDistance = dot( position - oldOrigin, oldDirection );
-            if ( oldDistance > 0.0 && oldDistance < frame.mRange.z ) {
-                float slice = sqrt( oldDistance / frame.mRange.z ) * frame.mGrid.z - 0.5;
-                source = lerp( source, SampleFogVolume( parameters.mHistory, oldUV, slice, frame.mGrid ).rgb, frame.mRange.w );
-                extinction = lerp( extinction, SampleFogVolume( parameters.mExtinctionHistory, oldUV, slice, frame.mGrid ).rgb, frame.mRange.w );
-            }
-        }
+    volumeOutputs[parameters.mLighting][cell] = min( lighting, 60000.0 );
+    volumeOutputs[parameters.mExtinction][cell] = min( extinction, 60000.0 );
+
+    if ( parameters.mSun != kNoAirTexture ) {
+        volumeOutputs[parameters.mSun][cell] = min( sun, 60000.0 );
     }
-    uint2 pixel = FogAtlasPixel( cell, frame.mGrid );
-    images[parameters.mLighting][pixel] = float4( min( source, 60000.0 ), 0.0 );
-    images[parameters.mExtinction][pixel] = float4( min( extinction, 60000.0 ), 0.0 );
 }

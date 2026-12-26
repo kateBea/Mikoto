@@ -22,13 +22,18 @@
 #include <Core/String.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/LightUnits.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Particles/ParticleSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 
 #include <Scene/Camera.hh>
@@ -67,6 +72,10 @@ namespace mikoto::particles {
     };
 
     static constexpr u32 kCollisionDepthGroupSize{ 8 };
+
+    // ParticleLight in Particle.slang: a color for each of six sides.
+    static constexpr usize kParticleLightBytes{ 6 * sizeof( float4 ) };
+    static constexpr u32 kLightGroupSize{ 64 };
 
     struct GatherParameters {
         u64 mRecords{};
@@ -110,6 +119,8 @@ namespace mikoto::particles {
         u32 mSampler{};
         u32 mListStride{};
         u32 mStage{};// kTransparencyStage* or kParticleStage*
+        u32 mIsAdditive{};
+        u64 mLights{};
     };
 
     static auto GetGroupCount( u32 count, u32 groupSize ) -> u32 {
@@ -182,6 +193,10 @@ namespace mikoto::particles {
 
     auto ParticleSimulationModule::GetSurfacePasses() const -> eastl::span<const cstr> {
         return { kSurfacePasses.data(), kSurfacePasses.size() };
+    }
+
+    auto ParticleSimulationModule::SetEnvironmentScale( const f32 scale ) -> void {
+        mEnvironmentScale = scale;
     }
 
     auto ParticleSimulationModule::GetVisibleCount() const -> u32 {
@@ -259,6 +274,7 @@ namespace mikoto::particles {
         // Views without a pass after depth of field ( path tracing ) draw every emitter with the scene.
         const bool afterDepthOfField{ mAfterDepthOfField && sprite.mAfterDepthOfField };
         mDrawsAfterDepthOfField |= afterDepthOfField;
+        mHasSixWayLight |= sprite.mSixWayLight;
 
         ParticleSpriteRecord record{
             .mTint = emitter.GetTint(),
@@ -270,6 +286,7 @@ namespace mikoto::particles {
                 as<u32>( mGraphBindings.size() ),
                 static_cast<u32>( sprite.mFlipbookMode ) },
             .mFlipbook = { sprite.mFlipbookColumns, sprite.mFlipbookRows, std::bit_cast<u32>( sprite.mFlipbookCycles ), afterDepthOfField ? 1u : 0u },
+            .mSixWay = { sprite.mSixWayLight ? 1.0f : 0.0f, LuminanceToShader( sprite.mFire ), 0.0f, 0.0f },
         };
 
         if ( material ) {
@@ -298,6 +315,7 @@ namespace mikoto::particles {
         mDescriptors.clear();
         mDroppedCount = 0;
         mDrawsAfterDepthOfField = false;
+        mHasSixWayLight = false;
         mSlotSprites.assign( mGpuWorld ? mGpuWorld->GetSlotCount() : 0, kInvalidGpuParticleSlot );
 
         if ( !mScene || !mCamera ) {
@@ -395,6 +413,7 @@ namespace mikoto::particles {
         info.mRecords = CreateBuffer( graph, "ParticleSimulation_Records", kMaxRenderedParticles, sizeof( ParticleRenderData ) );
         info.mSprites = CreateBuffer( graph, "ParticleSimulation_Sprites", kMaxParticleSprites, sizeof( ParticleSpriteRecord ) );
         info.mSlotSprites = CreateBuffer( graph, "ParticleSimulation_SlotSprites", kMaxGpuParticleEmitters, sizeof( u32 ) );
+        info.mLights = CreateBuffer( graph, "ParticleSimulation_Lights", 1, kParticleLightBytes );
         info.mAlphaKeys = CreateBuffer( graph, "ParticleSimulation_AlphaKeys", kMaxRenderedParticles, sizeof( uint2 ) );
         info.mAdditive = CreateBuffer( graph, "ParticleSimulation_Additive", kMaxRenderedParticles, sizeof( u32 ) );
         info.mArguments = CreateBuffer( graph, "ParticleSimulation_Arguments", kArgumentWords, sizeof( u32 ), rhi::BufferUsageFlagsBits::IndirectDraw );
@@ -409,12 +428,18 @@ namespace mikoto::particles {
             .CopyDestination( info.mRecords )
             .CopyDestination( info.mSprites )
             .CopyDestination( info.mSlotSprites )
+            .CopyDestination( info.mLights )
             .CopyDestination( info.mArguments )
             .CopyDestination( info.mAppearanceBuffer )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<ParticleSimulationInfo>() };
 
                 GatherParticles( context );
+
+                if ( mHasSixWayLight ) {
+                    (void)context.EnsureBufferCapacity( data.mLights, mSortSize * kParticleLightBytes );
+                }
+
                 UploadAppearance( context, data.mAppearanceBuffer );
 
                 context.UploadArray( data.mRecords, 0, mRenderData );
@@ -554,6 +579,70 @@ namespace mikoto::particles {
             } ) );
     }
 
+    // After the shadows, the sky and the fog, right before the first billboard is drawn in color.
+    auto ParticleSimulationModule::RegisterLightPass( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
+        info.mLightPipeline = CreateComputePipeline( graph, "ParticleSimulation_LightPipeline", "particles/ParticleLight_Comp.slang" );
+        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+
+        auto task{ FGTask::Compute( "ParticleSimulation_Light" ) };
+        task.Reads( info.mRecords )
+            .Reads( info.mSprites )
+            .Reads( info.mArguments )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Reads( shadows.mRecordsBuffer )
+            .Reads( graph.GetData<GeomShadingModuleInfo>().mIrradianceCubeRT )
+            .Writes( info.mLights );
+
+        if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() } ) {
+            task.Reads( atmosphere->mParameters ).Reads( atmosphere->mTransmittance );
+        }
+
+        ReadLights( task, graph );
+        ReadAmbientLight( task, graph );
+        ReadAirShadow( task, graph );
+
+        for ( const auto map: shadows.mMaps ) {
+            task.Reads( map );
+        }
+
+        graph.AddTask( task.RunsWhen( [this] { return mSortSize != 0; } )
+            .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
+                if ( !mHasSixWayLight ) {
+                    return;
+                }
+
+                struct Parameters {
+                    u64 mRecords{};
+                    u64 mSprites{};
+                    u64 mArguments{};
+                    u64 mLights{};
+                    u64 mCamera{};
+                    u64 mShadows{};
+                    u32 mShadowCount{};
+                    u32 mIrradiance{};
+                    u32 mSampler{};
+                    f32 mAmbientScale{};
+                };
+                const auto &data{ blackboard.Get<ParticleSimulationInfo>() };
+                const auto &shadows{ blackboard.Get<ShadowMapInfo>() };
+                context.Bind( data.mLightPipeline );
+                context.SetParameters( Parameters{
+                    .mRecords = context.GetAddress( data.mRecords ),
+                    .mSprites = context.GetAddress( data.mSprites ),
+                    .mArguments = context.GetAddress( data.mArguments ),
+                    .mLights = context.GetAddress( data.mLights ),
+                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                    .mShadows = context.GetAddress( shadows.mRecordsBuffer ),
+                    .mShadowCount = shadows.mRecordCount,
+                    .mIrradiance = context.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mIrradianceCubeRT ),
+                    .mSampler = context.GetSampler( data.mSampler ),
+                    .mAmbientScale = mEnvironmentScale,
+                } );
+                context.Dispatch( GetGroupCount( mSortSize, kLightGroupSize ), 1, 1 );
+            } ) );
+    }
+
     auto ParticleSimulationModule::RegisterPreparation( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
 
@@ -586,10 +675,13 @@ namespace mikoto::particles {
     }
 
     // Declares what the billboard shaders read.
-    static auto UseBillboards( FGTask &task, const ParticleSimulationInfo &info, FGBufferHandle camera ) -> void {
+    static auto UseBillboards( FGTask &task, const FrameGraph &graph, const ParticleSimulationInfo &info ) -> void {
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+        ReadAirLight( task, graph );
         task.IndirectArguments( info.mArguments )
             .Reads( FGPipelineStage::eVertexShader, info.mRecords )
             .Reads( FGPipelineStage::eVertexShader, info.mSprites )
+            .Reads( FGPipelineStage::eVertexShader, info.mLights )
             .Reads( FGPipelineStage::eVertexShader, info.mAlphaKeys )
             .Reads( FGPipelineStage::eVertexShader, info.mAdditive )
             .Reads( info.mAppearanceBuffer )
@@ -611,6 +703,8 @@ namespace mikoto::particles {
             .mSampler = context.GetSampler( data.mSampler ),
             .mListStride = alpha ? static_cast<u32>( sizeof( uint2 ) ) : static_cast<u32>( sizeof( u32 ) ),
             .mStage = stage,
+            .mIsAdditive = alpha ? 0u : 1u,
+            .mLights = context.GetAddress( data.mLights ),
         } );
         context.DrawIndirect( DrawIndirectState{}
             .SetBuffer( data.mArguments )
@@ -631,7 +725,7 @@ namespace mikoto::particles {
 
         const auto &data{ graph.GetData<ParticleSimulationInfo>() };
         auto task{ FGTask::Raster( occupancy ? "ParticleSimulation_Occupancy" : "ParticleSimulation_Splat" ) };
-        UseBillboards( task, data, graph.GetData<CameraModuleInfo>().mCameraData );
+        UseBillboards( task, graph, data );
         task.Reads( transparency.mFrame )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead );
 
@@ -664,6 +758,7 @@ namespace mikoto::particles {
 
     auto ParticleSimulationModule::RegisterRenderPass( FrameGraph &graph ) -> void {
         RegisterPreparation( graph );
+        RegisterLightPass( graph );
 
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
         const auto *transparency{ graph.TryGetData<TransparencyModuleInfo>() };
@@ -696,7 +791,7 @@ namespace mikoto::particles {
 
         if ( !orderIndependent ) {
             auto task{ FGTask::Raster( "ParticleSimulation_Graphics" ) };
-            UseBillboards( task, data, camera );
+            UseBillboards( task, graph, data );
 
             graph.AddTask( task.DepthAttachment( depth, FGResourceAccess::eRead )
                 .ColorAttachment( color )
@@ -733,7 +828,7 @@ namespace mikoto::particles {
             .AddColorFormat( transparency->mExtinctionFormat ) );
 
         auto task{ FGTask::Raster( "ParticleSimulation_Transparency" ) };
-        UseBillboards( task, data, camera );
+        UseBillboards( task, graph, data );
 
         graph.AddTask( task.Reads( transparency->mFrame )
             .Reads( transparency->mWarp )
@@ -770,7 +865,7 @@ namespace mikoto::particles {
         const auto &transparency{ graph.GetData<TransparencyModuleInfo>() };
 
         auto task{ FGTask::Raster( "ParticleSimulation_Graphics" ) };
-        UseBillboards( task, data, graph.GetData<CameraModuleInfo>().mCameraData );
+        UseBillboards( task, graph, data );
 
         graph.AddTask( task.Reads( transparency.mFrame )
             .Reads( transparency.mWarp )
@@ -796,7 +891,7 @@ namespace mikoto::particles {
         mAfterDepthOfField = true;
 
         auto task{ FGTask::Raster( "ParticleSimulation_AfterDepthOfField" ) };
-        UseBillboards( task, graph.GetData<ParticleSimulationInfo>(), graph.GetData<CameraModuleInfo>().mCameraData );
+        UseBillboards( task, graph, graph.GetData<ParticleSimulationInfo>() );
 
         graph.AddTask( task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( graph.GetData<DepthOfFieldModuleInfo>().mColor )

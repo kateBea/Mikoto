@@ -26,6 +26,54 @@
   "Objects": [
     {
       "Type": 0,
+      "ID": 1998480428,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
+      "Type": 0,
       "ID": 1998480417,
       "TagComponent": {
         "Name": "Rimac Nevera R",
@@ -48,12 +96,6 @@
           1
         ],
         "Uniform Scale": false
-      },
-      "ScriptComponent": {
-        "ScriptPath": "../Assets/Scripts/CSharp/ProvingGround.cs",
-        "Language": "CSharp",
-        "ClassName": "ProvingGround",
-        "Properties": "{}"
       },
       "VehicleComponent": {
         "HalfTrack": 0.31551596139569416,
@@ -3367,6 +3409,16 @@
             "Muted": false
           }
         }
+      ],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ProvingGround",
+          "Enabled": true,
+          "Fields": "{}"
+        }
       ]
     },
     {
@@ -3930,8 +3982,6 @@
           0.3,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "SkyboxBlur": 0,
         "DepthOfField": {
           "Enabled": false
@@ -4408,522 +4458,6 @@
             ]
           },
           {
-            "Id": 8,
-            "Parent": 0,
-            "Name": "Drive settings",
-            "Type": 0,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              80,
-              28
-            ],
-            "Size": [
-              392,
-              274
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0,
-              0,
-              0,
-              0
-            ],
-            "Text": "",
-            "FontSize": 22,
-            "Thickness": 1,
-            "Rounding": 10,
-            "Value": 0
-          },
-          {
-            "Id": 9,
-            "Parent": 8,
-            "Name": "Demo title",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              14
-            ],
-            "Size": [
-              352,
-              33
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.9,
-              0.95,
-              0.97,
-              1
-            ],
-            "Text": "MIKOTO / PROVING GROUND",
-            "FontSize": 29,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
-            "Id": 10,
-            "Parent": 8,
-            "Name": "Drive power label",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              68
-            ],
-            "Size": [
-              352,
-              24
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.9,
-              0.95,
-              0.97,
-              1
-            ],
-            "Text": "DRIVE POWER  100%",
-            "FontSize": 26,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
-            "Id": 11,
-            "Parent": 8,
-            "Name": "Drive power",
-            "Type": 7,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              104
-            ],
-            "Size": [
-              352,
-              18
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.05,
-              0.5,
-              0.5,
-              1
-            ],
-            "Text": "",
-            "FontSize": 22,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 1
-          },
-          {
-            "Id": 12,
-            "Parent": 8,
-            "Name": "Camera distance label",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              143
-            ],
-            "Size": [
-              352,
-              24
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.9,
-              0.95,
-              0.97,
-              1
-            ],
-            "Text": "CAMERA DISTANCE  8.0 m",
-            "FontSize": 26,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
-            "Id": 13,
-            "Parent": 8,
-            "Name": "Camera distance",
-            "Type": 7,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": true,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              180
-            ],
-            "Size": [
-              352,
-              18
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.05,
-              0.5,
-              0.5,
-              1
-            ],
-            "Text": "",
-            "FontSize": 22,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0.3333333333333333
-          },
-          {
-            "Id": 14,
-            "Parent": 8,
-            "Name": "Render mode",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              225
-            ],
-            "Size": [
-              352,
-              24
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.56,
-              0.68,
-              0.73,
-              1
-            ],
-            "Text": "1440p / DLSS RR / MAX 300 km/h",
-            "FontSize": 22,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
-            "Id": 15,
-            "Parent": 22,
-            "Name": "Zone",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              14
-            ],
-            "Size": [
-              1136,
-              36
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.95,
-              0.98,
-              1,
-              1
-            ],
-            "Text": "CENTRAL STRUCTURES / RAISED DECKS",
-            "FontSize": 31,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
-            "Id": 16,
-            "Parent": 22,
-            "Name": "Telemetry",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              58
-            ],
-            "Size": [
-              1136,
-              30
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.95,
-              0.98,
-              1,
-              1
-            ],
-            "Text": "TRIP 0.00 km   PEAK 0 km/h   0.00 g",
-            "FontSize": 25,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
-            "Id": 17,
-            "Parent": 22,
-            "Name": "Controls",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              100
-            ],
-            "Size": [
-              1136,
-              28
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.95,
-              0.98,
-              1,
-              1
-            ],
-            "Text": "WASD DRIVE   SPACE BRAKE   SHIFT HANDBRAKE",
-            "FontSize": 24,
-            "Thickness": 1,
-            "Rounding": 0,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
             "Id": 18,
             "Parent": 24,
             "Name": "Throttle meter",
@@ -5124,106 +4658,6 @@
             ]
           },
           {
-            "Id": 22,
-            "Parent": 0,
-            "Name": "Readable driving footer",
-            "Type": 0,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              1
-            ],
-            "AnchorMax": [
-              0,
-              1
-            ],
-            "Pivot": [
-              0,
-              1
-            ],
-            "Position": [
-              80,
-              -24
-            ],
-            "Size": [
-              1180,
-              184
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0,
-              0,
-              0,
-              0
-            ],
-            "Text": "",
-            "FontSize": 24,
-            "Rounding": 10,
-            "Thickness": 1,
-            "Value": 0
-          },
-          {
-            "Id": 23,
-            "Parent": 22,
-            "Name": "Camera controls",
-            "Type": 3,
-            "Visible": true,
-            "Enabled": true,
-            "Interactable": false,
-            "Layout": 1,
-            "AnchorMin": [
-              0,
-              0
-            ],
-            "AnchorMax": [
-              0,
-              0
-            ],
-            "Pivot": [
-              0,
-              0
-            ],
-            "Position": [
-              20,
-              140
-            ],
-            "Size": [
-              1136,
-              28
-            ],
-            "Scale": [
-              1,
-              1
-            ],
-            "Rotation": 0,
-            "Color": [
-              0.78,
-              0.9,
-              0.93,
-              1
-            ],
-            "Text": "RMB ORBIT   WHEEL ZOOM   R RESET   1-9 ZONES   H HUD",
-            "FontSize": 23,
-            "Rounding": 0,
-            "Thickness": 1,
-            "Value": 0,
-            "FontPath": "../Assets/Fonts/Rajdhani-SemiBold.ttf",
-            "OutlineWidth": 1.5,
-            "OutlineColor": [
-              0.008,
-              0.012,
-              0.016,
-              1
-            ]
-          },
-          {
             "Id": 24,
             "Parent": 0,
             "Name": "Readable pedal panel",
@@ -5270,12 +4704,6 @@
             "Value": 0
           }
         ]
-      },
-      "ScriptComponent": {
-        "ScriptPath": "../Assets/Scripts/Lua/HudVisibility.lua",
-        "Language": "Lua",
-        "ClassName": "",
-        "Properties": "{}"
       }
     },
     {
@@ -6235,6 +5663,367 @@
         "Restitution": 0,
         "UseGravity": false
       }
+    },
+    {
+      "Type": 0,
+      "ID": 1998480418,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 1998480419,
+          "TagComponent": {
+            "Name": "Station / Center",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              -28.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Center\",\"Order\":1,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480420,
+          "TagComponent": {
+            "Name": "Station / Slalom",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -100.0,
+              0.0,
+              -5.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Slalom\",\"Order\":2,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480421,
+          "TagComponent": {
+            "Name": "Station / Hills",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              75.0,
+              0.0,
+              0.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Hills\",\"Order\":3,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480422,
+          "TagComponent": {
+            "Name": "Station / Loop",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -48.0,
+              0.0,
+              -80.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Loop\",\"Order\":4,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480423,
+          "TagComponent": {
+            "Name": "Station / Circuit",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1050.0,
+              0.0,
+              -270.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Circuit\",\"Order\":5,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480424,
+          "TagComponent": {
+            "Name": "Station / Spiral",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              310.0,
+              0.0,
+              56.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Spiral\",\"Order\":6,\"Size\":[90.0,60.0,90.0],\"Stand\":[-30.0,1.1,0.0],\"Target\":[-10.0,1.1,0.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480425,
+          "TagComponent": {
+            "Name": "Station / Tunnel",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -222.0,
+              0.0,
+              -15.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Tunnel\",\"Order\":7,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480426,
+          "TagComponent": {
+            "Name": "Station / Rhythm",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              219.0,
+              0.0,
+              370.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Rhythm\",\"Order\":8,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1998480427,
+          "TagComponent": {
+            "Name": "Station / Flyover",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -231.0,
+              0.0,
+              360.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Flyover\",\"Order\":9,\"Size\":[90.0,60.0,90.0],\"Stand\":[0.0,1.1,-30.0],\"Target\":[0.0,1.1,-10.0]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

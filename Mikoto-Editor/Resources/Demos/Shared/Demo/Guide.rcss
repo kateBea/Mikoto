@@ -1,0 +1,162 @@
+/* What <markdown> writes: the guide of a demo, or a page of help in a game. */
+
+markdown {
+    line-height: 1.45em;
+}
+
+markdown h1 {
+    margin-bottom: 10dp;
+}
+
+markdown h2 {
+    margin-top: 20dp;
+    margin-bottom: 8dp;
+    padding-bottom: 4dp;
+    border-bottom: 1dp #4F4F59;
+}
+
+markdown h3, markdown h4 {
+    margin-top: 14dp;
+    margin-bottom: 4dp;
+    font-size: 17dp;
+    font-weight: bold;
+}
+
+markdown p {
+    margin-bottom: 10dp;
+}
+
+markdown strong {
+    font-weight: bold;
+    color: #FFFFFF;
+}
+
+markdown em {
+    font-style: italic;
+}
+
+/* A list item: its dot or number, and beside it what it says. */
+markdown ul, markdown ol {
+    display: block;
+    margin-bottom: 10dp;
+}
+
+markdown li {
+    display: flex;
+    flex-direction: row;
+    margin-bottom: 5dp;
+}
+
+markdown .dot {
+    display: block;
+    flex: 0 0 5dp;
+    height: 5dp;
+    margin: 10dp 10dp 0dp 5dp;
+    background-color: #8C8C8C;
+    border-radius: 3dp;
+}
+
+markdown .number {
+    display: block;
+    flex: 0 0 26dp;
+    color: #8C8C8C;
+}
+
+markdown .item {
+    flex: 1;
+}
+
+markdown .item p, markdown .item ul, markdown .item ol {
+    margin-bottom: 4dp;
+}
+
+markdown code {
+    padding: 0dp 4dp;
+    background-color: #212121;
+    border-radius: 3dp;
+    font-size: 15dp;
+    color: #E8BF7C;
+}
+
+pre {
+    margin-bottom: 10dp;
+    padding: 8dp 10dp;
+    background-color: #212121;
+    border-radius: 4dp;
+    font-size: 14dp;
+    white-space: pre-wrap;
+    line-height: 1.35em;
+}
+
+pre code {
+    padding: 0;
+    color: #DBDBDB;
+}
+
+markdown blockquote {
+    margin-bottom: 10dp;
+    padding-left: 10dp;
+    border-left: 3dp #575757;
+    color: #A0A0A0;
+}
+
+markdown hr {
+    height: 1dp;
+    margin: 14dp 0dp;
+    background-color: #4F4F59;
+}
+
+markdown img {
+    display: block;
+    width: 100%;
+    margin-bottom: 10dp;
+}
+
+markdown a {
+    color: #4296FA; /* TextLink */
+    cursor: pointer;
+}
+
+markdown a:hover {
+    text-decoration: underline;
+}
+
+markdown .address {
+    font-size: 14dp;
+    color: #8C8C8C;
+}
+
+markdown table {
+    display: table;
+    width: 100%;
+    margin-bottom: 12dp;
+    border: 1dp #4F4F59; /* TableBorderStrong */
+}
+
+markdown thead {
+    display: table-row-group;
+    background-color: #383838; /* TableHeaderBg */
+}
+
+markdown tbody {
+    display: table-row-group;
+}
+
+markdown tr {
+    display: table-row;
+    border-bottom: 1dp #3B3B40; /* TableBorderLight */
+}
+
+markdown th, markdown td {
+    display: table-cell;
+    padding: 5dp 8dp;
+}
+
+markdown th {
+    font-weight: bold;
+}
+
+/* The first column has keys or names. */
+markdown th:first-child, markdown td:first-child {
+    width: 30%;
+}

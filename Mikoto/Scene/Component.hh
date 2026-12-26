@@ -27,8 +27,11 @@
 #include <Scene/Components/ScriptingComponents.hh>
 #include <Scene/Components/SpriteComponents.hh>
 #include <Scene/Components/DecalComponent.hh>
+#include <Scene/Components/ProbeVolumeComponent.hh>
 #include <Scene/Components/ReflectionProbeComponent.hh>
+#include <Scene/Components/SmokeComponent.hh>
 #include <Scene/Components/SplineComponent.hh>
+#include <Scene/Components/WeatherComponent.hh>
 #include <Scene/Components/RiverComponent.hh>
 #include <Scene/Components/DryAreaComponent.hh>
 #include <Scene/Components/SpringArmComponent.hh>

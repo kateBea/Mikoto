@@ -32,6 +32,9 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/ForwardRenderer/Passes/AirModule.hh>
+#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
+#include <Renderer/ForwardRenderer/Passes/AmbientLightModule.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
@@ -132,11 +135,8 @@ namespace mikoto::renderer {
         SPointer mCamera{};
         SPointer mSurfaces{};
         SPointer mWaves{};
-        SPointer mLights{};
 
         core::u32 mSurface{};
-        core::u32 mLightCount{};
-
         core::u32 mEnvironment{ 0xffffffffu };
         core::u32 mIrradiance{ 0xffffffffu };
         core::u32 mBrdf{ 0xffffffffu };
@@ -185,7 +185,6 @@ namespace mikoto::renderer {
         core::float4 mCoastPrevious{};
         core::float4 mCoastSettings{};
         core::uint4 mCoastRange{};
-        core::uint4 mAirResources{ 0xffffffffu };
         core::float2 mScreenSpace{};
         core::uint2 mRefractionTextures{ 0xffffffffu };
         SPointer mInteractors{};
@@ -660,26 +659,19 @@ namespace mikoto::renderer {
         task.Reads( info.mSceneColor )
             .Reads( info.mSceneDepth );
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-        task.Reads( shadows.mRecordsBuffer );
-        for ( const auto map: shadows.mMaps ) {
-            task.Reads( map );
-        }
-        if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
-            task.Reads( atmosphere->mParameters )
-                .Reads( atmosphere->mAerialRadiance )
-                .Reads( atmosphere->mAerialTransmittance );
-        }
+        ReadShadowMaps( task, shadows );
+        ReadAirLight( task, graph );
         const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
-        task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
-        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-            DeclareCloudShadowReads( task, *clouds );
-        }
+        ReadLights( task, graph );
+        ReadAirShadow( task, graph );
+        ReadWeather( task, graph );
 
         for ( const auto texture: { lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter, lighting.mIrradianceCubeRT, lighting.mBrdfColorTarget } ) {
             task.Reads( texture );
         }
 
         ReadReflectionProbes( task, graph );
+        ReadAmbientLight( task, graph );
 
         graph.AddTask( task.RunsWhen( [this] { return HasWater(); } )
             .Executes( [this, colorTarget]( RasterContext &ctx, core::Blackboard &b ) {
@@ -706,11 +698,8 @@ namespace mikoto::renderer {
             params.mSceneDepth = ctx.GetSRV( info.mSceneDepth );
             params.mScreenSampler = ctx.GetSampler( info.mSampler );
             const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
-            const auto &prepass{ b.Get<PrepassModuleInfo>() };
-            params.mLights = ctx.GetAddress( prepass.mLightsBuffer );
             params.mShadows = ctx.GetAddress( b.Get<ShadowMapInfo>().mRecordsBuffer );
             params.mShadowCount = b.Get<ShadowMapInfo>().mRecordCount;
-            params.mLightCount = prepass.mActiveLightCount;
             const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
             const auto environment{ mScene->GetEnvironmentMaterial() };
 
@@ -863,17 +852,11 @@ namespace mikoto::renderer {
             .Reads( info.mSceneColor )
             .Reads( info.mSceneDepth )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-            .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-            .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
-            .Reads( shadows.mRecordsBuffer );
+            .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget );
+        ReadLights( task, graph );
 
-        for ( const auto map: shadows.mMaps ) {
-            task.Reads( map );
-        }
-
-        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-            DeclareCloudShadowReads( task, *clouds );
-        }
+        ReadShadowMaps( task, shadows );
+        ReadAirShadow( task, graph );
 
         task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
 
@@ -889,26 +872,22 @@ namespace mikoto::renderer {
             struct Parameters {
                 SPointer mCamera{};
                 SPointer mSurfaces{};
-                SPointer mLights{};
                 SPointer mShadows{};
                 u32 mSource{};
                 u32 mDepth{};
                 u32 mOpaqueDepth{};
                 u32 mSampler{};
                 u32 mSurfaceCount{};
-                u32 mLightCount{};
                 u32 mShadowCount{};
             } parameters{};
             parameters.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
             parameters.mSurfaces = ctx.GetAddress( info.mSurfaces );
-            parameters.mLights = ctx.GetAddress( prepass.mLightsBuffer );
             parameters.mShadows = ctx.GetAddress( shadows.mRecordsBuffer );
             parameters.mSource = ctx.GetSRV( info.mSceneColor );
             parameters.mDepth = ctx.GetSRV( prepass.mPrepassDepthTarget );
             parameters.mOpaqueDepth = ctx.GetSRV( info.mSceneDepth );
             parameters.mSampler = ctx.GetSampler( info.mSampler );
             parameters.mSurfaceCount = as<u32>( mPlanes.size() );
-            parameters.mLightCount = prepass.mActiveLightCount;
             parameters.mShadowCount = shadows.mRecordCount;
 
             const auto [width, height]{ rhi::InferDimensions( mResolution ) };
@@ -1357,10 +1336,6 @@ namespace mikoto::renderer {
                 refraction && layerIndex < refraction->mLayers.size() ) {
                 const auto &layer{ refraction->mLayers[layerIndex] };
                 surface.mRefractionTextures = { ctx.GetSRV( layer.mColor ), ctx.GetSRV( layer.mDepth ) };
-            }
-            if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
-                surface.mAirResources = { ctx.GetSRV( atmosphere->mAerialRadiance ),
-                    ctx.GetSRV( atmosphere->mAerialTransmittance ), ctx.GetSampler( atmosphere->mSampler ), 0 };
             }
             const auto cameraPosition{ mCamera ? mCamera->GetPosition() : core::float3{} };
             const auto *river{ plane.mIsRiver ? &mScene->GetRegistry().get<scene::RiverComponent>( plane.mEntity ) : nullptr };

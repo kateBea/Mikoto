@@ -22,6 +22,7 @@
 #include <glm/gtc/packing.hpp>
 
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 
 #include <Core/Profiler.hh>
 #include <Core/String.hh>

@@ -14,27 +14,19 @@
 using Mikoto;
 
 /// <summary>
-/// The desk's keys. 1 to 4 put a camera on the main monitor ( <see cref="CameraCapture.Camera"/> )
-/// and L changes how that monitor's picture looks. V records the game to an MP4 file in the
-/// project ( <see cref="Recorder"/> ), and P plays the last recording on the playback screen, a
-/// VideoPlayer like any other.
+/// The desk: puts a camera on the main monitor ( <see cref="CameraCapture.Camera"/> ), changes how that monitor's picture looks,
+/// records the game to an MP4 file in the project ( <see cref="Recorder"/> ), and plays the last recording on the playback
+/// screen, a VideoPlayer like any other.
 /// </summary>
 public sealed class SecurityDesk : Behaviour
 {
-    private static readonly Key[] CameraKeys = [Key.Alpha1, Key.Alpha2, Key.Alpha3, Key.Alpha4];
-    private static readonly VideoDisplayLook[] Looks = Enum.GetValues<VideoDisplayLook>();
-
-    [Header("Controls")]
-    public Key LookKey = Key.L;
-    public Key RecordKey = Key.V;
-    public Key PlayKey = Key.P;
+    private static readonly string[] Cameras = ["Gate", "Container lane", "Yard", "Control room"];
 
     [Header("Scene")]
     public string CameraPrefix = "Camera ";
     public string MainMonitorName = "Main monitor";
     public string MainLabelName = "Main monitor / label";
     public string PlaybackName = "Playback screen";
-    public string HudName = "Security HUD";
 
     [Header("Recording")]
     [Tooltip("Relative to the project.")]
@@ -45,49 +37,42 @@ public sealed class SecurityDesk : Behaviour
     private CameraCapture? _monitor;
     private Text? _label;
     private VideoPlayer? _playback;
-    private Canvas? _hud;
     private string _lastClip = "";
     private int _clips;
-    private int _look;
+    private int _camera;
+
+    private void Awake() => Demo.AddControls(panel =>
+    {
+        panel.Choice("Main monitor", Cameras, () => _camera, ShowCamera, Key.Alpha1);
+        panel.Choice("Its look", () => _monitor?.Look ?? default, look => SetLook(look));
+        panel.Switch("Record", () => Recorder.IsRecording, _ => ToggleRecording(), Key.V);
+        panel.Button("Play the recording", PlayRecording, Key.P);
+        panel.Readout("Recording", DescribeRecording);
+    });
 
     private void Start()
     {
         _monitor = Actor.Find(MainMonitorName)?.GetComponent<CameraCapture>();
         _label = Actor.Find(MainLabelName)?.GetComponent<Text>();
         _playback = Actor.Find(PlaybackName)?.GetComponent<VideoPlayer>();
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
         ShowCamera(0);
     }
 
-    private void Update()
+    private void SetLook(VideoDisplayLook look)
     {
-        for (int index = 0; index < CameraKeys.Length; ++index)
+        if (_monitor is not null)
         {
-            if (Input.GetKeyDown(CameraKeys[index]))
-            {
-                ShowCamera(index);
-            }
+            _monitor.Look = look;
         }
+    }
 
-        if (_monitor is not null && Input.GetKeyDown(LookKey))
-        {
-            _look = (_look + 1) % Looks.Length;
-            _monitor.Look = Looks[_look];
-        }
-
-        if (Input.GetKeyDown(RecordKey))
-        {
-            ToggleRecording();
-        }
-
-        if (_playback is not null && Input.GetKeyDown(PlayKey) && _lastClip.Length > 0 && !Recorder.IsRecording)
+    private void PlayRecording()
+    {
+        if (_playback is not null && _lastClip.Length > 0 && !Recorder.IsRecording)
         {
             _playback.Clip = _lastClip;
             _playback.Play();
         }
-
-        _hud?.SetText("Look", $"Main monitor: {Looks[_look]}");
-        _hud?.SetText("Recording", DescribeRecording());
     }
 
     private void ShowCamera(int index)
@@ -97,6 +82,7 @@ public sealed class SecurityDesk : Behaviour
             return;
         }
 
+        _camera = index;
         _monitor.Camera = camera;
 
         if (_label is not null)
@@ -129,14 +115,14 @@ public sealed class SecurityDesk : Behaviour
     {
         if (!Recorder.IsSupported)
         {
-            return "This GPU has no video encoder: recording is off";
+            return "off, this graphics card has no video encoder";
         }
 
         if (Recorder.IsRecording)
         {
-            return $"REC {TimeSpan.FromSeconds(Recorder.Time):mm\\:ss}    V: stop";
+            return $"REC {TimeSpan.FromSeconds(Recorder.Time):mm\\:ss}";
         }
 
-        return _lastClip.Length > 0 ? $"Saved {_lastClip}    P: play it    V: record again" : "V: record what you see";
+        return _lastClip.Length > 0 ? $"saved as {_lastClip}" : "none yet";
     }
 }

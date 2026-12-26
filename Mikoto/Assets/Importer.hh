@@ -104,6 +104,8 @@ namespace mikoto::asset {
         core::i32 mSourceNodeIndex{ -1 };
         /** Aliases keep their own transform/skin; only this canonical entry owns vertex/index data. */
         core::i32 mGeometrySourceIndex{ -1 };
+        /** The node this one is a coarser version of: a level of detail, not a thing of its own. */
+        core::i32 mLevelOf{ -1 };
         animation::MeshSkinBinding mSkinBinding{};
 
         core::float4x4 mTransform{ 1.0f }; /**< Identity by default */

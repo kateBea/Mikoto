@@ -46,6 +46,8 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
+        /** Text in the world moves on the film with it ( TemporalModule::GetFilmShiftMatrix ). */
+        auto SetFilmShift( const core::float4x4 &shift ) -> void;
 
         /** Uploads the frame's text; before every pass that draws it. */
         auto RegisterUpload( FrameGraph &graph ) -> void;
@@ -74,11 +76,12 @@ namespace mikoto::renderer {
         /** The text's record when its material has a graph. @return 1 + its index, or 0. */
         MKT_NODISCARD auto AddRecord( TransferContext &context, const scene::TextComponent &text, const core::float4x4 &clipToWorld ) -> core::u32;
 
-        auto Draw( RasterContext &context, FGPipelineHandle pipeline, FGSamplerHandle sampler, core::u32 first, core::u32 count, bool isEncoded ) const -> void;
+        auto Draw( RasterContext &context, FGPipelineHandle pipeline, FGSamplerHandle sampler, core::u32 first, core::u32 count, bool isEncoded, core::u64 camera = 0 ) const -> void;
 
     private:
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
+        core::float4x4 mFilmShift{ 1.0f };
 
         // The frame's texts; world ones come first in the stream.
         SceneTexts mTexts{};

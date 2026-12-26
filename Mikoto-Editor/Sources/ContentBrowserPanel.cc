@@ -267,7 +267,7 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         mProjectBasePath = root.ToAbsolute();
         mCurrentDirectory = mProjectBasePath;
-        mSelectedItem = filesystem::Path{};
+        SelectOnly( filesystem::Path{} );
         mFileIcons.clear();
 
         // Navigation and pending operations belong to the newly opened project.
@@ -394,7 +394,7 @@ namespace mikoto::editor {
         }
 
         mCurrentDirectory = path;
-        mSelectedItem = filesystem::Path{};
+        SelectOnly( filesystem::Path{} );
         mFileIcons.clear();
         mResetScroll = true;
 
@@ -796,7 +796,7 @@ namespace mikoto::editor {
                 flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
             }
 
-            if ( entry.mPath == mCurrentDirectory || entry.mPath == mSelectedItem ) {
+            if ( entry.mPath == mCurrentDirectory || IsSelected( entry.mPath ) ) {
                 flags |= ImGuiTreeNodeFlags_Selected;
             }
 
@@ -828,7 +828,7 @@ namespace mikoto::editor {
                     NavigateTo( entry.mPath );
                 }
                 else {
-                    mSelectedItem = entry.mPath;
+                    SelectOnly( entry.mPath );
                 }
             }
 
@@ -905,6 +905,7 @@ namespace mikoto::editor {
 
         // A window of its own, open even while the browser is hidden.
         mScriptableAssets.Draw();
+        mMarkdownViewer.Draw();
 
         if ( !mPanelIsVisible ) {
             return;
@@ -980,7 +981,7 @@ namespace mikoto::editor {
                 // (including the scrollbar and dragged thumbnails) keep their input.
                 if ( ImGui::IsWindowHovered() && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) &&
                      !ImGui::IsAnyItemHovered() && !ImGui::IsAnyItemActive() ) {
-                    mSelectedItem = filesystem::Path{};
+                    SelectOnly( filesystem::Path{} );
                 }
 
                 DrawBlankSpaceRightClickMenu();
@@ -994,7 +995,8 @@ namespace mikoto::editor {
 
         if ( !mSelectedItem.IsEmpty() ) {
             ImGui::SameLine();
-            ImGui::TextUnformatted( mSelectedItem.GetFilename().data() );
+            ImGui::TextUnformatted( mSelectedItems.size() < 2 ? mSelectedItem.GetFilename().data()
+                : string::Format( fmt::runtime( MKT_LOC( "content_browser_selected" ).c_str() ), mSelectedItems.size() ).c_str() );
         }
 
         DrawFileOperationDialog();
@@ -1052,7 +1054,7 @@ namespace mikoto::editor {
         ImGui::PopStyleVar( 3 );
 
         if ( ImGui::IsItemClicked( ImGuiMouseButton_Left ) || ImGui::IsItemClicked( ImGuiMouseButton_Right ) ) {
-            mSelectedItem = path;
+            SelectByClick( path );
         }
 
         if ( ImGui::IsItemHovered() ) {
@@ -1139,7 +1141,7 @@ namespace mikoto::editor {
         ImGui::InvisibleButton( "##Thumbnail", ImVec2{ cardWidth, GetCardHeight( cardWidth, mShowFileTypeHint ) }, ImGuiButtonFlags_EnableNav );
 
         if ( ImGui::IsItemClicked( ImGuiMouseButton_Left ) || ImGui::IsItemClicked( ImGuiMouseButton_Right ) ) {
-            mSelectedItem = entry.mPath;
+            SelectByClick( entry.mPath );
         }
 
         if ( ImGui::IsItemVisible() ) {
@@ -1203,7 +1205,7 @@ namespace mikoto::editor {
                 ImGui::PopStyleColor();
             }
 
-            if ( mSelectedItem == entry.mPath ) {
+            if ( IsSelected( entry.mPath ) ) {
                 drawList->AddRect( minimum, maximum, accent, kCardRounding );
             }
         }
@@ -1290,6 +1292,9 @@ namespace mikoto::editor {
                 if ( mEditorState->mCommands.mOpenProject ) {
                     mEditorState->mCommands.mOpenProject( entry.mPath );
                 }
+            }
+            else if ( entry.mType == filesystem::FileType::eMarkdown && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mMarkdownViewer.Open( entry.mPath );
             }
             // Scripts open in the editor chosen in Preferences ( VS Code by default ); it logs a failure.
             else if ( IsScriptSource( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
@@ -1553,6 +1558,136 @@ namespace mikoto::editor {
         mOpenOperationDialog = true;
     }
 
+    auto ContentBrowserPanel::IsSelected( const filesystem::Path& path ) const -> bool {
+        return eastl::find( mSelectedItems.begin(), mSelectedItems.end(), path ) != mSelectedItems.end();
+    }
+
+    auto ContentBrowserPanel::SelectOnly( const filesystem::Path& path ) -> void {
+        // The path may be one of the selected ones.
+        const auto item{ path };
+        mSelectedItem = item;
+        mSelectedItems.clear();
+
+        if ( !item.IsEmpty() ) {
+            mSelectedItems.push_back( item );
+        }
+    }
+
+    auto ContentBrowserPanel::SelectByClick( const filesystem::Path& path ) -> void {
+        const auto &io{ ImGui::GetIO() };
+
+        // The menu of one selected item is the menu of all.
+        if ( ImGui::IsMouseClicked( ImGuiMouseButton_Right ) && IsSelected( path ) ) {
+            mSelectedItem = path;
+            return;
+        }
+
+        if ( io.KeyCtrl && IsSelected( path ) ) {
+            const auto item{ path };
+            mSelectedItems.erase( eastl::remove( mSelectedItems.begin(), mSelectedItems.end(), item ), mSelectedItems.end() );
+            mSelectedItem = mSelectedItems.empty() ? filesystem::Path{} : mSelectedItems.back();
+            return;
+        }
+
+        if ( io.KeyCtrl ) {
+            mSelectedItems.push_back( path );
+            mSelectedItem = path;
+            return;
+        }
+
+        if ( !io.KeyShift || mSelectedItem.IsEmpty() ) {
+            SelectOnly( path );
+            return;
+        }
+
+        // From the last one clicked to this one, as they are shown.
+        const auto& entries{ GetDirectoryListing( mCurrentDirectory ).mEntries };
+        const auto findPlace{ [&]( const filesystem::Path& item ) {
+            return eastl::find_if( mFilteredEntries.begin(), mFilteredEntries.end(), [&]( const core::usize index ) { return entries[index].mPath == item; } );
+        } };
+        auto first{ findPlace( mSelectedItem ) };
+        auto last{ findPlace( path ) };
+
+        if ( first == mFilteredEntries.end() || last == mFilteredEntries.end() ) {
+            SelectOnly( path );
+            return;
+        }
+
+        if ( last < first ) {
+            eastl::swap( first, last );
+        }
+
+        for ( auto place{ first }; place <= last; ++place ) {
+            if ( !IsSelected( entries[*place].mPath ) ) {
+                mSelectedItems.push_back( entries[*place].mPath );
+            }
+        }
+    }
+
+    auto ContentBrowserPanel::CollectSelectedModels() -> void {
+        mMenuModels.clear();
+        const auto add{ [this]( const filesystem::Path& path ) {
+            if ( asset::IsFileModel( path ) ) {
+                mMenuModels.push_back( path );
+            }
+        } };
+
+        for ( const auto& item: mSelectedItems ) {
+            if ( item.IsFile() ) {
+                add( item );
+                continue;
+            }
+
+            std::error_code error{};
+
+            for ( const auto& entry: std::filesystem::recursive_directory_iterator{ item.GetPathTyped<std::filesystem::path>(), error } ) {
+                if ( entry.is_regular_file( error ) ) {
+                    add( filesystem::Path{ entry.path() } );
+                }
+            }
+        }
+
+        mMenuModelsAreVirtual = eastl::all_of( mMenuModels.begin(), mMenuModels.end(), []( const filesystem::Path& model ) {
+            try {
+                return asset::ImportConfiguration::Load( model ).mVirtualGeometry;
+            } catch ( const std::exception & ) {
+                return false;
+            }
+        } );
+    }
+
+    // Turns clusters on for every selected model, or off when all have them.
+    auto ContentBrowserPanel::DrawVirtualGeometryMenuItem() -> void {
+        if ( mMenuModels.empty() ) {
+            return;
+        }
+
+        const auto label{ mMenuModels.size() == 1 ? eastl::string{ MKT_LOC( "content_browser_virtual_geometry" ).c_str() }
+            : string::Format( fmt::runtime( MKT_LOC( "content_browser_virtual_geometry_many" ).c_str() ), mMenuModels.size() ) };
+        const bool isClicked{ ImGui::MenuItem( label.c_str(), nullptr, mMenuModelsAreVirtual ) };
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "lod_virtual_geometry_help" ).c_str() );
+
+        if ( !isClicked ) {
+            return;
+        }
+
+        for ( const auto& model: mMenuModels ) {
+            try {
+                auto settings{ asset::ImportConfiguration::Load( model ) };
+
+                if ( settings.mVirtualGeometry == mMenuModelsAreVirtual ) {
+                    settings.mVirtualGeometry = !mMenuModelsAreVirtual;
+                    settings.Save( model );
+                    asset::AssetRegistryService::Get()->ReloadModel( asset::AssetRef<asset::Model>{ model } );
+                }
+            } catch ( const std::exception &error ) {
+                MKT_CORE_LOGGER_ERROR( "Import settings of {}: {}", model.GetC_Str(), error.what() );
+            }
+        }
+
+        ++mEditorState->mImportSettingsRevision;
+    }
+
     auto ContentBrowserPanel::DrawBlankSpaceRightClickMenu() -> void {
         MKT_BEGIN_PROFILER();
         // Give the popup room around its edges and taller, easier-to-hit menu rows.
@@ -1563,6 +1698,7 @@ namespace mikoto::editor {
         // press-triggered open with BeginPopupContextWindow's release trigger
         // could reopen the popup and restart its sizing/positioning for a frame.
         if ( ImGui::IsMouseReleased( ImGuiMouseButton_Right ) && ImGui::IsWindowHovered() ) {
+            CollectSelectedModels();
             ImGui::OpenPopup( "BrowserContextMenu" );
         }
 
@@ -1630,6 +1766,8 @@ namespace mikoto::editor {
                     }
                 }
 
+                DrawVirtualGeometryMenuItem();
+
                 if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_copy_path", "Copy path" ).c_str() ) ) {
                     ImGui::SetClipboardText( mSelectedItem.GetC_Str() );
                 }
@@ -1671,7 +1809,7 @@ namespace mikoto::editor {
         // Every operation is one undo step: an item moved between two paths.
         const auto assets{ mProjectBasePath.GetPathTyped<std::filesystem::path>() };
         const auto refresh = [this]() {
-            mSelectedItem = filesystem::Path{};
+            SelectOnly( filesystem::Path{} );
             RefreshDirectories();
         };
         const auto label = []( core::cstr key, const std::filesystem::path &item ) -> eastl::string {
@@ -1687,7 +1825,7 @@ namespace mikoto::editor {
             const auto trash{ MakeTrashPath( assets, source ) };
             MoveItem( source, trash );
             mEditorState->mUndo.Push( *mEditorState, label( "undo_remove_file", source ), eastl::make_unique<MoveFileCommand>( source, trash, refresh ) );
-            mSelectedItem = filesystem::Path{};
+            SelectOnly( filesystem::Path{} );
         }
         else {
             const filesystem::Path name{ mNameBuffer.data() };
@@ -1743,7 +1881,7 @@ namespace mikoto::editor {
                 mResetScroll = true;
             }
 
-            mSelectedItem = filesystem::Path{ target };
+            SelectOnly( filesystem::Path{ target } );
         }
 
         RefreshDirectories();

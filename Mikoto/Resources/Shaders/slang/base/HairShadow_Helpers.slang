@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Hair casting into the sun's opacity shadow maps ( HairModule::RegisterHairShadows,
-// base/HairOpacityShadow_Helpers ): the strands' parameters and varyings, shared by HairShadow_Vert,
-// HairOpacityDepth_Frag and HairOpacity_Frag.
+// Hair casting shadows ( HairModule ): into the sun's opacity shadow maps
+// ( base/HairOpacityShadow_Helpers ), and into the maps of point and spot lights with everything
+// else. The strands' parameters and varyings, shared by HairShadow_Vert and its pixel shaders.
 
 #pragma once
 
@@ -23,7 +23,7 @@
 #include "ShadowMap_Helpers.slang"
 
 struct HairShadowParameters {
-    float4 mToLight;    // World direction toward the light, xyz.
+    float4 mLight;      // The sun: world direction toward it, w 0. Others: position, w the range.
     uint64_t mPositions;
     uint64_t mGrooms;
     uint64_t mRecords;  // ShadowRecord array ( ShadowMappingModule ).
@@ -31,12 +31,14 @@ struct HairShadowParameters {
     uint mStride;
     float mWidthScale;
     uint mRecord;       // The light's record.
-    uint mFace;         // The cascade.
-    float mMapSize;     // Cascade resolution in texels.
+    uint mFace;         // The cascade, or the side of a point light's cube.
+    float mMapSize;     // The map's resolution in texels.
 };
 MKT_DECLARE_PUSH_CONSTANT( HairShadowParameters, parameters );
 
 struct HairShadowVaryings {
     float mCoverage : TEXCOORD0;// The strand's share of the texel-wide quad.
+    float3 mWorld : TEXCOORD1;
+    nointerpolation uint mStrand : TEXCOORD2;
     float4 mPosition : SV_Position;
 };

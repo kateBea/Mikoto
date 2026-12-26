@@ -28,7 +28,7 @@ namespace mikoto::editor {
         eastl::string mName{ "New Project" };
         eastl::string mLocation{};
         renderer::SceneRenderSettings mRenderer{};
-        bool mCompressTextures{};
+        bool mCompressTextures{ true };
         bool mCompressScene{};
         StarterTemplate mTemplate{ StarterTemplate::ePlayground };
 
@@ -48,6 +48,10 @@ namespace mikoto::editor {
     auto SetupPropertyRow( core::cstr key ) -> void;
 
     /** The render resolution and MSAA rows, shared by New Project and the scene viewer. */
+    /** A list of the ways to smooth edges, MSAA once for each number of samples the device has.
+     * Give it the row's width. @return Whether another was chosen. */
+    auto DrawAntiAliasingCombo( core::cstr id, renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> bool;
+
     auto DrawRendererSetupRows( renderer::rhi::IGpuDevice *device, renderer::SceneRenderSettings &settings ) -> void;
 
     /** What the user chose this frame. */

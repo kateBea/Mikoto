@@ -1,0 +1,1654 @@
+# A head with skin, hair and eyes, in a studio with five kinds of light.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Portrait",
+  "EnvironmentLightingSource": 2,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          -0.1,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          10.0,
+          0.1,
+          7.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Backdrop",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          2.0,
+          -2.4
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          10.0,
+          2.1,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "The face / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.6,
+          -0.08
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.17,
+          0.6,
+          0.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "The face",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          1.5,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Head/Lee_Perry_Smith_Head.obj"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Hair / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.1,
+          0.6,
+          -0.08
+        ],
+        "Rotation": [
+          0.0,
+          18.0,
+          0.0
+        ],
+        "Scale": [
+          0.17,
+          0.6,
+          0.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Hair",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.1,
+          1.5,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          18.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Head/Lee_Perry_Smith_Head.obj"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Hair / hair",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.1216,
+          1.512,
+          -0.0666
+        ],
+        "Rotation": [
+          0.0,
+          18.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "GroomComponent": {
+        "Source": 0,
+        "GroomPath": "",
+        "CapRadius": 0.1,
+        "Shape": {
+          "Strands": 24000,
+          "Points": 14,
+          "Clumps": 420,
+          "Length": 0.13,
+          "LengthVariation": 0.25,
+          "RootRadius": 4e-05,
+          "TipRadius": 1e-05,
+          "Clumping": 0.3,
+          "CurlRadius": 0.0,
+          "CurlTurns": 4.0,
+          "Droop": 0.6,
+          "Frizz": 0.05,
+          "Seed": 7
+        },
+        "Appearance": {
+          "Eumelanin": 1.1,
+          "Pheomelanin": 0.15,
+          "UseColor": false,
+          "Color": [
+            0.35,
+            0.2,
+            0.1
+          ],
+          "LongitudinalRoughness": 0.28,
+          "AzimuthalRoughness": 0.3,
+          "CuticleTilt": 2.0,
+          "IndexOfRefraction": 1.55
+        },
+        "Simulation": {
+          "Enabled": true,
+          "Damping": 0.05,
+          "LocalStiffness": 0.7,
+          "GlobalStiffness": 0.4,
+          "Gravity": 1.0,
+          "Wind": 1.0,
+          "Iterations": 4,
+          "CollisionRadius": 0.0
+        },
+        "Lod": {
+          "Enabled": true,
+          "StrandPixels": 0.25,
+          "MinimumFraction": 0.05
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "eye stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.86,
+          0.7,
+          -0.05
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.006,
+          0.68,
+          0.006
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Blue eye",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.86,
+          1.44,
+          -0.05
+        ],
+        "Rotation": [
+          0.0,
+          -6.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          0.06,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Eye.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "eye stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.03,
+          0.7,
+          -0.05
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.006,
+          0.68,
+          0.006
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Brown eye",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.03,
+          1.44,
+          -0.05
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          0.06,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Eye.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "eye stand",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.2,
+          0.7,
+          -0.05
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.006,
+          0.68,
+          0.006
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Green eye",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.2,
+          1.44,
+          -0.05
+        ],
+        "Rotation": [
+          0.0,
+          6.0,
+          0.0
+        ],
+        "Scale": [
+          0.06,
+          0.06,
+          0.06
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Eye.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Eyes / plinth",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.03,
+          0.02,
+          -0.05
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          0.3,
+          0.02,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 20.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Light / Window",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 3,
+          "ID": 16,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -2.6,
+              2.0,
+              1.4
+            ],
+            "Rotation": [
+              10.5506,
+              118.3008,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                0.86,
+                0.93,
+                1
+              ],
+              "CastShadows": true,
+              "Luminance": 3200,
+              "Shape": 0,
+              "Size": [
+                1.6,
+                2.0
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        },
+        {
+          "Type": 3,
+          "ID": 17,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              2.8,
+              1.6,
+              1.6
+            ],
+            "Rotation": [
+              3.5488,
+              -119.7449,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                1,
+                0.96,
+                0.9
+              ],
+              "CastShadows": true,
+              "Luminance": 180,
+              "Shape": 0,
+              "Size": [
+                2.2,
+                2.2
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Light / One lamp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 3,
+          "ID": 19,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.5,
+              2.35,
+              1.5
+            ],
+            "Rotation": [
+              22.9898,
+              -135.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                1,
+                0.9,
+                0.78
+              ],
+              "CastShadows": true,
+              "Luminance": 42000,
+              "Shape": 0,
+              "Size": [
+                0.35,
+                0.35
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Light / From behind",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 3,
+          "ID": 21,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.5,
+              2.2,
+              -1.7
+            ],
+            "Rotation": [
+              18.3048,
+              41.4237,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                1,
+                0.82,
+                0.6
+              ],
+              "CastShadows": true,
+              "Luminance": 26000,
+              "Shape": 0,
+              "Size": [
+                0.3,
+                1.4
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        },
+        {
+          "Type": 3,
+          "ID": 22,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.6,
+              2.1,
+              -1.7
+            ],
+            "Rotation": [
+              15.5588,
+              -43.2643,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                0.6,
+                0.75,
+                1
+              ],
+              "CastShadows": true,
+              "Luminance": 26000,
+              "Shape": 0,
+              "Size": [
+                0.3,
+                1.4
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        },
+        {
+          "Type": 3,
+          "ID": 23,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              1.7,
+              3.0
+            ],
+            "Rotation": [
+              4.7636,
+              180.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                1,
+                1,
+                1
+              ],
+              "CastShadows": true,
+              "Luminance": 160,
+              "Shape": 0,
+              "Size": [
+                1.4,
+                1
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Light / Beauty",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 3,
+          "ID": 25,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              2.25,
+              1.7
+            ],
+            "Rotation": [
+              25.2011,
+              180.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                1,
+                1,
+                1
+              ],
+              "CastShadows": true,
+              "Luminance": 7500,
+              "Shape": 0,
+              "Size": [
+                1.1,
+                0.8
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        },
+        {
+          "Type": 3,
+          "ID": 26,
+          "TagComponent": {
+            "Name": "softbox",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.8,
+              1.4
+            ],
+            "Rotation": [
+              -24.9048,
+              180.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "LightComponent": {
+            "Type": 3,
+            "Area": {
+              "Color": [
+                1,
+                1,
+                1
+              ],
+              "CastShadows": true,
+              "Luminance": 1800,
+              "Shape": 0,
+              "Size": [
+                1.1,
+                0.6
+              ],
+              "Range": 8,
+              "TwoSided": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Light / Candle",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 3,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "flame",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.9,
+              1.32,
+              0.42
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Flicker",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ],
+          "LightComponent": {
+            "Type": 1,
+            "Point": {
+              "Color": [
+                1,
+                0.52,
+                0.16
+              ],
+              "CastShadows": true,
+              "LuminousPower": 14,
+              "Radius": 5,
+              "SourceRadius": 0.012
+            }
+          }
+        },
+        {
+          "Type": 3,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "flame",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.16,
+              1.32,
+              0.42
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Flicker",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ],
+          "LightComponent": {
+            "Type": 1,
+            "Point": {
+              "Color": [
+                1,
+                0.52,
+                0.16
+              ],
+              "CastShadows": true,
+              "LuminousPower": 14,
+              "Radius": 5,
+              "SourceRadius": 0.012
+            }
+          }
+        },
+        {
+          "Type": 3,
+          "ID": 30,
+          "TagComponent": {
+            "Name": "flame",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.05,
+              1.32,
+              0.42
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Flicker",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ],
+          "LightComponent": {
+            "Type": 1,
+            "Point": {
+              "Color": [
+                1,
+                0.52,
+                0.16
+              ],
+              "CastShadows": true,
+              "LuminousPower": 14,
+              "Radius": 5,
+              "SourceRadius": 0.012
+            }
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Studio",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "StudioLights",
+          "Enabled": true,
+          "Fields": "{\"Rigs\":[\"Light / Window\",\"Light / One lamp\",\"Light / From behind\",\"Light / Beauty\",\"Light / Candle\"]}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.34,
+          1.56,
+          1.05
+        ],
+        "Rotation": [
+          -5.5189,
+          22.736,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 36,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 2,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 0
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":0.5}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 35,
+          "TagComponent": {
+            "Name": "Station / The face",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.4,
+              0.3
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The face\",\"Order\":1,\"Size\":[0.9,1.6,1.6],\"Stand\":[0.12,1.1,0.32],\"Target\":[0.0,1.06,-0.3]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 36,
+          "TagComponent": {
+            "Name": "Station / Hair",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.1,
+              0.4,
+              0.3
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Hair\",\"Order\":2,\"Size\":[0.9,1.6,1.6],\"Stand\":[0.15,1.16,0.32],\"Target\":[0.0,1.1,-0.3]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 37,
+          "TagComponent": {
+            "Name": "Station / Eyes",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.03,
+              0.4,
+              0.2
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Eyes\",\"Order\":3,\"Size\":[0.8,1.6,1.4],\"Stand\":[0.0,1.07,0.26],\"Target\":[0.0,1.04,-0.25]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 38,
+          "TagComponent": {
+            "Name": "Station / Against the light",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.5,
+              0.4,
+              0.55
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Against the light\",\"Order\":4,\"Size\":[0.6,1.6,0.7],\"Stand\":[-0.08,1.1,-0.05],\"Target\":[-0.5,1.07,-0.58]}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Skin.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Backdrop.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plinth.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Steel.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Blue_eye.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Brown_eye.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Green_eye.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

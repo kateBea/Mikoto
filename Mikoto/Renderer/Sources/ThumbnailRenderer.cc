@@ -36,6 +36,7 @@
 #include <Assets/FontFactory.hh>
 #include <Assets/Utility.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/TextureCook.hh>
 
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>

@@ -40,6 +40,7 @@ namespace mikoto::renderer {
     enum class GpuDetail : core::u8 {
         ePasses,   /**< Each pass and its parts. */
         eCounters, /**< What the pipeline counted in each pass. Asks for the passes too. */
+        eAlone,    /**< Each pass waits until all work before it is done, and nothing runs beside it. The frame takes longer. */
         eCount
     };
 
@@ -70,7 +71,15 @@ namespace mikoto::renderer {
         core::f64 mSelf{};   /**< Without the scopes inside. */
         core::f64 mShared{}; /**< While the other queue worked too. */
 
+        core::uint2 mSize{}; /**< Of the largest texture a pass writes; zero for one that writes none. */
         rhi::CommandListStatistics mCommands{};
+    };
+
+    /** A time in which the graphics queue had nothing to do although the frame wasn't over. */
+    struct GpuWait {
+        core::f64 mBegin{};
+        core::f64 mMilliseconds{};
+        core::u32 mFor{ GpuScope::kNoParent }; /**< The compute scope that ended as the wait did, by index. */
     };
 
     using GpuCounters = eastl::array<core::u64, static_cast<core::usize>( rhi::PipelineStatistic::eCount )>;
@@ -82,6 +91,7 @@ namespace mikoto::renderer {
 
         eastl::array<core::f64, kGpuQueueCount> mBusy{}; /**< Time with work, by queue. */
         core::f64 mOverlap{};                            /**< Time both queues had work. */
+        core::f64 mWaiting{};                            /**< Sum of the waits. */
 
         eastl::vector<GpuView> mViews{};
         eastl::vector<GpuScope> mScopes{};
@@ -89,7 +99,11 @@ namespace mikoto::renderer {
         eastl::vector<GpuCounters> mCounters{}; /**< By scope; empty when they weren't asked for. */
         core::u64 mCounterMask{};               /**< The PipelineStatistic bits the device has. */
 
+        eastl::vector<GpuWait> mWaits{};
+        rhi::GpuClocks mClocks{}; /**< Read a few times a second. */
+
         bool mHasPasses{};
+        bool mIsAlone{}; /**< Taken with GpuDetail::eAlone. */
 
         MKT_NODISCARD auto FindView( core::u32 id ) const -> const GpuView *;
     };
@@ -127,15 +141,24 @@ namespace mikoto::renderer {
         auto EndView( rhi::ICommandList &commands ) -> void;
         auto BeginView( rhi::ICommandList &commands, core::u32 view ) -> void;
 
-        /** A pass, or a part of the open one. Every Begin needs its End, on the same command list. */
+        /**
+         * A pass, or a part of the open one. Every Begin needs its End, on the same command list.
+         * @param size GpuScope::mSize.
+         */
         auto EndScope( rhi::ICommandList &commands, const rhi::CommandListStatistics &work = {} ) -> void;
-        auto BeginScope( rhi::ICommandList &commands, eastl::string_view name, eastl::string_view group = {} ) -> void;
+        auto BeginScope( rhi::ICommandList &commands, eastl::string_view name, eastl::string_view group = {}, const core::uint2 &size = {} ) -> void;
 
         // By whoever shows them.
 
         auto Request( GpuDetail detail ) -> void;
 
         MKT_NODISCARD auto IsSupported() const -> bool;
+
+        /** Whether the frame being recorded times its passes. */
+        MKT_NODISCARD auto IsMeasuringPasses() const -> bool;
+
+        /** Whether the frame being recorded keeps its passes apart ( GpuDetail::eAlone ). */
+        MKT_NODISCARD auto IsMeasuringAlone() const -> bool;
 
         MKT_NODISCARD auto GetCaptureCount() const -> core::u32;
 
@@ -169,6 +192,7 @@ namespace mikoto::renderer {
             core::u32 mBegin{ kNothing };
             core::u32 mEnd{ kNothing };
             core::u32 mCounters{ kNothing };
+            core::uint2 mSize{};
             rhi::CommandListStatistics mCommands{};
         };
 
@@ -183,6 +207,7 @@ namespace mikoto::renderer {
 
             bool mHasPasses{};
             bool mHasCounters{};
+            bool mIsAlone{};
             bool mIsSubmitted{};
         };
 
@@ -211,6 +236,7 @@ namespace mikoto::renderer {
         eastl::vector<eastl::string_view> mViewNames{};
 
         eastl::array<core::u64, static_cast<core::usize>( GpuDetail::eCount )> mRequestedUntil{};
+        rhi::GpuClocks mClocks{};
 
         core::u64 mCaptureCount{};
         eastl::vector<GpuFrameCapture> mCaptures{};
@@ -219,7 +245,7 @@ namespace mikoto::renderer {
     /** Keeps a name for the whole run of the program, so captures can refer to it. */
     MKT_NODISCARD auto KeepGpuName( eastl::string_view name ) -> eastl::string_view;
 
-    /** Works out what depends on the whole frame: busy times, overlaps, and the time without inner scopes. */
+    /** Works out what depends on the whole frame: busy times, overlaps, waits, and the time without inner scopes. */
     auto CompleteGpuCapture( GpuFrameCapture &capture ) -> void;
 
 }// namespace mikoto::renderer

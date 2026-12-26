@@ -88,10 +88,10 @@ namespace mikoto::mediaplayer {
     /** Push constants of VideoMip_Comp.slang, which builds one level of the picture's mip chain. */
     struct alignas( 16 ) PictureMipParameters {
         core::float2 mInverseSize{};
-        core::u32 mSource{}; /**< bindless SRV of the level above */
-        core::u32 mTarget{}; /**< bindless UAV of this level's scratch texture */
-        core::u32 mSampler{};
-        core::u32 mPadding[3]{};
+        core::float2 mSourceSize{};
+        core::u32 mSource{}; /**< bindless UAV of the level above */
+        core::u32 mTarget{}; /**< bindless UAV of this level */
+        core::u32 mPadding[2]{};
     };
 
     /**
@@ -99,9 +99,8 @@ namespace mikoto::mediaplayer {
      * part shown, how it fits the screen, its colour and the CRT look, with a mip chain.
      * It needs only the RHI and records nothing itself. For a frame that NeedsComposing():
      * one dispatch of VideoPresent_Comp with MakeParameters, reading GetFrame() and writing
-     * GetTexture(). With mip maps, each level 1..n-1 is then built into its own scratch texture
-     * ( VideoMip_Comp with MakeMipParameters, reading the level above: GetTexture() for level 1 ) and
-     * copied into GetTexture()'s mip of the same level. MarkComposed() ends it.
+     * GetTexture(). With mip maps, each level 1..n-1 is then built from the one above it
+     * ( VideoMip_Comp with MakeMipParameters ). MarkComposed() ends it.
      */
     class ScreenPicture final : public core::ReferenceCounted<ScreenPicture> {
     public:
@@ -141,9 +140,7 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto GetMipCount() const -> core::u32;
         MKT_NODISCARD auto GetMipSize( core::u32 level ) const -> core::uint2;
         MKT_NODISCARD auto GetMipGroups( core::u32 level ) const -> core::uint3;
-        /** The scratch texture level @p level ( 1..GetMipCount()-1 ) is built into before its copy. */
-        MKT_NODISCARD auto GetMipScratch( core::u32 level ) const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto MakeMipParameters( core::u32 level, core::u32 source, core::u32 target, core::u32 sampler ) const -> PictureMipParameters;
+        MKT_NODISCARD auto MakeMipParameters( core::u32 level, core::u32 source, core::u32 target ) const -> PictureMipParameters;
 
     private:
         // [Internal usage]
@@ -160,7 +157,6 @@ namespace mikoto::mediaplayer {
         VideoPictureSettings mSettings{};
 
         renderer::rhi::TextureHandle mTexture{};
-        eastl::vector<renderer::rhi::TextureHandle> mMipScratch{};
 
         core::u64 mRevision{};
         core::u64 mComposedGeneration{};

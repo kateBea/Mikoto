@@ -25,18 +25,6 @@
 
 namespace mikoto::renderer {
 
-    // A subsurface profile scaled beyond this shows no more back-lit transmission.
-    static constexpr core::f32 kTransmissionFullScale{ 10.0f };
-
-    /** @brief Beer-Lambert attenuation from the same near/far profile; no shadow-depth approximation. */
-    MKT_NODISCARD static auto BuildSubsurfaceTransmission( const material::SubsurfaceSettings &settings ) -> core::float3 {
-        // Artist-authored thickness, as in the reference's SSSSTransmission.hlsl.
-        // This is independent of mesh dimensions; it is not inferred from shadow maps.
-        const core::float3 distance{ glm::mix( settings.mFar, settings.mNear, settings.mNearWeight ) * settings.mScatterScale };
-        const core::float3 attenuation{ glm::exp( -settings.mThickness / glm::max( distance, core::float3{ 0.0001f } ) ) };
-        return attenuation * settings.mTranslucency * glm::clamp( settings.mScatterScale / kTransmissionFullScale, 0.0f, 1.0f );
-    }
-
     // OpenPBR's parameters, in the record's OpenPBR lanes.
     static auto PackOpenPbr( const material::OpenPbrParameters &p, MeshMaterialInfo &info ) -> void {
         info.mBaseColorWeight = { p.mBase.mColor, p.mBase.mWeight };
@@ -68,8 +56,7 @@ namespace mikoto::renderer {
 
         info.mStylized = { shading.mToonThreshold, shading.mToonSoftness, core::as<core::f32>( shading.mCellBands ), shading.mContourWidth };
         info.mContourColor = { shading.mContourColor, 0.0f };
-        info.mScreenSubsurface = { subsurface.mScatterScale, subsurface.mStrength, subsurface.mOpacity, subsurface.mDepthRejection };
-        info.mScreenTransmission = { BuildSubsurfaceTransmission( subsurface ), core::as<core::f32>( subsurface.mSamples ) };
+        info.mScreenSubsurface = { subsurface.mStrength, subsurface.mTranslucency, subsurface.mThickness, 0.0f };
     }
 
     auto PackMaterialInfo( const material::SurfaceMaterial &source ) -> MeshMaterialInfo {
@@ -93,6 +80,7 @@ namespace mikoto::renderer {
         info.mNormalScale = source.GetNormalScale();
         info.mCoat.w = source.GetCoatNormalScale();
         info.mOcclusionStrength = source.GetOcclusionStrength();
+        info.mPorosity = source.IsWeatherReceiver() ? source.GetPorosity() : -1.0f;
         info.mUvTransform = source.GetUvTransform();
 
         for ( core::usize index{}; index < material::kMapTypeCount; ++index ) {
@@ -113,7 +101,7 @@ namespace mikoto::renderer {
         const auto &checker{ source.GetCheckerboard() };
         info.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
         info.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
-        info.mCheckerboardOffset = { checker.mOffset, 0.0f };
+        info.mCheckerboardOffset = { checker.mOffset, checker.mLineWidth };
 
         return info;
     }
@@ -163,6 +151,28 @@ namespace mikoto::renderer {
                          ( ( info.mVideoDisplay[0] & kVideoDisplayEnabledBit ) != 0 ? kMaterialFeatureVideo : 0u );
     }
 
+    auto ApplyTextureStreaming( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void {
+        VisitMaterialTextures( info, [&]( const material::MapType type, core::i32 &index ) {
+            const auto size{ index == kInvalidTextureID ? 0.0f : source.GetTextureFadeSize( type ) };
+
+            if ( size > 1.0f ) {
+                index |= static_cast<core::i32>( static_cast<core::u32>( glm::log2( size ) * kMaterialTextureFadeSteps ) << kMaterialTextureFadeShift );
+            }
+        } );
+
+        const auto missing{ source.GetMissingTextureLevels() };
+        info.mMissingLevels = missing ? *missing + 1 : 0;
+    }
+
+    auto IsLinearLight( const rhi::TextureHandle &texture ) -> bool {
+        if ( !texture ) {
+            return false;
+        }
+
+        const auto &format{ rhi::GetFormatInfo( texture->GetFormat() ) };
+        return format.mIsSRGB || format.mKind == rhi::FormatKind::Float;
+    }
+
     auto ApplyVideoMaterial( MeshMaterialInfo &info, const VideoMaterialPacking &video ) -> void {
         using material::MapType;
         using material::VideoDisplayLook;
@@ -175,14 +185,19 @@ namespace mikoto::renderer {
         const bool frame{ video.mTexture != kInvalidTextureID };
         const bool offColor{ material.mOffState == VideoOffState::eOffColor };
         const core::float3 white{ 1.0f };
-        const auto firstSet{ []( MeshMaterialInfo &record, MapType type ) { record.mUvSets &= ~( 1u << core::as<core::u32>( type ) ); } };
+        // The frame reads the first UV set and holds encoded colors, whatever the map it replaces did.
+        const auto replaceMap{ [&]( const MapType type ) {
+            const auto bit{ 1u << core::as<core::u32>( type ) };
+            GetMaterialTexture( info, type ) = frame ? video.mTexture : kInvalidTextureID;
+            info.mUvSets &= ~bit;
+            info.mLinearMaps &= ~bit;
+        } };
 
         // Full white emits the material's luminance in nits, in shader units.
         if ( emissive ) {
             const core::float3 color{ frame ? white : ( offColor ? material.mOffColor : core::float3{ 0.0f } ) };
 
-            GetMaterialTexture( info, MapType::eEmission ) = frame ? video.mTexture : kInvalidTextureID;
-            firstSet( info, MapType::eEmission );
+            replaceMap( MapType::eEmission );
             info.mEmission = { color * LuminanceToShader( glm::max( material.mLuminance, 0.0f ) ) * ( frame ? video.mFade : 1.0f ), info.mEmission.w };
             info.mFlags.y |= kMaterialBloomBit;
             info.mFlags.w |= material::kOpenPbrFeatureEmission;
@@ -190,8 +205,7 @@ namespace mikoto::renderer {
 
         // The picture replaces the base colour, so the surface's own lighting shades it.
         if ( baseColor && ( frame || offColor ) ) {
-            GetMaterialTexture( info, MapType::eBaseColor ) = frame ? video.mTexture : kInvalidTextureID;
-            firstSet( info, MapType::eBaseColor );
+            replaceMap( MapType::eBaseColor );
             info.mBaseColorWeight = { frame ? white : material.mOffColor, info.mBaseColorWeight.w };
         }
 

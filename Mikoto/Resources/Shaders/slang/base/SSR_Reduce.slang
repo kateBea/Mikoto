@@ -48,7 +48,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     if ( parameters.mMode == 0 ) {
         SsrFrame frame = ( ( BufferReference<SsrFrame> )parameters.mFrame )[0];
         CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
-        float4 position = textures[parameters.mInput].Load( int3( pixel, 0 ) );
+        float4 position = LoadGuidePosition( textures[parameters.mInput], int2( pixel ), camera );
         images[parameters.mOutput][pixel] = position.w > 0 ? saturate( SsrProject( position.xyz, camera, frame ).z ) : 1;
         return;
     }

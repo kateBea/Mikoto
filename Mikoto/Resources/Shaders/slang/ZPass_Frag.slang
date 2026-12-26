@@ -18,7 +18,6 @@
 #pragma once
 
 #include "base/Animation_Helpers.slang"
-#include "base/DecalBuffer_Helpers.slang"
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/Lighting_Helpers.slang"
@@ -73,6 +72,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
             normalize( input.mGraphNormal ), input.mGraphColor,
             ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+        SetMaterialGraphView( graphInput, LoadBufferValue<CameraInfo>( parameters.mCameraBda, 0 ) );
         MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
         ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
             samplers[parameters.mBasicSamplerID], GraphOpacity ) );
@@ -97,7 +97,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     float depth = LinearDepth( input.mScreenPos.z, camera.mPlanes.xy );
 
     // Alpha carries the decal layers ( DecalBuffer_Comp ).
-    o.mColor = GetDepthPrepassColor( depth, camera.mPlanes.xy, ( input.mFaceFlags >> kDepthDecalLayerShift ) & kGeometryDecalLayerMask );
+    o.mColor = GetDepthViewColor( depth, camera.mPlanes.xy );
 
     return o;
 }

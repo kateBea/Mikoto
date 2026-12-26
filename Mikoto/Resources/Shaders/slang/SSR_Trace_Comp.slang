@@ -22,7 +22,7 @@ struct Parameters {
     Pointer mCamera;
     uint mDepthMips[SsrMaxMipCount];
     uint mMipCount;
-    uint mPosition;
+    uint mDistance;
     uint mNormal;
     uint mSurface;
     uint mHitOutput;
@@ -127,9 +127,9 @@ bool Trace( float3 originView, float3 directionView, float3 directionWorld, Came
             float candidateTime = crossesPlane ? zCross : current;
             float3 candidate = origin + direction * candidateTime;
             int2 pixel = clamp( int2( candidate.xy * frame.mScreen.xy ), 0, int2( frame.mScreen.xy ) - 1 );
-            float4 scenePosition = textures[parameters.mPosition].Load( int3( pixel, 0 ) );
+            float4 scenePosition = LoadGuidePosition( textures[parameters.mDistance], pixel, camera );
             float difference = abs( SsrViewDepth( candidate, camera, frame ) - scenePosition.w );
-            float3 hitNormal = normalize( textures[parameters.mNormal].Load( int3( pixel, 0 ) ).xyz * 2 - 1 );
+            float3 hitNormal = LoadGuideNormal( textures[parameters.mNormal], pixel );
             float lengthToHit = length( scenePosition.xyz - originView );
 
             if ( scenePosition.w > 0 && difference <= frame.mTrace.y && lengthToHit > max( 0.05, frame.mTrace.y * 0.5 ) &&
@@ -165,14 +165,14 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         fullPixel = min( pixel * 2 + phase, uint2( frame.mScreen.xy ) - 1 );
     }
 
-    float4 position = textures[parameters.mPosition].Load( int3( fullPixel, 0 ) );
+    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
+    float4 position = LoadGuidePosition( textures[parameters.mDistance], int2( fullPixel ), camera );
     float4 surface = textures[parameters.mSurface].Load( int3( fullPixel, 0 ) );
     if ( position.w <= 0 || surface.w > frame.mTrace.z || !any( surface.rgb > 0 ) ) {
         return;
     }
 
-    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
-    float3 normal = normalize( textures[parameters.mNormal].Load( int3( fullPixel, 0 ) ).xyz * 2 - 1 );
+    float3 normal = LoadGuideNormal( textures[parameters.mNormal], int2( fullPixel ) );
     float3 world = SsrWorldPosition( position.xyz, frame );
     float3 view = camera.mProjection[3][3] != 0 ? normalize( mul( frame.mInverseView, float4( 0, 0, 1, 0 ) ).xyz )
                                                : normalize( camera.mViewPosition.xyz - world );

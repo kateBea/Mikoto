@@ -95,6 +95,9 @@ namespace mikoto::renderer::d3d12 {
         Microsoft::WRL::ComPtr<ID3D12Resource> mImageResource{};
         rhi::DeviceObjectHandle mStorageOwner{};
         core::u32 mPlaneSlice{};
+
+        /** The swap chain waits for the graphics card itself, and needs its images gone at once. */
+        bool mIsSwapChainImage{};
     };
 
     class Texture : public rhi::ITexture {

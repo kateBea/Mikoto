@@ -175,6 +175,11 @@ namespace mikoto::renderer {
         // GPU culling counts of a finished frame ( zero until the first readback ).
         const auto cull{ graph.GetBlackboard().Contains<GeometryViewInfo>() ? graph.GetBlackboard().Get<GeometryViewInfo>().mCullCounts : GeometryCullCounts{} };
 
+        // Clusters count their own triangles.
+        const auto *clusters{ graph.GetBlackboard().Contains<GeometryViewInfo>() ? graph.GetBlackboard().Get<GeometryViewInfo>().mClusters : nullptr };
+        const bool hasClusters{ clusters && clusters->IsActive() };
+        const auto drawn{ hasClusters ? clusters->GetCounts() : VirtualCullCounts{} };
+
         eastl::vector<InfoOverlayRow> rows{};
         const auto add{ [&]( InfoOverlayRowStyle style, eastl::string label, eastl::string value = {} ) {
             rows.push_back( { .mStyle = style, .mLabel = eastl::move( label ), .mValue = eastl::move( value ) } );
@@ -215,6 +220,21 @@ namespace mikoto::renderer {
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_instances" ), string::Format( "{} / {}", cull.mVisible, cull.mCandidates ) );
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_outside_view" ), string::Format( "{}", cull.mCandidates - cull.mInside ) );
         add( InfoOverlayRowStyle::eRow, label( "renderer_info_occluded" ), string::Format( "{}", cull.mOccluded ) );
+        add( InfoOverlayRowStyle::eRow, label( "renderer_info_triangles" ), string::Format( "{}", cull.mTriangles + drawn.mTriangles ) );
+        add( InfoOverlayRowStyle::eRow, label( "renderer_info_full_triangles" ), string::Format( "{}", cull.mFullTriangles ) );
+
+        if ( hasClusters ) {
+            const auto world{ clusters->GetWorldStatistics() };
+            add( InfoOverlayRowStyle::eRow, label( "renderer_info_clusters" ), string::Format( "{} / {}", drawn.mClusters, world.mClusters ) );
+            add( InfoOverlayRowStyle::eRow, label( "renderer_info_cluster_memory" ),
+                string::Format( "{:.0f} / {:.0f} MiB", mebibytes( world.mUsedBytes ), mebibytes( world.mTotalBytes ) ) );
+
+            // The meshes beside their clusters, and what they would take with every triangle.
+            const auto meshes{ clusters->GetMeshMemory() };
+            add( InfoOverlayRowStyle::eRow, label( "renderer_info_mesh_memory" ),
+                string::Format( "{:.0f} / {:.0f} MiB", mebibytes( meshes.mUsedBytes ), mebibytes( meshes.mFullBytes ) ) );
+        }
+
         add( InfoOverlayRowStyle::eRule, {} );
 
         add( InfoOverlayRowStyle::eHeading, label( "renderer_info_graph" ) );

@@ -18,6 +18,44 @@
 
 [[vk::binding( 17, 0 )]] Texture2D environmentAtlas : register( t17 );
 [[vk::binding( 18, 0 )]] Texture2D environmentBRDF : register( t18 );
+[[vk::binding( 24, 0 )]] Texture3D probeRed : register( t24 );
+[[vk::binding( 25, 0 )]] Texture3D probeGreen : register( t25 );
+[[vk::binding( 26, 0 )]] Texture3D probeBlue : register( t26 );
+[[vk::binding( 27, 0 )]] Texture3D probeSky : register( t27 );
+[[vk::binding( 28, 0 )]] Texture3D probeValidity : register( t28 );
+[[vk::binding( 29, 0 )]] Texture3D probeIndex : register( t29 );
+
+struct FixedProbeTextures : IProbeVolumeTextures {
+    float4 LoadBrick( uint3 brick ) {
+        return probeIndex.Load( int4( brick, 0 ) );
+    }
+
+    float4 Sample( uint kind, float3 uvw ) {
+        switch ( kind ) {
+            case 0:
+                return probeRed.SampleLevel( environmentSampler, uvw, 0.0 );
+            case 1:
+                return probeGreen.SampleLevel( environmentSampler, uvw, 0.0 );
+            case 2:
+                return probeBlue.SampleLevel( environmentSampler, uvw, 0.0 );
+            case kProbeSky:
+                return probeSky.SampleLevel( environmentSampler, uvw, 0.0 );
+            default:
+                return probeValidity.SampleLevel( environmentSampler, uvw, 0.0 );
+        }
+    }
+};
+
+/** The light around a point, divided by pi, where @p sky is what an open sky would give. */
+float3 GetAmbientLight( float3 position, float3 normal, float3 sky ) {
+    if ( frame.Probes.mBricks.x == 0.0 ) {
+        return sky;
+    }
+
+    FixedProbeTextures textures;
+    float4 baked = SampleProbeVolume( textures, frame.Probes, position, normal, sky );
+    return lerp( sky, baked.rgb, baked.w );
+}
 
 // The hemispherical average of Schlick's Fresnel is F0 + ( 1 - F0 ) / 21.
 static const float kAverageFresnelWeight = 1.0 / 21.0;
@@ -62,12 +100,17 @@ float3 GetEnergyCompensation( float3 specular, float nDotV, float roughness ) {
 //
 // and the diffuse body lit by what neither reflects, 1 - ( F_ss E_ss + F_ms E_ms ).
 // Fdez-Aguera, "A Multiple-Scattering Microfacet Model for Real-Time Image-Based Lighting", JCGT 8(1), 2019.
-float3 GetCompatibilityIBL( float3 normal, float3 reflection, float nDotV, float roughness,
+float3 GetCompatibilityIBL( float3 position, float3 normal, float3 reflection, float nDotV, float roughness,
     float3 albedo, float3 specular, float source ) {
     uint width, height;
     environmentAtlas.GetDimensions( width, height );
     uint2 tileSize = uint2( width, height / ( kEnvironmentSpecularLevels + 1u ) ) - 2u * kEnvironmentGutter;
-    float3 irradiance = ReadFilteredEnvironment( EnvironmentUV( normal ), kEnvironmentDiffuseLayer, tileSize );
+    // The caller applies the sky's strength to everything, so what was baked has to come without it.
+    float3 sky = ReadFilteredEnvironment( EnvironmentUV( normal ), kEnvironmentDiffuseLayer, tileSize );
+    float strength = max( frame.Environment.x, kEpsilon );
+    float3 irradiance = GetAmbientLight( position, normal, sky * strength ) / strength;
+    // A closed room must not mirror the sky.
+    float skyScale = saturate( dot( irradiance, float3( 1.0 ) ) / max( dot( sky, float3( 1.0 ) ), kEpsilon ) );
 
     float level = roughness * float( kEnvironmentSpecularLevels );
     uint lower = uint( floor( level ) );
@@ -77,7 +120,7 @@ float3 GetCompatibilityIBL( float3 normal, float3 reflection, float nDotV, float
         ? ReadEnvironment( reflection, 0.0, source )
         : ReadFilteredEnvironment( reflectionUV, lower, tileSize );
     float3 second = ReadFilteredEnvironment( reflectionUV, upper, tileSize );
-    float3 filtered = lerp( first, second, frac( level ) );
+    float3 filtered = lerp( first, second, frac( level ) ) * ( frame.Probes.mBricks.x == 0.0 ? 1.0 : skyScale );
 
     float2 brdf = GetEnvironmentBRDF( nDotV, roughness );
     float3 singleScattered = specular * brdf.x + brdf.y;

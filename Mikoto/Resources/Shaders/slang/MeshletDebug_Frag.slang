@@ -19,6 +19,9 @@ MKT_DECLARE_SAMPLERS samplers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 MKT_DECLARE_PUSH_CONSTANT( MeshletDebugParameters, parameters );
 
+static const float kDarkestLodShade = 0.35;
+static const float3 kLodShadeDirection = float3( 0.36, 0.80, 0.48 );
+
 [shader( "fragment" )]
 float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
     bool frontFacing : SV_IsFrontFace ) : SV_Target0 {
@@ -42,6 +45,13 @@ float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
         if ( MaterialAlphaDiscard( material, MaterialAlpha( material, alpha, input.mVertexAlpha ) ) ) {
             discard;
         }
+    }
+
+    if ( parameters.mShowLods != 0 ) {
+        // A little of the surface's direction keeps shapes readable.
+        float3 normal = normalize( cross( ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) ) );
+        float shade = lerp( kDarkestLodShade, 1.0, abs( dot( normal, kLodShadeDirection ) ) );
+        return float4( GetLodColor( input.mLod ) * shade, 1.0 );
     }
 
     // Both paths retain original triangle IDs and execute this same lookup.

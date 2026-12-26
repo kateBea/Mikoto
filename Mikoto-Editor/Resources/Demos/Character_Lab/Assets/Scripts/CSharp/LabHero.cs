@@ -20,7 +20,7 @@ using Mikoto;
 /// foot that lands, the bolt that leaves the crossbow, the moment it is loaded again.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
-public sealed class LabHero : Behaviour
+public sealed class LabHero : Behaviour, IDemoVisitor
 {
     [Header("Movement")]
     public float WalkSpeed = 1.2f;
@@ -38,13 +38,12 @@ public sealed class LabHero : Behaviour
     public float RaisedSeconds = 2f;
 
     [Header("Controls")]
-    public Key RaiseKey = Key.E;
     public Key ReloadKey = Key.R;
     public Key DodgeKey = Key.Q;
 
     [Header("Scene")]
     public string CameraName = "Orbit camera";
-    public string HudName = "Lab HUD";
+    public string CrosshairName = "Crosshair";
     public string BoltName = "Bolt";
     public int BoltCount = 4;
 
@@ -64,7 +63,7 @@ public sealed class LabHero : Behaviour
     private Animator _animator = null!;
     private SpringArm _arm = null!;
     private AudioSource? _audio;
-    private Canvas? _hud;
+    private Canvas? _crosshair;
     private Vector3 _spawn;
     private Vector3 _velocity;
     private bool _holdsUp;
@@ -79,17 +78,41 @@ public sealed class LabHero : Behaviour
 
     public Animator Animator => _animator;
 
+    public Vector3 Position => Transform.Position;
+
+    public IReadOnlyList<DemoKey> Keys { get; } =
+    [
+        new("WASD", "Walk"), new("Shift", "Run"), new("Space", "Jump"), new("Q", "Dodge"), new("R", "Reload"), new("Left mouse", "Shoot"), new("Right mouse", "Look around"),
+    ];
+
+    public void Visit(Vector3 position, Vector3 target)
+    {
+        Vector3 direction = target - position;
+        Transform.LocalPosition = position;
+        _velocity = Vector3.Zero;
+        _arm.Yaw = MathF.Atan2(-direction.X, -direction.Z) * Mathf.Rad2Deg;
+    }
+
     private void Awake()
     {
         _character = GetComponent<CharacterController>()!;
         _animator = Actor.GetComponentInChildren<Animator>() ?? throw new InvalidOperationException("The hero has no Animator.");
         _arm = Actor.Find(CameraName)?.GetComponent<SpringArm>() ?? throw new InvalidOperationException($"{CameraName} has no Spring arm.");
         _audio = GetComponent<AudioSource>();
-        _hud = Actor.Find(HudName)?.GetComponent<Canvas>();
+        _crosshair = Actor.Find(CrosshairName)?.GetComponent<Canvas>();
         _hand = _animator.FindJoint("hand.r");
         _spawn = Transform.LocalPosition;
         _bolts = Magazine;
+        DemoVisitor.Current = this;
+        Demo.AddControls(panel =>
+        {
+            panel.Switch("Crossbow raised", () => _holdsUp, raised => _holdsUp = raised, Key.E);
+            panel.Readout("State", () => _animator.CurrentState);
+            panel.Readout("Bolts", () => $"{_bolts} of {Magazine}");
+        });
     }
+
+    private void OnDestroy() => DemoVisitor.Leave(this);
 
     private void Start()
     {
@@ -107,7 +130,6 @@ public sealed class LabHero : Behaviour
         float dt = Mathf.Clamp(Time.DeltaTime, 0f, MaxStep);
         SteerCamera();
 
-        _holdsUp ^= Input.GetKeyDown(RaiseKey);
         _raised = Mathf.Max(_raised - dt, 0f);
         _dodgeStarts = Mathf.Max(_dodgeStarts - dt, 0f);
         bool aims = _holdsUp || _raised > 0f;
@@ -116,7 +138,7 @@ public sealed class LabHero : Behaviour
         float yaw = _arm.Yaw * Mathf.Deg2Rad;
         Vector3 ahead = new(-MathF.Sin(yaw), 0f, -MathF.Cos(yaw));
         Vector3 aside = new(MathF.Cos(yaw), 0f, -MathF.Sin(yaw));
-        Vector3 wish = aside * Axis(Key.A, Key.D) + ahead * Axis(Key.S, Key.W);
+        Vector3 wish = aside * DemoInput.Move.X + ahead * DemoInput.Move.Y;
         wish = wish.Magnitude > Mathf.Epsilon ? wish.Normalized : Vector3.Zero;
         float speed = Input.GetKey(Key.LeftShift) ? RunSpeed : WalkSpeed;
         _velocity += (wish * speed - _velocity) * (1f - MathF.Exp(-SpeedResponse * dt));
@@ -140,8 +162,7 @@ public sealed class LabHero : Behaviour
             Transform.LocalPosition = _spawn;
         }
 
-        _hud?.SetText("State", $"State: {_animator.CurrentState}    Bolts: {_bolts} of {Magazine}{(aims ? "    Aiming" : "")}");
-        _hud?.SetText("Crosshair", aims ? "+" : "");
+        _crosshair?.SetText("Crosshair", aims ? "+" : "");
     }
 
     private void Walk(float dt, Vector3 wish, bool aims)
@@ -277,6 +298,4 @@ public sealed class LabHero : Behaviour
             _audio.PlayClip($"Assets/Audio/{clip}.wav");
         }
     }
-
-    private static float Axis(Key negative, Key positive) => (Input.GetKey(positive) ? 1 : 0) - (Input.GetKey(negative) ? 1 : 0);
 }

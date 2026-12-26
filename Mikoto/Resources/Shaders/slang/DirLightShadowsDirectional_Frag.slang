@@ -20,40 +20,11 @@
 
 #pragma once
 
-#include "base/Base.slang"
-#include "base/LightInfo.slang"
-#include "base/Material_Helpers.slang"
-#include "base/Memory_Helpers.slang"
-#include "base/ShadowMap_Helpers.slang"
-
-MKT_DECLARE_SAMPLERS samplers;
-MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
-MKT_DECLARE_PUSH_CONSTANT( ShadowDrawParams, parameters );
+#include "base/ShadowCoveragePixel.slang"
 
 [shader( "fragment" )]
 void main( ShadowVertexOutput input, bool frontFacing : SV_IsFrontFace ) {
-    if ( MaterialBackfaceDiscard( input.mFaceFlags, frontFacing ) ) {
+    if ( IsShadowCoverageOpen( input, frontFacing ) ) {
         discard;
-    }
-
-    // Opaque fragments never fetch material data or sample an alpha texture.
-    // Match the depth prepass: only opaque coverage casts a depth-map shadow.
-    if ( input.mAlphaMode != AlphaModeOpaque ) {
-        MaterialParameters material = LoadMaterial( parameters.mMaterials, input.mMaterialIndex );
-        float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
-        MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPosition, normalize( input.mGraphNormal ), input.mGraphColor,
-            ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPosition ), ddy( input.mWorldPosition ) );
-        MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
-        SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
-
-        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mSampler], GraphOpacity ) );
-
-        int index = MaterialAlphaTexture( material );
-        float alpha = ( index == INVALID_TEXTURE_INDEX ) ?
-            1.0 : textures[NonUniformResourceIndex( index )].Sample( samplers[parameters.mSampler], MaterialAlphaUV( material, input.mUv0, input.mUv1 ) ).a;
-
-        if ( MaterialSurfaceDiscard( material, MaterialAlpha( material, alpha, input.mVertexAlpha ), false ) ) {
-            discard;
-        }
     }
 }

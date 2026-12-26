@@ -40,6 +40,8 @@ namespace mikoto::renderer::d3d12 {
 
     SwapChain::SwapChain( const SwapChainDescription& description )
         : mDescription{ description } {
+        mIsDestroyedAtOnce = true;
+
         if ( !mDescription.mWindow ) {
             MKT_THROW_INVALID_ARGUMENT( "A D3D12 swap chain needs a window." );
         }
@@ -133,7 +135,8 @@ namespace mikoto::renderer::d3d12 {
                 .mHeight = mDescription.mDimension.mHeight,
                 .mFormat = mDescription.mFormat,
                 .mTextureUsage = TextureUsageFlagsBits::RenderTarget | TextureUsageFlagsBits::CopyDest,
-                .mImageResource = resource
+                .mImageResource = resource,
+                .mIsSwapChainImage = true,
             } ) };
 
             if ( image.IsEmpty() ) {

@@ -19,6 +19,7 @@
 
 #include "base/Memory_Helpers.slang"
 #include "base/Camera_Helpers.slang"
+#include "base/SurfaceGuides.slang"
 // Eight radial directions sample the crease neighborhood.
 static const uint kCreaseDirectionCount = 8;
 
@@ -26,7 +27,7 @@ struct Parameters {
     Pointer mCamera;
     uint mMask;
     uint mNormal;
-    uint mPosition;
+    uint mDistance;
     uint mWidth;
     uint mHeight;
     uint mPadding;
@@ -42,12 +43,12 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 screen : SV_Position ) : SV_Tar
     if ( mask.a <= 0 ) {
         discard;
     }
-    float4 center = images[parameters.mPosition].Load( int3( pixel, 0 ) );
+    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
+    float4 center = LoadGuidePosition( images[parameters.mDistance], pixel, camera );
     if ( center.w <= 0 ) {
         discard;
     }
-    float3 normal = normalize( images[parameters.mNormal].Load( int3( pixel, 0 ) ).xyz * 2 - 1 );
-    CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
+    float3 normal = LoadGuideNormal( images[parameters.mNormal], pixel );
     float3 viewNormal = normalize( mul( camera.mViewMatrix, float4( normal, 0 ) ).xyz );
     float width = mask.a * 12;
     float radius = max( 1.0, width * 0.5 );
@@ -62,12 +63,12 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 screen : SV_Position ) : SV_Tar
         if ( any( q < 0 ) || any( q >= int2(parameters.mWidth, parameters.mHeight) ) ) {
             continue;
         }
-        float4 neighbor = images[parameters.mPosition].Load( int3( q, 0 ) );
+        float4 neighbor = LoadGuidePosition( images[parameters.mDistance], q, camera );
         if ( neighbor.w <= 0 ) {
             edge = 1;
             continue;
         }
-        float3 otherNormal = normalize( images[parameters.mNormal].Load( int3( q, 0 ) ).xyz * 2 - 1 );
+        float3 otherNormal = LoadGuideNormal( images[parameters.mNormal], q );
         float normalEdge = smoothstep( 0.15, 0.35, 1 - dot( normal, otherNormal ) );
         // Compare distance from the receiver plane rather than raw depth delta:
         // sloping flat faces must not become dark merely because depth varies.

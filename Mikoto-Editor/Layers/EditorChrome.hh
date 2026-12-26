@@ -15,6 +15,8 @@
 #ifndef MIKOTO_LAYERS_EDITOR_CHROME_HH
 #define MIKOTO_LAYERS_EDITOR_CHROME_HH
 
+#include <Assets/TextureCook.hh>
+
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {

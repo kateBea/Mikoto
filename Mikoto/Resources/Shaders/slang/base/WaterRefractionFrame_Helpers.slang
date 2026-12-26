@@ -48,7 +48,7 @@ CameraInfo GetWaterRefractionCamera( CameraInfo camera ) {
     // The water compositor integrates camera-to-surface media. Its background
     // must not use main-camera froxels; retain world volume bindings for shadows
     // along the light-to-bottom path evaluated by PBR shading.
-    camera.mFogFrame = 0;
+    camera.mAir = 0;
     return camera;
 }
 

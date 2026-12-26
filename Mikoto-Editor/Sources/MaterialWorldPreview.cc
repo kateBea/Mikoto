@@ -106,9 +106,9 @@ namespace mikoto::editor {
         const core::float3 offset{ glm::sin( angle ) * glm::cos( pitch ), glm::sin( pitch ), glm::cos( angle ) * glm::cos( pitch ) };
         mCamera.LookAt( settings.mDistance * ( text ? core::float3{ 0, 0, 1 } : offset ), {} );
         auto look{ kDefaultViewLook };
-        look.mExposure = settings.mExposure;
         look.mClearFlags = scene::CameraClearFlags::eClearColor;
         mCamera.SetLook( look );
+        mCamera.SetExposureSettings( scene::MakePreviewExposure( settings.mExposure ) );
         mWorld->Update( 0.0f );
         mRenderer->PrepareView( { .mWorld = mWorld.get(), .mCamera = &mCamera } );
         mRenderer->Render();

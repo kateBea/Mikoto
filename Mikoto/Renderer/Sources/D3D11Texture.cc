@@ -35,6 +35,7 @@ namespace mikoto::renderer::d3d11 {
     Sampler::Sampler( const rhi::SamplerCreateDescription &desc )
         : mMipLevels{ desc.mMipLevels },
           mMaxAnisotropy{ desc.mMaxAnisotropy },
+          mMipBias{ desc.mMipBias },
           mMinFilter{ desc.mMinFilter },
           mMagFilter{ desc.mMagFilter },
           mWrapU{ desc.mWrapU },
@@ -86,7 +87,7 @@ namespace mikoto::renderer::d3d11 {
         samplerDesc.AddressV = GetAddressMode( mWrapV );
         samplerDesc.AddressW = GetAddressMode( mWrapW );
 
-        samplerDesc.MipLODBias = 0.0f;
+        samplerDesc.MipLODBias = mMipBias;
         samplerDesc.MaxAnisotropy = static_cast<UINT>( glm::clamp( mMaxAnisotropy, 1.0f, 16.0f ) );
         if ( mMaxAnisotropy > 1 && mMinFilter == rhi::SamplerFilter::eLinear && mMagFilter == rhi::SamplerFilter::eLinear ) {
             samplerDesc.Filter = D3D11_FILTER_ANISOTROPIC;

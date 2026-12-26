@@ -38,6 +38,7 @@
 #include <Application/BackgroundTasks.hh>
 #include <Application/EditorIcons.hh>
 #include <Application/ThumbnailCache.hh>
+#include <Application/MarkdownViewer.hh>
 #include <Application/ScriptableAssetEditor.hh>
 
 #include <Panels/Panel.hh>
@@ -128,6 +129,15 @@ namespace mikoto::editor {
         auto DrawCurrentDirItems() -> void;
         auto DrawBlankSpaceRightClickMenu() -> void;
 
+        /** Ctrl adds an item to the selected ones or takes it away, Shift selects all up to it, and nothing leaves only it. */
+        auto SelectByClick( const filesystem::Path& path ) -> void;
+        auto SelectOnly( const filesystem::Path& path ) -> void;
+        MKT_NODISCARD auto IsSelected( const filesystem::Path& path ) const -> bool;
+
+        /** Finds the selected models, and those in selected folders, for the menu about to open. */
+        auto CollectSelectedModels() -> void;
+        auto DrawVirtualGeometryMenuItem() -> void;
+
         /** The materials imported from a MaterialX document: "<document>_*.mktmtl" beside it. */
         MKT_NODISCARD auto GetImportedMaterials( const filesystem::Path& document ) -> eastl::vector<filesystem::Path>;
 
@@ -153,6 +163,7 @@ namespace mikoto::editor {
         filesystem::Path mCurrentDirectory{};
 
         ScriptableAssetEditor mScriptableAssets{};
+        MarkdownViewer mMarkdownViewer{};
 
         bool mShowFileTypeHint{ true };
         bool mShowItemShadows{ true };
@@ -178,7 +189,13 @@ namespace mikoto::editor {
         bool mOpenOperationDialog{};
         eastl::string mOperationError{};
 
-        filesystem::Path mSelectedItem{};
+        filesystem::Path mSelectedItem{}; /**< the last one clicked: what menus and dialogs act on */
+        eastl::vector<filesystem::Path> mSelectedItems{}; /**< all of them */
+
+        // For the context menu, from the moment it opened.
+        eastl::vector<filesystem::Path> mMenuModels{};
+        bool mMenuModelsAreVirtual{};
+
         filesystem::Path mOperationTarget{};
         eastl::array<char, 256> mNameBuffer{};
     };

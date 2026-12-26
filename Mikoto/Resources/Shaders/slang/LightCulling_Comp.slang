@@ -12,173 +12,112 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Assign lights to view-space clusters. A group shares the bounds tests, then
-// publishes either a compact light list or an exact dense-cluster membership mask.
-
-#pragma once
-
-static const uint kLocalSize = 128;
+// Puts the view's lights into the clusters they reach ( base/ClusterLists_Helpers ): one lane per
+// light and depth slice. Suns reach everywhere and are in no list.
 
 #include "base/Base.slang"
-#include "base/Camera_Helpers.slang"
-#include "base/ClusteringLights_Helpers.slang"
+#include "base/ClusterLists_Helpers.slang"
+#include "base/LightInfo.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/SceneLights.slang"
 
-MKT_DECLARE_STRUCTURED_SRV srvBuffers;
-MKT_DECLARE_STRUCTURED_UAV uavBuffers;
+MKT_DECLARE_PUSH_CONSTANT( ClusterListParameters, parameters );
 
-struct ClusteredParams {
-    float4 mGridSize;
+// Up to this half angle a cone's tight sphere touches its tip and rim; a wider one's is centred on the rim.
+static const float kConeSphereSplitCosine = 0.7071067811865476;
 
-    BufferReference<LightInfo> mLightsPtr;
-    RWBufferReference<Cluster> mClustersPtr;
-    BufferReference<CameraInfo> mCameraPtr;
+struct ClusterLight : IClusterItem {
+    float3 mCenter;
+    float3 mAxis;   // a spot's direction, or the way a one-sided area light shines; view space
+    float mReach;
+    float mCosine;  // of a spot's outer angle
+    bool mIsSpot;
+    bool mIsOneSided;
 
-    uint mClusterCount;
-    uint mActiveLightCount;
+    // A spot is bounded by a tighter sphere than its reach around the lamp: Wronski's around the
+    // spherical sector, centred R / ( 2 cos ) along the axis with that radius for narrow cones, and
+    // R cos along it with radius R sin for wide ones.
+    // https://bartwronski.com/2017/04/13/cull-that-cone/
+    float3 GetCenter() {
+        return mIsSpot ? mCenter + mAxis * ( mCosine >= kConeSphereSplitCosine ? mReach / ( 2.0 * mCosine ) : mReach * mCosine ) : mCenter;
+    }
+
+    float GetRadius() {
+        if ( !mIsSpot ) {
+            return mReach;
+        }
+        return mCosine >= kConeSphereSplitCosine ? mReach / ( 2.0 * mCosine ) : mReach * sqrt( max( 1.0 - mCosine * mCosine, 0.0 ) );
+    }
+
+    float3 GetExtent() {
+        return float3( GetRadius() );
+    }
+
+    bool Touches( ClusterBounds cluster ) {
+        if ( !SphereTouchesCluster( GetCenter(), GetRadius(), cluster ) ) {
+            return false;
+        }
+
+        float3 offset = cluster.mCenter.xyz - mCenter;
+
+        // Wholly behind a surface that shines one way.
+        if ( mIsOneSided ) {
+            return dot( offset, mAxis ) + dot( cluster.mHalfSize.xyz, abs( mAxis ) ) > 0.0;
+        }
+
+        if ( !mIsSpot ) {
+            return true;
+        }
+
+        // The cluster's bounding sphere ( radius r ) against the endless cone: with a its distance along
+        // the axis and d from it, none of it is lit when a < -r or d cos - a sin > r.
+        // https://simoncoenen.com/blog/programming/graphics/SpotlightCulling
+        float radius = length( cluster.mHalfSize.xyz );
+        float along = dot( offset, mAxis );
+        float away = sqrt( max( dot( offset, offset ) - along * along, 0.0 ) );
+        return along >= -radius && away * mCosine - along * sqrt( max( 1.0 - mCosine * mCosine, 0.0 ) ) <= radius &&
+            SphereTouchesCluster( mCenter, mReach, cluster );
+    }
 };
 
-MKT_DECLARE_PUSH_CONSTANT( ClusteredParams, parameters );
-
-bool IsLightVisibleToCluster( LightInfo light, ClusterHeader cluster, float4x4 view ) {
-    if ( light.mIntensity <= 0 ) {
-        return false;
-    }
-    bool visible = false;
-    switch ( light.mActiveLightType ) {
-        case LIGHT_TYPE_POINT:
-            visible = SphereAABBIntersection(
-                mul( view, float4( light.mPosition.xyz, 1.0 ) ).xyz,
-                max( light.mRadius, 0.0 ), cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz );
-            break;
-
-        case LIGHT_TYPE_AREA: {
-            RasterAreaShape shape = (RasterAreaShape)uint( light.mPosition.w );
-            float extent = shape == RasterAreaShape::eRectangle ? length( float2( light.mAreaAxisX.w, light.mAreaAxisY.w ) ) :
-                ( shape == RasterAreaShape::eTube ? light.mAreaAxisX.w : 0.0 ) + light.mPadding;
-            float3 center = mul( view, float4( light.mPosition.xyz, 1.0 ) ).xyz;
-            visible = SphereAABBIntersection( center, light.mRadius + extent, cluster.mMinPoint.xyz, cluster.mMaxPoint.xyz );
-            break;
-        }
-
-        case LIGHT_TYPE_SPOT:
-            visible = TestSpotAABB( light, cluster, view );
-            break;
-
-        case LIGHT_TYPE_DIRECTIONAL:
-            // All clusters are affected by directional light
-            // Reconsider for clusters where there is no geometry
-            visible = true;
-            break;
-
-        default:
-            break;
-    }
-    return visible;
+// How far an area light's shape reaches from its middle; the range counts from the shape.
+float GetAreaLightExtent( RasterAreaShape shape, LightDetails details ) {
+    return shape == RasterAreaShape::eRectangle ? length( float2( details.mAreaAxisX.w, details.mAreaAxisY.w ) ) :
+        ( shape == RasterAreaShape::eTube ? details.mAreaAxisX.w : 0.0 ) + details.mPadding;
 }
-
-// Small light sets fit in the index list without overflow. One lane per cluster
-// avoids paying a whole workgroup and its barriers for just a handful of lights.
-void BuildSmallClusterLightList( uint clusterIndex ) {
-    if ( clusterIndex >= parameters.mClusterCount ) {
-        return;
-    }
-    CameraInfo camera = parameters.mCameraPtr[0];
-    uint64_t address = parameters.mClustersPtr.address;
-    uint offset = clusterIndex * sizeof( Cluster );
-    ClusterHeader cluster = LoadRWBufferValue<ClusterHeader>( address, offset );
-    cluster.mCount = 0;
-    cluster.mPadding[0] = 0;
-    for ( uint lightIndex = 0; lightIndex < parameters.mActiveLightCount; ++lightIndex ) {
-        if ( IsLightVisibleToCluster( parameters.mLightsPtr[lightIndex], cluster, camera.mViewMatrix ) ) {
-            StoreBufferValue<uint>( address,
-                offset + sizeof( ClusterHeader ) + cluster.mCount * sizeof( uint ), lightIndex );
-            ++cluster.mCount;
-        }
-    }
-    StoreBufferValue<ClusterHeader>( address, offset, cluster );
-}
-
-// Cooperative per-cell light testing follows the Forward+ compute shader:
-// https://www.3dgep.com/forward-plus/#Light_Culling_Compute_Shader
-// Keep Mikoto's 3D clusters instead of depth-bounded 2D tiles so transparent
-// surfaces and fog can use the same lists. Dense cells use an in-place bitmask;
-// they must never fall back to evaluating the entire scene light list per pixel.
-groupshared uint clusterLightMasks[kClusterLightStorageWords];
-groupshared uint clusterLightOffsets[kLocalSize];
-groupshared uint clusterLightCount;
 
 [shader( "compute" )]
-[numthreads( kLocalSize, 1, 1 )]
-void main( uint3 groupID : SV_GroupID, uint threadIndex : SV_GroupIndex ) {
-    // This dispatch-wide choice matches PrepassModule's workgroup count. No
-    // invocation on the small-list path reaches a cooperative-path barrier.
-    if ( parameters.mActiveLightCount <= kLocalSize ) {
-        BuildSmallClusterLightList( groupID.x * kLocalSize + threadIndex );
-        return;
-    }
-    uint clusterIndex = groupID.x;
-    // The branch is group-uniform; no lane leaves a live group barrier behind.
-    if ( clusterIndex >= parameters.mClusterCount ) {
+[numthreads( kClusterListGroupSize, 1, 1 )]
+void main( uint3 thread : SV_DispatchThreadID ) {
+    LightGridFrame frame = LoadBufferValue<LightGridFrame>( parameters.mItems, 0 );
+    uint index = frame.mSunCount + thread.x / parameters.mGrid.z;
+    uint slice = thread.x % parameters.mGrid.z;
+
+    if ( index >= frame.mViewCount ) {
         return;
     }
 
-    CameraInfo camera = parameters.mCameraPtr[0];
-    BufferReference<LightInfo> lights = parameters.mLightsPtr;
-    uint64_t clusterAddress = parameters.mClustersPtr.address;
-    uint recordOffset = clusterIndex * sizeof( Cluster );
-    ClusterHeader cluster = LoadRWBufferValue<ClusterHeader>( clusterAddress, recordOffset );
-    uint wordCount = ( parameters.mActiveLightCount + kClusterLightMaskBits - 1 ) / kClusterLightMaskBits;
-    uint wordsPerThread = ( wordCount + kLocalSize - 1 ) / kLocalSize;
-    uint firstWord = threadIndex * wordsPerThread;
-    uint lastWord = min( firstWord + wordsPerThread, wordCount );
-    uint visibleCount = 0;
-
-    // Contiguous word ranges keep sparse indices in ascending light order.
-    // The partial final word starts at zero, including after the light set shrinks.
-    for ( uint wordIndex = firstWord; wordIndex < lastWord; ++wordIndex ) {
-        uint mask = 0;
-        uint firstLight = wordIndex * kClusterLightMaskBits;
-        uint lastLight = min( firstLight + kClusterLightMaskBits, parameters.mActiveLightCount );
-        for ( uint lightIndex = firstLight; lightIndex < lastLight; ++lightIndex ) {
-            if ( IsLightVisibleToCluster( lights[lightIndex], cluster, camera.mViewMatrix ) ) {
-                mask |= 1u << ( lightIndex - firstLight );
-            }
-        }
-        clusterLightMasks[wordIndex] = mask;
-        visibleCount += countbits( mask );
+    LightReach light = LoadBufferValue<LightReach>( frame.mReaches, index * sizeof( LightReach ) );
+    if ( light.mActiveLightType == LIGHT_TYPE_INACTIVE || light.mRadius <= 0.0 ) {
+        return;
     }
-    clusterLightOffsets[threadIndex] = visibleCount;
-    GroupMemoryBarrierWithGroupSync();
 
-    if ( threadIndex == 0 ) {
-        // Only the small lane-count array is scanned serially. Light tests and
-        // global writes stay cooperative, with no global append-counter contention.
-        uint count = 0;
-        for ( uint laneIndex = 0; laneIndex < kLocalSize; ++laneIndex ) {
-            uint laneCount = clusterLightOffsets[laneIndex];
-            clusterLightOffsets[laneIndex] = count;
-            count += laneCount;
-        }
-        clusterLightCount = count;
-        cluster.mCount = count;
-        cluster.mPadding[0] = count > MAX_LIGHT_CLUSTERS ? 1 : 0;
-        StoreBufferValue<ClusterHeader>( clusterAddress, recordOffset, cluster );
-    }
-    GroupMemoryBarrierWithGroupSync();
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+    float3 axis = mul( camera.mViewMatrix, float4( light.mDirection.xyz, 0.0 ) ).xyz;
 
-    uint outputIndex = clusterLightOffsets[threadIndex];
-    for ( uint wordIndex = firstWord; wordIndex < lastWord; ++wordIndex ) {
-        uint mask = clusterLightMasks[wordIndex];
-        if ( clusterLightCount > MAX_LIGHT_CLUSTERS ) {
-            StoreBufferValue<uint>( clusterAddress, recordOffset + sizeof( ClusterHeader ) + wordIndex * sizeof( uint ), mask );
-        } else {
-            while ( mask != 0 ) {
-                uint lightIndex = wordIndex * kClusterLightMaskBits + uint( firstbitlow( mask ) );
-                StoreBufferValue<uint>( clusterAddress, recordOffset + sizeof( ClusterHeader ) + outputIndex * sizeof( uint ), lightIndex );
-                ++outputIndex;
-                mask &= mask - 1;
-            }
-        }
+    ClusterLight item;
+    item.mCenter = mul( camera.mViewMatrix, float4( light.mPosition.xyz, 1.0 ) ).xyz;
+    item.mAxis = dot( axis, axis ) > 0.0 ? normalize( axis ) : float3( 0.0, 0.0, -1.0 );
+    item.mReach = light.mRadius;
+    item.mCosine = clamp( light.mOuterCutOff, 0.001, 1.0 );
+    item.mIsSpot = light.mActiveLightType == LIGHT_TYPE_SPOT;
+    item.mIsOneSided = false;
+
+    if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
+        RasterAreaShape shape = ( RasterAreaShape )uint( light.mPosition.w );
+        item.mReach += GetAreaLightExtent( shape, LoadBufferValue<LightDetails>( frame.mDetails, index * sizeof( LightDetails ) ) );
+        item.mIsOneSided = shape == RasterAreaShape::eRectangle && light.mDirection.w == 0.0;
     }
+
+    BinClusterItem( parameters, camera, item, index, slice );
 }

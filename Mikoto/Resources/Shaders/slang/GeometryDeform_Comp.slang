@@ -25,7 +25,8 @@
 // gathers its own triangles through a vertex -> triangle adjacency of the rest topology, so the
 // pass needs neither atomics nor a second dispatch.
 //
-// Positions land at cache[ offset + v ], normals at cache[ offset + vertexCount + v ].
+// Positions land at cache[ offset + v ], normals at cache[ offset + vertexCount + v ], and the
+// positions they replace at cache[ offset + 2 vertexCount + v ], for motion.
 // Displacement: GPU Gems 2, chapter 18, "Using Vertex Texture Displacement for Realistic Water Rendering".
 
 #include "base/Geometry_Types.slang"
@@ -46,6 +47,7 @@ struct DeformParameters {
     int mHeightTexture;   // negative = no displacement
     uint mHeightUvSet;
     uint mSampler;
+    uint mHasPrevious;    // 0: the cache holds nothing of this mesh yet
 };
 MKT_DECLARE_PUSH_CONSTANT( DeformParameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
@@ -137,6 +139,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     }
 
     RWBufferReference<float4> cache = ( RWBufferReference<float4> )scene.mDeformation;
+    float4 previous = cache[parameters.mOffset + vertex];
+    cache[parameters.mOffset + 2 * parameters.mVertexCount + vertex] = parameters.mHasPrevious != 0 ? previous : float4( position, 1.0 );
     cache[parameters.mOffset + vertex] = float4( position, 1.0 );
     cache[parameters.mOffset + parameters.mVertexCount + vertex] = float4( normal, 0.0 );
 }

@@ -39,6 +39,7 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Application/EditorRestart.hh>
 #include <Application/EditorPaths.hh>
 #include <Application/ModelImport.hh>
 #include <Application/ProjectCreationDialog.hh>
@@ -249,6 +250,12 @@ namespace mikoto::editor {
 
         mContext.mThumbnailRenderer.reset();
 
+        if ( mContext.mImpostorBaker ) {
+            mContext.mImpostorBaker->Shutdown();
+        }
+
+        mContext.mImpostorBaker.reset();
+
         mContext.mDevice = nullptr;
         mContext.mWindow = nullptr;
 
@@ -381,6 +388,10 @@ namespace mikoto::editor {
 
         // Preferences edits the project value. Apply cache-changing import
         // policy here, before panels record previews or scene rendering.
+        if ( const auto &residency{ mContext.mEditorState->mTextureResidency }; residency != asset::AssetRegistryService::Get()->GetResidencySettings() ) {
+            asset::AssetRegistryService::Get()->SetResidencySettings( residency );
+        }
+
         if ( mContext.mProject && asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() != mContext.mProject->GetCompressTextures() ) {
             mContext.mWorkspace->ApplyTextureCompression( mContext.mProject->GetCompressTextures() );
         }
@@ -388,6 +399,27 @@ namespace mikoto::editor {
         // C# and C++ scripts rebuild when they change; running behaviours pick the new build up.
         if ( mContext.mProject ) {
             mContext.mPanelRegistry.Get<CompilerStatusPanel>()->UpdateBuilds();
+        }
+
+        UpdateImpostors();
+    }
+
+    auto EditorLayer::UpdateImpostors() -> void {
+        MKT_BEGIN_PROFILER();
+        auto &queue{ mContext.mEditorState->mImpostorQueue };
+        const auto isOver{ [&]( const asset::AssetHandle<asset::Model> &request ) {
+            if ( auto model{ request.GetIfReady() } ) {
+                mContext.mImpostorBaker->Bake( eastl::move( model ) );
+                return true;
+            }
+
+            return request.GetState() == asset::AssetState::eFailed;
+        } };
+
+        queue.erase( eastl::remove_if( queue.begin(), queue.end(), isOver ), queue.end() );
+
+        for ( const auto &path: mContext.mImpostorBaker->Update() ) {
+            asset::AssetRegistryService::Get()->ReloadModel( asset::AssetRef<asset::Model>{ path } );
         }
     }
 
@@ -682,6 +714,15 @@ namespace mikoto::editor {
             mContext.mWorkspace->OpenProject( path );
         };
 
+        mContext.mEditorState->mCommands.mShowPass = [this]( const eastl::string_view pass ) {
+            mContext.mPanelRegistry.Get<PassVisualizerPanel>()->ShowPass( pass );
+        };
+
+        mContext.mEditorState->mCommands.mRestartWithDebugger = [this]( const renderer::FrameDebuggerType debugger ) {
+            RequestRestart( debugger, mContext.mProject ? mContext.mProject->GetLocation() : filesystem::Path{} );
+            mContext.mWindow->RequestClose();
+        };
+
         mContext.mEditorState->mCommands.mGetTextureCompression = [this] {
             return mContext.mProject && mContext.mProject->GetCompressTextures();
         };
@@ -780,7 +821,7 @@ namespace mikoto::editor {
             .SetName( "Game view" )
             .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
             .SetRenderResolution( settings.mResolution )
-            .SetMultisampling( settings.mMultisampling )
+            .SetMultisampling( renderer::GetSceneMultisampling( settings ) )
             .Build();
 
         // Thumbnails renderer
@@ -798,6 +839,8 @@ namespace mikoto::editor {
         mContext.mEditorState->mGameRenderer = mContext.mGameRenderer.get();
         mContext.mEditorState->mEditorRenderer = mContext.mEditorRenderer.get();
         mContext.mEditorState->mThumbnailRenderer = mContext.mThumbnailRenderer.get();
+        mContext.mImpostorBaker = eastl::make_unique<renderer::ImpostorBaker>( *renderer::RenderSystem::Get()->GetGpuDevice() );
+        mContext.mEditorState->mImpostorBaker = mContext.mImpostorBaker.get();
         // The physics debug renderer lives in the renderer.
         mContext.mEditorState->mPhysicsDebugRendererSimple = renderer::RenderSystem::Get().GetPhysicsDebugRenderer();
 
@@ -881,6 +924,7 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<GpuProfilerPanel>( GpuProfilerPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
             .mGpuDevice = mContext.mDevice,
             .mGroup = "Diagnostics",
             .mIsToggleable = true } );
@@ -1182,6 +1226,12 @@ namespace mikoto::editor {
             mContext.mPanelRegistry.Get<GpuProfilerPanel>()->SetVisible( true );
         },
             "gpu_profiler_title" );
+
+        mContext.mActionManager->Bind( platform::KeyCode::Key_Period, platform::ModKey::eControl | platform::ModKey::eShift, [this]() {
+            auto &detail{ mContext.mEditorState->mGpuOverlay };
+            detail = static_cast<renderer::GpuOverlayDetail>( ( static_cast<core::u32>( detail ) + 1 ) % static_cast<core::u32>( renderer::GpuOverlayDetail::eCount ) );
+        },
+            "shortcut_gpu_overlay" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_1, platform::ModKey::eControl, [this]() {
             MKT_CORE_LOGGER_DEBUG( "You pressed Ctrl + 1 (Translation Guizmo)" );

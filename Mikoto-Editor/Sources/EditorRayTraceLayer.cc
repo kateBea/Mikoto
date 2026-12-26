@@ -278,7 +278,11 @@ namespace mikoto::editor {
                 mCommands->Open( { .mScopeName = "Hardware Ray Tracing Showcase" } );
 
                 if ( mBuildPending ) {
-                    mCommands->Build( mTopLevel.GetPtr() );
+                    // The scene refers to the mesh, so the mesh comes first.
+                    for ( auto *structure: { mBottomLevel.GetPtr(), mTopLevel.GetPtr() } ) {
+                        const renderer::rhi::AccelStructureBuild build{ .mStructure = structure };
+                        mCommands->Build( { &build, 1 } );
+                    }
                 }
 
                 mCommands->SetBarrier( renderer::rhi::BarrierDescription{}
@@ -358,7 +362,7 @@ namespace mikoto::editor {
         mGeometryLayout.Reset();
 
         if ( mSceneTable && mSceneIndex != kInvalidBindingItemIndex ) {
-            mSceneTable->ReleaseIndex( mSceneIndex, ResourceType::eRayTracingAccelStruct, MKT_ACCELERATION_STRUCTURE_BINDING );
+            mDevice->ReleaseDescriptorTableIndex( mSceneTable, MKT_ACCELERATION_STRUCTURE_BINDING, mSceneIndex );
             mSceneIndex = kInvalidBindingItemIndex;
         }
 

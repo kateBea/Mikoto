@@ -482,6 +482,24 @@ namespace mikoto::renderer::d3d12 {
             case rhi::Format::eD32S8:
                 return DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
 
+                // 8-bit UNORM, read as linear light
+            case rhi::Format::eSRGBA8_UNORM:
+                return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+            case rhi::Format::eSBGRA8_UNORM:
+                return DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+            case rhi::Format::eBGRX8_UNORM:
+                return DXGI_FORMAT_B8G8R8X8_UNORM;
+            case rhi::Format::eSBGRX8_UNORM:
+                return DXGI_FORMAT_B8G8R8X8_UNORM_SRGB;
+
+                // Packed into 16 bits
+            case rhi::Format::eBGRA4_UNORM:
+                return DXGI_FORMAT_B4G4R4A4_UNORM;
+            case rhi::Format::eB5G6R5_UNORM:
+                return DXGI_FORMAT_B5G6R5_UNORM;
+            case rhi::Format::eB5G5R5A1_UNORM:
+                return DXGI_FORMAT_B5G5R5A1_UNORM;
+
                 // BC compressed
             case rhi::Format::eBC1_UNORM:
                 return DXGI_FORMAT_BC1_UNORM;

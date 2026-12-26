@@ -45,6 +45,10 @@ namespace mikoto::material::graph {
     static constexpr core::float4 kDefaultBaseColor{ 0.8f, 0.8f, 0.8f, 1.0f };
     static constexpr core::f32 kDefaultRoughness{ 0.3f };
     static constexpr core::f32 kHalf{ 0.5f };
+
+    // The Eye node's defaults.
+    static constexpr core::float4 kScleraColor{ 0.78f, 0.74f, 0.7f, 1.0f };
+    static constexpr core::float4 kIrisColor{ 0.12f, 0.2f, 0.26f, 1.0f };
     static constexpr core::float4 kFlatNormal{ 0.5f, 0.5f, 1.0f, 0.0f };
 
     auto GetDomainName( MaterialDomain domain ) -> eastl::string_view {
@@ -229,6 +233,99 @@ namespace mikoto::material::graph {
         context.mOutputs.push_back( context.mBuilder.Swizzle( context.mOutputs.front(), "a" ) );
     }
 
+    // Air to aqueous humor.
+    static constexpr core::f32 kEyeRefraction{ 1.0f / 1.336f };
+
+    // How far across the iris the pupil reaches in a texture; Pupil Size stretches it from there.
+    static constexpr core::f32 kEyeTexturePupil{ 0.3f };
+
+    // Softness of the pupil's edge, and the fibers of the drawn iris: how many around it, along it, and how strong.
+    static constexpr core::f32 kEyePupilSoftness{ 0.06f };
+    static constexpr core::f32 kEyeFibers{ 9.0f };
+    static constexpr core::f32 kEyeFiberLength{ 1.5f };
+    static constexpr core::f32 kEyeFiberContrast{ 1.1f };
+    static constexpr core::u32 kEyeFiberOctaves{ 3 };
+
+    // The drawn iris is this much brighter at the pupil, and darker by the same at its edge.
+    static constexpr core::f32 kEyeIrisGradient{ 0.35f };
+
+    // An eyeball whose iris is centered in the texture. The view ray bends at the cornea and lands on a plane behind it,
+    // so the pupil stays deep in the eye, as Jimenez et al. describe for real-time characters:
+    // https://www.iryoku.com/downloads/Next-Generation-Character-Rendering-v6.pptx
+    static auto EmitEye( NodeEmitContext &context ) -> void {
+        auto &builder{ context.mBuilder };
+        const auto &in{ context.mInputs };
+        const auto uv{ in[0] };
+        const auto scleraColor{ in[1] };
+        const auto irisColor{ in[2] };
+        const auto irisRadius{ in[3] };
+        const auto pupilSize{ in[4] };
+        const auto irisDepth{ in[5] };
+        const auto limbusWidth{ in[6] };
+        const auto limbusDarkness{ in[7] };
+
+        const auto number{ [&builder]( core::f32 value ) { return builder.Constant( Value::Float( value ) ); } };
+        const auto unary{ [&builder]( IROp op, IRValue a ) { return builder.Emit( op, eastl::array{ a } ); } };
+        const auto binary{ [&builder]( IROp op, IRValue a, IRValue b ) { return builder.Emit( op, eastl::array{ a, b } ); } };
+        const auto ternary{ [&builder]( IROp op, IRValue a, IRValue b, IRValue c ) { return builder.Emit( op, eastl::array{ a, b, c } ); } };
+
+        const auto one{ number( 1.0f ) };
+        const auto middle{ builder.Constant( Value::Vector( 2, core::float4{ kHalf } ) ) };
+
+        // Across the cornea: 0 in the middle, 1 at the limbus, where it meets the white.
+        const auto surface{ binary( IROp::eSubtract, uv, middle ) };
+        const auto across{ binary( IROp::eDivide, unary( IROp::eLength, surface ), irisRadius ) };
+        const auto edge{ binary( IROp::eSubtract, one, limbusWidth ) };
+        const auto iris{ unary( IROp::eOneMinus, ternary( IROp::eSmoothStep, edge, one, across ) ) };
+
+        // Refraction in tangent space: t = -eta v.xy, t.z = -sqrt( 1 - eta^2 ( 1 - v.z^2 ) ).
+        const auto toTangent{ static_cast<core::u32>( MaterialSpace::eWorld ) << 8u | static_cast<core::u32>( MaterialSpace::eTangent ) };
+        const auto view{ builder.Emit( IROp::eTransform, eastl::array{ builder.Input( I::eCameraVector ) }, toTangent ) };
+        const auto along{ builder.Swizzle( view, "xy" ) };
+        const auto sideways{ binary( IROp::eDot, along, along ) };
+        const auto down{ binary( IROp::ePower, unary( IROp::eOneMinus, binary( IROp::eMultiply, sideways, number( kEyeRefraction * kEyeRefraction ) ) ), number( kHalf ) ) };
+        const auto slope{ binary( IROp::eDivide, binary( IROp::eMultiply, along, number( -kEyeRefraction ) ), down ) };
+
+        // The cornea bulges, so the iris lies deepest in the middle and touches it at the limbus.
+        const auto bulge{ unary( IROp::eSaturate, unary( IROp::eOneMinus, binary( IROp::eMultiply, across, across ) ) ) };
+        const auto depth{ binary( IROp::eMultiply, binary( IROp::eMultiply, irisDepth, irisRadius ), bulge ) };
+        const auto seen{ binary( IROp::eAdd, surface, binary( IROp::eMultiply, slope, depth ) ) };
+
+        const auto distance{ binary( IROp::eMaximum, unary( IROp::eLength, seen ), number( 1e-5f ) ) };
+        const auto direction{ binary( IROp::eDivide, seen, distance ) };
+        const auto radius{ binary( IROp::eDivide, distance, irisRadius ) };
+
+        // From the pupil's edge to the limbus: 0 to 1.
+        const auto ring{ unary( IROp::eSaturate, binary( IROp::eDivide, binary( IROp::eSubtract, radius, pupilSize ),
+            binary( IROp::eMaximum, unary( IROp::eOneMinus, pupilSize ), number( 1e-3f ) ) ) ) };
+        const auto hole{ unary( IROp::eSaturate, binary( IROp::eDivide, radius, binary( IROp::eMaximum, pupilSize, number( 1e-3f ) ) ) ) };
+        const auto pupil{ unary( IROp::eOneMinus, ternary( IROp::eSmoothStep, binary( IROp::eSubtract, pupilSize, number( kEyePupilSoftness ) ), pupilSize, radius ) ) };
+
+        // Where a texture of an eye shows this place: its pupil widens and narrows with Pupil Size.
+        const auto textured{ binary( IROp::eAdd, binary( IROp::eMultiply, hole, number( kEyeTexturePupil ) ), binary( IROp::eMultiply, ring, number( 1.0f - kEyeTexturePupil ) ) ) };
+        const auto inside{ binary( IROp::eAdd, middle, binary( IROp::eMultiply, direction, binary( IROp::eMultiply, textured, irisRadius ) ) ) };
+        const auto place{ ternary( IROp::eLerp, uv, inside, binary( IROp::eStep, across, one ) ) };
+
+        // A drawn iris, for eyes without a texture: fibers run from the pupil outwards.
+        const auto fiberPlace{ binary( IROp::eAppend, binary( IROp::eMultiply, direction, number( kEyeFibers ) ), binary( IROp::eMultiply, ring, number( kEyeFiberLength ) ) ) };
+        const auto noise{ builder.Emit( IROp::eMaterialXFractal, eastl::array{ fiberPlace, number( 2.0f ), number( kHalf ) }, PackMaterialXNoise( 3, 1, false, kEyeFiberOctaves ) ) };
+        const auto fibers{ binary( IROp::eAdd, one, binary( IROp::eMultiply, noise, number( kEyeFiberContrast ) ) ) };
+        const auto gradient{ ternary( IROp::eLerp, number( 1.0f + kEyeIrisGradient ), number( 1.0f - kEyeIrisGradient ), ring ) };
+        const auto drawn{ binary( IROp::eMultiply, irisColor, binary( IROp::eMultiply, binary( IROp::eMaximum, fibers, number( 0.0f ) ), gradient ) ) };
+        const auto pupiled{ binary( IROp::eMultiply, drawn, unary( IROp::eOneMinus, pupil ) ) };
+
+        // The dark ring lies where cornea and white overlap: 1 in the middle of it.
+        const auto off{ unary( IROp::eSaturate, binary( IROp::eDivide, unary( IROp::eAbsolute, binary( IROp::eSubtract, across, edge ) ), binary( IROp::eMaximum, limbusWidth, number( 1e-3f ) ) ) ) };
+        const auto limbus{ unary( IROp::eOneMinus, binary( IROp::eMultiply, limbusDarkness, unary( IROp::eOneMinus, ternary( IROp::eSmoothStep, number( 0.0f ), one, off ) ) ) ) };
+
+        const auto color{ binary( IROp::eMultiply, ternary( IROp::eLerp, scleraColor, pupiled, iris ), limbus ) };
+        context.mOutputs.push_back( builder.Convert( color, T::eColor ) );
+        context.mOutputs.push_back( place );
+        context.mOutputs.push_back( iris );
+        context.mOutputs.push_back( pupil );
+        context.mOutputs.push_back( limbus );
+    }
+
     // The emission luminance pin is in nits; the closure carries shader units, as the material
     // record's radiance does ( kPhotometricScale: 10,000 nits read as 1 ).
     static auto EmitOpenPbr( NodeEmitContext &context ) -> void {
@@ -297,6 +394,9 @@ namespace mikoto::material::graph {
             InputNode( "Input.VertexColor", "Vertex Color", T::eColor, &EmitInput<I::eVertexColor>, kShaded ),
             InputNode( "Input.CameraVector", "Camera Vector", T::eFloat3, &EmitInput<I::eCameraVector> ),
             InputNode( "Input.Time", "Time", T::eFloat, &EmitInput<I::eTime> ),
+            InputNode( "Input.StrandPosition", "Strand Position", T::eFloat, &EmitInput<I::eStrandPosition>, kShaded ),
+            InputNode( "Input.StrandRandom", "Strand Random", T::eFloat, &EmitInput<I::eStrandRandom>, kShaded ),
+            InputNode( "Input.StrandLength", "Strand Length", T::eFloat, &EmitInput<I::eStrandLength>, kShaded ),
             InputNode( "Input.ScreenPosition", "Screen Position", T::eFloat2, &EmitInput<I::eScreenPosition> ),
             InputNode( "Input.SceneColor", "Scene Color", T::eColor, &EmitInput<I::eSceneColor>, kPostProcess ),
             InputNode( "Input.SceneDepth", "Scene Depth", T::eFloat, &EmitInput<I::eSceneDepth>, kPostProcess ),
@@ -400,6 +500,20 @@ namespace mikoto::material::graph {
 
             { "Procedural.ColorRamp", "Color Ramp", C::eProcedural, kAllDomains,
                 { Pin( "Factor", T::eFloat, Value::Float( kHalf ) ) }, { Out( "Color", T::eColor ), Out( "Alpha", T::eFloat ) }, &EmitColorRampAlpha },
+
+            // UV, Iris, Pupil and Limbus are for eyes with textures of their own; Color is a drawn eye.
+            { kEyeNode, "Eye", C::eProcedural, kShaded,
+                {
+                    FromInput( "UV", T::eFloat2, I::eUV0 ),
+                    Pin( "Sclera Color", T::eColor, Value::Color( kScleraColor ) ),
+                    Pin( "Iris Color", T::eColor, Value::Color( kIrisColor ) ),
+                    Pin( "Iris Radius", T::eFloat, Value::Float( 0.15f ) ),
+                    Pin( "Pupil Size", T::eFloat, Value::Float( 0.35f ) ),
+                    Pin( "Iris Depth", T::eFloat, Value::Float( 0.5f ) ),
+                    Pin( "Limbus Width", T::eFloat, Value::Float( 0.12f ) ),
+                    Pin( "Limbus Darkness", T::eFloat, Value::Float( 0.7f ) ),
+                },
+                { Out( kEyeColorPin, T::eColor ), Out( "UV", T::eFloat2 ), Out( "Iris", T::eFloat ), Out( "Pupil", T::eFloat ), Out( "Limbus", T::eFloat ) }, &EmitEye },
 
             // Shaders ( closures )
             // Pins in kOpenPbrSurfacePins' order. Linked, a pin overrides the material's own value;

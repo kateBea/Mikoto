@@ -33,7 +33,7 @@
 
 namespace mikoto::renderer::d3d12 {
 
-    // Plane views retain this allocation through their last graphics submission.
+    // The plane views hold this allocation.
     class VideoImageStorage final : public rhi::DeviceObject {
     public:
         VideoImageStorage( core::u32 width, core::u32 height, D3D12_RESOURCE_FLAGS flags, core::u32 layers = 1 );

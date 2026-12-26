@@ -39,6 +39,10 @@ namespace mikoto::renderer {
         return mResources.GrowBuffer( buffer, bytes );
     }
 
+    auto FGResourcePreparationContext::ResizeTexture( FGTextureHandle texture, core::u32 width, core::u32 height ) -> void {
+        mResources.ResizeTexture( texture, width, height );
+    }
+
     auto FGResourcePreparationContext::GetDeviceBufferAddress( FGBufferHandle buffer ) -> rhi::DeviceAddress {
         return mResources.GetGpuDeviceAddress( buffer );
     }
@@ -172,7 +176,6 @@ namespace mikoto::renderer {
             if ( imported != mImportedResources.end() && imported->second == entry.mResourceID ) {
                 mImportedResources.erase( imported );
             }
-            mReplacedResources.push_back( entry.mResource );
         }
 
         entry.mResource = eastl::move( resource );
@@ -203,24 +206,6 @@ namespace mikoto::renderer {
         }
     }
 
-    auto FGResourceManager::IsResourceReferenced( const core::Resource *resource ) const -> bool {
-        const std::lock_guard lock{ mResourceMutex };
-        for ( const auto &[handle, entry]: mResources ) {
-            if ( entry->mResource.GetPtr() == resource ) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    auto FGResourceManager::GetReplacedResources() -> eastl::vector<core::Ref<core::Resource>> {
-        const std::lock_guard lock{ mResourceMutex };
-        eastl::vector<core::Ref<core::Resource>> resources{};
-        resources.swap( mReplacedResources );
-        return resources;
-    }
-
     auto FGResourceManager::Free( FGResourceHandle handle ) -> bool {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mResourceMutex };
@@ -228,10 +213,6 @@ namespace mikoto::renderer {
 
         if ( found == mResources.end() ) {
             return false;
-        }
-
-        if ( found->second->mResource ) {
-            mReplacedResources.push_back( found->second->mResource );
         }
 
         const auto imported{ mImportedResources.find( found->second->mResource.GetPtr() ) };
@@ -244,7 +225,6 @@ namespace mikoto::renderer {
             mImportedResources.erase( imported );
         }
 
-        // Descriptor lifetime is managed separately from this virtual resource record.
         mBufferImports.erase( handle );
         mAccelerationImports.erase( handle );
         mResources.erase( found );
@@ -258,7 +238,6 @@ namespace mikoto::renderer {
         // The kept history holds the only reference left: the owner released the resource.
         for ( auto entry{ mRetiredImports.begin() }; entry != mRetiredImports.end(); ) {
             if ( entry->second.mResource->GetRefCount() == 1 ) {
-                mReplacedResources.push_back( eastl::move( entry->second.mResource ) );
                 entry = mRetiredImports.erase( entry );
                 continue;
             }
@@ -293,6 +272,27 @@ namespace mikoto::renderer {
         if ( resource.mSharedBuffer ) {
             resource.mSharedBuffer->mBuffer = replacement;
         }
+        resource.GetBarrierHistory() = {};
+    }
+
+    auto FGResourceManager::ResizeTexture( FGTextureHandle handle, core::u32 width, core::u32 height ) -> void {
+        auto &resource{ Get( handle.mHandle ) };
+        const renderer::rhi::TextureHandle old{ resource.mResource };
+
+        if ( old->GetWidth() == width && old->GetHeight() == height ) {
+            return;
+        }
+
+        RefreshImportedResource( resource, mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+            .SetName( old->GetDebugName() )
+            .SetWidth( width )
+            .SetHeight( height )
+            .SetDepth( old->GetDepth() )
+            .SetMipCount( old->GetMipLevelCount() )
+            .SetDimensions( old->GetDimension() )
+            .SetMultisampling( old->GetSampleCount() )
+            .SetUsage( old->GetTextureUsage() )
+            .SetFormat( old->GetFormat() ) ) );
         resource.GetBarrierHistory() = {};
     }
 

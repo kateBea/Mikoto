@@ -67,35 +67,6 @@ namespace mikoto::renderer {
         return renderer::rhi::ShaderType::eInvalid;
     }
 
-    auto FrameGraph::CollectRetiredResources() -> void {
-        const auto completed{ mFence->GetCompletionValue() };
-
-        for ( auto entry{ mRetiredResources.begin() }; entry != mRetiredResources.end(); ) {
-            if ( entry->mFenceValue <= completed ) {
-                // A physical allocation can be aliased or republished while
-                // this fence is pending. Its live descriptor must stay cached.
-                if ( mDescriptorAllocator && !mResourceManager->IsResourceReferenced( entry->mResource.GetPtr() ) ) {
-                    mDescriptorAllocator->ReleaseResource( entry->mResource.GetPtr() );
-                }
-                entry = mRetiredResources.erase( entry );
-            }
-            else {
-                ++entry;
-            }
-        }
-
-        if ( !mDescriptorAllocator ) {
-            return;
-        }
-
-        for ( const auto *texture: mDescriptorAllocator->TakeUnusedTextures( completed ) ) {
-            // One the graph uses as well leaves with its import.
-            if ( !mResourceManager->IsResourceReferenced( texture ) ) {
-                mDescriptorAllocator->ReleaseResource( texture );
-            }
-        }
-    }
-
     auto FrameGraph::CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle {
         MKT_BEGIN_PROFILER();
         const auto &pipelineDescription{ mNodeControl->mResources.at( pipeline.mHandle ) };
@@ -457,6 +428,7 @@ namespace mikoto::renderer {
             .SetMinFilter( desc.mMinFilter )
             .SetMipLevels( desc.mMipLevels )
             .SetMaxAnisotropy( desc.mMaxAnisotropy )
+            .SetMipBias( desc.mMipBias )
             .SetWrapU( desc.mWrapU )
             .SetWrapV( desc.mWrapV )
             .SetWrapW( desc.mWrapW ) };
@@ -580,6 +552,7 @@ namespace mikoto::renderer {
                 .SetTopology( desc.mTopology )
                 .SetCullMode( desc.mCullMode )
                 .SetMultisampling( desc.mMultisampling )
+                .SetAlphaToCoverage( desc.mAlphaToCoverage )
                 .SetPolygonMode( desc.mPolygonMode )
                 .SetAlphaBlendState( desc.mAlphaBlendState )
                 .SetDepthTest( desc.mEnableDepthTest )

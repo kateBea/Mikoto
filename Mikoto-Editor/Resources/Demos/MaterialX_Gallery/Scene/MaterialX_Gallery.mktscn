@@ -8,6 +8,54 @@
   "ToneMapping": 0,
   "Objects": [
     {
+      "Type": 0,
+      "ID": 64,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
+    {
       "Type": 5,
       "ID": 1,
       "TagComponent": {
@@ -138,166 +186,6 @@
     },
     {
       "Type": 5,
-      "ID": 4,
-      "TagComponent": {
-        "Name": "Intro / black wall",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -18,
-          1.9,
-          -4.2
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          2.6,
-          1.7,
-          0.08
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "MeshComponent": {
-        "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Box.gltf"
-      },
-      "MaterialComponent": {
-        "Reference": 1
-      },
-      "BoxColliderComponent": {
-        "HalfExtents": [
-          1,
-          1,
-          1
-        ],
-        "Offset": [
-          0,
-          0,
-          0
-        ],
-        "Trigger": false
-      },
-      "RigidBodyComponent": {
-        "BodyType": 0,
-        "Mass": 1,
-        "UseGravity": false,
-        "Friction": 0.8,
-        "Restitution": 0
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 5,
-      "TagComponent": {
-        "Name": "Intro / heading",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -20.3,
-          3.3,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "MATERIALX IN THE MATERIAL GRAPH",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
-        "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.25,
-        "Alignment": 0,
-        "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 6,
-      "TagComponent": {
-        "Name": "Intro / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -20.3,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "MaterialX .mtlx documents import into Mikoto's material graph\n( double-click one in the Content Browser ) and export back.\nMaterialX's noise library is ported node for node, so these\nmaterials match other MaterialX renderers, in raster, in the\npath tracer and in the compatibility renderer.\n\nEvery material here is a graph: double-click it in\nAssets/Materials to open the editor and its generated code.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
-          0.93,
-          0.95,
-          1.0,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 5,
       "ID": 7,
       "TagComponent": {
         "Name": "Perlin / black wall",
@@ -305,8 +193,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -12,
-          1.9,
+          -12.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -315,8 +203,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.0404,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -359,9 +247,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -14.299999999999999,
+          -12.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -377,74 +265,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "1  ·  PERLIN NOISE",
+        "Contents": "Perlin noise",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 9,
-      "TagComponent": {
-        "Name": "Perlin / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -14.299999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Left: 3D Perlin through a sharp colour ramp, as marble veins.\nRight: the same node in 2D mode ( reads Position.xy, like\nMaterialX's texcoord noise ): it streaks along z.\n\nPerlin lies around zero, so both pass through Remap01, a\nmaterial function ( Remap01.mfunc ) called from the graph.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -641,8 +476,8 @@
       },
       "TransformComponent": {
         "Position": [
-          -6,
-          1.9,
+          -6.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -651,8 +486,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.1184,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -695,9 +530,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -8.299999999999999,
+          -6.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -713,74 +548,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "2  ·  FRACTAL NOISE",
+        "Contents": "Fractal noise",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 16,
-      "TagComponent": {
-        "Name": "Fractal / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -8.299999999999999,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Six octaves of Perlin, each at twice the frequency ( lacunarity\n2 ) and half the amplitude ( diminish 0.5 ), ramped to rock.\n\nOctaves are a node setting; lacunarity and diminish are pins\nyou can drive from other nodes.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -889,8 +671,8 @@
       },
       "TransformComponent": {
         "Position": [
-          0,
-          1.9,
+          0.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -899,8 +681,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          0.8844,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -943,9 +725,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -2.3000000000000003,
+          0.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -961,74 +743,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "3  ·  CELL NOISE",
+        "Contents": "Cell noise",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 21,
-      "TagComponent": {
-        "Name": "Cells / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          -2.3000000000000003,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "One random value per unit cell, no interpolation: a stepped\ncolour ramp turns it into a mosaic of four tiles.\n\nCell noise already lies in [ 0, 1 ), so it skips the remap.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1137,8 +866,8 @@
       },
       "TransformComponent": {
         "Position": [
-          6,
-          1.9,
+          6.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -1147,8 +876,8 @@
           0
         ],
         "Scale": [
-          2.6,
-          1.7,
+          1.1093,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1191,9 +920,9 @@
       },
       "TransformComponent": {
         "Position": [
-          3.6999999999999997,
+          6.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -1209,74 +938,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "4  ·  WORLEY NOISE",
+        "Contents": "Worley noise",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 26,
-      "TagComponent": {
-        "Name": "Worley / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          3.6999999999999997,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Left: the distance to the nearest feature point ( F1 ) drives\nboth the base colour and an emission ramp: glowing cracks.\nRight: solid cells, each cell's random value instead of the\ndistance ( a node setting ).\n\nThe Distances output also carries F2 and F3.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1473,8 +1149,8 @@
       },
       "TransformComponent": {
         "Position": [
-          13,
-          1.9,
+          13.0,
+          3.391,
           -4.2
         ],
         "Rotation": [
@@ -1483,8 +1159,8 @@
           0
         ],
         "Scale": [
-          3.6,
-          1.7,
+          1.9725,
+          0.3,
           0.08
         ],
         "Uniform Scale": false
@@ -1527,9 +1203,9 @@
       },
       "TransformComponent": {
         "Position": [
-          9.700000000000001,
+          13.0,
           3.3,
-          -4.1000000000000005
+          -4.09
         ],
         "Rotation": [
           0,
@@ -1545,74 +1221,21 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "5  ·  PARAMETERS AND INSTANCES",
+        "Contents": "Parameters and instances",
         "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
-        "Size": 0.24,
-        "WorldSize": 0.24,
+        "Size": 0.26,
+        "WorldSize": 0.26,
         "ScreenSize": 32,
         "Spacing": 0,
         "WorldSpacing": 0,
         "ScreenSpacing": 0,
         "LineSpacing": 1.25,
-        "Alignment": 0,
+        "Alignment": 1,
         "Color": [
-          1.0,
-          0.82,
-          0.55,
-          1.0
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ]
-      }
-    },
-    {
-      "Type": 4,
-      "ID": 33,
-      "TagComponent": {
-        "Name": "Instances / text",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          9.700000000000001,
-          2.9,
-          -4.1000000000000005
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "Noise_Master exposes Tint A, Tint B, Scale and Roughness as\nparameters. The four spheres are instances: each file stores\nonly its parent and the values it overrides, like MaterialX\nvariants ( which import as instances ).\n\nEdit Noise_Master and every instance follows; edit an\ninstance's values in the inspector without touching the graph.",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": true,
-        "Size": 0.11,
-        "WorldSize": 0.11,
-        "ScreenSize": 32,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.3,
-        "Alignment": 0,
-        "Color": [
+          0.92,
           0.93,
           0.95,
-          1.0,
           1.0
         ],
         "OutlineWidth": 0.0,
@@ -1977,66 +1600,6 @@
       }
     },
     {
-      "Type": 4,
-      "ID": 42,
-      "TagComponent": {
-        "Name": "Screen controls",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0,
-          0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "TextComponent": {
-        "Contents": "MATERIALX GALLERY   |   WASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset   |   double-click a material to open its graph",
-        "FontPath": "engine:/Fonts/Inter/static/Inter-Regular.ttf",
-        "IsWorldText": false,
-        "Size": 18,
-        "WorldSize": 1,
-        "ScreenSize": 18,
-        "Spacing": 0,
-        "WorldSpacing": 0,
-        "ScreenSpacing": 0,
-        "LineSpacing": 1.25,
-        "Alignment": 0,
-        "Color": [
-          0.04,
-          0.04,
-          0.05,
-          1
-        ],
-        "OutlineWidth": 0.0,
-        "OutlineColor": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "BackgroundColor": [
-          0.72,
-          0.73,
-          0.75,
-          0.55
-        ],
-        "BackgroundPadding": 10
-      }
-    },
-    {
       "Type": 6,
       "ID": 43,
       "TagComponent": {
@@ -2081,8 +1644,6 @@
           0.05,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         },
@@ -2254,12 +1815,569 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
-        "ClassName": "ThirdPersonPlayer",
-        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "Perlin / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.8904,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
       }
+    },
+    {
+      "Type": 5,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "Perlin / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -11.1096,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "Fractal / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.9684,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "Fractal / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.0316,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "Cells / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.7344,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 53,
+      "TagComponent": {
+        "Name": "Cells / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.7344,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "Worley / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0407,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "Worley / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.9593,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "Instances / black wall / left post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.1775,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "Instances / black wall / right post",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          14.8225,
+          1.5455,
+          -4.22
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.05,
+          1.5455,
+          0.05
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 59,
+          "TagComponent": {
+            "Name": "Station / Perlin noise",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -12.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Perlin noise\",\"Order\":1,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 60,
+          "TagComponent": {
+            "Name": "Station / Fractal noise",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -6.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Fractal noise\",\"Order\":2,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 61,
+          "TagComponent": {
+            "Name": "Station / Cell noise",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Cell noise\",\"Order\":3,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 62,
+          "TagComponent": {
+            "Name": "Station / Worley noise",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              6.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Worley noise\",\"Order\":4,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 63,
+          "TagComponent": {
+            "Name": "Station / Parameters and instances",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              13.0,
+              0.0,
+              -0.7
+            ],
+            "Rotation": [
+              0,
+              0.0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Parameters and instances\",\"Order\":5,\"Size\":[8,5,10],\"Stand\":[0.0,0.0,3.0],\"Target\":[0.0,1.5,-3.5]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

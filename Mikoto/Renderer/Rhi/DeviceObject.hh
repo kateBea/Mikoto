@@ -142,12 +142,18 @@ namespace mikoto::renderer::rhi {
          */
         auto Initialize() -> void override = 0;
 
+        /** Hands the object to its device, which destroys it once no recording can use it. */
+        auto OnUnreferenced() const noexcept -> void override;
+
         /**
          * Releases the native backend resource owned by this object.
          */
         auto Destroy() -> void override = 0;
 
     protected:
+        /** For what recordings never name, or what has to be gone at once: command lists, queues, swap chains and their images. */
+        bool mIsDestroyedAtOnce{};
+
         IGpuDevice* mDevice{};
         eastl::string mDebugName{};
         ResourceType mResourceType{ ResourceType::eInvalid };
@@ -156,6 +162,15 @@ namespace mikoto::renderer::rhi {
         // lives in memory "only accessible by device"
         HeapType mHeapType{ HeapType::eDeviceLocal };
         AccessType mCpuAccess{ AccessType::eNone };
+
+    private:
+        friend class ResourceLifetimes;
+
+        static constexpr core::u64 kNotRetired{ ~core::u64{} };
+
+    private:
+        // The newest recording when the last handle went, under the lock of ResourceLifetimes.
+        mutable core::u64 mRetiredAt{ kNotRetired };
     };
 
     using DeviceObjectHandle = core::Ref<DeviceObject>;

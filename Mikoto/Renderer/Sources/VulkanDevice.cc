@@ -76,147 +76,6 @@
 
 namespace mikoto::renderer::vulkan {
 
-    static auto GetRangeEnd( core::u32 base, core::u32 count ) -> core::u64 {
-        if ( count == std::numeric_limits<core::u32>::max() ) {
-            return std::numeric_limits<core::u64>::max();
-        }
-        return core::u64{ base } + count;
-    }
-
-    static auto Covers( const rhi::TextureSubresourceSet& outer, const rhi::TextureSubresourceSet& inner ) -> bool {
-        return outer.mBaseMipLevel <= inner.mBaseMipLevel &&
-               outer.mBaseArraySlice <= inner.mBaseArraySlice &&
-               GetRangeEnd( outer.mBaseMipLevel, outer.mNumMipLevels ) >= GetRangeEnd( inner.mBaseMipLevel, inner.mNumMipLevels ) &&
-               GetRangeEnd( outer.mBaseArraySlice, outer.mNumArraySlices ) >= GetRangeEnd( inner.mBaseArraySlice, inner.mNumArraySlices );
-    }
-
-    static auto Overlaps( const rhi::TextureSubresourceSet& left, const rhi::TextureSubresourceSet& right ) -> bool {
-        return left.mBaseMipLevel < GetRangeEnd( right.mBaseMipLevel, right.mNumMipLevels ) &&
-               right.mBaseMipLevel < GetRangeEnd( left.mBaseMipLevel, left.mNumMipLevels ) &&
-               left.mBaseArraySlice < GetRangeEnd( right.mBaseArraySlice, right.mNumArraySlices ) &&
-               right.mBaseArraySlice < GetRangeEnd( left.mBaseArraySlice, left.mNumArraySlices );
-    }
-
-    auto CommandListResources::Reserve( core::usize count ) -> void {
-        mResources.reserve( count );
-    }
-
-    auto CommandListResources::Retain( const rhi::DeviceObject* resource ) -> void {
-        if ( !resource ) {
-            return;
-        }
-
-        const auto [entry, inserted]{ mResources.try_emplace( resource ) };
-        if ( inserted ) {
-            entry->second.mResource = const_cast<rhi::DeviceObject*>( resource );
-        }
-    }
-
-    auto CommandListResources::Record( const rhi::BarrierDescription& barriers ) -> void {
-        for ( const auto& barrier: barriers.mBuffers ) {
-            if ( !barrier.mBuffer ) {
-                continue;
-            }
-            Retain( barrier.mBuffer );
-            auto& record{ mResources.at( barrier.mBuffer ) };
-            rhi::ResourceUsage next{
-                .mStages = barrier.mStageAfter,
-                .mAccess = barrier.mAccessAfter,
-            };
-            // Preserve outstanding readers when a later write needs to wait for
-            // more than the most recently recorded shader/transfer stage.
-            if ( record.mUsage &&
-                 ( barrier.mRange.mByteOffset != 0 ||
-                     ( barrier.mRange.mByteSize != 0 && barrier.mRange.mByteSize != ~core::u64{} ) ||
-                     ( !( record.mUsage->mAccess & rhi::BarrierAccessFlagsBits::Writes ) && !( next.mAccess & rhi::BarrierAccessFlagsBits::Writes ) ) ) ) {
-                next.mStages |= record.mUsage->mStages;
-                next.mAccess |= record.mUsage->mAccess;
-            }
-            record.mUsage = next;
-        }
-
-        for ( const auto& barrier: barriers.mTextures ) {
-            if ( !barrier.mTexture ) {
-                continue;
-            }
-            Retain( barrier.mTexture );
-            auto& record{ mResources.at( barrier.mTexture ) };
-            rhi::ResourceUsage next{
-                .mStages = barrier.mStageAfter,
-                .mAccess = barrier.mAccessAfter,
-                .mLayout = barrier.mLayoutAfter,
-            };
-            auto& uses{ record.mTextureUsages };
-            for ( const auto& previous: uses ) {
-                if ( Overlaps( previous.mSubresources, barrier.mSubresourceSet ) &&
-                     previous.mUsage.mLayout == next.mLayout &&
-                     !( previous.mUsage.mAccess & rhi::BarrierAccessFlagsBits::Writes ) &&
-                     !( next.mAccess & rhi::BarrierAccessFlagsBits::Writes ) ) {
-                    next.mStages |= previous.mUsage.mStages;
-                    next.mAccess |= previous.mUsage.mAccess;
-                }
-            }
-            // Keep overlapping partial uses: changing one mip must not claim
-            // that the remaining mips acquired its layout. A whole-range use
-            // replaces covered records and bounds storage during long recordings.
-            for ( auto entry{ uses.begin() }; entry != uses.end(); ) {
-                if ( Covers( barrier.mSubresourceSet, entry->mSubresources ) ) {
-                    entry = uses.erase( entry );
-                }
-                else {
-                    ++entry;
-                }
-            }
-            uses.push_back( RecordedTextureUsage{
-                .mSubresources = barrier.mSubresourceSet,
-                .mUsage = next,
-            } );
-        }
-    }
-
-    auto CommandListResources::Clear() -> void {
-        // Backends call this only after the recording's GPU work has retired,
-        // or when discarding an unsubmitted recording. Usage never lives on
-        // rhi::DeviceObject and cannot advance merely because another list records.
-        mResources.clear();
-    }
-
-    auto CommandListResources::GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> {
-        const auto found{ mResources.find( resource ) };
-        if ( found == mResources.end() ) {
-            return eastl::nullopt;
-        }
-        if ( !found->second.mTextureUsages.empty() ) {
-            return GetTextureUsage( static_cast<const rhi::ITexture*>( resource ), rhi::kAllSubResources );
-        }
-        return found->second.mUsage;
-    }
-
-    auto CommandListResources::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
-        const auto found{ mResources.find( texture ) };
-        if ( found == mResources.end() ) {
-            return eastl::nullopt;
-        }
-        const auto& uses{ found->second.mTextureUsages };
-        for ( auto entry{ uses.rbegin() }; entry != uses.rend(); ++entry ) {
-            if ( !Overlaps( entry->mSubresources, range ) ) {
-                continue;
-            }
-            if ( Covers( entry->mSubresources, range ) ) {
-                return entry->mUsage;
-            }
-            // A newer partial use overlaps the request. Returning an older
-            // whole-texture layout here would silently invent a source layout.
-            return eastl::nullopt;
-        }
-        return eastl::nullopt;
-    }
-
-    auto CommandListResources::GetSize() const -> core::usize {
-        return mResources.size();
-    }
-
-
     using namespace mikoto::core;
     using namespace mikoto::memory;
     using namespace mikoto::filesystem;
@@ -324,7 +183,7 @@ namespace mikoto::renderer::vulkan {
     };
 
     // Readable names of the optional features a context can request ( renderer.device_feature_* ).
-    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 18> kFeatureNames{ {
+    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 19> kFeatureNames{ {
         { GpuFeatureSupportFlagsBits::AnisotropicFiltering, "anisotropic filtering" },
         { GpuFeatureSupportFlagsBits::HardwareWireframe, "hardware wireframe" },
         { GpuFeatureSupportFlagsBits::WindowPresentation, "window presentation" },
@@ -343,6 +202,7 @@ namespace mikoto::renderer::vulkan {
         { GpuFeatureSupportFlagsBits::ShaderExecutionReordering, "shader execution reordering" },
         { GpuFeatureSupportFlagsBits::MeshShaderQueries, "mesh shader queries" },
         { GpuFeatureSupportFlagsBits::OpacityMicromaps, "opacity micromaps" },
+        { GpuFeatureSupportFlagsBits::BufferInt64Atomics, "64-bit atomics in buffers" },
     } };
 
     // Requests a device may lack: they are enabled where supported and skipped otherwise.
@@ -372,6 +232,28 @@ namespace mikoto::renderer::vulkan {
 
     auto Device::GetCrashDiagnostics() -> rhi::ICrashDiagnostics & {
         return mCrashReporter;
+    }
+
+    auto Device::GetUploads() -> rhi::ResourceUploads & {
+        return mUploads;
+    }
+
+    auto Device::GetLifetimes() -> rhi::ResourceLifetimes & {
+        return mLifetimes;
+    }
+
+    auto Device::GetLifetimeStatistics() const -> rhi::LifetimeStatistics {
+        return mLifetimes.GetStatistics();
+    }
+
+    auto Device::Retire( const rhi::DeviceObject &object ) -> void {
+        // Once the device is gone nothing is collected any more.
+        if ( mIsInitialized ) {
+            mLifetimes.Retire( object );
+        }
+        else {
+            delete &object;
+        }
     }
 
     auto Device::GetCrashReporter() -> rhi::CrashReporter & {
@@ -414,6 +296,10 @@ namespace mikoto::renderer::vulkan {
         return mDriverVersion;
     }
 
+    auto Device::GetClocks() const -> rhi::GpuClocks {
+        return mClocks.Read();
+    }
+
     auto Device::Initialize() -> void {
         MKT_CORE_LOGGER_INFO( "VulkanDevice::Init - Initializing Vulkan Device." );
 
@@ -447,6 +333,19 @@ namespace mikoto::renderer::vulkan {
             mDeviceName = mPhysicalDevice->mProperties.deviceName;
             mVendorID = string::Format( "{}", mPhysicalDevice->mProperties.vendorID );
             mDriverVersion = string::Format( "{}", mPhysicalDevice->mProperties.driverVersion );
+
+            VkPhysicalDeviceIDProperties identity{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES };
+            VkPhysicalDeviceProperties2 properties{
+                .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                .pNext = &identity,
+            };
+            vkGetPhysicalDeviceProperties2( mPhysicalDevice->mPhysicalDevice, &properties );
+
+            if ( identity.deviceLUIDValid ) {
+                core::u64 luid{};
+                std::memcpy( &luid, identity.deviceLUID, sizeof( luid ) );
+                mClocks.Open( luid );
+            }
         }
         else {
             MKT_THROW_RUNTIME_ERROR( "No suitable physical device with the desired features." );
@@ -462,6 +361,7 @@ namespace mikoto::renderer::vulkan {
 
         mDlssContext.Initialize( instanceInfo.mInstance, mPhysicalDevice->mPhysicalDevice, mLogicalDevice, mDlssExtensionsReady );
         mIsInitialized = true;
+        mDescriptorHeap.Initialize();
     }
 
     auto Device::InitInstance() -> void {
@@ -506,12 +406,16 @@ namespace mikoto::renderer::vulkan {
         }
 
         // The last command lists give their upload memory and descriptors back while those exist.
+        mUploads.Clear();
+
         for ( auto &queue: mQueues | std::ranges::views::values ) {
             queue->CollectGarbage();
         }
 
         mCrashReporter.WaitForReport();
+        mDescriptorHeap.Shutdown();
         DestroyDummyResources();
+        mLifetimes.Clear();
 
         // Avoid further driver queries/cache writes against the lost device.
         if ( !IsDeviceLost() ) {
@@ -531,7 +435,10 @@ namespace mikoto::renderer::vulkan {
             queue.Reset();
         }
 
-        // Command-list retirement releases per-view NGX features. Drain its SDK
+        // The upload buffers and the queues' fences.
+        mLifetimes.Clear();
+
+        // Destroyed denoisers release per-view NGX features. Drain the SDK's
         // retirement worker while the logical device and allocator still exist.
         mDlssContext.Shutdown();
 
@@ -854,11 +761,6 @@ namespace mikoto::renderer::vulkan {
         return table;
     }
 
-    auto Device::ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool {
-        MKT_BEGIN_PROFILER();
-        return false;
-    }
-
     auto Device::ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -873,9 +775,54 @@ namespace mikoto::renderer::vulkan {
 
     auto Device::WriteDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, const renderer::rhi::BindingTableItem &item ) -> renderer::rhi::DescriptorTableIndex {
         MKT_BEGIN_PROFILER();
-        DescriptorTable *table{ core::checked_cast<DescriptorTable *>( descriptorTable.GetPtr() ) };
-        renderer::rhi::DescriptorTableIndex resourceIndex{ table->AllocateNextIndex( item.mBindingIndex ) };
+        const auto index{ core::checked_cast<DescriptorTable *>( descriptorTable.GetPtr() )->AllocateIndex( item.mBindingIndex ) };
+        WriteDescriptorTable( descriptorTable, index, item );
 
+        return index;
+    }
+
+    auto Device::GetBindlessCapacity( rhi::ResourceType type ) const -> core::u32 {
+        const bool hasRayTracing{
+            ( IsFeatureSupported( GpuFeatureSupportFlagsBits::RayTracingPipelines ) && IsFeatureRequested( GpuFeatureSupportFlagsBits::RayTracingPipelines ) ) ||
+            ( IsFeatureSupported( GpuFeatureSupportFlagsBits::RayQueries ) && IsFeatureRequested( GpuFeatureSupportFlagsBits::RayQueries ) )
+        };
+
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR structures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
+        VkPhysicalDeviceVulkan12Properties limits{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
+            .pNext = hasRayTracing ? &structures : nullptr,
+        };
+        VkPhysicalDeviceProperties2 properties{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+            .pNext = &limits,
+        };
+        vkGetPhysicalDeviceProperties2( mPhysicalDevice->mPhysicalDevice, &properties );
+
+        switch ( GetDescriptorType( type ) ) {
+            case VK_DESCRIPTOR_TYPE_SAMPLER:
+                return eastl::min( limits.maxDescriptorSetUpdateAfterBindSamplers, limits.maxPerStageDescriptorUpdateAfterBindSamplers );
+            case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+                return eastl::min( limits.maxDescriptorSetUpdateAfterBindSampledImages, limits.maxPerStageDescriptorUpdateAfterBindSampledImages );
+            case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+                return eastl::min( limits.maxDescriptorSetUpdateAfterBindStorageImages, limits.maxPerStageDescriptorUpdateAfterBindStorageImages );
+            case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+                return eastl::min( limits.maxDescriptorSetUpdateAfterBindStorageBuffers, limits.maxPerStageDescriptorUpdateAfterBindStorageBuffers );
+            case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+                return eastl::min( limits.maxDescriptorSetUpdateAfterBindUniformBuffers, limits.maxPerStageDescriptorUpdateAfterBindUniformBuffers );
+            case VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR:
+                return hasRayTracing ? eastl::min( structures.maxDescriptorSetUpdateAfterBindAccelerationStructures,
+                    structures.maxPerStageDescriptorUpdateAfterBindAccelerationStructures ) : 0;
+            default:
+                return 0;
+        }
+    }
+
+    auto Device::GetDescriptorHeap() -> rhi::DescriptorHeap * {
+        return mDescriptorHeap.GetTable() ? &mDescriptorHeap : nullptr;
+    }
+
+    auto Device::WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, rhi::DescriptorTableIndex resourceIndex, const rhi::BindingTableItem &item ) -> void {
+        MKT_BEGIN_PROFILER();
         DescriptorWriter writer{};
 
         switch ( item.mResourceType ) {
@@ -931,12 +878,6 @@ namespace mikoto::renderer::vulkan {
 
         VkDescriptorSet descriptorSet{ descriptorTable->GetNativeHandle( renderer::rhi::ObjectType::Vk_DescriptorSet ) };
         writer.UpdateSet( mLogicalDevice, descriptorSet );
-        {
-            std::lock_guard lock{ table->mDescriptorMutex };
-            table->mResources[( core::u64{ item.mBindingIndex } << 32 ) | resourceIndex] = core::checked_cast<rhi::DeviceObject *>( item.mResource );
-        }
-
-        return resourceIndex;
     }
 
     auto Device::CreateTexture( const ExternalTextureDescription &info ) -> renderer::rhi::TextureHandle {
@@ -1128,6 +1069,11 @@ namespace mikoto::renderer::vulkan {
             result.mTimestampValidBits = family->mProperties.timestampValidBits;
             result.mTimestampPeriodNs = mPhysicalDevice->mProperties.limits.timestampPeriod;
         }
+        else if ( type == renderer::rhi::QueryType::eCompactedSize ) {
+            result.mSupported = queue == renderer::rhi::QueueType::eGraphics && IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
+                                IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
+            result.mReason = "Compacted sizes need ray tracing on the graphics queue.";
+        }
         else if ( type == renderer::rhi::QueryType::eOcclusion ) {
             if ( queue != renderer::rhi::QueueType::eGraphics ) {
                 result.mReason = "Occlusion queries require a graphics queue.";
@@ -1222,11 +1168,13 @@ namespace mikoto::renderer::vulkan {
 
     auto Device::RunGarbageCollection() -> void {
         MKT_BEGIN_PROFILER();
+        mUploads.Collect();
 
         for ( auto &queue: mQueues | std::ranges::views::values ) {
             queue->CollectGarbage();
         }
 
+        mLifetimes.Collect();
         mUploadManager->ReclaimMemory();
         mDescriptorAllocatorPool->Flip();
     }
@@ -1281,11 +1229,13 @@ namespace mikoto::renderer::vulkan {
 
         MKT_VK_CHECK( result );
 
-        // Drop completed recording refs while allocators and descriptor pools
-        // still exist, including command lists that will never be used again.
+        mUploads.Collect();
+
         for ( auto &queue: mQueues | std::ranges::views::values ) {
             queue->CollectGarbage();
         }
+
+        mLifetimes.Collect();
     }
 
     auto Device::GetDummySampler() -> Sampler * {
@@ -1532,6 +1482,7 @@ namespace mikoto::renderer::vulkan {
 
         mEnabled12Features.descriptorIndexing = VK_TRUE;
         mEnabled12Features.bufferDeviceAddress = VK_TRUE;
+        mEnabled12Features.shaderBufferInt64Atomics = mPhysicalDevice->mFeatures12.shaderBufferInt64Atomics;
 
         // Optional core-1.2 feature: renderers retain a fixed-count fallback.
         mEnabled12Features.drawIndirectCount =
@@ -1547,6 +1498,8 @@ namespace mikoto::renderer::vulkan {
         mEnabled12Features.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
         mEnabled12Features.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
         mEnabled12Features.descriptorBindingStorageImageUpdateAfterBind = VK_TRUE;
+        // New places of the descriptor heap are written while earlier frames still run.
+        mEnabled12Features.descriptorBindingUpdateUnusedWhilePending = VK_TRUE;
 
         mEnabled12Features.descriptorBindingPartiallyBound = VK_TRUE;
         mEnabled12Features.descriptorBindingVariableDescriptorCount = VK_TRUE;
@@ -1594,6 +1547,10 @@ namespace mikoto::renderer::vulkan {
         mEnabledFeatures.samplerAnisotropy = mPhysicalDevice->mFeatures.samplerAnisotropy;
         mEnabledFeatures.textureCompressionBC = mPhysicalDevice->mFeatures.textureCompressionBC;
         mEnabledFeatures.shaderInt64 = VK_TRUE;
+
+        // The sun's virtual shadow map: pixel shaders write its pages themselves, cut to a rectangle by clip distances.
+        mEnabledFeatures.fragmentStoresAndAtomics = mPhysicalDevice->mFeatures.fragmentStoresAndAtomics;
+        mEnabledFeatures.shaderClipDistance = mPhysicalDevice->mFeatures.shaderClipDistance;
 
         // Bindless Slang storage images use an unknown SPIR-V image format so one
         // descriptor array can address R16, R32 and RGBA targets. Enable the supported
@@ -1987,6 +1944,7 @@ namespace mikoto::renderer::vulkan {
         // See comment in AllocateCmdList() from Queue definition
         : mQueueType{ queueType }, mQueue{ queue }, mQueueFamilyIndex{ familyIndex } {
         MKT_BEGIN_PROFILER();
+        mIsDestroyedAtOnce = true;
         mLabelColor = renderer::rhi::Color(
             ( core::f32 )math::random::GetRandomReal( 0.0f, 1.0f ),
             ( core::f32 )math::random::GetRandomReal( 0.0f, 1.0f ),
@@ -2022,7 +1980,7 @@ namespace mikoto::renderer::vulkan {
         mRecordingContextIndex = selected;
         mCurrentCommandBuffer = mRecordingContext[selected].mCommandBuffer;
 
-        // Release resources only from the completed context selected above.
+        // Only the context selected above has finished.
         ClearState();
 
         VkCommandBufferBeginInfo beginInfo{ initializers::CommandBufferBeginInfo() };
@@ -2035,6 +1993,7 @@ namespace mikoto::renderer::vulkan {
         
         mRecording = true;
         mRecordingScopeName = desc.mScopeName.empty() ? "UnnamedScope" : desc.mScopeName.c_str();
+        mRecordingContext[selected].mNumber = device->GetLifetimes().BeginRecording( mRecordingScopeName );
 
         // Must be in recording state
         // https://docs.vulkan.org/spec/latest/chapters/debugging.html
@@ -2096,7 +2055,7 @@ namespace mikoto::renderer::vulkan {
             MKT_THROW_RUNTIME_ERROR( "Ownership barriers require a resource and a recording command list outside rendering." );
         }
 
-        RetainResource( description.mBuffer );
+        CheckUse( description.mBuffer );
 
         VkBufferMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
         barrier.dstStageMask = GetStageMask( description.mStageAfter );
@@ -2119,7 +2078,7 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
-        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddBuffer( description ) );
+        mRecordingContext[mRecordingContextIndex].mUsages.Record( rhi::BarrierDescription{}.AddBuffer( description ) );
     }
 
     auto CommandList::ReleaseResource( const rhi::BufferBarrierDescription &description, rhi::IQueue *destQueue ) -> void {
@@ -2133,7 +2092,7 @@ namespace mikoto::renderer::vulkan {
             MKT_THROW_RUNTIME_ERROR( "Ownership barriers require a resource and a recording command list outside rendering." );
         }
 
-        RetainResource( description.mBuffer );
+        CheckUse( description.mBuffer );
 
         VkBufferMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
         barrier.srcStageMask = GetStageMask( description.mStageBefore );
@@ -2156,7 +2115,7 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
-        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddBuffer( description ) );
+        mRecordingContext[mRecordingContextIndex].mUsages.Record( rhi::BarrierDescription{}.AddBuffer( description ) );
     }
 
     auto CommandList::AcquireResource( const rhi::TextureBarrierDescription &description, rhi::IQueue *sourceQueue ) -> void {
@@ -2175,7 +2134,7 @@ namespace mikoto::renderer::vulkan {
             MKT_THROW_INVALID_ARGUMENT( "Texture ownership transfers require explicit before and after layouts." );
         }
 
-        RetainResource( description.mTexture );
+        CheckUse( description.mTexture );
 
         VkImageMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
         barrier.dstStageMask = GetStageMask( description.mStageAfter );
@@ -2208,7 +2167,7 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
-        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddTexture( description ) );
+        mRecordingContext[mRecordingContextIndex].mUsages.Record( rhi::BarrierDescription{}.AddTexture( description ) );
     }
 
     auto CommandList::ReleaseResource( const rhi::TextureBarrierDescription &description, rhi::IQueue *destQueue ) -> void {
@@ -2230,7 +2189,7 @@ namespace mikoto::renderer::vulkan {
             MKT_THROW_INVALID_ARGUMENT( "Texture ownership transfers require explicit before and after layouts." );
         }
 
-        RetainResource( description.mTexture );
+        CheckUse( description.mTexture );
 
 
         VkImageMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
@@ -2264,7 +2223,7 @@ namespace mikoto::renderer::vulkan {
         mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
 
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
-        mRecordingContext[mRecordingContextIndex].mResources.Record( rhi::BarrierDescription{}.AddTexture( description ) );
+        mRecordingContext[mRecordingContextIndex].mUsages.Record( rhi::BarrierDescription{}.AddTexture( description ) );
     }
 
     auto CommandList::DecodeVideo( const VideoDecodeDescription &description ) -> void {
@@ -2291,10 +2250,10 @@ namespace mikoto::renderer::vulkan {
             MKT_THROW_RUNTIME_ERROR( "Video decode requires an uploaded picture range within the clip bitstream." );
         }
 
-        RetainResource( decoder );
-        RetainResource( bitstreamBuffer.GetPtr() );
-        RetainResource( description.mOutput.GetPtr() );
-        RetainResource( description.mReconstruction.mSurface.GetPtr() );
+        CheckUse( decoder );
+        CheckUse( bitstreamBuffer.GetPtr() );
+        CheckUse( description.mOutput.GetPtr() );
+        CheckUse( description.mReconstruction.mSurface.GetPtr() );
 
         // Bind active DPB slots and one free reconstruction slot to this coding scope.
         eastl::array<VkVideoReferenceSlotInfoKHR, 17> slots{};
@@ -2306,7 +2265,7 @@ namespace mikoto::renderer::vulkan {
         for ( usize index{}; index <= count; ++index ) {
             const auto &reference{ index == count ? description.mReconstruction : description.mReferences[index] };
             auto image{ reference.mSurface->GetImage() };
-            RetainResource( reference.mSurface.GetPtr() );
+            CheckUse( reference.mSurface.GetPtr() );
 
             pictures[index] = initializers::VideoPictureResourceInfoKHR();
             pictures[index].codedExtent = decoder->GetExtent();
@@ -2381,9 +2340,9 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto CommandList::WriteVideoPicture( IVideoSurface *picture, ITexture *luma, ITexture *chroma ) -> void {
-        RetainResource( picture );
-        RetainResource( luma );
-        RetainResource( chroma );
+        CheckUse( picture );
+        CheckUse( luma );
+        CheckUse( chroma );
 
         const auto image{ core::checked_cast<VideoEncodeSurface *>( picture )->GetNativeImage() };
 
@@ -2422,19 +2381,19 @@ namespace mikoto::renderer::vulkan {
             MKT_THROW_INVALID_ARGUMENT( "Video encoding requires an encoder, a picture and one of the encoder's slots." );
         }
 
-        RetainResource( encoder );
-        RetainResource( surface.GetPtr() );
+        CheckUse( encoder );
+        CheckUse( surface.GetPtr() );
         encoder->Record( mCurrentCommandBuffer, *core::checked_cast<VideoEncodeSurface *>( surface.GetPtr() ), description.mSlot );
     }
 
     auto CommandList::ReadVideoPicture( IVideoEncoder *encoder, u32 ) -> void {
         // The encoder writes to memory the CPU can read.
-        RetainResource( encoder );
+        CheckUse( encoder );
     }
 
     auto CommandList::BindShaderTable( rhi::IShaderTable *table ) -> void {
         MKT_BEGIN_PROFILER();
-        RetainResource( table );
+        CheckUse( table );
 
         mBoundShaderTable = table;
     }
@@ -2445,8 +2404,8 @@ namespace mikoto::renderer::vulkan {
         RayTracingPipeline *pPipeline{ core::checked_cast<RayTracingPipeline *>( mBoundRayTracingPipeline ) };
         ShaderTable *pShaderTable{ core::checked_cast<ShaderTable *>( mBoundShaderTable ) };
 
-        RetainResource( pPipeline );
-        RetainResource( pShaderTable->GetBuffer().GetPtr() );
+        CheckUse( pPipeline );
+        CheckUse( pShaderTable->GetBuffer().GetPtr() );
 
         // Vulkan expects regions in ray-generation, miss, hit-group and callable order.
         eastl::fixed_vector<VkStridedDeviceAddressRegionKHR, 4, false> regions{};
@@ -2492,12 +2451,12 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto CommandList::InitializeDenoiser( DenoiserBase *denoiser ) -> bool {
-        RetainResource( denoiser );
+        CheckUse( denoiser );
         return core::checked_cast<Denoiser *>( denoiser )->RecordInitialization( mCurrentCommandBuffer );
     }
 
     auto CommandList::DispatchDenoiser( DenoiserBase *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult {
-        RetainResource( denoiser );
+        CheckUse( denoiser );
         const eastl::array<ITexture *, 7> textures{
             dispatch.mColor,
             dispatch.mDiffuseAlbedo,
@@ -2509,7 +2468,7 @@ namespace mikoto::renderer::vulkan {
         };
         for ( auto *texture: textures ) {
             if ( texture ) {
-                RetainResource( texture );
+                CheckUse( texture );
             }
         }
         const auto result{ core::checked_cast<Denoiser *>( denoiser )->RecordEvaluation( mCurrentCommandBuffer, dispatch ) };
@@ -2535,14 +2494,14 @@ namespace mikoto::renderer::vulkan {
         if ( mRecordingContext.empty() ) {
             return eastl::nullopt;
         }
-        return mRecordingContext[mRecordingContextIndex].mResources.GetUsage( resource );
+        return mRecordingContext[mRecordingContextIndex].mUsages.GetUsage( resource );
     }
 
     auto CommandList::GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> {
         if ( mRecordingContext.empty() ) {
             return eastl::nullopt;
         }
-        return mRecordingContext[mRecordingContextIndex].mResources.GetTextureUsage( texture, range );
+        return mRecordingContext[mRecordingContextIndex].mUsages.GetTextureUsage( texture, range );
     }
 
     auto CommandList::SetBarrier( const renderer::rhi::BarrierDescription &description ) -> void {
@@ -2572,7 +2531,7 @@ namespace mikoto::renderer::vulkan {
                 continue;
             }
 
-            RetainResource( buffer );
+            CheckUse( buffer );
 
             buffers.push_back(
                 VkBufferMemoryBarrier2{
@@ -2596,7 +2555,7 @@ namespace mikoto::renderer::vulkan {
                 continue;
             }
 
-            RetainResource( texture );
+            CheckUse( texture );
 
             VkImageMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
 
@@ -2657,7 +2616,7 @@ namespace mikoto::renderer::vulkan {
             mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
             vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
         }
-        mRecordingContext[mRecordingContextIndex].mResources.Record( description );
+        mRecordingContext[mRecordingContextIndex].mUsages.Record( description );
     }
 
     auto CommandList::SetClearColor( renderer::rhi::ITexture *renderTarget, renderer::rhi::Color color ) -> void {
@@ -2671,7 +2630,7 @@ namespace mikoto::renderer::vulkan {
             EndRenderPass();
         }
 
-        RetainResource( renderTarget );
+        CheckUse( renderTarget );
 
         // SetClearColor is a render-target operation on every backend. Clearing
         // through dynamic rendering keeps its declared RenderTarget scope/layout
@@ -2700,8 +2659,8 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::Write( renderer::rhi::IBuffer *src, renderer::rhi::ITexture *dest ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         // Describe the region to copy
         VkBufferImageCopy copyRegion{};
@@ -2736,7 +2695,7 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::Write( renderer::rhi::ITexture *texture, const void *data, core::usize byteSize ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( texture );
+        CheckUse( texture );
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
@@ -2793,7 +2752,7 @@ namespace mikoto::renderer::vulkan {
             MKT_THROW_RUNTIME_ERROR( "Vulkan readback buffers cannot receive CPU uploads." );
         }
 
-        RetainResource( buffer );
+        CheckUse( buffer );
 
         // You cannot record transfer ops inside rendering
         if ( mIsRenderScopeActive ) {
@@ -2886,9 +2845,7 @@ namespace mikoto::renderer::vulkan {
             return;
         }
 
-        // Argument binding already retains the command buffer. Retain the
-        // count allocation too, including when the graph grows it next frame.
-        RetainResource( countBuffer );
+        CheckUse( countBuffer );
 
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mDrawCallCount;
         vkCmdDrawIndexedIndirectCount( mCurrentCommandBuffer,
@@ -2913,7 +2870,7 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::SetPushConstants( renderer::rhi::IPipelineLayout *pipelineLayout, const void *data, core::usize byteSize, renderer::rhi::ShaderFlags visibility ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( pipelineLayout );
+        CheckUse( pipelineLayout );
 
         if ( !data || byteSize == 0 || !pipelineLayout ) {
             return;
@@ -2970,7 +2927,7 @@ namespace mikoto::renderer::vulkan {
     // it during its own build.
     // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildMicromapsEXT.html
     auto CommandList::BuildOpacityMicromap( OpacityMicromap &micromap ) -> void {
-        RetainResource( &micromap );
+        CheckUse( &micromap );
         auto buildInfo{ micromap.GetBuildInfo() };
 
         VkPhysicalDeviceAccelerationStructurePropertiesKHR properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
@@ -2986,7 +2943,7 @@ namespace mikoto::renderer::vulkan {
                 .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
                 .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) };
 
-            RetainResource( scratchBuffer.GetPtr() );
+            CheckUse( scratchBuffer.GetPtr() );
             buildInfo.scratchData.deviceAddress = memory::AlignUp( scratchBuffer->GetGpuDeviceAddress(), alignment );
         }
 
@@ -3009,98 +2966,173 @@ namespace mikoto::renderer::vulkan {
         micromap.SetBuildRecorded( true );
     }
 
-    auto CommandList::Build( rhi::IAccelerationStructure *resource ) -> void {
-        MKT_BEGIN_PROFILER();
+    // Builds of one call share scratch memory up to this much; more go one after another.
+    static constexpr VkDeviceSize kMaxScratchBytes{ 64ull << 20 };
 
-        AccelerationStructure *accelerationStructure{ core::checked_cast<AccelerationStructure *>( resource ) };
-
-        if ( !accelerationStructure ) {
-            MKT_THROW_RUNTIME_ERROR( "Acceleration structure belongs to a different backend or is null." );
-        }
-
-        RetainResource( resource );
-
-        if ( accelerationStructure->GetType() == renderer::rhi::AccelStructureType::eTopLevel ) {
-            for ( const auto &instance: accelerationStructure->GetInstanceDescriptions() ) {
-                auto bottomLevelHandle{ instance.mBottomLevel };
-                auto* bottomLevelStructure{ core::checked_cast<AccelerationStructure*>( bottomLevelHandle.GetPtr() ) };
-
-                if ( !bottomLevelStructure->IsBuildRecorded() ) {
-                    Build( bottomLevelStructure );
-                }
-            }
-        }
-        else {
-            SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( accelerationStructure->GetVertexBuffer().GetPtr() )
-                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
-            SetBarrier( rhi::BufferBarrierDescription{}
-                .SetBuffer( accelerationStructure->GetIndexBuffer().GetPtr() )
-                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
-                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
-                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
-                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
-        }
-
-
-        if ( auto *micromap{ accelerationStructure->GetOpacityMicromap() }; micromap && !micromap->IsBuildRecorded() ) {
-            BuildOpacityMicromap( *micromap );
-        }
-
-        // Build scratch is temporary. The recording retains it until queue completion,
-        // so cached BLASes do not keep build scratch resident after the build finishes.
-        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildAccelerationStructuresKHR.html
-        auto buildGeometryInfo{ accelerationStructure->GetBuildGeometryInfo() };
-
-        if ( accelerationStructure->GetBuildScratchSize() ) {
-            auto scratchBuffer{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
-                .SetName( "Acceleration Structure Scratch" )
-                .SetByteSize( accelerationStructure->GetBuildScratchSize() + accelerationStructure->GetBuildScratchAlignment() - 1 )
-                .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
-                .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) };
-
-            RetainResource( scratchBuffer.GetPtr() );
-            buildGeometryInfo.scratchData.deviceAddress = memory::AlignUp( scratchBuffer->GetGpuDeviceAddress(), accelerationStructure->GetBuildScratchAlignment() );
-        }
-
-        // Publish uploaded geometry and completed BLAS before consuming them.
+    auto CommandList::SetAccelStructureBarrier() -> void {
         VkMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
         barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_MEMORY_READ_BIT;
-        barrier.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR;
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
         barrier.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_SHADER_READ_BIT;
 
         VkDependencyInfo dependency{ VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
         dependency.memoryBarrierCount = 1;
         dependency.pMemoryBarriers = &barrier;
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mCallCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mImageCount += dependency.imageMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mBufferCount += dependency.bufferMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
+        ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount;
         vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
+    }
 
-        const VkAccelerationStructureBuildRangeInfoKHR *buildRangeInfo{ &accelerationStructure->GetBuildRangeInfo() };
-        vkCmdBuildAccelerationStructuresKHR( mCurrentCommandBuffer, 1, &buildGeometryInfo, &buildRangeInfo );
+    auto CommandList::Build( const eastl::span<const rhi::AccelStructureBuild> builds ) -> void {
+        MKT_BEGIN_PROFILER();
 
-        // A following TLAS build or ray dispatch must observe these AS writes.
-        ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mCallCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mImageCount += dependency.imageMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mBufferCount += dependency.bufferMemoryBarrierCount;
-        mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount += dependency.memoryBarrierCount;
+        if ( builds.empty() ) {
+            return;
+        }
 
-        vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
+        eastl::vector<rhi::IBuffer *> inputs{};
 
-        accelerationStructure->SetBuildRecorded( true );
+        for ( const auto &build: builds ) {
+            auto *structure{ core::checked_cast<AccelerationStructure *>( build.mStructure ) };
+
+            if ( !structure || ( build.mIsRefit && ( !structure->IsBuildRecorded() || structure->GetUpdate() != rhi::AccelStructureUpdate::eRefit ) ) ) {
+                MKT_THROW_RUNTIME_ERROR( "An acceleration structure is missing, or cannot be refitted." );
+            }
+
+            CheckUse( structure );
+
+            if ( structure->GetType() == rhi::AccelStructureType::eTopLevel ) {
+                for ( const auto &instance: structure->GetInstanceDescriptions() ) {
+                    MKT_ASSERT( core::checked_cast<const AccelerationStructure *>( instance.mBottomLevel.GetPtr() )->IsBuildRecorded(),
+                        "A top level needs its bottom levels built in a call before" );
+                }
+
+                continue;
+            }
+
+            for ( auto *input: { structure->GetVertexBuffer().GetPtr(), structure->GetIndexBuffer().GetPtr() } ) {
+                if ( eastl::find( inputs.begin(), inputs.end(), input ) == inputs.end() ) {
+                    inputs.push_back( input );
+                }
+            }
+
+            if ( auto *micromap{ structure->GetOpacityMicromap() }; micromap && !micromap->IsBuildRecorded() ) {
+                BuildOpacityMicromap( *micromap );
+            }
+        }
+
+        for ( auto *input: inputs ) {
+            SetBarrier( rhi::BufferBarrierDescription{}
+                .SetBuffer( input )
+                .SetBeforeStage( rhi::PipelineStageFlagsBits::AllCommands )
+                .SetBeforeAccess( rhi::BarrierAccessFlagsBits::MemoryWrite )
+                .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+                .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
+        }
+
+        // As many at a time as the scratch memory holds.
+        core::usize first{};
+        VkDeviceSize scratch{};
+
+        for ( core::usize index{}; index < builds.size(); ++index ) {
+            const auto &structure{ *core::checked_cast<const AccelerationStructure *>( builds[index].mStructure ) };
+            const auto size{ memory::AlignUp( structure.GetScratchSize( builds[index].mIsRefit ), structure.GetBuildScratchAlignment() ) };
+
+            if ( index != first && scratch + size > kMaxScratchBytes ) {
+                BuildTogether( builds.subspan( first, index - first ) );
+                first = index;
+                scratch = 0;
+            }
+
+            scratch += size;
+        }
+
+        BuildTogether( builds.subspan( first ) );
+        SetAccelStructureBarrier();
+    }
+
+    auto CommandList::BuildTogether( const eastl::span<const rhi::AccelStructureBuild> builds ) -> void {
+        eastl::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos{};
+        eastl::vector<const VkAccelerationStructureBuildRangeInfoKHR *> ranges{};
+        infos.reserve( builds.size() );
+        ranges.reserve( builds.size() );
+        VkDeviceSize scratchSize{};
+        VkDeviceSize alignment{ 1 };
+
+        for ( const auto &build: builds ) {
+            const auto &structure{ *core::checked_cast<const AccelerationStructure *>( build.mStructure ) };
+            auto &info{ infos.emplace_back( structure.GetBuildGeometryInfo() ) };
+            ranges.push_back( &structure.GetBuildRangeInfo() );
+
+            if ( build.mIsRefit ) {
+                info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
+                info.srcAccelerationStructure = info.dstAccelerationStructure;
+            }
+
+            alignment = structure.GetBuildScratchAlignment();
+            info.scratchData.deviceAddress = scratchSize;
+            scratchSize += memory::AlignUp( structure.GetScratchSize( build.mIsRefit ), alignment );
+        }
+
+        // Let go of here, the scratch memory goes once the builds are done.
+        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildAccelerationStructuresKHR.html
+        auto scratch{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+            .SetName( "Acceleration Structure Scratch" )
+            .SetByteSize( scratchSize + alignment )
+            .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
+            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) };
+        CheckUse( scratch.GetPtr() );
+        const auto address{ memory::AlignUp( scratch->GetGpuDeviceAddress(), alignment ) };
+
+        for ( auto &info: infos ) {
+            info.scratchData.deviceAddress += address;
+        }
+
+        SetAccelStructureBarrier();
+        vkCmdBuildAccelerationStructuresKHR( mCurrentCommandBuffer, core::as<core::u32>( infos.size() ), infos.data(), ranges.data() );
+
+        for ( const auto &build: builds ) {
+            core::checked_cast<AccelerationStructure *>( build.mStructure )->SetBuildRecorded( true );
+        }
+    }
+
+    auto CommandList::WriteCompactedSizes( const eastl::span<rhi::IAccelerationStructure *const> structures, rhi::IQueryPool *queryPool, const core::u32 first ) -> void {
+        if ( structures.empty() ) {
+            return;
+        }
+
+        const auto &pool{ GetQueryPool( queryPool, first + core::as<core::u32>( structures.size() ) - 1 ) };
+        eastl::vector<VkAccelerationStructureKHR> handles{};
+        handles.reserve( structures.size() );
+
+        for ( auto *structure: structures ) {
+            CheckUse( structure );
+            handles.push_back( core::checked_cast<const AccelerationStructure *>( structure )->GetHandle() );
+        }
+
+        vkCmdWriteAccelerationStructuresPropertiesKHR( mCurrentCommandBuffer, core::as<core::u32>( handles.size() ), handles.data(),
+            VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR, pool.GetPool(), first );
+    }
+
+    auto CommandList::Compact( rhi::IAccelerationStructure *source, rhi::IAccelerationStructure *destination ) -> void {
+        CheckUse( source );
+        CheckUse( destination );
+        auto *copy{ core::checked_cast<AccelerationStructure *>( destination ) };
+
+        VkCopyAccelerationStructureInfoKHR info{ VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR };
+        info.src = core::checked_cast<const AccelerationStructure *>( source )->GetHandle();
+        info.dst = copy->GetHandle();
+        info.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
+        vkCmdCopyAccelerationStructureKHR( mCurrentCommandBuffer, &info );
+        copy->SetBuildRecorded( true );
     }
 
     auto CommandList::Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize dstOffset ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         MKT_ASSERT( src != nullptr, "Source buffer cannot be null" );
         MKT_ASSERT( dest != nullptr, "Destination buffer cannot be null" );
@@ -3130,8 +3162,8 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::Copy( renderer::rhi::IBuffer *dest, renderer::rhi::ITexture *src ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
@@ -3180,8 +3212,8 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::Copy( rhi::IBuffer *dest, rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         if ( mIsRenderScopeActive ) {
             EndRenderPass();
@@ -3225,16 +3257,14 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::BeginRenderPass( renderer::rhi::RenderPassDescription &state ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( state.mDepthTarget.mRenderTarget.GetPtr() );
+        CheckUse( state.mDepthTarget.mRenderTarget.GetPtr() );
 
         for ( const auto &target: state.mCurrentRenderTargets ) {
-            RetainResource( target.mRenderTarget.GetPtr() );
+            CheckUse( target.mRenderTarget.GetPtr() );
         }
 
-        bool hasColorTarget{ !state.mCurrentRenderTargets.empty() };
+        // Without any target a pixel shader writes on its own; then only the render area bounds it.
         bool hasDepthTarget{ !state.mDepthTarget.mRenderTarget.IsEmpty() };
-
-        MKT_ASSERT( hasColorTarget || hasDepthTarget, "Must provide either depth target or color target(s)" );
 
 #if MIKOTO_DEBUG
         // Validate against every attached image, not against the requested tile's size.
@@ -3347,7 +3377,7 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::BindPipeline( renderer::rhi::IPipeline *pipeline ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( pipeline );
+        CheckUse( pipeline );
 
         mBoundRayTracingPipeline = pipeline->GetPipelineType() == rhi::PipelineType::eRayTracing
                                        ? core::checked_cast<RayTracingPipeline *>( pipeline )
@@ -3454,14 +3484,14 @@ namespace mikoto::renderer::vulkan {
 
     auto CommandList::BindIndexBuffer( renderer::rhi::IBuffer *buffer ) -> void {
         MKT_BEGIN_PROFILER();
-        RetainResource( buffer );
+        CheckUse( buffer );
 
         vkCmdBindIndexBuffer( mCurrentCommandBuffer, buffer->GetNativeHandle( renderer::rhi::ObjectType::Vk_Buffer ), 0, GetIndexType( buffer->GetFormat() ) );
     }
 
     auto CommandList::BindIndirectBuffer( renderer::rhi::IBuffer *buffer ) -> void {
         MKT_BEGIN_PROFILER();
-        RetainResource( buffer );
+        CheckUse( buffer );
 
         mIndirectBuffer = buffer;
     }
@@ -3480,7 +3510,7 @@ namespace mikoto::renderer::vulkan {
         core::u32 firstBinding{};
 
         for ( const auto &binding: bindings ) {
-            RetainResource( binding.mBuffer );
+            CheckUse( binding.mBuffer );
             offsets.emplace_back( binding.mOffset );
 
             firstBinding = eastl::min( binding.mSlot, firstBinding );
@@ -3495,18 +3525,11 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::BindPipelineResources( const renderer::rhi::BindResourcesDescription &desc ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( desc.mPipelineLayout );
+        CheckUse( desc.mPipelineLayout );
 
         for ( const auto &set: desc.mResourceSets ) {
-            RetainResource( set.second );
+            CheckUse( set.second );
 
-            if ( const auto *table{ dynamic_cast<const DescriptorTable *>( set.second ) } ) {
-                std::lock_guard lock{ table->mDescriptorMutex };
-
-                for ( const auto &[index, resource]: table->mResources ) {
-                    RetainResource( resource.GetPtr() );
-                }
-            }
         }
 
         VkPipelineBindPoint bindPoint{ VK_PIPELINE_BIND_POINT_MAX_ENUM };
@@ -3554,8 +3577,8 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::Copy( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
 
         const auto srcTexture{ core::checked_cast<Texture *>( src ) };
         const auto dstTexture{ core::checked_cast<Texture *>( dest ) };
@@ -3659,8 +3682,8 @@ namespace mikoto::renderer::vulkan {
     auto CommandList::Resolve( renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice, renderer::rhi::ITexture *dest, const renderer::rhi::TextureSlice &destSlice ) -> void {
         MKT_BEGIN_PROFILER();
 
-        RetainResource( src );
-        RetainResource( dest );
+        CheckUse( src );
+        CheckUse( dest );
         // To resolve a multisample color image to a non-multisample color image.
         const auto srcTexture{ core::checked_cast<Texture *>( src ) };
         const auto dstTexture{ core::checked_cast<Texture *>( dest ) };
@@ -3722,7 +3745,7 @@ namespace mikoto::renderer::vulkan {
 
         MKT_ASSERT( mIsRenderScopeActive, "Mesh dispatch requires an active rendering scope." );
         
-        RetainResource( arguments );
+        CheckUse( arguments );
         
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mDrawCallCount;
         auto *native{ core::checked_cast<Buffer *>( arguments ) };
@@ -3759,7 +3782,7 @@ namespace mikoto::renderer::vulkan {
             EndRenderPass();
         }
 
-        RetainResource( arguments );
+        CheckUse( arguments );
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mDispatchCallCount;
         vkCmdDispatchIndirect( mCurrentCommandBuffer, *core::checked_cast<Buffer *>( arguments ), offset );
     }
@@ -3805,7 +3828,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         ValidateQueries( pool.GetDescription(), index, 1 );
-        RetainResource( &pool );
+        CheckUse( &pool );
         return pool;
     }
 
@@ -3906,26 +3929,21 @@ namespace mikoto::renderer::vulkan {
         }
     }
 
-    // TODO: Objects are created with a track state flag we can use that to determine
-    // if this method needs to be called, if the client is already ensuring the resource will stay alive for the entire
-    // duration of the CommandList execution than this responsibility can be offloaded to the client so we don't need to extend its lifetime.
-    auto CommandList::RetainResource( const renderer::rhi::DeviceObject *resource ) -> void {
-        if ( !resource ) {
-            //MKT_CORE_LOGGER_WARN( "Trying to keep alive a null device object." );
-            return;
-        }
+    auto CommandList::GetRecording() const -> core::u64 {
+        std::lock_guard lock{ mRecordingMutex };
+        return mRecordingContext[mRecordingContextIndex].mNumber;
+    }
 
+    auto CommandList::CheckUse( [[maybe_unused]] const rhi::DeviceObject *resource ) const -> void {
         if ( !mRecording ) {
-            MKT_THROW_RUNTIME_ERROR( "Resources can only be retained while recording Vulkan commands." );
+            MKT_THROW_RUNTIME_ERROR( "Vulkan commands can only be recorded into an open command list." );
         }
 
-        if ( resource == this ) {
-            MKT_THROW_RUNTIME_ERROR( "A command list cannot retain itself." );
+#if MIKOTO_DEBUG
+        if ( resource && resource->GetRefCount() == 0 ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "\"{}\" uses \"{}\", which nobody holds any more.", mRecordingScopeName, resource->GetDebugName() ).c_str() );
         }
-
-        // Barriers and binds often mention the same object many times.
-        // One reference per recording avoids allocation/refcount churn.
-        mRecordingContext[mRecordingContextIndex].mResources.Retain( resource );
+#endif
     }
 
     auto CommandList::ReleaseCompletedResources() -> void {
@@ -4001,8 +4019,8 @@ namespace mikoto::renderer::vulkan {
                 subAllocations->mInUse.clear();
             }
 
-            item.mResources.Clear();
             item.mInFlightSubAllocations.clear();
+            pDevice->GetLifetimes().EndRecording( item.mNumber );
         }
 
         mRecordingContext.clear();
@@ -4025,7 +4043,10 @@ namespace mikoto::renderer::vulkan {
         }
 
         context.mInFlightSubAllocations.clear();
-        context.mResources.Clear();
+        context.mUsages.Clear();
+
+        core::checked_cast<Device *>( mDevice )->GetLifetimes().EndRecording( context.mNumber );
+        context.mNumber = 0;
 
 #if defined( MIKOTO_ENABLE_TRACY )
         context.mGpuProfiler.reset();
@@ -4034,6 +4055,8 @@ namespace mikoto::renderer::vulkan {
 
     Queue::Queue( renderer::rhi::QueueType type, renderer::rhi::QueueOpSupportFlags opFlags, core::u32 queueFamilyIndex, core::u32 queueIndex )
         : mType{ type }, mOpSupportFlags{ opFlags }, mFamilyIndex{ queueFamilyIndex }, mQueueIndex{ queueIndex } {
+        mIsDestroyedAtOnce = true;
+
         switch ( type ) {
             case renderer::rhi::QueueType::eTransfer:
                 mSubmissionLabelColor = renderer::rhi::Color( 0.2f, 0.6f, 1.0f, 0.5f );
@@ -4134,7 +4157,7 @@ namespace mikoto::renderer::vulkan {
 #if defined( MIKOTO_ENABLE_TRACY )
         mGpuProfiler.reset();
 #endif
-        mSubmittedWork.Clear();
+        mSubmittedWork.Clear( &device->GetLifetimes() );
         mTimelineSemaphore.Reset();
 
         mIsAllocated = false;
@@ -4207,18 +4230,23 @@ namespace mikoto::renderer::vulkan {
         // Wait timelines
         eastl::fixed_vector<VkSemaphoreSubmitInfo, 5> waitInfos{};
 
-        // Caller waits
-        if ( !submitInfo.mWaits.empty() ) {
-            for ( const auto &[waitValue, waitFence]: submitInfo.mWaits ) {
-                const Fence *fence{ core::checked_cast<const Fence *>( waitFence.GetPtr() ) };
-                waitInfos.emplace_back( VkSemaphoreSubmitInfo{
-                    .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-                    .pNext = nullptr,
-                    .semaphore = *fence,
-                    .value = waitValue,
-                    .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                    .deviceIndex = 0 } );
-            }
+        const auto addWait{ [&waitInfos]( const rhi::SignalInfo &wait ) {
+            const Fence *fence{ core::checked_cast<const Fence *>( wait.mSignalFence.GetPtr() ) };
+            waitInfos.emplace_back( VkSemaphoreSubmitInfo{
+                .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+                .semaphore = *fence,
+                .value = wait.mSignalValue,
+                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
+            } );
+        } };
+
+        for ( const auto &wait: submitInfo.mWaits ) {
+            addWait( wait );
+        }
+
+        // Textures and buffers this work may be the first to use.
+        for ( const auto &wait: core::checked_cast<Device *>( mDevice )->GetUploads().TakeWaits( mType, submitInfo ) ) {
+            addWait( wait );
         }
 
         // The swap chain keeps the binary semaphores, and reuses one once this submission is done.
@@ -4270,8 +4298,14 @@ namespace mikoto::renderer::vulkan {
             core::checked_cast<Device *>( mDevice )->ReportDeviceFault( result, "vkQueueSubmit2" );
             MKT_VK_CHECK( result );
 
+            eastl::vector<core::u64> recordings{};
+
+            for ( const auto &commandHandle: submitInfo.mCommands ) {
+                recordings.push_back( core::checked_cast<const CommandList *>( commandHandle.GetPtr() )->GetRecording() );
+            }
+
             // Only what the driver accepted is held.
-            mSubmittedWork.Add( mTimelineValue, submitInfo );
+            mSubmittedWork.Add( mTimelineValue, submitInfo, eastl::move( recordings ) );
 
             for ( auto command: submitInfo.mCommands ) {
                 core::checked_cast<CommandList *>( command.GetPtr() )->MarkExecuted( this, mTimelineValue );
@@ -4355,12 +4389,14 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Queue::CollectGarbage() -> void {
+        auto *device{ core::checked_cast<Device *>( mDevice ) };
+
         // A lost device finishes nothing, and Vulkan lets go of its pending work.
-        if ( core::checked_cast<Device *>( mDevice )->IsDeviceLost() ) {
-            mSubmittedWork.Clear();
+        if ( device->IsDeviceLost() ) {
+            mSubmittedWork.Clear( &device->GetLifetimes() );
         }
         else {
-            mSubmittedWork.Collect( GetCurrentTimeline() );
+            mSubmittedWork.Collect( GetCurrentTimeline(), &device->GetLifetimes() );
         }
     }
 
@@ -5137,31 +5173,10 @@ namespace mikoto::renderer::vulkan {
             flags.reserve( mBindlessLayoutDesc.mSlots.size() );
 
             for ( auto &item: mBindlessLayoutDesc.mSlots ) {
-                if ( item.mResourceType == renderer::rhi::ResourceType::eRayTracingAccelStruct ) {
-                    auto *device{ core::checked_cast<Device *>( mDevice ) };
+                item.mMaxCapacity = eastl::min( item.mMaxCapacity, core::checked_cast<Device *>( mDevice )->GetBindlessCapacity( item.mResourceType ) );
 
-                    const bool rayTracingPipelines{
-                        device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
-                        device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines )
-                    };
-                    const bool rayQueries{
-                        device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) &&
-                        device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayQueries )
-                    };
-                    if ( !rayTracingPipelines && !rayQueries ) {
-                        MKT_THROW_RUNTIME_ERROR( "Bindless TLAS descriptors are not supported by this device." );
-                    }
-
-                    VkPhysicalDeviceAccelerationStructurePropertiesKHR properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
-                    VkPhysicalDeviceProperties2 physical{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &properties };
-                    vkGetPhysicalDeviceProperties2( device->GetPhysicalDevice()->mPhysicalDevice, &physical );
-                    item.mMaxCapacity = eastl::min( item.mMaxCapacity,
-                        eastl::min( properties.maxDescriptorSetUpdateAfterBindAccelerationStructures,
-                            properties.maxPerStageDescriptorUpdateAfterBindAccelerationStructures ) );
-
-                    if ( item.mMaxCapacity == 0 ) {
-                        MKT_THROW_RUNTIME_ERROR( "The device has no bindless TLAS descriptor capacity." );
-                    }
+                if ( item.mMaxCapacity == 0 ) {
+                    MKT_THROW_RUNTIME_ERROR( "This device has no bindless descriptors of a kind the layout asks for." );
                 }
 
                 VkDescriptorSetLayoutBinding binding{};
@@ -5175,7 +5190,8 @@ namespace mikoto::renderer::vulkan {
 
                 VkDescriptorBindingFlags bindingFlags =
                     VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
-                    VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+                    VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
+                    VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT;
 
                 flags.emplace_back( bindingFlags );
             }
@@ -5246,8 +5262,7 @@ namespace mikoto::renderer::vulkan {
 
     BindingTable::BindingTable( const renderer::rhi::BindingTableDescription &desc, renderer::rhi::BindingLayoutHandle layout )
         : mBindingLayout{ layout }, mBindingDescription{ desc } {
-        // Ordinary binding sets are immutable: their descriptor contents must
-        // outlive every recording that retains the set.
+        // Ordinary binding sets are immutable, and hold what they show.
         for ( const auto &item: desc.mBindings ) {
             if ( item.mResource ) {
                 mResources.emplace_back( core::checked_cast<renderer::rhi::DeviceObject *>( item.mResource ) );
@@ -5377,14 +5392,8 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto DescriptorTable::GetCapacity( core::u32 slot ) const -> core::u32 {
-        MKT_BEGIN_PROFILER();
-        const auto it{ mSlotSize.find( slot ) };
-
-        if ( it != mSlotSize.end() ) {
-            return static_cast<core::u32>( it->second );
-        }
-
-        return 0;
+        const auto it{ mIndices.find( slot ) };
+        return it != mIndices.end() ? it->second.GetCapacity() : 0;
     }
 
     DescriptorTable::~DescriptorTable() {
@@ -5415,60 +5424,26 @@ namespace mikoto::renderer::vulkan {
         return renderer::rhi::Object( mDescriptorSet );
     }
 
-    auto DescriptorTable::FreeIndex( core::u32 slot, rhi::DescriptorTableIndex index ) const -> void {
-        MKT_BEGIN_PROFILER();
-        std::lock_guard lock{ mDescriptorMutex };
-        mResources.erase( ( core::u64{ slot } << 32 ) | index );
-
-        auto it{ mDescriptorTableItemIndices.find( slot ) };
-
-        if ( it != mDescriptorTableItemIndices.end() ) {
-            it->second.emplace( index );
-        }
+    auto DescriptorTable::FreeIndex( core::u32 slot, rhi::DescriptorTableIndex index ) -> void {
+        const std::lock_guard lock{ mIndicesMutex };
+        mIndices.at( slot ).Release( core::as<core::u32>( index ) );
     }
 
-    auto DescriptorTable::AllocateNextIndex( core::u32 slot ) const -> rhi::DescriptorTableIndex {
-        MKT_BEGIN_PROFILER();
-        std::lock_guard lock{ mDescriptorMutex };
+    auto DescriptorTable::AllocateIndex( core::u32 slot ) -> rhi::DescriptorTableIndex {
+        const std::lock_guard lock{ mIndicesMutex };
+        const auto it{ mIndices.find( slot ) };
 
-        auto it{ mDescriptorTableItemIndices.find( slot ) };
-
-        if ( it != mDescriptorTableItemIndices.end() ) {
-            // Exhaustion is a runtime condition in Release too. Dereferencing
-            // an empty free-index set corrupts its dense-map bookkeeping.
-            if ( it->second.empty() ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "Vulkan bindless descriptor slot {} capacity exhausted.", slot ).c_str() );
-            }
-
-            const renderer::rhi::DescriptorTableIndex result{ *it->second.begin() };
-            it->second.erase( it->second.begin() );
-
-            return result;
+        if ( it == mIndices.end() ) {
+            MKT_THROW_RUNTIME_ERROR( "Vulkan bindless descriptor slot does not exist." );
         }
 
-        MKT_THROW_RUNTIME_ERROR( "Vulkan bindless descriptor slot does not exist." );
-    }
+        const auto index{ it->second.Allocate() };
 
-    auto DescriptorTable::ReleaseIndex( renderer::rhi::DescriptorTableIndex index, renderer::rhi::ResourceType type, core::u32 slot ) -> void {
-        std::lock_guard lock{ mDescriptorMutex };
-        const auto &layout{ static_cast<BindingLayout &>( *mBindingLayout ).GetBindlessLayoutDesc() };
-
-        for ( const auto &item: layout.mSlots ) {
-            if ( item.mSlot == slot ) {
-                if ( item.mResourceType != type || index >= item.mMaxCapacity ) {
-                    MKT_THROW_RUNTIME_ERROR( "Invalid bindless descriptor release." );
-                }
-
-                if ( !mDescriptorTableItemIndices.at( slot ).emplace( index ).second ) {
-                    MKT_THROW_RUNTIME_ERROR( "Bindless descriptor was released twice." );
-                }
-
-                mResources.erase( ( core::u64{ slot } << 32 ) | index );
-                return;
-            }
+        if ( index == rhi::IndexPool::kNone ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "All {} places of the Vulkan descriptor slot {} are taken.", it->second.GetCapacity(), slot ).c_str() );
         }
 
-        MKT_THROW_RUNTIME_ERROR( "Vulkan bindless descriptor slot does not exist." );
+        return index;
     }
 
     auto DescriptorTable::Initialize() -> void {
@@ -5476,29 +5451,43 @@ namespace mikoto::renderer::vulkan {
         auto *device{ core::checked_cast<Device *>( mDevice ) };
         auto *layout{ core::checked_cast<BindingLayout *>( mBindingLayout.GetPtr() ) };
 
-        mDescriptorAllocatorHandle = device->GetDescriptorAllocator();
-        ( void )mDescriptorAllocatorHandle.Allocate( layout->GetNativeHandle( renderer::rhi::ObjectType::Vk_DescriptorSetLayout ), mDescriptorSet );
+        eastl::fixed_vector<VkDescriptorPoolSize, rhi::kMaxBindlessRegisterSpaces> sizes{};
 
         for ( const auto &item: layout->GetBindlessLayoutDesc().mSlots ) {
-            mSlotSize[item.mSlot] = item.mMaxCapacity;
-
-            for ( renderer::rhi::DescriptorTableIndex index{}; index < item.mMaxCapacity; ++index ) {
-                mDescriptorTableItemIndices[item.mSlot].emplace( index );
-            }
+            mIndices.emplace( item.mSlot, rhi::IndexPool{ item.mMaxCapacity } );
+            sizes.push_back( VkDescriptorPoolSize{
+                .type = GetDescriptorType( item.mResourceType ),
+                .descriptorCount = item.mMaxCapacity,
+            } );
         }
 
-        mIsAllocated = mDescriptorSet != VK_NULL_HANDLE;
+        const VkDescriptorPoolCreateInfo poolInfo{
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+            .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+            .maxSets = 1,
+            .poolSizeCount = core::as<core::u32>( sizes.size() ),
+            .pPoolSizes = sizes.data(),
+        };
+
+        MKT_VK_CHECK( vkCreateDescriptorPool( device->GetDevice(), &poolInfo, nullptr, &mDescriptorPool ) );
+
+        VkDescriptorSetLayout setLayout{ *layout };
+        const VkDescriptorSetAllocateInfo allocateInfo{
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+            .descriptorPool = mDescriptorPool,
+            .descriptorSetCount = 1,
+            .pSetLayouts = &setLayout,
+        };
+
+        MKT_VK_CHECK( vkAllocateDescriptorSets( device->GetDevice(), &allocateInfo, &mDescriptorSet ) );
+        mIsAllocated = true;
     }
 
     auto DescriptorTable::Destroy() -> void {
         MKT_BEGIN_PROFILER();
-        auto *device{ core::checked_cast<Device *>( mDevice ) };
-        MKT_VK_CHECK( vkFreeDescriptorSets(
-            device->GetDevice(),
-            mDescriptorAllocatorHandle.mDescriptorPool,
-            1,
-            MKT_ADDRESSOF( mDescriptorSet ) ) );
 
+        // The set goes with its pool.
+        vkDestroyDescriptorPool( core::checked_cast<Device *>( mDevice )->GetDevice(), mDescriptorPool, nullptr );
         mIsAllocated = false;
     }
 

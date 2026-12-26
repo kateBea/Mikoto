@@ -17,10 +17,7 @@
 
 #pragma once
 
-#include "base/Base.slang"
-#include "base/Memory_Helpers.slang"
-#include "base/Animation_Helpers.slang"
-#include "base/ShadowMap_Helpers.slang"
+#include "base/ShadowCoverage_Helpers.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( ShadowDrawParams, parameters );
 
@@ -31,39 +28,5 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
 
     // The indexed draw supplies the mesh-local index; fetching the index again
     // would both index twice and defeat the intended hardware vertex reuse.
-    uint vertexIndex = vertexID;
-
-    // Opaque casters need positions and optional skinning only. Reusing the
-    // per-instance alpha mode avoids another dependent material-buffer lookup.
-    VertexDescription vertex;
-    if ( mesh.mAlphaMode != AlphaModeOpaque ) {
-        vertex = PullCoverageVertex( mesh, vertexIndex );
-    } else {
-        vertex = PullPositionVertex( mesh, vertexIndex );
-    }
-
-    float4 worldPosition = ApplySkinningPosition( vertex, mesh );
-    uint recordOffset = parameters.mRecord * sizeof( ShadowRecord );
-
-    float4x4 viewProjection = LoadBufferValue<float4x4>( parameters.mRecords, recordOffset + parameters.mFace * sizeof( float4x4 ) );
-    ShadowMetadata metadata = LoadBufferValue<ShadowMetadata>( parameters.mRecords, recordOffset + ShadowMetadataOffset );
-
-    ShadowVertexOutput o;
-
-    o.mPosition = mul( viewProjection, worldPosition );
-    o.mMaterialIndex = mesh.mMaterialIndex;
-    o.mAlphaMode = mesh.mAlphaMode;
-    o.mFaceFlags = mesh.mFaceFlags;
-    o.mDrawIdentity = mesh.mSlot + 1;
-    o.mUv0 = vertex.mUv0;
-    o.mUv1 = vertex.mUv1;
-    o.mVertexAlpha = vertex.mColor.a;
-    o.mGraphColor = vertex.mColor;
-    o.mGraphNormal = ( mesh.mFaceFlags & MaterialGraphCoverageAttributesBit ) != 0 ?
-        ApplySkinning( vertex, mesh ).mNormal : float3( 0, 1, 0 );
-    o.mWorldPosition = worldPosition.xyz;
-    o.mLightPositionRange = metadata.mPositionRange;
-    o.mLightType = metadata.mLightType;
-
-    return o;
+    return GetCoverageShadowOutput( mesh, vertexID, parameters );
 }

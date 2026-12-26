@@ -78,12 +78,12 @@ Material:
   - Role: BaseColor
     Used: true
     UVSet: 0
-    TexturePath: ../Textures/Mountain/Rock030_2K-JPG_Color.jpg
+    TexturePath: ../../../Shared/Textures/Rock030/Rock030_2K-JPG_Color.jpg
   - Role: Normal
     Used: true
     UVSet: 0
-    TexturePath: ../Textures/Mountain/Rock030_2K-JPG_NormalGL.jpg
+    TexturePath: ../../../Shared/Textures/Rock030/Rock030_2K-JPG_NormalGL.jpg
   - Role: Roughness
     Used: true
     UVSet: 0
-    TexturePath: ../Textures/Mountain/Rock030_2K-JPG_Roughness.jpg
+    TexturePath: ../../../Shared/Textures/Rock030/Rock030_2K-JPG_Roughness.jpg

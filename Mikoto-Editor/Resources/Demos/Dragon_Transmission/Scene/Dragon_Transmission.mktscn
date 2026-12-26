@@ -1,6 +1,5 @@
 # The shared rectangle light sits behind the entire row. Its dark bars reveal bends and blur in the transmitted image.
 # The scene instances mesh zero directly, so each transform includes the source glTF node's 90 degree X rotation.
-
 {
   "Version": 5,
   "RelativeAssetPaths": true,
@@ -8,6 +7,62 @@
   "EnvironmentLightingSource": 1,
   "ToneMapping": 0,
   "Objects": [
+    {
+      "Type": 0,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Demo",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Demo",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "RenderingControls",
+          "Enabled": true,
+          "Fields": "{\"Renderer\":true}"
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "../Shared/Demo/Demo.rml",
+        "Order": 100,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      }
+    },
     {
       "ID": 1,
       "Type": 6,
@@ -59,12 +114,20 @@
           0.032,
           1
         ],
-        "Gamma": 2.2,
-        "Exposure": 1,
         "Vignette": {
           "Enabled": false
         }
-      }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "FlyCamera",
+          "Enabled": true,
+          "Fields": "{\"MoveSpeed\":1.5}"
+        }
+      ]
     },
     {
       "ID": 2,
@@ -240,7 +303,7 @@
       "Children": [],
       "MeshComponent": {
         "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Dragon/dragon.gltf"
+        "ModelPath": "../../Shared/Models/Dragon/dragon.gltf"
       },
       "MaterialComponent": {
         "Reference": 3
@@ -330,7 +393,7 @@
       "Children": [],
       "MeshComponent": {
         "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Dragon/dragon.gltf"
+        "ModelPath": "../../Shared/Models/Dragon/dragon.gltf"
       },
       "MaterialComponent": {
         "Reference": 4
@@ -420,7 +483,7 @@
       "Children": [],
       "MeshComponent": {
         "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Dragon/dragon.gltf"
+        "ModelPath": "../../Shared/Models/Dragon/dragon.gltf"
       },
       "MaterialComponent": {
         "Reference": 5
@@ -510,7 +573,7 @@
       "Children": [],
       "MeshComponent": {
         "MeshIndex": 0,
-        "ModelPath": "../Assets/Models/Dragon/dragon.gltf"
+        "ModelPath": "../../Shared/Models/Dragon/dragon.gltf"
       },
       "MaterialComponent": {
         "Reference": 6
@@ -715,6 +778,182 @@
           "TwoSided": false
         }
       }
+    },
+    {
+      "Type": 0,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Stations",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 17,
+          "TagComponent": {
+            "Name": "Station / Clear glass",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1.76,
+              -0.02,
+              0.8
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Clear glass\",\"Order\":1,\"Size\":[1.0,1.17,2.6],\"Stand\":[0.0,0.67,0.8],\"Target\":[0.0,0.5,-0.8]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 18,
+          "TagComponent": {
+            "Name": "Station / Amber absorption",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.58,
+              -0.02,
+              0.8
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Amber absorption\",\"Order\":2,\"Size\":[1.0,1.17,2.6],\"Stand\":[0.0,0.67,0.8],\"Target\":[0.0,0.5,-0.8]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 19,
+          "TagComponent": {
+            "Name": "Station / Teal absorption",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.58,
+              -0.02,
+              0.8
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Teal absorption\",\"Order\":3,\"Size\":[1.0,1.17,2.6],\"Stand\":[0.0,0.67,0.8],\"Target\":[0.0,0.5,-0.8]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 20,
+          "TagComponent": {
+            "Name": "Station / Frosted glass",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.76,
+              -0.02,
+              0.8
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Frosted glass\",\"Order\":4,\"Size\":[1.0,1.17,2.6],\"Stand\":[0.0,0.67,0.8],\"Target\":[0.0,0.5,-0.8]}"
+            }
+          ]
+        }
+      ]
     }
   ],
   "Materials": [

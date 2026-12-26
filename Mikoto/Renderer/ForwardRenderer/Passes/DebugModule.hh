@@ -98,6 +98,14 @@ namespace mikoto::renderer {
         FGPipelineHandle mResolvePipeline{};
     };
 
+    /** What the view that colors meshes by their parts shows. */
+    enum class MeshletDebugMode : core::u8 {
+        eOff,
+        eMeshlets,        /**< drawn by mesh shaders */
+        eMeshletsIndexed, /**< drawn by the vertex path, for comparison */
+        eLevelsOfDetail,  /**< the level each instance is drawn at */
+    };
+
     /** Resources of the view that colors meshlets. */
     struct MeshletDebugViewData {
         FGTextureHandle mColorImage{};
@@ -115,7 +123,7 @@ namespace mikoto::renderer {
 
         auto SetOverdrawDebugViewEnabled( bool enabled ) -> void;
         auto RegisterMeshletDebugView( FrameGraph &graph ) -> void;
-        auto SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void;
+        auto SetMeshletDebugMode( MeshletDebugMode mode ) -> void;
 
         /** Camera-space mesh coverage: hidden surfaces contribute because depth testing is off. */
         auto RegisterOverdrawDebugView( FrameGraph& graph ) -> void;
@@ -148,8 +156,7 @@ namespace mikoto::renderer {
 
     private:
         bool mOverdrawDebugViewEnabled{};
-        bool mMeshletDebugViewEnabled{};
-        bool mUseMeshShaderDebugView{};
+        MeshletDebugMode mMeshletDebugMode{};
 
         const scene::World* mScene{};
 

@@ -1,0 +1,48 @@
+# A street, a field and a lake, and all the weather there is: rain that fills puddles, snow that covers roofs, fog, and thunder that comes after its lightning.
+{
+  "Version": 1,
+  "Project": "Weather",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Weather_Cycle.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 2,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 90,
+    "BloomEnabled": true,
+    "FogQuality": 1,
+    "ScreenSpaceReflections": {
+      "Enabled": true
+    }
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -37.0,
+      2.7,
+      2.7
+    ],
+    "Direction": [
+      -0.9826,
+      -0.0831,
+      -0.1663
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 20000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

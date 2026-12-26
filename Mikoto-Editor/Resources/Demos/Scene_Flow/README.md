@@ -1,10 +1,20 @@
 # Scene Flow
 
-Unreal's gameplay framework on Mikoto: a Game Instance that outlives every level, a GameMode and GameState per level, a sub-scene that streams in and out, fades between scenes and a loading scene. Open it from the World selector, press Play, then click the Game view.
+Unreal's gameplay framework on Mikoto: a Game Instance that outlives every level, a GameMode and GameState per level, a sub-scene that streams in and out, fades between scenes and a loading scene.
 
 The title scene opens first. Press Enter: the screen fades to the loading scene while Level 1 reads in the background, then to Level 1. Collect the coins and walk onto the green exit to reach Level 2; its exit returns to the title, which shows the totals of the run.
 
 In Level 1 the orange pad streams the bonus room ( `Scene/Bonus_Room.mktscn` ) in beside the level, and out again.
+
+## Stations
+
+### Level 1
+
+Five coins and a green exit. The total at the top comes from a GameInstanceSubsystem, so it goes on counting in the next level, while this level's GameMode and GameState end with it. The orange pad brings in the bonus room.
+
+### Level 2
+
+The same rules, made anew. Its exit goes back to the title.
 
 ## What runs where
 

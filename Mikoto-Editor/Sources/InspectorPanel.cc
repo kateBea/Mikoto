@@ -79,6 +79,7 @@
 #include <Application/SpriteInspector.hh>
 #include <Application/TextInspector.hh>
 #include <Application/DecalInspector.hh>
+#include <Application/DestructibleInspector.hh>
 #include <Application/WeatherInspector.hh>
 #include <Application/ProbeVolumeInspector.hh>
 #include <Application/ReflectionProbeInspector.hh>
@@ -3734,6 +3735,12 @@ namespace mikoto::editor {
         }
     }
 
+    auto InspectorPanel::DrawDestructibleComponentTab( scene::Actor &entity ) -> void {
+        if ( DestructibleInspector::DrawDestructible( *mState, entity ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
     auto InspectorPanel::DrawWeatherComponentTab( scene::Actor &entity ) -> void {
         if ( WeatherInspector::DrawWeather( *mState->mActiveScene, entity ) ) {
             mState->mHasUnsavedChanges = true;
@@ -5783,6 +5790,7 @@ namespace mikoto::editor {
         RegisterComponent<scene::ReflectionProbeComponent>( string::Format( "{} {}", ICON_MD_PANORAMA_PHOTOSPHERE, MKT_LOC( "inspector_reflection_probe" ) ), &InspectorPanel::DrawReflectionProbeComponentTab, "Rendering" );
         RegisterComponent<scene::ProbeVolumeComponent>( string::Format( "{} {}", ICON_MD_GRAIN, MKT_LOC( "inspector_probe_volume" ) ), &InspectorPanel::DrawProbeVolumeComponentTab, "Rendering" );
         RegisterComponent<scene::SmokeComponent>( string::Format( "{} {}", ICON_MDI_SMOKE, MKT_LOC( "inspector_smoke" ) ), &InspectorPanel::DrawSmokeComponentTab, "Rendering" );
+        RegisterComponent<scene::DestructibleComponent>( string::Format( "{} {}", ICON_MDI_WALL, MKT_LOC( "inspector_destructible" ) ), &InspectorPanel::DrawDestructibleComponentTab, "Physics" );
         RegisterComponent<scene::WeatherComponent>( string::Format( "{} {}", ICON_MDI_WEATHER_PARTLY_RAINY, MKT_LOC( "inspector_weather" ) ), &InspectorPanel::DrawWeatherComponentTab, "Rendering" );
         RegisterComponent<scene::SplineComponent>( string::Format( "{} {}", ICON_MD_TIMELINE, MKT_LOC( "inspector_spline" ) ), &InspectorPanel::DrawSplineComponentTab, "Rendering" );
 

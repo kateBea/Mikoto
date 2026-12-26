@@ -21,6 +21,7 @@
 #include <Scene/Components/GroomComponent.hh>
 #include <Scene/Components/AudioComponents.hh>
 #include <Scene/Components/PhysicsComponents.hh>
+#include <Scene/Components/DestructibleComponent.hh>
 #include <Scene/Components/Physics2DComponents.hh>
 #include <Scene/Components/EnvironmentComponents.hh>
 #include <Scene/Components/AnimationComponents.hh>

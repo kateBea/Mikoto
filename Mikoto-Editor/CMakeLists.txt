@@ -161,6 +161,15 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_link_libraries(${PROJECT_NAME} PRIVATE gomp)
 endif()
 
+# Blast ( NVIDIA, BSD-3-Clause ) cuts meshes into pieces for things that break. Only the file that uses it sees its headers.
+# The root CMakeLists.txt adds the library, once the engine has fetched the repository it lies in.
+target_link_libraries(${PROJECT_NAME} PRIVATE "$<LINK_ONLY:MikotoBlast>")
+
+foreach(requirement IN ITEMS INCLUDE_DIRECTORIES COMPILE_DEFINITIONS)
+    set_property(SOURCE Sources/MeshFracturer.cc APPEND PROPERTY
+        ${requirement} "$<TARGET_PROPERTY:MikotoBlast,INTERFACE_${requirement}>")
+endforeach()
+
 if(MIKOTO_EDITOR_TRACY_VIEWER)
     include("${CMAKE_SOURCE_DIR}/CMake/TracyViewer.cmake")
     target_link_libraries(${PROJECT_NAME} PRIVATE MikotoTracyViewer)

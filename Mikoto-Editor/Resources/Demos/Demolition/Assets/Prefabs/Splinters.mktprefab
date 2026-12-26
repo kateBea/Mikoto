@@ -1,0 +1,159 @@
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Splinters",
+  "PrefabRoot": 1,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Splinters",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "ParticleSimulatorComponent": {
+        "SimulationMode": 1,
+        "Effect": {
+          "Version": 2,
+          "Emitters": [
+            {
+              "Emitter": {
+                "Version": 2,
+                "Capacity": 64,
+                "Seed": 7,
+                "Duration": 1.0,
+                "Looping": false,
+                "Sprite": {
+                  "Facing": "camera",
+                  "Blend": "alpha",
+                  "Softness": 0.5
+                },
+                "Stacks": {
+                  "emitter_spawn": [],
+                  "emitter_update": [
+                    {
+                      "Type": "spawn_burst",
+                      "Enabled": true,
+                      "count": 12,
+                      "time": 0.0
+                    }
+                  ],
+                  "particle_spawn": [
+                    {
+                      "Type": "shape_location",
+                      "Enabled": true,
+                      "shape": "sphere",
+                      "radius": 0.35,
+                      "extent": [
+                        0.35,
+                        0.35,
+                        0.35
+                      ],
+                      "surface_only": false
+                    },
+                    {
+                      "Type": "initial_velocity",
+                      "Enabled": true,
+                      "mode": "cone",
+                      "direction": [
+                        0,
+                        1,
+                        0
+                      ],
+                      "cone_angle": 75,
+                      "speed": 2.6,
+                      "speed_variation": 0.6
+                    },
+                    {
+                      "Type": "initial_lifetime",
+                      "Enabled": true,
+                      "lifetime": 0.8,
+                      "variation": 0.4
+                    },
+                    {
+                      "Type": "initial_size",
+                      "Enabled": true,
+                      "size": 0.14,
+                      "variation": 0.5
+                    },
+                    {
+                      "Type": "initial_color",
+                      "Enabled": true,
+                      "color": [
+                        0.5,
+                        0.34,
+                        0.18,
+                        0.9
+                      ]
+                    },
+                    {
+                      "Type": "initial_rotation",
+                      "Enabled": true,
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    }
+                  ],
+                  "particle_update": [
+                    {
+                      "Type": "acceleration",
+                      "Enabled": true,
+                      "acceleration": [
+                        0,
+                        -9.8,
+                        0
+                      ]
+                    },
+                    {
+                      "Type": "drag",
+                      "Enabled": true,
+                      "drag": 1.6
+                    },
+                    {
+                      "Type": "alpha_fade",
+                      "Enabled": true,
+                      "fade_in": 0.05,
+                      "fade_out": 0.7
+                    }
+                  ]
+                }
+              },
+              "MaterialPath": "../../../Shared/Particles/Particle_dirt_01.mktmtl"
+            }
+          ]
+        }
+      },
+      "AudioSourceComponent": {
+        "ClipPath": "../Audio/Wood.wav",
+        "Volume": 0.7,
+        "Pitch": 1.0,
+        "Looping": false,
+        "Spatialized": true,
+        "Muted": false,
+        "MinDistance": 4,
+        "MaxDistance": 90,
+        "Rolloff": 1,
+        "Attenuation": 1,
+        "PlayOnStart": true
+      }
+    }
+  ]
+}

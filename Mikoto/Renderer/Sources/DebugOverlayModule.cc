@@ -601,6 +601,12 @@ namespace mikoto::renderer {
         }
     }
 
+    // A recording that is played back is all lines, so it is drawn whether or not the debug view is on.
+    auto DebugOverlayModule::IsPhysicsDrawn() const -> bool {
+        const auto *physics{ mScene ? mScene->GetPhysics() : nullptr };
+        return physics && ( mPhysicsSettings.mEnabled || physics->GetReplay() );
+    }
+
     auto DebugOverlayModule::RegisterPhysicsDebugger( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
         mPhysicsLines = graph.Create( FGBufferDescription{}
@@ -641,15 +647,11 @@ namespace mikoto::renderer {
                 // Starting a fresh capture also discards deleted bodies and previous scene data.
                 renderer->BeginFrame();
 
-                if ( !mPhysicsSettings.mEnabled || !mScene || !mCamera ) {
+                if ( !mCamera || !IsPhysicsDrawn() ) {
                     return;
                 }
 
                 auto *physics{ mScene->GetPhysics() };
-
-                if ( !physics ) {
-                    return;
-                }
 
                 // Physics draws absolute positions; the renderer keeps them relative to the
                 // world's origin, like the camera.
@@ -669,7 +671,7 @@ namespace mikoto::renderer {
             .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
             .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
             .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
-            .RunsWhen( [this] { return mPhysicsSettings.mEnabled; } )
+            .RunsWhen( [this] { return IsPhysicsDrawn(); } )
             .Executes( [this, depthPipeline, overlayPipeline]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( mPhysicsLineCount == 0 ) {
                     return;

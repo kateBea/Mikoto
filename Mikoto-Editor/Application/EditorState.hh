@@ -149,6 +149,9 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mAnimation{};
         EditorRequest<filesystem::Path> mVideo{};
 
+        /** The actor that the Fracture panel cuts. */
+        EditorRequest<core::u64> mFracture{};
+
         /** The mode the Landscape panel opens in. */
         EditorRequest<TerrainEditMode> mLandscape{};
     };

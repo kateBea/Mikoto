@@ -34,7 +34,10 @@
 #include <Core/Types.hh>
 
 #include <Physics/ContactEvents.hh>
+#include <Physics/Destruction/FractureGraph.hh>
+#include <Physics/Destruction/StressSolver.hh>
 #include <Physics/Features/PhysicsRagdollSimulation.hh>
+#include <Physics/Features/PhysicsRecording.hh>
 #include <Physics/PhysicsCapabilities.hh>
 #include <Physics/PhysicsComponentCapabilities.hh>
 #include <Physics/PhysicsDebugRenderer.hh>
@@ -65,6 +68,7 @@ namespace mikoto::physics {
     class PhysicsVehicleSimulation;
     class PhysicsSoftBodySimulation;
     class PhysicsBuoyancy;
+    class PhysicsDestruction;
     class PhysicsDebugDraw;
 
     /** A soft-body particle under the cursor, relative to the world's origin. */
@@ -78,6 +82,28 @@ namespace mikoto::physics {
     struct BrokenJoint {
         core::u64 mActor{}; /**< the actor with the joint component */
         core::f32 mForce{}; /**< newtons */
+    };
+
+    /** Something breakable lost pieces, or only got marks. */
+    struct DestructionEvent {
+        core::u64 mActor{}; /**< the actor with the destructible component */
+
+        // Where: the middle of what broke, or of the hit. Absolute.
+        core::double3 mPoint{};
+        core::float3 mNormal{ 0.0f, 1.0f, 0.0f }; /**< away from the actor */
+
+        core::f32 mEnergy{};      /**< joules that the bonds took; 0 for weight alone */
+        core::f32 mArea{};        /**< square metres of the bonds that broke */
+        core::u32 mLoosePieces{}; /**< pieces that came off with it; 0 for a hit that only left marks */
+    };
+
+    /** Energy that is let loose at a point: an explosion, a shot, a tool. */
+    struct DestructionBlast {
+        core::u64 mActor{}; /**< the only one it reaches, or 0 for all of them */
+        core::double3 mPoint{};
+        core::f32 mRadius{};
+        core::f32 mEnergy{}; /**< joules, for each actor it reaches */
+        core::f32 mPush{};   /**< metres per second that loose pieces at the point take up, away from it */
     };
 
     /** A particle of a soft body, in the world. */
@@ -137,8 +163,26 @@ namespace mikoto::physics {
         auto SetSoftBodyGrabTarget( const core::float3 &target ) -> void;
         auto ReadSoftBodyParticles( entt::entity entity, eastl::vector<SoftBodyParticle> &particles ) const -> void;
 
+        /** Records every step from now on, until StopRecording, or until the scene stops.
+         * @return False where the engine can't record.
+         */
+        auto StartRecording( const filesystem::Path &file ) -> bool;
+        auto StopRecording() -> void;
+
+        /** Shown instead of the scene's own bodies until it is replaced or taken away with null. */
+        auto SetReplay( eastl::unique_ptr<PhysicsReplay> replay ) -> void;
+
         /** @param camera Relative to the world's origin, like the scene's cameras. */
         auto DrawPhysics( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::float3 &camera ) -> void;
+
+        MKT_NODISCARD auto IsRecording() const -> bool;
+
+        /** Bytes recorded so far. */
+        MKT_NODISCARD auto GetRecordingSize() const -> core::usize;
+
+        MKT_NODISCARD auto OpenRecording( const filesystem::Path &file, eastl::string &error ) const -> eastl::unique_ptr<PhysicsReplay>;
+        MKT_NODISCARD auto GetReplay() const -> PhysicsReplay *;
+        MKT_NODISCARD auto GetReplayView() -> PhysicsReplayView &;
 
         MKT_NODISCARD auto IsStepping() const -> bool;
 
@@ -166,6 +210,17 @@ namespace mikoto::physics {
 
         /** The joints that broke since the last call. */
         MKT_NODISCARD auto TakeBrokenJoints() -> eastl::vector<BrokenJoint>;
+
+        /** Hits breakable things with the end of the current step. */
+        auto AddDestruction( const DestructionBlast &blast ) -> void;
+
+        /** What broke since the last synchronization. */
+        MKT_NODISCARD auto GetDestructionEvents() const -> eastl::span<const DestructionEvent>;
+
+        /** The pieces and bonds of a breakable actor as they are now, or null. */
+        MKT_NODISCARD auto FindFractureGraph( entt::entity entity ) const -> const FractureGraph *;
+
+        MKT_NODISCARD auto GetLoosePieceCount() const -> core::usize;
 
         MKT_NODISCARD auto IsSoftBodyGrabActive() const -> bool;
         MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
@@ -352,6 +407,60 @@ namespace mikoto::physics {
             eastl::string mError{};
         };
 
+        /** The body of the pieces that hold together. */
+        struct DestructibleBody {
+            PhysicsActorID mActor{};
+            PhysicsPose mPreviousPose{}, mSimulatedPose{};// of the actor's origin
+            core::float3 mCenter{};                       // of mass, from there
+
+            core::u32 mRevision{};// of the island it was made from
+            bool mIsStatic{ true };
+
+            // Loose pieces.
+            core::u64 mNumber{};// rising with their age; 0 for the main part
+            core::f32 mRest{};  // seconds they have been lying still
+            core::f32 mSize{ 1.0f };
+            bool mIsVanishing{};
+        };
+
+        /** What presses on a breakable actor, by what does. */
+        struct DestructibleLoad {
+            eastl::vector<FractureLoad> mLoads{};
+            PhysicsActorID mSource{};
+            bool mIsFresh{};
+        };
+
+        struct DestructibleBodies {
+            // What it was made from; another one makes it again.
+            eastl::shared_ptr<const asset::Fracture> mFracture{};
+            FractureStrength mStrength{};
+            core::float3 mScale{ 1.0f };
+            scene::DestructibleAnchors mAnchors{};
+
+            eastl::unique_ptr<FractureGraph> mGraph{};
+            eastl::unique_ptr<StressSolver> mSolver{};
+            eastl::vector<DestructibleBody> mBodies{};// by island
+            core::u32 mMain{};                        // the island that the actor itself goes with
+
+            // The actor's pose last seen in or written to the scene.
+            core::double3 mPosition{};
+            core::quat mRotation{ 1, 0, 0, 0 };
+
+            bool mIsAnchored{};// whether what holds it was looked for
+            ankerl::unordered_dense::set<core::u64> mHolders{};// breakable actors it stands on
+            ankerl::unordered_dense::map<core::u64, DestructibleLoad> mLoads{};
+
+            core::u32 mStateRevision{};// of the component's state that this is
+            eastl::string mError{};
+        };
+
+        /** The collision shapes of pieces, shared by the actors with the same pieces in the same size. */
+        struct FractureShapes {
+            eastl::shared_ptr<const asset::Fracture> mFracture{};
+            core::float3 mScale{ 1.0f };
+            eastl::vector<ShapeHandle> mHulls{};
+        };
+
         struct TerrainTiles {
             ColliderShapeDescription mDescription{};// the samples the tiles were cut from
             core::double3 mPosition{};
@@ -447,6 +556,23 @@ namespace mikoto::physics {
         auto PrepareSoftBodies() -> void;
         auto ReadSoftBodies() -> void;
 
+        // Things that break ( PhysicsSceneBridgeDestruction.cc ).
+        auto SynchronizeDestructibles() -> void;
+        auto RemoveDestructible( entt::entity entity ) -> void;
+        auto CreateDestructible( entt::entity entity, const scene::DestructibleComponent &component, const PhysicsPose &pose, const core::float3 &scale ) -> void;
+        auto AnchorDestructibles() -> void;
+        auto BreakDestructibles( core::f32 step ) -> void;
+        auto StressDestructible( DestructibleBodies &state, core::f32 step ) -> void;
+        auto SplitDestructible( entt::entity entity, DestructibleBodies &state, core::u32 island ) -> core::u32;
+        auto UpdateDestructibleBody( entt::entity entity, DestructibleBodies &state, core::u32 island, const PhysicsActorState &before ) -> void;
+        auto ReleaseDestructibleBody( DestructibleBody &body ) -> void;
+        auto UpdateDebris( core::f32 step ) -> void;
+        auto ReadDestructibles() -> void;
+        auto PublishDestructible( entt::entity entity, DestructibleBodies &state ) -> void;
+        auto PresentDestructibles( core::f32 blend, ankerl::unordered_dense::map<entt::entity, scene::TransformPose> &poses ) -> void;
+        MKT_NODISCARD auto CookIsland( const DestructibleBodies &state, core::u32 island ) -> ShapeHandle;
+        MKT_NODISCARD auto GetFractureShapes( const DestructibleBodies &state ) -> const FractureShapes &;
+
         // Ragdolls ( PhysicsSceneBridgeRagdolls.cc ).
         auto SynchronizeRagdolls() -> void;
         auto RemoveRagdoll( entt::entity entity ) -> void;
@@ -505,7 +631,14 @@ namespace mikoto::physics {
         PhysicsVehicleSimulation *mVehicleSimulation{};
         PhysicsSoftBodySimulation *mSoftBodySimulation{};
         PhysicsBuoyancy *mBuoyancy{};
+        PhysicsDestruction *mDestruction{};
         PhysicsDebugDraw *mDebugDraw{};
+        PhysicsRecording *mRecording{};
+
+        // What is being recorded, and what is played back.
+        filesystem::Path mRecordingFile{};
+        eastl::unique_ptr<PhysicsReplay> mReplay{};
+        PhysicsReplayView mReplayView{};
 
         GravityBody mGravityBody{ GravityBody::eEarth };
         // Which layers collide: the project's table when it was last looked at, and this world's.
@@ -527,6 +660,14 @@ namespace mikoto::physics {
         ankerl::unordered_dense::map<entt::entity, VehicleState> mVehicles{};
         ankerl::unordered_dense::map<entt::entity, SoftBodyState> mSoftBodies{};
         ankerl::unordered_dense::map<entt::entity, TerrainTiles> mTerrainTiles{};
+
+        // Things that break.
+        ankerl::unordered_dense::map<entt::entity, DestructibleBodies> mDestructibles{};
+        ankerl::unordered_dense::map<core::u64, entt::entity> mDestructibleActors{};// by body
+        eastl::vector<FractureShapes> mFractureShapes{};
+        eastl::vector<DestructionBlast> mBlasts{};
+        eastl::vector<DestructionEvent> mDestructionEvents{};
+        core::u64 mNextLooseNumber{ 1 };
 
         std::set<entt::entity> mCompoundMembers{};
 

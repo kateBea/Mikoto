@@ -455,6 +455,17 @@ namespace mikoto::scene {
         return mIsShadowOnly;
     }
 
+    auto MeshComponent::SetReplaced( bool value ) -> void {
+        if ( mIsReplaced != value ) {
+            mIsReplaced = value;
+            NotifyGeometryChanged();
+        }
+    }
+
+    auto MeshComponent::IsReplaced() const -> bool {
+        return mIsReplaced;
+    }
+
     auto MeshComponent::GetDecalMeshChannels() const -> core::u32 {
         return mDecalMeshChannels;
     }

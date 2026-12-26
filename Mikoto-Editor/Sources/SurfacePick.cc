@@ -97,7 +97,7 @@ namespace mikoto::editor {
         core::f32 best{ maxDistance };
 
         for ( const auto [entity, tag, transform, mesh]: world.GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent>().each() ) {
-            const auto *node{ tag.IsActive() && !Contains( ignore, tag.GetGuid() ) ? mesh.GetMesh() : nullptr };
+            const auto *node{ tag.IsActive() && !mesh.IsReplaced() && !Contains( ignore, tag.GetGuid() ) ? mesh.GetMesh() : nullptr };
             const auto data{ node ? node->GetRenderData() : nullptr };
 
             if ( !data || data->GetIndices().empty() ) {
@@ -192,7 +192,7 @@ namespace mikoto::editor {
         auto best{ radius * radius };
 
         for ( const auto [entity, tag, transform, mesh]: world.GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent>().each() ) {
-            const auto *node{ tag.IsActive() && Contains( actors, tag.GetGuid() ) ? mesh.GetMesh() : nullptr };
+            const auto *node{ tag.IsActive() && !mesh.IsReplaced() && Contains( actors, tag.GetGuid() ) ? mesh.GetMesh() : nullptr };
             const auto data{ node ? node->GetRenderData() : nullptr };
 
             if ( !data ) {

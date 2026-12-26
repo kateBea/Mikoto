@@ -391,7 +391,7 @@ namespace mikoto::editor {
 
     // What a project keeps on this computer only.
     static auto WriteGitIgnore( const std::filesystem::path &folder ) -> void {
-        constexpr std::string_view kContents{ "# Rebuilt by Mikoto\n.cache/\n\n# This computer's\n.mikoto/Trash/\n.mikoto/Play/\n" };
+        constexpr std::string_view kContents{ "# Rebuilt by Mikoto\n.cache/\n\n# This computer's\n.mikoto/Trash/\n.mikoto/Play/\n.mikoto/Recordings/\n" };
         const auto path{ folder / ".gitignore" };
 
         if ( !std::filesystem::exists( path ) ) {

@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Engine-neutral physics: the system, the scene bridge and the interfaces. These never see an SDK.
-file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
+# Engine-neutral physics: the system, the scene bridge, the interfaces and what breaks. These never see an SDK.
+file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc Destruction/Sources/*.cc)
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})
 

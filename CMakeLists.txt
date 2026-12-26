@@ -107,6 +107,12 @@ endif()
 
 add_subdirectory(Mikoto)
 
+# After the engine, whose PhysX brings Blast's sources
+if(MIKOTO_BUILD_EDITOR)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/CMake/Blast.cmake")
+    mikoto_add_blast()
+endif()
+
 if(MIKOTO_BUILD_DOCS)
     add_subdirectory(Docs)
 endif()

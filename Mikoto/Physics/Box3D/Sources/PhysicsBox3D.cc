@@ -25,7 +25,29 @@
 
 #include <Core/Profiler.hh>
 
+#include <Logging/Logger.hh>
+
+#include <Physics/Box3D/Box3DPhysicsWorld.hh>
+#include <Physics/Box3D/Box3DShape.hh>
+
 namespace mikoto::physics {
+
+    // No soft bodies, no vehicles, no buoyancy, and of the joints not those with many parts. Bodies can't
+    // be prepared on other threads.
+    static constexpr PhysicsCapabilityFlags kBox3DCapabilities{
+        PhysicsCapabilityFlagsBits::Simulation3D |
+        PhysicsCapabilityFlagsBits::DoublePrecision |
+        PhysicsCapabilityFlagsBits::Triggers |
+        PhysicsCapabilityFlagsBits::MeshColliders |
+        PhysicsCapabilityFlagsBits::HeightFields |
+        PhysicsCapabilityFlagsBits::Joints |
+        PhysicsCapabilityFlagsBits::SwingJoints |
+        PhysicsCapabilityFlagsBits::CharacterControllers |
+        PhysicsCapabilityFlagsBits::Ragdolls |
+        PhysicsCapabilityFlagsBits::DebugDraw |
+        PhysicsCapabilityFlagsBits::Destruction |
+        PhysicsCapabilityFlagsBits::Recording |
+        PhysicsCapabilityFlagsBits::Deterministic };
 
     static auto AllocateBox3D( std::int32_t bytes, std::int32_t alignment ) -> void* {
         eastl::allocator allocator{ "Physics/Box3D" };
@@ -35,6 +57,10 @@ namespace mikoto::physics {
     static auto FreeBox3D( void* memory ) -> void {
         eastl::allocator allocator{ "Physics/Box3D" };
         allocator.deallocate( memory, 0 );
+    }
+
+    static auto LogBox3D( const char *message ) -> void {
+        MKT_CORE_LOGGER_WARN( "Box3D: {}", message );
     }
 
     PhysicsBox3D::~PhysicsBox3D() {
@@ -52,6 +78,7 @@ namespace mikoto::physics {
         // before any scene creates a world. Startup allocates no simulation storage.
         // https://github.com/erincatto/box3d/blob/v0.1.0/include/box3d/base.h
         b3SetAllocator( AllocateBox3D, FreeBox3D );
+        b3SetLogFcn( LogBox3D );
         mIsInitialized = true;
     }
 
@@ -76,22 +103,26 @@ namespace mikoto::physics {
     }
 
     auto PhysicsBox3D::GetCapabilities() const -> PhysicsCapabilityFlags {
-        return PhysicsCapabilityFlagsBits::None;
+        return kBox3DCapabilities;
     }
 
-    auto PhysicsBox3D::CookShape( const ColliderShapeDescription &, eastl::string &error ) const -> ShapeHandle {
-        error = "Box3D has no physics worlds yet.";
-        return {};
+    auto PhysicsBox3D::CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle {
+        return Box3DShape::Cook( description, error );
     }
 
-    auto PhysicsBox3D::CreateWorld( const PhysicsWorldDescription & ) -> eastl::unique_ptr<IPhysicsWorld> {
-        return nullptr;
+    auto PhysicsBox3D::CreateWorld( const PhysicsWorldDescription &description ) -> eastl::unique_ptr<IPhysicsWorld> {
+        MKT_BEGIN_PROFILER();
+
+        if ( !IsInitialized() || !HasCapabilities( kBox3DCapabilities, description.GetRequired() ) ) {
+            return nullptr;
+        }
+
+        return eastl::make_unique<Box3DPhysicsWorld>( description, description.Resolve( kBox3DCapabilities ) );
     }
 
     auto CreateBox3DEngine() -> eastl::unique_ptr<IPhysicsEngine> {
         return eastl::make_unique<PhysicsBox3D>();
     }
-
 }
 
 #endif// MIKOTO_ENABLE_BOX3D

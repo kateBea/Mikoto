@@ -86,6 +86,7 @@
 #include <Panels/ReferenceRenderPanel.hh>
 #include <Panels/SequenceRenderPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
+#include <Panels/FracturePanel.hh>
 #include <Panels/GpuProfilerPanel.hh>
 #include <Panels/HierarchyPanel.hh>
 #include <Panels/InspectorPanel.hh>
@@ -1125,6 +1126,12 @@ namespace mikoto::editor {
         mContext.mPanelRegistry.Register<LandscapePanel>( LandscapePanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mGroup = "Rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<FracturePanel>( FracturePanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mTasks = &mContext.mBackgroundTasks,
+            .mGroup = "Other",
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<WaterPanel>( WaterPanelCreateInfo{

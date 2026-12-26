@@ -892,6 +892,10 @@ namespace mikoto::physics {
             return found->second.mError.c_str();
         }
 
+        if ( const auto found{ mDestructibles.find( entity ) }; found != mDestructibles.end() && !found->second.mError.empty() ) {
+            return found->second.mError.c_str();
+        }
+
         const auto found{ mEntityBodies.find( entity ) };
 
         return found == mEntityBodies.end() ? "" : found->second.mError.c_str();

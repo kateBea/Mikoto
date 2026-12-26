@@ -56,7 +56,7 @@ namespace mikoto::physics {
 
     /** Solver sizes ( Jolt: PhysicsSystem::Init and the step's scratch allocator ). */
     struct PhysicsWorldLimits {
-        static constexpr core::u32 kDefaultMaxActors{ 1024 };
+        static constexpr core::u32 kDefaultMaxActors{ 4096 };
 
         core::u32 mMaxActors{ kDefaultMaxActors };
 
@@ -65,10 +65,10 @@ namespace mikoto::physics {
          * Exhausting either cache makes the solver discard collisions during the step.
          */
         core::u32 mMaxActorPairs{ 16 * kDefaultMaxActors };
-        core::u32 mMaxContactConstraints{ 8 * kDefaultMaxActors };
+        core::u32 mMaxContactConstraints{ 4 * kDefaultMaxActors };
 
-        /** Scratch memory reserved once per world; every step reuses it. */
-        core::usize mStepScratchBytes{ 10 * 1024 * 1024 };
+        /** Scratch memory reserved once per world; every step reuses it. Jolt takes about a kilobyte per contact constraint. */
+        core::usize mStepScratchBytes{ 32 * 1024 * 1024 };
     };
 
     /** https://en.wikipedia.org/wiki/List_of_gravitationally_rounded_objects_of_the_Solar_System */
@@ -128,6 +128,7 @@ namespace mikoto::physics {
         PhysicsCapabilityFlags mRequired{ PhysicsCapabilityFlagsBits::None }; /**< beyond the dimension's default */
         PhysicsCapabilityFlags mPreferred{ kDefaultPreferred };
         GravityBody mGravityBody{ GravityBody::eEarth };
+        core::u32 mMostDebris{ 512 }; /**< loose pieces of broken things; the oldest go first */
 
         MKT_NODISCARD auto operator==( const PhysicsSceneSettings & ) const -> bool = default;
 

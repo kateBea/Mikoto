@@ -50,6 +50,7 @@ namespace mikoto::physics::jolt {
         PhysicsCapabilityFlagsBits::MeshColliders |
         PhysicsCapabilityFlagsBits::HeightFields |
         PhysicsCapabilityFlagsBits::Joints |
+        PhysicsCapabilityFlagsBits::SwingJoints |
         PhysicsCapabilityFlagsBits::AdvancedJoints |
         PhysicsCapabilityFlagsBits::CharacterControllers |
         PhysicsCapabilityFlagsBits::Vehicles |
@@ -58,6 +59,7 @@ namespace mikoto::physics::jolt {
         PhysicsCapabilityFlagsBits::Cloth |
         PhysicsCapabilityFlagsBits::Buoyancy |
         PhysicsCapabilityFlagsBits::BackgroundBatchInsert |
+        PhysicsCapabilityFlagsBits::Destruction |
         kJoltDebugDraw };
 
     // Route Jolt diagnostics through the engine logger.

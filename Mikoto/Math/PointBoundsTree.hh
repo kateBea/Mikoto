@@ -61,7 +61,7 @@ namespace mikoto::math {
         MKT_NODISCARD auto Support( eastl::span<const core::float3> points, const core::float3& direction ) const -> core::f32;
         MKT_NODISCARD auto BuildNode( eastl::span<const core::float3> points, core::usize first, core::usize count ) -> core::usize;
 
-        MKT_NODISCARD auto SupportNode(
+        auto SupportNode(
             eastl::span<const core::float3> points,
             const core::float3& direction,
             core::usize index, core::f32& best ) const -> void;

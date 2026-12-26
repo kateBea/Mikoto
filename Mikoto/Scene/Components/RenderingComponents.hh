@@ -132,6 +132,9 @@ namespace mikoto::scene {
         /** Lights see the mesh, cameras don't. For render parts ( World::CreateRenderPart ): scenes don't save it. */
         auto SetShadowOnly( bool value ) -> void;
 
+        /** Other things are drawn in its place, such as the pieces of what broke. Runtime only. */
+        auto SetReplaced( bool value ) -> void;
+
         MKT_NODISCARD auto GetStreamingCenter() const -> const core::float3 &;
         MKT_NODISCARD auto GetStreamingExtent() const -> const core::float3 &;
 
@@ -161,6 +164,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetDecalMeshChannels() const -> core::u32;
 
         MKT_NODISCARD auto IsShadowOnly() const -> bool;
+        MKT_NODISCARD auto IsReplaced() const -> bool;
 
         ~MeshComponent() = default;
 
@@ -170,6 +174,7 @@ namespace mikoto::scene {
         DecalMeshMode mDecalMeshMode{ DecalMeshMode::eNone };
         core::u32 mDecalMeshChannels{ kDecalChannelAll };
         bool mIsShadowOnly{};
+        bool mIsReplaced{};
 
         asset::ModelHandle mModel{};
         asset::AssetHandle<asset::Model> mResidencyRequest{};

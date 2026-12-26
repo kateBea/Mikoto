@@ -134,6 +134,9 @@ if(MIKOTO_ENABLE_BOX3D)
         set(BOX3D_UNIT_TESTS OFF)
         set(BOX3D_PROFILE OFF)
 
+        # Large worlds: positions in double, as Jolt's.
+        set(BOX3D_DOUBLE_PRECISION ON)
+
         FetchContent_Declare(Box3D
             GIT_REPOSITORY https://github.com/erincatto/box3d.git
             GIT_TAG v0.1.0

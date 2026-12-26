@@ -70,7 +70,7 @@ namespace mikoto::physics::jolt {
             settings.mIsSensor = description.mTrigger;
             settings.mCollideKinematicVsNonDynamic = true;
             settings.mAllowDynamicOrKinematic = !mustBeStatic;
-            settings.mMotionQuality = JPH::EMotionQuality::LinearCast;
+            settings.mMotionQuality = description.mIsSwept ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
             settings.mFriction = description.mFriction;
             settings.mRestitution = description.mRestitution;
             settings.mGravityFactor = description.mGravityFactor;

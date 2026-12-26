@@ -109,6 +109,16 @@ namespace mikoto::physics::jolt {
 
     auto ContactEventListener::OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( mDestruction && !settings.mIsSensor ) {
+            mDestruction->Report( a, b, contact );
+        }
+
+        // Pieces of the same actor are no news to it.
+        if ( a.GetUserData() == b.GetUserData() ) {
+            return;
+        }
+
         const auto event{ DescribeContact( a, b, contact, settings.mIsSensor ) };
         const std::lock_guard lock{ mMutex };
         const auto [entry, inserted]{ mContacts.try_emplace(
@@ -122,6 +132,15 @@ namespace mikoto::physics::jolt {
     // Stay reports the newest contact of the pair.
     auto ContactEventListener::OnContactPersisted( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( mDestruction && !settings.mIsSensor ) {
+            mDestruction->Report( a, b, contact );
+        }
+
+        if ( a.GetUserData() == b.GetUserData() ) {
+            return;
+        }
+
         const auto event{ DescribeContact( a, b, contact, settings.mIsSensor ) };
         const std::lock_guard lock{ mMutex };
         mBuffer.UpdateContact( event.mEntityA, event.mEntityB, event.mIsTrigger, event );
@@ -243,6 +262,11 @@ namespace mikoto::physics::jolt {
             mBuoyancy = eastl::make_unique<JoltBuoyancy>( *this );
         }
 
+        if ( HasCapabilities( mCapabilities, Bits::Destruction ) ) {
+            mDestruction = eastl::make_unique<JoltDestruction>( *this );
+            mSimulation->mContactListener.SetDestruction( mDestruction.get() );
+        }
+
         if ( HasCapabilities( mCapabilities, Bits::DebugDraw ) && mEngine.GetDebugRenderer() ) {
             mDebugDraw = eastl::make_unique<JoltDebugDraw>( *this );
         }
@@ -256,6 +280,8 @@ namespace mikoto::physics::jolt {
 
         // Constraints and characters borrow bodies: release them before the system goes.
         mDebugDraw.reset();
+        mSimulation->mContactListener.SetDestruction( nullptr );
+        mDestruction.reset();
         mBuoyancy.reset();
         mVehicles.reset();
         mRagdolls.reset();
@@ -470,6 +496,10 @@ namespace mikoto::physics::jolt {
 
         if ( capability == Bits::Buoyancy ) {
             return mBuoyancy.get();
+        }
+
+        if ( capability == Bits::Destruction ) {
+            return mDestruction.get();
         }
 
         if ( capability == Bits::DebugDraw ) {

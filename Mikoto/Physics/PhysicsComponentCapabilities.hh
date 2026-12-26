@@ -21,6 +21,7 @@
 
 #include <Physics/PhysicsCapabilities.hh>
 
+#include <Scene/Components/DestructibleComponent.hh>
 #include <Scene/Components/Physics2DComponents.hh>
 #include <Scene/Components/PhysicsComponents.hh>
 
@@ -58,8 +59,10 @@ namespace mikoto::physics {
                             eastl::is_same_v<T, scene::SliderJointComponent> || eastl::is_same_v<T, scene::BridgeSegmentComponent> ) {
             return Bits::Joints;
         }
-        else if constexpr ( eastl::is_same_v<T, scene::ConeJointComponent> || eastl::is_same_v<T, scene::SwingTwistJointComponent> ||
-                            eastl::is_same_v<T, scene::SixDofJointComponent> || eastl::is_same_v<T, scene::PathJointComponent> ||
+        else if constexpr ( eastl::is_same_v<T, scene::ConeJointComponent> || eastl::is_same_v<T, scene::SwingTwistJointComponent> ) {
+            return Bits::Joints | Bits::SwingJoints;
+        }
+        else if constexpr ( eastl::is_same_v<T, scene::SixDofJointComponent> || eastl::is_same_v<T, scene::PathJointComponent> ||
                             eastl::is_same_v<T, scene::GearJointComponent> || eastl::is_same_v<T, scene::RackAndPinionJointComponent> ||
                             eastl::is_same_v<T, scene::PulleyJointComponent> ) {
             return Bits::Joints | Bits::AdvancedJoints;
@@ -81,6 +84,9 @@ namespace mikoto::physics {
         }
         else if constexpr ( eastl::is_same_v<T, scene::BuoyancyComponent> || eastl::is_same_v<T, scene::WaterVolumeComponent> ) {
             return Bits::Buoyancy;
+        }
+        else if constexpr ( eastl::is_same_v<T, scene::DestructibleComponent> ) {
+            return Bits::Destruction;
         }
         else {
             return Bits::None;

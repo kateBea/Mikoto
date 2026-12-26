@@ -70,6 +70,7 @@ namespace mikoto::scripting {
         DispatchVisibility( world );
         DispatchPointer( world );
         DispatchJointBreaks( world );
+        DispatchBreakages( world );
         DispatchPlayback( world );
         DispatchAnimation( world );
     }
@@ -211,6 +212,29 @@ namespace mikoto::scripting {
 
         for ( const auto &joint: physics->TakeBrokenJoints() ) {
             mSystem.SendTo( joint.mActor, BehaviourMessage::eOnJointBreak, &joint.mForce );
+        }
+    }
+
+    auto BehaviourEvents::DispatchBreakages( scene::World &world ) -> void {
+        const auto *physics{ world.GetPhysics() };
+
+        if ( !physics ) {
+            return;
+        }
+
+        // Copied: what the scripts do may step physics on.
+        const auto events{ physics->GetDestructionEvents() };
+
+        for ( const auto &event: eastl::vector<physics::DestructionEvent>{ events.begin(), events.end() } ) {
+            const core::float3 point{ event.mPoint };
+            const abi::Breakage breakage{
+                .mPoint = { point.x, point.y, point.z },
+                .mNormal = { event.mNormal.x, event.mNormal.y, event.mNormal.z },
+                .mEnergy = event.mEnergy,
+                .mArea = event.mArea,
+                .mLoosePieces = static_cast<core::f32>( event.mLoosePieces ),
+            };
+            mSystem.SendTo( event.mActor, BehaviourMessage::eOnBreak, &breakage );
         }
     }
 

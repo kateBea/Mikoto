@@ -120,13 +120,14 @@ namespace mikoto::scene {
         output << YAML::Key << "Required" << YAML::Value << settings.mRequired.mData;
         output << YAML::Key << "Preferred" << YAML::Value << settings.mPreferred.mData;
         output << YAML::Key << "Gravity" << YAML::Value << static_cast<core::i32>( settings.mGravityBody );
+        output << YAML::Key << "MostDebris" << YAML::Value << settings.mMostDebris;
         output << YAML::EndMap;
     }
 
     auto DeserializePhysicsSettings( const YAML::Node &node ) -> physics::PhysicsSceneSettings {
         physics::PhysicsSceneSettings settings{};
 
-        // Scenes saved before 31i have no physics settings: 3D, automatic, the default capabilities.
+        // Older scenes have no physics settings: 3D, automatic, the default capabilities.
         if ( !node || !node.IsMap() ) {
             return settings;
         }
@@ -142,6 +143,15 @@ namespace mikoto::scene {
 
         settings.mRequired = physics::PhysicsCapabilityFlags{ node["Required"].as<core::u64>( settings.mRequired.mData ) };
         settings.mPreferred = physics::PhysicsCapabilityFlags{ node["Preferred"].as<core::u64>( settings.mPreferred.mData ) };
+        settings.mMostDebris = node["MostDebris"].as<core::u32>( settings.mMostDebris );
+
+        // A scene that wanted all there was before these still wants all there is.
+        constexpr auto kAdded{ physics::PhysicsCapabilityFlagsBits::Destruction | physics::PhysicsCapabilityFlagsBits::SwingJoints |
+                               physics::PhysicsCapabilityFlagsBits::Recording | physics::PhysicsCapabilityFlagsBits::Deterministic };
+
+        if ( ( settings.mPreferred | kAdded ) == physics::kDefaultPreferred ) {
+            settings.mPreferred = physics::kDefaultPreferred;
+        }
 
         const auto gravity{ node["Gravity"].as<core::i32>( static_cast<core::i32>( physics::GravityBody::eEarth ) ) };
         const bool known{ gravity >= static_cast<core::i32>( physics::GravityBody::eEarth ) && gravity <= static_cast<core::i32>( physics::GravityBody::eJupiter ) };

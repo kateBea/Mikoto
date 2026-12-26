@@ -178,6 +178,11 @@ namespace mikoto::physics {
         mAccumulator = 0.0;
         mPresentPending = false;
 
+        // A recording is of one run.
+        if ( next == scene::WorldState::eIdle && mPhysics ) {
+            mPhysics->StopRecording();
+        }
+
         // Fresh contact callbacks before scripts start.
         if ( next == scene::WorldState::ePlaying && mPhysics ) {
             mPhysics->RestartContactNotifications();

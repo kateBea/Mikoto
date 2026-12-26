@@ -40,6 +40,7 @@ The engine calls these methods by name, in Unity's order:
 | `OnTriggerEnter` / `Stay` / `Exit` | while overlapping a trigger collider |
 | `OnControllerColliderHit` | every frame, for each thing the actor's character controller touches |
 | `OnJointBreak` | a joint of the actor needed more force than its `BreakForce` |
+| `OnBreak` | pieces came off the actor's `Destructible`, or a hard hit marked it |
 | `OnMouseEnter` / `Over` / `Exit` | the pointer comes onto, stays on or leaves a collider of the actor |
 | `OnMouseDown` / `Drag` / `Up` | the left button goes down on a collider of the actor, is held, is released |
 | `OnBecameVisible` / `OnBecameInvisible` | the actor's meshes come into the main camera's view or leave it |

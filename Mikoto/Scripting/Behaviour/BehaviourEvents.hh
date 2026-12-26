@@ -77,6 +77,7 @@ namespace mikoto::scripting {
         auto DispatchPlayback( scene::World &world ) -> void;
         auto DispatchAnimation( scene::World &world ) -> void;
         auto DispatchJointBreaks( scene::World &world ) -> void;
+        auto DispatchBreakages( scene::World &world ) -> void;
 
         /** Sends @p message to the actors whose playback was active and now finished. */
         template<typename GetPlayback>

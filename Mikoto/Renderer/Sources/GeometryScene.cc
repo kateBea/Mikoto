@@ -524,7 +524,7 @@ namespace mikoto::renderer {
         auto [tag, transform, materialComponent, meshComponent]{
             registry.get<scene::TagComponent, scene::TransformComponent, scene::MaterialComponent, scene::MeshComponent>( entity ) };
 
-        if ( !tag.IsActive() || !meshComponent.HasMesh() || !materialComponent.HasMaterial() ) {
+        if ( !tag.IsActive() || !meshComponent.HasMesh() || meshComponent.IsReplaced() || !materialComponent.HasMaterial() ) {
             release();
             return;
         }

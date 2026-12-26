@@ -53,7 +53,7 @@ namespace mikoto::physics {
         /** Fixed, point, hinge, slider and distance joints, plus segment chains ( bridges ). */
         static constexpr PhysicsCapabilityFlags Joints{ BIT_SET(6) };
 
-        /** Cone, swing-twist, six-DOF, path, gear, rack-and-pinion and pulley joints. */
+        /** Six-DOF, path, gear, rack-and-pinion and pulley joints. */
         static constexpr PhysicsCapabilityFlags AdvancedJoints{ BIT_SET(7) };
 
         static constexpr PhysicsCapabilityFlags CharacterControllers{ BIT_SET(8) };
@@ -71,6 +71,18 @@ namespace mikoto::physics {
 
         static constexpr PhysicsCapabilityFlags GpuSimulation{ BIT_SET(15) };
         static constexpr PhysicsCapabilityFlags DebugDraw{ BIT_SET(16) };
+
+        /** Things that break into pieces ( PhysicsDestruction ). */
+        static constexpr PhysicsCapabilityFlags Destruction{ BIT_SET(17) };
+
+        /** Cone and swing-twist joints. */
+        static constexpr PhysicsCapabilityFlags SwingJoints{ BIT_SET(18) };
+
+        /** A session can be recorded and played back exactly ( PhysicsRecording ). */
+        static constexpr PhysicsCapabilityFlags Recording{ BIT_SET(19) };
+
+        /** The same scene comes out the same way on every computer. */
+        static constexpr PhysicsCapabilityFlags Deterministic{ BIT_SET(20) };
     };
 
     /** Capabilities a world of each dimension cannot run without. */
@@ -94,7 +106,11 @@ namespace mikoto::physics {
         PhysicsCapabilityFlagsBits::Cloth |
         PhysicsCapabilityFlagsBits::Buoyancy |
         PhysicsCapabilityFlagsBits::BackgroundBatchInsert |
-        PhysicsCapabilityFlagsBits::DebugDraw };
+        PhysicsCapabilityFlagsBits::DebugDraw |
+        PhysicsCapabilityFlagsBits::Destruction |
+        PhysicsCapabilityFlagsBits::SwingJoints |
+        PhysicsCapabilityFlagsBits::Recording |
+        PhysicsCapabilityFlagsBits::Deterministic };
 
     /** Whether @p available holds every capability in @p wanted. */
     MKT_NODISCARD constexpr auto HasCapabilities( const PhysicsCapabilityFlags available, const PhysicsCapabilityFlags wanted ) -> bool {
@@ -108,7 +124,7 @@ namespace mikoto::physics {
     };
 
     /** Readable names, for logs and the editor. */
-    inline constexpr eastl::array<PhysicsCapabilityName, 17> kPhysicsCapabilityNames{ {
+    inline constexpr eastl::array<PhysicsCapabilityName, 21> kPhysicsCapabilityNames{ {
         { PhysicsCapabilityFlagsBits::Simulation3D, "3D simulation" },
         { PhysicsCapabilityFlagsBits::Simulation2D, "2D simulation" },
         { PhysicsCapabilityFlagsBits::DoublePrecision, "double precision" },
@@ -126,6 +142,10 @@ namespace mikoto::physics {
         { PhysicsCapabilityFlagsBits::BackgroundBatchInsert, "background batch insert" },
         { PhysicsCapabilityFlagsBits::GpuSimulation, "GPU simulation" },
         { PhysicsCapabilityFlagsBits::DebugDraw, "debug drawing" },
+        { PhysicsCapabilityFlagsBits::Destruction, "destruction" },
+        { PhysicsCapabilityFlagsBits::SwingJoints, "cone and swing-twist joints" },
+        { PhysicsCapabilityFlagsBits::Recording, "recording" },
+        { PhysicsCapabilityFlagsBits::Deterministic, "the same on every computer" },
     } };
 
     /** The name of a single capability, or "unknown". */

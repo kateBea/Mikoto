@@ -42,6 +42,7 @@
 #include <Physics/Features/PhysicsBuoyancy.hh>
 #include <Physics/Features/PhysicsCharacterSimulation.hh>
 #include <Physics/Features/PhysicsDebugDraw.hh>
+#include <Physics/Features/PhysicsDestruction.hh>
 #include <Physics/Features/PhysicsJointSimulation.hh>
 #include <Physics/Features/PhysicsRagdollSimulation.hh>
 #include <Physics/Features/PhysicsSoftBodySimulation.hh>

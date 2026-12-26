@@ -92,6 +92,8 @@ namespace mikoto::editor {
             renderer::ClusterListStatistics lightGrid{};
             renderer::SurfaceStatistics surfaces{};
             core::usize rigidBodies{};
+            core::usize destructibles{};
+            core::usize loosePieces{};
             core::usize colliders{};
             core::usize audioSources{};
             core::usize playingAudio{};

@@ -414,7 +414,7 @@ namespace mikoto::renderer {
 
         for ( const auto [entity, tag, transform, mesh, material]:
             registry.view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent, scene::MaterialComponent>().each() ) {
-            if ( !tag.IsActive() || !mesh.HasMesh() || !material.HasMaterial() ) {
+            if ( !tag.IsActive() || !mesh.HasMesh() || mesh.IsReplaced() || !material.HasMaterial() ) {
                 continue;
             }
 

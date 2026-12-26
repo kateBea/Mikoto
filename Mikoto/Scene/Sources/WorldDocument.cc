@@ -60,19 +60,23 @@ namespace mikoto::scene {
     static constexpr core::i32 kSceneDocumentVersion{ 5 };
 
     // Every key that holds a file, written relative to the scene.
-    static constexpr eastl::array<eastl::string_view, 23> kAssetPathKeys{
+    static constexpr eastl::array<eastl::string_view, 27> kAssetPathKeys{
         "AnimationPath",
         "BaseColorPath",
+        "BreakEffectPath",
         "ClipPath",
         "DecalMaterialPath",
         "DecalPath",
         "EmissionPath",
         "FlowPath",
         "FontPath",
+        "FracturePath",
         "GraphPath",
         "GroomPath",
         "HeightmapPath",
+        "HitEffectPath",
         "IesProfile",
+        "InsideMaterialPath",
         "MaterialPath",
         "ModelPath",
         "NormalPath",

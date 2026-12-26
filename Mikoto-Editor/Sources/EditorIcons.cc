@@ -53,6 +53,7 @@ namespace mikoto::editor {
         ExtensionIcon{ "mktasset", "scriptable_asset" },
         ExtensionIcon{ "mktclips", "animation_source" },
         ExtensionIcon{ "mktdecal", "decal" },
+        ExtensionIcon{ "mktfracture", "fractured_mesh" },
         ExtensionIcon{ "mktriver", "river_asset" },
         ExtensionIcon{ "mktsea", "sea_state" },
         ExtensionIcon{ "mkttheme", "configuration" },

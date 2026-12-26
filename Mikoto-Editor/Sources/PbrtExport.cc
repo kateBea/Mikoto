@@ -348,7 +348,7 @@ namespace mikoto::editor {
         for ( const auto [entity, tag, transform, mesh, material]:
             registry.view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent, scene::MaterialComponent>().each() ) {
             // pbrt has no meshes that only cast shadows.
-            if ( !tag.IsActive() || !mesh.HasMesh() || !material.HasMaterial() || mesh.IsShadowOnly() ) {
+            if ( !tag.IsActive() || !mesh.HasMesh() || !material.HasMaterial() || mesh.IsShadowOnly() || mesh.IsReplaced() ) {
                 continue;
             }
 

@@ -15,6 +15,8 @@
 #ifndef MIKOTO_PANELS_SIMULATION_SETTINGS_PANEL_HH
 #define MIKOTO_PANELS_SIMULATION_SETTINGS_PANEL_HH
 
+#include <Application/PhysicsRecorder.hh>
+
 #include <Panels/Panel.hh>
 
 namespace mikoto::scene {
@@ -49,6 +51,7 @@ namespace mikoto::editor {
 
     private:
         EditorState* mState{};
+        PhysicsRecorder mRecorder{};
     };
 }// namespace mikoto::editor
 

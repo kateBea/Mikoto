@@ -80,6 +80,7 @@ namespace mikoto::scene {
         "SphereColliderComponent",
         "CapsuleColliderComponent",
         "MeshColliderComponent",
+        "DestructibleComponent",
     };
 
     static auto GetFilePosition( const ComponentSerializer &serializer ) -> core::usize {

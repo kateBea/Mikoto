@@ -142,6 +142,7 @@ namespace mikoto::editor {
         auto DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void;
         auto DrawProbeVolumeComponentTab( scene::Actor &entity ) -> void;
         auto DrawSmokeComponentTab( scene::Actor &entity ) -> void;
+        auto DrawDestructibleComponentTab( scene::Actor &entity ) -> void;
         auto DrawWeatherComponentTab( scene::Actor &entity ) -> void;
         auto DrawSplineComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void;

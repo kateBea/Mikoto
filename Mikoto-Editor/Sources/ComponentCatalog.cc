@@ -110,6 +110,7 @@ namespace mikoto::editor {
             MakeEntry<scene::SphereColliderComponent>( ePhysics, "SphereColliderComponent", "Sphere collider" ),
             MakeEntry<scene::CapsuleColliderComponent>( ePhysics, "CapsuleColliderComponent", "Capsule collider" ),
             MakeEntry<scene::MeshColliderComponent>( ePhysics, "MeshColliderComponent", "Mesh collider" ),
+            MakeEntry<scene::DestructibleComponent>( ePhysics, "DestructibleComponent", "Destructible", "inspector_destructible" ),
             MakeEntry<scene::VehicleComponent>( ePhysics, "VehicleComponent", "Vehicle" ),
             MakeEntry<scene::VehicleWheelComponent>( ePhysics, "VehicleWheelComponent", "Vehicle wheel" ),
         };

@@ -34,7 +34,9 @@ namespace mikoto::physics {
         mVehicleSimulation = mWorld->GetFeature<PhysicsVehicleSimulation>();
         mSoftBodySimulation = mWorld->GetFeature<PhysicsSoftBodySimulation>();
         mBuoyancy = mWorld->GetFeature<PhysicsBuoyancy>();
+        mDestruction = mWorld->GetFeature<PhysicsDestruction>();
         mDebugDraw = mWorld->GetFeature<PhysicsDebugDraw>();
+        mRecording = mWorld->GetFeature<PhysicsRecording>();
 
         mWorld->SetGravity( GetGravityFor( mGravityBody ) );
         SynchronizeLayers();
@@ -48,6 +50,7 @@ namespace mikoto::physics {
         MKT_BEGIN_PROFILER();
 
         FinishStep();
+        StopRecording();
         DisconnectObservers();
         ClearBodies();
     }
@@ -99,7 +102,7 @@ namespace mikoto::physics {
 
         for ( const auto &[entity, state]: mEntityBodies ) {
             if ( !registry.valid( entity ) || !registry.all_of<scene::TransformComponent>( entity ) || !scene::HasCollider( registry, entity ) ||
-                 registry.any_of<scene::CharacterControllerComponent, scene::SoftBodyComponent, scene::ClothComponent>( entity ) ||
+                 registry.any_of<scene::CharacterControllerComponent, scene::SoftBodyComponent, scene::ClothComponent, scene::DestructibleComponent>( entity ) ||
                  ( mCompoundMembers.contains( entity ) && state.mActor.IsValid() ) ) {
                 removed.push_back( entity );
             }
@@ -142,7 +145,7 @@ namespace mikoto::physics {
 
         for ( const auto entity: candidates ) {
             if ( !registry.valid( entity ) || !registry.all_of<scene::TransformComponent>( entity ) || !scene::HasCollider( registry, entity ) ||
-                 registry.any_of<scene::CharacterControllerComponent, scene::SoftBodyComponent, scene::ClothComponent>( entity ) ||
+                 registry.any_of<scene::CharacterControllerComponent, scene::SoftBodyComponent, scene::ClothComponent, scene::DestructibleComponent>( entity ) ||
                  mCompoundMembers.contains( entity ) || IsBodyCurrent( entity ) ) {
                 continue;
             }
@@ -171,6 +174,7 @@ namespace mikoto::physics {
         StartBackgroundBatch();
         mStructureChanges.clear();
 
+        SynchronizeDestructibles();
         SynchronizeVehicles();
         SynchronizeBridges();
         SynchronizeJoints();
@@ -191,6 +195,7 @@ namespace mikoto::physics {
 
         // The scene's side of the step, before the solver locks every body. Platforms move
         // first, so characters standing on them inherit this step's ground velocity.
+        AnchorDestructibles();
         MoveKinematicBodies( mStepDelta );
         MoveCharacters( mStepDelta );
         ApplyBuoyancy( mStepDelta );
@@ -209,6 +214,8 @@ namespace mikoto::physics {
 
         mWorld->FinishStep();
         BreakJoints( mStepDelta );
+        ReadDestructibles();
+        BreakDestructibles( mStepDelta );
         mStepDelta = 0.0f;
 
         ReadBodyPoses();
@@ -263,6 +270,8 @@ namespace mikoto::physics {
             basis[2] *= state.mDescription.mScale.z;
             poses.emplace( entity, scene::TransformPose{ .mPosition = pose.mPosition, .mBasis = basis } );
         }
+
+        PresentDestructibles( blend, poses );
 
         // Characters place themselves; their blended poses go through the same write-back.
         eastl::vector<entt::entity> movedCharacters{};
@@ -333,10 +342,11 @@ namespace mikoto::physics {
         visitor.template operator()<scene::RigidBodyComponent>();
         scene::ForEachColliderComponent( visitor );
 
-        // A character, soft body or cloth replaces the entity's body; removing one brings it back.
+        // A character, soft body, cloth or breakable thing replaces the entity's body; removing one brings it back.
         visitor.template operator()<scene::CharacterControllerComponent>();
         visitor.template operator()<scene::SoftBodyComponent>();
         visitor.template operator()<scene::ClothComponent>();
+        visitor.template operator()<scene::DestructibleComponent>();
     }
 
     auto PhysicsSceneBridge::ConnectObservers() -> void {
@@ -389,6 +399,14 @@ namespace mikoto::physics {
         while ( !mSoftBodies.empty() ) {
             RemoveSoftBody( mSoftBodies.begin()->first );
         }
+
+        while ( !mDestructibles.empty() ) {
+            RemoveDestructible( mDestructibles.begin()->first );
+        }
+
+        mFractureShapes.clear();
+        mBlasts.clear();
+        mDestructionEvents.clear();
 
         while ( !mRagdolls.empty() ) {
             RemoveRagdoll( mRagdolls.begin()->first );
@@ -462,9 +480,69 @@ namespace mikoto::physics {
     }
 
     auto PhysicsSceneBridge::DrawPhysics( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::float3 &camera ) -> void {
+        if ( mReplay ) {
+            mReplay->Draw( renderer, mReplayView, ToAbsolute( camera ) );
+            return;
+        }
+
         if ( mDebugDraw && !mWorld->IsStepping() ) {
             mDebugDraw->Draw( renderer, settings, ToAbsolute( camera ) );
         }
+    }
+
+    auto PhysicsSceneBridge::StartRecording( const filesystem::Path &file ) -> bool {
+        // Half a minute of a small scene; it grows from there.
+        static constexpr core::usize kCapacity{ 4 * 1024 * 1024 };
+
+        if ( !mRecording ) {
+            return false;
+        }
+
+        FinishStep();
+        mRecordingFile = file;
+        mRecording->Start( kCapacity );
+        return true;
+    }
+
+    auto PhysicsSceneBridge::StopRecording() -> void {
+        if ( !IsRecording() ) {
+            return;
+        }
+
+        FinishStep();
+
+        if ( !mRecording->Stop( mRecordingFile ) ) {
+            MKT_CORE_LOGGER_ERROR( "Physics: the recording could not be written to '{}'.", mRecordingFile.GetC_Str() );
+        }
+    }
+
+    auto PhysicsSceneBridge::IsRecording() const -> bool {
+        return mRecording && mRecording->IsRunning();
+    }
+
+    auto PhysicsSceneBridge::GetRecordingSize() const -> core::usize {
+        return mRecording && !mWorld->IsStepping() ? mRecording->GetSize() : 0;
+    }
+
+    auto PhysicsSceneBridge::OpenRecording( const filesystem::Path &file, eastl::string &error ) const -> eastl::unique_ptr<PhysicsReplay> {
+        if ( !mRecording ) {
+            error = "This scene's physics engine can't play recordings.";
+            return {};
+        }
+
+        return mRecording->Open( file, error );
+    }
+
+    auto PhysicsSceneBridge::SetReplay( eastl::unique_ptr<PhysicsReplay> replay ) -> void {
+        mReplay = eastl::move( replay );
+    }
+
+    auto PhysicsSceneBridge::GetReplay() const -> PhysicsReplay * {
+        return mReplay.get();
+    }
+
+    auto PhysicsSceneBridge::GetReplayView() -> PhysicsReplayView & {
+        return mReplayView;
     }
 
     auto PhysicsSceneBridge::GetCapabilities() const -> PhysicsCapabilityFlags {
@@ -521,6 +599,11 @@ namespace mikoto::physics {
 
     auto PhysicsSceneBridge::FindEntityActor( const core::u64 guid ) const -> PhysicsActorID {
         const auto entity{ FindEntity( guid ) };
+
+        if ( const auto broken{ entity == entt::null ? mDestructibles.end() : mDestructibles.find( entity ) }; broken != mDestructibles.end() ) {
+            return broken->second.mBodies[broken->second.mMain].mActor;
+        }
+
         const auto found{ entity == entt::null ? mEntityBodies.end() : mEntityBodies.find( entity ) };
 
         return found == mEntityBodies.end() ? PhysicsActorID{} : found->second.mActor;

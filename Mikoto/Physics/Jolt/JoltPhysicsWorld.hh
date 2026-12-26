@@ -40,6 +40,7 @@ namespace mikoto::physics::jolt {
     class JoltRagdollSimulation;
     class JoltSoftBodySimulation;
     class JoltBuoyancy;
+    class JoltDestruction;
     class JoltDebugDraw;
 
     /** A scene's Jolt simulation. Actors are Jolt bodies; their handles hold the BodyID's index
@@ -145,6 +146,7 @@ namespace mikoto::physics::jolt {
         eastl::unique_ptr<JoltRagdollSimulation> mRagdolls{};
         eastl::unique_ptr<JoltSoftBodySimulation> mSoftBodies{};
         eastl::unique_ptr<JoltBuoyancy> mBuoyancy{};
+        eastl::unique_ptr<JoltDestruction> mDestruction{};
         eastl::unique_ptr<JoltDebugDraw> mDebugDraw{};
 
         // The step between StartStep and FinishStep.

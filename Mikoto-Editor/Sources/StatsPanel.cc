@@ -52,8 +52,11 @@
 #include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 
+#include <Physics/PhysicsSceneBridge.hh>
+
 #include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Components/DecalComponent.hh>
+#include <Scene/Components/DestructibleComponent.hh>
 #include <Scene/Components/ReflectionProbeComponent.hh>
 
 #include <Renderer/Core/WorldRenderState.hh>
@@ -288,6 +291,8 @@ namespace mikoto::editor {
             }
 
             mSnapshot.rigidBodies = registry.view<scene::RigidBodyComponent>().size();
+            mSnapshot.destructibles = registry.view<scene::DestructibleComponent>().size();
+            mSnapshot.loosePieces = scene.GetPhysics() ? scene.GetPhysics()->GetLoosePieceCount() : 0;
             mSnapshot.colliders =
                 registry.view<scene::BoxColliderComponent>().size() +
                 registry.view<scene::SphereColliderComponent>().size() +
@@ -1037,6 +1042,7 @@ namespace mikoto::editor {
             }
             Row( MKT_LOC( "stats_reflection_probes" ).c_str(), string::Format( "{} / {}", mSnapshot.reflectionProbes, mSnapshot.savedReflectionProbes ).c_str() );
             Row( MKT_LOC( "stats_rigid_bodies_colliders" ).c_str(), string::Format( "{} / {}", mSnapshot.rigidBodies, mSnapshot.colliders ).c_str() );
+            Row( MKT_LOC( "stats_destructibles" ).c_str(), string::Format( "{} / {}", mSnapshot.destructibles, mSnapshot.loosePieces ).c_str() );
             Row( MKT_LOC( "stats_audio_sources_playing" ).c_str(), string::Format( "{} / {}", mSnapshot.audioSources, mSnapshot.playingAudio ).c_str() );
             ImGui::EndTable();
         }

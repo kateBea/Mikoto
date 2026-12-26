@@ -97,6 +97,7 @@ namespace mikoto::physics {
         core::u32 mLayer{}; /**< SetLayerCollisions says which layers meet */
         bool mTrigger{};
         bool mFreezeRotation{};
+        bool mIsSwept{ true }; /**< can't pass through thin things between two steps; costs more */
     };
 
     /** An actor as the solver left it. The pose is the entity's origin, never the centre of mass. */

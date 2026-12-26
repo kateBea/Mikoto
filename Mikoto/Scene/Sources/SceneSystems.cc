@@ -39,6 +39,7 @@
 #include <Scene/Systems/AnimatorSystem.hh>
 #include <Scene/Systems/SpringArmSystem.hh>
 #include <Scene/Systems/SceneSystems.hh>
+#include <Scene/Systems/DestructibleSystem.hh>
 #include <Scene/Systems/TextMeshSystem.hh>
 #include <Scene/World.hh>
 
@@ -62,6 +63,7 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kSpringArmSystemName{ "Scene.SpringArms" };
     static constexpr eastl::string_view kCameraShakeSystemName{ "Scene.CameraShakes" };
     static constexpr eastl::string_view kTextMeshSystemName{ "Scene.TextMeshes" };
+    static constexpr eastl::string_view kDestructibleSystemName{ "Scene.Destructibles" };
 
     // Captures resolved without a heap allocation in the common case.
     static constexpr core::usize kInlineCaptureViews{ 4 };
@@ -463,11 +465,12 @@ namespace mikoto::scene {
         // After the spring arms: shakes fade with the distance from the camera they placed.
         WorldSystemRegistry::Register( kCameraShakeSystemName, [] { return eastl::make_unique<CameraShakeSystem>(); } );
         WorldSystemRegistry::Register( kTextMeshSystemName, [] { return eastl::make_unique<TextMeshSystem>(); } );
+        WorldSystemRegistry::Register( kDestructibleSystemName, [] { return eastl::make_unique<DestructibleSystem>(); } );
         mediaplayer::VideoWorldSystem::Register();
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kAnimatorSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kProbeVolumeSystemName, kSmokeSystemName, kWeatherSystemName, kSpringArmSystemName, kCameraShakeSystemName, kTextMeshSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kAnimatorSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kProbeVolumeSystemName, kSmokeSystemName, kWeatherSystemName, kSpringArmSystemName, kCameraShakeSystemName, kTextMeshSystemName, kDestructibleSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
 

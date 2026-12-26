@@ -99,6 +99,10 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+        MKT_NODISCARD auto IsPhysicsDrawn() const -> bool;
+
+    private:
+        // [Internal usage]
         /** The width is in line widths of the view. */
         auto AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, core::f32 width = 1.0f ) -> void;
         /** A line with a head at its end; nothing for a vector without length. */

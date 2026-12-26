@@ -370,7 +370,7 @@ namespace mikoto::renderer {
 
         for ( const auto &[entity, tag, transform, mesh]:
             registry.view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent>().each() ) {
-            const auto *node{ tag.IsActive() && !mesh.IsShadowOnly() ? mesh.GetMesh() : nullptr };
+            const auto *node{ tag.IsActive() && !mesh.IsShadowOnly() && !mesh.IsReplaced() ? mesh.GetMesh() : nullptr };
 
             if ( !node ) {
                 continue;

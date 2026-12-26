@@ -331,6 +331,7 @@ namespace mikoto::editor {
             { ICON_MD_BLUR_ON, "volume_fog", entity.HasComponent<scene::FogComponent>() },
             { ICON_MD_GRAIN, "particle_simulator_component", entity.HasComponent<particles::ParticleSimulatorComponent>() },
             { ICON_MDI_SMOKE, "inspector_smoke", entity.HasComponent<scene::SmokeComponent>() },
+            { ICON_MDI_WALL, "inspector_destructible", entity.HasComponent<scene::DestructibleComponent>() },
             { ICON_MDI_WEATHER_PARTLY_RAINY, "inspector_weather", entity.HasComponent<scene::WeatherComponent>() },
             { ICON_MD_TEXT_FIELDS, "hierarchy_text", entity.HasComponent<scene::TextComponent>() },
             { ICON_MD_DASHBOARD, "hierarchy_canvas", entity.HasComponent<scene::CanvasComponent>() },

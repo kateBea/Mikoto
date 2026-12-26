@@ -57,6 +57,7 @@
 #include <Physics/Features/PhysicsBuoyancy.hh>
 #include <Physics/Features/PhysicsCharacterSimulation.hh>
 #include <Physics/Features/PhysicsDebugDraw.hh>
+#include <Physics/Features/PhysicsDestruction.hh>
 #include <Physics/Features/PhysicsJointSimulation.hh>
 #include <Physics/Features/PhysicsRagdollSimulation.hh>
 #include <Physics/Features/PhysicsSoftBodySimulation.hh>
@@ -119,6 +120,31 @@ namespace mikoto::physics::jolt {
         return ToObjectLayer( motion == JPH::EMotionType::Static && !trigger ? CollisionLayer::eStatic : CollisionLayer::eMoving, actorLayer );
     }
 
+    class JoltDestruction final : public PhysicsDestruction {
+    public:
+        explicit JoltDestruction( JoltPhysicsWorld &world );
+
+        auto Watch( PhysicsActorID actor ) -> void override;
+        auto Unwatch( PhysicsActorID actor ) -> void override;
+        auto Wake( const PhysicsBounds &bounds ) -> void override;
+
+        /** From the contact listener, on the step's jobs. */
+        auto Report( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact ) -> void;
+
+        MKT_NODISCARD auto TakeImpacts() -> eastl::vector<PhysicsImpact> override;
+        MKT_NODISCARD auto FindStatic( const ShapeHandle &shape, const PhysicsPose &pose, core::f32 distance ) const -> eastl::vector<core::u64> override;
+
+    private:
+        MKT_NODISCARD auto IsWatched( const JPH::Body &body ) const -> bool;
+
+    private:
+        JoltPhysicsWorld &mWorld;
+        eastl::vector<bool> mWatched{}; // by body index; changes only between steps
+
+        std::mutex mMutex{};
+        eastl::vector<PhysicsImpact> mImpacts{};
+    };
+
     // Jolt invokes listeners on worker threads. Callbacks only collect data under a lock;
     // scripts receive the events later on the world's thread.
     class ContactEventListener final : public JPH::ContactListener {
@@ -128,6 +154,9 @@ namespace mikoto::physics::jolt {
         auto OnContactValidate( const JPH::Body &a, const JPH::Body &b, JPH::RVec3Arg, const JPH::CollideShapeResult & ) -> JPH::ValidateResult override;
         auto OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void override;
         auto OnContactPersisted( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void override;
+
+        /** Tells @p destruction of every contact, too. */
+        auto SetDestruction( JoltDestruction *destruction ) -> void { mDestruction = destruction; }
 
         auto UpdateCharacterContacts( const eastl::vector<ContactEvent> &previous, const eastl::vector<ContactEvent> &current ) -> void;
 
@@ -146,6 +175,7 @@ namespace mikoto::physics::jolt {
 
         std::set<std::pair<core::u64, core::u64>> mDisabledPairs{};
         ankerl::unordered_dense::map<JPH::SubShapeIDPair, ContactEvent> mContacts{};
+        JoltDestruction *mDestruction{};
     };
 
     /** Whether two object layers collide: what the bodies are ( kCollisionLayers ) and the

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <atomic>
 #include <cfloat>
 #include <functional>
 #include <string>
@@ -362,6 +363,125 @@ namespace mikoto::scene {
         emitter << YAML::EndSeq << YAML::EndMap;
     }
 
+    static auto EmitNumbers( YAML::Emitter &emitter, const eastl::vector<core::u32> &numbers ) -> void {
+        emitter << YAML::Flow << YAML::BeginSeq;
+
+        for ( const auto number: numbers ) {
+            emitter << number;
+        }
+
+        emitter << YAML::EndSeq;
+    }
+
+    static auto ReadNumbers( const YAML::Node &node ) -> eastl::vector<core::u32> {
+        eastl::vector<core::u32> numbers{};
+
+        for ( const auto &number: node ) {
+            numbers.push_back( number.as<core::u32>() );
+        }
+
+        return numbers;
+    }
+
+    static auto SerializeComponent( const DestructibleComponent &destructible, YAML::Emitter &emitter ) -> void {
+        const auto &state{ destructible.mState };
+
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "FracturePath" << YAML::Value << destructible.mFracture.GetC_Str();
+        emitter << YAML::Key << "InsideMaterialPath" << YAML::Value << destructible.mInsideMaterial.GetC_Str();
+        emitter << YAML::Key << "IncludesChildren" << YAML::Value << destructible.mIncludesChildren;
+        emitter << YAML::Key << "Density" << YAML::Value << destructible.mDensity;
+        emitter << YAML::Key << "Strength" << YAML::Value << destructible.mStrength;
+        emitter << YAML::Key << "InnerStrength" << YAML::Value << destructible.mInnerStrength;
+        emitter << YAML::Key << "HitSpeed" << YAML::Value << destructible.mHitSpeed;
+        emitter << YAML::Key << "HitRadius" << YAML::Value << destructible.mHitRadius;
+        emitter << YAML::Key << "UsesStress" << YAML::Value << destructible.mUsesStress;
+        emitter << YAML::Key << "Anchors" << YAML::Value << static_cast<core::u32>( destructible.mAnchors );
+        emitter << YAML::Key << "Friction" << YAML::Value << destructible.mFriction;
+        emitter << YAML::Key << "Restitution" << YAML::Value << destructible.mRestitution;
+        emitter << YAML::Key << "DebrisLifetime" << YAML::Value << destructible.mDebris.mLifetime;
+        emitter << YAML::Key << "SmallestBody" << YAML::Value << destructible.mDebris.mSmallestBody;
+        emitter << YAML::Key << "BreakEffectPath" << YAML::Value << destructible.mBreakEffect.GetC_Str();
+        emitter << YAML::Key << "HitEffectPath" << YAML::Value << destructible.mHitEffect.GetC_Str();
+        emitter << YAML::Key << "EffectSeconds" << YAML::Value << destructible.mEffectSeconds;
+
+        if ( state.mIsBroken ) {
+            emitter << YAML::Key << "BrokenBonds" << YAML::Value;
+            EmitNumbers( emitter, state.mBrokenBonds );
+            emitter << YAML::Key << "Islands" << YAML::Value << YAML::BeginSeq;
+
+            for ( const auto &island: state.mIslands ) {
+                emitter << YAML::BeginMap;
+                emitter << YAML::Key << "Position" << YAML::Value << YAML::Flow << YAML::BeginSeq << island.mPosition.x << island.mPosition.y << island.mPosition.z << YAML::EndSeq;
+                emitter << YAML::Key << "Rotation" << YAML::Value << YAML::Flow << YAML::BeginSeq << island.mRotation.w << island.mRotation.x << island.mRotation.y
+                        << island.mRotation.z << YAML::EndSeq;
+                emitter << YAML::Key << "Pieces" << YAML::Value;
+                EmitNumbers( emitter, island.mPieces );
+                emitter << YAML::EndMap;
+            }
+
+            emitter << YAML::EndSeq;
+        }
+
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeDestructible( const YAML::Node &node ) -> DestructibleComponent {
+        const auto read{ [&node]( const char *key, auto &value ) {
+            if ( node[key] ) {
+                value = node[key].as<std::remove_cvref_t<decltype( value )>>();
+            }
+        } };
+        const auto readPath{ [&node]( const char *key ) { return filesystem::Path{ node[key].as<std::string>( "" ).c_str() }; } };
+
+        DestructibleComponent destructible{};
+        destructible.mFracture = readPath( "FracturePath" );
+        destructible.mInsideMaterial = readPath( "InsideMaterialPath" );
+        read( "IncludesChildren", destructible.mIncludesChildren );
+        read( "Density", destructible.mDensity );
+        read( "Strength", destructible.mStrength );
+        read( "InnerStrength", destructible.mInnerStrength );
+        read( "HitSpeed", destructible.mHitSpeed );
+        read( "HitRadius", destructible.mHitRadius );
+        read( "UsesStress", destructible.mUsesStress );
+        read( "Friction", destructible.mFriction );
+        read( "Restitution", destructible.mRestitution );
+        read( "DebrisLifetime", destructible.mDebris.mLifetime );
+        read( "SmallestBody", destructible.mDebris.mSmallestBody );
+        destructible.mBreakEffect = readPath( "BreakEffectPath" );
+        destructible.mHitEffect = readPath( "HitEffectPath" );
+        read( "EffectSeconds", destructible.mEffectSeconds );
+
+        const auto anchors{ node["Anchors"].as<core::u32>( 0 ) };
+        destructible.mAnchors = anchors < static_cast<core::u32>( DestructibleAnchors::eCount ) ? static_cast<DestructibleAnchors>( anchors ) : DestructibleAnchors::eStaticContact;
+
+        // Physics tells states apart by their revision, so that no two that were read may share one.
+        static std::atomic<core::u32> sRevision{};
+        constexpr core::u32 kRevisionStep{ 1u << 16u };
+        destructible.mState.mRevision = sRevision += kRevisionStep;
+
+        if ( const auto islands{ node["Islands"] }; islands && islands.IsSequence() ) {
+            destructible.mState.mIsBroken = true;
+            destructible.mState.mBrokenBonds = ReadNumbers( node["BrokenBonds"] );
+
+            for ( const auto &entry: islands ) {
+                auto &island{ destructible.mState.mIslands.emplace_back() };
+                const auto position{ entry["Position"] };
+                const auto rotation{ entry["Rotation"] };
+
+                if ( position && position.size() == 3 && rotation && rotation.size() == 4 ) {
+                    island.mPosition = { position[0].as<core::f64>(), position[1].as<core::f64>(), position[2].as<core::f64>() };
+                    island.mRotation = core::quat{ rotation[0].as<core::f32>(), rotation[1].as<core::f32>(), rotation[2].as<core::f32>(), rotation[3].as<core::f32>() };
+                }
+
+                island.mPieces = ReadNumbers( entry["Pieces"] );
+            }
+        }
+
+        destructible.Sanitize();
+        return destructible;
+    }
+
     static auto SerializeComponent( const RigidBodyComponent &physicsComponent, YAML::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
         emitter << SerializeRigidBody( physicsComponent );
@@ -607,6 +727,18 @@ namespace mikoto::scene {
             },
             .mRead = &ReadCollider<MeshColliderComponent>,
             .mCopy = &CopyComponent<MeshColliderComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "DestructibleComponent",
+            .mHas = &HasComponentToWrite<DestructibleComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<DestructibleComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeDestructible( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<DestructibleComponent>,
         } );
 
         ForEachExtendedPhysicsComponent( [&]<typename Component>( const char *key ) {

@@ -67,6 +67,8 @@ namespace mikoto::editor {
             }
 
             ImGui::Text( MKT_LOC( "simulation_settings_bodies" ).c_str(), static_cast<unsigned long long>( physicsWorld->GetBodyCount() ) );
+            mRecorder.Draw( *mState, *physicsWorld );
+
             ImGui::SeparatorText( MKT_LOC( "simulation_settings_collision_layers" ).c_str() );
 
             ImGui::TextUnformatted( MKT_LOC( "simulation_settings_collision_layer_rules" ).c_str() );
@@ -136,6 +138,18 @@ namespace mikoto::editor {
             changed.mGravityBody = static_cast<GravityBody>( gravityBody );
             edit( changed );
         }
+
+        // How many pieces of destructible things may lie around.
+        static constexpr int kMostDebris{ 4096 };
+        auto debris{ static_cast<int>( settings.mMostDebris ) };
+
+        if ( ImGui::SliderInt( PropertyLabel( MKT_LOC( "simulation_settings_most_debris" ) ).c_str(), &debris, 0, kMostDebris, "%d", ImGuiSliderFlags_AlwaysClamp ) ) {
+            auto changed{ settings };
+            changed.mMostDebris = static_cast<core::u32>( debris );
+            edit( changed );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "simulation_settings_most_debris_help" ).c_str() );
 
         ImGui::TextDisabled( "%s", MKT_LOC( "simulation_settings_rebuild_note" ).c_str() );
 

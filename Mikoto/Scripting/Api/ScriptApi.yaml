@@ -258,6 +258,11 @@ types:
     doc: What a character controller is pushing against, as OnControllerColliderHit sees it. Actor is what it touches; Normal points from that surface toward the character; MoveDirection is where the character was going.
     fields: [ { name: Actor, type: Actor }, { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: MoveDirection, type: Vector3 } ]
 
+  - name: Breakage
+    kind: value
+    doc: What a hit or its own weight did to something that breaks, as OnBreak sees it. Normal points away from it at Point; Energy is what its bonds took, in joules ( 0 for weight alone ); Area is how much of them broke, in square metres; LoosePieces is how many pieces came off, 0 if it was only marked.
+    fields: [ { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: Energy, type: f32 }, { name: Area, type: f32 }, { name: LoosePieces, type: f32 } ]
+
   # ---------------------------------------------------------------- statics
   - name: Application
     kind: static
@@ -701,6 +706,18 @@ types:
         params: [ { name: center, type: Vector3 }, { name: radius, type: f32 }, { name: layerMask, type: i32, default: -3 } ]
         returns: Actor[]
         doc: The actors whose bodies touch the sphere, each once.
+
+  - name: Destruction
+    kind: static
+    doc: Breaks things that have pieces ( Destructible ) all over the world.
+    members:
+      - method: ApplyDamage
+        params: [ { name: point, type: Vector3 }, { name: radius, type: f32 }, { name: energy, type: f32 }, { name: push, type: f32, default: 0 } ]
+        doc: Spends energy, in joules, on the bonds within radius of a point, in each thing it reaches. Pieces that are loose then fly away from the point at up to push metres per second. A rifle shot has about 2000 J, a hand grenade about 700000 J.
+      - property: LoosePieceCount
+        type: i32
+        readonly: true
+        doc: How many bodies of loose pieces there are.
 
   - name: LayerMask
     kind: static
@@ -1879,6 +1896,35 @@ types:
       - method: Restart
         doc: Empties the box, or starts the clip again.
 
+  - name: Destructible
+    kind: object
+    component: true
+    doc: Something that was cut into pieces beforehand and breaks when it is hit, or under its own weight.
+    members:
+      - property: IsBroken
+        type: bool
+        readonly: true
+        doc: Whether any piece came off.
+      - property: PieceCount
+        type: i32
+        readonly: true
+        doc: How many pieces it was cut into.
+      - property: StandingShare
+        type: f32
+        readonly: true
+        doc: The share of its volume that still holds together, from 1 for whole down to 0.
+      - property: Strength
+        type: f32
+        doc: What its bonds bear before they break, in pascals. Changing it makes it whole again.
+      - property: UsesStress
+        type: bool
+        doc: Whether it breaks under weight as well as from hits.
+      - method: ApplyDamage
+        params: [ { name: point, type: Vector3 }, { name: radius, type: f32 }, { name: energy, type: f32 }, { name: push, type: f32, default: 0 } ]
+        doc: Destruction.ApplyDamage for this one alone.
+      - method: Repair
+        doc: Makes it whole again, where it is.
+
   - name: ReflectionProbe
     kind: object
     component: true
@@ -2352,6 +2398,9 @@ types:
       - message: OnJointBreak
         params: [ { name: breakForce, type: f32 } ]
         doc: A joint of this actor broke because it needed more than its BreakForce; breakForce is the force in newtons. The joint is disabled.
+      - message: OnBreak
+        params: [ { name: breakage, type: Breakage } ]
+        doc: Pieces came off this actor's Destructible, or a hard hit only marked it ( LoosePieces is 0 then ).
       - message: OnAudioFinished
         doc: This actor's sound played to its end. Stopping it or a looping sound does not send it.
       - message: OnVideoFinished

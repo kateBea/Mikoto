@@ -50,6 +50,15 @@ public sealed class DemoStation : Behaviour
 
     private void OnDisable() => Stations.Remove(this);
 
+    /// <summary>Takes the visitor to a station, unless they are there already: for controls whose effect is only seen there.</summary>
+    public static void GoTo(string heading)
+    {
+        if (DemoVisitor.Current is { } visitor && Stations.Find(station => station.Heading == heading) is { } station && !station.Contains(visitor.Position))
+        {
+            station.Visit(visitor);
+        }
+    }
+
     public void Visit(IDemoVisitor visitor) => visitor.Visit(Transform.TransformPoint(Stand), Transform.TransformPoint(Target));
 
     private bool Contains(Vector3 position)

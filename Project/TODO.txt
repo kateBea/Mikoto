@@ -1,0 +1,4 @@
+- Create multiple scripts to automatically generate project files or for each platform we want to develop in
+
+- Developement has mainly been done with MSVC CL on windows with Visual Studio 2026,
+Ubuntu requires bit more testing still

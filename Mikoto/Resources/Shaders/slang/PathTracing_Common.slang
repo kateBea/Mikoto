@@ -24,6 +24,12 @@
 #include "base/PushConstants.slang"
 #include "openpbr/OpenPbr_Tables.slang"
 
+// The device builds bottom levels from clusters ( VirtualRayGeometry ), so hits may lie in one.
+#if defined( MKT_CLUSTER_RAYS )
+#include "base/Geometry_Helpers.slang"
+#include "base/VirtualGeometry.slang"
+#endif
+
 // CPU layout: RayTracingModule::FrameConstants. Shapes live in two buffer pairs: the
 // ray-traced shapes packed on the CPU (mAttributes, mIndices) and the raster arena
 // (mArenaAttributes, mArenaIndices). Shapes deformed on the GPU take their positions and
@@ -35,9 +41,9 @@ struct FrameParameters {
     float4x4 mShutterInverseViewProjection;// the camera where the shutter opens ( motion blur )
     float4 mShutter;// xyz its position; w nonzero: camera samples spread over the shutter ( PathTracing_Camera )
     uint4 mFrame;// frame number, samples per frame, scattering depth, path mode
-    float2 mPadding;
+    uint64_t mScene;// what rays meet ( OpenRayScene )
     uint mOutput;
-    uint mSceneIndex;
+    uint mPadding;
     uint4 mOptions;// Indirect history samples, shadow SPP (zero disables), hybrid flags, sample/depth cap.
     uint64_t mAttributes;
     uint64_t mIndices;
@@ -82,7 +88,8 @@ struct FrameParameters {
     uint64_t mAmbientLight;// the light around the camera ( AmbientLightFrame ), or zero
     uint64_t mProbeBake;// the probes to bake ( ProbeBakeFrame ), or zero
     uint64_t mWeather;// rain, wet ground and snow ( WeatherFrame ), or zero
-    uint64_t mWeatherPadding;
+    uint64_t mGeometry;// the view's GeometrySceneRecord, for hits on clusters, or zero
+    float4 mClusterDetail;// what clusters may be off by: x times the distance from the camera, plus y
 };
 
 struct PushParameters {
@@ -200,6 +207,9 @@ static const uint RaySurfaceHair = 3;
 static const uint InstanceArenaBit = 1u << 0;
 static const uint InstanceDeformedBit = 1u << 1;
 static const uint InstanceSurfaceBit = 1u << 2;
+// Made of clusters: mFirstIndex is the virtual mesh, and a hit's triangle the identity that raster gives a cluster's
+// triangle ( PackVirtualTriangle ), which has its highest bit set and so never meets another instance's.
+static const uint InstanceClusterBit = 1u << 3;
 
 // Object-space shading vertex gathered from a shape's streams.
 struct VertexRecord {
@@ -261,6 +271,19 @@ bool IsSurfaceInstance( InstanceRecord instance ) {
     return ( instance.mFlags & InstanceSurfaceBit ) != 0;
 }
 
+bool IsClusterInstance( InstanceRecord instance ) {
+#if defined( MKT_CLUSTER_RAYS )
+    return ( instance.mFlags & InstanceClusterBit ) != 0;
+#else
+    return false;
+#endif
+}
+
+/** Names the triangle a ray met by its place in the bottom level and, for those made of clusters, the cluster's ID. */
+uint GetHitTriangle( InstanceRecord instance, uint primitive, int cluster ) {
+    return ( IsClusterInstance( instance ) ? uint( cluster ) : instance.mTriangleOffset ) + primitive;
+}
+
 uint GetSurfaceKind( InstanceRecord instance ) {
     return instance.mSurface >> RaySurfaceKindShift;
 }
@@ -278,8 +301,66 @@ uint64_t GetInstanceAttributes( InstanceRecord instance ) {
     return IsArenaInstance( instance ) ? Parameters.mArenaAttributes : Parameters.mAttributes;
 }
 
+#if defined( MKT_CLUSTER_RAYS )
+// The cluster of a triangle's or a vertex's identity.
+VirtualClusterView LoadRayCluster( InstanceRecord instance, uint identity ) {
+    GeometrySceneRecord scene = LoadGeometryScene( Parameters.mGeometry );
+    VirtualClusterView view;
+    view.mMesh = LoadVirtualMesh( scene, instance.mFirstIndex );
+    view.mPage = 0;
+    view.mCluster = ( VirtualCluster )0;
+
+    // What was hit a frame ago ( ReSTIR ) may have left memory since.
+    VirtualGroup group = LoadVirtualGroup( scene, view.mMesh, GetVirtualTriangleGroup( identity ) );
+    if ( group.mPage != kVirtualNoIndex ) {
+        view.mPage = GetVirtualPage( scene, group );
+        view.mCluster = LoadVirtualCluster( view.mPage, GetVirtualTriangleCluster( identity ) );
+    }
+
+    return view;
+}
+
+static const uint kClusterElementMask = kVirtualMaxTriangles - 1;
+
+// A cluster's vertices are named like its triangles: by the cluster's identity plus their place in it.
+uint3 LoadClusterTriangle( InstanceRecord instance, uint triangle ) {
+    VirtualClusterView view = LoadRayCluster( instance, triangle );
+    uint3 corners = view.mPage != 0 ? LoadVirtualTriangle( view, triangle & kClusterElementMask ) : uint3( 0, 1, 2 );
+    return ( triangle & ~kClusterElementMask ) + corners;
+}
+
+float3 LoadClusterPosition( VirtualClusterView view, uint vertex ) {
+    vertex &= kClusterElementMask;
+    return view.mPage != 0 ? LoadVirtualPosition( view, vertex ) : view.mMesh.mGridOrigin + view.mMesh.mGridStep * float3( vertex & 1u, vertex >> 1, 0.0 );
+}
+
+VertexRecord LoadClusterVertex( InstanceRecord instance, uint vertex ) {
+    VirtualClusterView view = LoadRayCluster( instance, vertex );
+    VertexRecord record;
+    record.mPosition = float4( LoadClusterPosition( view, vertex ), 0.0 );
+    record.mNormal = float4( 0.0, 0.0, 1.0, 0.0 );
+    record.mColor = float4( 1.0 );
+    record.mUV = float4( 0.0 );
+
+    if ( view.mPage != 0 ) {
+        VirtualAttributes attributes = LoadVirtualAttributes( view, vertex & kClusterElementMask );
+        record.mNormal = float4( attributes.mNormal, 0.0 );
+        record.mColor = attributes.mColor;
+        record.mUV = float4( attributes.mUv0, attributes.mUv1 );
+    }
+
+    return record;
+}
+#endif
+
 // Shape-local vertex indices of a global triangle id.
 uint3 LoadInstanceTriangle( InstanceRecord instance, uint triangle ) {
+#if defined( MKT_CLUSTER_RAYS )
+    if ( IsClusterInstance( instance ) ) {
+        return LoadClusterTriangle( instance, triangle );
+    }
+#endif
+
     uint64_t indices = IsArenaInstance( instance ) ? Parameters.mArenaIndices : Parameters.mIndices;
     uint first = instance.mFirstIndex + 3 * ( triangle - instance.mTriangleOffset );
 
@@ -288,6 +369,12 @@ uint3 LoadInstanceTriangle( InstanceRecord instance, uint triangle ) {
 
 // Object-space position, exactly as the BLAS was built from it.
 float3 LoadInstancePosition( InstanceRecord instance, uint vertex ) {
+#if defined( MKT_CLUSTER_RAYS )
+    if ( IsClusterInstance( instance ) ) {
+        return LoadClusterPosition( LoadRayCluster( instance, vertex ), vertex );
+    }
+#endif
+
     if ( IsDeformedInstance( instance ) ) {
         return LoadBufferValue<float4>( Parameters.mDeformed + instance.mPositionOffset, vertex * sizeof( float4 ) ).xyz;
     }
@@ -304,6 +391,12 @@ float3 LoadInstanceNormal( InstanceRecord instance, uint vertex ) {
 }
 
 VertexRecord LoadInstanceVertex( InstanceRecord instance, uint vertex ) {
+#if defined( MKT_CLUSTER_RAYS )
+    if ( IsClusterInstance( instance ) ) {
+        return LoadClusterVertex( instance, vertex );
+    }
+#endif
+
     uint64_t attributes = GetInstanceAttributes( instance );
 
     VertexRecord record;
@@ -372,7 +465,7 @@ void ReconstructHit( float3 a, float3 b, float3 c, float2 barycentrics,
 // so the previous position is M_previous * ( u a + v b + w c ) with this frame's
 // triangle indices: an instance that moved reprojects through its old transform.
 // GPU-deformed shapes keep their previous positions beside the current ones in mDeformed.
-// Static arena shapes never deform, so their current positions stand in for the previous ones.
+// Static arena shapes and clusters never deform, so their current positions stand in for the previous ones.
 float3 GetPreviousHitPosition( uint64_t history, uint instance, uint triangle, float2 barycentrics ) {
     InstanceRecord record = LoadInstanceRecord( instance );
     uint3 indices = LoadInstanceTriangle( record, triangle );
@@ -388,7 +481,7 @@ float3 GetPreviousHitPosition( uint64_t history, uint instance, uint triangle, f
                 LoadBufferValue<float4>( previous, indices.y * sizeof( float4 ) ).xyz * weights.y +
                 LoadBufferValue<float4>( previous, indices.z * sizeof( float4 ) ).xyz * weights.z;
     }
-    else if ( IsArenaInstance( record ) ) {
+    else if ( IsArenaInstance( record ) || IsClusterInstance( record ) ) {
         local = LoadInstancePosition( record, indices.x ) * weights.x +
                 LoadInstancePosition( record, indices.y ) * weights.y +
                 LoadInstancePosition( record, indices.z ) * weights.z;

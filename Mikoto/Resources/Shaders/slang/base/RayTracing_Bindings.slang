@@ -39,3 +39,13 @@ RaytracingAccelerationStructure LoadRayScene( uint index ) {
     return RayScenes[index];
 #endif
 }
+
+// What rays meet, as PassContext::GetRayScene names it: its place in the heap on Direct3D 12, and on Vulkan the
+// address, which scenes built in partitions have too.
+RaytracingAccelerationStructure OpenRayScene( uint64_t scene ) {
+#if defined( MKT_SUPPORT_D3D12 )
+    return LoadRayScene( uint( scene ) );
+#else
+    return RaytracingAccelerationStructure( scene );
+#endif
+}

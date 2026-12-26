@@ -45,6 +45,11 @@ namespace mikoto::renderer::vulkan {
         // The bottom level's micromap, built before it; null when it has none.
         MKT_NODISCARD auto GetOpacityMicromap() -> OpacityMicromap *;
 
+        /** Keeps the bottom levels of a partitioned scene's places alive, and lets go of those before. */
+        auto HoldBottomLevels( eastl::span<const rhi::PartitionedInstance> instances ) -> void;
+        MKT_NODISCARD auto GetPartitions() const -> const rhi::PartitionCapacity&;
+        MKT_NODISCARD auto GetClusters() const -> const eastl::vector<rhi::DeviceAddress>&;
+
         MKT_NODISCARD auto GetUpdate() const -> rhi::AccelStructureUpdate;
         MKT_NODISCARD auto GetScratchSize( bool isRefit ) const -> VkDeviceSize;
         MKT_NODISCARD auto GetBuildScratchAlignment() const -> VkDeviceSize;
@@ -66,6 +71,10 @@ namespace mikoto::renderer::vulkan {
         // Query build storage requirements, allocate AS storage and create the KHR object.
         auto CreateStorage() -> void;
 
+        // The same for structures of clusters and partitions, which are plain memory without an object.
+        auto CreateClusterStorage() -> void;
+        MKT_NODISCARD auto QueryClusterSizes() -> VkAccelerationStructureBuildSizesInfoKHR;
+
     private:
         renderer::rhi::AccelStructureCreateDescription mCreationDescription{};
 
@@ -85,6 +94,8 @@ namespace mikoto::renderer::vulkan {
         VkAccelerationStructureTrianglesOpacityMicromapEXT mOpacityMicromapLink{};
         VkAccelerationStructureBuildGeometryInfoKHR mBuildGeometryInfo{};
         VkAccelerationStructureBuildRangeInfoKHR mBuildRangeInfo{};
+
+        eastl::vector<rhi::AccelStructureHandle> mBottomLevels{};// by a partitioned scene's places
 
         bool mIsBuildRecorded{};
     };

@@ -317,6 +317,28 @@ namespace mikoto::renderer {
         return { resource.mResourceID };
     }
 
+    auto FGNodeBuilder::ImportBuffer( const eastl::shared_ptr<FGSharedBufferStorage> &storage ) -> FGBufferHandle {
+        if ( !storage ) {
+            MKT_THROW_INVALID_ARGUMENT( "A shared buffer import requires its storage." );
+        }
+
+        const auto handle{ ImportBuffer( storage->mBuffer ) };
+        mResources->Get( handle.mHandle ).mSharedBuffer = storage;
+
+        return handle;
+    }
+
+    auto FGNodeBuilder::ImportTexture( const eastl::shared_ptr<FGSharedTextureStorage> &storage ) -> FGTextureHandle {
+        if ( !storage ) {
+            MKT_THROW_INVALID_ARGUMENT( "A shared texture import requires its storage." );
+        }
+
+        const auto handle{ ImportTexture( storage->mTexture ) };
+        mResources->Get( handle.mHandle ).mSharedTexture = storage;
+
+        return handle;
+    }
+
     auto FrameGraph::SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void {
         const auto pass{ mNodeControl->mNodes.find( eastl::string{ passName } ) };
         if ( pass == mNodeControl->mNodes.end() || !pass->second.mFrameResourceSetups.empty() ) {

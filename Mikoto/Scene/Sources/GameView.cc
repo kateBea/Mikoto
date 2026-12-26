@@ -14,6 +14,10 @@
 
 #include <EASTL/array.h>
 
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+
 #include <Core/Profiler.hh>
 
 #include <Scene/Actor.hh>
@@ -24,26 +28,75 @@
 
 namespace mikoto::scene {
 
+    // What of a camera moves over to the next one.
+    struct CameraPose {
+        core::float3 mPosition{};
+        core::quat mRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+        core::f32 mFieldOfView{};
+        core::f32 mFocusDistance{};
+        core::f32 mAperture{};
+    };
+
+    static auto GetPose( const Actor &actor ) -> CameraPose {
+        const auto &camera{ actor.GetComponent<CameraComponent>().GetCamera() };
+        const auto &lens{ camera.GetDepthOfFieldSettings() };
+        // A pose without scale: nested nonuniformly scaled actors must not scale or shear the view.
+        const auto pose{ Camera::ExtractRenderPose( actor.GetComponent<TransformComponent>().GetWorldTransform() ) };
+
+        return {
+            .mPosition = core::float3{ pose[3] },
+            .mRotation = glm::quat_cast( pose ),
+            .mFieldOfView = camera.GetFOV(),
+            .mFocusDistance = lens.mFocusDistance,
+            .mAperture = lens.mAperture,
+        };
+    }
+
+    static auto Blend( const CameraPose &from, const CameraPose &to, const core::f32 weight ) -> CameraPose {
+        return {
+            .mPosition = glm::mix( from.mPosition, to.mPosition, weight ),
+            .mRotation = glm::slerp( from.mRotation, to.mRotation, weight ),
+            .mFieldOfView = glm::mix( from.mFieldOfView, to.mFieldOfView, weight ),
+            .mFocusDistance = glm::mix( from.mFocusDistance, to.mFocusDistance, weight ),
+            .mAperture = glm::mix( from.mAperture, to.mAperture, weight ),
+        };
+    }
+
     auto UpdateGameView( const World &world, const core::float2 &size, SceneCamera &camera ) -> bool {
         MKT_BEGIN_PROFILER();
+        const auto layers{ world.GetCameraDirector().GetLayers( world ) };
 
-        const auto *actor{ world.GetMainCamera() };
-
-        if ( !actor ) {
+        if ( layers.empty() ) {
             return false;
         }
 
-        const auto &component{ actor->GetComponent<CameraComponent>() };
+        // The look and the lens are the last camera's, whose pose the others only lead over to.
+        const auto &component{ layers.back().mCamera->GetComponent<CameraComponent>() };
         camera.CopyView( component.GetCamera() );
+        auto pose{ Camera::ExtractRenderPose( layers.back().mCamera->GetComponent<TransformComponent>().GetWorldTransform() ) };
+
+        if ( layers.size() > 1 ) {
+            auto blended{ GetPose( *layers.front().mCamera ) };
+
+            for ( core::usize index{ 1 }; index < layers.size(); ++index ) {
+                blended = Blend( blended, GetPose( *layers[index].mCamera ), layers[index].mWeight );
+            }
+
+            pose = glm::translate( core::float4x4{ 1.0f }, blended.mPosition ) * glm::mat4_cast( blended.mRotation );
+            camera.SetFieldOfView( blended.mFieldOfView );
+
+            auto lens{ camera.GetDepthOfFieldSettings() };
+            lens.mFocusDistance = blended.mFocusDistance;
+            lens.mAperture = blended.mAperture;
+            camera.SetDepthOfFieldSettings( lens );
+        }
 
         // Authored glTF aspect ratios and orthographic extents remain fixed.
         if ( !component.IsAspectRatioFixed() ) {
             camera.SetViewportSize( size.x, size.y );
         }
 
-        // A pose without scale: nested nonuniformly scaled actors must not scale or shear the
-        // view. Camera shakes move the view only, on top of the camera actor's pose.
-        const auto pose{ Camera::ExtractRenderPose( actor->GetComponent<TransformComponent>().GetWorldTransform() ) };
+        // Camera shakes move the view only, on top of the camera actors' poses.
         ApplyCameraShake( camera, pose, world.GetCameraShakes().GetOffset() );
         return true;
     }

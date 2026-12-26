@@ -16,6 +16,7 @@
 #define MIKOTO_ASSETS_PREFAB_HH
 
 #include <EASTL/optional.h>
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
@@ -48,6 +49,9 @@ namespace mikoto::asset {
 
         /** Replaces the root's local transform relative to mParent; omission retains the authored transform. */
         eastl::optional<core::float4x4> mRootTransform{};
+
+        /** The ids its actors get, in the file's order; empty makes new ones ( World::InstantiateHierarchy ). */
+        eastl::span<const core::u64> mActorIDs{};
     };
 
     /**

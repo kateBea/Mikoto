@@ -111,6 +111,7 @@ namespace mikoto::material {
           mChromaticAberration{ other.mChromaticAberration },
           mStage{ other.mStage },
           mCategory{ other.mCategory },
+          mScreenEffect{ other.mScreenEffect },
           mGraph{ other.mGraph } {
     }
 
@@ -127,7 +128,12 @@ namespace mikoto::material {
         root["Material"] = SerializeProperties();
 
         // Paths are saved relative to this file.
-        graph::RelativizeMaterialPaths( root["Material"], filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() );
+        const auto directory{ filename.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
+        graph::RelativizeMaterialPaths( root["Material"], directory );
+
+        if ( mScreenEffect != ScreenEffectSettings{} ) {
+            root["ScreenEffect"] = SerializeScreenEffect( mScreenEffect, directory );
+        }
 
         // Publish the complete document before updating the material's source path.
         YAML::Emitter emitter{};
@@ -184,6 +190,7 @@ namespace mikoto::material {
         // Restore into a candidate so malformed properties leave this material unchanged.
         auto value{ core::Ref<PostProcessMaterial>::New( root["Name"].as<std::string>( "Material" ).c_str() ) };
         value->RestoreProperties( root["Material"] );
+        value->SetScreenEffect( DeserializeScreenEffect( root["ScreenEffect"], file->GetDirectory().GetPathTyped<std::filesystem::path>() ) );
         value->SetName( root["Name"].as<std::string>( "Material" ).c_str() );
 
         mSourcePath = file->GetPath();
@@ -195,6 +202,7 @@ namespace mikoto::material {
         mTintColor = eastl::move( value->mTintColor );
         mStage = value->mStage;
         mCategory = value->mCategory;
+        mScreenEffect = value->mScreenEffect;
         mColorCorrection = value->mColorCorrection;
         mColorGrading = value->mColorGrading;
         mFilmGrain = value->mFilmGrain;
@@ -226,6 +234,14 @@ namespace mikoto::material {
 
     auto PostProcessMaterial::GetCategory() const -> PostProcessMaterialCategory {
         return mCategory;
+    }
+
+    auto PostProcessMaterial::SetScreenEffect( const ScreenEffectSettings &settings ) -> void {
+        mScreenEffect = settings;
+    }
+
+    auto PostProcessMaterial::GetScreenEffect() const -> const ScreenEffectSettings & {
+        return mScreenEffect;
     }
 
     auto PostProcessMaterial::SetContrast( core::f32 value ) -> void {

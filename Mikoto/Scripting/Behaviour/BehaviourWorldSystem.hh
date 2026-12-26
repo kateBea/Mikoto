@@ -73,10 +73,24 @@ namespace mikoto::scripting {
         /** Gives a slot's running instance its saved fields again ( Inspector edits in Play ). */
         auto RefreshFields( core::u64 actor, core::u64 slot ) -> void;
 
+        /** Gives a slot's running instance the values of @p fields ( JSON ) and leaves its others alone.
+         * The saved fields stay as they are. */
+        auto WriteFields( core::u64 actor, core::u64 slot, eastl::string_view fields ) -> void;
+
         /** Creates and wakes the actor's new behaviours now instead of at the next update: Awake
          * and OnEnable run before this returns.
          */
         auto RefreshActor( core::u64 actor ) -> void;
+
+        /** Calls a method of the running behaviour in @p slot ( IBehaviourInstance::Invoke ); empty as well while there is none. */
+        auto Invoke( core::u64 actor, core::u64 slot, eastl::string_view method, eastl::string_view arguments ) -> eastl::optional<eastl::string>;
+
+        /** Sends a message to every running behaviour, or to those of one actor. */
+        auto Broadcast( BehaviourMessage message, const void *argument = nullptr ) -> void;
+        auto Notify( core::u64 actor, BehaviourMessage message, const void *argument = nullptr ) -> void;
+
+        /** Whether the behaviour in @p slot has its script object, so that writing its fields and calling it does something. */
+        MKT_NODISCARD auto HasInstance( core::u64 actor, core::u64 slot ) const -> bool;
 
         /** The slot's saved fields as they are now, as JSON: the running behaviour's, else the saved. */
         MKT_NODISCARD auto ReadFields( core::u64 actor, const scene::BehaviourSlot &slot ) -> eastl::string;

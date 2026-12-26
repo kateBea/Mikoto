@@ -35,6 +35,7 @@
 #include <Renderer/ForwardRenderer/Passes/OverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
 namespace mikoto::renderer {
@@ -233,6 +234,18 @@ namespace mikoto::renderer {
             const auto meshes{ clusters->GetMeshMemory() };
             add( InfoOverlayRowStyle::eRow, label( "renderer_info_mesh_memory" ),
                 string::Format( "{:.0f} / {:.0f} MiB", mebibytes( meshes.mUsedBytes ), mebibytes( meshes.mFullBytes ) ) );
+        }
+
+        if ( const auto *rays{ graph.GetBlackboard().TryGet<RayTracingInfo>() } ) {
+            if ( rays->mClusters.mClusters != 0 ) {
+                add( InfoOverlayRowStyle::eRow, label( "renderer_info_ray_clusters" ),
+                    string::Format( "{} · {:.0f} / {:.0f} MiB", rays->mClusters.mClusters, mebibytes( rays->mClusters.mUsedBytes ), mebibytes( rays->mClusters.mCapacityBytes ) ) );
+            }
+
+            if ( rays->mPartitions.mInstances != 0 ) {
+                add( InfoOverlayRowStyle::eRow, label( "renderer_info_ray_partitions" ),
+                    string::Format( "{} · {} / {}", rays->mPartitions.mPartitions, rays->mPartitions.mWrittenInstances, rays->mPartitions.mInstances ) );
+            }
         }
 
         add( InfoOverlayRowStyle::eRule, {} );

@@ -56,10 +56,13 @@ namespace mikoto::scriptgen {
                     case Primitive::eU32: return "uint";
                     case Primitive::eF32: return "float";
                     case Primitive::eF64: return "double";
+                    case Primitive::eU64: return "ulong";
+                    case Primitive::eBytes: return "ReadOnlySpan<byte>";
                     case Primitive::eString: return "string";
                     default: return {};
                 }
-            case TypeKind::eObject: return name + "?";
+            case TypeKind::eObject:
+            case TypeKind::eResource: return name + "?";
             default: return name;
         }
     }
@@ -73,11 +76,13 @@ namespace mikoto::scriptgen {
                 switch ( type.mPrimitive ) {
                     case Primitive::eBool: return "byte";
                     case Primitive::eString: return "byte*";
+                    case Primitive::eBytes: return "byte*, uint";
                     default: return PublicType( schema, name );
                 }
             case TypeKind::eValue: return name + "*";
             case TypeKind::eEnum: return "uint";
             case TypeKind::eObject: return "ActorRef*";
+            case TypeKind::eResource: return "ulong";
             default: return {};
         }
     }
@@ -90,7 +95,7 @@ namespace mikoto::scriptgen {
         std::vector<std::string> types{};
 
         if ( function.HasSelf() ) {
-            types.push_back( "ActorRef*" );
+            types.push_back( function.mOwner->mKind == TypeKind::eResource ? "ulong" : "ActorRef*" );
         }
 
         for ( const auto &parameter: function.GetParameters() ) {
@@ -103,7 +108,7 @@ namespace mikoto::scriptgen {
             if ( IsList( function ) ) {
                 types.insert( types.end(), { "ActorRef*", "uint", "uint*" } );
             }
-            else if ( type.mPrimitive == Primitive::eString ) {
+            else if ( type.mPrimitive == Primitive::eString || type.mPrimitive == Primitive::eBytes ) {
                 types.insert( types.end(), { "byte*", "uint", "uint*" } );
             }
             else if ( type.mKind == TypeKind::eEnum ) {
@@ -111,6 +116,9 @@ namespace mikoto::scriptgen {
             }
             else if ( type.mKind == TypeKind::eObject ) {
                 types.push_back( "ActorRef*" );
+            }
+            else if ( type.mKind == TypeKind::eResource ) {
+                types.push_back( "ulong*" );
             }
             else {
                 types.push_back( ( type.mPrimitive == Primitive::eBool ? std::string{ "byte" } : PublicType( schema, result ) ) + "*" );
@@ -123,7 +131,10 @@ namespace mikoto::scriptgen {
 
     /** A method's return type: lists are arrays. */
     static auto ReturnType( const Schema &schema, const Member &member ) -> std::string {
-        return member.mList ? member.mType + "[]" : PublicType( schema, member.mType );
+        // A resource is made or refused with an exception, so it is never null.
+        const bool isResource{ !member.mType.empty() && schema.Find( member.mType ).mKind == TypeKind::eResource };
+
+        return member.mList ? member.mType + "[]" : member.mType == "bytes" ? "byte[]" : isResource ? member.mType : PublicType( schema, member.mType );
     }
 
     /** A default from ScriptApi.yaml as a C# expression. */
@@ -148,7 +159,8 @@ namespace mikoto::scriptgen {
 
                 return "new " + type.mName + "(" + Join( components ) + ")";
             }
-            case TypeKind::eObject: return "null";
+            case TypeKind::eObject:
+            case TypeKind::eResource: return "null";
             default: return value;
         }
     }
@@ -158,11 +170,17 @@ namespace mikoto::scriptgen {
         const auto description{ function.mOwner->mName + "." + function.mMember->mName };
         std::vector<std::string> arguments{};
         std::vector<std::string> fixedStrings{};
+        std::vector<std::string> fixedBytes{};
         std::vector<std::string> epilogue{};
 
         if ( function.HasSelf() ) {
-            out << Indent( level ) << "var self = Reference;\n";
-            arguments.push_back( "&self" );
+            if ( function.mOwner->mKind == TypeKind::eResource ) {
+                arguments.push_back( "Handle" );
+            }
+            else {
+                out << Indent( level ) << "var self = Reference;\n";
+                arguments.push_back( "&self" );
+            }
         }
 
         for ( const auto &parameter: function.GetParameters() ) {
@@ -177,6 +195,10 @@ namespace mikoto::scriptgen {
                     else if ( type.mPrimitive == Primitive::eString ) {
                         fixedStrings.push_back( name );
                         arguments.push_back( name + "Utf8" );
+                    }
+                    else if ( type.mPrimitive == Primitive::eBytes ) {
+                        fixedBytes.push_back( name );
+                        arguments.push_back( name + "Pointer, (uint)" + name + ".Length" );
                     }
                     else {
                         arguments.push_back( name );
@@ -200,6 +222,7 @@ namespace mikoto::scriptgen {
                     out << Indent( level ) << "var " << name << "Reference = " << name << "?.Reference ?? default;\n";
                     arguments.push_back( "&" + name + "Reference" );
                     break;
+                case TypeKind::eResource: arguments.push_back( name + "?.Handle ?? 0" ); break;
                 default: break;
             }
         }
@@ -208,7 +231,13 @@ namespace mikoto::scriptgen {
             out << Indent( level ) << "fixed (byte* " << name << "Utf8 = ScriptApi.Utf8(" << name << "))\n";
         }
 
-        if ( !fixedStrings.empty() ) {
+        for ( const auto &name: fixedBytes ) {
+            out << Indent( level ) << "fixed (byte* " << name << "Pointer = " << name << ")\n";
+        }
+
+        const bool isFixed{ !fixedStrings.empty() || !fixedBytes.empty() };
+
+        if ( isFixed ) {
             out << Indent( level ) << "{\n";
             ++level;
         }
@@ -260,6 +289,14 @@ namespace mikoto::scriptgen {
                     << Indent( level + 1 ) << call( { "heapBuffer", "(uint)heap.Length", "&length" } ) << "\n"
                     << Indent( level + 1 ) << "return Encoding.UTF8.GetString(heapBuffer, (int)length);\n" << Indent( level ) << "}\n";
             }
+            else if ( type.mPrimitive == Primitive::eBytes ) {
+                out << Indent( level ) << "uint length;\n"
+                    << Indent( level ) << call( { "null", "0", "&length" } ) << "\n"
+                    << Indent( level ) << "var bytes = new byte[length];\n\n"
+                    << Indent( level ) << "fixed (byte* buffer = bytes)\n" << Indent( level ) << "{\n"
+                    << Indent( level + 1 ) << call( { "buffer", "length", "&length" } ) << "\n" << Indent( level ) << "}\n\n"
+                    << Indent( level ) << "return bytes;\n";
+            }
             else {
                 std::string local{};
                 std::string returned{ "result" };
@@ -277,6 +314,10 @@ namespace mikoto::scriptgen {
                         local = "ActorRef";
                         returned = result + ".Wrap(result)";
                         break;
+                    case TypeKind::eResource:
+                        local = "ulong";
+                        returned = "new " + result + "(result)";
+                        break;
                     default: local = result; break;
                 }
 
@@ -287,7 +328,7 @@ namespace mikoto::scriptgen {
             }
         }
 
-        if ( !fixedStrings.empty() ) {
+        if ( isFixed ) {
             --level;
             out << Indent( level ) << "}\n";
         }
@@ -301,7 +342,8 @@ namespace mikoto::scriptgen {
         const auto staticType{ type.mKind == TypeKind::eStatic };
 
         for ( const auto &member: type.mMembers ) {
-            const auto modifiers{ std::string{ "public " } + ( staticType || member.mStatic ? "static " : "" ) + "unsafe " };
+            const std::string access{ member.mInternal ? "internal " : "public " };
+            const auto modifiers{ access + ( staticType || member.mStatic ? "static " : "" ) + "unsafe " };
             const auto find{ [&]( bool setter ) -> const Function * {
                 for ( const auto &function: schema.GetFunctions() ) {
                     if ( function.mMember == &member && function.mSetter == setter ) {
@@ -362,7 +404,7 @@ namespace mikoto::scriptgen {
 
                 out << "\n";
                 WriteSummary( member.mDoc, out, 1 );
-                out << Indent( 1 ) << "public " << ( staticType || member.mStatic ? "static " : "" ) << ReturnType( schema, member ) << " "
+                out << Indent( 1 ) << access << ( staticType || member.mStatic ? "static " : "" ) << ReturnType( schema, member ) << " "
                     << member.mName << "(" << declared( count ) << ") => " << member.mName << "(" << Join( forwarded ) << ");\n";
             }
         }
@@ -457,6 +499,12 @@ namespace mikoto::scriptgen {
                     out << "public sealed partial class " << type.mName << " : " << ( type.mComponent ? "Component" : "Object" ) << "\n{\n"
                         << Indent( 1 ) << "internal " << type.mName << "(ActorRef reference) : base(reference)\n" << Indent( 1 ) << "{\n" << Indent( 1 ) << "}\n\n"
                         << Indent( 1 ) << "internal static " << type.mName << "? Wrap(ActorRef reference) => reference.IsNull ? null : new " << type.mName << "(reference);\n";
+                    WriteMembers( schema, type, out );
+                    out << "}\n";
+                    break;
+                case TypeKind::eResource:
+                    out << ( type.mInternal ? "internal" : "public" ) << " sealed partial class " << type.mName << " : GraphicsResource\n{\n"
+                        << Indent( 1 ) << "internal " << type.mName << "(ulong handle) : base(handle)\n" << Indent( 1 ) << "{\n" << Indent( 1 ) << "}\n";
                     WriteMembers( schema, type, out );
                     out << "}\n";
                     break;

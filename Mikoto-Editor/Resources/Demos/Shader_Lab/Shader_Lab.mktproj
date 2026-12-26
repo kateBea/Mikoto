@@ -1,0 +1,44 @@
+# Shaders that belong to the project, not to the engine: birds that fly on the graphics card, a wall that is alive, a canvas to paint on, a night vision device, a thermal camera and a laser scanner.
+{
+  "Version": 1,
+  "Project": "Shader Lab",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Shader_Lab.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 2,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 70,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0.0,
+      2.6,
+      11.0
+    ],
+    "Direction": [
+      0.0,
+      0.1503,
+      -0.9886
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 1000,
+    "MovementSpeed": 6,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

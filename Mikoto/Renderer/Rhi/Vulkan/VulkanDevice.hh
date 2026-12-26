@@ -73,6 +73,7 @@
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 
 namespace mikoto::renderer::vulkan {
+    class AccelerationStructure;
     class OpacityMicromap;
 
     class Fence final : public rhi::IFence {
@@ -295,6 +296,9 @@ namespace mikoto::renderer::vulkan {
 
         auto Build( eastl::span<const rhi::AccelStructureBuild> builds ) -> void override;
         auto Compact( rhi::IAccelerationStructure *source, rhi::IAccelerationStructure *destination ) -> void override;
+        auto MeasureClusters( eastl::span<const rhi::ClusterGeometry> clusters, rhi::IBuffer *sizes ) -> void override;
+        auto BuildClusters( eastl::span<const rhi::ClusterGeometry> clusters ) -> void override;
+        auto WriteInstances( rhi::IAccelerationStructure *scene, eastl::span<const rhi::PartitionedInstance> instances ) -> void override;
         auto WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure *const> structures, rhi::IQueryPool *pool, core::u32 first ) -> void override;
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
         auto WriteVideoPicture( rhi::IVideoSurface* picture, rhi::ITexture* luma, rhi::ITexture* chroma ) -> void override;
@@ -343,6 +347,13 @@ namespace mikoto::renderer::vulkan {
         auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
         /** Builds that share a scratch buffer, between two barriers. */
         auto BuildTogether( eastl::span<const rhi::AccelStructureBuild> builds ) -> void;
+        /** Bottom levels of type eClusters, side by side. */
+        auto BuildFromClusters( eastl::span<AccelerationStructure* const> structures ) -> void;
+        auto RecordClusters( eastl::span<const rhi::ClusterGeometry> clusters, rhi::IBuffer* sizes ) -> void;
+        /** A buffer with these bytes, for as long as the recording needs it. */
+        MKT_NODISCARD auto StageBuildInput( eastl::string_view name, eastl::span<const core::ubyte> bytes ) -> rhi::DeviceAddress;
+        /** Aligned memory that builds work in, for as long as the recording needs it. */
+        MKT_NODISCARD auto GetBuildScratch( VkDeviceSize bytes, VkDeviceSize alignment ) -> rhi::DeviceAddress;
         /** Orders builds, copies and size queries of acceleration structures with everything around them. */
         auto SetAccelStructureBarrier() -> void;
         auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
@@ -810,6 +821,10 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto AreOpacityMicromapsEnabled() const -> bool;
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
         MKT_NODISCARD auto CreateAccelStructure( const rhi::AccelStructureCreateDescription& description ) -> rhi::AccelStructureHandle override;
+        MKT_NODISCARD auto GetRayTracingLimits() const -> rhi::RayTracingLimits override;
+        /** Whether bottom levels may be made of clusters, which pipelines have to be told. */
+        MKT_NODISCARD auto AreClusterStructuresEnabled() const -> bool;
+        MKT_NODISCARD auto GetClusterProperties() const -> const VkPhysicalDeviceClusterAccelerationStructurePropertiesNV&;
         MKT_NODISCARD auto CreateOpacityMicromap( const rhi::OpacityMicromapCreateDescription& description ) -> rhi::OpacityMicromapHandle override;
 
         MKT_NODISCARD auto CreateCommandList( rhi::QueueType type ) -> rhi::CommandListHandle override;
@@ -932,6 +947,8 @@ namespace mikoto::renderer::vulkan {
         // [Internal usage]
         auto InitInstance() -> void;
         auto InitLogicalDevice() -> void;
+        /** What the enabled extensions for clusters and partitions allow. */
+        auto QueryRayTracingLimits() -> void;
         auto InitLogicalQueues() -> void;
         auto InitPipelineCache() -> void;
         auto InitMemoryAllocator() -> void;
@@ -1005,6 +1022,8 @@ namespace mikoto::renderer::vulkan {
         bool mCheckpointsEnabled{};
         bool mVideoEncodingEnabled{};
         bool mOpacityMicromapsEnabled{};// VK_EXT_opacity_micromap was enabled ( InitLogicalDevice ).
+        VkPhysicalDeviceClusterAccelerationStructurePropertiesNV mClusterProperties{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CLUSTER_ACCELERATION_STRUCTURE_PROPERTIES_NV };
+        core::u32 mMaximumPartitions{};
     };
 }// namespace mikoto::renderer::vulkan
 

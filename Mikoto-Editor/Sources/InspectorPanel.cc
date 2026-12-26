@@ -42,6 +42,7 @@
 #include <Application/ParticleProperties.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/ShaderProperties.hh>
 #include <Application/RendererTools.hh>
 #include <Application/TagsAndLayersEditor.hh>
 #include <Application/VideoMaterialProperties.hh>
@@ -85,6 +86,9 @@
 #include <Application/ReflectionProbeInspector.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/CameraShakeInspector.hh>
+#include <Application/SequenceKeyMenu.hh>
+#include <Application/SequencePlayerInspector.hh>
+#include <Application/NetworkActorInspector.hh>
 #include <Application/SpringArmInspector.hh>
 #include <Application/UiDocumentInspector.hh>
 #include <Application/EditorState.hh>
@@ -1435,6 +1439,7 @@ namespace mikoto::editor {
     }
 
     // The camera's option tables: a compact row, the frame plus two pixels above and below.
+    static constexpr core::f32 kMaxCameraBlendTime{ 10.0f };
     static constexpr ImVec2 kCameraOptionCellPadding{ 4.0f, 2.0f };
 
     // Any actor of the scene but @p self, from a list or dropped from the Hierarchy. Fills the item's width.
@@ -3813,6 +3818,18 @@ namespace mikoto::editor {
         }
     }
 
+    auto InspectorPanel::DrawNetworkActorComponentTab( scene::Actor &entity ) -> void {
+        if ( DrawNetworkActor( entity, *mState->mActiveScene ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawSequencePlayerComponentTab( scene::Actor &entity ) -> void {
+        if ( DrawSequencePlayer( *mState, entity.GetComponent<scene::SequencePlayerComponent>() ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
     // Camera shake sources: the section is CameraShakeInspector's; edits mark the scene unsaved.
     auto InspectorPanel::DrawCameraShakeSourceComponentTab( scene::Actor &entity ) -> void {
         const auto owner{ entity.GetComponent<scene::TagComponent>().GetGuid() };
@@ -4734,6 +4751,16 @@ namespace mikoto::editor {
 
         scene::SceneCamera &sceneCamera{ cameraComponent.GetCamera() };
         const auto cameraCurrentProjectionType{ sceneCamera.GetProjectionType() };
+        auto &pilot{ mState->mCameraPilot };
+        const auto isPiloted{ pilot.GetCamera() == static_cast<core::u64>( entity.GetComponent<scene::TagComponent>().GetGuid() ) };
+        ImGui::BeginDisabled( mState->mRuntimeActive );
+
+        if ( imgui::widget::IconLabelButton( "##PilotCamera", ICON_MDI_VIDEO, MKT_LOC( isPiloted ? "pilot_stop" : "pilot_start" ), isPiloted, { -1.0f, ImGui::GetFrameHeight() } ) ) {
+            isPiloted ? pilot.Stop( *mState ) : pilot.Start( *mState, entity );
+        }
+
+        ImGui::EndDisabled();
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "pilot_help" ).c_str() );
 
         constexpr ImGuiTableFlags tableFlags{ ImGuiTableFlags_SizingStretchSame };
         const core::f32 rightInset{ ImGui::GetStyle().ItemSpacing.x };
@@ -4844,6 +4871,23 @@ namespace mikoto::editor {
 
         if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_main_camera", "Main camera" ), mainCamera ) ) {
             cameraComponent.SetMainCamera( mainCamera );
+        }
+
+        if ( mainCamera ) {
+            auto priority{ cameraComponent.GetPriority() };
+            auto blendTime{ cameraComponent.GetBlendTime() };
+
+            if ( ImGui::InputInt( PropertyLabel( MKT_LOC( "inspector_camera_priority" ) ).c_str(), &priority ) ) {
+                cameraComponent.SetPriority( priority );
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_camera_priority_help" ).c_str() );
+
+            if ( DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_camera_blend_time", "CameraBlendTime" ), &blendTime, { 0.0f, kMaxCameraBlendTime }, "%.2f s", true ) ) {
+                cameraComponent.SetBlendTime( blendTime );
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_camera_blend_time_help" ).c_str() );
         }
 
         if ( ImGui::BeginTable( "##CameraProjectionControls", 2, tableFlags ) ) {
@@ -5447,11 +5491,7 @@ namespace mikoto::editor {
                 ? owner->GetComponent<scene::PostProcessMaterialComponent>().GetMaterial() : material::MaterialHandle{};
         }
         if ( auto *material{ dynamic_cast<material::PostProcessMaterial *>( handle.GetPtr() ) } ) {
-            int stage{ core::as<int>( material->GetStage() ) };
-            const core::cstr stages[]{ MKT_LOC( "post_process_before_tone_mapping" ).c_str(), MKT_LOC( "post_process_after_tone_mapping" ).c_str() };
-            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_stage", "VolumeStage" ) ).c_str(), &stage, stages, 2 ) ) {
-                material->SetStage( core::as<material::PostProcessStage>( stage ) );
-            }
+            ( void )DrawPostProcessKind( *material, *mState );
             DrawPostProcessAdjustments( *material );
             DrawPostProcessBloom( *material );
             DrawPostProcessChromaticAberration( *material );
@@ -5470,19 +5510,7 @@ namespace mikoto::editor {
             return;
         }
 
-        core::i32 category{ core::as<core::i32>( material->GetCategory() ) };
-        const core::cstr categories[]{ MKT_LOC( "post_process_category_built_in" ).c_str(), MKT_LOC( "post_process_category_custom" ).c_str() };
-
-        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_category", "Category" ) ).c_str(), &category, categories, 2 ) ) {
-            material->SetCategory( core::as<material::PostProcessMaterialCategory>( category ) );
-        }
-
-        core::i32 stage{ core::as<core::i32>( material->GetStage() ) };
-        const core::cstr stages[]{ MKT_LOC( "post_process_before_tone_mapping" ).c_str(), MKT_LOC( "post_process_after_tone_mapping" ).c_str() };
-
-        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_stage", "Stage" ) ).c_str(), &stage, stages, 2 ) ) {
-            material->SetStage( core::as<material::PostProcessStage>( stage ) );
-        }
+        ( void )DrawPostProcessKind( *material, *mState );
 
         DrawPostProcessBloom( *material );
         DrawPostProcessChromaticAberration( *material );
@@ -5807,11 +5835,14 @@ namespace mikoto::editor {
         RegisterComponent<scene::TextComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_text" ).c_str() ), ICON_MD_MESSAGE ), &InspectorPanel::DrawTextComponentTab, "UI" );
 
         RegisterComponent<scene::CameraComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_camera" ).c_str() ), ICON_MD_CAMERA_ALT ), &InspectorPanel::DrawCameraComponentTab, "Rendering" );
+        RegisterComponent<scene::SequencePlayerComponent>( string::Format( "{} {}", ICON_MDI_FILMSTRIP, MKT_LOC( "inspector_sequence_player" ) ), &InspectorPanel::DrawSequencePlayerComponentTab, "Rendering" );
         RegisterComponent<scene::SpringArmComponent>( string::Format( "{} {}", ICON_MD_VIDEOCAM, MKT_LOC( "inspector_spring_arm" ) ), &InspectorPanel::DrawSpringArmComponentTab, "Rendering" );
         RegisterComponent<scene::OutlineComponent>( string::Format( "{} {}", ICON_MD_BORDER_OUTER, MKT_LOC( "outline_component" ) ), &InspectorPanel::DrawOutlineComponentTab, "Rendering" );
         RegisterComponent<scene::CameraShakeSourceComponent>( string::Format( "{} {}", ICON_MD_VIBRATION, MKT_LOC( "camera_shake_source" ) ), &InspectorPanel::DrawCameraShakeSourceComponentTab, "Rendering" );
 
         RegisterComponent<scene::BehaviourComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "inspector_behaviours" ) ), &InspectorPanel::DrawBehavioursComponentTab, "Scripting" );
+
+        RegisterComponent<scene::NetworkActorComponent>( string::Format( "{} {}", ICON_MD_LAN, MKT_LOC( "inspector_network_actor" ) ), &InspectorPanel::DrawNetworkActorComponentTab, "Scripting" );
 
         RegisterComponent<scene::AnimatorComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_animator" ).c_str() ), ICON_FA_PERSON_RUNNING ), &InspectorPanel::DrawAnimatorComponentTab, "Rendering" );
 
@@ -5888,15 +5919,9 @@ namespace mikoto::editor {
         mPanelIsHovered = ImGui::IsWindowHovered();
         mPanelIsFocused = ImGui::IsWindowFocused();
 
-        // A playing keyframe preview moves the actor; its poses are not edits.
-        const auto previewing = []( const scene::Actor &actor ) -> bool {
-            return actor.HasComponent<scene::KeyframeAnimationComponent>() &&
-                   actor.GetComponent<scene::KeyframeAnimationComponent>().IsPreviewing();
-        };
-
         // The selected actor is captured when an edit may start and again when it ends.
-        const auto captureSelected = [this, previewing]() -> eastl::optional<ActorSnapshot> {
-            if ( !mState->mActiveScene || !mState->mSelectedEntity || previewing( *mState->mSelectedEntity ) ) {
+        const auto captureSelected = [this]() -> eastl::optional<ActorSnapshot> {
+            if ( !mState->mActiveScene || !mState->mSelectedEntity ) {
                 return eastl::nullopt;
             }
 
@@ -5904,13 +5929,7 @@ namespace mikoto::editor {
             return CaptureActors( *mState->mActiveScene, eastl::span<const core::u64>{ &mUndoActor, 1 } );
         };
 
-        const auto captureEdited = [this, previewing]() -> eastl::optional<ActorSnapshot> {
-            const auto *actor{ mState->mActiveScene && mUndoActor != 0 ? mState->mActiveScene->FindByID( mUndoActor ) : nullptr };
-
-            if ( actor && previewing( *actor ) ) {
-                return eastl::nullopt;
-            }
-
+        const auto captureEdited = [this]() -> eastl::optional<ActorSnapshot> {
             if ( !mState->mActiveScene || mUndoActor == 0 ) {
                 return eastl::nullopt;
             }
@@ -5984,6 +6003,7 @@ namespace mikoto::editor {
                 }
             }
 
+            DrawSequenceKeyButton( *mState, *selectedEntity );
             DrawComponents( selectedEntity );
             ImGui::Spacing();
             DrawComponentButton( *mState, selectedEntity );

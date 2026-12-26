@@ -74,6 +74,10 @@
 
 #include <Math/Math.hh>
 
+#include <Multiplayer/MultiplayerSystem.hh>
+
+#include <Networking/NetworkTransport.hh>
+
 #include <Physics/PhysicSystem.hh>
 
 #include <Platform/ActionManager.hh>
@@ -128,6 +132,10 @@ namespace mikoto::editor {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
+    MKT_NODISCARD static auto GetPlayerName( const core::u32 index ) -> eastl::string {
+        return string::Format( "{} {}", MKT_LOC( "play_with_player" ), index + 1 );
+    }
+
     auto EditorPlaySession::UpdatePlayRequests() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -157,6 +165,121 @@ namespace mikoto::editor {
         mContext.mEditorState->mGameCamera = &mGameCamera;
     }
 
+    auto EditorPlaySession::StartGuests( const filesystem::Path &snapshot ) -> void {
+        auto &state{ *mContext.mEditorState };
+        state.mPlayedView = 0;
+
+        if ( state.mPlayOptions.mPlayers < 2 ) {
+            return;
+        }
+
+        auto *host{ multiplayer::MultiplayerSystem::Find( *mRuntimeScene ) };
+        host->SetName( GetPlayerName( 0 ) );
+
+        // Port 0: nobody from other machines.
+        if ( !host->Host( 0, true ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot start a game for several players." );
+        }
+
+        for ( core::u32 index{ 1 }; index < state.mPlayOptions.mPlayers; ++index ) {
+            auto &guest{ *state.mPlayGuests.emplace_back( eastl::make_unique<PlayGuest>() ) };
+            guest.mWorld = WorldHandle::New( GetPlayerName( index ) );
+            guest.mWorld->Deserialize( snapshot );
+            guest.mWorld->SetOrigin( mEditScene->GetOrigin() );
+            guest.mWorld->SetSourcePath( mEditScene->GetSourcePath() );
+            guest.mWorld->SetScreen( index );
+            guest.mWorld->SetFocus( false );
+            guest.mRenderer = ISceneRenderer::Create()
+                .SetName( GetPlayerName( index ) )
+                .SetDevice( renderer::RenderSystem::Get()->GetGpuDevice() )
+                .SetRenderResolution( mContext.mEditorRenderer->GetSettings().mResolution )
+                .SetMultisampling( renderer::GetSceneMultisampling( mContext.mEditorRenderer->GetSettings() ) )
+                .Build();
+        }
+    }
+
+    // A world wakes its scripts and starts them before the next world does: they are one program, with the same static fields.
+    auto EditorPlaySession::JoinGuest( PlayGuest &guest, const core::u32 index ) -> void {
+        guest.mHasJoined = true;
+        guest.mWorld->SetState( scene::WorldState::ePlaying );
+
+        auto *system{ multiplayer::MultiplayerSystem::Find( *guest.mWorld ) };
+        system->SetName( GetPlayerName( index ) );
+
+        if ( !system->ConnectLocally( *multiplayer::MultiplayerSystem::Find( *mRuntimeScene ), true ) ) {
+            MKT_CORE_LOGGER_ERROR( "{} cannot join the game.", guest.mWorld->GetName() );
+        }
+    }
+
+    auto EditorPlaySession::StopGuests() -> void {
+        for ( auto &guest: mContext.mEditorState->mPlayGuests ) {
+            guest->mWorld->SetState( scene::WorldState::eIdle );
+
+            if ( guest->mRenderer ) {
+                guest->mRenderer->Shutdown();
+            }
+        }
+
+        mContext.mEditorState->mPlayGuests.clear();
+        mContext.mEditorState->mPlayedView = 0;
+        network::NetworkTransport::SetConditions( {} );
+    }
+
+    auto EditorPlaySession::UpdateGuests( const core::f32 timeStep ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto &state{ *mContext.mEditorState };
+
+        if ( state.mPlayGuests.empty() ) {
+            return;
+        }
+
+        network::NetworkTransport::SetConditions( state.mPlayOptions.mConditions );
+        mRuntimeScene->SetFocus( state.mPlayedView == 0 );
+
+        for ( core::u32 index{}; index < state.mPlayGuests.size(); ++index ) {
+            auto &guest{ *state.mPlayGuests[index] };
+            guest.mWorld->SetFocus( state.mPlayedView == index + 1 );
+
+            if ( !guest.mHasJoined ) {
+                JoinGuest( guest, index + 1 );
+            }
+
+            if ( guest.mHasCamera ) {
+                ( void )guest.mWorld->FollowOrigin( guest.mWorld->GetOrigin() + core::double3{ guest.mCamera.GetPosition() } );
+            }
+
+            guest.mWorld->Update( timeStep );
+            guest.mHasCamera = scene::UpdateGameView( *guest.mWorld, { guest.mSize.x, guest.mSize.y }, guest.mCamera );
+        }
+    }
+
+    auto EditorPlaySession::RenderGuests( renderer::SceneRenderSettings settings ) -> void {
+        // The numbers over the picture are the first view's.
+        settings.mView.mInfoOverlay = false;
+        settings.mView.mGpuOverlay = renderer::GpuOverlayDetail::eOff;
+
+        for ( auto &guest: mContext.mEditorState->mPlayGuests ) {
+            if ( !eastl::exchange( guest->mIsRequested, false ) || !guest->mHasCamera || !guest->mRenderer ) {
+                continue;
+            }
+
+            guest->mRenderer->ApplySettings( settings );
+
+            if ( !guest->mRenderer->IsRenderAvailable() ) {
+                guest->mRenderer->Initialize();
+
+                if ( !guest->mRenderer->IsRenderAvailable() ) {
+                    continue;
+                }
+            }
+
+            guest->mCamera.SetViewportSize( guest->mSize.x, guest->mSize.y );
+            guest->mRenderer->PrepareView( { .mWorld = guest->mWorld.GetPtr(), .mCamera = &guest->mCamera, .mUiTarget = guest->mWorld->GetScreen() } );
+            guest->mRenderer->Render();
+        }
+    }
+
     auto EditorPlaySession::UpdateGameViewport() -> void {
         if ( mContext.mEditorState->mGameCamera ) {
             // The panel measures its content during UI layout. Apply the current
@@ -166,8 +289,7 @@ namespace mikoto::editor {
     }
 
     auto EditorPlaySession::RenderGamePreview( core::f32 timeStep ) -> void {
-        const bool requested{ mContext.mEditorState->mGamePreviewRequested };
-        mContext.mEditorState->mGamePreviewRequested = false;
+        const bool requested{ eastl::exchange( mContext.mEditorState->mGamePreviewRequested, false ) };
 
         if ( !requested || !mContext.mEditorState->mActiveScene || !mContext.mEditorState->mGameCamera ||
              !mContext.mGameRenderer || !mContext.mEditorRenderer ) {
@@ -197,6 +319,7 @@ namespace mikoto::editor {
         mContext.mGameRenderer->PrepareView( { .mWorld = mContext.mEditorState->mActiveScene, .mCamera = &mGameCamera, .mUiTarget = ui::kScreenTarget } );
         mContext.mGameRenderer->Render();
         scripting::GameRecorder::Submit( mContext.mGameRenderer->GetFinalImage() );
+        RenderGuests( gameSettings );
     }
 
     // Play's scene and the copies of its materials; they live only while playing.
@@ -320,6 +443,7 @@ namespace mikoto::editor {
             scripting::GameSettings::Load();
             scripting::GameRendering::SetProject( mContext.mEditorRenderer->GetSettings() );
             mRuntimeScene->SetState( scene::WorldState::ePlaying );
+            StartGuests( snapshot );
             mContext.mWorkspace->ApplySceneLook( *mRuntimeScene );
             mContext.mEditorCamera->EnableCamera( false );
             mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
@@ -341,6 +465,8 @@ namespace mikoto::editor {
         mContext.mWindow->SetCursorMode( platform::CursorMode::eNormal );
         mContext.mEditorCamera->EnableCamera( false );
         mContext.mDevice->WaitIdle();
+        StopGuests();
+
         // Rebind selection before releasing the runtime scene. Runtime-only
         // entities are omitted by SelectEntities when absent from the edit scene.
         const auto selectedEntities{ mContext.mEditorState->mSelectedEntityIDs };

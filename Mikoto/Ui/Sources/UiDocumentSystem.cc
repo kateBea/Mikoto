@@ -32,7 +32,7 @@ namespace mikoto::ui {
     static constexpr eastl::string_view kUiDocumentSystemName{ "Ui.Documents" };
 
     static auto GetTargetOf( const scene::World &world, const u64 owner, const scene::UiDocumentComponent &component ) -> UiTargetId {
-        return component.mSpace == scene::UiDocumentSpace::eWorld ? GetPanelTarget( &world, owner ) : kScreenTarget;
+        return component.mSpace == scene::UiDocumentSpace::eWorld ? GetPanelTarget( &world, owner ) : world.GetScreen();
     }
 
     auto UiDocumentSystem::Register() -> void {

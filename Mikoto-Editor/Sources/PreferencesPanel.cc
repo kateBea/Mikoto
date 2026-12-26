@@ -368,6 +368,11 @@ namespace mikoto::editor {
         }
 
         mState->mViewSettings.mLineWidth = table["viewport"]["line_width"].value_or( defaultView.mLineWidth );
+        mState->mViewSettings.mGuides = {
+            .mThirds = table["viewport"]["guide_thirds"].value_or( defaultView.mGuides.mThirds ),
+            .mSafeArea = table["viewport"]["guide_safe_area"].value_or( defaultView.mGuides.mSafeArea ),
+            .mShape = glm::max( table["viewport"]["guide_shape"].value_or( defaultView.mGuides.mShape ), 0.0f ),
+        };
 
         mState->mExternalEditor = filesystem::Path{ table["scripting"]["editor"].value_or( std::string{} ) };
 
@@ -437,7 +442,10 @@ namespace mikoto::editor {
             { "snap_rotate", view.mSnap.mRotate },
             { "snap_scale", view.mSnap.mScale },
             { "snap_world_grid", view.mSnap.mWorldGrid },
-            { "line_width", view.mLineWidth }
+            { "line_width", view.mLineWidth },
+            { "guide_thirds", view.mGuides.mThirds },
+            { "guide_safe_area", view.mGuides.mSafeArea },
+            { "guide_shape", view.mGuides.mShape }
         };
 
         for ( const auto &preference: kViewSwitchPreferences ) {

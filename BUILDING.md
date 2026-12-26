@@ -213,6 +213,14 @@ output directory. Run it from there:
 
 On Linux, use `./MikotoRuntime`. The startup scene must have an active Main Camera.
 
+Games that are played together can host, join or serve from the command line. `--server` needs no
+window, no graphics card and no sound card:
+
+```powershell
+.\MikotoRuntime.exe --project C:\path\to\Game.mktprj --server --port 7777 --scene Scene/Arena.mktscn
+.\MikotoRuntime.exe --project C:\path\to\Game.mktprj --connect 192.168.0.7
+```
+
 To package a game into a new directory:
 
 ```powershell

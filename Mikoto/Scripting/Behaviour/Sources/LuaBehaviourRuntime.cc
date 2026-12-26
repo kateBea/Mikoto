@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -40,6 +41,7 @@
 #include <Engine/RuntimeConsole.hh>
 
 #include <Scene/Components/ScriptingComponents.hh>
+#include <Scene/World.hh>
 
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Api/ScriptContext.hh>
@@ -50,6 +52,7 @@
 #include <Scripting/ScriptGraph.hh>
 
 #include "LuaScriptApi.g.hh"
+#include "ScriptApiImplementation.g.hh"
 
 namespace mikoto::scripting {
 
@@ -220,6 +223,19 @@ namespace mikoto::scripting {
     static constexpr const char *kDisallowMultipleKey{ "DisallowMultiple" };
     static constexpr const char *kOnEnableKey{ "OnEnable" };
 
+    // Its methods that run on other machines, and what they may declare.
+    static constexpr const char *kServerCallsKey{ "ServerCalls" };
+    static constexpr const char *kClientCallsKey{ "ClientCalls" };
+    static constexpr const char *kRequiresOwnerKey{ "RequiresOwner" };
+    static constexpr const char *kUnreliableKey{ "Unreliable" };
+
+    // A class with both predicts ( PredictedBehaviour in C# ).
+    static constexpr const char *kReadInputKey{ "ReadInput" };
+    static constexpr const char *kSimulateKey{ "Simulate" };
+
+    // What the engine calls for self:CallServer and its like, given to every behaviour.
+    static constexpr const char *kBehaviourBase{ "MikotoBehaviourBase" };
+
     // What a property descriptor may declare.
     static constexpr const char *kDefaultKey{ "Default" };
     static constexpr const char *kTypeKey{ "Type" };
@@ -233,6 +249,9 @@ namespace mikoto::scripting {
     static constexpr const char *kLinesKey{ "Lines" };
     static constexpr const char *kHiddenKey{ "Hidden" };
     static constexpr const char *kOrderKey{ "Order" };
+    static constexpr const char *kReplicatedKey{ "Replicated" };
+    static constexpr const char *kPredictedKey{ "Predicted" };
+    static constexpr const char *kOnChangedKey{ "OnChanged" };
 
     // Properties without an Order come after those with one, by name.
     static constexpr core::i32 kUnorderedProperty{ eastl::numeric_limits<core::i32>::max() };
@@ -423,8 +442,20 @@ namespace mikoto::scripting {
         references.clear();
     }
 
-    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, int self, eastl::string_view fields, const std::string &owner, PendingReferences &references ) -> void;
+    /** What becomes of the fields the saved values leave out. */
+    enum class MissingFields : core::u8 {
+        eDefault,
+        eKeep,
+    };
+
+    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, int self, eastl::string_view fields, const std::string &owner, PendingReferences &references,
+        MissingFields missing = MissingFields::eDefault ) -> void;
     static auto DefaultJson( lua_State *lua, const BehaviourField &field, int index ) -> nlohmann::json;
+
+    // Values that aren't fields, such as a call's arguments: their JSON says what they are.
+    static auto ValueJson( lua_State *lua, int index, int depth = 0 ) -> nlohmann::json;
+    static auto PushValue( LuaSession &session, const nlohmann::json &value ) -> void;
+    static auto PushElement( LuaSession &session, const BehaviourField &field, const nlohmann::json &value, int target, int element, PendingReferences &references ) -> void;
 
     class LuaBehaviourInstance final : public IBehaviourInstance {
     public:
@@ -462,8 +493,49 @@ namespace mikoto::scripting {
             const LuaStackScope scope{ lua };
             PendingReferences references{};
             mSelf.Push( lua );
-            ApplyFields( mSession, *mClass, lua_gettop( lua ), fields, mName, references );
+            ApplyFields( mSession, *mClass, lua_gettop( lua ), fields, mName, references, MissingFields::eKeep );
             ResolveReferences( mSession, references );
+        }
+
+        auto Invoke( eastl::string_view method, eastl::string_view arguments ) -> eastl::optional<eastl::string> override {
+            if ( !mReferences.empty() ) {
+                ResolveReferences( mSession, mReferences );
+            }
+
+            auto *lua{ mSession.mMachine.GetState() };
+            const LuaStackScope scope{ lua };
+            const std::string name{ method.data(), method.size() };
+            const auto values = nlohmann::json::parse( arguments.begin(), arguments.end(), nullptr, false );
+            mSelf.Push( lua );
+
+            if ( !values.is_array() || lua_getfield( lua, -1, name.c_str() ) != LUA_TFUNCTION ) {
+                return eastl::nullopt;
+            }
+
+            mSelf.Push( lua );
+
+            // The old value of a field comes as the field's type says.
+            const auto &fields{ mClass->mSchema.mFields };
+            const auto changed{ eastl::find_if( fields.begin(), fields.end(), [&]( const BehaviourField &field ) { return field.mOnChanged == method; } ) };
+
+            for ( const auto &value: values ) {
+                if ( changed != fields.end() && !changed->mList ) {
+                    PendingReferences references{};
+                    PushElement( mSession, *changed, value, lua_gettop( lua ), 0, references );
+                }
+                else {
+                    PushValue( mSession, value );
+                }
+            }
+
+            std::string error{};
+
+            if ( !mSession.mMachine.Call( 1 + static_cast<int>( values.size() ), 1, error ) ) {
+                ReportError( fmt::format( "{}.{}", mName, name ), error );
+                return eastl::nullopt;
+            }
+
+            return eastl::string{ ValueJson( lua, lua_gettop( lua ) ).dump( -1, ' ', false, nlohmann::json::error_handler_t::replace ).c_str() };
         }
 
         auto Send( BehaviourMessage message, const void *argument ) -> void override {
@@ -654,6 +726,9 @@ namespace mikoto::scripting {
         field.mTooltip = ReadString( lua, descriptor, kTooltipKey ).c_str();
         field.mLines = static_cast<core::u32>( ReadNumber( lua, descriptor, kLinesKey ).value_or( 0.0 ) );
         field.mHidden = ReadBool( lua, descriptor, kHiddenKey );
+        field.mIsPredicted = ReadBool( lua, descriptor, kPredictedKey );
+        field.mIsReplicated = field.mIsPredicted || ReadBool( lua, descriptor, kReplicatedKey );
+        field.mOnChanged = ReadString( lua, descriptor, kOnChangedKey ).c_str();
         ReadStrings( lua, descriptor, kValuesKey, field.mEnumNames );
 
         const LuaStackScope scope{ lua };
@@ -714,6 +789,46 @@ namespace mikoto::scripting {
         return { eastl::move( field ), order };
     }
 
+    // ServerCalls or ClientCalls: names, or names with what they declare.
+    static auto DescribeCalls( lua_State *lua, const int table, const char *key, const bool isForServer, eastl::vector<BehaviourCall> &calls ) -> void {
+        const LuaStackScope scope{ lua };
+
+        if ( lua_getfield( lua, table, key ) != LUA_TTABLE ) {
+            return;
+        }
+
+        const auto declared{ lua_gettop( lua ) };
+        lua_pushnil( lua );
+
+        while ( lua_next( lua, declared ) ) {
+            const auto value{ lua_gettop( lua ) };
+            BehaviourCall call{ .mIsForServer = isForServer };
+
+            // Only real strings: converting a number key would confuse lua_next.
+            if ( lua_type( lua, value - 1 ) == LUA_TSTRING ) {
+                call.mName = lua_tostring( lua, value - 1 );
+            }
+            else if ( lua_type( lua, value ) == LUA_TSTRING ) {
+                call.mName = lua_tostring( lua, value );
+            }
+
+            if ( lua_istable( lua, value ) ) {
+                const LuaStackScope inner{ lua };
+                call.mRequiresOwner = lua_getfield( lua, value, kRequiresOwnerKey ) != LUA_TBOOLEAN || lua_toboolean( lua, -1 );
+                call.mIsReliable = !ReadBool( lua, value, kUnreliableKey );
+            }
+
+            if ( !call.mName.empty() ) {
+                calls.push_back( eastl::move( call ) );
+            }
+
+            lua_settop( lua, value - 1 );
+        }
+
+        // Every machine has to number them alike, and a table has no order.
+        eastl::sort( calls.begin(), calls.end(), []( const BehaviourCall &a, const BehaviourCall &b ) { return a.mName < b.mName; } );
+    }
+
     // The class table at @p table as the editor sees it: kind, attributes and fields from its Properties.
     static auto DescribeClass( lua_State *lua, int table, const std::string &name ) -> BehaviourSchema {
         BehaviourSchema schema{
@@ -730,7 +845,11 @@ namespace mikoto::scripting {
             schema.mFileName = ( "New " + name ).c_str();
         }
 
+        DescribeCalls( lua, table, kServerCallsKey, true, schema.mCalls );
+        DescribeCalls( lua, table, kClientCallsKey, false, schema.mCalls );
+
         const LuaStackScope scope{ lua };
+        schema.mPredicts = lua_getfield( lua, table, kReadInputKey ) == LUA_TFUNCTION && lua_getfield( lua, table, kSimulateKey ) == LUA_TFUNCTION;
 
         if ( lua_getfield( lua, table, kPropertiesKey ) != LUA_TTABLE ) {
             return schema;
@@ -842,6 +961,227 @@ namespace mikoto::scripting {
         lua_pushnil( lua );
     }
 
+    // ---- Values that aren't fields.
+
+    // Kinds JSON has no word for are objects with one of these keys.
+    static constexpr const char *kActorValue{ "actor" };
+    static constexpr const char *kQuaternionValue{ "quaternion" };
+    static constexpr const char *kColorValue{ "color" };
+
+    /** Tables inside tables, at most: one that holds itself has no end. */
+    static constexpr int kMostTableDepth{ 8 };
+
+    static auto ValueJson( lua_State *lua, int index, int depth ) -> nlohmann::json {
+        index = lua_absindex( lua, index );
+
+        switch ( lua_type( lua, index ) ) {
+            case LUA_TBOOLEAN: return lua_toboolean( lua, index ) != 0;
+            case LUA_TNUMBER: {
+                const auto number{ lua_tonumber( lua, index ) };
+                const auto whole{ static_cast<core::i64>( number ) };
+                return static_cast<core::f64>( whole ) == number ? nlohmann::json( whole ) : nlohmann::json( number );
+            }
+            case LUA_TSTRING: return ToText( lua, index );
+            case LUA_TVECTOR: {
+                const auto *vector{ lua_tovector( lua, index ) };
+                return nlohmann::json::array( { vector[0], vector[1], vector[2] } );
+            }
+            default: break;
+        }
+
+        if ( const auto *vector2{ To<abi::Vector2>( lua, index ) } ) {
+            return VectorJson( vector2, &abi::Vector2::mX, &abi::Vector2::mY );
+        }
+
+        if ( const auto *vector4{ To<abi::Vector4>( lua, index ) } ) {
+            return VectorJson( vector4, &abi::Vector4::mX, &abi::Vector4::mY, &abi::Vector4::mZ, &abi::Vector4::mW );
+        }
+
+        if ( const auto *quaternion{ To<abi::Quaternion>( lua, index ) } ) {
+            return { { kQuaternionValue, VectorJson( quaternion, &abi::Quaternion::mX, &abi::Quaternion::mY, &abi::Quaternion::mZ, &abi::Quaternion::mW ) } };
+        }
+
+        if ( const auto *color{ To<abi::Color>( lua, index ) } ) {
+            return { { kColorValue, VectorJson( color, &abi::Color::mR, &abi::Color::mG, &abi::Color::mB, &abi::Color::mA ) } };
+        }
+
+        if ( const auto id{ GetReferenceId( lua, index ) }; id != 0 ) {
+            return { { kActorValue, id } };
+        }
+
+        if ( !lua_istable( lua, index ) || depth >= kMostTableDepth ) {
+            return nullptr;
+        }
+
+        // A list where it has a first element, a table with names otherwise.
+        const LuaStackScope scope{ lua };
+
+        if ( lua_objlen( lua, index ) > 0 ) {
+            auto list = nlohmann::json::array();
+            ForEachElement( lua, index, [&]( int ) { list.push_back( ValueJson( lua, lua_gettop( lua ), depth + 1 ) ); } );
+            return list;
+        }
+
+        auto object = nlohmann::json::object();
+        lua_pushnil( lua );
+
+        while ( lua_next( lua, index ) ) {
+            if ( lua_type( lua, -2 ) == LUA_TSTRING ) {
+                object[lua_tostring( lua, -2 )] = ValueJson( lua, lua_gettop( lua ), depth + 1 );
+            }
+
+            lua_pop( lua, 1 );
+        }
+
+        return object;
+    }
+
+    static auto PushValue( LuaSession &session, const nlohmann::json &value ) -> void {
+        auto *lua{ session.mMachine.GetState() };
+        luaL_checkstack( lua, LUA_MINSTACK, "values" );
+
+        if ( value.is_boolean() ) {
+            Push( lua, value.get<bool>() );
+            return;
+        }
+
+        if ( value.is_number() ) {
+            Push( lua, value.get<core::f64>() );
+            return;
+        }
+
+        if ( value.is_string() ) {
+            Push( lua, value.get<std::string>() );
+            return;
+        }
+
+        if ( value.is_array() ) {
+            const bool isVector{ value.size() >= 2 && value.size() <= 4 && std::all_of( value.begin(), value.end(), []( const auto &element ) { return element.is_number(); } ) };
+
+            if ( isVector && value.size() == 2 ) {
+                PushVector<abi::Vector2>( lua, value, &abi::Vector2::mX, &abi::Vector2::mY );
+            }
+            else if ( isVector && value.size() == 3 ) {
+                PushVector<abi::Vector3>( lua, value, &abi::Vector3::mX, &abi::Vector3::mY, &abi::Vector3::mZ );
+            }
+            else if ( isVector ) {
+                PushVector<abi::Vector4>( lua, value, &abi::Vector4::mX, &abi::Vector4::mY, &abi::Vector4::mZ, &abi::Vector4::mW );
+            }
+            else {
+                lua_newtable( lua );
+                int position{};
+
+                for ( const auto &element: value ) {
+                    PushValue( session, element );
+                    lua_rawseti( lua, -2, ++position );
+                }
+            }
+
+            return;
+        }
+
+        if ( !value.is_object() ) {
+            lua_pushnil( lua );
+            return;
+        }
+
+        if ( const auto actor{ value.find( kActorValue ) }; actor != value.end() && actor->is_number_unsigned() ) {
+            Push( lua, api::LuaActor{ abi::ActorRef{ .mWorld = session.mWorld, .mActor = actor->get<core::u64>() } } );
+            return;
+        }
+
+        if ( const auto quaternion{ value.find( kQuaternionValue ) }; quaternion != value.end() ) {
+            PushVector<abi::Quaternion>( lua, *quaternion, &abi::Quaternion::mX, &abi::Quaternion::mY, &abi::Quaternion::mZ, &abi::Quaternion::mW );
+            return;
+        }
+
+        if ( const auto color{ value.find( kColorValue ) }; color != value.end() ) {
+            PushVector<abi::Color>( lua, *color, &abi::Color::mR, &abi::Color::mG, &abi::Color::mB, &abi::Color::mA );
+            return;
+        }
+
+        lua_newtable( lua );
+
+        for ( const auto &[key, member]: value.items() ) {
+            PushValue( session, member );
+            lua_rawsetfield( lua, -2, key.c_str() );
+        }
+    }
+
+    // The arguments from @p first on, as a JSON array.
+    static auto ArgumentsJson( lua_State *lua, const int first ) -> eastl::string {
+        auto values = nlohmann::json::array();
+
+        for ( int index{ first }; index <= lua_gettop( lua ); ++index ) {
+            values.push_back( ValueJson( lua, index ) );
+        }
+
+        return values.dump( -1, ' ', false, nlohmann::json::error_handler_t::replace ).c_str();
+    }
+
+    // The slot a behaviour's table stands for; raises a Lua error for anything else.
+    static auto CheckBehaviour( lua_State *lua ) -> eastl::pair<scene::Actor *, core::u64> {
+        luaL_checktype( lua, 1, LUA_TTABLE );
+        lua_rawgetfield( lua, 1, kHandleKey );
+        const auto *behaviour{ To<api::LuaBehaviour>( lua, -1 ) };
+        lua_pop( lua, 1 );
+
+        if ( !behaviour ) {
+            luaL_error( lua, "call it on a behaviour: self:CallServer( ... )" );
+        }
+
+        const auto &reference{ behaviour->mReference };
+        auto *world{ ScriptContext::FindWorld( reference.mWorld ) };
+        auto *actor{ world ? world->FindByID( reference.mActor ) : nullptr };
+
+        if ( !actor ) {
+            luaL_error( lua, "the behaviour's actor is gone" );
+        }
+
+        return { actor, reference.mInstance };
+    }
+
+    // An engine error becomes a Lua error, once everything here is destroyed.
+    template<typename Call>
+    static auto RunNetworkCall( lua_State *lua, Call &&call ) -> int {
+        bool failed{};
+
+        try {
+            call();
+        } catch ( const std::exception &error ) {
+            lua_pushstring( lua, error.what() );
+            failed = true;
+        }
+
+        if ( failed ) {
+            lua_error( lua );
+        }
+
+        return 0;
+    }
+
+    // self:CallServer( "Use", 3 )
+    static auto CallServer( lua_State *lua ) -> int {
+        const auto behaviour{ CheckBehaviour( lua ) };
+        const auto *method{ luaL_checkstring( lua, 2 ) };
+        return RunNetworkCall( lua, [&] { api::Behaviour::SendServerCall( *behaviour.first, behaviour.second, method, ArgumentsJson( lua, 3 ) ); } );
+    }
+
+    // self:CallClients( "PlayCreak" )
+    static auto CallClients( lua_State *lua ) -> int {
+        const auto behaviour{ CheckBehaviour( lua ) };
+        const auto *method{ luaL_checkstring( lua, 2 ) };
+        return RunNetworkCall( lua, [&] { api::Behaviour::SendClientCall( *behaviour.first, behaviour.second, 0, method, ArgumentsJson( lua, 3 ) ); } );
+    }
+
+    // self:CallPlayer( 2, "ShowMessage", "Hello" )
+    static auto CallPlayer( lua_State *lua ) -> int {
+        const auto behaviour{ CheckBehaviour( lua ) };
+        const auto player{ static_cast<core::i32>( luaL_checkinteger( lua, 2 ) ) };
+        const auto *method{ luaL_checkstring( lua, 3 ) };
+        return RunNetworkCall( lua, [&] { api::Behaviour::SendClientCall( *behaviour.first, behaviour.second, player, method, ArgumentsJson( lua, 4 ) ); } );
+    }
+
     // Pushes a copy of the value on top, so that instances never share one they can change.
     static auto PushCopy( lua_State *lua, int index ) -> void {
         if ( const auto *vector2{ To<abi::Vector2>( lua, index ) } ) {
@@ -896,7 +1236,8 @@ namespace mikoto::scripting {
     }
 
     // Sets the fields of the table at @p self: each its default, or its saved value.
-    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, int self, eastl::string_view fields, const std::string &owner, PendingReferences &references ) -> void {
+    static auto ApplyFields( LuaSession &session, const LuaClass &luaClass, int self, eastl::string_view fields, const std::string &owner, PendingReferences &references,
+        const MissingFields missing ) -> void {
         auto *lua{ session.mMachine.GetState() };
         auto saved = nlohmann::json::parse( fields.begin(), fields.end(), nullptr, false );
 
@@ -908,6 +1249,10 @@ namespace mikoto::scripting {
         for ( const auto &field: luaClass.mSchema.mFields ) {
             const LuaStackScope scope{ lua };
             const auto found{ saved.find( field.mName.c_str() ) };
+
+            if ( found == saved.end() && missing == MissingFields::eKeep ) {
+                continue;
+            }
 
             if ( found != saved.end() && field.mList && found->is_array() ) {
                 lua_newtable( lua );
@@ -1216,6 +1561,16 @@ namespace mikoto::scripting {
         if ( !machine.Call( 0, 0, error ) ) {
             ReportError( "Lua coroutines", error );
         }
+
+        // Methods of every behaviour, beside those the chunk gave it.
+        lua_getglobal( lua, kBehaviourBase );
+        lua_pushcfunction( lua, &CallServer, "CallServer" );
+        lua_setfield( lua, -2, "CallServer" );
+        lua_pushcfunction( lua, &CallClients, "CallClients" );
+        lua_setfield( lua, -2, "CallClients" );
+        lua_pushcfunction( lua, &CallPlayer, "CallPlayer" );
+        lua_setfield( lua, -2, "CallPlayer" );
+        lua_pop( lua, 1 );
 
         LoadEngineChunk( *session, kMetatableFactory, "=behaviour" );
         session->mMetatableFactory = LuaReference{ lua };

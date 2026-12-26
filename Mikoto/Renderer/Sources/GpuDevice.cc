@@ -26,6 +26,7 @@
 
 #endif
 
+#include <Renderer/Rhi/Null/NullDevice.hh>
 #include <Renderer/Rhi/OpenGL/OpenGLDevice.hh>
 
 namespace mikoto::renderer {
@@ -46,6 +47,8 @@ namespace mikoto::renderer {
             case renderer::rhi::GraphicsAPI::eD3D12:
                 return eastl::make_unique<d3d12::Device>( createInfo );
 #endif
+            case renderer::rhi::GraphicsAPI::eNull:
+                return eastl::make_unique<null::Device>( createInfo );
             default:;
         }
 

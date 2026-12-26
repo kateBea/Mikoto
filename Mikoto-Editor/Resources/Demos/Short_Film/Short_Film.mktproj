@@ -1,0 +1,44 @@
+# Two characters, three cameras and a minute of story, made in the Sequencer. When it ends, the last camera glides into the game's own, and you walk on.
+{
+  "Version": 1,
+  "Project": "Short film",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Short_Film.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "ShadingPath": 1,
+    "AntiAliasing": 2,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 40,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0.6,
+      1.9,
+      -0.9
+    ],
+    "Direction": [
+      -0.9813,
+      -0.1908,
+      -0.0273
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 1000,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

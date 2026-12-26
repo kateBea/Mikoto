@@ -320,6 +320,7 @@ namespace mikoto::renderer {
                 .mColored = settings.mTransparency.mColored,
             },
             .mShaderRevision = RenderSystem::Get().GetShaderRevision(),
+            .mUserShaders = requirements.mUserShaders,
         };
 
         // Options count only for the denoisers in use.
@@ -418,6 +419,7 @@ namespace mikoto::renderer {
 
         state->mFrameGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
         state->mFrameGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
+        state->mUserShaders.SetScene( mInputs.mWorld );
         RegisterForwardPipeline( *state, mSettings, mDevice );
         return state;
     }
@@ -668,6 +670,8 @@ namespace mikoto::renderer {
             .mProbeBake = probeVolumes && probeVolumes->GetBake(),
             // Kept once needed: menus open and close, and each change would rebuild the graph.
             .mGameUiLayers = mState->mKey.mGameUiLayers || GameUiModule::RequiresLayers( mInputs.mUiTarget ),
+            // Pictures that light a scene leave them out.
+            .mUserShaders = mSettings.mSceneRadianceOutput ? UserShaderRequirements{} : UserShaderModule::GetRequirements( scene ),
         };
     }
 
@@ -744,6 +748,10 @@ namespace mikoto::renderer {
             feature->PrepareWorldGraph();
         }
 
+        if ( auto *shaders{ scene ? scene->GetRenderState()->FindExtension<UserShaderWorld>() : nullptr } ) {
+            shaders->PrepareWorldGraph();
+        }
+
         mState->mHairModule.PrepareWorldGraph();
         mState->mWaterSimulation.PrepareWorldGraph();
         mState->mVolumeModule.PrepareWorldGraph( mInputs.mWorld, RenderSystem::Get().GetFrameIndex() );
@@ -788,6 +796,8 @@ namespace mikoto::renderer {
             RenderSystem::Get()->SetReportedScene( scene->GetName() );
         }
 
+        state.mUserShaders.SetScene( scene );
+        state.mUserShaders.SetCamera( camera );
         state.mMousePickingModule.SetScene( scene );
         state.mMousePickingModule.SetCamera( camera );
 
@@ -981,9 +991,10 @@ namespace mikoto::renderer {
         state.mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mInputs.mCullingDebugCamera : nullptr );
         state.mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
 
-        // Path tracing traces full meshes, and its guides must show the same surface.
+        // Path tracing traces full meshes, unless rays meet clusters, and its guides must show the same surface.
+        const bool tracesFullMeshes{ state.mKey.mPathTracing && !( mSettings.mRayTracing.mClustersEnabled && VirtualRayGeometry::IsSupported() ) };
         const auto [width, height]{ rhi::InferDimensions( state.mKey.mResolution ) };
-        const core::f32 lodError{ state.mKey.mPathTracing ? 0.0f : mSettings.mLodError };
+        const core::f32 lodError{ tracesFullMeshes ? 0.0f : mSettings.mLodError };
         state.mGeometryManagement.SetLevelsOfDetail( lodError, core::uint2{ width, height }, mSettings.mView.mFreezeLods );
         state.mGeometryManagement.SetClusterMemoryShare( mSettings.mClusterMemoryShare );
         state.mWaterSimulation.GetRefraction().SetLodError( lodError );
@@ -1198,6 +1209,11 @@ namespace mikoto::renderer {
 
         if ( state.mRayTracingPass ) {
             state.mRayTracingPass->SetVolumeCount( state.mVolumeModule.GetCount() );
+            state.mRayTracingPass->SetSceneRequired( state.mUserShaders.NeedsRays() );
+        }
+
+        if ( state.mKey.mUserShaders.IsAny() ) {
+            state.mUserShaders.PrepareFrame();
         }
 
         const auto environment{ state.mSkyboxType == material::SkyboxType::eEquirectangular

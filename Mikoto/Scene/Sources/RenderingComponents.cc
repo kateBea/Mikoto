@@ -282,6 +282,22 @@ namespace mikoto::scene {
         mMainCam = main;
     }
 
+    auto CameraComponent::SetPriority( const core::i32 priority ) -> void {
+        mPriority = priority;
+    }
+
+    auto CameraComponent::SetBlendTime( const core::f32 seconds ) -> void {
+        mBlendTime = glm::max( seconds, 0.0f );
+    }
+
+    auto CameraComponent::GetPriority() const -> core::i32 {
+        return mPriority;
+    }
+
+    auto CameraComponent::GetBlendTime() const -> core::f32 {
+        return mBlendTime;
+    }
+
     auto CameraComponent::IsMainCamera() const -> bool {
         MKT_BEGIN_PROFILER();
         return mMainCam;

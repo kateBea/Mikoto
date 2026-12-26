@@ -333,7 +333,12 @@ namespace mikoto::scene {
         auto operator=( const CameraComponent &other ) -> CameraComponent & = default;
         auto operator=( CameraComponent &&other ) -> CameraComponent & = default;
 
+        /** Whether the game may be seen through it. */
         auto SetMainCamera( bool main ) -> void;
+        /** Of the active main cameras the one with the highest shows the game. */
+        auto SetPriority( core::i32 priority ) -> void;
+        /** The seconds the view takes to come over to this camera when it is chosen; 0 cuts. */
+        auto SetBlendTime( core::f32 seconds ) -> void;
         auto SetSkyboxBlur( float value ) -> void;
         auto SetFixedAspectRatio( bool value ) -> void;
 
@@ -344,6 +349,8 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto HasCamera() const -> bool;
         MKT_NODISCARD auto IsMainCamera() const -> bool;
+        MKT_NODISCARD auto GetPriority() const -> core::i32;
+        MKT_NODISCARD auto GetBlendTime() const -> core::f32;
 
         MKT_NODISCARD auto GetCamera() -> SceneCamera &;
         MKT_NODISCARD auto GetCamera() const -> const SceneCamera &;
@@ -363,6 +370,8 @@ namespace mikoto::scene {
         core::Ref<scene::SceneCamera> mCamera{};
 
         bool mMainCam{ true };
+        core::i32 mPriority{};
+        core::f32 mBlendTime{};
         bool mFixedAspectRatio{ false };
     };
 

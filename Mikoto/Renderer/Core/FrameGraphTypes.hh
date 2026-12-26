@@ -44,6 +44,7 @@
 #include <Memory/MemoryArena.hh>
 
 #include <Renderer/Core/GpuProfiler.hh>
+#include <Renderer/RayTracing/RayScenePartitions.hh>
 #include <Renderer/Rhi/Descriptor.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Pipeline.hh>
@@ -455,6 +456,10 @@ namespace mikoto::renderer {
         rhi::AccelStructureUpdate mUpdate{ rhi::AccelStructureUpdate::eNever };
         /** Optional per-triangle opacity, part of the shape's identity: the revision covers it. */
         rhi::OpacityMicromapHandle mOpacityMicromap{};
+
+        /** Its bottom level is made elsewhere ( VirtualRayGeometry ), and nothing above but the instance counts. */
+        bool mIsMadeElsewhere{};
+        rhi::AccelStructureHandle mBottomLevel{}; /**< that one; none: rays don't meet it for now */
     };
 
     /** A texture for the graph to make. */
@@ -542,6 +547,7 @@ namespace mikoto::renderer {
         rhi::AccelStructureHandle mStructure{};
         eastl::vector<FGCachedBottomLevel> mBottomLevels{};
         eastl::vector<FGPendingCompaction> mCompactions{};
+        RayScenePartitions mPartitions{}; /**< the scene itself, while it is built in partitions */
 
         /** Whether some bottom levels can be made smaller now: worth another build. */
         MKT_NODISCARD auto HasCompactedSizes() const -> bool;
@@ -560,6 +566,12 @@ namespace mikoto::renderer {
         bool mIsUnused{};
     };
 
+    /** A texture several graphs use, and where the last of them left it. */
+    struct FGSharedTextureStorage {
+        rhi::TextureHandle mTexture{};
+        FGBarrierHistory mBarrierHistory{};
+    };
+
     using FGBufferImportSource = eastl::function<eastl::shared_ptr<FGSharedBufferStorage>()>;
     using FGAccelerationImportSource = eastl::function<eastl::shared_ptr<FGSharedAccelerationStorage>()>;
 
@@ -574,6 +586,7 @@ namespace mikoto::renderer {
 
         // Storage shared between graphs.
         eastl::shared_ptr<FGSharedBufferStorage> mSharedBuffer{};
+        eastl::shared_ptr<FGSharedTextureStorage> mSharedTexture{};
         eastl::shared_ptr<FGSharedAccelerationStorage> mSharedAcceleration{};
 
         MKT_NODISCARD auto GetBarrierHistory() -> FGBarrierHistory &;

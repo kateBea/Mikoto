@@ -27,7 +27,9 @@ namespace mikoto::renderer::rhi {
     /** A mesh, or a scene of them. */
     enum class AccelStructureType {
         eBottomLevel,
-        eTopLevel
+        eTopLevel,
+        eClusters,   /**< A mesh put together from clusters ( ICommandList::BuildClusters ); stands where a bottom level does. */
+        ePartitions, /**< A scene whose instances lie in groups, of which only those that change are built again ( ICommandList::WriteInstances ). */
     };
 
     /** How a bottom level follows a mesh whose vertices change. */
@@ -104,7 +106,7 @@ namespace mikoto::renderer::rhi {
 
     /** A bottom level placed in a scene. */
     struct RayTracingInstance {
-        AccelStructureHandle mBottomLevel{};
+        AccelStructureHandle mBottomLevel{}; /**< none: rays don't meet it */
         /** Row-major 3x4 object-to-world transform, identical on both APIs. */
         eastl::array<float, 12> mTransform{ 1, 0, 0, 0,
             0, 1, 0, 0, 0, 0, 1, 0 };
@@ -115,6 +117,46 @@ namespace mikoto::renderer::rhi {
         bool mIsDoubleSided{ true };
         /** Off: a ray asks the shader about each hit ( cut-outs, blended surfaces ) where one can answer. */
         bool mIsOpaque{ true };
+    };
+
+    /** What clusters and partitions may be on a device; zeros where it has none. */
+    struct RayTracingLimits {
+        // A cluster.
+        core::u32 mClusterVertices{};
+        core::u32 mClusterTriangles{};
+        core::u32 mClusterAlignment{}; /**< of its address, in bytes */
+
+        core::u32 mPartitions{}; /**< of a scene */
+    };
+
+    /** A few triangles that are built on their own, for meshes put together from them. */
+    struct ClusterGeometry {
+        core::u32 mID{}; /**< what a shader learns of a hit on it, besides the triangle's place in it */
+
+        core::u32 mVertexCount{};
+        core::u32 mTriangleCount{};
+        DeviceAddress mVertices{}; /**< float3 each */
+        DeviceAddress mIndices{};  /**< a byte per corner */
+
+        DeviceAddress mTarget{}; /**< where it goes: as many bytes as ICommandList::MeasureClusters said */
+    };
+
+    /** How much a partitioned scene has to have room for. */
+    struct PartitionCapacity {
+        core::u32 mInstances{};
+        core::u32 mPartitions{};
+        core::u32 mInstancesPerPartition{};
+        core::u32 mLooseInstances{}; /**< in no partition */
+    };
+
+    /** An instance that is in no partition: for those that move, since a partition is built again with each of its own. */
+    inline constexpr core::u32 kNoPartition{ ~core::u32{} };
+
+    /** What becomes of one place of a partitioned scene. */
+    struct PartitionedInstance {
+        RayTracingInstance mInstance{}; /**< without a bottom level the place is empty */
+        core::u32 mIndex{};
+        core::u32 mPartition{ kNoPartition };
     };
 
     /** The triangles of a bottom level, or the instances of a top level. */
@@ -137,6 +179,9 @@ namespace mikoto::renderer::rhi {
          */
         OpacityMicromapHandle mOpacityMicromap{};
         eastl::vector<RayTracingInstance> mInstances{};
+
+        eastl::vector<DeviceAddress> mClusters{}; /**< eClusters: built ones, which have to stay as long as this does */
+        PartitionCapacity mPartitions{};          /**< ePartitions; its instances come later ( ICommandList::WriteInstances ) */
 
         AccelStructureUpdate mUpdate{ AccelStructureUpdate::eNever };
         /** Nonzero: room for a compacted copy of another bottom level, which Compact fills. It has no geometry of its own. */

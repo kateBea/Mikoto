@@ -21,6 +21,7 @@
 #include <Application/MaterialGraphEditor.hh>
 #include <Application/ParticleMaterialPreview.hh>
 #include <Application/MaterialWorldPreview.hh>
+#include <Application/ShaderPreview.hh>
 #include <Application/PreviewEnvironment.hh>
 
 #include <Application/UndoGestureTracker.hh>
@@ -102,6 +103,7 @@ namespace mikoto::editor {
         eastl::unique_ptr<renderer::ThumbnailRenderer> mRenderer{};
         eastl::unique_ptr<ParticleMaterialPreview> mParticlePreview{};
         eastl::unique_ptr<MaterialWorldPreview> mWorldPreview{};
+        eastl::unique_ptr<ShaderPreview> mShaderPreview{};
 
         eastl::shared_ptr<ModelLoad> mModelLoad{};
 

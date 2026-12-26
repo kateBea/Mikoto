@@ -96,6 +96,10 @@ namespace mikoto::audio {
         ma_engine mAudioEngine{};
         ma_engine_config mEngineConfig{};
 
+        /** miniaudio's own choice of what plays, unless the device is silent. */
+        bool mIsSilent{};
+        ma_context mSilentOutput{};
+
         IPLContext mContext{};
         IPLHRTF mHrtf{};
 

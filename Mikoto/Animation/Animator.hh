@@ -42,6 +42,18 @@
 
 namespace mikoto::animation {
 
+    /** A clip at a time, over whatever else the character plays. */
+    struct ClipLayer {
+        eastl::string mClip{};
+        /** Set: a clip from a file of its own, instead of the character's clip of the name. */
+        core::Ref<asset::Animation> mAsset{};
+        core::f32 mSeconds{};
+        core::f32 mWeight{ 1.0f };
+        bool mLoops{};
+
+        auto operator==( const ClipLayer & ) const -> bool = default;
+    };
+
     /** How much work a character is worth: a far one moves in larger steps and leaves its rig alone. */
     struct AnimationDetail {
         /** It is animated every this many frames. */
@@ -70,6 +82,10 @@ namespace mikoto::animation {
         auto SetDetail( const AnimationDetail &detail ) -> void;
 
         // Clips
+
+        /** Lays clips over the pose, each over the one before, until others or none are given. They stand
+         * where they are told to; a sequence moves them on. */
+        auto SetClipLayers( eastl::span<const ClipLayer> layers ) -> void;
         /** Seconds from one clip to another when nothing else says so. */
         auto SetTransitionDuration( core::f32 seconds ) -> void;
         auto SetAnimationTime( core::f32 seconds ) -> void;
@@ -111,6 +127,9 @@ namespace mikoto::animation {
         MKT_NODISCARD auto PlayOnce( eastl::string_view name, core::f32 seconds ) -> bool;
         /** The joints of the first armature as a clip begins; empty when it has no clip of the name. */
         MKT_NODISCARD auto GetFirstPose( eastl::string_view name ) -> eastl::vector<core::float4x4>;
+        /** How a clip that moves its character has moved it after @p seconds; at rest for another. */
+        MKT_NODISCARD auto GetRootStep( eastl::string_view name, core::f32 seconds, bool loops ) -> RootStep;
+
         /** Hands over to the graph, from a clip that played instead; false without one. */
         MKT_NODISCARD auto PlayGraph( core::f32 seconds ) -> bool;
 
@@ -165,6 +184,11 @@ namespace mikoto::animation {
             core::u64 mRevision{};
         };
 
+        struct Layer {
+            ClipLayer mSettings{};
+            eastl::unique_ptr<ClipPlayer> mPlayer{};
+        };
+
     private:
         // [Internal usage]
         auto MakeRig() -> void;
@@ -193,6 +217,7 @@ namespace mikoto::animation {
         eastl::unique_ptr<ClipPlayer> mPlayer{};
         eastl::unique_ptr<ClipPlayer> mPrevious{};
         PoseFade mFade{};
+        eastl::vector<Layer> mLayers{};
         core::f32 mTransitionDuration{ 0.2f };
         /** The clip plays once, and the graph takes over at its end. */
         bool mPlaysOnce{};
@@ -215,6 +240,7 @@ namespace mikoto::animation {
         bool mIsSuspended{};
         /** Something changed the pose last time, so it has to be made again without it. */
         bool mWasHeld{};
+        bool mWasLayered{};
     };
 }// namespace mikoto::animation
 

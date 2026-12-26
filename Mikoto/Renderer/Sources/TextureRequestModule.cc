@@ -29,7 +29,7 @@
 namespace mikoto::renderer {
     using namespace mikoto::core;
 
-    static constexpr usize kRequestBytes{ TextureRequests::kMaximumMaterials * sizeof( u32 ) };
+    static constexpr u32 kClusterWords{ kVirtualMaxWorldGroups / 32 };
 
     // The power of two of the largest size.
     static constexpr u32 kLargestPower{ std::countr_zero( asset::Texture::kWholeSize ) };
@@ -44,23 +44,25 @@ namespace mikoto::renderer {
     // The visibility buffer holds only what is solid; glass gets what suits most of it.
     static constexpr u32 kTransparentSize{ 1024 };
 
-    auto TextureRequests::CreateResources( FrameGraph &graph, const eastl::string_view name ) -> void {
+    auto TextureRequests::CreateResources( FrameGraph &graph, const eastl::string_view name, const bool hasClusters ) -> void {
         mName.assign( name.data(), name.size() );
+        mCount = kMaximumMaterials + ( hasClusters ? kClusterWords : 0u );
+        const auto bytes{ usize{ mCount } * sizeof( u32 ) };
         mIsFirst = true;
 
         mRequests = graph.Create( FGBufferDescription{}
             .SetName( string::Format( "{}_TextureRequests", mName ) )
-            .SetSizeBytes( kRequestBytes )
+            .SetSizeBytes( bytes )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
         mTaken = graph.Create( FGBufferDescription{}
             .SetName( string::Format( "{}_TextureRequestsTaken", mName ) )
-            .SetSizeBytes( kRequestBytes )
+            .SetSizeBytes( bytes )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource )
             .SetHeapType( rhi::HeapType::eDeviceLocal ) );
         mReadback = graph.Create( FGBufferDescription{}
             .SetName( string::Format( "{}_TextureRequestsReadback", mName ) )
-            .SetSizeBytes( kRequestBytes )
+            .SetSizeBytes( bytes )
             .SetUsage( rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( rhi::HeapType::eReadback ) );
         mPipeline = graph.Create( FGPipelineDescription{}
@@ -85,9 +87,9 @@ namespace mikoto::renderer {
                 context.SetParameters( Parameters{
                     .mRequests = context.GetAddress( mRequests ),
                     .mTaken = context.GetAddress( mTaken ),
-                    .mCount = kMaximumMaterials,
+                    .mCount = mCount,
                 } );
-                context.Dispatch( ( kMaximumMaterials + kTakeGroupSize - 1 ) / kTakeGroupSize, 1, 1 );
+                context.Dispatch( ( mCount + kTakeGroupSize - 1 ) / kTakeGroupSize, 1, 1 );
             } ) );
 
         graph.AddTask( FGTask::Transfer( string::Format( "{}_CopyTextureRequests", mName ) )
@@ -111,6 +113,7 @@ namespace mikoto::renderer {
             }
 
             mSteps.assign( steps, steps + kMaximumMaterials );
+            mClusterGroups.assign( steps + kMaximumMaterials, steps + mCount );
         }, true );
     }
 
@@ -126,6 +129,10 @@ namespace mikoto::renderer {
         // Shaders write the size's power of two plus one.
         const auto step{ material < mSteps.size() ? mSteps[material] : 0u };
         return step == 0 ? 0u : 1u << eastl::min( step - 1, kLargestPower );
+    }
+
+    auto TextureRequests::GetClusterGroups() const -> eastl::span<const u32> {
+        return mClusterGroups;
     }
 
     auto TextureRequestModule::SetWorld( const GeometryWorld *world ) -> void {

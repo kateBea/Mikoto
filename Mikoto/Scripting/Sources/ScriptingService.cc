@@ -29,6 +29,12 @@
 
 #include <Logging/Logger.hh>
 
+#include <Multiplayer/MultiplayerSystem.hh>
+
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/ShaderLibrary.hh>
+#include <Renderer/UserShaders/UserShader.hh>
+
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
 #include <Scripting/Behaviour/BehaviourWorldSystem.hh>
@@ -173,6 +179,8 @@ auto {0}::Update() -> void {{
         BehaviourRuntimes::Register( *mNativeBehaviours );
         // First, so a playing world's game layer exists before its behaviours start ( GameFlow.hh ).
         GameFlowWorldSystem::Register();
+        // Between them: what other machines sent is there when the scripts run.
+        multiplayer::MultiplayerSystem::Register();
         BehaviourWorldSystem::Register();
 
         mIsInitialized = true;
@@ -189,6 +197,7 @@ auto {0}::Update() -> void {{
 
         // Every world's behaviours end with its system; the runtimes go last.
         BehaviourWorldSystem::Unregister();
+        multiplayer::MultiplayerSystem::Unregister();
         GameFlowWorldSystem::Unregister();
         BehaviourRuntimes::Unregister( *mLuaBehaviours );
         BehaviourRuntimes::Unregister( *mDotnetBehaviours );
@@ -208,6 +217,15 @@ auto {0}::Update() -> void {{
     auto ScriptingService::SetProject( const filesystem::Path &directory, const filesystem::Path &assets, const filesystem::Path &cache, bool editor ) -> void {
         ProjectScripts::SetProject( directory, assets, cache );
         ProjectScripts::SetEditor( editor );
+
+        // The project's shaders include each other by their paths in it. Those of the last project are over.
+        if ( auto *renderer{ renderer::RenderSystem::GetPtr() } ) {
+            renderer->GetShaderLibrary()->SetProjectPath( directory );
+
+            if ( auto *shaders{ renderer->GetUserShaders() } ) {
+                shaders->Clear();
+            }
+        }
 
         const std::string_view types{ api::GetLuaTypeDefinitions() };
 

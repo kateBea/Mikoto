@@ -18,6 +18,8 @@
 #include <EASTL/string.h>
 #include <EASTL/unique_ptr.h>
 
+#include <Application/GameStart.hh>
+
 #include <Engine/Layer.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
@@ -35,7 +37,7 @@ namespace mikoto::runtime {
      */
     class RuntimeLayer final : public engine::ILayer {
     public:
-        RuntimeLayer( platform::IWindow* window, project::Project& project );
+        RuntimeLayer( platform::IWindow* window, project::Project& project, const NetworkStart &network );
 
         auto OnCreate() -> void override;
         auto OnDestroy() -> void override;
@@ -59,6 +61,7 @@ namespace mikoto::runtime {
 
         platform::IWindow* mWindow{};
         project::Project* mProject{};
+        NetworkStart mNetwork{};
         scene::World* mScene{};
         scene::SceneCamera mCamera{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};

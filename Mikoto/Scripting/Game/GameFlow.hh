@@ -94,6 +94,9 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto GetActiveScene() const -> const eastl::string &;
         MKT_NODISCARD auto IsSceneLoaded( eastl::string_view path ) const -> bool;
 
+        /** Goes up with every level that opens, the same one again included. */
+        MKT_NODISCARD auto GetLevelNumber() const -> core::u32;
+
         /** Coarse: 0 when asked, a third once read, two thirds once parsed, 1 once loaded. */
         MKT_NODISCARD auto GetLoadingProgress() const -> core::f32;
 
@@ -192,6 +195,7 @@ namespace mikoto::scripting {
         core::u64 mFadeActor{};
 
         eastl::string mLevelPath{};
+        core::u32 mLevelNumber{};
         eastl::vector<core::u64> mLevelRoots{};
         eastl::vector<SubScene> mSubScenes{};
         eastl::vector<PendingRead> mAdditiveReads{};

@@ -306,7 +306,8 @@ namespace mikoto::renderer {
         mFrameConstants.mLightTree = mSharedRay->mPackedScene.mLightTree;
         mFrameConstants.mMaterialSampler = context.GetSampler( mMaterialSampler );
         mFrameConstants.mAtmosphereSampler = context.GetSampler( mAtmosphereSampler );
-        mFrameConstants.mSceneIndex = context.GetSRV( mSceneAccelerationStructure );
+        mFrameConstants.mScene = context.GetRayScene( mSceneAccelerationStructure );
+        mFrameConstants.mClusterDetail = mGeometry ? core::float4{ mGeometry->GetAllowedError(), 0.0f, 0.0f } : core::float4{};
         for ( usize table{}; table < mOpenPbrTables.mTables.size(); ++table ) {
             mFrameConstants.mOpenPbrTables[table] = context.GetSRV( mOpenPbrTables.mTables[table] );
         }

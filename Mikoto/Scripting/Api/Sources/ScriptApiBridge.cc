@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cstring>
 #include <string>
 
 #include <EASTL/algorithm.h>
@@ -37,6 +38,14 @@ namespace mikoto::scripting::api {
         const auto copied{ eastl::min<std::uint32_t>( *length, capacity - 1 ) };
         eastl::copy_n( text.data(), copied, buffer );
         buffer[copied] = '\0';
+    }
+
+    auto CopyBytes( const eastl::vector<core::ubyte> &bytes, void *buffer, std::uint32_t capacity, std::uint32_t *length ) -> void {
+        *length = static_cast<std::uint32_t>( bytes.size() );
+
+        if ( buffer != nullptr && capacity != 0 ) {
+            std::memcpy( buffer, bytes.data(), eastl::min( *length, capacity ) );
+        }
     }
 
     auto CopyList( const eastl::vector<scene::Actor *> &actors, abi::ActorRef *buffer, std::uint32_t capacity, std::uint32_t *count ) -> void {

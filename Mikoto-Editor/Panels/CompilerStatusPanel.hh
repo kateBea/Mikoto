@@ -48,6 +48,7 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto DrawBuilds() -> void;
+        auto DrawShaders() -> void;
         auto DrawBuildToast() -> void;
 
     private:

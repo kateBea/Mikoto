@@ -15,6 +15,8 @@
 #ifndef MIKOTO_RUNTIME_APPLICATION_HH
 #define MIKOTO_RUNTIME_APPLICATION_HH
 
+#include <chrono>
+
 #include <EASTL/unique_ptr.h>
 
 #include <Engine/Engine.hh>
@@ -34,7 +36,8 @@ namespace mikoto::runtime {
      */
     class RuntimeApp final : public engine::Application, public platform::Subscriber {
     public:
-        RuntimeApp( platform::IWindow* window, project::Project& project );
+        /** Without a window it is a dedicated server. */
+        RuntimeApp( platform::IWindow* window, project::Project& project, const NetworkStart &network );
 
         auto Run() -> void override;
         auto Init() -> void override;
@@ -45,11 +48,16 @@ namespace mikoto::runtime {
         // [Internal usage]
         auto InitEventCallbacks() -> void;
 
+        /** Waits for the server's next step: nothing else slows it down. */
+        auto WaitForStep() -> void;
+
     private:
         platform::IWindow* mWindow{};
         project::Project* mProject{};
+        NetworkStart mNetwork{};
         eastl::unique_ptr<engine::Engine> mEngine{};
         RuntimeLayer* mGame{};
+        std::chrono::steady_clock::time_point mNextStep{};
     };
 }// namespace mikoto::runtime
 

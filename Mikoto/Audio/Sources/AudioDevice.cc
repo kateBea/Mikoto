@@ -37,6 +37,7 @@ namespace mikoto::audio {
         mImpl->mEngineConfig = ma_engine_config_init();
         mImpl->mEngineConfig.listenerCount = glm::clamp( desc.mMaxListeners, 1u, core::u32( MA_ENGINE_MAX_LISTENERS ) );
         mImpl->mEngineConfig.noDevice = desc.mNoDevice ? MA_TRUE : MA_FALSE;
+        mImpl->mIsSilent = desc.mIsSilent && !desc.mNoDevice;
 
         // A stereo graph lets 2D voices pass through unchanged and 3D voices
         // deliver Steam Audio's binaural output on the same endpoint.
@@ -66,6 +67,17 @@ namespace mikoto::audio {
         }
 
         MKT_CORE_LOGGER_INFO( "Initializing AudioDevice..." );
+
+        if ( mImpl->mIsSilent ) {
+            constexpr ma_backend kBackend{ ma_backend_null };
+
+            if ( ma_context_init( &kBackend, 1, nullptr, &mImpl->mSilentOutput ) != MA_SUCCESS ) {
+                MKT_THROW_RUNTIME_ERROR( "AudioDevice::Init failed: no silent output." );
+            }
+
+            mImpl->mEngineConfig.pContext = &mImpl->mSilentOutput;
+        }
+
         const auto result{ ma_engine_init( &mImpl->mEngineConfig, &mImpl->mAudioEngine ) };
 
         if ( result != MA_SUCCESS ) {
@@ -120,6 +132,10 @@ namespace mikoto::audio {
         }
 
         ma_engine_uninit( &mImpl->mAudioEngine );
+
+        if ( mImpl->mIsSilent ) {
+            ma_context_uninit( &mImpl->mSilentOutput );
+        }
 
         iplHRTFRelease( &mImpl->mHrtf );
         iplContextRelease( &mImpl->mContext );

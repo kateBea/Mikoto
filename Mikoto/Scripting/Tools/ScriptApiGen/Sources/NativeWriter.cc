@@ -53,12 +53,15 @@ namespace mikoto::scriptgen {
                     case Primitive::eU32: return "std::uint32_t";
                     case Primitive::eF32: return "float";
                     case Primitive::eF64: return "double";
+                    case Primitive::eU64: return "std::uint64_t";
+                    case Primitive::eBytes: return result ? "std::vector<std::byte>" : "std::span<const std::byte>";
                     case Primitive::eString: return result ? "std::string" : "std::string_view";
                     default: return {};
                 }
             case TypeKind::eValue: return result ? name : "const " + name + " &";
             case TypeKind::eEnum: return name;
             case TypeKind::eObject: return result ? "std::optional<" + name + ">" : "const " + name + " *";
+            case TypeKind::eResource: return result ? name : "const " + name + " &";
             default: return {};
         }
     }
@@ -95,6 +98,7 @@ namespace mikoto::scriptgen {
                 return type.mName + "{ " + Join( components ) + " }";
             }
             case TypeKind::eObject: return "nullptr";
+            case TypeKind::eResource: return type.mName + "{}";
             default: return value;
         }
     }
@@ -130,7 +134,7 @@ namespace mikoto::scriptgen {
         std::vector<std::string> prelude{};
 
         if ( function.HasSelf() ) {
-            arguments.push_back( "&mReference" );
+            arguments.push_back( function.mOwner->mKind == TypeKind::eResource ? "GetHandle()" : "&mReference" );
         }
 
         for ( const auto &parameter: function.GetParameters() ) {
@@ -141,6 +145,9 @@ namespace mikoto::scriptgen {
                 case TypeKind::ePrimitive:
                     if ( type.mPrimitive == Primitive::eBool ) {
                         arguments.push_back( "static_cast<std::uint8_t>( " + name + " ? 1 : 0 )" );
+                    }
+                    else if ( type.mPrimitive == Primitive::eBytes ) {
+                        arguments.push_back( name + ".data(), static_cast<std::uint32_t>( " + name + ".size() )" );
                     }
                     else if ( type.mPrimitive == Primitive::eString ) {
                         prelude.push_back( "const std::string " + name + "Text{ " + name + " };" );
@@ -157,6 +164,7 @@ namespace mikoto::scriptgen {
                     prelude.push_back( "const ActorRef " + name + "Reference{ " + name + " ? " + name + "->GetReference() : ActorRef{} };" );
                     arguments.push_back( "&" + name + "Reference" );
                     break;
+                case TypeKind::eResource: arguments.push_back( name + ".GetHandle()" ); break;
                 default: break;
             }
         }
@@ -208,6 +216,15 @@ namespace mikoto::scriptgen {
             return;
         }
 
+        if ( type.mPrimitive == Primitive::eBytes ) {
+            out << "        std::uint32_t length{};\n"
+                << "        " << call( { "nullptr", "0", "&length" } ) << "\n"
+                << "        std::vector<std::byte> bytes( length );\n"
+                << "        " << call( { "bytes.data()", "length", "&length" } ) << "\n"
+                << "        return bytes;\n";
+            return;
+        }
+
         switch ( type.mKind ) {
             case TypeKind::ePrimitive:
                 if ( type.mPrimitive == Primitive::eBool ) {
@@ -227,6 +244,9 @@ namespace mikoto::scriptgen {
             case TypeKind::eObject:
                 out << "        ActorRef result{};\n        " << call( { "&result" } ) << "\n"
                     << "        return result.mActor == 0 ? std::nullopt : std::optional<" << result << ">{ " << result << "{ result } };\n";
+                break;
+            case TypeKind::eResource:
+                out << "        std::uint64_t result{};\n        " << call( { "&result" } ) << "\n        return " << result << "{ result };\n";
                 break;
             default: break;
         }
@@ -300,7 +320,7 @@ namespace mikoto::scriptgen {
             << "// The scripting API for native script modules: classes over the C ABI table, which the\n"
             << "// module's entry point binds to gScriptApi. A refused call throws ScriptError.\n\n"
             << "#ifndef MIKOTO_SCRIPT_API_G_HH\n#define MIKOTO_SCRIPT_API_G_HH\n\n"
-            << "#include <cstdint>\n#include <optional>\n#include <stdexcept>\n#include <string>\n#include <string_view>\n#include <vector>\n\n"
+            << "#include <cstddef>\n#include <cstdint>\n#include <memory>\n#include <optional>\n#include <span>\n#include <stdexcept>\n#include <string>\n#include <string_view>\n#include <vector>\n\n"
             << "#include \"MikotoScriptAbi.g.hh\"\n\nnamespace mikoto::script {\n\n"
             << "    using ActorRef = scripting::abi::ActorRef;\n";
 
@@ -321,6 +341,12 @@ namespace mikoto::scriptgen {
             << "    class Object {\n    public:\n        explicit Object( const ActorRef &reference ) : mReference{ reference } {\n        }\n\n"
             << "        auto GetReference() const -> const ActorRef & {\n            return mReference;\n        }\n\n"
             << "    protected:\n        ActorRef mReference{};\n    };\n\n"
+            << "    /** Something on the graphics card that a script made or loaded. Copies share it, and it goes with the last one. */\n"
+            << "    class Resource {\n    public:\n        Resource() = default;\n\n"
+            << "        explicit Resource( std::uint64_t handle );\n\n"
+            << "        /** The engine's number for it; 0 for none. */\n        auto GetHandle() const -> std::uint64_t {\n            return mHandle ? *mHandle : 0;\n        }\n\n"
+            << "        explicit operator bool() const {\n            return GetHandle() != 0;\n        }\n\n"
+            << "    private:\n        std::shared_ptr<const std::uint64_t> mHandle{};\n    };\n\n"
             << "    class Actor;\n    class Transform;\n\n"
             << "    /** A part of an actor that GetComponent returns. */\n"
             << "    class Component : public Object {\n    public:\n        using Object::Object;\n\n"
@@ -328,7 +354,7 @@ namespace mikoto::scriptgen {
             << "        /** The actor's transform. */\n        auto GetTransform() const -> Transform;\n    };\n\n";
 
         for ( const auto &type: schema.GetTypes() ) {
-            if ( type.mKind == TypeKind::eObject && type.mName != "Actor" && type.mName != "Transform" ) {
+            if ( type.mKind == TypeKind::eResource || ( type.mKind == TypeKind::eObject && type.mName != "Actor" && type.mName != "Transform" ) ) {
                 out << "    class " << type.mName << ";\n";
             }
         }
@@ -336,12 +362,12 @@ namespace mikoto::scriptgen {
         out << "\n";
 
         for ( const auto &type: schema.GetTypes() ) {
-            if ( type.mKind != TypeKind::eStatic && type.mKind != TypeKind::eObject ) {
+            if ( type.mKind != TypeKind::eStatic && type.mKind != TypeKind::eObject && type.mKind != TypeKind::eResource ) {
                 continue;
             }
 
-            const auto object{ type.mKind == TypeKind::eObject };
-            const std::string base{ type.mComponent ? "Component" : "Object" };
+            const auto object{ type.mKind != TypeKind::eStatic };
+            const std::string base{ type.mKind == TypeKind::eResource ? "Resource" : type.mComponent ? "Component" : "Object" };
             out << "    /** " << type.mDoc << " */\n    class " << type.mName << ( object ? " : public " + base : std::string{} ) << " {\n    public:\n";
 
             // Entries are separated by a blank line, none after the last.
@@ -402,6 +428,12 @@ namespace mikoto::scriptgen {
             << "        return Actor{ ActorRef{ .mWorld = mReference.mWorld, .mActor = mReference.mActor } };\n    }\n\n"
             << "    inline auto Component::GetTransform() const -> Transform {\n"
             << "        return Transform{ ActorRef{ .mWorld = mReference.mWorld, .mActor = mReference.mActor } };\n    }\n\n";
+
+        out << "    inline Resource::Resource( std::uint64_t handle ) {\n"
+            << "        if ( handle != 0 ) {\n"
+            << "            mHandle = std::shared_ptr<const std::uint64_t>{ new std::uint64_t{ handle }, []( const std::uint64_t *held ) {\n"
+            << "                gScriptApi->mGraphicsRelease( *held );\n                delete held;\n            } };\n"
+            << "        }\n    }\n\n";
 
         for ( const auto *type: schema.GetInheritableTypes() ) {
             WriteAccess( schema, *type, out );

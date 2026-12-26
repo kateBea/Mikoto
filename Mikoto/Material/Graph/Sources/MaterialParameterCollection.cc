@@ -164,6 +164,19 @@ namespace mikoto::material::graph {
         return SetCollectionValue( path, name, entry->mValue.mType == ValueType::eFloat ? Value::Float( value.x ) : Value::Vector( 4, value ) );
     }
 
+    auto ResetCollectionValue( eastl::string_view path, eastl::string_view name ) -> void {
+        auto &state{ GetState() };
+        core::usize dropped{};
+        {
+            const std::lock_guard lock{ state.mMutex };
+            dropped = state.mValues.erase( MakeKey( path, name ) );
+        }
+
+        if ( dropped > 0 ) {
+            state.mRevision.fetch_add( 1 );
+        }
+    }
+
     auto ClearCollectionValues() -> void {
         auto &state{ GetState() };
         {

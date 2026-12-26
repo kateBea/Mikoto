@@ -17,6 +17,7 @@
 #include <Scripting/Api/LuaScriptApi.hh>
 
 #include "LuaScriptApi.g.hh"
+#include "ScriptApiImplementation.g.hh"
 
 namespace mikoto::scripting::api {
 
@@ -74,6 +75,62 @@ namespace mikoto::scripting::api {
         }
     }
 
+    static auto AppendFloat( eastl::vector<core::ubyte> &bytes, core::f32 value ) -> void {
+        const auto *first{ reinterpret_cast<const core::ubyte *>( &value ) };
+        bytes.insert( bytes.end(), first, first + sizeof( value ) );
+    }
+
+    auto CheckBytes( lua_State *lua, int index ) -> eastl::vector<core::ubyte> {
+        size_t length{};
+
+        if ( const auto *data{ static_cast<const core::ubyte *>( lua_tobuffer( lua, index, &length ) ) } ) {
+            return { data, data + length };
+        }
+
+        if ( lua_type( lua, index ) == LUA_TSTRING ) {
+            const auto *text{ reinterpret_cast<const core::ubyte *>( lua_tolstring( lua, index, &length ) ) };
+            return { text, text + length };
+        }
+
+        luaL_checktype( lua, index, LUA_TTABLE );
+        eastl::vector<core::ubyte> bytes{};
+        const auto count{ lua_objlen( lua, index ) };
+
+        for ( int position{ 1 }; position <= count; ++position ) {
+            lua_rawgeti( lua, index, position );
+
+            if ( const auto *vector{ lua_tovector( lua, -1 ) } ) {
+                for ( int component{}; component < LUA_VECTOR_SIZE; ++component ) {
+                    AppendFloat( bytes, vector[component] );
+                }
+            }
+            else if ( lua_isnumber( lua, -1 ) ) {
+                AppendFloat( bytes, static_cast<core::f32>( lua_tonumber( lua, -1 ) ) );
+            }
+            else {
+                luaL_error( lua, "item %d of the data is not a number or a Vector3", position );
+            }
+
+            lua_pop( lua, 1 );
+        }
+
+        return bytes;
+    }
+
+    auto PushBytes( lua_State *lua, const eastl::vector<core::ubyte> &bytes ) -> int {
+        auto *data{ lua_newbuffer( lua, bytes.size() ) };
+
+        if ( !bytes.empty() ) {
+            std::memcpy( data, bytes.data(), bytes.size() );
+        }
+
+        return 1;
+    }
+
+    auto ReleaseLuaResource( [[maybe_unused]] lua_State *lua, void *held ) -> void {
+        Graphics::Release( *static_cast<const core::u64 *>( held ) );
+    }
+
     auto RegisterLuaType( lua_State *lua, const LuaType &type ) -> void {
         lua_newtable( lua );
         AddLuaFunctions( lua, type.mFunctions );
@@ -109,6 +166,10 @@ namespace mikoto::scripting::api {
         else {
             lua_pushvalue( lua, -1 );
             lua_setuserdatametatable( lua, type.mTag );
+
+            if ( type.mRelease ) {
+                lua_setuserdatadtor( lua, type.mTag, type.mRelease );
+            }
         }
 
         if ( type.mExtend ) {

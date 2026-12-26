@@ -17,7 +17,6 @@ project(MikotoEditor
         LANGUAGES CXX)
 
 option(MIKOTO_ENABLE_DOTNET_SCRIPTING "Enable C# scripting through CoreCLR/hostfxr" ON)
-option(MIKOTO_EDITOR_NETWORKING "Enable networking in the editor" ON)
 option(MIKOTO_EDITOR_TRACY_VIEWER "Embed the Tracy profiler in the editor" ON)
 
 file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
@@ -82,6 +81,8 @@ mikoto_use_modules(${PROJECT_NAME} PRIVATE
     Audio
     ImGui
     Material
+    Multiplayer
+    Networking
     Physics
     Project
     Renderer
@@ -89,10 +90,6 @@ mikoto_use_modules(${PROJECT_NAME} PRIVATE
     Scripting
     Text
 )
-if(MIKOTO_EDITOR_NETWORKING)
-    mikoto_use_modules(${PROJECT_NAME} PRIVATE Networking)
-endif()
-
 # MaterialX: .mtlx documents are imported into Mikoto material graphs. Editor
 # only: the runtime reads Mikoto's own material files. The data library ( node definitions
 # and their node-graph implementations ) is deployed under Resources/MaterialX. No shader

@@ -123,7 +123,7 @@ namespace mikoto::scripting::api {
 
         ( void )service->OpenDocument( ui::UiDocumentDescription{
             .mSource = eastl::string{ rml },
-            .mTarget = panel ? ui::GetPanelTarget( &world, tag.GetGuid() ) : ui::kScreenTarget,
+            .mTarget = panel ? ui::GetPanelTarget( &world, tag.GetGuid() ) : world.GetScreen(),
             .mWorld = &world,
             .mOwner = tag.GetGuid(),
             .mOrder = component.mOrder,

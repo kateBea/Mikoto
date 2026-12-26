@@ -19,6 +19,7 @@
 #include <glm/gtx/quaternion.hpp>
 
 #include <Animation/ClipPlayer.hh>
+#include <Core/String.hh>
 
 namespace mikoto::animation {
 
@@ -227,21 +228,29 @@ namespace mikoto::animation {
         return mClips.emplace( key, eastl::move( clip ) ).first->second.get();
     }
 
-    auto CharacterClips::Add( const asset::Animation &animation ) -> const CharacterClip * {
-        const auto *source{ animation.GetResource() };
+    auto CharacterClips::Add( const Ref<asset::Animation> &animation ) -> const CharacterClip * {
+        const auto *source{ animation ? animation->GetResource() : nullptr };
 
         if ( !source || mModel.IsEmpty() ) {
             return nullptr;
         }
 
+        // The key can't be a clip's name: no name holds a line break. Two files may name theirs alike.
+        const auto key{ string::Format( "{}\n{}", source->GetName(), static_cast<const void *>( animation.GetPtr() ) ) };
+
+        if ( const auto found{ mClips.find( key ) }; found != mClips.end() ) {
+            return found->second.get();
+        }
+
         auto clip{ eastl::make_unique<CharacterClip>() };
+        clip->mAsset = animation;
         clip->mName = source->GetName();
         clip->mDuration = source->GetDuration();
         bool fits{};
 
         for ( u32 armature{}; armature < mModel->GetRigs().size(); ++armature ) {
             const auto *skeleton{ mModel->GetSkeleton( armature ) };
-            const auto compatible{ animation.IsCompatible( *skeleton ) };
+            const auto compatible{ animation->IsCompatible( *skeleton ) };
             clip->mTracks.push_back( { .mClip = compatible ? source : nullptr, .mSkeleton = skeleton } );
             fits |= compatible;
         }
@@ -250,11 +259,7 @@ namespace mikoto::animation {
             return nullptr;
         }
 
-        // The key can't be a clip's name: no name holds a line break.
-        const auto key{ clip->mName + "\n" };
-        auto &kept{ mClips[key] };
-        kept = eastl::move( clip );
-        return kept.get();
+        return mClips.emplace( key, eastl::move( clip ) ).first->second.get();
     }
 
     // ---------------------------------------------------------------- ClipPlayer

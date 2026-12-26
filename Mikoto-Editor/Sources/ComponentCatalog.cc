@@ -72,6 +72,7 @@ namespace mikoto::editor {
         using enum ComponentCategory;
         eastl::vector<ComponentEntry> entries{
             MakeEntry<scene::TransformComponent>( eCore, "TransformComponent", "Transform" ),
+            MakeEntry<scene::NetworkActorComponent>( eCore, "NetworkActorComponent", "Network actor", "inspector_network_actor" ),
 
             MakeEntry<scene::MeshComponent>( eRendering, "MeshComponent", "Mesh", "component_menu_mesh" ),
             MakeEntry<scene::VideoComponent>( eRendering, "VideoComponent", "Video" ),
@@ -85,6 +86,7 @@ namespace mikoto::editor {
             MakeEntry<scene::LightComponent>( eRendering, "LightComponent", "Lighting", "component_menu_lighting" ),
             MakeEntry<scene::SkyLightComponent>( eRendering, "SkyLightComponent", "Sky Light", "hierarchy_sky_light" ),
             MakeEntry<scene::AnimatorComponent>( eRendering, "AnimatorComponent", "Animator", "component_menu_animator" ),
+            MakeEntry<scene::SequencePlayerComponent>( eRendering, "SequencePlayerComponent", "Sequence player", "inspector_sequence_player" ),
             MakeEntry<scene::SkinnedMeshRenderer>( eRendering, "SkinnedMeshRenderer", "Skinned Mesh Renderer", "component_menu_skinned_mesh_renderer" ),
             MakeEntry<scene::FogComponent>( eRendering, "FogComponent", "Fog", "component_menu_fog" ),
             MakeEntry<scene::CloudComponent>( eRendering, "CloudComponent", "Cloud", "volume_cloud" ),

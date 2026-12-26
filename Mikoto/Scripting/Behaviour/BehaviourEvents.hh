@@ -76,6 +76,7 @@ namespace mikoto::scripting {
         auto DispatchPointer( scene::World &world ) -> void;
         auto DispatchPlayback( scene::World &world ) -> void;
         auto DispatchAnimation( scene::World &world ) -> void;
+        auto DispatchSequences( scene::World &world ) -> void;
         auto DispatchJointBreaks( scene::World &world ) -> void;
         auto DispatchBreakages( scene::World &world ) -> void;
 

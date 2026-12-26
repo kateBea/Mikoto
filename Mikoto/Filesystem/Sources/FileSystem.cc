@@ -325,6 +325,8 @@ namespace mikoto::filesystem {
                 return "MikotoAnimationGraph";
             case FileType::eMikoto_AnimationRig:
                 return "MikotoAnimationRig";
+            case FileType::eMikoto_Sequence:
+                return "MikotoSequence";
             case FileType::eMikoto_Particle:
                 return "MikotoParticle";
 
@@ -527,6 +529,8 @@ namespace mikoto::filesystem {
                 return "Animation Graph";
             case FileType::eMikoto_AnimationRig:
                 return "Rig";
+            case FileType::eMikoto_Sequence:
+                return "Sequence";
             case FileType::eMikoto_Particle:
                 return "Particle";
 
@@ -924,6 +928,10 @@ namespace mikoto::filesystem {
 
         if ( extension == "mktrig" ) {
             return FileType::eMikoto_AnimationRig;
+        }
+
+        if ( extension == "mktsequence" ) {
+            return FileType::eMikoto_Sequence;
         }
 
         if ( extension == "mktprefab" ) {

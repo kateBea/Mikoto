@@ -78,7 +78,8 @@
 
 #include <Panels/AboutPanel.hh>
 #include <Panels/AssistantPanel.hh>
-#include <Panels/AnimatorPanel.hh>
+#include <Panels/SequencerPanel.hh>
+#include <Panels/ShaderPanel.hh>
 #include <Panels/AssetsBrowser.hh>
 #include <Panels/AudioMixerPanel.hh>
 #include <Panels/AudioPanel.hh>
@@ -87,6 +88,7 @@
 #include <Panels/SequenceRenderPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/FracturePanel.hh>
+#include <Panels/NetworkPanel.hh>
 #include <Panels/GpuProfilerPanel.hh>
 #include <Panels/HierarchyPanel.hh>
 #include <Panels/InspectorPanel.hh>
@@ -930,6 +932,11 @@ namespace mikoto::editor {
             .mGroup = "Diagnostics",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<NetworkPanel>( NetworkPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mGroup = "Diagnostics",
+            .mIsToggleable = true } );
+
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
         mContext.mPanelRegistry.Register<InstrumentationPanel>();
 #endif
@@ -1078,6 +1085,12 @@ namespace mikoto::editor {
             .mGroup = "Other",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<ShaderPanel>( ShaderPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "Rendering",
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<PassVisualizerPanel>( PassVisualizerDescription{
             .mState = mContext.mEditorState.get(),
             .mGroup = "Rendering",
@@ -1103,7 +1116,7 @@ namespace mikoto::editor {
             .mGroup = "Scripting",
             .mIsToggleable = true } );
 
-        mContext.mPanelRegistry.Register<AnimatorPanel>( AnimatorPanelCreateInfo{
+        mContext.mPanelRegistry.Register<SequencerPanel>( SequencerPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mGroup = "Animation",
             .mIsToggleable = true } );
@@ -1418,6 +1431,7 @@ namespace mikoto::editor {
         }
         else {
             scene->Update( ts );
+            mContext.mPlaySession->UpdateGuests( ts );
         }
 
         state.ValidateSelection();
@@ -1430,6 +1444,7 @@ namespace mikoto::editor {
         mContext.mEditorCamera->SetViewportSize( eastl::max( scenePanel->GetWidth(), 1.0f ), eastl::max( scenePanel->GetHeight(), 1.0f ) );
 
         mContext.mEditorCamera->Update( ts );
+        mContext.mEditorState->mCameraPilot.Update( *mContext.mEditorState );
     }
 
     auto EditorLayer::UpdateRendererState( float ts ) -> void {

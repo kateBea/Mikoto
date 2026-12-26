@@ -33,6 +33,7 @@
 #include <Scripting/ScriptingService.hh>
 
 #include <Animation/AnimationGraph.hh>
+#include <Sequencer/SequenceDocument.hh>
 
 #include <Application/AssetTemplates.hh>
 #include <Application/MaterialFunctionFile.hh>
@@ -50,8 +51,80 @@ namespace mikoto::editor {
         "text", "lua_script", "csharp_script", "native_script",
         "surface_material", "particle_material", "text_material", "skybox_material", "post_process_material", "volume_material",
         "material_function", "parameter_collection", "decal", "ui_document", "video_material", "font", "sea_state",
-        "animation_graph",
+        "animation_graph", "sequence", "compute_shader", "material_shader", "screen_effect",
     };
+
+    // Each runs as it is, and shows something in the Shader panel.
+    static constexpr const char *kComputeShader{ R"slang(// A script runs this with ComputeShader.Dispatch( "Main", width, height ).
+#include "Mikoto.slang"
+
+struct Ripples {
+    RWTexture result;
+    [Range( 1, 40 )] float rings = 12;
+    [Color] float3 color = float3( 0.2, 0.6, 1 );
+};
+MKT_SHADER_PARAMETERS( Ripples, ripples );
+
+[shader( "compute" )]
+[numthreads( 8, 8, 1 )]
+void Main( uint3 id : SV_DispatchThreadID ) {
+    const float2 uv = ( id.xy + 0.5 ) / ripples.result.GetSize();
+    const float wave = 0.5 + 0.5 * sin( length( uv - 0.5 ) * ripples.rings * 6.2831853 - GetTime() * 3 );
+
+    ripples.result[id.xy] = float4( ripples.color * wave, 1 );
+}
+)slang" };
+
+    static constexpr const char *kMaterialShader{ R"slang(// A script draws with this: Graphics.DrawMesh( material, model, position ).
+#include "Mikoto.slang"
+
+struct Glow {
+    [Color] float3 color = float3( 0.1, 0.5, 1 );
+    [Range( 0, 5 )] float edge = 2;
+};
+MKT_SHADER_PARAMETERS( Glow, glow );
+
+struct Corner {
+    float4 position : SV_Position;
+    float3 place : PLACE;
+    float3 normal : NORMAL;
+};
+
+[shader( "vertex" )]
+Corner PlaceCorner( uint vertex : SV_VertexID ) {
+    const MeshVertex corner = GetMeshVertex( vertex );
+
+    Corner result;
+    result.position = ToScreen( corner.position );
+    result.place = corner.position;
+    result.normal = corner.normal;
+    return result;
+}
+
+[shader( "pixel" )]
+float4 Shade( Corner corner ) : SV_Target {
+    const float3 toCamera = normalize( GetCameraPosition() - corner.place );
+    const float facing = abs( dot( normalize( corner.normal ), toCamera ) );
+
+    return float4( glow.color * ( 0.1 + pow( 1 - facing, 3 ) * glow.edge ), 1 );
+}
+)slang" };
+
+    static constexpr const char *kScreenEffect{ R"slang(// Choose this file in a post-process material whose category is Custom.
+#include "Mikoto.slang"
+
+struct Vignette : IScreenEffect {
+    [Color] float3 color = float3( 0, 0, 0 );
+    [Range( 0, 1 )] float strength = 0.6;
+
+    float4 Apply( ScreenEffectInput input ) {
+        const float3 picture = input.SampleColor( input.uv ).rgb;
+        const float edge = saturate( length( input.uv - 0.5 ) * 1.4142 );
+
+        return float4( lerp( picture, color, edge * edge * strength ), 1 );
+    }
+};
+)slang" };
 
     auto GetNewAssetExtension( const NewAssetType type ) -> core::cstr {
         switch ( type ) {
@@ -66,6 +139,10 @@ namespace mikoto::editor {
             case NewAssetType::eFont: return ".mktfont";
             case NewAssetType::eSeaState: return scene::SeaState::kExtension;
             case NewAssetType::eAnimationGraph: return animation::AnimationGraph::kExtension;
+            case NewAssetType::eSequence: return sequencer::SequenceDocument::kExtension;
+            case NewAssetType::eComputeShader:
+            case NewAssetType::eMaterialShader:
+            case NewAssetType::eScreenEffect: return ".slang";
             default: return ".mktmtl";
         }
     }
@@ -179,6 +256,16 @@ namespace mikoto::editor {
 
                 break;
             }
+            case NewAssetType::eSequence: {
+                if ( !sequencer::SequenceDocument{}.Save( path ) ) {
+                    MKT_THROW_RUNTIME_ERROR( "Cannot create the sequence." );
+                }
+
+                break;
+            }
+            case NewAssetType::eComputeShader: WriteText( path, kComputeShader ); break;
+            case NewAssetType::eMaterialShader: WriteText( path, kMaterialShader ); break;
+            case NewAssetType::eScreenEffect: WriteText( path, kScreenEffect ); break;
             case NewAssetType::eCount: break;
         }
     }

@@ -65,6 +65,7 @@ namespace mikoto::physics {
 
     class PhysicsJointSimulation;
     class PhysicsCharacterSimulation;
+    struct PhysicsCharacterState;
     class PhysicsVehicleSimulation;
     class PhysicsSoftBodySimulation;
     class PhysicsBuoyancy;
@@ -174,6 +175,23 @@ namespace mikoto::physics {
 
         /** @param camera Relative to the world's origin, like the scene's cameras. */
         auto DrawPhysics( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::float3 &camera ) -> void;
+
+        // A character by itself, for a game that corrects what it did in the last steps.
+
+        /** Puts a character back into a state it had. */
+        auto SetCharacterState( entt::entity entity, const PhysicsCharacterState &state ) -> void;
+
+        /** Moves only this character by one step, as its component says. */
+        auto StepCharacter( entt::entity entity, core::f32 step ) -> void;
+
+        /** Shows a character off its place, coming back over @p seconds. */
+        auto SetCharacterOffset( entt::entity entity, const core::float3 &offset, core::f32 seconds ) -> void;
+
+        /** Nothing while the actor is no running character. */
+        MKT_NODISCARD auto ReadCharacterState( entt::entity entity ) const -> eastl::optional<PhysicsCharacterState>;
+
+        /** Where the last step has left a body or a character: the scene shows it a little before that. */
+        MKT_NODISCARD auto FindSimulatedPose( entt::entity entity ) const -> eastl::optional<PhysicsPose>;
 
         MKT_NODISCARD auto IsRecording() const -> bool;
 
@@ -357,6 +375,12 @@ namespace mikoto::physics {
             core::u64 mSceneRevision{};
             core::double3 mScenePosition{};
             PhysicsPose mPreviousPose{}, mSimulatedPose{};
+
+            // Shown this far off its place, less and less.
+            core::float3 mOffset{};
+            core::f32 mOffsetSeconds{};
+            core::f32 mOffsetLeft{};
+
             eastl::string mError{};
         };
 
@@ -540,6 +564,8 @@ namespace mikoto::physics {
         auto ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void;
         auto RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void;
         auto MoveCharacters( core::f32 step ) -> void;
+        auto MoveCharacter( entt::entity entity, CharacterState &state, core::f32 step ) -> void;
+        auto ReadCharacter( entt::entity entity, CharacterState &state ) -> void;
 
         // Before each step: scene-moved kinematic bodies travel to their targets ( PhysicsSceneBridgeBodies.cc ).
         auto MoveKinematicBodies( core::f32 step ) -> void;

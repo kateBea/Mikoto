@@ -53,6 +53,16 @@ namespace mikoto::scene {
             emitter << YAML::Key << "Far" << YAML::Value << camera.GetFarPlane();
             emitter << YAML::Key << "OrthographicHeight" << YAML::Value << camera.GetOrthographicHeight();
             emitter << YAML::Key << "Main" << YAML::Value << cameraComponent.IsMainCamera();
+
+            // Files without them stay as they were.
+            if ( cameraComponent.GetPriority() != 0 ) {
+                emitter << YAML::Key << "Priority" << YAML::Value << cameraComponent.GetPriority();
+            }
+
+            if ( cameraComponent.GetBlendTime() > 0.0f ) {
+                emitter << YAML::Key << "BlendTime" << YAML::Value << cameraComponent.GetBlendTime();
+            }
+
             emitter << YAML::Key << "FixedAspect" << YAML::Value << cameraComponent.IsAspectRatioFixed();
             emitter << YAML::Key << "Viewport" << YAML::Value << mikoto::core::float3{ camera.GetViewPort().first, camera.GetViewPort().second, 0 };
             emitter << YAML::Key << "ClearFlags" << YAML::Value << static_cast<core::i32>( cameraComponent.GetClearFlags() );
@@ -385,6 +395,8 @@ namespace mikoto::scene {
             const bool mainCamera{ node["Main"].as<bool>( true ) && ( !target.mAppending || !target.mHasMainCamera ) };
             cameraComponent.SetMainCamera( mainCamera );
             target.mHasMainCamera |= mainCamera;
+            cameraComponent.SetPriority( node["Priority"].as<core::i32>( 0 ) );
+            cameraComponent.SetBlendTime( node["BlendTime"].as<core::f32>( 0.0f ) );
             cameraComponent.SetFixedAspectRatio( node["FixedAspect"].as<bool>( false ) );
             cameraComponent.SetSkyboxBlur( node["SkyboxBlur"].as<core::f32>( 0.3f ) );
             cameraComponent.SetClearFlags( static_cast<CameraClearFlags>( node["ClearFlags"].as<core::i32>( 0 ) ) );

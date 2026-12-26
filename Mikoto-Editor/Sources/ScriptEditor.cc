@@ -29,6 +29,7 @@
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/ScriptEditor.hh>
+#include <Application/ShaderProperties.hh>
 #include <Application/Toolbar.hh>
 
 #include <Core/Profiler.hh>
@@ -44,6 +45,9 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
+
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/UserShaders/UserShader.hh>
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptBuilder.hh>
@@ -380,6 +384,10 @@ namespace mikoto::editor {
             return TextLanguage::eLua;
         }
 
+        if ( extension == "slang" ) {
+            return TextLanguage::eHlsl;
+        }
+
         return extension == "cs" ? TextLanguage::eCSharp : TextLanguage::eCpp;
     }
 
@@ -702,7 +710,7 @@ namespace mikoto::editor {
 
         DrawProblems( document );
 
-        if ( GetBuilder( text.GetLanguage() ).IsBuilding() ) {
+        if ( !IsShaderFile( document.mPath ) && GetBuilder( text.GetLanguage() ).IsBuilding() ) {
             ImGui::SameLine();
             ImGui::TextDisabled( "%s", MKT_LOC( "script_editor_building" ).c_str() );
         }
@@ -950,7 +958,44 @@ namespace mikoto::editor {
         document.mSymbols = FindSymbols( text, document.mText.GetLanguage() );
     }
 
+    // What the compiler says about a shader, which compiles whenever it is saved.
+    auto ScriptEditor::RefreshShaderProblems( Document &document ) -> void {
+        auto *shaders{ renderer::RenderSystem::Get().GetUserShaders() };
+
+        if ( !shaders ) {
+            return;
+        }
+
+        const auto shader{ shaders->Load( document.mPath ) };
+        const auto &error{ shader->GetError() };
+        const u64 build{ eastl::hash<eastl::string>{}( error ) };
+
+        if ( document.mBuild == build ) {
+            return;
+        }
+
+        document.mBuild = build;
+        document.mProblems.clear();
+
+        for ( const auto &problem: FindShaderProblems( error ) ) {
+            if ( NormalizePath( filesystem::Path{ problem.mFile.c_str() }.GetAbsolute() ) == NormalizePath( document.mPath.GetAbsolute() ) ) {
+                document.mProblems.push_back( {
+                    .mMessage = problem.mMessage,
+                    .mLine = problem.mLine,
+                    .mIsError = true,
+                } );
+            }
+        }
+
+        ShowProblems( document );
+    }
+
     auto ScriptEditor::RefreshProblems( Document &document ) -> void {
+        if ( IsShaderFile( document.mPath ) ) {
+            RefreshShaderProblems( document );
+            return;
+        }
+
         const auto &builder{ GetBuilder( document.mText.GetLanguage() ) };
 
         if ( document.mBuild == builder.GetBuildCount() ) {
@@ -959,11 +1004,16 @@ namespace mikoto::editor {
 
         document.mBuild = builder.GetBuildCount();
         document.mProblems.clear();
-        document.mText.ClearMarkers();
 
         if ( const auto &result{ builder.GetLastResult() } ) {
             document.mProblems = FindProblems( result->mOutput, document.mPath, result->mSucceeded );
         }
+
+        ShowProblems( document );
+    }
+
+    auto ScriptEditor::ShowProblems( Document &document ) -> void {
+        document.mText.ClearMarkers();
 
         for ( const auto &problem: document.mProblems ) {
             document.mText.AddMarker( problem.mLine, imgui::GetColor( problem.mIsError ? imgui::ThemeColor::eError : imgui::ThemeColor::eWarning ), problem.mMessage );

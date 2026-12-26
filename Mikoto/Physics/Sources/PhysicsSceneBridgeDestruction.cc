@@ -612,8 +612,10 @@ namespace mikoto::physics {
                 continue;
             }
 
-            state.mSolver->Solve( island, glm::inverse( body.mSimulatedPose.mRotation ) * gravity, loads, step );
-            state.mSolver->BreakOverloaded( island );
+            // Halfway there the load may still sit on a few bonds.
+            if ( state.mSolver->Solve( island, glm::inverse( body.mSimulatedPose.mRotation ) * gravity, loads, step ) ) {
+                state.mSolver->BreakOverloaded( island );
+            }
         }
     }
 
@@ -634,7 +636,7 @@ namespace mikoto::physics {
         /** What hit an actor in this step. */
         struct Strike {
             entt::entity mEntity{};
-            u32 mPiece{};
+            eastl::vector<u32> mPieces{}; // the fastest first
             double3 mPoint{};
             float3 mNormal{};
             f32 mSpent{};
@@ -683,15 +685,28 @@ namespace mikoto::physics {
             // Rubble grinding on what it fell from doesn't break it further.
             if ( impact.mSpeed >= component.mHitSpeed && !isOwnPiece ) {
                 const auto energy{ 0.5f * mass * impact.mSpeed * impact.mSpeed };
-                const auto point{ ToLocal( body->mSimulatedPose, impact.mPoint ) };
-                const auto piece{ state.mGraph->FindNearestPiece( island, point ) };
-                const auto hit{ state.mGraph->Hit( island, point, component.mHitRadius, energy ) };
+                eastl::vector<u32> pieces{};
+                f32 spent{};
+
+                // Something large touches several pieces at once, and each takes its toll.
+                for ( const auto &surface: surfaces ) {
+                    const auto point{ ToLocal( body->mSimulatedPose, surface.mPoint ) };
+                    const auto piece{ state.mGraph->FindNearestPiece( island, point ) };
+
+                    if ( surface.mSpeed < component.mHitSpeed || eastl::find( pieces.begin(), pieces.end(), piece ) != pieces.end() ) {
+                        continue;
+                    }
+
+                    pieces.push_back( piece );
+                    spent += state.mGraph->Hit( island, point, component.mHitRadius, energy - spent ).mSpent;
+                }
+
                 strikes.push_back( {
                     .mEntity = entity,
-                    .mPiece = piece,
+                    .mPieces = eastl::move( pieces ),
                     .mPoint = impact.mPoint,
                     .mNormal = -impact.mNormal,
-                    .mSpent = hit.mSpent,
+                    .mSpent = spent,
                     .mOther = impact.mOtherInverseMass > 0.0f ? impact.mOther : PhysicsActorID{},
                     .mLinearVelocity = impact.mLinearVelocity,
                     .mAngularVelocity = impact.mAngularVelocity,
@@ -747,7 +762,7 @@ namespace mikoto::physics {
                     const auto length{ glm::length( outward ) };
                     strikes.push_back( {
                         .mEntity = entity,
-                        .mPiece = state.mGraph->FindNearestPiece( island, point ),
+                        .mPieces = { state.mGraph->FindNearestPiece( island, point ) },
                         .mPoint = nearest,
                         .mNormal = length > 0.0 ? float3{ outward / length } : float3{ 0.0f, 1.0f, 0.0f },
                         .mSpent = hit.mSpent,
@@ -771,8 +786,8 @@ namespace mikoto::physics {
 
             if ( broken.empty() ) {
                 // Not even a crack: say where it was hit if it was hit hard.
-                if ( strike != strikes.end() && strike->mPiece != FractureGraph::kNone ) {
-                    const auto bonds{ state.mGraph->GetBondsOf( strike->mPiece ) };
+                if ( strike != strikes.end() && strike->mPieces.front() != FractureGraph::kNone ) {
+                    const auto bonds{ state.mGraph->GetBondsOf( strike->mPieces.front() ) };
                     const auto toughness{ bonds.empty() ? 0.0f : state.mGraph->GetBonds()[bonds.front()].GetToughness() };
 
                     if ( strike->mSpent > toughness * kMarkShare ) {
@@ -826,13 +841,15 @@ namespace mikoto::physics {
         for ( const auto &strike: strikes ) {
             const auto &graph{ *mDestructibles.at( strike.mEntity ).mGraph };
 
-            if ( !strike.mOther.IsValid() || strike.mPiece == FractureGraph::kNone || strike.mEnergy <= 0.0f ) {
+            if ( !strike.mOther.IsValid() || strike.mEnergy <= 0.0f ) {
                 continue;
             }
 
-            const auto &piece{ graph.GetPieces()[strike.mPiece] };
+            const bool isThrough{ eastl::all_of( strike.mPieces.begin(), strike.mPieces.end(), [&]( const u32 piece ) {
+                return piece != FractureGraph::kNone && ( graph.GetPieces()[piece].mIsRemoved || graph.GetPieces()[piece].mIsland != strike.mIsland );
+            } ) };
 
-            if ( piece.mIsRemoved || piece.mIsland != strike.mIsland ) {
+            if ( isThrough ) {
                 const auto left{ glm::sqrt( glm::max( 1.0f - strike.mSpent / strike.mEnergy, 0.0f ) ) };
                 mWorld->SetActorVelocity( strike.mOther, strike.mLinearVelocity * left, strike.mAngularVelocity * left );
             }

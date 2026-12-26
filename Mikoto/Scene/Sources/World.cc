@@ -342,6 +342,7 @@ namespace mikoto::scene {
 
     auto World::Clear() -> void {
         MKT_BEGIN_PROFILER();
+        EndPreview();
 
         for ( auto &system: mSystems ) {
             system->OnClear( *this );
@@ -474,6 +475,18 @@ namespace mikoto::scene {
         mTimeScale = glm::max( scale, 0.0f );
     }
 
+    auto World::SetTimeDilation( const core::f32 dilation ) -> void {
+        mTimeDilation = glm::max( dilation, 0.0f );
+    }
+
+    auto World::SetClockCorrection( const core::f32 rate ) -> void {
+        mClockCorrection = glm::max( rate, 0.0f );
+    }
+
+    auto World::GetTimeDilation() const -> core::f32 {
+        return mTimeDilation;
+    }
+
     auto World::GetTimeScale() const -> core::f32 {
         return mTimeScale;
     }
@@ -496,13 +509,18 @@ namespace mikoto::scene {
         MKT_BEGIN_PROFILER();
 
         const auto previous{ mWorldState };
+        EndPreview();
 
         if ( state == WorldState::eIdle ) {
             mTime = WorldTime{};
             mTimeScale = 1.0f;
+            mTimeDilation = 1.0f;
+            mClockCorrection = 1.0f;
             mContactEvents.clear();
             mDebugDraw.Clear();
             mCameraShakes.Clear();
+            mCameraDirector.Reset();
+            mInputEnabled = true;
         }
 
         mWorldState = state;
@@ -629,7 +647,7 @@ namespace mikoto::scene {
         // One clock per world: every view samples it and rendering never advances it. The time
         // scale slows everything that simulates; previews keep real time.
         mTime.mUnscaledDelta = glm::max( timeStep, 0.0f );
-        mTime.mDelta = mWorldState != WorldState::eIdle ? mTime.mUnscaledDelta * mTimeScale : mTime.mUnscaledDelta;
+        mTime.mDelta = mWorldState != WorldState::eIdle ? mTime.mUnscaledDelta * mTimeScale * mTimeDilation * mClockCorrection : mTime.mUnscaledDelta;
         mTime.mPreviewTime += mTime.mUnscaledDelta;
         ++mTime.mFrame;
 
@@ -657,7 +675,7 @@ namespace mikoto::scene {
         RunSystems( WorldPhase::eScripts, frame );
         RunSystems( WorldPhase::eAnimation, frame );
 
-        // Publish script and keyframe edits before physics synchronization and the
+        // Publish what scripts and sequences moved before physics synchronization and the
         // spatial systems.
         UpdateWorldTransformations();
         mResidency.Update( *this );
@@ -678,6 +696,10 @@ namespace mikoto::scene {
 
         if ( frame.mTransformsChanged ) {
             UpdateWorldTransformations();
+        }
+
+        if ( mWorldState != WorldState::eIdle ) {
+            mCameraDirector.Update( *this, mTime.mDelta );
         }
 
         // This revision belongs to the world update, independent of how many views render.
@@ -747,15 +769,56 @@ namespace mikoto::scene {
 
     auto World::GetMainCamera() const -> const Actor * {
         MKT_BEGIN_PROFILER();
-        eastl::optional<core::u64> selected{};
+        return mCameraDirector.GetCamera( *this );
+    }
 
-        for ( const auto [handle, camera, tag]: mRegistry.view<CameraComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() && camera.HasCamera() && camera.IsMainCamera() ) {
-                selected = std::min<core::u64>( selected.value_or( tag.GetGuid() ), tag.GetGuid() );
-            }
+    auto World::GetCameraDirector() -> CameraDirector & {
+        return mCameraDirector;
+    }
+
+    auto World::GetCameraDirector() const -> const CameraDirector & {
+        return mCameraDirector;
+    }
+
+    auto World::SetPreview( IWorldPreview *preview ) -> void {
+        mPreview = preview;
+    }
+
+    auto World::EndPreview() -> void {
+        // It takes itself out of the world on the way.
+        if ( mPreview ) {
+            mPreview->End();
         }
 
-        return selected ? FindByID( *selected ) : nullptr;
+        mPreview = nullptr;
+    }
+
+    auto World::GetPreview() const -> IWorldPreview * {
+        return mPreview;
+    }
+
+    auto World::SetInputEnabled( const bool enabled ) -> void {
+        mInputEnabled = enabled;
+    }
+
+    auto World::SetFocus( const bool hasFocus ) -> void {
+        mHasFocus = hasFocus;
+    }
+
+    auto World::SetScreen( const core::u64 screen ) -> void {
+        mScreen = screen;
+    }
+
+    auto World::HasFocus() const -> bool {
+        return mHasFocus;
+    }
+
+    auto World::GetScreen() const -> core::u64 {
+        return mScreen;
+    }
+
+    auto World::IsInputEnabled() const -> bool {
+        return mInputEnabled && mHasFocus;
     }
 
     auto World::FindByID( const core::u64 uniqueID ) -> Actor * {

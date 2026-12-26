@@ -48,8 +48,10 @@
 #include <Renderer/Core/LightUnits.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/OutlineSet.hh>
+#include <Renderer/RayTracing/RayScenePartitions.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Types.hh>
+#include <Renderer/VirtualGeometry/VirtualRayGeometry.hh>
 
 #include <Text/Utility.hh>
 
@@ -269,6 +271,24 @@ namespace mikoto::editor {
         ImGui::SameLine();
         imgui::widget::MakeHelpPopUp( MKT_LOC( "renderer_cluster_memory_help" ).c_str() );
         return changed;
+    }
+
+    // How the scene for rays is built, where the graphics card has a faster way: off and grayed out with the reason elsewhere.
+    static auto DrawRaySceneSwitch( const eastl::string_view key, const bool isSupported, bool &isWanted ) -> bool {
+        const eastl::string name{ key.data(), key.size() };
+        bool isEnabled{ isWanted && isSupported };
+        RendererControlRow( MKT_LOC( name ).c_str() );
+        ImGui::BeginDisabled( !isSupported );
+        const bool isChanged{ imgui::widget::ToggleSwitch( string::Format( "##{}", name ).c_str(), isEnabled ) };
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        imgui::widget::MakeHelpPopUp( MKT_LOC( isSupported ? name + "_help" : eastl::string{ "renderer_ray_scene_unsupported" } ).c_str() );
+
+        if ( isChanged ) {
+            isWanted = isEnabled;
+        }
+
+        return isChanged;
     }
 
     // Count settings use the same round slider + exact input as float
@@ -789,6 +809,13 @@ namespace mikoto::editor {
                 const bool hybridSupported{ device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eVulkan ) || device->IsGraphicsApi( renderer::rhi::GraphicsAPI::eD3D12 ) };
                 auto &tracing{ settings.mRayTracing };
                 ImGui::BeginDisabled( !supported );
+
+                ImGui::SeparatorText( MKT_LOC( "renderer_ray_scene" ).c_str() );
+                if ( BeginRendererRows( "RaySceneSettings" ) ) {
+                    changed |= DrawRaySceneSwitch( "renderer_ray_clusters", renderer::VirtualRayGeometry::IsSupported(), tracing.mClustersEnabled );
+                    changed |= DrawRaySceneSwitch( "renderer_ray_partitions", renderer::RayScenePartitions::IsSupported( *device ), tracing.mPartitionsEnabled );
+                    ImGui::EndTable();
+                }
 
                 ImGui::SeparatorText( MKT_LOC( "renderer_path_tracing" ).c_str() );
                 if ( BeginRendererRows( "PathTracingSettings" ) ) {

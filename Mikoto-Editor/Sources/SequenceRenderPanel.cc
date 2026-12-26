@@ -37,6 +37,10 @@
 #include <Application/RendererTools.hh>
 
 #include <Panels/SequenceRenderPanel.hh>
+#include <Scene/Component.hh>
+#include <Scene/GameView.hh>
+#include <Scene/World.hh>
+#include <Sequencer/SequenceDocument.hh>
 
 namespace mikoto::editor {
 
@@ -98,7 +102,27 @@ namespace mikoto::editor {
         return kResolutions[glm::clamp( mResolutionIndex, 0, static_cast<i32>( std::size( kResolutions ) ) - 1 )];
     }
 
+    auto SequenceRenderPanel::RendersSequence() const -> bool {
+        return static_cast<CameraSource>( mCameraSource ) == CameraSource::eSequence;
+    }
+
+    auto SequenceRenderPanel::ShowSequence() -> void {
+        const auto document{ sequencer::SequenceDocument::Load( mState->mSequencePreview.GetSequence() ) };
+
+        if ( !document || !mState->mActiveScene ) {
+            return;
+        }
+
+        const auto time{ document->mRange.mStart + sequencer::ToTicks( GetFrameTime( mFrame ) ) };
+        mState->mSequencePreview.Pause();
+        mState->mSequencePreview.Show( *mState->mActiveScene, static_cast<f64>( time ) );
+    }
+
     auto SequenceRenderPanel::GetSourceCamera() const -> const scene::SceneCamera * {
+        if ( RendersSequence() ) {
+            return mState->mSequencePreview.GetSequence().IsEmpty() ? nullptr : &mSequenceCamera;
+        }
+
         if ( static_cast<CameraSource>( mCameraSource ) == CameraSource::eGame && mState->mGameCamera ) {
             return mState->mGameCamera;
         }
@@ -187,6 +211,7 @@ namespace mikoto::editor {
         settings.mRayTracing.mPathMaxSamples = static_cast<u32>( mTargetSamples );
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );
         settings.mRayTracing.mShaderSpecializationEnabled = false;
+        settings.mRayTracing.mClustersEnabled = false;// every triangle counts here
         settings.mRayTracing.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
         settings.mRayTracing.mPathAovsEnabled = !IsVideo();
         settings.mDenoiser.mEnabled = false;
@@ -199,6 +224,10 @@ namespace mikoto::editor {
         mHasShutter = false;
         mFrame = 0;
         mPhase = Phase::eStepping;
+
+        if ( RendersSequence() ) {
+            ShowSequence();
+        }
     }
 
     auto SequenceRenderPanel::StopSequence() -> void {
@@ -220,6 +249,24 @@ namespace mikoto::editor {
 
     // The world has taken this frame's step: pose the camera, open the shutter and start over.
     auto SequenceRenderPanel::BeginFrame() -> void {
+        if ( RendersSequence() && mState->mActiveScene ) {
+            // What one actor holds of another follows the step the world has just taken.
+            const auto dimensions{ renderer::rhi::GetRenderDimensions( GetResolution() ) };
+            mState->mSequencePreview.Update( 0.0f );
+            mState->mActiveScene->UpdateWorldTransformations();
+
+            if ( !scene::UpdateGameView( *mState->mActiveScene, { dimensions.x, dimensions.y }, mSequenceCamera ) ) {
+                mError = MKT_LOC( "sequence_render_no_camera" );
+                StopSequence();
+                return;
+            }
+
+            // Nothing blurs from one camera to the next.
+            const auto *shown{ mState->mActiveScene->GetMainCamera() };
+            const auto camera{ static_cast<u64>( shown->GetComponent<scene::TagComponent>().GetGuid() ) };
+            mWasCut = eastl::exchange( mShownCamera, camera ) != camera;
+        }
+
         const auto *source{ GetSourceCamera() };
 
         if ( !source ) {
@@ -236,7 +283,7 @@ namespace mikoto::editor {
         const auto position{ mCamera.GetPosition() };
         const auto forward{ mCamera.GetTargetForward() };
         const f32 shutter{ glm::clamp( mShutterAngle, 0.0f, kFullShutterAngle ) / kFullShutterAngle };
-        mHasShutter = mMotionBlur && mFrame > 0 && shutter > 0.0f;
+        mHasShutter = mMotionBlur && mFrame > 0 && shutter > 0.0f && !( RendersSequence() && mWasCut );
 
         if ( mHasShutter ) {
             const f32 opening{ 1.0f - shutter };
@@ -314,6 +361,10 @@ namespace mikoto::editor {
         // The next editor frame advances the world by one frame of the sequence.
         mState->mSequenceStep = 1.0f / static_cast<f32>( mFrameRate );
         mPhase = Phase::eStepping;
+
+        if ( RendersSequence() ) {
+            ShowSequence();
+        }
     }
 
     auto SequenceRenderPanel::WriteFrame( const renderer::ReferenceImage &image ) -> void {
@@ -352,15 +403,29 @@ namespace mikoto::editor {
 
         ImGui::Combo( PropertyLabel( MKT_LOC( "sequence_render_resolution" ) ).c_str(), &mResolutionIndex, kResolutionNames, static_cast<i32>( std::size( kResolutionNames ) ) );
 
-        const eastl::string cameraNames[]{ MKT_LOC( "sequence_render_camera_editor" ), MKT_LOC( "sequence_render_camera_game" ) };
-        const cstr cameraLabels[]{ cameraNames[0].c_str(), cameraNames[1].c_str() };
+        const eastl::string cameraNames[]{ MKT_LOC( "sequence_render_camera_editor" ), MKT_LOC( "sequence_render_camera_game" ), MKT_LOC( "sequence_render_camera_sequence" ) };
+        const cstr cameraLabels[]{ cameraNames[0].c_str(), cameraNames[1].c_str(), cameraNames[2].c_str() };
         ImGui::Combo( PropertyLabel( MKT_LOC( "sequence_render_camera" ) ).c_str(), &mCameraSource, cameraLabels, static_cast<i32>( std::size( cameraLabels ) ) );
 
         const eastl::string formatNames[]{ MKT_LOC( "sequence_render_format_frames" ), MKT_LOC( "sequence_render_format_video" ) };
         const cstr formatLabels[]{ formatNames[0].c_str(), formatNames[1].c_str() };
         ImGui::Combo( PropertyLabel( MKT_LOC( "sequence_render_format" ) ).c_str(), &mOutputFormat, formatLabels, static_cast<i32>( std::size( formatLabels ) ) );
 
+        // A sequence says itself how long it is.
+        const auto sequence{ RendersSequence() ? sequencer::SequenceDocument::Load( mState->mSequencePreview.GetSequence() ) : nullptr };
+
+        if ( RendersSequence() && !sequence ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "sequence_render_no_sequence" ).c_str() );
+        }
+
+        if ( sequence ) {
+            const auto seconds{ sequencer::ToSeconds( static_cast<f64>( sequence->mRange.GetLength() ) ) };
+            mFrameCount = glm::clamp( static_cast<i32>( std::lround( seconds * static_cast<f64>( mFrameRate ) ) ), 1, kMaxFrameCount );
+        }
+
+        ImGui::BeginDisabled( sequence != nullptr );
         ImGui::DragInt( PropertyLabel( MKT_LOC( "sequence_render_frames" ) ).c_str(), &mFrameCount, 1.0f, 1, kMaxFrameCount, "%d", ImGuiSliderFlags_AlwaysClamp );
+        ImGui::EndDisabled();
 
         ImGui::DragInt( PropertyLabel( MKT_LOC( "sequence_render_frame_rate" ) ).c_str(), &mFrameRate, 1.0f, 1, kMaxFrameRate, "%d fps", ImGuiSliderFlags_AlwaysClamp );
 

@@ -62,6 +62,23 @@ namespace mikoto::renderer {
             .SetCpuAccessType( rhi::AccessType::eRead );
     }
 
+    static auto CountClusters( const eastl::vector<ubyte> &page, const u32 count ) -> eastl::vector<VirtualClusterCounts> {
+        constexpr u32 kCountMask{ 0xFF };// VirtualCluster::mLayout
+        eastl::vector<VirtualClusterCounts> counts( count );
+
+        for ( u32 index{}; index < count; ++index ) {
+            VirtualCluster cluster{};
+            std::memcpy( &cluster, page.data() + index * sizeof( VirtualCluster ), sizeof( cluster ) );
+            counts[index] = {
+                .mFinerGroup = cluster.mFinerGroup,
+                .mVertices = static_cast<u16>( cluster.mLayout & kCountMask ),
+                .mTriangles = static_cast<u16>( cluster.mLayout >> 8 & kCountMask ),
+            };
+        }
+
+        return counts;
+    }
+
     VirtualGeometryWorld::VirtualGeometryWorld() {
         mMeshStorage->mDescription = GetStorageDescription( "VirtualMeshes" );
         mNodeStorage->mDescription = GetStorageDescription( "VirtualNodes" );
@@ -139,6 +156,51 @@ namespace mikoto::renderer {
         }
     }
 
+    auto VirtualGeometryWorld::RequestDetail( const u32 mesh, const f32 error ) -> void {
+        if ( mesh >= mMeshes.size() || !mMeshes[mesh].mSource ) {
+            return;
+        }
+
+        const auto &wanted{ mMeshes[mesh] };
+
+        for ( u32 local{}; local < wanted.mSource->GetGroups().size(); ++local ) {
+            const auto index{ wanted.mFirstGroup + local };
+            auto &group{ mGroups[index] };
+
+            // Where a simpler version would be off by more, the group itself has to be there.
+            if ( mGroupRows[index].mError <= error * mErrorScale ) {
+                continue;
+            }
+
+            if ( group.mState == GroupState::eAbsent && group.mLastWanted != mFrame ) {
+                mRequests.push_back( index );
+            }
+
+            group.mLastWanted = mFrame;
+        }
+    }
+
+    auto VirtualGeometryWorld::GetMeshCount() const -> u32 {
+        return static_cast<u32>( mMeshes.size() );
+    }
+
+    auto VirtualGeometryWorld::GetMesh( const u32 mesh ) const -> const VirtualMeshHandle & {
+        return mMeshes[mesh].mSource;
+    }
+
+    auto VirtualGeometryWorld::GetMeshRevision( const u32 mesh ) const -> u64 {
+        return mesh < mMeshes.size() ? mMeshes[mesh].mRevision : 0;
+    }
+
+    auto VirtualGeometryWorld::GetMeshSerial( const u32 mesh ) const -> u64 {
+        return mesh < mMeshes.size() ? mMeshes[mesh].mSerial : 0;
+    }
+
+    auto VirtualGeometryWorld::GetClusters( const u32 mesh, const u32 group ) const -> eastl::span<const VirtualClusterCounts> {
+        const auto &found{ mGroups[mMeshes[mesh].mFirstGroup + group] };
+        return found.mState == GroupState::eResident ? eastl::span<const VirtualClusterCounts>{ found.mClusters } : eastl::span<const VirtualClusterCounts>{};
+    }
+
     auto VirtualGeometryWorld::Clear() -> void {
         mMeshes.clear();
         mFreeMeshes.clear();
@@ -196,6 +258,7 @@ namespace mikoto::renderer {
             .mFirstNode = *firstNode,
             .mFirstGroup = *firstGroup,
             .mSerial = ++mSerial,
+            .mRevision = mSerial,
         };
 
         mGroupRows.resize( mGroupRanges.GetCapacity() );
@@ -317,12 +380,14 @@ namespace mikoto::renderer {
             }
 
             mesh.mSerial = ++mSerial;
+            mesh.mRevision = mSerial;
             mesh.mMissingPins = 0;
             arena.SetVirtualMesh( mesh.mArenaSlot, 0 );
 
             for ( u32 local{}; local < mesh.mSource->GetGroups().size(); ++local ) {
                 auto &group{ mGroups[mesh.mFirstGroup + local] };
                 group.mState = GroupState::eAbsent;
+                group.mClusters.clear();
                 group.mUsers = 0;
                 mesh.mMissingPins += group.mIsPinned ? 1u : 0u;
 
@@ -352,6 +417,7 @@ namespace mikoto::renderer {
         group.mState = GroupState::eResident;
         mGroupRows[index].mPage = group.mFirst;
         mDirtyGroups.push_back( index );
+        mesh.mRevision = ++mSerial;
         ++mRevision;
 
         if ( group.mIsPinned && --mesh.mMissingPins == 0 ) {
@@ -361,9 +427,11 @@ namespace mikoto::renderer {
 
     auto VirtualGeometryWorld::Release( const u32 index ) -> void {
         auto &group{ mGroups[index] };
-        const auto &mesh{ mMeshes[group.mMesh] };
+        auto &mesh{ mMeshes[group.mMesh] };
         mPool.Free( group.mFirst, group.mCount );
         group.mState = GroupState::eAbsent;
+        group.mClusters.clear();
+        mesh.mRevision = ++mSerial;
 
         for ( const auto local: mesh.mSource->GetCoarser( index - mesh.mFirstGroup ) ) {
             --mGroups[mesh.mFirstGroup + local].mUsers;
@@ -391,7 +459,9 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            mGroups[arrival.mGroup].mState = GroupState::eLoaded;
+            auto &group{ mGroups[arrival.mGroup] };
+            group.mState = GroupState::eLoaded;
+            group.mClusters = CountClusters( arrival.mBytes, mGroupRows[arrival.mGroup].mClusterCount );
             mLoaded.push_back( arrival.mGroup );
             mPages.push_back( eastl::move( arrival ) );
         }

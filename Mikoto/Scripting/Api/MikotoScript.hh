@@ -17,7 +17,8 @@
 #define MIKOTO_SCRIPT_HH
 
 // What a native script module includes: the scripting API ( MikotoScriptApi.g.hh ), reflection
-// macros ( MikotoReflection.hh ), coroutines ( MikotoCoroutine.hh ), vector math ( MikotoMath.hh )
+// macros ( MikotoReflection.hh ), coroutines ( MikotoCoroutine.hh ), render passes
+// ( MikotoRendering.hh ), vector math ( MikotoMath.hh )
 // and the module registry.
 
 #include "MikotoBehaviourModule.hh"

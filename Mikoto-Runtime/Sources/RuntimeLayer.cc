@@ -17,22 +17,16 @@
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 
-#include <Filesystem/CacheDirectories.hh>
-
 #include <Platform/InputSystem.hh>
-
-#include <Physics/PhysicSystem.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Gui/CanvasInput.hh>
 
 #include <Scene/GameView.hh>
 #include <Scene/SceneManager.hh>
-#include <Scene/TagsAndLayers.hh>
 #include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
-#include <Scripting/Behaviour/ExecutionOrder.hh>
 #include <Scripting/Game/GameFlow.hh>
 #include <Scripting/Game/GameRecorder.hh>
 #include <Scripting/Game/GameRendering.hh>
@@ -49,40 +43,14 @@ namespace mikoto::runtime {
     using namespace renderer;
     using namespace renderer::rhi;
 
-    RuntimeLayer::RuntimeLayer( platform::IWindow* window, project::Project& project )
-        : mName{ "Game" }, mWindow{ window }, mProject{ &project } {
+    RuntimeLayer::RuntimeLayer( platform::IWindow* window, project::Project& project, const NetworkStart &network )
+        : mName{ "Game" }, mWindow{ window }, mProject{ &project }, mNetwork{ network } {
     }
 
     auto RuntimeLayer::OnCreate() -> void {
         MKT_BEGIN_PROFILER();
 
-        // Before the scene: its assets are cached by project, and its behaviours name scripts
-        // relative to it.
-        filesystem::CacheDirectories::SetProject( mProject->GetLocation().GetDirectory(), mProject->GetCacheDirectory() );
-        scripting::ScriptingService::Get()->SetProject( mProject->GetLocation().GetDirectory(), mProject->GetAssetsDirectory(), mProject->GetCacheDirectory(), false );
-
-        if ( mProject->GetScenePath().IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "The project has no startup scene. Save a scene in the editor first." );
-        }
-
-        // Streamed hierarchies come from cooked cell files when the scene has a current cook.
-        scene::World::SetCookedCellsEnabled( true );
-        mScene = scene::SceneManager::Get()->Load( mProject->GetScenePath() );
-
-        if ( !mScene ) {
-            MKT_THROW_RUNTIME_ERROR( "Could not load the project's startup scene." );
-        }
-
-        physics::PhysicSystem::Get()->SetFixedStepRate( mProject->GetPhysicsStepRate() );
-
-        if ( auto *input{ platform::InputSystem::GetPtr() } ) {
-            input->SetActionMap( mProject->GetInputActions() );
-        }
-
-        scripting::ExecutionOrderTable::Set( mProject->GetExecutionOrder() );
-        scene::ProjectTagsAndLayers::Set( mProject->GetTagsAndLayers() );
-        scripting::GameFlowWorldSystem::SetProjectClasses( mProject->GetGameClasses() );
-        scripting::GameFlowWorldSystem::SetStartScene( mProject->GetScenePath().GetC_Str() );
+        mScene = LoadFirstScene( *mProject );
 
         // The player's saved settings: the window and VSync now, quality below.
         scripting::GameSettings::SetProject( mProject->GetSceneRendererSettings() );
@@ -104,6 +72,7 @@ namespace mikoto::runtime {
         mScene->Update( 0.0f );
         UpdateCamera();
         mScene->SetState( scene::WorldState::ePlaying );
+        StartNetwork( *mScene, mNetwork );
         mWindow->SetTitle( mProject->GetName() );
     }
 

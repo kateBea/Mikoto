@@ -24,6 +24,9 @@ namespace mikoto::renderer::vulkan {
     using namespace rhi;
 
 
+    // Of partitioned scenes and their scratch memory; what clusters need, the device says.
+    static constexpr VkDeviceSize kPlainStructureAlignment{ 256 };
+
     static auto CheckRayTracingResult( VkResult operationResult ) -> void {
         if ( operationResult != VK_SUCCESS ) {
             MKT_THROW_RUNTIME_ERROR( "Vulkan ray-tracing operation failed." );
@@ -79,6 +82,22 @@ namespace mikoto::renderer::vulkan {
         return mBuildRangeInfo;
     }
 
+    auto AccelerationStructure::HoldBottomLevels( const eastl::span<const rhi::PartitionedInstance> instances ) -> void {
+        mBottomLevels.resize( mCreationDescription.mPartitions.mInstances );
+
+        for ( const auto &place: instances ) {
+            mBottomLevels[place.mIndex] = place.mInstance.mBottomLevel;
+        }
+    }
+
+    auto AccelerationStructure::GetPartitions() const -> const rhi::PartitionCapacity& {
+        return mCreationDescription.mPartitions;
+    }
+
+    auto AccelerationStructure::GetClusters() const -> const eastl::vector<rhi::DeviceAddress>& {
+        return mCreationDescription.mClusters;
+    }
+
     auto AccelerationStructure::GetUpdate() const -> rhi::AccelStructureUpdate {
         return mCreationDescription.mUpdate;
     }
@@ -96,6 +115,12 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto AccelerationStructure::Initialize() -> void {
+        if ( GetType() == rhi::AccelStructureType::eClusters || GetType() == rhi::AccelStructureType::ePartitions ) {
+            CreateClusterStorage();
+            mIsAllocated = true;
+            return;
+        }
+
         // A compacted copy is filled from another structure.
         if ( mCreationDescription.mCompactedSize == 0 ) {
             PrepareGeometry();
@@ -130,7 +155,7 @@ namespace mikoto::renderer::vulkan {
                 instanceDescription.instanceCustomIndex = sourceInstance.mInstanceID;
                 instanceDescription.mask = sourceInstance.mMask;
                 instanceDescription.flags = GetInstanceFlags( sourceInstance );
-                instanceDescription.accelerationStructureReference = sourceInstance.mBottomLevel->GetAddress();
+                instanceDescription.accelerationStructureReference = sourceInstance.mBottomLevel ? sourceInstance.mBottomLevel->GetAddress() : 0;
             }
 
             const auto instanceBufferSize{ instanceDescriptions.size() * sizeof( instanceDescriptions[0] ) };
@@ -239,6 +264,22 @@ namespace mikoto::renderer::vulkan {
         mDeviceAddress = vkGetAccelerationStructureDeviceAddressKHR( device.GetDevice(), &deviceAddressInfo );
     }
 
+    auto AccelerationStructure::CreateClusterStorage() -> void {
+        const auto sizes{ QueryClusterSizes() };
+        const auto &properties{ static_cast<Device *>( mDevice )->GetClusterProperties() };
+        mBuildScratchSize = sizes.buildScratchSize;
+        mRefitScratchSize = sizes.buildScratchSize;
+        mBuildScratchAlignment = eastl::max<VkDeviceSize>( kPlainStructureAlignment, properties.clusterScratchByteAlignment );
+
+        const auto alignment{ eastl::max<VkDeviceSize>( kPlainStructureAlignment, properties.clusterBottomLevelByteAlignment ) };
+        mAccelerationStructureBuffer = mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+            .SetName( GetType() == rhi::AccelStructureType::eClusters ? "Bottom Level Of Clusters" : "Partitioned Top Level" )
+            .SetByteSize( sizes.accelerationStructureSize + alignment )
+            .SetResourceType( rhi::ResourceType::eRawBuffer_SRV )
+            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureStorage ) );
+        mDeviceAddress = memory::AlignUp( mAccelerationStructureBuffer->GetGpuDeviceAddress(), alignment );
+    }
+
     auto AccelerationStructure::Destroy() -> void {
 
         if ( mAccelerationStructure ) {
@@ -246,6 +287,7 @@ namespace mikoto::renderer::vulkan {
             mAccelerationStructure = VK_NULL_HANDLE;
         }
 
+        mBottomLevels.clear();
         mInstanceDescriptionBuffer.Reset();
         mAccelerationStructureBuffer.Reset();
         mBuildScratchSize = 0;

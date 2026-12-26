@@ -427,6 +427,18 @@ namespace mikoto::renderer {
         return mRecording.GetDescriptors().GetIndex( *native );
     }
 
+    auto PassContext::GetRayScene( FGAccelerationStructureHandle structure ) -> core::u64 {
+        if ( mRecording.GetCommands().GetOwningDevice()->IsGraphicsApi( rhi::GraphicsAPI::eD3D12 ) ) {
+            return GetSRV( structure );
+        }
+
+        mRecording.NoteLookUp( structure.mHandle );
+
+        const auto *native{ core::checked_cast<rhi::IAccelerationStructure *>( mRecording.GetResources().Get( structure.mHandle ).mResource.GetPtr() ) };
+
+        return native ? native->GetAddress() : 0;
+    }
+
     auto PassContext::GetUAV( FGTextureHandle texture, core::u32 mip ) -> core::u32 {
         return mRecording.GetDescriptors().GetStorageIndex( *mRecording.LookUpTexture( texture ), mip );
     }
@@ -537,7 +549,12 @@ namespace mikoto::renderer {
 
     auto ShaderContext::Bind( FGPipelineHandle pipeline ) -> void {
         auto &resource{ mRecording.GetResources().Get( pipeline.mHandle ) };
-        auto *native{ core::checked_cast<rhi::IPipeline *>( resource.mResource.GetPtr() ) };
+        Bind( rhi::PipelineHandle{ resource.mResource } );
+    }
+
+    auto ShaderContext::Bind( rhi::PipelineHandle pipeline ) -> void {
+        auto *native{ pipeline.GetPtr() };
+        MKT_ASSERT( native, "Bind a pipeline that exists." );
 
         if ( !mRecording.IsBindless() ) {
             mRecording.GetCommands().BindPipeline( native );
@@ -636,6 +653,64 @@ namespace mikoto::renderer {
             .mAccessAfter = rhi::BarrierAccessFlagsBits::ShaderStorageRead | rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
         } );
         mRecording.GetCommands().SetBarrier( barrier );
+    }
+
+    auto ComputeContext::WaitForArguments() -> void {
+        rhi::BarrierDescription barrier{};
+        barrier.mMemory.push_back( rhi::MemoryBarrierDescription{
+            .mStageBefore = rhi::PipelineStageFlagsBits::ComputeShader,
+            .mAccessBefore = rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
+            .mStageAfter = rhi::PipelineStageFlagsBits::DrawIndirect | rhi::PipelineStageFlagsBits::ComputeShader,
+            .mAccessAfter = rhi::BarrierAccessFlagsBits::IndirectCommandRead | rhi::BarrierAccessFlagsBits::ShaderStorageRead | rhi::BarrierAccessFlagsBits::ShaderStorageWrite,
+        } );
+        mRecording.GetCommands().SetBarrier( barrier );
+    }
+
+    // The declared use each state of a texture in a compute task stands for.
+    static auto GetComputeScope( bool sampled ) -> FGBarrierHistory {
+        FGResourceTrack track{};
+        track.mStages.push_back( FGPipelineStage::eComputeShader );
+        track.mAccess = sampled ? FGResourceAccess::eRead : FGResourceAccess::eWrite;
+
+        return GetUseScope( FGResourceType::eTexture, track );
+    }
+
+    auto ComputeContext::SetTextureSampled( const FGTextureHandle texture, const bool sampled ) -> void {
+        mRecording.GetCommands().SetBarrier( MakeTextureBarrier( mRecording.GetTexture( texture ), GetComputeScope( !sampled ), GetComputeScope( sampled ) ) );
+    }
+
+    // Compute work before the copy, and after it.
+    static auto MakeCopyBarrier( bool before ) -> rhi::BarrierDescription {
+        const auto shader{ rhi::BarrierAccessFlagsBits::ShaderStorageRead | rhi::BarrierAccessFlagsBits::ShaderStorageWrite };
+        const auto copy{ rhi::BarrierAccessFlagsBits::TransferRead | rhi::BarrierAccessFlagsBits::TransferWrite };
+
+        rhi::BarrierDescription barrier{};
+        barrier.mMemory.push_back( rhi::MemoryBarrierDescription{
+            .mStageBefore = before ? rhi::PipelineStageFlagsBits::ComputeShader : rhi::PipelineStageFlagsBits::Copy,
+            .mAccessBefore = before ? shader : copy,
+            .mStageAfter = before ? rhi::PipelineStageFlagsBits::Copy : rhi::PipelineStageFlagsBits::ComputeShader,
+            .mAccessAfter = before ? copy : shader,
+        } );
+
+        return barrier;
+    }
+
+    auto ComputeContext::WriteBuffer( const FGBufferHandle buffer, const core::usize offset, const void *data, const core::usize bytes ) -> void {
+        if ( !data || bytes == 0 ) {
+            return;
+        }
+
+        auto &commands{ mRecording.GetCommands() };
+        commands.SetBarrier( MakeCopyBarrier( true ) );
+        commands.Write( mRecording.GetBuffer( buffer ), offset, data, bytes );
+        commands.SetBarrier( MakeCopyBarrier( false ) );
+    }
+
+    auto ComputeContext::ReadBuffer( const FGBufferHandle buffer, rhi::BufferHandle destination ) -> void {
+        auto &commands{ mRecording.GetCommands() };
+        commands.SetBarrier( MakeCopyBarrier( true ) );
+        commands.Copy( mRecording.GetBuffer( buffer ), destination.GetPtr() );
+        commands.SetBarrier( MakeCopyBarrier( false ) );
     }
 
     auto ComputeContext::DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void {
@@ -772,6 +847,41 @@ namespace mikoto::renderer {
         mRecording.GetCommands().DispatchRays( { .mWidth = width, .mHeight = height } );
     }
 
+    auto RayTracingContext::MeasureClusters( const eastl::span<const rhi::ClusterGeometry> clusters, const rhi::BufferHandle &sizes,
+        const rhi::QueryPoolHandle &answered ) -> void {
+        auto &commands{ mRecording.GetCommands() };
+        auto readback{ sizes };
+        auto time{ answered };
+        auto measured{ commands.GetOwningDevice()->CreateBuffer( rhi::BufferCreateDescription{}
+            .SetName( "Ray-Tracing Cluster Sizes" )
+            .SetByteSize( readback->GetSizeBytes() )
+            .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
+            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureStorage | rhi::BufferUsageFlagsBits::CopySource ) ) };
+
+        commands.MeasureClusters( clusters, measured.GetPtr() );
+        commands.Copy( measured.GetPtr(), readback.GetPtr() );
+        commands.SetBarrier( rhi::BarrierDescription{}.AddBuffer( rhi::BufferBarrierDescription{}
+            .SetBuffer( readback.GetPtr() )
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::Copy )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::TransferWrite )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::Host )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::HostRead ) ) );
+        commands.WriteTimestamp( time.GetPtr(), 0 );
+    }
+
+    auto RayTracingContext::BuildClusters( const eastl::span<const rhi::ClusterGeometry> clusters, const eastl::span<const rhi::AccelStructureHandle> bottomLevels ) -> void {
+        auto &commands{ mRecording.GetCommands() };
+        eastl::vector<rhi::AccelStructureBuild> builds{};
+        builds.reserve( bottomLevels.size() );
+
+        for ( auto structure: bottomLevels ) {
+            builds.push_back( { .mStructure = structure.GetPtr() } );
+        }
+
+        commands.BuildClusters( clusters );
+        commands.Build( builds );
+    }
+
     // A bottom level reads its vertices and indices through device addresses, so a range past
     // its buffers is not caught by the driver: the GPU faults and the device is lost. Refuse it
     // here; the caller reports the error and skips tracing.
@@ -840,7 +950,8 @@ namespace mikoto::renderer {
     auto RayTracingContext::BuildAccelerationStructures(
         FGAccelerationStructureHandle handle,
         eastl::span<const FGAccelerationSource> sources,
-        eastl::span<const FGAccelerationGeometry> geometries ) -> void {
+        eastl::span<const FGAccelerationGeometry> geometries,
+        const bool usesPartitions ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto &commands{ mRecording.GetCommands() };
@@ -898,7 +1009,10 @@ namespace mikoto::renderer {
             const auto same{ geometry.mRevision ? byRevision.find( geometry.mRevision ) : byRevision.end() };
             auto &entry{ cached.emplace_back() };
 
-            if ( same != byRevision.end() && same->second.CanReuse( geometry ) ) {
+            if ( geometry.mIsMadeElsewhere ) {
+                entry.mStructure = geometry.mBottomLevel;
+            }
+            else if ( same != byRevision.end() && same->second.CanReuse( geometry ) ) {
                 entry = same->second;
             }
             else {
@@ -988,9 +1102,26 @@ namespace mikoto::renderer {
             storage.mCompactions.push_back( eastl::move( compaction ) );
         }
 
-        auto structure{ device->CreateAccelStructure( top ) };
-        const rhi::AccelStructureBuild scene{ .mStructure = structure.GetPtr() };
-        commands.Build( { &scene, 1 } );
+        rhi::AccelStructureHandle structure{};
+
+        if ( usesPartitions && RayScenePartitions::IsSupported( *device ) ) {
+            eastl::vector<const rhi::IAccelerationStructure *> rebuilt{};
+
+            for ( const auto &build: builds ) {
+                rebuilt.push_back( build.mStructure );
+            }
+
+            structure = storage.mPartitions.Build( commands, top.mInstances, rebuilt );
+        }
+        else {
+            storage.mPartitions.Clear();
+        }
+
+        if ( !structure ) {
+            structure = device->CreateAccelStructure( top );
+            const rhi::AccelStructureBuild scene{ .mStructure = structure.GetPtr() };
+            commands.Build( { &scene, 1 } );
+        }
 
         // Publishing the result keeps descriptor allocation lazy until its first shader use.
         resources.SetResource( handle.mHandle, structure );

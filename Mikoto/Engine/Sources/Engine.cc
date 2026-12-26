@@ -165,12 +165,6 @@ namespace mikoto::engine {
             MKT_THROW_LOGIC_ERROR( "Engine initialization is already in progress" );
         }
 
-#if MIKOTO_MODULE_RENDERER
-        if ( mEnableAllSubsystems && !mWindow ) {
-            MKT_THROW_INVALID_ARGUMENT( "Engine rendering subsystems require a window" );
-        }
-#endif
-
         MKT_CORE_LOGGER_DEBUG( "Initializing Engine..." );
 
         try {
@@ -184,7 +178,11 @@ namespace mikoto::engine {
                 PushService<FileService>( false, filesystem::FileServiceCreateInfo{} );
 
 #if MIKOTO_MODULE_AUDIO
-                PushService<AudioService>( false, audio::AudioServiceCreateInfo{} );
+                PushService<AudioService>( false, audio::AudioServiceCreateInfo{
+                    .mDevice = {
+                        .mIsSilent = !mWindow,
+                    },
+                } );
 #endif
 
                 PushService<RuntimeConsole>( false, RuntimeConsoleCreateInfo{} );
@@ -253,7 +251,7 @@ namespace mikoto::engine {
                 PushService<renderer::RenderSystem>( true, renderer::RenderSystemCreateInfo{
                     .mWindow = mWindow,
                     .mPresentMode = renderer::rhi::PresentMode::eVSync,
-                    .mApi = mWindow->GetApi(),
+                    .mApi = mWindow ? mWindow->GetApi() : renderer::rhi::GraphicsAPI::eNull,
                 } );
 #endif
 

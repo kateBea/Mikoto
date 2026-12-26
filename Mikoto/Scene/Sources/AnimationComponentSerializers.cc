@@ -18,7 +18,6 @@
 
 #include <Animation/AnimationWorld.hh>
 #include <Animation/Animator.hh>
-#include <Animation/KeyframeClip.hh>
 #include <Animation/Utility.hh>
 
 #include <Assets/AssetRegistryService.hh>
@@ -86,10 +85,6 @@ namespace mikoto::scene {
         YAML::Node node;
         node["AnimatorID"] = component.GetAnimatorID();
         emitter << node;
-    }
-
-    static auto SerializeComponent( const KeyframeAnimationComponent &component, YAML::Emitter &emitter ) -> void {
-        emitter << component.mClip.EncodeKeyframeClip();
     }
 
     auto AnimatorArchive::Read( const YAML::Node &node ) -> bool {
@@ -214,15 +209,6 @@ namespace mikoto::scene {
         };
     }
 
-    static auto ReadKeyframes( const ComponentReader &reader ) -> ComponentInstaller {
-        KeyframeClip clip{};
-        clip.DecodeKeyframeClip( reader.mNode );
-
-        return [clip = eastl::move( clip )]( ComponentTarget &target ) {
-            target.mActor.AddComponent<KeyframeAnimationComponent>().mClip = clip;
-        };
-    }
-
     // The copy of an animator, made the first time the hierarchy being duplicated uses it and owned
     // by that actor.
     static auto CopyAnimator( ComponentCopy &copy, const Animator &original, core::u64 sourceID ) -> core::u64 {
@@ -307,6 +293,55 @@ namespace mikoto::scene {
         }
     }
 
+    static auto SerializeComponent( const SequencePlayerComponent &component, YAML::Emitter &emitter ) -> void {
+        YAML::Node node{};
+        node["SequencePath"] = component.mSequence.GetC_Str();
+        node["PlayOnStart"] = component.mPlayOnStart;
+        node["Loops"] = component.mLoops;
+        node["Speed"] = component.mSpeed;
+        node["DisablesInput"] = component.mDisablesInput;
+
+        for ( const auto &binding: component.mBindings ) {
+            YAML::Node entry{};
+            entry["Name"] = binding.mName.c_str();
+            entry["Actor"] = binding.mActor;
+            node["Bindings"].push_back( entry );
+        }
+
+        emitter << node;
+    }
+
+    static auto ReadSequencePlayer( const ComponentReader &reader ) -> ComponentInstaller {
+        const auto &node{ reader.mNode };
+        SequencePlayerComponent player{
+            .mPlayOnStart = node["PlayOnStart"].as<bool>( true ),
+            .mLoops = node["Loops"].as<bool>( false ),
+            .mSpeed = glm::max( node["Speed"].as<core::f32>( 1.0f ), 0.0f ),
+            .mDisablesInput = node["DisablesInput"].as<bool>( false ),
+        };
+
+        if ( const auto &path{ node["SequencePath"] }; path && path.IsScalar() && !path.Scalar().empty() ) {
+            player.mSequence = filesystem::Path{ path.Scalar() };
+        }
+
+        for ( const auto &entry: node["Bindings"] ) {
+            player.mBindings.push_back( {
+                .mName = eastl::string{ entry["Name"].as<std::string>( "" ).c_str() },
+                .mActor = entry["Actor"].as<core::u64>( 0 ),
+            } );
+        }
+
+        return InstallComponent( eastl::move( player ) );
+    }
+
+    static auto ReconnectSequencePlayer( ActorReferences &references ) -> void {
+        if ( references.mActor.HasComponent<SequencePlayerComponent>() ) {
+            for ( auto &binding: references.mActor.GetComponent<SequencePlayerComponent>().mBindings ) {
+                binding.mActor = references.mFind( binding.mActor );
+            }
+        }
+    }
+
     auto AddAnimationSerializers( ComponentSerializers &serializers ) -> void {
         serializers.Add( {
             .mKey = "AnimatorComponent",
@@ -319,13 +354,14 @@ namespace mikoto::scene {
         } );
 
         serializers.Add( {
-            .mKey = "KeyframeAnimationComponent",
-            .mHas = &HasComponentToWrite<KeyframeAnimationComponent>,
+            .mKey = "SequencePlayerComponent",
+            .mHas = &HasComponentToWrite<SequencePlayerComponent>,
             .mWrite = []( ComponentWriter &writer ) {
-                SerializeComponent( writer.mActor.GetComponent<KeyframeAnimationComponent>(), writer.mOutput );
+                SerializeComponent( writer.mActor.GetComponent<SequencePlayerComponent>(), writer.mOutput );
             },
-            .mRead = &ReadKeyframes,
-            .mCopy = &CopyComponent<KeyframeAnimationComponent>,
+            .mRead = &ReadSequencePlayer,
+            .mCopy = &CopyComponent<SequencePlayerComponent>,
+            .mReconnect = &ReconnectSequencePlayer,
         } );
 
         serializers.Add( {

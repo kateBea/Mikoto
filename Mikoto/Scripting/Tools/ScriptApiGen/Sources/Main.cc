@@ -43,6 +43,7 @@ namespace mikoto::scriptgen {
         { "mikoto.d.luau", &WriteLuauTypes },
         { "ScriptApi.g.cs", &WriteCSharp },
         { "MikotoScriptApi.g.hh", &WriteNative },
+        { "AnimatableProperties.g.cc", &WriteAnimatableProperties },
         { "ScriptingApi.md", &WriteMarkdown },
     };
 

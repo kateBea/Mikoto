@@ -77,8 +77,9 @@ namespace mikoto::renderer {
     // combined samplers); D3D11 and D3D12 take HLSL that their backends compile.
     // reorder: the device runs shader execution reordering, which ray generation then uses.
     // rayQueries: the device has inline ray queries, which ray generation's visibility rays use.
+    // clusters: rays may hit clusters, whose identity shaders have to ask for.
     // macros: the variant's own, after the backend's.
-    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage, bool reorder, bool rayQueries,
+    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage, bool reorder, bool rayQueries, bool clusters,
         eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderTargetDescription {
         shaders::ShaderTargetDescription target{};
 
@@ -113,6 +114,9 @@ namespace mikoto::renderer {
                 }
                 if ( rayQueries && stage == ShaderType::eRayGeneration ) {
                     target.mMacros.push_back( { "MKT_INLINE_RAY_QUERIES" } );
+                }
+                if ( clusters && ( IsRayTracingStage( stage ) || stage == ShaderType::eCompute ) ) {
+                    target.mMacros.push_back( { "MKT_CLUSTER_RAYS" } );
                 }
                 break;
             case GraphicsAPI::eOpenGL:
@@ -335,12 +339,20 @@ namespace mikoto::renderer {
         return mDevice && isEnabled( GpuFeatureSupportFlagsBits::RayTracingPipelines ) && isEnabled( GpuFeatureSupportFlagsBits::RayQueries );
     }
 
+    auto ShaderLibrary::UsesClusterStructures() const -> bool {
+        return mDevice && mDevice->GetRayTracingLimits().mClusterTriangles != 0;
+    }
+
     auto ShaderLibrary::SetDevice( IGpuDevice *device ) -> void {
         const std::lock_guard lock{ mMutex };
         mDevice = device;
     }
 
     auto ShaderLibrary::Resolve( eastl::string_view uri ) const -> filesystem::Path {
+        if ( const filesystem::Path path{ uri }; path.IsAbsolutePath() ) {
+            return path;
+        }
+
         return filesystem::PathBuilder{}.SetPath( mRootPath ).SetPath( eastl::string{ uri } ).Build();
     }
 
@@ -359,18 +371,73 @@ namespace mikoto::renderer {
         return found != mVariants.end() ? found : nullptr;
     }
 
+    auto ShaderLibrary::SetProjectPath( const filesystem::Path &path ) -> void {
+        const std::lock_guard lock{ mMutex };
+        mProjectPath = path;
+    }
+
+    auto ShaderLibrary::Forget( const filesystem::Path &path ) -> void {
+        const std::lock_guard lock{ mMutex };
+        const auto file{ path.GetAbsolute() };
+
+        eastl::erase_if( mVariants, [&]( const Variant &variant ) {
+            return variant.mPath == path || eastl::any_of( variant.mMacros.begin(), variant.mMacros.end(), [&]( const shaders::ShaderMacro &macro ) {
+                return macro.mName == kUserFileMacro && macro.mValue.find( file ) != eastl::string::npos;
+            } );
+        } );
+    }
+
+    auto ShaderLibrary::MakeRequest( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint,
+        eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderCompileRequest {
+        shaders::ShaderCompileRequest request{
+            .mSourcePath{ path.GetAbsolute() },
+            .mEntryPoint = eastl::string{ entryPoint },
+            .mTarget = GetCompileTarget( mApi, stage, UsesExecutionReordering(), UsesInlineRayQueries(), UsesClusterStructures(), macros ),
+        };
+
+        const auto isUserFile{ [&]( const shaders::ShaderMacro &macro ) {
+            return macro.mName == kUserFileMacro;
+        } };
+
+        if ( !path.IsAbsolutePath() && eastl::none_of( macros.begin(), macros.end(), isUserFile ) ) {
+            return request;
+        }
+
+        request.mFresh = true;
+
+        if ( const std::lock_guard lock{ mMutex }; !mProjectPath.IsEmpty() ) {
+            request.mTarget.mSearchPaths.push_back( mProjectPath.GetAbsolute() );
+        }
+
+        return request;
+    }
+
+    auto ShaderLibrary::Reflect( const filesystem::Path &path ) -> shaders::ShaderReflection {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        if ( !mCompiler ) {
+            MKT_THROW_RUNTIME_ERROR( "There is no shader compiler." );
+        }
+
+        auto request{ MakeRequest( path, ShaderType::eCompute, "main", {} ) };
+
+        // Vulkan's layout is the C layout that both APIs load parameters with. Asked for HLSL, Slang would report a
+        // constant buffer's padding.
+        request.mTarget.mTarget = shaders::ShaderTarget::eSPIRV;
+        request.mTarget.mProfile = "spirv_1_6";
+        request.mTarget.mMacros = { { "MKT_SUPPORT_VULKAN" } };
+
+        return mCompiler->Reflect( request );
+    }
+
     auto ShaderLibrary::CompileNative( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint,
         eastl::span<const shaders::ShaderMacro> macros, eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode {
         if ( !mCompiler ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}' is not cached and no shader compiler was given.", path.GetPath() ) );
         }
 
-        const auto target{ GetCompileTarget( mApi, stage, UsesExecutionReordering(), UsesInlineRayQueries(), macros ) };
-        auto compiled{ mCompiler->Compile( shaders::ShaderCompileRequest{
-            .mSourcePath{ path.GetAbsolute() },
-            .mEntryPoint = eastl::string{ entryPoint },
-            .mTarget = target,
-        } ) };
+        const auto request{ MakeRequest( path, stage, entryPoint, macros ) };
+        auto compiled{ mCompiler->Compile( request ) };
 
         if ( dependencies ) {
             *dependencies = eastl::move( compiled.mDependencies );
@@ -378,7 +445,7 @@ namespace mikoto::renderer {
 
         return NativeShaderCode{
             .mCode = eastl::move( compiled.mCode ),
-            .mLanguage = GetLanguage( target.mTarget ),
+            .mLanguage = GetLanguage( request.mTarget.mTarget ),
             .mStage = stage,
             .mEntryPoint = eastl::string{ entryPoint },
             .mSourceName = eastl::string{ path.GetPath() },
@@ -404,7 +471,7 @@ namespace mikoto::renderer {
 
         if ( mCacheShaders ) {
             identity = string::Format( "mktshader|{}|{}|{}|{}|{}", filesystem::CacheDirectories::GetKey( path ).c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
-                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage, UsesExecutionReordering(), UsesInlineRayQueries(), macros ) ).c_str() : "" ).c_str();
+                mCompiler ? mCompiler->GetTargetKey( MakeRequest( path, stage, entryPoint, macros ).mTarget ).c_str() : "" ).c_str();
 
             auto name{ filesystem::CacheDirectories::GetEntryName( path.GetStem(), identity.c_str() ) };
             name.append( kCacheExtension.data(), kCacheExtension.size() );

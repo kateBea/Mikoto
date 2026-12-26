@@ -376,6 +376,14 @@ namespace mikoto::renderer::vulkan {
             supported |= GpuFeatureSupportFlagsBits::OpacityMicromaps;
         }
 
+        if ( accelerationStructures && IsExtensionAvailable( VK_NV_CLUSTER_ACCELERATION_STRUCTURE_EXTENSION_NAME ) && mClusterFeatures.clusterAccelerationStructure ) {
+            supported |= GpuFeatureSupportFlagsBits::ClusterStructures;
+        }
+
+        if ( accelerationStructures && IsExtensionAvailable( VK_NV_PARTITIONED_ACCELERATION_STRUCTURE_EXTENSION_NAME ) && mPartitionFeatures.partitionedAccelerationStructure ) {
+            supported |= GpuFeatureSupportFlagsBits::PartitionedTopLevels;
+        }
+
         if ( IsExtensionAvailable( VK_EXT_MESH_SHADER_EXTENSION_NAME ) && mMeshFeatures.meshShader ) {
             supported |= GpuFeatureSupportFlagsBits::MeshShaders;
             if ( mMeshFeatures.taskShader ) {
@@ -491,6 +499,16 @@ namespace mikoto::renderer::vulkan {
                 physicalDevice.mFeatures13.pNext = &physicalDevice.mMicromapFeatures;
             }
 
+            if ( physicalDevice.IsExtensionAvailable( VK_NV_CLUSTER_ACCELERATION_STRUCTURE_EXTENSION_NAME ) ) {
+                physicalDevice.mClusterFeatures.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = &physicalDevice.mClusterFeatures;
+            }
+
+            if ( physicalDevice.IsExtensionAvailable( VK_NV_PARTITIONED_ACCELERATION_STRUCTURE_EXTENSION_NAME ) ) {
+                physicalDevice.mPartitionFeatures.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = &physicalDevice.mPartitionFeatures;
+            }
+
             vkGetPhysicalDeviceFeatures2( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mFeatures2 ) );
             physicalDevice.mFeatures = physicalDevice.mFeatures2.features;
 
@@ -506,6 +524,8 @@ namespace mikoto::renderer::vulkan {
             physicalDevice.mFaultFeatures.pNext = nullptr;
             physicalDevice.mReorderFeatures.pNext = nullptr;
             physicalDevice.mMicromapFeatures.pNext = nullptr;
+            physicalDevice.mClusterFeatures.pNext = nullptr;
+            physicalDevice.mPartitionFeatures.pNext = nullptr;
 
             // Adapter identity, limits and memory heaps are also independent of requests.
             vkGetPhysicalDeviceProperties( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mProperties ) );

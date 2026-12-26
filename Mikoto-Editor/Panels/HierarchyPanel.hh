@@ -39,6 +39,9 @@
 
 namespace mikoto::editor {
 
+    /** An actor dragged from the Hierarchy: its id. */
+    inline constexpr core::cstr kEntityDragPayload{ "MIKOTO_ENTITY" };
+
     struct EditorState;
 
     /** What the Hierarchy panel is made with. */

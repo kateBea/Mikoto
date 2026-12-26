@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <exception>
 
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
@@ -98,6 +99,15 @@ namespace mikoto::scripting::api {
      * full length, so a caller whose buffer was too small calls again with a larger one.
      */
     auto CopyString( const eastl::string &text, char *buffer, std::uint32_t capacity, std::uint32_t *length ) -> void;
+
+    /** A memory argument. */
+    MKT_NODISCARD inline auto ToBytes( const void *data, std::uint32_t size ) -> eastl::span<const core::ubyte> {
+        return { static_cast<const core::ubyte *>( data ), data ? size : 0u };
+    }
+
+    /** Copies @p bytes into the caller's buffer, cut to fit. @p length gets the full size, so a caller asks first with
+     * no buffer. */
+    auto CopyBytes( const eastl::vector<core::ubyte> &bytes, void *buffer, std::uint32_t capacity, std::uint32_t *length ) -> void;
 
     /** Copies references to @p actors into @p buffer up to @p capacity and reports the full
      * count, so a caller with too small a buffer can call again.

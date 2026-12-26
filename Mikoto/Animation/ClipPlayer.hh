@@ -91,6 +91,8 @@ namespace mikoto::animation {
         eastl::string mName{};
         core::f32 mDuration{};
         ClipSettings mSettings{};
+        /** Of a clip with a file of its own, which it reads from. */
+        core::Ref<asset::Animation> mAsset{};
         /** By armature; one the clip has nothing for rests. */
         eastl::vector<Track> mTracks{};
         eastl::unique_ptr<RootPath> mRootPath{};
@@ -109,7 +111,7 @@ namespace mikoto::animation {
         /** Null when neither has a clip of the name. It stays where it is while this lives. */
         MKT_NODISCARD auto Find( eastl::string_view name ) -> const CharacterClip *;
         /** A clip asset, for the armatures it fits. */
-        MKT_NODISCARD auto Add( const asset::Animation &animation ) -> const CharacterClip *;
+        MKT_NODISCARD auto Add( const core::Ref<asset::Animation> &animation ) -> const CharacterClip *;
 
     private:
         // [Internal usage]

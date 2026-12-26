@@ -36,9 +36,20 @@ namespace mikoto::editor {
 
         auto RenderGamePreview( core::f32 timeStep ) -> void;
 
+        /** Updates the worlds of the other players, once the first one's is. */
+        auto UpdateGuests( core::f32 timeStep ) -> void;
+
         auto StartPlay() -> void;
 
         auto StopPlay() -> void;
+
+    private:
+        // [Internal usage]
+        /** Hosts the running game and lets the other players in, who start from @p snapshot too. */
+        auto StartGuests( const filesystem::Path &snapshot ) -> void;
+        auto JoinGuest( PlayGuest &guest, core::u32 index ) -> void;
+        auto StopGuests() -> void;
+        auto RenderGuests( renderer::SceneRenderSettings settings ) -> void;
 
     private:
         EditorContext &mContext;

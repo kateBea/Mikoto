@@ -46,6 +46,10 @@ struct StartupOptions {
     mikoto::core::i32 mWidth{ 1280 };
     mikoto::core::i32 mHeight{ 720 };
     bool mFullscreen{};
+
+    fs::path mScene{};
+    runtime::NetworkStart mNetwork{};
+
     bool mShowHelp{};
 };
 
@@ -79,6 +83,17 @@ MKT_NODISCARD static auto ReadDimension( eastl::string_view text ) -> mikoto::co
     }
 
     return dimension;
+}
+
+MKT_NODISCARD static auto ReadPort( eastl::string_view text ) -> mikoto::core::u16 {
+    mikoto::core::u16 port{};
+    const auto [end, error]{ std::from_chars( text.data(), text.data() + text.size(), port ) };
+
+    if ( error != std::errc{} || end != text.data() + text.size() || port == 0 ) {
+        MKT_THROW_RUNTIME_ERROR( "A port is a number from 1 to 65535." );
+    }
+
+    return port;
 }
 
 // TODO: Update to use Argument Parser
@@ -136,6 +151,23 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
         }
         else if ( option == "--fullscreen" ) {
             options.mFullscreen = true;
+        }
+        else if ( option == "--scene" ) {
+            const auto text{ value() };
+            options.mScene = fs::u8path( text.begin(), text.end() );
+        }
+        else if ( option == "--server" ) {
+            options.mNetwork.mRole = multiplayer::NetworkRole::eServer;
+        }
+        else if ( option == "--host" ) {
+            options.mNetwork.mRole = multiplayer::NetworkRole::eHost;
+        }
+        else if ( option == "--connect" ) {
+            options.mNetwork.mRole = multiplayer::NetworkRole::eClient;
+            options.mNetwork.mAddress = value();
+        }
+        else if ( option == "--port" ) {
+            options.mNetwork.mPort = ReadPort( value() );
         }
         else {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Unknown option: {}", option ) );
@@ -221,7 +253,9 @@ auto main( int argc, char** argv ) -> int {
 
         if ( options.mShowHelp ) {
             std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12] [--width N] [--height N] [--fullscreen]\n"
-                         "              [--resources DIRECTORY] [--package NEW_DIRECTORY]\n"
+                         "              [--resources DIRECTORY] [--package NEW_DIRECTORY] [--scene FILE]\n"
+                         "              [--server | --host | --connect ADDRESS[:PORT]] [--port N]\n"
+                         "--server runs the game for others without a window or a graphics card, --host also plays.\n"
                          "Without --project, loads game.yaml beside the executable. --package creates a distributable game folder.\n";
             return 0;
         }
@@ -244,17 +278,26 @@ auto main( int argc, char** argv ) -> int {
 
         project.Deserialize( filesystem::Path{ options.mProject } );
 
+        if ( !options.mScene.empty() ) {
+            const auto directory{ fs::absolute( options.mProject ).parent_path() };
+            project.SetScenePath( filesystem::Path{ options.mScene.is_absolute() ? options.mScene : directory / options.mScene } );
+        }
+
         if ( !options.mPackageDirectory.empty() ) {
             runtime::PackageGame( project, executable, options.mResources, options.mPackageDirectory );
             std::cout << "Game packaged at " << options.mPackageDirectory << '\n';
             return 0;
         }
 
-        windows = eastl::make_unique<platform::WindowsService>( platform::WindowsServiceCreateInfo{} );
-        windows->Initialize();
-        auto* window{ CreateGameWindow( *windows, project, options ) };
+        platform::IWindow *window{};
 
-        app = eastl::make_unique<runtime::RuntimeApp>( window, project );
+        if ( options.mNetwork.mRole != multiplayer::NetworkRole::eServer ) {
+            windows = eastl::make_unique<platform::WindowsService>( platform::WindowsServiceCreateInfo{} );
+            windows->Initialize();
+            window = CreateGameWindow( *windows, project, options );
+        }
+
+        app = eastl::make_unique<runtime::RuntimeApp>( window, project, options.mNetwork );
         app->Init();
         app->Run();
         cleanup();

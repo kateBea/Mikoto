@@ -158,20 +158,27 @@ namespace mikoto::physics {
             return;
         }
 
-        auto &registry{ mScene.GetRegistry() };
-
         for ( auto &[entity, state]: mCharacters ) {
-            if ( !state.mCharacter.IsValid() ) {
-                continue;
-            }
-
-            auto &component{ registry.get<scene::CharacterControllerComponent>( entity ) };
-
-            // A jump is applied by the first step after the request, or dropped if that step
-            // finds the character off the ground.
-            const PhysicsCharacterMove move{ .mVelocity = component.GetMoveVelocity(), .mJump = component.ConsumeJump(), .mLayer = registry.get<scene::TagComponent>( entity ).GetLayer() };
-            mCharacterSimulation->MoveCharacter( state.mCharacter, component, move, step );
+            MoveCharacter( entity, state, step );
         }
+    }
+
+    auto PhysicsSceneBridge::MoveCharacter( const entt::entity entity, CharacterState &state, const core::f32 step ) -> void {
+        if ( !state.mCharacter.IsValid() ) {
+            return;
+        }
+
+        auto &registry{ mScene.GetRegistry() };
+        auto &component{ registry.get<scene::CharacterControllerComponent>( entity ) };
+
+        // A jump is applied by the first step after the request, or dropped if that step
+        // finds the character off the ground.
+        const PhysicsCharacterMove move{
+            .mVelocity = component.GetMoveVelocity(),
+            .mJump = component.ConsumeJump(),
+            .mLayer = registry.get<scene::TagComponent>( entity ).GetLayer(),
+        };
+        mCharacterSimulation->MoveCharacter( state.mCharacter, component, move, step );
     }
 
     // Per step: record the character's pose and ground state. Present writes the scene,
@@ -181,17 +188,75 @@ namespace mikoto::physics {
             return;
         }
 
-        auto &registry{ mScene.GetRegistry() };
-
         for ( auto &[entity, state]: mCharacters ) {
-            if ( !state.mCharacter.IsValid() ) {
-                continue;
-            }
-
-            const auto character{ mCharacterSimulation->ReadCharacter( state.mCharacter ) };
-            state.mPreviousPose = state.mSimulatedPose;
-            state.mSimulatedPose = character.mPose;
-            registry.get<scene::CharacterControllerComponent>( entity ).SetGrounded( character.mGrounded );
+            ReadCharacter( entity, state );
         }
+    }
+
+    auto PhysicsSceneBridge::ReadCharacter( const entt::entity entity, CharacterState &state ) -> void {
+        if ( !state.mCharacter.IsValid() ) {
+            return;
+        }
+
+        const auto character{ mCharacterSimulation->ReadCharacter( state.mCharacter ) };
+        state.mPreviousPose = state.mSimulatedPose;
+        state.mSimulatedPose = character.mPose;
+        mScene.GetRegistry().get<scene::CharacterControllerComponent>( entity ).SetGrounded( character.mGrounded );
+    }
+
+    auto PhysicsSceneBridge::SetCharacterState( const entt::entity entity, const PhysicsCharacterState &state ) -> void {
+        const auto found{ mCharacters.find( entity ) };
+
+        if ( found == mCharacters.end() || !found->second.mCharacter.IsValid() ) {
+            return;
+        }
+
+        FinishStep();
+        mCharacterSimulation->SetCharacterState( found->second.mCharacter, state );
+        found->second.mPreviousPose = state.mPose;
+        found->second.mSimulatedPose = state.mPose;
+        mScene.GetRegistry().get<scene::CharacterControllerComponent>( entity ).SetGrounded( state.mGrounded );
+    }
+
+    auto PhysicsSceneBridge::StepCharacter( const entt::entity entity, const core::f32 step ) -> void {
+        if ( const auto found{ mCharacters.find( entity ) }; found != mCharacters.end() ) {
+            FinishStep();
+            MoveCharacter( entity, found->second, step );
+            ReadCharacter( entity, found->second );
+        }
+    }
+
+    auto PhysicsSceneBridge::SetCharacterOffset( const entt::entity entity, const core::float3 &offset, const core::f32 seconds ) -> void {
+        if ( const auto found{ mCharacters.find( entity ) }; found != mCharacters.end() ) {
+            found->second.mOffset = offset;
+            found->second.mOffsetSeconds = seconds;
+            found->second.mOffsetLeft = seconds;
+        }
+    }
+
+    auto PhysicsSceneBridge::ReadCharacterState( const entt::entity entity ) const -> eastl::optional<PhysicsCharacterState> {
+        const auto found{ mCharacters.find( entity ) };
+
+        if ( found == mCharacters.end() || !found->second.mCharacter.IsValid() ) {
+            return eastl::nullopt;
+        }
+
+        return mCharacterSimulation->ReadCharacter( found->second.mCharacter );
+    }
+
+    auto PhysicsSceneBridge::FindSimulatedPose( const entt::entity entity ) const -> eastl::optional<PhysicsPose> {
+        if ( const auto found{ mCharacters.find( entity ) }; found != mCharacters.end() && found->second.mCharacter.IsValid() ) {
+            return found->second.mSimulatedPose;
+        }
+
+        // Kinematic ones are where the scene puts them.
+        const auto found{ mEntityBodies.find( entity ) };
+        const auto *body{ mScene.GetRegistry().try_get<scene::RigidBodyComponent>( entity ) };
+
+        if ( found == mEntityBodies.end() || !found->second.mActor.IsValid() || !body || body->GetBodyType() != scene::RigidBodyComponent::BodyType::eDynamic ) {
+            return eastl::nullopt;
+        }
+
+        return found->second.mSimulatedPose;
     }
 }// namespace mikoto::physics

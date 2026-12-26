@@ -121,11 +121,12 @@ namespace mikoto::ui {
             return {};
         }
 
+        const auto target{ world ? world->GetScreen() : kScreenTarget };
         auto screen{ view };
         screen.mKeyboard = false;
-        service->FeedInput( kScreenTarget, screen );
+        service->FeedInput( target, screen );
 
-        const auto screenPointer{ service->WantsPointer( kScreenTarget ) };
+        const auto screenPointer{ service->WantsPointer( target ) };
         UiPanelPointer panels{};
 
         if ( world && camera ) {
@@ -135,12 +136,12 @@ namespace mikoto::ui {
         }
 
         if ( view.mKeyboard && !panels.mOverPanel ) {
-            service->FeedKeys( kScreenTarget );
+            service->FeedKeys( target );
         }
 
         return UiViewInput{
             .mPointer = screenPointer || panels.mOverElement,
-            .mKeyboard = service->WantsKeyboard( kScreenTarget ),
+            .mKeyboard = service->WantsKeyboard( target ),
         };
     }
 

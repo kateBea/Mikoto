@@ -239,6 +239,7 @@ namespace mikoto::renderer {
         mImpostorsDirty = true;
         mArena.Clear();
         mClusters.Clear();
+        mRayClusters.Clear();
         mMeshDetail.Clear();
         mDeformationFloat4s = 0;
         mRebuild = true;
@@ -1940,6 +1941,8 @@ namespace mikoto::renderer {
             SampleWind( context, scene );
             Deform( context, scene );
         } ) );
+
+        mRayClusters.Register( graph );
     }
 
     auto GeometryWorld::PrepareWorldGraph( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void {
@@ -1948,6 +1951,7 @@ namespace mikoto::renderer {
 
         // First, since it writes into the arena's mesh table.
         mClusters.Prepare( context, info, mArena );
+        mRayClusters.Prepare( mClusters );
         mDrawTablesDirty |= mMeshDetail.Update( mArena, mRecords );
         mCasterChanges.clear();
         ++mCasterChangeFrame;

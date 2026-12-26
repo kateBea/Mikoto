@@ -178,7 +178,7 @@ internal static class FieldCodec
                 default: return null;
             }
         }
-        catch (Exception exception) when (exception is InvalidOperationException or FormatException or ArgumentException or IndexOutOfRangeException or OverflowException or InvalidCastException)
+        catch (Exception exception) when (exception is InvalidOperationException or FormatException or ArgumentException or IndexOutOfRangeException or OverflowException or InvalidCastException or ScriptApiException)
         {
             // A value that no longer fits its field keeps the default.
             return null;
@@ -253,6 +253,12 @@ internal static class FieldCodec
                 return;
             case Asset asset:
                 writer.WriteStringValue(asset.Path);
+                return;
+            case ComputeShader shader:
+                writer.WriteStringValue(shader.Path);
+                return;
+            case ShaderMaterial material:
+                writer.WriteStringValue(material.Path);
                 return;
             case ScriptableAsset asset:
                 writer.WriteStringValue(asset.Path);

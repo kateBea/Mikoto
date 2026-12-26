@@ -134,6 +134,7 @@ namespace mikoto::renderer {
             bool mProbeBake{}; // a probe volume is being baked
 
             bool mGameUiLayers{};
+            UserShaderRequirements mUserShaders{};
         };
 
         /** A graph compiling on a worker thread. */

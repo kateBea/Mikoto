@@ -116,6 +116,10 @@ namespace mikoto::editor {
         auto RefreshFile( Document &document ) -> void;
         auto RefreshText( Document &document ) -> void;
         auto RefreshProblems( Document &document ) -> void;
+        auto RefreshShaderProblems( Document &document ) -> void;
+
+        // Marks their lines.
+        auto ShowProblems( Document &document ) -> void;
 
         auto SetContents( Document &document, const eastl::string &contents ) -> void;
         auto Save( Document &document ) -> bool;

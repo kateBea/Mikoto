@@ -1775,6 +1775,18 @@ namespace mikoto::renderer::d3d12 {
         copy->SetBuildRecorded( true );
     }
 
+    auto CommandList::MeasureClusters( eastl::span<const rhi::ClusterGeometry>, rhi::IBuffer* ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Clusters are unsupported by this backend." );
+    }
+
+    auto CommandList::BuildClusters( eastl::span<const rhi::ClusterGeometry> ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Clusters are unsupported by this backend." );
+    }
+
+    auto CommandList::WriteInstances( rhi::IAccelerationStructure*, eastl::span<const rhi::PartitionedInstance> ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Partitioned scenes are unsupported by this backend." );
+    }
+
     auto CommandList::RecordBarrier( const renderer::rhi::TextureBarrierDescription& desc ) -> void {
         MKT_BEGIN_PROFILER();
         CheckUse( desc.mTexture );
@@ -3641,6 +3653,9 @@ namespace mikoto::renderer::d3d12 {
             mRequestedFeatures &= ~rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps;
         }
 
+        // Only in a preview of the Agility SDK so far: scenes are built from ordinary structures.
+        mRequestedFeatures &= ~( rhi::GpuFeatureSupportFlagsBits::ClusterStructures | rhi::GpuFeatureSupportFlagsBits::PartitionedTopLevels );
+
         if ( !IsFeatureSupported( mRequestedFeatures ) ) {
             MKT_THROW_RUNTIME_ERROR( "The selected D3D12 device does not support all requested GPU features." );
         }
@@ -4952,6 +4967,10 @@ namespace mikoto::renderer::d3d12 {
     auto Device::AreOpacityMicromapsEnabled() const -> bool {
         return IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps ) &&
                IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps );
+    }
+
+    auto Device::GetRayTracingLimits() const -> rhi::RayTracingLimits {
+        return {};
     }
 
     auto Device::CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription& description ) -> renderer::rhi::OpacityMicromapHandle {

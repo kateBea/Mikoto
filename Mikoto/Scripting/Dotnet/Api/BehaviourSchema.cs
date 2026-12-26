@@ -82,6 +82,22 @@ internal static class BehaviourSchemaWriter
         }
 
         writer.WriteEndArray();
+        writer.WriteBoolean("predicts", typeof(IPredictedBehaviour).IsAssignableFrom(type));
+        writer.WriteStartArray("calls");
+
+        // By name, so every machine numbers them alike.
+        foreach (var method in behaviourClass.NetworkCalls.OrderBy(method => method.Name, StringComparer.Ordinal))
+        {
+            var server = method.GetCustomAttribute<ServerCallAttribute>();
+            writer.WriteStartObject();
+            writer.WriteString("name", method.Name);
+            writer.WriteBoolean("server", server != null);
+            writer.WriteBoolean("requiresOwner", server?.RequiresOwner ?? false);
+            writer.WriteBoolean("reliable", !(server?.Unreliable ?? method.GetCustomAttribute<ClientCallAttribute>()!.Unreliable));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
         writer.WriteEndObject();
     }
 
@@ -154,6 +170,14 @@ internal static class BehaviourSchemaWriter
         }
 
         writer.WriteBoolean("hidden", info.IsDefined(typeof(HideInInspectorAttribute)));
+
+        if (info.GetCustomAttribute<ReplicatedAttribute>() is { } replicated)
+        {
+            writer.WriteBoolean("replicated", true);
+            writer.WriteBoolean("predicted", replicated.Predicted);
+            writer.WriteString("onChanged", replicated.OnChanged ?? "");
+        }
+
         writer.WriteEndObject();
     }
 }

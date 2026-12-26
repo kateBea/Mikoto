@@ -65,7 +65,8 @@ namespace mikoto::editor {
     private:
         // [Internal types]
         enum class Phase : core::u32 { eIdle, eStepping, eRendering, eDone };
-        enum class CameraSource : core::i32 { eEditor, eGame };
+        /** The last one renders the sequence that is open in the Sequencer, through its cameras. */
+        enum class CameraSource : core::i32 { eEditor, eGame, eSequence };
         enum class OutputFormat : core::i32 { eFrames, eVideo };
 
     private:
@@ -75,6 +76,8 @@ namespace mikoto::editor {
 
         auto Trace() -> void;
         auto BeginFrame() -> void;
+        /** Shows the open sequence as it is at mFrame, for the world's next step. */
+        auto ShowSequence() -> void;
         auto StopSequence() -> void;
         auto StartSequence() -> void;
         auto FinishFrame() -> void;
@@ -84,6 +87,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetFrameTime( core::u32 frame ) const -> core::f64;
 
         MKT_NODISCARD auto GetOutputFolder() const -> filesystem::Path;
+        MKT_NODISCARD auto RendersSequence() const -> bool;
         MKT_NODISCARD auto GetSourceCamera() const -> const scene::SceneCamera *;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
         MKT_NODISCARD auto GetFramePath( core::u32 frame ) const -> filesystem::Path;
@@ -109,6 +113,10 @@ namespace mikoto::editor {
 
         core::i32 mResolutionIndex{};
         core::i32 mCameraSource{};
+        /** What the open sequence shows at the frame. */
+        scene::SceneCamera mSequenceCamera{};
+        core::u64 mShownCamera{};
+        bool mWasCut{};
         core::i32 mOutputFormat{};
 
         // Length, and samples of each frame.

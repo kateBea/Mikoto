@@ -155,6 +155,29 @@ namespace mikoto::physics::jolt {
         }
     }
 
+    auto JoltCharacterSimulation::SetCharacterState( const PhysicsCharacterID character, const PhysicsCharacterState &state ) -> void {
+        const auto found{ mCharacters.find( character.mValue ) };
+
+        if ( found == mCharacters.end() ) {
+            return;
+        }
+
+        SetCharacterPose( character, state.mPose );
+
+        if ( found->second.mRigid ) {
+            found->second.mRigid->SetLinearVelocity( ToJolt( state.mVelocity ) );
+        }
+
+        if ( auto &controller{ found->second.mVirtual } ) {
+            controller->SetLinearVelocity( ToJolt( state.mVelocity ) );
+
+            // What it stands on there decides about its next move.
+            auto &system{ mWorld.GetSystem() };
+            const auto layer{ ToObjectLayer( CollisionLayer::eCharacter, found->second.mLayer ) };
+            controller->RefreshContacts( system.GetDefaultBroadPhaseLayerFilter( layer ), system.GetDefaultLayerFilter( layer ), {}, {}, mWorld.GetTempAllocator() );
+        }
+    }
+
     auto JoltCharacterSimulation::MoveCharacter( const PhysicsCharacterID character, const scene::CharacterControllerComponent &component,
         const PhysicsCharacterMove &move, const core::f32 dt ) -> void {
         const auto found{ mCharacters.find( character.mValue ) };
@@ -165,6 +188,7 @@ namespace mikoto::physics::jolt {
 
         auto &record{ found->second };
         auto &system{ mWorld.GetSystem() };
+        record.mLayer = move.mLayer;
         const auto layer{ ToObjectLayer( CollisionLayer::eCharacter, move.mLayer ) };
 
         if ( record.mVirtual ) {
@@ -279,6 +303,10 @@ namespace mikoto::physics::jolt {
         const auto pose{ record.mRigid ? ToPose( record.mRigid->GetPosition(), record.mRigid->GetRotation() )
                                        : ToPose( record.mVirtual->GetPosition(), record.mVirtual->GetRotation() ) };
 
-        return PhysicsCharacterState{ .mPose = pose, .mGrounded = controller->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround };
+        return PhysicsCharacterState{
+            .mPose = pose,
+            .mVelocity = ToFloat3( record.mRigid ? record.mRigid->GetLinearVelocity() : record.mVirtual->GetLinearVelocity() ),
+            .mGrounded = controller->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround,
+        };
     }
 }// namespace mikoto::physics::jolt

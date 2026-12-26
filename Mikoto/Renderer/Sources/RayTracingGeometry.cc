@@ -261,6 +261,39 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            // Its clusters are built elsewhere, and named when the scene is.
+            if ( instance.mVirtualMesh != kVirtualNoIndex ) {
+                const auto &mesh{ *instance.mMesh };
+                const auto center{ mesh.GetSortCenter() };
+                const auto extent{ mesh.GetBoundsExtent() };
+                const auto &transform{ instance.mTransform };
+                const auto scale{ glm::max( glm::length( float3{ transform[0] } ), glm::max( glm::length( float3{ transform[1] } ), glm::length( float3{ transform[2] } ) ) ) };
+
+                next.mClusterInstances.push_back( WorldRayTracingData::ClusterInstance{
+                    .mMesh = as<u32>( next.mMeshes.size() ),
+                    .mVirtualMesh = instance.mVirtualMesh,
+                    .mSerial = instance.mVirtualSerial,
+                    .mCenter = float3{ transform * float4{ center, 1.0f } },
+                    .mRadius = glm::length( extent ) * scale,
+                    .mScale = glm::max( scale, std::numeric_limits<f32>::min() ),
+                } );
+                sources.push_back( nullptr );
+                AppendInstance( next, transform, materialIndex, instance.mMaterial, ShapeRange{
+                    .mFirstIndex = instance.mVirtualMesh,
+                    .mFlags = kRayInstanceClusterBit,
+                    .mRevision = instance.mShapeRevision,
+                    .mMinimum = center - extent,
+                    .mMaximum = center + extent,
+                }, instance.mDecalLayers );
+                next.mMeshes.back().mIsMadeElsewhere = true;
+
+                if ( instance.mShadowOnly ) {
+                    next.mMeshes.back().mMask = kRayShadowOnlyMask;
+                }
+
+                continue;
+            }
+
             // A static mesh resident in the raster arena is traced in place. Deformed
             // shapes, and meshes the raster scene does not hold, are packed here.
             const auto *allocation{ !instance.mDeformed && mGeometry ? mGeometry->FindMeshAllocation( instance.mMesh.GetPtr() ) : nullptr };

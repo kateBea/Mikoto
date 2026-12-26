@@ -33,6 +33,7 @@
 #include <Renderer/Core/FrameDebugger.hh>
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
+#include <Renderer/UserShaders/UserShader.hh>
 
 namespace mikoto::renderer {
 
@@ -93,6 +94,9 @@ namespace mikoto::renderer {
         /** Shader modules for this device; frame graphs load through it. */
         MKT_NODISCARD auto GetShaderLibrary() -> ShaderLibrary*;
 
+        /** The project's own shaders; nullptr where they cannot run ( Direct3D 11, OpenGL, a server ). */
+        MKT_NODISCARD auto GetUserShaders() -> UserShaderLibrary *;
+
         /** Changes when shaders must be built again ( compiled materials changed ); renderers
          * rebuild their graphs when they see a new value.
          */
@@ -135,6 +139,7 @@ namespace mikoto::renderer {
         mediaplayer::VideoBitstreamCache mVideoBitstreams{};
 
         eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};
+        UserShaderLibrary mUserShaders{};
 
         // Compiled materials: the shapes last written, and when they last changed.
         std::atomic<core::u64> mShaderRevision{};

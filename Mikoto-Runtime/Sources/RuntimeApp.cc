@@ -12,7 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <atomic>
 #include <chrono>
+#include <csignal>
 #include <thread>
 #include <exception>
 
@@ -34,6 +36,10 @@
 #include <Platform/Event.hh>
 #include <Platform/Utility.hh>
 
+#include <Layers/ServerLayer.hh>
+
+#include <Physics/PhysicSystem.hh>
+
 #include <Renderer/Core/RenderSystem.hh>
 
 #include <Scripting/ScriptingService.hh>
@@ -43,11 +49,13 @@ namespace mikoto::runtime {
     using namespace core;
     using namespace renderer;
 
-    RuntimeApp::RuntimeApp( platform::IWindow* window, project::Project& project )
-        : mWindow{ window }, mProject{ &project } {
-        if ( !mWindow ) {
-            MKT_THROW_RUNTIME_ERROR( "The runtime requires a window." );
-        }
+    // Ctrl+C, or the system asking a server to end.
+    static std::atomic<bool> sStopRequested{};
+
+    RuntimeApp::RuntimeApp( platform::IWindow* window, project::Project& project, const NetworkStart &network )
+        : mWindow{ window },
+          mProject{ &project },
+          mNetwork{ network } {
     }
 
     auto RuntimeApp::Init() -> void {
@@ -65,7 +73,16 @@ namespace mikoto::runtime {
         mEngine->Initialize();
 
         InitEventCallbacks();
-        mGame = mLayers.PushLayer<RuntimeLayer>( mWindow, *mProject );
+
+        if ( !mWindow ) {
+            std::signal( SIGINT, []( int ) { sStopRequested = true; } );
+            std::signal( SIGTERM, []( int ) { sStopRequested = true; } );
+            mLayers.PushLayer<ServerLayer>( *mProject, mNetwork );
+            mNextStep = std::chrono::steady_clock::now();
+            return;
+        }
+
+        mGame = mLayers.PushLayer<RuntimeLayer>( mWindow, *mProject, mNetwork );
     }
 
     auto RuntimeApp::InitEventCallbacks() -> void {
@@ -93,14 +110,25 @@ namespace mikoto::runtime {
 #endif
 
         core::TimeService::Get()->Tick();
-        platform::PollWindowEvents();
+
+        if ( mWindow ) {
+            platform::PollWindowEvents();
+        }
+        else {
+            WaitForStep();
+        }
+
         platform::EventSystem::Get()->PollEvents();
+
+        if ( sStopRequested ) {
+            mState = engine::ApplicationStatus::eStopped;
+        }
 
         if ( !IsRunning() ) {
             return;
         }
 
-        if ( mWindow->IsMinimized() || mWindow->GetWidth() <= 0 || mWindow->GetHeight() <= 0 ) {
+        if ( mGame && ( mWindow->IsMinimized() || mWindow->GetWidth() <= 0 || mWindow->GetHeight() <= 0 ) ) {
             mGame->CancelInput();
             scripting::ScriptingService::Get()->SetPaused( true );
             return;
@@ -122,6 +150,13 @@ namespace mikoto::runtime {
 
         render->SubmitFrame();
         render->PresentFrame();
+    }
+
+    auto RuntimeApp::WaitForStep() -> void {
+        const std::chrono::duration<core::f64> step{ 1.0 / physics::PhysicSystem::Get()->GetFixedStepRate() };
+        const auto now{ std::chrono::steady_clock::now() };
+        mNextStep = eastl::max( mNextStep + std::chrono::duration_cast<std::chrono::steady_clock::duration>( step ), now );
+        std::this_thread::sleep_until( mNextStep );
     }
 
     auto RuntimeApp::Shutdown() -> void {

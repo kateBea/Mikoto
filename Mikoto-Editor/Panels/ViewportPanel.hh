@@ -216,6 +216,8 @@ namespace mikoto::editor {
         auto DrawWaterArrows() -> void;
         auto DrawDecalBoxes() -> void;
         auto DrawCameraFrustum() -> void;
+        /** Which camera the view looks through, and the way out of it. */
+        auto DrawPilotBar() -> void;
         auto DrawReflectionProbeVolumes() -> void;
         auto DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void;
 

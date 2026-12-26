@@ -1,0 +1,73 @@
+<rml>
+<head>
+    <title>Arena</title>
+    <style>
+        body {
+            width: 100%;
+            height: 100%;
+            font-family: "Open Sans";
+            font-size: 20dp;
+            color: #FFFFFF;
+            pointer-events: none;
+        }
+
+        div {
+            display: block;
+        }
+
+        .off {
+            display: none;
+        }
+
+        #crosshair {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 6dp;
+            height: 6dp;
+            margin-left: -3dp;
+            margin-top: -3dp;
+            background-color: #FFFFFFD0;
+            border: 1dp #000000A0;
+            border-radius: 4dp;
+        }
+
+        #crosshair.hit {
+            background-color: #FF5030;
+        }
+
+        #health {
+            position: absolute;
+            left: 50%;
+            bottom: 28dp;
+            width: 320dp;
+            height: 14dp;
+            margin-left: -160dp;
+            background-color: #000000A0;
+            border: 1dp #000000;
+            border-radius: 7dp;
+        }
+
+        #health-bar {
+            height: 14dp;
+            background-color: #46C060;
+            border-radius: 7dp;
+        }
+
+        #message {
+            position: absolute;
+            left: 0;
+            top: 30%;
+            width: 100%;
+            text-align: center;
+            font-size: 30dp;
+            font-effect: outline(2dp #000000);
+        }
+    </style>
+</head>
+<body>
+    <div id="crosshair"></div>
+    <div id="health"><div id="health-bar"></div></div>
+    <div id="message"></div>
+</body>
+</rml>

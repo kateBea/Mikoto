@@ -41,7 +41,20 @@ namespace mikoto::scriptgen {
 
     /** The C++ type Lua holds for a value or object type. */
     static auto HeldType( const Type &type ) -> std::string {
-        return type.mKind == TypeKind::eObject ? HandleName( type.mName ) : "abi::" + type.mName;
+        return type.mKind == TypeKind::eObject || type.mKind == TypeKind::eResource ? HandleName( type.mName ) : "abi::" + type.mName;
+    }
+
+    /** The members Lua gets: all but those of the languages' own layers. */
+    static auto GetMembers( const Type &type ) -> std::vector<const Member *> {
+        std::vector<const Member *> members{};
+
+        for ( const auto &member: type.mMembers ) {
+            if ( !member.mInternal ) {
+                members.push_back( &member );
+            }
+        }
+
+        return members;
     }
 
     static auto Atom( const std::string &name ) -> std::string {
@@ -58,7 +71,8 @@ namespace mikoto::scriptgen {
                 atoms.insert( field.mName );
             }
 
-            for ( const auto &member: type.mMembers ) {
+            for ( const auto *listed: GetMembers( type ) ) {
+                const auto &member{ *listed };
                 atoms.insert( member.mName );
             }
         }
@@ -98,6 +112,7 @@ namespace mikoto::scriptgen {
                 }
             case TypeKind::eEnum: return type.mName + "::" + EnumeratorName( value );
             case TypeKind::eValue: return GetEngineValueType( type.mName ) + "{ " + Join( SplitDefault( value ) ) + " }";
+            case TypeKind::eResource: return "core::u64{}";
             default: return "static_cast<scene::Actor *>( nullptr )";
         }
     }
@@ -117,11 +132,14 @@ namespace mikoto::scriptgen {
                     case Primitive::eU32: value = check( "core::u32" ); break;
                     case Primitive::eF32: value = check( "core::f32" ); break;
                     case Primitive::eF64: value = check( "core::f64" ); break;
+                    case Primitive::eBytes: return "CheckBytes( lua, " + position + " )";
                     default: value = check( "eastl::string_view" ); break;
                 }
                 break;
             case TypeKind::eValue: value = "FromAbi( " + check( "abi::" + type.mName ) + " )"; break;
             case TypeKind::eEnum: value = "CheckEnum<" + type.mName + ">( lua, " + position + ", " + std::to_string( type.mValues.size() ) + " )"; break;
+
+            case TypeKind::eResource: return "CheckResource<" + HandleName( type.mName ) + ">( lua, " + position + " )";
 
             // Any object argument may be nil.
             default: return "CheckActor<" + HandleName( type.mName ) + ">( lua, " + position + " )";
@@ -137,7 +155,7 @@ namespace mikoto::scriptgen {
         std::string body{};
 
         if ( function.HasSelf() ) {
-            arguments.push_back( "RequireActor( self.mReference )" );
+            arguments.push_back( function.mOwner->mKind == TypeKind::eResource ? "self.mHandle" : "RequireActor( self.mReference )" );
 
             if ( function.mOwner->mInstanced ) {
                 arguments.push_back( "self.mReference.mInstance" );
@@ -184,7 +202,8 @@ namespace mikoto::scriptgen {
         switch ( type.mKind ) {
             case TypeKind::eValue: pushed = "Push( lua, ToLuaValue<abi::" + type.mName + ">( luaResult ) )"; break;
             case TypeKind::eObject: pushed = "Push( lua, ToLua<" + HandleName( type.mName ) + ">( luaResult ) )"; break;
-            default: pushed = "Push( lua, luaResult )"; break;
+            case TypeKind::eResource: pushed = "Push( lua, ToLuaResource<" + HandleName( type.mName ) + ">( luaResult ) )"; break;
+            default: pushed = ( type.mPrimitive == Primitive::eBytes ? "PushBytes" : "Push" ) + std::string{ "( lua, luaResult )" }; break;
         }
 
         // ( result, out values... ): the result goes first, as Unity's bool Raycast( ..., out hit ).
@@ -202,7 +221,8 @@ namespace mikoto::scriptgen {
     }
 
     static auto WriteMethods( const Schema &schema, const Type &type, std::ostream &out ) -> void {
-        for ( const auto &member: type.mMembers ) {
+        for ( const auto *listed: GetMembers( type ) ) {
+            const auto &member{ *listed };
             if ( member.mKind != MemberKind::eMethod ) {
                 continue;
             }
@@ -273,7 +293,8 @@ namespace mikoto::scriptgen {
     static auto WriteFunctionTable( const Schema &schema, const Type &type, std::ostream &out ) -> bool {
         std::string entries{};
 
-        for ( const auto &member: type.mMembers ) {
+        for ( const auto *listed: GetMembers( type ) ) {
+            const auto &member{ *listed };
             if ( member.mKind == MemberKind::eMethod ) {
                 entries += "        LuaFunction{ \"" + member.mName + "\", &" + type.mName + "_" + member.mName + " },\n";
             }
@@ -304,7 +325,8 @@ namespace mikoto::scriptgen {
             }
         }
 
-        for ( const auto &member: type.mMembers ) {
+        for ( const auto *listed: GetMembers( type ) ) {
+            const auto &member{ *listed };
             const auto *function{ member.mKind == MemberKind::eProperty ? FindFunction( schema, member, setters ) : nullptr };
 
             if ( function ) {
@@ -337,7 +359,8 @@ namespace mikoto::scriptgen {
         out << "    static auto " << type.mName << "_Namecall( lua_State *lua ) -> int {\n        int atom{ -1 };\n        ( void )lua_namecallatom( lua, &atom );\n\n"
             << "        switch ( static_cast<LuaAtom>( atom ) ) {\n";
 
-        for ( const auto &member: type.mMembers ) {
+        for ( const auto *listed: GetMembers( type ) ) {
+            const auto &member{ *listed };
             if ( member.mKind == MemberKind::eMethod && !member.mStatic ) {
                 out << "            case " << Atom( member.mName ) << ": return " << type.mName << "_" << member.mName << "( lua );\n";
             }
@@ -436,6 +459,9 @@ namespace mikoto::scriptgen {
             if ( type.mKind == TypeKind::eObject ) {
                 out << "    struct " << HandleName( type.mName ) << " {\n        abi::ActorRef mReference{};\n    };\n\n";
             }
+            else if ( type.mKind == TypeKind::eResource && !type.mInternal ) {
+                out << "    struct " << HandleName( type.mName ) << " {\n        core::u64 mHandle{};\n    };\n\n";
+            }
         }
 
         // Tag 0 is userdata without a type.
@@ -445,7 +471,7 @@ namespace mikoto::scriptgen {
             if ( type.mKind == TypeKind::eValue && type.mName == kVectorType ) {
                 out << "    template<>\n    struct LuaTypeTraits<abi::Vector3> {\n        static constexpr const char *kName{ \"Vector3\" };\n    };\n\n";
             }
-            else if ( type.mKind == TypeKind::eValue || type.mKind == TypeKind::eObject ) {
+            else if ( type.mKind == TypeKind::eValue || type.mKind == TypeKind::eObject || ( type.mKind == TypeKind::eResource && !type.mInternal ) ) {
                 out << "    template<>\n    struct LuaTypeTraits<" << HeldType( type ) << "> {\n        static constexpr int kTag{ " << tag++
                     << " };\n        static constexpr const char *kName{ \"" << type.mName << "\" };\n    };\n\n";
             }
@@ -460,6 +486,14 @@ namespace mikoto::scriptgen {
             << "    auto CheckActor( lua_State *lua, int index ) -> scene::Actor * {\n"
             << "        if ( lua_isnoneornil( lua, index ) ) {\n            return nullptr;\n        }\n\n"
             << "        const auto handle{ Check<Handle>( lua, index ) };\n        return ResolveOptional( &handle.mReference );\n    }\n\n"
+            << "    /** A resource, which Lua's userdata lets go of; nil for none. */\n"
+            << "    template<typename Handle>\n"
+            << "    auto ToLuaResource( core::u64 handle ) -> std::optional<Handle> {\n"
+            << "        return handle != 0 ? std::optional<Handle>{ Handle{ handle } } : std::nullopt;\n    }\n\n"
+            << "    /** A resource argument's number; 0 for nil. */\n"
+            << "    template<typename Handle>\n"
+            << "    auto CheckResource( lua_State *lua, int index ) -> core::u64 {\n"
+            << "        return lua_isnoneornil( lua, index ) ? core::u64{} : Check<Handle>( lua, index ).mHandle;\n    }\n\n"
             << "    /** An engine value as the ABI struct Lua holds. */\n"
             << "    template<typename Abi, typename Engine>\n"
             << "    auto ToLuaValue( const Engine &value ) -> Abi {\n        Abi result{};\n        ToAbi( value, result );\n        return result;\n    }\n\n"
@@ -516,12 +550,18 @@ namespace mikoto::scriptgen {
                         << ", .mFunctions = " << functions( type.mName ) << " } );\n";
                     break;
                 case TypeKind::eValue:
+                case TypeKind::eResource:
                 case TypeKind::eObject: {
+                    if ( type.mInternal ) {
+                        break;
+                    }
+
                     const auto isValue{ type.mKind == TypeKind::eValue };
                     out << "        RegisterLuaType( lua, { .mName = \"" << type.mName << "\", .mTag = " << ( type.mName == kVectorType ? "kLuaVectorTag" : "LuaTypeTraits<" + HeldType( type ) + ">::kTag" )
-                        << ", .mIsObject = " << ( isValue ? "false" : "true" ) << ",\n            .mIndex = &" << type.mName << "_Index, .mNamecall = &" << ( isValue ? "CallLuaTypeTable" : type.mName + "_Namecall" )
+                        << ", .mIsObject = " << ( type.mKind == TypeKind::eObject ? "true" : "false" ) << ",\n            .mIndex = &" << type.mName << "_Index, .mNamecall = &" << ( isValue ? "CallLuaTypeTable" : type.mName + "_Namecall" )
                         << ", .mNewIndex = " << pointer( type.mName, "NewIndex" ) << ", .mConstructor = " << pointer( type.mName, "New" ) << ", .mFunctions = " << functions( type.mName )
-                        << ", .mExtend = " << ( isValue && IsArithmetic( type ) ? "&ExtendLua" + type.mName : "nullptr" ) << " } );\n";
+                        << ", .mExtend = " << ( isValue && IsArithmetic( type ) ? "&ExtendLua" + type.mName : "nullptr" )
+                        << ( type.mKind == TypeKind::eResource ? ", .mRelease = &ReleaseLuaResource" : "" ) << " } );\n";
                     break;
                 }
                 default: break;
@@ -542,6 +582,7 @@ namespace mikoto::scriptgen {
 
             switch ( type.mPrimitive ) {
                 case Primitive::eBool: return "*static_cast<const bool *>( argument )";
+                case Primitive::eI32: return "*static_cast<const core::i32 *>( argument )";
                 case Primitive::eF32: return "*static_cast<const float *>( argument )";
                 case Primitive::eString: return "static_cast<const char *>( argument )";
                 default: return "*static_cast<const abi::" + name + " *>( argument )";
@@ -588,7 +629,7 @@ namespace mikoto::scriptgen {
                 continue;
             }
 
-            if ( type.mKind != TypeKind::eStatic && type.mKind != TypeKind::eObject ) {
+            if ( type.mInternal || ( type.mKind != TypeKind::eStatic && type.mKind != TypeKind::eObject && type.mKind != TypeKind::eResource ) ) {
                 continue;
             }
 
@@ -609,12 +650,12 @@ namespace mikoto::scriptgen {
             if ( WriteProperties( schema, type, true, out ) ) {
                 written.insert( "NewIndex" );
             }
-            else if ( type.mKind == TypeKind::eObject || written.contains( "Index" ) ) {
+            else if ( type.mKind != TypeKind::eStatic || written.contains( "Index" ) ) {
                 WriteReadOnly( type, out );
                 written.insert( "NewIndex" );
             }
 
-            if ( type.mKind == TypeKind::eObject ) {
+            if ( type.mKind != TypeKind::eStatic ) {
                 WriteNamecall( schema, type, out );
             }
         }

@@ -157,6 +157,7 @@ namespace mikoto::filesystem {
         eMikoto_ParameterCollection,
         eMikoto_AnimationGraph,
         eMikoto_AnimationRig,
+        eMikoto_Sequence,
     };
 
     auto OpenInExplorer( const Path& path ) -> void;

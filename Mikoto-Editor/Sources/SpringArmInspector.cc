@@ -23,11 +23,11 @@
 
 #include <Application/PropertyWidgets.hh>
 #include <Application/SpringArmInspector.hh>
+#include <Panels/HierarchyPanel.hh>
 
 namespace mikoto::editor {
 
     // Hierarchy rows drag this payload: the actor's id.
-    static constexpr core::cstr kEntityDragPayload{ "MIKOTO_ENTITY" };
     static constexpr core::f32 kClearButtonWidth{ 24.0f };
 
     static constexpr core::f32 kLengthSpeed{ 0.05f };

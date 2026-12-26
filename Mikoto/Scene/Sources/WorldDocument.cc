@@ -60,7 +60,7 @@ namespace mikoto::scene {
     static constexpr core::i32 kSceneDocumentVersion{ 5 };
 
     // Every key that holds a file, written relative to the scene.
-    static constexpr eastl::array<eastl::string_view, 27> kAssetPathKeys{
+    static constexpr eastl::array<eastl::string_view, 28> kAssetPathKeys{
         "AnimationPath",
         "BaseColorPath",
         "BreakEffectPath",
@@ -84,6 +84,7 @@ namespace mikoto::scene {
         "PrefabPath",
         "RigPath",
         "ScriptPath",
+        "SequencePath",
         "SheetPath",
         "SkeletonPath",
         "TexturePath",
@@ -206,6 +207,7 @@ namespace mikoto::scene {
 
     auto World::SerializeText( const filesystem::Path &filename, bool copyMaterials ) const -> eastl::string {
         MKT_BEGIN_PROFILER();
+        const WorldPreviewPause pause{ *this };
         YAML::Emitter emitter{};
         ActorMaterialFiles materialFiles{ filename, copyMaterials };
         ActorMaterialTable materials{};
@@ -226,7 +228,9 @@ namespace mikoto::scene {
         emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &root: mRootEntities ) {
-            SerializeActor( emitter, root, *this, materials, materialFiles );
+            if ( !root->HasComponent<TemporaryComponent>() ) {
+                SerializeActor( emitter, root, *this, materials, materialFiles );
+            }
         }
 
         emitter << YAML::EndSeq;
@@ -263,11 +267,7 @@ namespace mikoto::scene {
         const Actor *current{ &actor };
 
         while ( current ) {
-            const auto *preview{ current->HasComponent<KeyframeAnimationComponent>()
-                ? &current->GetComponent<KeyframeAnimationComponent>() : nullptr };
-            const auto local{ preview && preview->IsPreviewing() ? preview->GetRestTransform()
-                : current->GetComponent<TransformComponent>().GetTransform() };
-            transform = local * transform;
+            transform = current->GetComponent<TransformComponent>().GetTransform() * transform;
             const auto parent{ current->GetComponent<RelationComponent>().GetParent() };
             current = parent ? world.FindByID( *parent ) : nullptr;
         }
@@ -276,6 +276,7 @@ namespace mikoto::scene {
     }
 
     auto World::CaptureHierarchy( const Actor &root ) const -> ActorArchive {
+        const WorldPreviewPause pause{ *this };
         const auto rootID{ root.GetComponent<TagComponent>().GetGuid() };
 
         if ( FindByID( rootID ) != &root ) {
@@ -398,6 +399,7 @@ namespace mikoto::scene {
 
     auto World::CaptureCell( eastl::span<const core::u64> roots ) const -> ActorArchive {
         MKT_BEGIN_PROFILER();
+        const WorldPreviewPause pause{ *this };
 
         // The scene format, restricted to these hierarchies: LoadActorDocument reads it back.
         ActorArchive cell{};
@@ -640,7 +642,7 @@ namespace mikoto::scene {
 
     auto World::LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
         const eastl::vector<material::MaterialHandle> *retainedMaterials, ActorDocumentMode mode,
-        Actor *parent, const eastl::optional<core::float4x4> &rootTransform, eastl::vector<core::u64> *createdRoots ) -> Actor * {
+        Actor *parent, const eastl::optional<core::float4x4> &rootTransform, eastl::vector<core::u64> *createdRoots, const eastl::span<const core::u64> ids ) -> Actor * {
         MKT_BEGIN_PROFILER();
 
         // Prefabs and cells join the live scene; only a replace clears it.
@@ -730,7 +732,7 @@ namespace mikoto::scene {
                 info.mName = record.mName;
                 info.mEntityType = record.mType;
                 info.mRoot = record.mParent < 0 ? nullptr : actors.at( record.mParent );
-                info.mGuid = keepFileIDs ? record.mFileID : 0;
+                info.mGuid = keepFileIDs ? record.mFileID : actors.size() < ids.size() ? ids[actors.size()] : 0;
                 auto *actor{ CreateActorDefault( info ) };
 
                 actors.push_back( actor );
@@ -808,6 +810,18 @@ namespace mikoto::scene {
                 }
 
                 root->AddComponent<PrefabInstanceComponent>( sourcePath, name.c_str() );
+
+                // Other machines make it with the same ids.
+                if ( root->HasComponent<NetworkActorComponent>() ) {
+                    root->GetComponent<NetworkActorComponent>().mPrefabActors = createdActors;
+                }
+            }
+            else {
+                for ( auto *actor: actors ) {
+                    if ( actor->HasComponent<NetworkActorComponent>() ) {
+                        actor->GetComponent<NetworkActorComponent>().mIsInScene = true;
+                    }
+                }
             }
 
             UpdateWorldTransformations();
@@ -890,6 +904,7 @@ namespace mikoto::scene {
 
     auto World::LoadCell( const ActorArchive &cell ) -> eastl::vector<core::u64> {
         MKT_BEGIN_PROFILER();
+        const WorldPreviewPause pause{ *this };
 
         eastl::vector<core::u64> roots{};
         ( void )LoadActorDocument( cell.mDocument, cell.mSourcePath, &cell.mMaterials, ActorDocumentMode::eCell, nullptr, {}, &roots );
@@ -972,7 +987,7 @@ namespace mikoto::scene {
     }
 
     auto World::InstantiateHierarchy( const ActorArchive &archive, Actor *parent,
-        const eastl::optional<core::float4x4> &rootTransform ) -> Actor * {
+        const eastl::optional<core::float4x4> &rootTransform, const eastl::span<const core::u64> ids ) -> Actor * {
         if ( parent && FindByID( parent->GetComponent<TagComponent>().GetGuid() ) != parent ) {
             MKT_THROW_INVALID_ARGUMENT( "Prefab parent belongs to another world." );
         }
@@ -982,7 +997,7 @@ namespace mikoto::scene {
         checked.RebuildMetadata();
         auto document{ YAML::Clone( archive.mDocument ) };
         document["PrefabRoot"] = checked.mRootActorID;
-        return LoadActorDocument( document, archive.mSourcePath, &archive.mMaterials, ActorDocumentMode::ePrefab, parent, rootTransform );
+        return LoadActorDocument( document, archive.mSourcePath, &archive.mMaterials, ActorDocumentMode::ePrefab, parent, rootTransform, nullptr, ids );
     }
 
     auto ActorArchive::GetStorageDocument( const filesystem::Path &filename ) const -> YAML::Node {
@@ -1054,6 +1069,7 @@ namespace mikoto::scene {
 
     auto World::DuplicateActor( Actor *other ) -> Actor * {
         MKT_BEGIN_PROFILER();
+        const WorldPreviewPause pause{ *this };
 
         if ( !other || other->mRegistry != &mRegistry || !other->IsValid() ) {
             return nullptr;

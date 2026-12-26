@@ -80,6 +80,10 @@ namespace mikoto::renderer {
         bool mReflectionsEnabled{};
         bool mGlobalIlluminationEnabled{};
         bool mTraceOutputsReady{};
+
+        // What rays meet.
+        VirtualRayStatistics mClusters{};          /**< zeros while they meet none */
+        RayScenePartitionStatistics mPartitions{}; /**< zeros while the scene is built as a whole */
     };
 
     /** The size of ray-traced indirect light over a picture of the given size. */
@@ -211,6 +215,18 @@ namespace mikoto::renderer {
             }
         };
 
+        /** An instance made of a virtual mesh's clusters. */
+        struct ClusterInstance {
+            core::u32 mMesh{}; /**< index into GeometryData::mMeshes */
+            core::u32 mVirtualMesh{};
+            core::u64 mSerial{};
+
+            // How much detail it needs.
+            core::float3 mCenter{};
+            core::f32 mRadius{};
+            core::f32 mScale{ 1.0f }; /**< its largest */
+        };
+
         /** A world's meshes as rays see them. */
         struct GeometryData {
             // Shapes whose vertices never change.
@@ -222,6 +238,7 @@ namespace mikoto::renderer {
             // Shapes rewritten when they move.
             eastl::vector<DeformedShape> mDeformedShapes{};
             eastl::vector<SurfaceShape> mSurfaceShapes{};
+            eastl::vector<ClusterInstance> mClusterInstances{};
             core::u32 mDeformedFloat4s{};
 
             eastl::vector<Instance> mInstances{};
@@ -262,6 +279,10 @@ namespace mikoto::renderer {
         core::u32 mDeformSettle{};     /**< runs after the last change, so previous rows catch up */
         bool mDeformedValid{};         /**< the deformed buffer holds the current packed layout */
         bool mSurfacesValid{};         /**< its surface regions do too */
+
+        core::u64 mClusterRevision{}; /**< VirtualRayGeometry::GetRevision that the scene was built with */
+        core::u64 mClusterChanges{};  /**< counts the builds that put other clusters into the scene */
+        bool mHasPartitions{};        /**< how the scene was built */
 
         // Storage, shared by the world's views.
         eastl::shared_ptr<FGSharedBufferStorage> mAttributes{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -314,6 +335,9 @@ namespace mikoto::renderer {
             rhi::TextureHandle environment, float environmentScale ) -> void;
 
         auto SetMeshesVisible( bool visible ) -> void;
+
+        /** Builds the scene for other passes that trace it, also when this module traces nothing. */
+        auto SetSceneRequired( bool required ) -> void { mIsSceneRequired = required; }
         /** Static meshes are traced from this module's arenas instead of a CPU copy. */
         auto SetGeometryManager( GeometryModule &geometry ) -> void;
         /** Terrains are traced from the grid this module generates on the GPU. */
@@ -408,6 +432,9 @@ namespace mikoto::renderer {
             return mAovs;
         }
 
+        /** What rays meet; after RegisterBuildPass. */
+        MKT_NODISCARD auto GetSceneAccelerationStructure() const -> FGAccelerationStructureHandle { return mSceneAccelerationStructure; }
+
         /** Latest ray tracing exception message, cleared by successful frame preparation. */
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
@@ -430,10 +457,10 @@ namespace mikoto::renderer {
             core::float4 mShutter{};                             // xyz its position, w nonzero for motion blur
 
             glm::uvec4 mFrame{};
-            core::float2 mPadding{};
+            core::u64 mScene{};// PassContext::GetRayScene
 
             core::u32 mOutput{};
-            core::u32 mSceneIndex{};
+            core::u32 mPadding{};
             glm::uvec4 mOptions{};
 
             // Scene buffers.
@@ -502,7 +529,8 @@ namespace mikoto::renderer {
             core::u64 mAmbientLight{};           // the light around the camera ( AmbientLightFrame ), or zero
             core::u64 mProbeBake{};              // the probes to bake ( ProbeBakeFrame ), or zero
             core::u64 mWeather{};                // rain, wet ground and snow ( WeatherModule ), or zero
-            core::u64 mWeatherPadding{};
+            core::u64 mGeometry{};               // the view's GeometrySceneRecord, or zero without clusters
+            core::float4 mClusterDetail{};       // GeometryModule::GetAllowedError
         };
 
         // Mirrors SceneRecord; 16-byte multiple so the records that follow stay aligned.
@@ -775,6 +803,15 @@ namespace mikoto::renderer {
          * @return True if any surface was rewritten. */
         auto WriteSurfaces( ComputeContext &context, const SurfaceSources &sources ) -> bool;
 
+        /** Puts the latest structures of clusters into the scene. @return True if any is another. */
+        auto UpdateClusterInstances() -> bool;
+        /** Has the clusters in memory that rays of this view need. */
+        auto RequestClusters() -> void;
+        MKT_NODISCARD auto UsesClusters() const -> bool;
+
+        /** What hits on clusters read. */
+        auto DeclareClusterReads( FGTask &task, FGPipelineStage stage, FrameGraph &graph ) const -> void;
+
         auto PrepareFrameUpload( TransferContext &context ) -> void;
         auto PrepareGeometryUpload( TransferContext &context ) -> void;
         auto CapturePositionHistory( PositionHistory &history ) -> void;
@@ -902,6 +939,7 @@ namespace mikoto::renderer {
         core::u64 mTopologyHash{};
         core::u64 mTopologyRevision{};
         core::u64 mSeenDeformedRevision{};// shared deformed revision this view's accumulation reflects
+        core::u64 mSeenClusterChanges{};  // and WorldRayTracingData::mClusterChanges
         const scene::World *mDenoiserScene{};
 
         // Geometry buffers.
@@ -910,6 +948,7 @@ namespace mikoto::renderer {
         FGBufferHandle mArenaAttributeBuffer{};
         FGBufferHandle mArenaIndexBuffer{};
         FGBufferHandle mDeformedBuffer{};
+        FGBufferHandle mGeometrySceneBuffer{};
 
         FGPipelineHandle mDeformPipeline{};
         FGPipelineHandle mSurfacePipeline{};
@@ -948,7 +987,7 @@ namespace mikoto::renderer {
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedGrassMaterials{};// keyed by terrain entity
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedHairMaterials{}; // keyed by groom entity
 
-        const GeometryModule *mGeometry{};
+        GeometryModule *mGeometry{};
         const TerrainModule *mTerrain{};
         material::SurfaceMaterialHandle mTerrainMaterial{};
 
@@ -996,6 +1035,7 @@ namespace mikoto::renderer {
         FGBufferHandle mEnvironmentDistributionBuffer{};
 
         FGAccelerationStructureHandle mSceneAccelerationStructure{};
+        bool mIsSceneRequired{};
 
         BufferUploadBatch mGeometryUploads{};
         BufferUploadBatch mFrameUploads{};

@@ -78,6 +78,11 @@ namespace mikoto::renderer {
             text += string::Format( "Frame: {}\nScene: {}\n", mFrameIndex, mReportedScene.empty() ? "(none)" : mReportedScene.c_str() );
         } );
 
+        // Nobody looks at a dedicated server.
+        if ( mApi == rhi::GraphicsAPI::eNull ) {
+            return;
+        }
+
         // Physics draws its debug view through this ( physics::IPhysicsDebugRenderer ); the
         // renderer owns the GPU side.
         mPhysicsDebugRenderer = PhysicsDebugRendererSimple::Create( PhysicsDebugRendererSimpleCreateInfo{}
@@ -110,6 +115,7 @@ namespace mikoto::renderer {
         }
 
         // Modules release their device objects before the context destroys the device.
+        mUserShaders.Clear();
         mShaderLibrary.reset();
 
         mContext->Shutdown();
@@ -137,7 +143,7 @@ namespace mikoto::renderer {
             mCompiledShapesChanged = now;
         }
 
-        if ( revision == mCompiledShapesWritten || now - mCompiledShapesChanged < kSettleTime || !mShaderLibrary ) {
+        if ( mApi == rhi::GraphicsAPI::eNull || revision == mCompiledShapesWritten || now - mCompiledShapesChanged < kSettleTime || !mShaderLibrary ) {
             return;
         }
 
@@ -182,6 +188,7 @@ namespace mikoto::renderer {
         }
 
         mVideoBitstreams.Purge();
+        mUserShaders.Update();
 
         const auto beforeAcquire{ std::chrono::steady_clock::now() };
         mCpuPrepareMilliseconds = std::chrono::duration<core::f64, std::milli>( beforeAcquire - prepareStart ).count();
@@ -230,6 +237,10 @@ namespace mikoto::renderer {
 
     auto RenderSystem::GetShaderLibrary() -> ShaderLibrary * {
         return mShaderLibrary.get();
+    }
+
+    auto RenderSystem::GetUserShaders() -> UserShaderLibrary * {
+        return GetGpuDevice()->GetDescriptorHeap() ? &mUserShaders : nullptr;
     }
 
     auto RenderSystem::GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple * {
@@ -360,6 +371,8 @@ namespace mikoto::renderer {
             { "device_feature_ray_queries", Bits::RayQueries },
             { "device_feature_shader_execution_reordering", Bits::ShaderExecutionReordering },
             { "device_feature_opacity_micromaps", Bits::OpacityMicromaps },
+            { "device_feature_cluster_structures", Bits::ClusterStructures },
+            { "device_feature_partitioned_top_levels", Bits::PartitionedTopLevels },
             { "device_feature_mesh_shaders", Bits::MeshShaders },
             { "device_feature_task_shaders", Bits::TaskShaders },
             { "device_feature_mesh_shader_queries", Bits::MeshShaderQueries },

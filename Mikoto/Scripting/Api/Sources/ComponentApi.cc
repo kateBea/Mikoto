@@ -207,6 +207,22 @@ namespace mikoto::scripting::api {
         return RequireCamera( self ).IsMainCamera();
     }
 
+    auto Camera::GetPriority( scene::Actor &self ) -> core::i32 {
+        return RequireCamera( self ).GetPriority();
+    }
+
+    auto Camera::SetPriority( scene::Actor &self, const core::i32 value ) -> void {
+        RequireCamera( self ).SetPriority( value );
+    }
+
+    auto Camera::GetBlendTime( scene::Actor &self ) -> core::f32 {
+        return RequireCamera( self ).GetBlendTime();
+    }
+
+    auto Camera::SetBlendTime( scene::Actor &self, const core::f32 value ) -> void {
+        RequireCamera( self ).SetBlendTime( RequireFinite( value ) );
+    }
+
     // Changes one of the camera's depth of field settings; the camera keeps them in range.
     template<typename Change>
     static auto EditDepthOfField( scene::Actor &self, Change &&change ) -> void {
@@ -1292,6 +1308,32 @@ namespace mikoto::scripting::api {
         auto parameters{ surface.GetOpenPbr() };
         material::SetOpenPbrEmissionRadiance( parameters, core::float3{ value } );
         surface.SetOpenPbr( parameters );
+    }
+
+    auto Renderer::GetMetalness( scene::Actor &self ) -> core::f32 {
+        return RequireSurface( self ).GetOpenPbr().mBase.mMetalness;
+    }
+
+    auto Renderer::SetMetalness( scene::Actor &self, core::f32 value ) -> void {
+        auto &surface{ RequireOwnSurface( self ) };
+        auto parameters{ surface.GetOpenPbr() };
+        parameters.mBase.mMetalness = glm::clamp( RequireFinite( value ), 0.0f, 1.0f );
+        surface.SetOpenPbr( parameters );
+    }
+
+    auto Renderer::GetRoughness( scene::Actor &self ) -> core::f32 {
+        return RequireSurface( self ).GetOpenPbr().mSpecular.mRoughness;
+    }
+
+    auto Renderer::SetRoughness( scene::Actor &self, core::f32 value ) -> void {
+        auto &surface{ RequireOwnSurface( self ) };
+        auto parameters{ surface.GetOpenPbr() };
+        parameters.mSpecular.mRoughness = glm::clamp( RequireFinite( value ), 0.0f, 1.0f );
+        surface.SetOpenPbr( parameters );
+    }
+
+    auto TakeOwnSurface( scene::Actor &actor ) -> material::SurfaceMaterial & {
+        return RequireOwnSurface( actor );
     }
 
 }// namespace mikoto::scripting::api

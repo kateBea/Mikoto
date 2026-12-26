@@ -77,6 +77,7 @@
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/HistoryPanel.hh>
 #include <Panels/GpuProfilerPanel.hh>
+#include <Panels/NetworkPanel.hh>
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/RendererPanel.hh>
 #include <Panels/ScriptGraphPanel.hh>
@@ -109,6 +110,8 @@
 #include <Layers/EditorLayer.hh>
 
 #include <Panels/AnimationGraphPanel.hh>
+#include <Panels/SequencerPanel.hh>
+#include <Panels/ShaderPanel.hh>
 #include <Panels/ClipSettingsPanel.hh>
 #include <Panels/RigPanel.hh>
 #include <Panels/AudioProfilerPanel.hh>
@@ -616,6 +619,10 @@ namespace mikoto::editor {
                 mContext.mPanelRegistry.Get<GpuProfilerPanel>()->SetVisible( true );
             }
 
+            if ( EditorMenuItem( imgui::widget::LocalizedLabel( "network_panel_title", "Network" ).c_str() ) ) {
+                mContext.mPanelRegistry.Get<NetworkPanel>()->SetVisible( true );
+            }
+
             if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_console", "Console" ).c_str(), "Ctrl+Shift+C" ) ) {
                 mContext.mPanelRegistry.Get<RuntimeConsolePanel>()->FocusCommandInput();
             }
@@ -632,6 +639,22 @@ namespace mikoto::editor {
                 bool visible{ panel->IsVisible() };
 
                 if ( EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_pass_visualizer", "Pass Visualizer" ).c_str(), nullptr, &visible ) ) {
+                    panel->SetVisible( visible );
+                }
+            }
+
+            if ( auto *panel{ mContext.mPanelRegistry.Get<ShaderPanel>() } ) {
+                bool visible{ panel->IsVisible() };
+
+                if ( EditorMenuItem( imgui::widget::LocalizedLabel( "shader_panel_title", "Shaders" ).c_str(), nullptr, &visible ) ) {
+                    panel->SetVisible( visible );
+                }
+            }
+
+            if ( auto *panel{ mContext.mPanelRegistry.Get<SequencerPanel>() } ) {
+                bool visible{ panel->IsVisible() };
+
+                if ( EditorMenuItem( imgui::widget::LocalizedLabel( "sequencer_title" ).c_str(), nullptr, &visible ) ) {
                     panel->SetVisible( visible );
                 }
             }

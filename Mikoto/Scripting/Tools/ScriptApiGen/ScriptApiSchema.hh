@@ -30,6 +30,9 @@ namespace mikoto::scriptgen {
         eEnum,
         eStatic,
         eObject,
+
+        /** Something a script holds by a number and lets go of ( a GPU buffer ): "kind: resource". */
+        eResource,
     };
 
     enum class Primitive {
@@ -39,7 +42,9 @@ namespace mikoto::scriptgen {
         eU32,
         eF32,
         eF64,
+        eU64, /**< only for calls the languages' own layers make: Lua's numbers are too coarse for it */
         eString,
+        eBytes, /**< plain memory: C#'s spans, C++'s spans, Lua's buffer or a table of numbers */
     };
 
     struct Field {
@@ -72,6 +77,7 @@ namespace mikoto::scriptgen {
         std::string mDoc{};
         bool mReadOnly{};
         bool mStatic{};
+        bool mInternal{}; /**< as a type's */
     };
 
     /** Something the engine calls on a script class ( Unity's Awake, Update, OnTriggerEnter ). */
@@ -107,6 +113,9 @@ namespace mikoto::scriptgen {
 
         /** Scripts derive from it, and the engine sends it the messages. */
         bool mInheritable{};
+
+        /** For the languages' own layers: internal in C#, absent in Lua and the reference. */
+        bool mInternal{};
 
         /**
          * An enum whose values the generator fills: "components" lists every component type

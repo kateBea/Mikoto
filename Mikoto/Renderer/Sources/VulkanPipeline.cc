@@ -478,6 +478,15 @@ namespace mikoto::renderer::vulkan {
             pipelineInfo.flags |= VK_PIPELINE_CREATE_RAY_TRACING_OPACITY_MICROMAP_BIT_EXT;
         }
 
+        VkRayTracingPipelineClusterAccelerationStructureCreateInfoNV clusterInfo{
+            .sType = VK_STRUCTURE_TYPE_RAY_TRACING_PIPELINE_CLUSTER_ACCELERATION_STRUCTURE_CREATE_INFO_NV,
+            .allowClusterAccelerationStructure = VK_TRUE,
+        };
+
+        if ( device->AreClusterStructuresEnabled() ) {
+            pipelineInfo.pNext = &clusterInfo;
+        }
+
         const auto result{ vkCreateRayTracingPipelinesKHR( device->GetDevice(), VK_NULL_HANDLE, mPipelineCache, 1, &pipelineInfo, nullptr, &mPipeline ) };
         device->ReportDeviceFault( result, "vkCreateRayTracingPipelinesKHR" );
         MKT_VK_CHECK( result );

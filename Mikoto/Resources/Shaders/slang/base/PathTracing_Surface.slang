@@ -336,6 +336,30 @@ float3 ApplyRayNormalMap( MaterialParameters material, RayMaterialTextures textu
     return dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : baseNormal;
 }
 
+#if defined( MKT_CLUSTER_RAYS )
+// Hits say which clusters rays use: the group they are in, or the finer one it was made from where it is off by more
+// than the picture allows. The straight way from the camera is the shortest a path can have taken, so a mirror never
+// makes this too coarse.
+void RequestRayClusters( InstanceRecord instance, uint triangle, float3 position ) {
+    if ( Parameters.mTextureRequests == 0 ) {
+        return;
+    }
+
+    GeometrySceneRecord scene = LoadGeometryScene( Parameters.mGeometry );
+    VirtualClusterView view = LoadRayCluster( instance, triangle );
+    if ( view.mPage == 0 ) {
+        return;
+    }
+
+    float3x3 linear = ( float3x3 )GetObjectToWorld( instance );
+    float scale = sqrt( max( dot( linear[0], linear[0] ), max( dot( linear[1], linear[1] ), dot( linear[2], linear[2] ) ) ) );
+    float allowed = Parameters.mClusterDetail.x * distance( position, Parameters.mCamera.xyz ) + Parameters.mClusterDetail.y;
+    bool isTooCoarse = LoadVirtualClusterError( scene, view ) * scale > allowed;
+    uint group = isTooCoarse ? view.mCluster.mFinerGroup : GetVirtualTriangleGroup( triangle );
+    RequestClusterGroup( Parameters.mTextureRequests, view.mMesh.mFirstGroup + group );
+}
+#endif
+
 // Everything transport needs at a hit, evaluated once per vertex: interpolated position ( with its
 // floating-point error bound ), normals, texture coordinates and their footprint, and OpenPBR's
 // parameters through textures, graph and decals. The instance places the shape's object-space
@@ -422,6 +446,12 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         surface.mAlpha = 0.0;
         return surface;
     }
+
+#if defined( MKT_CLUSTER_RAYS )
+    if ( IsClusterInstance( placement ) && !isVisibilityQuery && all( GetPathPixel() % kTextureRequestBlock == GetTextureRequestPixel( Parameters.mFrame.x ) ) ) {
+        RequestRayClusters( placement, triangle, surface.mPosition );
+    }
+#endif
 
     // Opaque visibility needs sidedness only; alpha coverage still needs textures.
     if ( isVisibilityQuery && surface.mAlphaMode == kAlphaModeOpaque ) {
@@ -628,7 +658,7 @@ void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
 #if defined( MKT_PATH_COMPUTE )
     TraceInlineRay( ray, kSurfaceRayFlags, instances, hit );
 #elif defined( MKT_SHADER_EXECUTION_REORDERING )
-    RaytracingAccelerationStructure scene = LoadRayScene( Parameters.mSceneIndex );
+    RaytracingAccelerationStructure scene = OpenRayScene( Parameters.mScene );
     HitObject hitObject = HitObject::TraceRay( scene, kSurfaceRayFlags, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride,
         kSurfaceMissShaderIndex, ray, hit );
 
@@ -649,16 +679,26 @@ void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
     // As PathTracing_ClosestHit names a hit: the instance's first global triangle plus the BLAS's.
     // The hit's distance is DXR 1.2's RayTCurrent; SPIR-V's hit object ends its ray there.
     uint instance = hitObject.GetInstanceIndex();
+    InstanceRecord record = LoadInstanceRecord( instance );
+
+#if defined( MKT_CLUSTER_RAYS )
+    // Only a hit shader learns the cluster: Slang has no way to ask an SPV_EXT_shader_invocation_reorder hit object yet.
+    if ( IsClusterInstance( record ) ) {
+        HitObject::Invoke( scene, hitObject, hit );
+        return;
+    }
+#endif
+
 #if defined( MKT_SUPPORT_D3D12 )
     hit.mDistance = hitObject.GetRayTCurrent();
 #else
     hit.mDistance = hitObject.GetRayDesc().TMax;
 #endif
-    hit.mTriangle = LoadInstanceRecord( instance ).mTriangleOffset + hitObject.GetPrimitiveIndex();
+    hit.mTriangle = GetHitTriangle( record, hitObject.GetPrimitiveIndex(), 0 );
     hit.mInstance = instance;
     hit.mBarycentrics = hitObject.GetAttributes<BuiltInTriangleIntersectionAttributes>().barycentrics;
 #else
-    TraceRay( LoadRayScene( Parameters.mSceneIndex ), kSurfaceRayFlags, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
+    TraceRay( OpenRayScene( Parameters.mScene ), kSurfaceRayFlags, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
 #endif
 }
 
@@ -669,7 +709,7 @@ void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
 // the nearest.
 void TraceInlineRay( RayDesc ray, uint flags, uint instances, inout Hit hit ) {
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
-    query.TraceRayInline( LoadRayScene( Parameters.mSceneIndex ), flags, instances, ray );
+    query.TraceRayInline( OpenRayScene( Parameters.mScene ), flags, instances, ray );
 
     while ( query.Proceed() ) {
         if ( query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE ) {
@@ -684,7 +724,11 @@ void TraceInlineRay( RayDesc ray, uint flags, uint instances, inout Hit hit ) {
     // As PathTracing_ClosestHit names a hit: the instance's first global triangle plus the BLAS's.
     uint instance = query.CommittedInstanceIndex();
     hit.mDistance = query.CommittedRayT();
-    hit.mTriangle = LoadInstanceRecord( instance ).mTriangleOffset + query.CommittedPrimitiveIndex();
+#if defined( MKT_CLUSTER_RAYS )
+    hit.mTriangle = GetHitTriangle( LoadInstanceRecord( instance ), query.CommittedPrimitiveIndex(), query.CommittedClusterID() );
+#else
+    hit.mTriangle = GetHitTriangle( LoadInstanceRecord( instance ), query.CommittedPrimitiveIndex(), 0 );
+#endif
     hit.mInstance = instance;
     hit.mBarycentrics = query.CommittedTriangleBarycentrics();
 }
@@ -786,7 +830,7 @@ RayObstacles FindObstacles( float3 origin, float3 direction, float maximum, inou
 #if defined( MKT_INLINE_RAY_QUERIES )
     RayDesc ray = { origin, 0.0, direction, maximum };
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
-    query.TraceRayInline( LoadRayScene( Parameters.mSceneIndex ), kSurfaceRayFlags, RAY_ALL_INSTANCES, ray );
+    query.TraceRayInline( OpenRayScene( Parameters.mScene ), kSurfaceRayFlags, RAY_ALL_INSTANCES, ray );
 
     while ( query.Proceed() ) {
         if ( query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE ) {
@@ -794,7 +838,11 @@ RayObstacles FindObstacles( float3 origin, float3 direction, float maximum, inou
         }
 
         uint instance = query.CandidateInstanceIndex();
-        uint triangle = LoadInstanceRecord( instance ).mTriangleOffset + query.CandidatePrimitiveIndex();
+#if defined( MKT_CLUSTER_RAYS )
+        uint triangle = GetHitTriangle( LoadInstanceRecord( instance ), query.CandidatePrimitiveIndex(), query.CandidateClusterID() );
+#else
+        uint triangle = GetHitTriangle( LoadInstanceRecord( instance ), query.CandidatePrimitiveIndex(), 0 );
+#endif
         Surface surface = EvaluateSurface( instance, triangle, query.CandidateTriangleBarycentrics(), true, -direction );
         if ( IsSurfacePassed( surface, origin, direction, query.CandidateTriangleRayT(), false ) ) {
             continue;

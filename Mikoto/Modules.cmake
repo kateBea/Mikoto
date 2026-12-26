@@ -17,7 +17,7 @@ include_guard(GLOBAL)
 # Applications request feature modules; the engine computes their transitive
 # dependencies before fetching libraries or adding implementation sources.
 set(MIKOTO_FOUNDATION_MODULES Core Math Memory Logging Filesystem Threading Platform Engine)
-set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Networking Particles Physics Project Renderer Scene Scripting Shaders Text Ui MediaPlayer)
+set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Multiplayer Networking Particles Physics Project Renderer Scene Scripting Sequencer Shaders Text Ui MediaPlayer)
 set(MIKOTO_MODULES "" CACHE STRING "Additional Mikoto feature modules (semicolon-separated)")
 
 set(MIKOTO_ANIMATION_REQUIRES Assets)
@@ -30,8 +30,12 @@ set(MIKOTO_PARTICLES_REQUIRES Assets Material Renderer Scene)
 set(MIKOTO_PHYSICS_REQUIRES Renderer Scene)
 set(MIKOTO_PROJECT_REQUIRES Scene)
 set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Shaders Text Ui)
-set(MIKOTO_SCENE_REQUIRES Animation Assets Audio Material Particles Physics Renderer Scripting Text MediaPlayer)
-set(MIKOTO_SCRIPTING_REQUIRES Scene Ui)
+set(MIKOTO_SCENE_REQUIRES Animation Assets Audio Material Particles Physics Renderer Scripting Sequencer Text MediaPlayer)
+# Games that are played together: sessions, replication and prediction over Valve's sockets.
+set(MIKOTO_MULTIPLAYER_REQUIRES Animation Assets Networking Physics Scene Scripting)
+set(MIKOTO_SCRIPTING_REQUIRES Multiplayer Scene Ui)
+# Sequences move what scripts can set; its system belongs to every world.
+set(MIKOTO_SEQUENCER_REQUIRES Animation Audio Scene Scripting Ui)
 set(MIKOTO_TEXT_REQUIRES Renderer)
 # RmlUi game UI: a service of its own, like ImGui; scripts and scenes drive it.
 set(MIKOTO_UI_REQUIRES Assets Renderer Scene Scripting)

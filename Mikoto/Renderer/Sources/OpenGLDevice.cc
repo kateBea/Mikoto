@@ -676,6 +676,10 @@ namespace mikoto::renderer::opengl {
         return renderer::rhi::AccelStructureHandle::CreateEmpty();
     }
 
+    auto Device::GetRayTracingLimits() const -> renderer::rhi::RayTracingLimits {
+        return {};
+    }
+
     auto Device::CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription & ) -> renderer::rhi::OpacityMicromapHandle {
         Unsupported( "opacity micromaps" );
 
@@ -1614,6 +1618,18 @@ namespace mikoto::renderer::opengl {
 
     auto CommandList::Compact( rhi::IAccelerationStructure *, rhi::IAccelerationStructure * ) -> void {
         MKT_THROW_RUNTIME_ERROR( "Build is unsupported by this backend." );
+    }
+
+    auto CommandList::MeasureClusters( eastl::span<const rhi::ClusterGeometry>, rhi::IBuffer * ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Clusters are unsupported by this backend." );
+    }
+
+    auto CommandList::BuildClusters( eastl::span<const rhi::ClusterGeometry> ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Clusters are unsupported by this backend." );
+    }
+
+    auto CommandList::WriteInstances( rhi::IAccelerationStructure *, eastl::span<const rhi::PartitionedInstance> ) -> void {
+        MKT_THROW_RUNTIME_ERROR( "Partitioned scenes are unsupported by this backend." );
     }
 
     auto CommandList::WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure *const>, rhi::IQueryPool *, core::u32 ) -> void {

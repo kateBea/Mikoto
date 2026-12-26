@@ -82,7 +82,7 @@ namespace mikoto::scripting {
         virtual auto Send( BehaviourMessage message, const void *argument ) -> void = 0;
 
         /** Applies saved field values ( the slot's JSON ) to the running script: the Inspector
-         * edits fields during Play, as Unity's does.
+         * edits fields during Play, as Unity's does. Fields that are left out keep what they have.
          */
         virtual auto SetFields( eastl::string_view fields ) -> void = 0;
 
@@ -90,6 +90,13 @@ namespace mikoto::scripting {
          * instance gets them. Nothing when it cannot tell ( the slot's saved fields are used ).
          */
         MKT_NODISCARD virtual auto CaptureFields() -> eastl::optional<eastl::string> = 0;
+
+        /** Calls one of the script's own methods, such as a ServerCall or what a replicated field's OnChanged names.
+         * @param arguments A JSON array in the saved form; those the method doesn't take are left out.
+         * @return What it gives back, in the saved form ( "null" for nothing ). Empty when there is no such method, when
+         * the arguments aren't what it takes, or when it failed ( logged ).
+         */
+        MKT_NODISCARD virtual auto Invoke( eastl::string_view method, eastl::string_view arguments ) -> eastl::optional<eastl::string> = 0;
 
         virtual ~IBehaviourInstance() = default;
     };

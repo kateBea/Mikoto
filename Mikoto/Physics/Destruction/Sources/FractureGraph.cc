@@ -40,6 +40,10 @@ namespace mikoto::physics {
     // A hit reaches at least a bit past the nearest bond.
     static constexpr f32 kLeastReach{ 1.5f };
 
+    // What is hit itself is held by bonds that may be out of reach. They get at least this share, 1 at the point:
+    // whatever has the energy to go through does.
+    static constexpr f32 kStruckShare{ 0.5f };
+
     static constexpr f32 kSmallestArea{ 1.0e-8f };
 
     auto GraphBond::GetToughness() const -> f32 {
@@ -117,6 +121,7 @@ namespace mikoto::physics {
 
         eastl::vector<Reached> reached{};
         f32 nearest{ eastl::numeric_limits<f32>::max() };
+        const auto struck{ FindNearestPiece( island, point ) };
 
         for ( const auto piece: mIslands[island].mPieces ) {
             for ( const auto index: GetBondsOf( piece ) ) {
@@ -137,12 +142,14 @@ namespace mikoto::physics {
         radius = glm::max( radius, nearest * kLeastReach + eastl::numeric_limits<f32>::epsilon() );
         FractureHit result{};
 
-        reached.erase( eastl::remove_if( reached.begin(), reached.end(), [radius]( const Reached &entry ) { return entry.mDistance >= radius; } ), reached.end() );
-
         for ( auto &entry: reached ) {
-            const auto share{ 1.0f - entry.mDistance / radius };
-            entry.mWeight = share * share * mBonds[entry.mBond].mArea;
+            const auto &bond{ mBonds[entry.mBond] };
+            const bool isStruck{ bond.mPieces.x == struck || bond.mPieces.y == struck };
+            const auto share{ glm::max( 1.0f - entry.mDistance / radius, isStruck ? kStruckShare : 0.0f ) };
+            entry.mWeight = share * share * bond.mArea;
         }
+
+        reached.erase( eastl::remove_if( reached.begin(), reached.end(), []( const Reached &entry ) { return entry.mWeight <= 0.0f; } ), reached.end() );
 
         for ( u32 pass{}; pass < kEnergyPasses && energy > 0.0f && !reached.empty(); ++pass ) {
             f32 total{};

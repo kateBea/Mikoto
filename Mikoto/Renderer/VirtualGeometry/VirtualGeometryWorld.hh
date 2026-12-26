@@ -50,6 +50,13 @@ namespace mikoto::renderer {
         core::f32 mErrorScale{ 1.0f }; /**< above 1 the picture asks for more than fits, so it gets less detail */
     };
 
+    /** What a cluster in memory holds, for those that build something from it. */
+    struct VirtualClusterCounts {
+        core::u32 mFinerGroup{ kVirtualNoIndex }; /**< of its mesh, as VirtualCluster::mFinerGroup */
+        core::u16 mVertices{};
+        core::u16 mTriangles{};
+    };
+
     /**
      * The virtual meshes of a world on the GPU: their tables, always whole, and a pool of pages. Views say which groups they
      * would draw ( Request ); missing ones are read on workers and appear some frames later, until then a simpler version
@@ -68,6 +75,9 @@ namespace mikoto::renderer {
         /** The groups that a view of a recent frame would draw, a bit each. */
         auto Request( eastl::span<const core::u32> groups ) -> void;
 
+        /** Asks for all that a mesh needs to be off by no more than @p error, in its own space. */
+        auto RequestDetail( core::u32 mesh, core::f32 error ) -> void;
+
         /** How much of the graphics card's memory the pages may take. The most that any view of a frame allows counts. */
         auto SetMemoryShare( core::f32 share ) -> void;
 
@@ -84,6 +94,17 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto HasMeshes() const -> bool;
         MKT_NODISCARD auto GetErrorScale() const -> core::f32;
         MKT_NODISCARD auto GetStatistics() const -> VirtualGeometryStatistics;
+
+        // One mesh, by its place in the tables.
+        MKT_NODISCARD auto GetMeshCount() const -> core::u32;
+        /** Empty for a place without a mesh. */
+        MKT_NODISCARD auto GetMesh( core::u32 mesh ) const -> const VirtualMeshHandle &;
+        /** Changes when groups of the mesh come or go, or another mesh takes its place. Zero without a mesh. */
+        MKT_NODISCARD auto GetMeshRevision( core::u32 mesh ) const -> core::u64;
+        /** Tells the meshes apart that had the same place. */
+        MKT_NODISCARD auto GetMeshSerial( core::u32 mesh ) const -> core::u64;
+        /** The clusters of a group of the mesh; none while it isn't in memory. */
+        MKT_NODISCARD auto GetClusters( core::u32 mesh, core::u32 group ) const -> eastl::span<const VirtualClusterCounts>;
 
     public:
         eastl::shared_ptr<FGSharedBufferStorage> mMeshStorage{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -108,6 +129,7 @@ namespace mikoto::renderer {
             core::u64 mLastWanted{};
             GroupState mState{};
             bool mIsPinned{};
+            eastl::vector<VirtualClusterCounts> mClusters{}; /**< once it has been read */
         };
 
         struct Mesh {
@@ -117,6 +139,7 @@ namespace mikoto::renderer {
             core::u32 mFirstGroup{};
             core::u32 mMissingPins{};
             core::u64 mSerial{}; /**< tells late pages of an earlier mesh or pool apart */
+            core::u64 mRevision{}; /**< GetMeshRevision */
         };
 
         /** A page as a worker hands it back; empty when it couldn't be read. */

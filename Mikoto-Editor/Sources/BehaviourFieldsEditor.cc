@@ -26,6 +26,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <Core/String.hh>
+
+#include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>
 
 #include <Filesystem/Path.hh>
@@ -42,9 +45,11 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/BehaviourFieldsEditor.hh>
+#include <Application/ShaderProperties.hh>
 #include <Application/ModelImport.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/ScriptClassCatalog.hh>
+#include <Panels/HierarchyPanel.hh>
 
 namespace mikoto::editor {
 
@@ -54,7 +59,6 @@ namespace mikoto::editor {
     static constexpr core::f32 kDragSpeed{ 0.05f };
     static constexpr core::f32 kIntegerDragSpeed{ 0.2f };
     static constexpr core::f32 kClearButtonWidth{ 24.0f };
-    static constexpr const char *kEntityDragPayload{ "MIKOTO_ENTITY" };
 
     // The Content Browser payload that carries each asset kind ( ContentBrowserPanel.cc ).
     static auto GetAssetPayload( eastl::string_view kind ) -> const char * {
@@ -72,6 +76,7 @@ namespace mikoto::editor {
             case scripting::BehaviourAssetKind::eScene: return "CONTENT_BROWSER_TEXT_SCENE";
             case scripting::BehaviourAssetKind::eAudioClip: return kAudioDragPayload;
             case scripting::BehaviourAssetKind::eVideo: return "CONTENT_BROWSER_VIDEO";
+            case scripting::BehaviourAssetKind::eShader: return kShaderDragPayload;
         }
 
         return nullptr;
@@ -455,14 +460,21 @@ namespace mikoto::editor {
 
             const std::string name{ field.mName.c_str() };
             auto value{ values.contains( name ) ? values[name] : nlohmann::json::parse( field.mDefault.c_str(), nullptr, false ) };
-            const auto label{ MakeLabel( field.mName ) };
+            auto label{ MakeLabel( field.mName ) };
+
+            // It travels: what the server has, everybody has.
+            if ( field.mIsReplicated ) {
+                label = string::Format( "{} {}", label, field.mIsPredicted ? ICON_MD_SWAP_CALLS : ICON_MD_LAN );
+            }
 
             ImGui::PushID( name.c_str() );
             const bool edited{ field.mList ? DrawList( label.c_str(), value, field, world )
                                            : DrawValue( PropertyLabel( label ).c_str(), value, field, world ) };
 
-            if ( !field.mTooltip.empty() && ImGui::IsItemHovered( ImGuiHoveredFlags_DelayNormal ) ) {
-                ImGui::SetTooltip( "%s", field.mTooltip.c_str() );
+            if ( ( !field.mTooltip.empty() || field.mIsReplicated ) && ImGui::IsItemHovered( ImGuiHoveredFlags_DelayNormal ) ) {
+                const auto network{ !field.mIsReplicated ? eastl::string{}
+                                                         : MKT_LOC( field.mIsPredicted ? "network_field_predicted" : "network_field_replicated" ) };
+                ImGui::SetTooltip( "%s%s%s", field.mTooltip.c_str(), field.mTooltip.empty() || network.empty() ? "" : "\n", network.c_str() );
             }
 
             ImGui::PopID();

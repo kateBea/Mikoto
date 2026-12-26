@@ -30,6 +30,7 @@
 #include <Renderer/Core/IesProfile.hh>
 #include <Renderer/Core/MeshMaterialInfo.hh>
 #include <Renderer/Core/MeshRenderData.hh>
+#include <Renderer/Core/VirtualGeometryTypes.hh>
 #include <Renderer/Rhi/Texture.hh>
 
 namespace mikoto::renderer {
@@ -201,6 +202,15 @@ namespace mikoto::renderer {
          */
         bool mPathGuidingEnabled{};
 
+        /**
+         * Rays meet dense meshes as clusters, with about the detail the picture shows, instead of a mesh of their own.
+         * Only where VirtualRayGeometry::IsSupported.
+         */
+        bool mClustersEnabled{};
+
+        /** Changes build only the part of the scene around them. Only where RayScenePartitions::IsSupported. */
+        bool mPartitionsEnabled{};
+
         /** Whether raster traces rays for diffuse indirect light at each pixel. */
         MKT_NODISCARD auto TracesIndirectLight() const -> bool;
 
@@ -236,6 +246,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kRayInstanceArenaBit{ 1u << 0 };
     inline constexpr core::u32 kRayInstanceDeformedBit{ 1u << 1 };
     inline constexpr core::u32 kRayInstanceSurfaceBit{ 1u << 2 };
+    /** Made of the clusters of a virtual mesh ( VirtualRayGeometry ), whose number stands for the first index. */
+    inline constexpr core::u32 kRayInstanceClusterBit{ 1u << 3 };
 
     /**
      * The TLAS mask of what only casts shadows: shadow rays meet every instance, the others those with the lowest
@@ -354,6 +366,10 @@ namespace mikoto::renderer {
 
         core::u32 mSlot{ ~0u }; /**< raster instance slot, for GPU deformation */
         core::u32 mDecalLayers{}; /**< the decal layers it receives ( scene::kDecalLayer* ) */
+
+        // Its clusters.
+        core::u32 mVirtualMesh{ kVirtualNoIndex };
+        core::u64 mVirtualSerial{};
 
         bool mMeshEmitter{};
         bool mDeformed{};   /**< skinned, wind-blown or displaced */

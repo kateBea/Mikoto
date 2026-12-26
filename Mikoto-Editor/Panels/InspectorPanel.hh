@@ -118,6 +118,7 @@ namespace mikoto::editor {
         auto DrawScriptPreview( const filesystem::Path &path, scripting::ScriptLanguage language ) -> void;
 
         auto DrawTextComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSequencePlayerComponentTab( scene::Actor &entity ) -> void;
         auto DrawLightComponentTab( scene::Actor &entity ) -> void;
         auto DrawDecalComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioComponentTab( scene::Actor &entity ) -> void;
@@ -129,6 +130,7 @@ namespace mikoto::editor {
         auto DrawMeshInfo( scene::MeshComponent &component ) -> void;
         auto DrawTilemapComponentTab( scene::Actor &entity ) -> void;
         auto DrawSpringArmComponentTab( scene::Actor &entity ) -> void;
+        auto DrawNetworkActorComponentTab( scene::Actor &entity ) -> void;
         auto DrawUiDocumentComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerComponentTab( scene::Actor &entity ) -> void;
         auto DrawPostProcessComponentTab( scene::Actor &entity ) -> void;

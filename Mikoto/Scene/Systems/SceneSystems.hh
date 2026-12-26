@@ -21,6 +21,10 @@
 #ifndef MIKOTO_SCENE_SYSTEMS_SCENE_SYSTEMS_HH
 #define MIKOTO_SCENE_SYSTEMS_SCENE_SYSTEMS_HH
 
+#include <EASTL/shared_ptr.h>
+
+#include <Audio/AudioMixer.hh>
+
 #include <Core/Core.hh>
 
 #include <Scene/WorldSystem.hh>
@@ -53,10 +57,6 @@ namespace mikoto::scene {
         auto OnStateChanged( World &world, WorldState previous, WorldState next ) -> void override;
 
         MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
-
-    private:
-        // [Internal usage]
-        static auto UpdateKeyframes( WorldFrame &frame ) -> void;
     };
 
     /** Refreshes the world's wind areas from their components and advances wind time and
@@ -76,6 +76,10 @@ namespace mikoto::scene {
         auto Update( WorldFrame &frame ) -> void override;
 
         MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+
+    private:
+        /** Where every sound goes while the world has no focus. */
+        eastl::shared_ptr<audio::AudioMixer> mMuted{};
     };
 
     /** Advances water simulations in every state, previews included. */

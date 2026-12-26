@@ -102,6 +102,12 @@ namespace mikoto::renderer {
         bool mMeshesVisible{ true };
     };
 
+    /** A virtual mesh that rays can meet ( VirtualRayGeometry ). */
+    struct RayClusterMesh {
+        core::u32 mVirtualMesh{};
+        core::u64 mSerial{};
+    };
+
     /** One culled stream of the camera view. */
     enum class GeometryStream : core::u32 {
         eFinal,   /**< every visible instance: shading, picking, debug views */
@@ -406,6 +412,19 @@ namespace mikoto::renderer {
         /** The version of a mesh that the arenas hold ( MeshDetail ); the mesh itself where they don't. */
         MKT_NODISCARD auto GetResidentMesh( const MeshRenderDataHandle &mesh ) const -> MeshRenderDataHandle;
         MKT_NODISCARD auto GetGeometryLayoutRevision() const -> core::u64;
+
+        // The world's clusters as rays meet them.
+        /** Rays of this frame want them. */
+        auto UseRayClusters() -> void;
+        /** What rays of a recent frame hit, a bit per group of the world. */
+        auto RequestClusters( eastl::span<const core::u32> groups ) -> void;
+        /** Has a mesh in memory with an error of no more than @p error in its own space, whether anything hits it or not. */
+        auto RequestClusterDetail( core::u32 virtualMesh, core::f32 error ) -> void;
+        /** The clusters of a mesh, given as a whole; nothing while rays can't meet them. */
+        MKT_NODISCARD auto FindRayClusters( const MeshRenderData *mesh ) const -> eastl::optional<RayClusterMesh>;
+        MKT_NODISCARD auto GetRayClusters() const -> const VirtualRayGeometry *;
+        /** What a surface may be off by in this view: x times its distance from the camera, plus y. */
+        MKT_NODISCARD auto GetAllowedError() const -> core::float2;
 
         /** Instance slot of @p entity in the world geometry, or kGeometryInvalidIndex. */
         MKT_NODISCARD auto FindInstanceSlot( entt::entity entity ) const -> core::u32;

@@ -13,6 +13,8 @@
 // limitations under the License.
 
 
+#include <Multiplayer/MultiplayerSystem.hh>
+
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Game/GameFlow.hh>
 
@@ -33,6 +35,15 @@ namespace mikoto::scripting::api {
         return *flow;
     }
 
+    // In somebody else's game the server says where everybody is.
+    static auto RequireOwnGame() -> void {
+        const auto *system{ multiplayer::MultiplayerSystem::Find( ScriptContext::RequireCurrent() ) };
+
+        if ( system && !system->IsServer() ) {
+            ThrowScriptError( "the server chooses the scene of a game that is played together" );
+        }
+    }
+
     static auto FindFlow() -> GameFlowWorldSystem * {
         auto *world{ ScriptContext::GetCurrent() };
         return world ? GameFlowWorldSystem::Find( *world ) : nullptr;
@@ -47,10 +58,12 @@ namespace mikoto::scripting::api {
     }
 
     auto SceneManager::LoadScene( eastl::string_view path, core::f32 fadeSeconds ) -> void {
+        RequireOwnGame();
         RequireFlow().LoadScene( RequirePath( path ), fadeSeconds, {} );
     }
 
     auto SceneManager::LoadSceneWithLoadingScreen( eastl::string_view path, eastl::string_view loadingScene, core::f32 fadeSeconds ) -> void {
+        RequireOwnGame();
         RequireFlow().LoadScene( RequirePath( path ), fadeSeconds, RequirePath( loadingScene ) );
     }
 

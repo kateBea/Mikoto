@@ -57,6 +57,11 @@ namespace mikoto::headertool {
         int mLine{};
     };
 
+    struct FunctionInfo {
+        std::string mName{};
+        std::vector<Specifier> mSpecifiers{};
+    };
+
     struct ClassInfo {
         /** Qualified, without the leading "::" ( "Game::Turret" ). */
         std::string mName{};
@@ -66,7 +71,7 @@ namespace mikoto::headertool {
 
         std::vector<Specifier> mSpecifiers{};
         std::vector<PropertyInfo> mProperties{};
-        std::vector<std::string> mFunctions{};
+        std::vector<FunctionInfo> mFunctions{};
 
         /** Bit i: the class declares BehaviourMessage i. */
         std::uint64_t mMessages{};

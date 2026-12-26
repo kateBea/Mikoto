@@ -251,6 +251,7 @@ namespace mikoto::renderer::rhi {
         eD3D12,
         eD3D11,
         eOpenGL,
+        eNull,          /**< No graphics card: a dedicated server. */
     };
 
 
@@ -545,6 +546,18 @@ namespace mikoto::renderer::rhi {
 
         /** Atomic operations on 64-bit numbers in buffers. On wherever the device has them; nobody requests it. */
         static constexpr GpuFeatureSupportFlags BufferInt64Atomics{ BIT_SET(18) };
+
+        /**
+         * Bottom levels put together from clusters that are built once: VK_NV_cluster_acceleration_structure.
+         * Requires RayTracingPipelines or RayQueries. Direct3D 12 has it in a preview only.
+         */
+        static constexpr GpuFeatureSupportFlags ClusterStructures{ BIT_SET(19) };
+
+        /**
+         * Top levels that build only the groups of instances that changed: VK_NV_partitioned_acceleration_structure.
+         * Requires RayTracingPipelines or RayQueries. Direct3D 12 has it in a preview only.
+         */
+        static constexpr GpuFeatureSupportFlags PartitionedTopLevels{ BIT_SET(20) };
     };
 
     /** What kind of graphics card to use. */

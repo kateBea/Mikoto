@@ -77,6 +77,9 @@ namespace mikoto::material::graph {
      */
     auto SetCollectionFloats( eastl::string_view path, eastl::string_view name, const core::float4 &value ) -> bool;
 
+    /** Drops an entry's run-time value; materials read the file's again. */
+    auto ResetCollectionValue( eastl::string_view path, eastl::string_view name ) -> void;
+
     /** Drops every run-time value; materials read the files' values again. */
     auto ClearCollectionValues() -> void;
 

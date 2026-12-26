@@ -37,7 +37,8 @@ namespace mikoto::renderer {
         static constexpr core::u32 kMaximumMaterials{ 16384 };
 
     public:
-        auto CreateResources( FrameGraph &graph, eastl::string_view name ) -> void;
+        /** @param hasClusters Makes room for a bit per group of clusters, too. */
+        auto CreateResources( FrameGraph &graph, eastl::string_view name, bool hasClusters = false ) -> void;
 
         /** After the last pass that raises a number. */
         auto RegisterReadback( FrameGraph &graph ) -> void;
@@ -48,6 +49,9 @@ namespace mikoto::renderer {
         /** Texels per unit of UV; zero where nothing on the screen shows the material. */
         MKT_NODISCARD auto GetSize( core::u32 material ) const -> core::u32;
 
+        /** The groups of clusters that shaders asked for ( VirtualGeometryWorld::Request ). */
+        MKT_NODISCARD auto GetClusterGroups() const -> eastl::span<const core::u32>;
+
     private:
         eastl::string mName{};
 
@@ -57,6 +61,8 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
 
         eastl::vector<core::u32> mSteps{};
+        eastl::vector<core::u32> mClusterGroups{};
+        core::u32 mCount{}; /**< of 32 bits */
 
         // What a new buffer holds is not a request.
         bool mIsFirst{ true };

@@ -55,6 +55,10 @@ namespace mikoto::animation {
         MKT_NODISCARD auto GetParameter( GraphID parameter, core::f32 fallback ) const -> core::f32;
         MKT_NODISCARD auto FindParameter( eastl::string_view name ) const -> const core::f32 *;
 
+        /** Every parameter's value, in the graph's order. For a trigger, how often it was set: a trigger can be used up in the
+         * frame it is set in, so a value alone would hide it. */
+        MKT_NODISCARD auto CaptureParameters() const -> eastl::vector<core::f32>;
+
         MKT_NODISCARD auto GetGraph() const -> const eastl::shared_ptr<const AnimationGraph> &;
         MKT_NODISCARD auto GetMachines() const -> eastl::span<const MachineStatus>;
         /** How much @p node counted in the last update, for the editor. */
@@ -76,6 +80,7 @@ namespace mikoto::animation {
         eastl::shared_ptr<const AnimationGraph> mGraph{};
         eastl::shared_ptr<CharacterClips> mClips{};
         eastl::vector<core::f32> mParameters{};
+        eastl::vector<core::u32> mTriggerCounts{}; /**< by parameter */
         AnimationNodeHandle mRoot{};
         AnimationOutput *mOutput{};
         eastl::vector<MachineStatus> mMachines{};

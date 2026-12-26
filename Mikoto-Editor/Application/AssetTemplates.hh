@@ -50,6 +50,10 @@ namespace mikoto::editor {
         eFont,
         eSeaState,
         eAnimationGraph,
+        eSequence,
+        eComputeShader,
+        eMaterialShader,
+        eScreenEffect,
         eCount
     };
 

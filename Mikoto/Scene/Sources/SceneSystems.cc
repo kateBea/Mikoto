@@ -42,6 +42,7 @@
 #include <Scene/Systems/DestructibleSystem.hh>
 #include <Scene/Systems/TextMeshSystem.hh>
 #include <Scene/World.hh>
+#include <Sequencer/SequencePlayerSystem.hh>
 
 #include <MediaPlayer/Video/VideoWorldSystem.hh>
 
@@ -112,8 +113,6 @@ namespace mikoto::scene {
     auto AnimationWorldSystem::Update( WorldFrame &frame ) -> void {
         MKT_BEGIN_PROFILER();
 
-        UpdateKeyframes( frame );
-
         // Sprite animations and placed decals' flipbooks step during Play only, in scaled time; so do
         // spawned decals' lifetimes. Their sheets and assets follow the components in every state.
         auto &registry{ frame.mWorld.GetRegistry() };
@@ -145,35 +144,8 @@ namespace mikoto::scene {
         }
     }
 
-    auto AnimationWorldSystem::UpdateKeyframes( WorldFrame &frame ) -> void {
-        auto &world{ frame.mWorld };
-        const bool playing{ frame.mState == WorldState::ePlaying };
-        const bool idle{ frame.mState == WorldState::eIdle };
-
-        for ( auto [handle, animation, tag]: world.GetRegistry().view<KeyframeAnimationComponent, TagComponent>().each() ) {
-            if ( !tag.IsActive() || !( playing || ( idle && animation.IsPreviewing() ) ) ) {
-                continue;
-            }
-
-            if ( auto *entity{ world.FindByHandle( handle ) } ) {
-                animation.Update( *entity, frame.mTime.mDelta );
-            }
-        }
-    }
-
     auto AnimationWorldSystem::OnStateChanged( World &world, WorldState previous, WorldState next ) -> void {
         auto &registry{ world.GetRegistry() };
-
-        // Restore previewed properties before the world is hidden or cloned for Play.
-        if ( next == WorldState::eIdle ) {
-            for ( auto [handle, animation]: registry.view<KeyframeAnimationComponent>().each() ) {
-                if ( animation.IsPreviewing() ) {
-                    if ( auto *entity{ world.FindByHandle( handle ) } ) {
-                        animation.Stop( *entity );
-                    }
-                }
-            }
-        }
 
         if ( previous == next ) {
             return;
@@ -191,16 +163,6 @@ namespace mikoto::scene {
 
         for ( auto [handle, playback]: registry.view<DecalPlayback>().each() ) {
             playback.mTime = 0.0f;
-        }
-
-        for ( auto [handle, animation]: registry.view<KeyframeAnimationComponent>().each() ) {
-            if ( auto *entity{ world.FindByHandle( handle ) } ) {
-                animation.Stop( *entity );
-
-                if ( next == WorldState::ePlaying && animation.mClip.mPlayOnStart ) {
-                    animation.Play( *entity, false );
-                }
-            }
         }
     }
 
@@ -287,7 +249,24 @@ namespace mikoto::scene {
             }
         }
 
+        // Sounds go on, unheard, and are where they should be when the focus returns.
+        const bool isHeard{ world.HasFocus() };
+
+        if ( !isHeard ) {
+            registry.clear<AudioListenerSlot>();
+
+            if ( !mMuted && device && device->IsInitialized() ) {
+                mMuted = eastl::make_shared<audio::AudioMixer>( device );
+                mMuted->Initialize();
+                mMuted->SetVolume( 0.0f, true );
+            }
+        }
+
         for ( auto [entity, transform, listenerComponent, tag]: registry.view<TransformComponent, AudioListenerComponent, TagComponent>().each() ) {
+            if ( !isHeard ) {
+                break;
+            }
+
             const auto pose{ listenerComponent.GetListeningPose( transform.GetWorldTransform(), world.GetOrigin() ) };
             auto *listener{ registry.get_or_emplace<AudioListenerSlot>( entity, pose.mPosition ).GetListener() };
 
@@ -327,6 +306,11 @@ namespace mikoto::scene {
             }
 
             auto *mixer{ output && output->HasComponent<AudioMixerComponent>() ? output->GetOrEmplace<AudioMixerBuses>().GetMixer( device ) : nullptr };
+
+            if ( !isHeard ) {
+                mixer = mMuted.get();
+                groupID = 0;
+            }
 
             if ( !source->SetOutput( mixer, mixer ? groupID : 0 ) ) {
                 source->SetOutput( nullptr );
@@ -451,6 +435,8 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kPartitionSystemName, [] { return eastl::make_unique<WorldPartitionSystem>(); } );
         WorldSystemRegistry::Register( kAnimationSystemName, [] { return eastl::make_unique<AnimationWorldSystem>(); } );
         WorldSystemRegistry::Register( kWindSystemName, [] { return eastl::make_unique<WindSystem>(); } );
+        // Before the animators, which the clips and goals of a sequence reach in the same frame.
+        sequencer::SequencePlayerSystem::Register();
         particles::RegisterParticles();
         WorldSystemRegistry::Register( kAudioSystemName, [] { return eastl::make_unique<AudioSystem>(); } );
         WorldSystemRegistry::Register( kWaterSystemName, [] { return eastl::make_unique<WaterSystem>(); } );
@@ -474,6 +460,7 @@ namespace mikoto::scene {
             WorldSystemRegistry::Unregister( name );
         }
 
+        sequencer::SequencePlayerSystem::Unregister();
         particles::UnregisterParticles();
         mediaplayer::VideoWorldSystem::Unregister();
     }

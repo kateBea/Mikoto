@@ -36,7 +36,7 @@ namespace mikoto::scripting {
 
     /** BehaviourHost.cs's BehaviourHostTable: the managed entry points, filled by Bind. */
     struct DotnetBehaviourHost {
-        static constexpr core::u32 kVersion{ 4 };
+        static constexpr core::u32 kVersion{ 5 };
 
         core::u32 mSize{ sizeof( DotnetBehaviourHost ) };
         core::u32 mHostVersion{ kVersion };
@@ -51,6 +51,7 @@ namespace mikoto::scripting {
         void ( *mSetFields )( std::intptr_t instance, const char *fields ){};
         char *( *mCaptureFields )( std::intptr_t instance ){};
         void ( *mReloadAssemblies )(){};
+        char *( *mInvoke )( std::intptr_t instance, const char *method, const char *arguments ){};
     };
 
     /**

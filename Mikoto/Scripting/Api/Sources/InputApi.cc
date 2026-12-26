@@ -21,6 +21,9 @@
 #include <Platform/KeyCodes.hh>
 #include <Platform/MouseCodes.hh>
 
+#include <Scene/World.hh>
+
+#include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/ScriptingService.hh>
 
 #include "ScriptApiImplementation.g.hh"
@@ -161,7 +164,8 @@ namespace mikoto::scripting::api {
     // shortcuts keep working ); the runtime always has it.
     static auto GetInput() -> const platform::InputSystem * {
         const auto *service{ ScriptingService::GetPtr() };
-        const auto focused{ service == nullptr || service->HasInputFocus() };
+        const auto *world{ ScriptContext::GetCurrent() };
+        const auto focused{ ( service == nullptr || service->HasInputFocus() ) && ( world == nullptr || world->IsInputEnabled() ) };
         return focused ? platform::InputSystem::GetPtr() : nullptr;
     }
 

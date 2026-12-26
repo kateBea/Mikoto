@@ -52,6 +52,12 @@ namespace mikoto::platform {
             return;
         }
 
+        // Nobody plays at a dedicated server.
+        if ( !mHandle ) {
+            mIsInitialized = true;
+            return;
+        }
+
         // SDL's gamepad subsystem also starts joystick support for wheels.
         // https://wiki.libsdl.org/SDL3/SDL_Init
         mControllerBackendInitialized = SDL_InitSubSystem( SDL_INIT_GAMEPAD );

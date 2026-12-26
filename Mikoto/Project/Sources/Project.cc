@@ -289,6 +289,8 @@ namespace mikoto::project {
         out << YAML::Key << "SpectralRendering" << YAML::Value << settings.mRayTracing.mSpectralRenderingEnabled;
         out << YAML::Key << "ShaderSpecialization" << YAML::Value << settings.mRayTracing.mShaderSpecializationEnabled;
         out << YAML::Key << "RayQueryCompute" << YAML::Value << settings.mRayTracing.mRayQueryComputeEnabled;
+        out << YAML::Key << "RayClusters" << YAML::Value << settings.mRayTracing.mClustersEnabled;
+        out << YAML::Key << "RayPartitions" << YAML::Value << settings.mRayTracing.mPartitionsEnabled;
         out << YAML::Key << "FireflyClamp" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mFireflyClamp );
         out << YAML::Key << "FireflyClampNits" << YAML::Value << settings.mRayTracing.mFireflyClampNits;
         out << YAML::Key << "Caustics" << YAML::Value << settings.mRayTracing.mCausticsEnabled;
@@ -472,6 +474,8 @@ namespace mikoto::project {
         settings.mRayTracing.mSpectralRenderingEnabled = node["SpectralRendering"].as<bool>( settings.mRayTracing.mSpectralRenderingEnabled );
         settings.mRayTracing.mShaderSpecializationEnabled = node["ShaderSpecialization"].as<bool>( settings.mRayTracing.mShaderSpecializationEnabled );
         settings.mRayTracing.mRayQueryComputeEnabled = node["RayQueryCompute"].as<bool>( settings.mRayTracing.mRayQueryComputeEnabled );
+        settings.mRayTracing.mClustersEnabled = node["RayClusters"].as<bool>( settings.mRayTracing.mClustersEnabled );
+        settings.mRayTracing.mPartitionsEnabled = node["RayPartitions"].as<bool>( settings.mRayTracing.mPartitionsEnabled );
         settings.mRayTracing.mFireflyClamp = static_cast<renderer::PathFireflyClamp>(
             glm::min( node["FireflyClamp"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::PathFireflyClamp::eAuto ) ) );
         settings.mRayTracing.mFireflyClampNits = node["FireflyClampNits"].as<core::f32>( settings.mRayTracing.mFireflyClampNits );
@@ -1182,6 +1186,7 @@ namespace mikoto::project {
                 value.mRayTracing.mRayGiMaxBounces, value.mRayTracing.mPathSamplesPerFrame, value.mRayTracing.mPathSampleBudget,
                 value.mRayTracing.mPathMaxBounces, value.mRayTracing.mPathMaxSamples, value.mRayTracing.mSpectralRenderingEnabled,
                 value.mRayTracing.mShaderSpecializationEnabled, value.mRayTracing.mRayQueryComputeEnabled,
+                value.mRayTracing.mClustersEnabled, value.mRayTracing.mPartitionsEnabled,
                 value.mRayTracing.mFireflyClamp, value.mRayTracing.mFireflyClampNits, value.mRayTracing.mCausticsEnabled,
                 value.mRayTracing.mAdaptiveSamplingEnabled, value.mRayTracing.mAdaptiveSamplingThreshold,
                 value.mRayTracing.mShadowCatcherEnabled, value.mRayTracing.mShadowCatcherHeight, value.mRayTracing.mRestirDirectEnabled,

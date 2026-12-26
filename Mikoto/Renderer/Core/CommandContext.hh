@@ -196,6 +196,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetSRV( FGTextureHandle texture ) -> core::u32;
         MKT_NODISCARD auto GetSRV( FGAccelerationStructureHandle structure ) -> core::u32;
 
+        /** What shaders find a scene for rays by ( LoadRayScene in base/RayTracing_Bindings.slang ): its address on Vulkan, which
+         * partitioned scenes have too, and its place among the descriptors on Direct3D 12. */
+        MKT_NODISCARD auto GetRayScene( FGAccelerationStructureHandle structure ) -> core::u64;
+
         MKT_NODISCARD auto GetUAV( FGBufferHandle buffer ) -> core::u32;
         /** A shader writes one mip through one index. */
         MKT_NODISCARD auto GetUAV( FGTextureHandle texture, core::u32 mip = 0 ) -> core::u32;
@@ -268,6 +272,9 @@ namespace mikoto::renderer {
 
         auto Bind( FGPipelineHandle pipeline ) -> void;
 
+        /** A pipeline the graph doesn't own, made with the device's shared layout ( DescriptorHeap::GetPipelineLayout ). */
+        auto Bind( rhi::PipelineHandle pipeline ) -> void;
+
         /** Sets the parameter block (push constants) read by following draws or dispatches.
          * Exactly sizeof( T ) bytes are pushed, so T must match the shader's block.
          */
@@ -337,6 +344,19 @@ namespace mikoto::renderer {
         /** The same for every buffer that the last dispatches wrote. */
         auto WaitForBufferWrites() -> void;
 
+        /** The same, for group counts that DispatchIndirect takes from a buffer. */
+        auto WaitForArguments() -> void;
+
+        /** Changes a texture between written, which the task declares, and sampled while it records. The task ends with every
+         *  texture written again. */
+        auto SetTextureSampled( FGTextureHandle texture, bool sampled ) -> void;
+
+        // Copies between the dispatches of one task. The buffer is one the task declares as written, and earlier
+        // dispatches are complete before the copy, and the copy before later ones.
+
+        auto WriteBuffer( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void;
+        auto ReadBuffer( FGBufferHandle buffer, rhi::BufferHandle destination ) -> void;
+
         /**
          * Denoiser state and images must be declared by the pass. These operations
          * record through the RHI and never submit work or expose native commands.
@@ -358,6 +378,12 @@ namespace mikoto::renderer {
         /** Starts one ray generation per pixel. */
         auto DispatchRays( core::u32 width, core::u32 height ) -> void;
 
+        /** Asks how large clusters get: 32 bits each go into @p sizes, a readback buffer, and @p answered, a timestamp, is written behind them. */
+        auto MeasureClusters( eastl::span<const rhi::ClusterGeometry> clusters, const rhi::BufferHandle &sizes, const rhi::QueryPoolHandle &answered ) -> void;
+
+        /** Builds clusters, then bottom levels made of them and earlier ones. */
+        auto BuildClusters( eastl::span<const rhi::ClusterGeometry> clusters, eastl::span<const rhi::AccelStructureHandle> bottomLevels ) -> void;
+
         /** Builds changed BLASes, reusing unchanged shapes, then the TLAS, and publishes it.
          * Shapes that move keep their structure: it follows them, and is built anew now and then. Shapes that
          * never change are made smaller once the graphics card knows by how much.
@@ -365,11 +391,13 @@ namespace mikoto::renderer {
          * view importing it, or owned by the graph resource), so recompiling keeps it.
          *
          * @param sources Vertex/index buffers selected by each geometry's mSource.
+         * @param usesPartitions Builds only the parts of the scene that changed ( RayScenePartitions ), where the device can.
          */
         auto BuildAccelerationStructures(
             FGAccelerationStructureHandle handle,
             eastl::span<const FGAccelerationSource> sources,
-            eastl::span<const FGAccelerationGeometry> geometries ) -> void;
+            eastl::span<const FGAccelerationGeometry> geometries,
+            bool usesPartitions = false ) -> void;
     };
 
     /** Draws. Until raster attachments are declared on the task, the task begins and ends

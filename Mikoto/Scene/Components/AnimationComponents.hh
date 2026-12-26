@@ -31,7 +31,6 @@
 #include <glm/gtx/compatibility.hpp>
 #include <glm/gtx/quaternion.hpp>
 
-#include <Animation/KeyframeClip.hh>
 
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
@@ -41,56 +40,6 @@
 
 namespace mikoto::scene {
     class Actor;
-
-    /**
-     * Authored clip data is copied/serialized. Playback and preview snapshots
-     * belong to this scene instance, never to a shared imported model asset.
-     */
-    class KeyframeAnimationComponent {
-    public:
-        KeyframeAnimationComponent() = default;
-        KeyframeAnimationComponent( const KeyframeAnimationComponent &other );
-        KeyframeAnimationComponent( KeyframeAnimationComponent && ) noexcept = default;
-
-        auto operator=( const KeyframeAnimationComponent &other ) -> KeyframeAnimationComponent &;
-        auto operator=( KeyframeAnimationComponent && ) noexcept -> KeyframeAnimationComponent & = default;
-
-        auto Pause() -> void;
-        auto Stop( Actor &entity ) -> void;
-        auto Apply( Actor &entity ) const -> void;
-        auto Play( Actor &entity, bool preview ) -> void;
-        auto Seek( Actor &entity, core::f64 frame ) -> void;
-        auto Update( Actor &entity, core::f64 seconds ) -> void;
-        auto RestoreLightProperties( LightComponent &light ) const -> void;
-
-        MKT_NODISCARD auto IsPlaying() const -> bool;
-        MKT_NODISCARD auto IsPreviewing() const -> bool;
-        MKT_NODISCARD auto GetFrame() const -> core::f64;
-        MKT_NODISCARD auto GetRestTransform() const -> const core::float4x4 &;
-
-        MKT_NODISCARD static auto ReadProperty( const Actor &entity, animation::KeyframeChannel channel ) -> core::float3;
-
-    public:
-        animation::KeyframeClip mClip{};
-
-    private:
-        // [Internal usage]
-        auto CaptureRest( const Actor &entity ) -> void;
-
-    private:
-        // What the actor looked like before the animation.
-        core::float4x4 mRestTransform{ 1.0f };
-        std::array<core::float3, 3> mRestLightColors{};
-        std::array<core::f32, 3> mRestLightIntensities{};
-
-        // Playback.
-        core::f64 mFrame{};
-        bool mPlaying{};
-        bool mPreviewing{};
-
-        bool mHasSnapshot{};
-        bool mHadLight{};
-    };
 
     /** Sends a goal of the character's rig to an actor, or to a point when it names none. */
     struct AnimatorGoal {

@@ -38,6 +38,7 @@ namespace mikoto::scriptgen {
             case Primitive::eU32: return "std::uint32_t";
             case Primitive::eF32: return "float";
             case Primitive::eF64: return "double";
+            case Primitive::eU64: return "std::uint64_t";
             default: return {};
         }
     }
@@ -48,10 +49,15 @@ namespace mikoto::scriptgen {
 
         switch ( type.mKind ) {
             case TypeKind::ePrimitive:
+                if ( type.mPrimitive == Primitive::eBytes ) {
+                    return "const void *" + parameter.mName + ", std::uint32_t " + parameter.mName + "Size";
+                }
+
                 return type.mPrimitive == Primitive::eString ? "const char *" + parameter.mName : AbiPrimitive( type.mPrimitive ) + " " + parameter.mName;
             case TypeKind::eValue: return ( parameter.mOut ? "" : "const " ) + AbiType( type.mName ) + " *" + parameter.mName;
             case TypeKind::eEnum: return "std::uint32_t " + parameter.mName;
             case TypeKind::eObject: return "const " + AbiType( "ActorRef" ) + " *" + parameter.mName;
+            case TypeKind::eResource: return "std::uint64_t " + parameter.mName;
             default: throw std::runtime_error( "'" + type.mName + "' cannot be a parameter" );
         }
     }
@@ -82,10 +88,15 @@ namespace mikoto::scriptgen {
                     return { "char *buffer", "std::uint32_t capacity", "std::uint32_t *length" };
                 }
 
+                if ( type.mPrimitive == Primitive::eBytes ) {
+                    return { "void *buffer", "std::uint32_t capacity", "std::uint32_t *length" };
+                }
+
                 return { AbiPrimitive( type.mPrimitive ) + " *result" };
             case TypeKind::eValue: return { AbiType( type.mName ) + " *result" };
             case TypeKind::eEnum: return { "std::uint32_t *result" };
             case TypeKind::eObject: return { AbiType( "ActorRef" ) + " *result" };
+            case TypeKind::eResource: return { "std::uint64_t *result" };
             default: throw std::runtime_error( "'" + type.mName + "' cannot be a result" );
         }
     }
@@ -94,7 +105,7 @@ namespace mikoto::scriptgen {
         std::vector<std::string> parameters{};
 
         if ( function.HasSelf() ) {
-            parameters.push_back( "const " + AbiType( "ActorRef" ) + " *self" );
+            parameters.push_back( function.mOwner->mKind == TypeKind::eResource ? "std::uint64_t self" : "const " + AbiType( "ActorRef" ) + " *self" );
         }
 
         for ( const auto &parameter: function.GetParameters() ) {
@@ -216,12 +227,15 @@ namespace mikoto::scriptgen {
                     case Primitive::eU32: return "core::u32";
                     case Primitive::eF32: return "core::f32";
                     case Primitive::eF64: return "core::f64";
+                    case Primitive::eU64: return "core::u64";
+                    case Primitive::eBytes: return result ? "eastl::vector<core::ubyte>" : "eastl::span<const core::ubyte>";
                     case Primitive::eString: return result ? "eastl::string" : "eastl::string_view";
                     default: return {};
                 }
             case TypeKind::eValue: return result ? GetEngineValueType( name ) : "const " + GetEngineValueType( name ) + " &";
             case TypeKind::eEnum: return name;
             case TypeKind::eObject: return "scene::Actor *";
+            case TypeKind::eResource: return "core::u64";
             default: throw std::runtime_error( "'" + name + "' has no engine type" );
         }
     }
@@ -230,7 +244,7 @@ namespace mikoto::scriptgen {
         std::vector<std::string> parameters{};
 
         if ( function.HasSelf() ) {
-            parameters.push_back( "scene::Actor &self" );
+            parameters.push_back( function.mOwner->mKind == TypeKind::eResource ? "core::u64 self" : "scene::Actor &self" );
 
             if ( function.mOwner->mInstanced ) {
                 parameters.push_back( "core::u64 instance" );
@@ -256,7 +270,7 @@ namespace mikoto::scriptgen {
             << "// by hand in Scripting/Api/Sources and run on the engine thread; an exception becomes the\n"
             << "// caller's kFailed and a Console message.\n\n"
             << "#ifndef MIKOTO_SCRIPTING_API_IMPLEMENTATION_G_HH\n#define MIKOTO_SCRIPTING_API_IMPLEMENTATION_G_HH\n\n"
-            << "#include <EASTL/string.h>\n#include <EASTL/string_view.h>\n#include <EASTL/vector.h>\n\n#include <Core/Core.hh>\n#include <Core/Types.hh>\n\n"
+            << "#include <EASTL/span.h>\n#include <EASTL/string.h>\n#include <EASTL/string_view.h>\n#include <EASTL/vector.h>\n\n#include <Core/Core.hh>\n#include <Core/Types.hh>\n\n"
             << "#include \"MikotoScriptAbi.g.hh\"\n\n"
             << "namespace mikoto::scene {\n    class Actor;\n}\n\n"
             << "namespace mikoto::scripting::api {\n\n";
@@ -276,7 +290,7 @@ namespace mikoto::scriptgen {
         }
 
         for ( const auto &type: schema.GetTypes() ) {
-            if ( type.mKind != TypeKind::eStatic && type.mKind != TypeKind::eObject ) {
+            if ( type.mKind != TypeKind::eStatic && type.mKind != TypeKind::eObject && type.mKind != TypeKind::eResource ) {
                 continue;
             }
 
@@ -328,6 +342,10 @@ namespace mikoto::scriptgen {
                     return name + " != 0";
                 }
 
+                if ( type.mPrimitive == Primitive::eBytes ) {
+                    return "ToBytes( " + name + ", " + name + "Size )";
+                }
+
                 return type.mPrimitive == Primitive::eString ? "ToView( " + name + " )" : name;
             case TypeKind::eValue: return "FromAbi( *" + name + " )";
             case TypeKind::eEnum: return "ToEnum<" + type.mName + ">( " + name + ", k" + type.mName + "Count )";
@@ -350,10 +368,15 @@ namespace mikoto::scriptgen {
                     return "*result = " + call + " ? 1 : 0;";
                 }
 
+                if ( type.mPrimitive == Primitive::eBytes ) {
+                    return "CopyBytes( " + call + ", buffer, capacity, length );";
+                }
+
                 return type.mPrimitive == Primitive::eString ? "CopyString( " + call + ", buffer, capacity, length );" : "*result = " + call + ";";
             case TypeKind::eValue: return "ToAbi( " + call + ", *result );";
             case TypeKind::eEnum: return "*result = static_cast<std::uint32_t>( " + call + " );";
             case TypeKind::eObject: return "*result = MakeRef( " + call + " );";
+            case TypeKind::eResource: return "*result = " + call + ";";
             default: return call + ";";
         }
     }
@@ -368,8 +391,10 @@ namespace mikoto::scriptgen {
         for ( const auto &function: schema.GetFunctions() ) {
             std::vector<std::string> arguments{};
 
+            const bool isResource{ function.mOwner->mKind == TypeKind::eResource };
+
             if ( function.HasSelf() ) {
-                arguments.push_back( "actor" );
+                arguments.push_back( isResource ? "self" : "actor" );
 
                 if ( function.mOwner->mInstanced ) {
                     arguments.push_back( "self->mInstance" );
@@ -399,7 +424,7 @@ namespace mikoto::scriptgen {
 
             out << "    static auto " << function.mName << "( " << Join( AbiParameters( schema, function ), ", " ) << " ) -> std::int32_t {\n";
 
-            if ( function.HasSelf() ) {
+            if ( function.HasSelf() && !isResource ) {
                 out << "        return InvokeOn( \"" << description << "\", self, [&]( scene::Actor &actor ) {\n"
                     << "            " << store << "\n        } );\n";
             }

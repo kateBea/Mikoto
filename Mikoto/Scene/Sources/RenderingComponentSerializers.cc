@@ -832,22 +832,9 @@ namespace mikoto::scene {
         }
     }
 
-    // The light the scene was made with: while the sequencer previews keys, not its current frame's.
-    static auto GetAuthoredLight( const Actor &actor ) -> LightComponent {
-        auto light{ actor.GetComponent<LightComponent>() };
-
-        if ( actor.HasComponent<KeyframeAnimationComponent>() ) {
-            if ( const auto &animation{ actor.GetComponent<KeyframeAnimationComponent>() }; animation.IsPreviewing() ) {
-                animation.RestoreLightProperties( light );
-            }
-        }
-
-        return light;
-    }
-
     static auto CopyLight( ComponentCopy &copy ) -> void {
         if ( copy.mSource.HasComponent<LightComponent>() ) {
-            copy.mResult.AddComponent<LightComponent>( GetAuthoredLight( copy.mSource ) );
+            copy.mResult.AddComponent<LightComponent>( copy.mSource.GetComponent<LightComponent>() );
         }
     }
 
@@ -978,7 +965,7 @@ namespace mikoto::scene {
             .mKey = "LightComponent",
             .mHas = &HasComponentToWrite<LightComponent>,
             .mWrite = []( ComponentWriter &writer ) {
-                SerializeComponent( GetAuthoredLight( writer.mActor ), writer.mOutput );
+                SerializeComponent( writer.mActor.GetComponent<LightComponent>(), writer.mOutput );
             },
             .mRead = []( const ComponentReader &reader ) {
                 return InstallComponent( DeserializeLight( reader.mNode ) );

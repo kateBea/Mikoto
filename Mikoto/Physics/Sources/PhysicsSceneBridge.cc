@@ -277,8 +277,11 @@ namespace mikoto::physics {
         eastl::vector<entt::entity> movedCharacters{};
 
         for ( auto &[entity, state]: mCharacters ) {
+            state.mOffsetLeft = glm::max( state.mOffsetLeft - mScene.GetTime().mUnscaledDelta, 0.0f );
+            const auto offset{ state.mOffsetLeft > 0.0f ? state.mOffset * ( state.mOffsetLeft / state.mOffsetSeconds ) : core::float3{} };
+
             const PhysicsPose pose{
-                glm::mix( state.mPreviousPose.mPosition, state.mSimulatedPose.mPosition, core::f64{ blend } ),
+                glm::mix( state.mPreviousPose.mPosition, state.mSimulatedPose.mPosition, core::f64{ blend } ) + core::double3{ offset },
                 glm::slerp( state.mPreviousPose.mRotation, state.mSimulatedPose.mRotation, blend ),
             };
 

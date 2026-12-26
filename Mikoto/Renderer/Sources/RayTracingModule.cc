@@ -148,6 +148,7 @@ namespace mikoto::renderer {
         const auto &geometry{ graph.GetData<GeometrySceneInfo>() };
         mArenaAttributeBuffer = geometry.mAttributeBuffer;
         mArenaIndexBuffer = geometry.mIndexBuffer;
+        mGeometrySceneBuffer = geometry.mSceneBuffer;
 
         auto task{ FGTask::Transfer( "RayTracing_PrepareGeometry" ) };
 
@@ -743,7 +744,15 @@ namespace mikoto::renderer {
                     return;
                 }
 
-                const bool isBuildDue{ mAccelerationBuildPending || mSharedRay->mAcceleration->HasCompactedSizes() };
+                const bool hasPartitions{ mConfiguration.mPartitionsEnabled && RayScenePartitions::IsSupported( *RenderSystem::Get()->GetGpuDevice() ) };
+                const bool isBuildDue{ UpdateClusterInstances() || mAccelerationBuildPending || hasPartitions != mSharedRay->mHasPartitions ||
+                                       mSharedRay->mAcceleration->HasCompactedSizes() };
+
+                // Another view of this world may have put them in: accumulation follows them.
+                if ( mSeenClusterChanges != mSharedRay->mClusterChanges ) {
+                    mSeenClusterChanges = mSharedRay->mClusterChanges;
+                    ResetAccumulation();
+                }
 
                 if ( !isBuildDue || mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision ) {
                     return;
@@ -760,14 +769,85 @@ namespace mikoto::renderer {
                         FGAccelerationSource{ .mVertices = mDeformedBuffer, .mIndices = mIndexBuffer },
                     };
 
-                    context.BuildAccelerationStructures( mSceneAccelerationStructure, sources, mSharedRay->mPackedScene.mMeshes );
+                    context.BuildAccelerationStructures( mSceneAccelerationStructure, sources, mSharedRay->mPackedScene.mMeshes, hasPartitions );
+                    mSharedRay->mHasPartitions = hasPartitions;
                     mSharedRay->mBuiltRevision = mSharedRay->mGeometryRevision;
                     mAccelerationBuildPending = false;
                     mGeometryUploadPending = false;
                 } catch ( const std::exception &error ) {
+                    mSharedRay->mBuiltRevision = 0;
                     RecordTraceError( error.what() );
                 }
             } ) );
+    }
+
+    auto RayTracingModule::UsesClusters() const -> bool {
+        return mGeometry && mGeometry->GetRayClusters() && mConfiguration.mClustersEnabled && VirtualRayGeometry::IsSupported();
+    }
+
+    auto RayTracingModule::UpdateClusterInstances() -> bool {
+        const auto *clusters{ mGeometry ? mGeometry->GetRayClusters() : nullptr };
+        auto &packed{ mSharedRay->mPackedScene };
+        bool isChanged{};
+
+        for ( const auto &instance: packed.mClusterInstances ) {
+            auto structure{ clusters ? clusters->GetStructure( instance.mVirtualMesh, instance.mSerial ) : rhi::AccelStructureHandle{} };
+            auto &current{ packed.mMeshes[instance.mMesh].mBottomLevel };
+
+            if ( structure != current ) {
+                current = eastl::move( structure );
+                isChanged = true;
+            }
+        }
+
+        mSharedRay->mClusterChanges += isChanged ? 1 : 0;
+        return isChanged;
+    }
+
+    auto RayTracingModule::RequestClusters() -> void {
+        if ( !UsesClusters() ) {
+            return;
+        }
+
+        // Rays that hit something ask for what they need of it themselves. This much is there in any case, for what only
+        // casts shadows, or is seen for the first time.
+        constexpr f32 kUnseenShare{ 4.0f };
+        constexpr u32 kFramesPerLook{ 16 };
+
+        mGeometry->UseRayClusters();
+        mGeometry->RequestClusters( mTextureRequests.GetClusterGroups() );
+
+        const float3 eye{ mFrameConstants.mCamera };
+        const auto allowed{ mGeometry->GetAllowedError() * kUnseenShare };
+        eastl::hash_map<u32, f32> errors{};
+
+        for ( const auto &instance: mSharedRay->mPackedScene.mClusterInstances ) {
+            if ( instance.mVirtualMesh % kFramesPerLook != mTraceFrameIndex % kFramesPerLook ) {
+                continue;
+            }
+
+            const auto distance{ glm::max( glm::length( instance.mCenter - eye ) - instance.mRadius, 0.0f ) };
+            const auto error{ ( allowed.x * distance + allowed.y ) / instance.mScale };
+            const auto found{ errors.emplace( instance.mVirtualMesh, error ).first };
+            found->second = glm::min( found->second, error );
+        }
+
+        for ( const auto &[mesh, error]: errors ) {
+            // From within its bounds the whole mesh would be wanted, however large.
+            mGeometry->RequestClusterDetail( mesh, glm::max( error, allowed.x + allowed.y ) );
+        }
+    }
+
+    auto RayTracingModule::DeclareClusterReads( FGTask &task, const FGPipelineStage stage, FrameGraph &graph ) const -> void {
+        if ( !VirtualRayGeometry::IsSupported() ) {
+            return;
+        }
+
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+
+        for ( const auto handle: { scene.mSceneBuffer, scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer } ) {
+            task.Reads( stage, handle );
+        }
     }
 
     auto RayTracingModule::RegisterFramePass( FrameGraph &graph ) -> void {
@@ -783,7 +863,7 @@ namespace mikoto::renderer {
         mSceneDataBuffer = CreateUploadBuffer( graph, "RayTracing_MaterialsAndLights", sizeof( SceneHeader ) );
         mViewEffectsBuffer = CreateUploadBuffer( graph, "RayTracing_ViewEffects", sizeof( ViewEffects ) );
         mFrameConstantsBuffer = CreateUploadBuffer( graph, "RayTracing_Frame", sizeof( FrameConstants ) );
-        mTextureRequests.CreateResources( graph, "RayTracing" );
+        mTextureRequests.CreateResources( graph, "RayTracing", VirtualRayGeometry::IsSupported() );
 
         if ( mTracePassUsesRestir ) {
             CreateRestirResources( graph );
@@ -887,7 +967,8 @@ namespace mikoto::renderer {
 
         task.CopySource( mEnvironmentDistributionBuffer )
             .CopySource( mRgbToSpectrumTable )
-            .CopySource( mTextureRequests.GetBuffer() );
+            .CopySource( mTextureRequests.GetBuffer() )
+            .CopySource( mGeometrySceneBuffer );
 
         // Decals on traced hits ( base/Decal_Helpers' BVH walk ).
         if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
@@ -927,6 +1008,7 @@ namespace mikoto::renderer {
             mFrameConstants.mEnvironmentDistribution = context.GetAddress( mEnvironmentDistributionBuffer );
             mFrameConstants.mRgbToSpectrumTable = context.GetAddress( mRgbToSpectrumTable );
             mFrameConstants.mTextureRequests = context.GetAddress( mTextureRequests.GetBuffer() );
+            mFrameConstants.mGeometry = context.GetAddress( mGeometrySceneBuffer );
             mFrameConstants.mAmbientLight = mTracePassFillsAmbientVolume ? context.GetAddress( b.Get<AmbientLightInfo>().mFrame ) : 0;
             mFrameConstants.mDecals = b.Contains<DecalModuleInfo>() ? context.GetAddress( b.Get<DecalModuleInfo>().mFrame ) : 0;
 
@@ -991,6 +1073,8 @@ namespace mikoto::renderer {
         }
 
         info.mTraceOutputsReady = mCanTraceFrame;
+        info.mClusters = UsesClusters() ? mGeometry->GetRayClusters()->GetStatistics() : VirtualRayStatistics{};
+        info.mPartitions = mSharedRay ? mSharedRay->mAcceleration->mPartitions.GetStatistics() : RayScenePartitionStatistics{};
     }
 
     // What a water hit reads: its record, and what the record points at.
@@ -1038,6 +1122,8 @@ namespace mikoto::renderer {
                   mSceneDataBuffer, mViewEffectsBuffer, mFrameConstantsBuffer } ) {
             task.Reads( stage, handle );
         }
+
+        DeclareClusterReads( task, stage, graph );
 
         // Hits ask for their textures.
         task.Writes( stage, mTextureRequests.GetBuffer() );
@@ -1235,6 +1321,7 @@ namespace mikoto::renderer {
             ReadVolumes( task, graph, FGPipelineStage::eRayTracingShader );
 
             DeclareWaterReads( task, FGPipelineStage::eRayTracingShader, graph );
+            DeclareClusterReads( task, FGPipelineStage::eRayTracingShader, graph );
 
             if ( const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() } ) {
                 task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )
@@ -1656,7 +1743,7 @@ namespace mikoto::renderer {
 
         mConfiguration = settings;
 
-        const bool hasRayWork{ TracesPixels( settings ) || mTracePassFillsAmbientVolume || mTracePassBakesProbes };
+        const bool hasRayWork{ mIsSceneRequired || TracesPixels( settings ) || mTracePassFillsAmbientVolume || mTracePassBakesProbes };
 
         if ( !camera || !hasRayWork ) {
             ResetAccumulation();
@@ -1680,6 +1767,7 @@ namespace mikoto::renderer {
             // ForwardRenderer records this view immediately after preparation.
             // Current geometry is shared; previous rendered positions stay per view.
             PrepareScene( scene, environment );
+            RequestClusters();
 
             // Swaps in the path tracer specialized for this frame's features, or the universal one
             // when they grew past it. Both draw the same image: the accumulation carries on.

@@ -37,6 +37,8 @@
 #include <Scripting/Behaviour/BehaviourWorldSystem.hh>
 #include <Scripting/ScriptingService.hh>
 
+#include <Sequencer/SequencePlayerSystem.hh>
+
 #include "ScriptApiImplementation.g.hh"
 
 namespace mikoto::scripting {
@@ -73,6 +75,7 @@ namespace mikoto::scripting {
         DispatchBreakages( world );
         DispatchPlayback( world );
         DispatchAnimation( world );
+        DispatchSequences( world );
     }
 
     auto BehaviourEvents::DispatchFocus() -> void {
@@ -276,6 +279,34 @@ namespace mikoto::scripting {
 
             return active ? Playback::eActive : Playback::eFinished;
         } );
+    }
+
+    auto BehaviourEvents::DispatchSequences( scene::World &world ) -> void {
+        // The messages run scripts, which can stop sequences: collect first.
+        eastl::vector<sequencer::SequenceMessage> events{};
+        eastl::vector<core::u64> finished{};
+
+        for ( const auto &[actor, player]: sequencer::SequencePlayers::Get( world ).mPlayers ) {
+            if ( !player.mInstance || !player.mInstance->IsShown() ) {
+                continue;
+            }
+
+            for ( const auto &message: player.mInstance->GetFrame().mMessages ) {
+                events.push_back( { .mName = message.mName, .mActor = message.mActor != 0 ? message.mActor : actor } );
+            }
+
+            if ( player.mInstance->HasFinished() ) {
+                finished.push_back( actor );
+            }
+        }
+
+        for ( const auto &event: events ) {
+            mSystem.SendTo( event.mActor, BehaviourMessage::eOnSequenceEvent, event.mName.c_str() );
+        }
+
+        for ( const auto actor: finished ) {
+            mSystem.SendTo( actor, BehaviourMessage::eOnSequenceFinished, nullptr );
+        }
     }
 
     auto BehaviourEvents::DispatchAnimation( scene::World &world ) -> void {

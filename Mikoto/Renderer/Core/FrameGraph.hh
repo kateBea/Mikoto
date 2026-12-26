@@ -231,6 +231,11 @@ namespace mikoto::renderer {
         auto UseResource( FGAccelerationStructureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
 
         MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle buffer ) -> FGBufferHandle;
+
+        // Resources that other graphs use in the same frame: the last use is remembered with them, not with this graph.
+        MKT_NODISCARD auto ImportBuffer( const eastl::shared_ptr<FGSharedBufferStorage> &storage ) -> FGBufferHandle;
+        MKT_NODISCARD auto ImportTexture( const eastl::shared_ptr<FGSharedTextureStorage> &storage ) -> FGTextureHandle;
+
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle view, FGTextureHandle storage ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle texture, const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
 

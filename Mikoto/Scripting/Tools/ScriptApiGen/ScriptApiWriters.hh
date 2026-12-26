@@ -56,6 +56,9 @@ namespace mikoto::scriptgen {
     /** Header-only C++ classes for native script modules ( MikotoScriptApi.g.hh ). */
     auto WriteNative( const Schema &schema, std::ostream &out ) -> void;
 
+    /** The component properties a sequence or a tween can move ( AnimatableProperties.g.cc ). */
+    auto WriteAnimatableProperties( const Schema &schema, std::ostream &out ) -> void;
+
     /** The API reference ( ScriptingApi.md ). */
     auto WriteMarkdown( const Schema &schema, std::ostream &out ) -> void;
 

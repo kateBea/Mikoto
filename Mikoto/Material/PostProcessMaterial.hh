@@ -26,6 +26,7 @@
 #include <Material/Material.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 #include <Material/PostProcessSettings.hh>
+#include <Material/ScreenEffect.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Postprocess/Bloom.hh>
@@ -44,10 +45,10 @@ namespace mikoto::material {
         eAfterToneMapping
     };
 
-    /** Whether the engine or a project made it. */
+    /** What the material does to the picture. */
     enum class PostProcessMaterialCategory : core::u8 {
-        eBuiltIn,
-        eCustom
+        eBuiltIn, /**< the engine's adjustments alone */
+        eCustom   /**< a screen effect of the project after them ( ScreenEffectSettings ) */
     };
 
     /**
@@ -95,6 +96,9 @@ namespace mikoto::material {
         auto SetName( eastl::string_view newName ) -> void override;
         auto SetCategory( PostProcessMaterialCategory category ) -> void;
 
+        /** The project's own effect; it runs when the category is custom. */
+        auto SetScreenEffect( const ScreenEffectSettings &settings ) -> void;
+
         auto ApplyGraph() -> void override;
 
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
@@ -119,6 +123,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetChromaticAberrationSettings() const -> const renderer::ChromaticAberrationSettings&;
 
         MKT_NODISCARD auto GetCategory() const -> PostProcessMaterialCategory;
+        MKT_NODISCARD auto GetScreenEffect() const -> const ScreenEffectSettings &;
 
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path&;
 
@@ -159,6 +164,7 @@ namespace mikoto::material {
 
         PostProcessStage mStage{ PostProcessStage::eBeforeToneMapping };
         PostProcessMaterialCategory mCategory{ PostProcessMaterialCategory::eBuiltIn };
+        ScreenEffectSettings mScreenEffect{};
 
         graph::MaterialGraphState mGraph{ graph::MaterialDomain::ePostProcess };
 

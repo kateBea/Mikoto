@@ -618,6 +618,9 @@ namespace mikoto::renderer::d3d12 {
         // Initial immutable build, including any unbuilt BLAS dependencies.
         auto Build( eastl::span<const rhi::AccelStructureBuild> builds ) -> void override;
         auto Compact( rhi::IAccelerationStructure* source, rhi::IAccelerationStructure* destination ) -> void override;
+        auto MeasureClusters( eastl::span<const rhi::ClusterGeometry> clusters, rhi::IBuffer* sizes ) -> void override;
+        auto BuildClusters( eastl::span<const rhi::ClusterGeometry> clusters ) -> void override;
+        auto WriteInstances( rhi::IAccelerationStructure* scene, eastl::span<const rhi::PartitionedInstance> instances ) -> void override;
         auto WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure* const> structures, rhi::IQueryPool* pool, core::u32 first ) -> void override;
 
         auto ClearState() -> void;
@@ -831,6 +834,7 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
         MKT_NODISCARD auto CreateAccelStructure( const rhi::AccelStructureCreateDescription& description ) -> rhi::AccelStructureHandle override;
+        MKT_NODISCARD auto GetRayTracingLimits() const -> rhi::RayTracingLimits override;
         MKT_NODISCARD auto CreateOpacityMicromap( const rhi::OpacityMicromapCreateDescription& description ) -> rhi::OpacityMicromapHandle override;
         // Requested and supported ( raytracing tier 1.2 ): bottom levels may carry micromaps.
         MKT_NODISCARD auto AreOpacityMicromapsEnabled() const -> bool;

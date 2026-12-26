@@ -36,6 +36,8 @@
 #include <Core/Singleton.hh>
 #include <Core/Types.hh>
 
+#include <Shaders/ShaderReflection.hh>
+
 namespace mikoto::shaders {
 
     /** Code the compiler generates. */
@@ -78,6 +80,9 @@ namespace mikoto::shaders {
 
         eastl::vector<ShaderMacro> mMacros{};
 
+        /** Folders for this target's includes, after the compiler's own ( a project's root ). */
+        eastl::vector<eastl::string> mSearchPaths{};
+
         ShaderOptimization mOptimization{ ShaderOptimization::eMaximal };
         ShaderDebugInfo mDebugInfo{ ShaderDebugInfo::eStandard };
 
@@ -96,6 +101,9 @@ namespace mikoto::shaders {
         eastl::string mSourcePath{};
         eastl::string mEntryPoint{ "main" };
         ShaderTargetDescription mTarget{};
+
+        /** Reads every file again. A session remembers what it loaded, which is wrong for files that are being edited. */
+        bool mFresh{};
     };
 
     /** The compiled code and the files it came from. */
@@ -138,6 +146,13 @@ namespace mikoto::shaders {
 
         /** Compiles one entry point. Throws with the compiler's diagnostics on failure. */
         MKT_NODISCARD auto Compile( const ShaderCompileRequest &request ) -> CompiledShader;
+
+        /**
+         * Reads what a file declares, without generating code; the request's entry point doesn't count. Offsets are
+         * those of the engine's C layout on every API. Throws with the compiler's diagnostics, also for a parameter
+         * whose type scripts cannot set.
+         */
+        MKT_NODISCARD auto Reflect( const ShaderCompileRequest &request ) -> ShaderReflection;
 
         /** Fingerprint of the compiler build and of the session a target maps to. Code
          * caches include it so a compiler update or a changed option invalidates them.

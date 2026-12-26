@@ -181,6 +181,25 @@ namespace mikoto::physics {
         }
     }
 
+    auto Box3DCharacterSimulation::SetCharacterState( const PhysicsCharacterID id, const PhysicsCharacterState &state ) -> void {
+        const auto found{ mCharacters.find( id.mValue ) };
+
+        if ( found == mCharacters.end() ) {
+            return;
+        }
+
+        auto &character{ found->second };
+        SetCharacterPose( id, state.mPose );
+
+        if ( b3Body_IsValid( character.mBody ) ) {
+            b3Body_SetLinearVelocity( character.mBody, ToBox3D( state.mVelocity ) );
+            return;
+        }
+
+        character.mVelocity = state.mVelocity;
+        character.mGround = FindGround( character, kGroundReach );
+    }
+
     auto Box3DCharacterSimulation::ReadCharacter( const PhysicsCharacterID id ) const -> PhysicsCharacterState {
         const auto found{ mCharacters.find( id.mValue ) };
 
@@ -189,7 +208,11 @@ namespace mikoto::physics {
         }
 
         const auto &character{ found->second };
-        return { .mPose = character.mPose, .mGrounded = character.mGround.mIsWalkable };
+        return {
+            .mPose = character.mPose,
+            .mVelocity = b3Body_IsValid( character.mBody ) ? ToFloat3( b3Body_GetLinearVelocity( character.mBody ) ) : character.mVelocity,
+            .mGrounded = character.mGround.mIsWalkable,
+        };
     }
 
     auto Box3DCharacterSimulation::MoveCharacter( const PhysicsCharacterID id, const scene::CharacterControllerComponent &settings, const PhysicsCharacterMove &move, const f32 step ) -> void {

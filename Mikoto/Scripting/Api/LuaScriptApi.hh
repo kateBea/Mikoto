@@ -16,6 +16,7 @@
 #define MIKOTO_SCRIPTING_API_LUA_SCRIPT_API_HH
 
 #include <EASTL/span.h>
+#include <EASTL/vector.h>
 
 #include <Scripting/Api/LuaState.hh>
 
@@ -84,6 +85,9 @@ namespace mikoto::scripting::api {
 
         // One of the functions above.
         void ( *mExtend )( lua_State * ){};
+
+        /** What the garbage collector calls, for what Lua owns. */
+        lua_Destructor mRelease{};
     };
 
     /** A static class: one global table. */
@@ -105,6 +109,15 @@ namespace mikoto::scripting::api {
     auto RegisterLuaType( lua_State *lua, const LuaType &type ) -> void;
     auto RegisterLuaStatic( lua_State *lua, const LuaStatic &type ) -> void;
     auto RegisterLuaEnum( lua_State *lua, const LuaEnum &type ) -> void;
+
+    /** An argument of memory: a buffer as it is, a string's characters, or a table whose numbers and vectors become floats. */
+    MKT_NODISCARD auto CheckBytes( lua_State *lua, int index ) -> eastl::vector<core::ubyte>;
+
+    /** Memory as Luau's buffer. */
+    auto PushBytes( lua_State *lua, const eastl::vector<core::ubyte> &bytes ) -> int;
+
+    /** Lets go of a resource that Lua held ( LuaType::mRelease ). */
+    auto ReleaseLuaResource( lua_State *lua, void *held ) -> void;
 
     /** Adds @p functions to the table on top of the stack. */
     auto AddLuaFunctions( lua_State *lua, eastl::span<const LuaFunction> functions ) -> void;

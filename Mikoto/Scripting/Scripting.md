@@ -122,7 +122,7 @@ Saved fields show in the Inspector. You can edit them during Play, and the runni
 **Field types:**
 - values: bool, int, float, string, Vector2/3/4, Quaternion and Color;
 - enums: C# enums, Lua `Type = "Enum", Values = { ... }`, and C++ `MKT_ENUM()` enums;
-- references: an actor, an engine component (`Light`, `Rigidbody`, …), a behaviour, or a project file (`Texture`, `Material`, `Model`, `Prefab`, `SceneAsset`, `AudioClip`, `VideoClip`);
+- references: an actor, an engine component (`Light`, `Rigidbody`, …), a behaviour, or a project file (`Texture`, `Material`, `Model`, `Prefab`, `SceneAsset`, `AudioClip`, `VideoClip`; a shader is a `ComputeShader` or `ShaderMaterial` in C# and a `ShaderFile` in C++);
 - scriptable assets;
 - lists of any of these.
 
@@ -232,6 +232,134 @@ Mikoto follows Unreal's game framework. A game plays in one world from Play to S
 - Two scenes loaded together need different actor ids. The editor's ids are random, so this holds for scenes it saved.
 
 There is no DontDestroyOnLoad. Whatever must persist belongs in the Game Instance or a subsystem.
+
+## Playing together
+
+One machine decides what happens: the *server*, or a *host* that also plays. A game that is played alone is its own
+server, so the same scripts run with and without others.
+
+```csharp
+public sealed class Door : Behaviour
+{
+    // What the server has here, everybody has. Each machine hears of the change.
+    [Replicated(OnChanged = nameof(OnMoved))]
+    public bool IsOpen;
+
+    // Runs on the server. Without RequiresOwner = false only the player who owns the actor may call it.
+    [ServerCall(RequiresOwner = false)]
+    public void Use()
+    {
+        Actor? player = Network.FindPlayerActor(Network.Caller);
+
+        if (player is not null && (player.Transform!.Position - Transform.Position).Magnitude < 3f)
+        {
+            IsOpen = !IsOpen;
+            CallClients(nameof(Creak));
+        }
+    }
+
+    // Runs for every player who has the actor.
+    [ClientCall(Unreliable = true)]
+    private void Creak() => GetComponent<AudioSource>()!.Play();
+
+    private void OnMoved(bool before) => GetComponent<Animator>()!.SetBool("Open", IsOpen);
+}
+```
+
+- The actor needs a **Network actor** component. Its position, scale, animator parameters and whether it is active travel
+  by themselves; the Inspector chooses component properties, and `[Replicated]` marks fields of scripts.
+- `Network.Host`, `Network.Connect` and `Network.SearchGames` start and find games. The server gives a player an actor in
+  `OnPlayerReady(int player)` by setting its `NetworkActor.Owner`. Only prefabs and actors of the scene can travel.
+- A character that shouldn't wait for the server is a `PredictedBehaviour<TInput>`: `ReadInput` says what the player wants,
+  and `Simulate` makes one step of it, on the player's machine at once and on the server when the input is there. Fields that
+  carry over from step to step are `[Replicated(Predicted = true)]`. With a CharacterController, `Simulate` doesn't read
+  `Transform.Position`: the controller has moved further by then.
+- `Network.Raycast` is for shots: the server puts everybody else back to where the shooting player saw them.
+- Nothing a player sends is believed. A `ServerCall` checks what it is told, such as how far away the player stands.
+
+In Lua the calls are the tables `ServerCalls` and `ClientCalls`, and a property has `Replicated = true`; a behaviour with
+`ReadInput` and `Simulate` is predicted. In C++ they are `MKT_FUNCTION( ServerCall )`, `MKT_PROPERTY( Replicated )` and
+`mikoto::PredictedBehaviour<Input>`.
+
+The button beside Play runs the game for up to four players in the editor. They are one program, so static fields are
+shared between them: what belongs to one game stays in fields of a behaviour. The demo *Arena* has all of this.
+
+## Your own shaders
+
+A `.slang` file in the project is a shader of its own, compiled when something first uses it and again whenever it is saved.
+*Create > Shader* in the Content Browser makes one that already runs. Double-click it for the *Shaders* panel, with its
+parameters, its errors and a preview.
+
+```slang
+#include "Mikoto.slang"
+
+struct Bird {
+    float3 position;
+    float3 velocity;
+};
+
+struct Flock {
+    RWBuffer<Bird> birds;
+    float deltaTime;
+    [Range( 0, 10 )] float speed = 4;
+};
+MKT_SHADER_PARAMETERS( Flock, flock );
+
+[shader( "compute" )]
+[numthreads( 64, 1, 1 )]
+void Fly( uint3 id : SV_DispatchThreadID ) {
+    Bird bird = flock.birds[id.x];
+    bird.position += bird.velocity * flock.speed * flock.deltaTime;
+    flock.birds[id.x] = bird;
+}
+```
+
+`Mikoto.slang` brings the parameter types ( `Buffer<T>`, `RWBuffer<T>`, `Texture`, `RWTexture`, `RayScene` ) and what a shader
+asks the engine: `GetTime`, `ToScreen`, `SampleDepth`, `SampleNormal` and others. `[Range( a, b )]` and `[Color]` are for the
+editor, and an initializer is the value when nobody sets one.
+
+```csharp
+public sealed class Birds : Behaviour
+{
+    public ComputeShader Simulation = null!;   // files, chosen in the Inspector
+    public ShaderMaterial Look = null!;
+
+    private GraphicsBuffer<Bird> _birds = null!;
+
+    private void Start() => _birds = new GraphicsBuffer<Bird>(10_000);
+
+    private void Update()
+    {
+        Simulation.Set("birds", _birds);
+        Simulation.Set("deltaTime", Time.DeltaTime);
+        Simulation.Dispatch("Fly", 10_000);              // threads, not groups
+
+        Look.Set("birds", _birds);
+        Graphics.DrawProcedural(Look, vertices: 3, instances: 10_000);
+    }
+
+    private void OnDestroy() => _birds.Dispose();
+}
+```
+
+- **Calls run in order.** Each dispatch sees what the ones before it wrote, and everything is drawn after all of them.
+- **Buffers and textures** stay until `Dispose`. When Play ends the rest goes, and the Console says how many were forgotten.
+  `ReadAsync` brings a buffer back a few frames later, without a wait.
+- **What is drawn** ( `DrawProcedural`, `DrawMesh` ) comes after the scene and is hidden behind nearer things. It writes light
+  before tone mapping, where 1 is about white paper in daylight. It casts no shadow and is in no reflection.
+- **A screen effect** needs no script: a struct that implements `IScreenEffect`, chosen in a post-process material whose
+  category is *Custom*.
+- **A pass of your own** is a `RenderPass`: `Register` declares textures and tasks with everything they read and write, and
+  `View.Main.AddPass( pass, ViewStage.AfterToneMapping )` puts it into the frame. In C++ it is `AddRenderPass( *this, pass, stage )`.
+  Only passes can trace rays, with `view.Scene`.
+- **A mistake** never stops the game. A shader that doesn't compile goes on as it was before; a call that doesn't fit is left
+  out, and the Console says why, once.
+
+In Lua, `ComputeShader.Load( "Assets/Shaders/Flock.slang" )`, `SetNumber`, `SetVector`, `SetBuffer` and `Dispatch` do the same;
+the data of a buffer is a `buffer`, or a table of numbers. Passes are for C# and C++. In C++ a field is a `ShaderFile`, and
+`ComputeShader::Load( file.mPath )` makes the shader.
+
+Shaders of a project need Vulkan or Direct3D 12; `Graphics.IsSupported` tells. The demo *Shader Lab* has all of this.
 
 ## Hot reload
 

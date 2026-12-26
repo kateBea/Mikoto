@@ -47,9 +47,11 @@
 #include <Application/WeatherInspector.hh>
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/ShaderProperties.hh>
 
 #include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
+#include <Renderer/Core/RenderSystem.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/TextMaterial.hh>
 #include <Material/Utility.hh>
@@ -820,6 +822,19 @@ namespace mikoto::editor {
                 return;
             }
 
+            // An effect of the project needs what a picture doesn't have: depth, normals, time.
+            if ( post && post->GetCategory() == material::PostProcessMaterialCategory::eCustom && renderer::RenderSystem::Get().GetUserShaders() ) {
+                if ( !mShaderPreview ) {
+                    mShaderPreview = eastl::make_unique<ShaderPreview>( mDevice, *mEditorState );
+                }
+
+                if ( const auto texture{ mShaderPreview->RenderMaterial( mMaterialResource, {}, timeStep, { width, height } ) } ) {
+                    imgui::widget::Image( texture, available );
+                }
+
+                return;
+            }
+
             if ( post && !mPostProcessImage ) {
                 if ( !mPostProcessImageLoad.IsRequested() ) {
                     mPostProcessImageLoad.Request( PreviewEnvironment::StreetPath() );
@@ -1315,22 +1330,7 @@ namespace mikoto::editor {
             }
         }
         else if ( auto *post{ dynamic_cast<material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) } ) {
-            core::i32 category{ core::as<core::i32>( post->GetCategory() ) };
-            const core::cstr categories[]{ MKT_LOC( "post_process_category_built_in" ).c_str(), MKT_LOC( "post_process_category_custom" ).c_str() };
-
-            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_category", "Category" ) ).c_str(), &category, categories, 2 ) ) {
-                post->SetCategory( core::as<material::PostProcessMaterialCategory>( category ) );
-                changed = true;
-            }
-
-            core::i32 stage{ core::as<core::i32>( post->GetStage() ) };
-            const core::cstr stages[]{ MKT_LOC( "post_process_before_tone_mapping" ).c_str(), MKT_LOC( "post_process_after_tone_mapping" ).c_str() };
-
-            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_stage", "Stage" ) ).c_str(), &stage, stages, 2 ) ) {
-                post->SetStage( core::as<material::PostProcessStage>( stage ) );
-                changed = true;
-            }
-
+            changed = DrawPostProcessKind( *post, *mEditorState );
             changed |= DrawPostProcessAdjustments( *post );
 
             auto contrast{ post->GetContrast() };

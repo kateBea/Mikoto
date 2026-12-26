@@ -55,6 +55,7 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/DecalInspector.hh>
 #include <Application/EditorPaths.hh>
+#include <Application/ShaderProperties.hh>
 #include <Application/UiDocumentInspector.hh>
 #include <Application/FileUndo.hh>
 #include <Application/SceneUndo.hh>
@@ -63,6 +64,7 @@
 #include <Application/AlembicImport.hh>
 #include <Application/MaterialXImport.hh>
 #include <Application/AnimatorInspector.hh>
+#include <Application/SequencePlayerInspector.hh>
 #include <Application/ParameterCollectionFile.hh>
 #include <Application/EditorState.hh>
 #include <Application/BehaviourFieldsEditor.hh>
@@ -1246,6 +1248,9 @@ namespace mikoto::editor {
             else if ( entry.mType == filesystem::FileType::eMikoto_AnimationGraph && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mAnimationGraph.Request( entry.mPath );
             }
+            else if ( entry.mType == filesystem::FileType::eMikoto_Sequence && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mSequence.Request( entry.mPath );
+            }
             else if ( entry.mType == filesystem::FileType::eMikoto_AnimationRig && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mAnimationRig.Request( entry.mPath );
             }
@@ -1293,6 +1298,9 @@ namespace mikoto::editor {
                     mEditorState->mCommands.mOpenProject( entry.mPath );
                 }
             }
+            else if ( IsShaderFile( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mShader.Request( entry.mPath );
+            }
             else if ( entry.mType == filesystem::FileType::eMarkdown && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mMarkdownViewer.Open( entry.mPath );
             }
@@ -1312,8 +1320,10 @@ namespace mikoto::editor {
         const bool uiDocument{ entry.mPath.IsExtension( kUiDocumentExtension ) };
         const bool animationGraph{ entry.mType == filesystem::FileType::eMikoto_AnimationGraph };
         const bool animationRig{ entry.mType == filesystem::FileType::eMikoto_AnimationRig };
+        const bool sequence{ entry.mType == filesystem::FileType::eMikoto_Sequence };
+        const bool shader{ IsShaderFile( entry.mPath ) };
 
-        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument || animationGraph || animationRig ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument || animationGraph || animationRig || sequence || shader ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
@@ -1331,6 +1341,8 @@ namespace mikoto::editor {
                 uiDocument ? kUiDocumentDragPayload :
                 animationGraph ? kAnimationGraphDragPayload :
                 animationRig ? kAnimationRigDragPayload :
+                sequence ? kSequenceDragPayload :
+                shader ? kShaderDragPayload :
                 audio ? kAudioDragPayload :
                 scriptableAsset ? kScriptableAssetDragPayload : "CONTENT_BROWSER_TEXT_PROJECT"
             };
@@ -1456,7 +1468,15 @@ namespace mikoto::editor {
             ImGui::EndMenu();
         }
 
+        if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "shader_file", "Shader" ).c_str() ) ) {
+            fileItem( MKT_LOC( "shader_template_compute" ).c_str(), NewAssetType::eComputeShader );
+            fileItem( MKT_LOC( "shader_template_material" ).c_str(), NewAssetType::eMaterialShader );
+            fileItem( MKT_LOC( "shader_template_effect" ).c_str(), NewAssetType::eScreenEffect );
+            ImGui::EndMenu();
+        }
+
         fileItem( MKT_LOC( "anim_graph_asset" ).c_str(), NewAssetType::eAnimationGraph );
+        fileItem( MKT_LOC( "seq_whole" ).c_str(), NewAssetType::eSequence );
         fileItem( MKT_LOC( "content_browser_decal" ).c_str(), NewAssetType::eDecal );
         fileItem( MKT_LOC( "sea_state_asset" ).c_str(), NewAssetType::eSeaState );
         fileItem( MKT_LOC( "content_browser_font" ).c_str(), NewAssetType::eFont );
@@ -1539,6 +1559,18 @@ namespace mikoto::editor {
                     break;
                 case NewAssetType::eAnimationGraph:
                     baseName = "NewAnimationGraph";
+                    break;
+                case NewAssetType::eSequence:
+                    baseName = "NewSequence";
+                    break;
+                case NewAssetType::eComputeShader:
+                    baseName = "NewCompute";
+                    break;
+                case NewAssetType::eMaterialShader:
+                    baseName = "NewShader";
+                    break;
+                case NewAssetType::eScreenEffect:
+                    baseName = "NewEffect";
                     break;
                 default:
                     break;
@@ -1747,6 +1779,16 @@ namespace mikoto::editor {
                 }
 
                 if ( mSelectedItem.IsFile() && IsScriptSource( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_in_script_editor" ).c_str() ) ) {
+                        ( void )filesystem::OpenInTextEditor( mSelectedItem, mEditorState->mExternalEditor );
+                    }
+                }
+
+                if ( mSelectedItem.IsFile() && IsShaderFile( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( MKT_LOC( "shader_open" ).c_str() ) ) {
+                        mEditorState->mOpen.mShader.Request( mSelectedItem );
+                    }
+
                     if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_in_script_editor" ).c_str() ) ) {
                         ( void )filesystem::OpenInTextEditor( mSelectedItem, mEditorState->mExternalEditor );
                     }

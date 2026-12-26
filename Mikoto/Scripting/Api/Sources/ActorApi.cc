@@ -33,6 +33,7 @@
 #include <Scene/Utility.hh>
 #include <Scene/World.hh>
 
+#include <Scripting/Api/PrefabFiles.hh>
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
 #include <Scripting/Behaviour/BehaviourWorldSystem.hh>
@@ -53,7 +54,7 @@ namespace mikoto::scripting::api {
     // Engine thread only, as every API call.
     static ankerl::unordered_dense::map<std::string, CachedPrefab> sPrefabs{};
 
-    static auto LoadPrefab( eastl::string_view path ) -> const asset::Prefab & {
+    auto LoadPrefab( eastl::string_view path ) -> const asset::Prefab & {
         const auto absolute{ ProjectScripts::Resolve( path ).GetPathTyped<std::filesystem::path>() };
         std::error_code error{};
         const auto written{ std::filesystem::last_write_time( absolute, error ) };
@@ -229,6 +230,8 @@ namespace mikoto::scripting::api {
             case ComponentType::eSpline: return visit.template operator()<scene::SplineComponent>();
             case ComponentType::eWater: return visit.template operator()<scene::WaterSimulationComponent>();
             case ComponentType::eDryArea: return visit.template operator()<scene::DryAreaComponent>();
+            case ComponentType::eSequencePlayer: return visit.template operator()<scene::SequencePlayerComponent>();
+            case ComponentType::eNetworkActor: return visit.template operator()<scene::NetworkActorComponent>();
             case ComponentType::eSpringArm: return visit.template operator()<scene::SpringArmComponent>();
             case ComponentType::eCameraShakeSource: return visit.template operator()<scene::CameraShakeSourceComponent>();
             case ComponentType::eOutline: return visit.template operator()<scene::OutlineComponent>();

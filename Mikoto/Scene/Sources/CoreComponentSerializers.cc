@@ -139,20 +139,6 @@ namespace mikoto::scene {
         result.SetLayer( source.GetLayer() );
     }
 
-    // The pose the scene was made with: while the sequencer previews keys, not the frame under its
-    // playhead.
-    static auto GetAuthoredTransform( const Actor &actor ) -> TransformComponent {
-        auto transform{ actor.GetComponent<TransformComponent>() };
-
-        if ( actor.HasComponent<KeyframeAnimationComponent>() ) {
-            if ( const auto &animation{ actor.GetComponent<KeyframeAnimationComponent>() }; animation.IsPreviewing() ) {
-                transform.SetTransform( animation.GetRestTransform() );
-            }
-        }
-
-        return transform;
-    }
-
     static auto ReadTransform( const ComponentReader &reader ) -> ComponentInstaller {
         const auto &transform{ reader.mNode };
         TransformComponent result{};
@@ -261,11 +247,11 @@ namespace mikoto::scene {
             .mStage = ComponentStage::ePose,
             .mHas = &HasComponentToWrite<TransformComponent>,
             .mWrite = []( ComponentWriter &writer ) {
-                SerializeComponent( GetAuthoredTransform( writer.mActor ), writer.mOutput );
+                SerializeComponent( writer.mActor.GetComponent<TransformComponent>(), writer.mOutput );
             },
             .mRead = &ReadTransform,
             .mCopy = []( ComponentCopy &copy ) {
-                copy.mResult.GetComponent<TransformComponent>() = GetAuthoredTransform( copy.mSource );
+                copy.mResult.GetComponent<TransformComponent>() = copy.mSource.GetComponent<TransformComponent>();
             },
         } );
 

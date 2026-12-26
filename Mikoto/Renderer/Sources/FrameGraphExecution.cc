@@ -277,7 +277,7 @@ namespace mikoto::renderer {
                 }
 
                 // What another graph wrote on the graphics queue this frame is only safe there.
-                if ( resource.mSharedBuffer && !resource.mSharedBuffer->mIsUnused ) {
+                if ( resource.mSharedTexture || ( resource.mSharedBuffer && !resource.mSharedBuffer->mIsUnused ) ) {
                     computeEligible = false;
                 }
 

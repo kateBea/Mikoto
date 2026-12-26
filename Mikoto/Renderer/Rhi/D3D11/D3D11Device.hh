@@ -330,6 +330,9 @@ namespace mikoto::renderer::d3d11 {
         // Initial immutable build, including any unbuilt BLAS dependencies.
         auto Build( eastl::span<const rhi::AccelStructureBuild> builds ) -> void override;
         auto Compact( rhi::IAccelerationStructure *source, rhi::IAccelerationStructure *destination ) -> void override;
+        auto MeasureClusters( eastl::span<const rhi::ClusterGeometry> clusters, rhi::IBuffer * sizes ) -> void override;
+        auto BuildClusters( eastl::span<const rhi::ClusterGeometry> clusters ) -> void override;
+        auto WriteInstances( rhi::IAccelerationStructure * scene, eastl::span<const rhi::PartitionedInstance> instances ) -> void override;
         auto WriteCompactedSizes( eastl::span<rhi::IAccelerationStructure *const> structures, rhi::IQueryPool *pool, core::u32 first ) -> void override;
 
         auto EndDebugLabel() -> void override;
@@ -473,6 +476,7 @@ namespace mikoto::renderer::d3d11 {
 
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
         MKT_NODISCARD auto CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription& description ) -> renderer::rhi::AccelStructureHandle override;
+        MKT_NODISCARD auto GetRayTracingLimits() const -> renderer::rhi::RayTracingLimits override;
         MKT_NODISCARD auto CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription& description ) -> renderer::rhi::OpacityMicromapHandle override;
 
         MKT_NODISCARD auto CreateCommandList( rhi::QueueType queue ) -> renderer::rhi::CommandListHandle override;

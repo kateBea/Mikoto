@@ -993,7 +993,60 @@ namespace mikoto::editor {
             DrawBoxHandles();
             DrawPath();
             DrawWaterArrows();
+            DrawPilotBar();
         }
+    }
+
+    auto ViewportPanel::DrawPilotBar() -> void {
+        const auto &world{ mEditorState->mActiveScene };
+        const auto *camera{ world && mEditorState->mCameraPilot.GetCamera() != 0 ? world->FindByID( mEditorState->mCameraPilot.GetCamera() ) : nullptr };
+
+        if ( !camera ) {
+            return;
+        }
+
+        const ImVec2 minimum{ mViewport.mX, mViewport.mY };
+        const ImVec2 maximum{ mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight };
+        DrawPictureGuides( *ImGui::GetWindowDrawList(), minimum, maximum, mEditorState->mViewSettings.mGuides );
+
+        const auto &style{ ImGui::GetStyle() };
+        const auto &name{ camera->GetComponent<scene::TagComponent>().GetTag() };
+        const ImVec2 size{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
+        const auto buttons{ mEditorState->mTakesSequenceKeys ? 3.0f : 2.0f };
+        const auto text{ ImGui::CalcTextSize( ICON_MDI_VIDEO ).x + style.ItemInnerSpacing.x + ImGui::CalcTextSize( name.c_str() ).x };
+        const auto width{ text + buttons * ( size.x + style.ItemSpacing.x ) + 2.0f * style.WindowPadding.x };
+        ImGui::SetCursorScreenPos( { ( minimum.x + maximum.x - width ) * 0.5f, maximum.y - size.y - 4.0f * style.WindowPadding.y } );
+        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_PopupBg ) );
+
+        if ( ImGui::BeginChild( "##PilotBar", { width, size.y + 2.0f * style.WindowPadding.y }, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) ) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted( ICON_MDI_VIDEO );
+            ImGui::SameLine( 0.0f, style.ItemInnerSpacing.x );
+            ImGui::TextUnformatted( name.c_str() );
+            ImGui::SameLine();
+            DrawPictureGuidesButton( mEditorState->mViewSettings.mGuides );
+
+            if ( mEditorState->mTakesSequenceKeys ) {
+                ImGui::SameLine();
+
+                if ( imgui::widget::IconButton( "##PilotKey", ICON_MDI_RHOMBUS, size ) ) {
+                    mEditorState->mSequenceKey.Request( { .mActor = mEditorState->mCameraPilot.GetCamera() } );
+                }
+
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "pilot_key" ).c_str() );
+            }
+
+            ImGui::SameLine();
+
+            if ( imgui::widget::IconButton( "##PilotStop", ICON_MDI_CLOSE, size ) ) {
+                mEditorState->mCameraPilot.Stop( *mEditorState );
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "pilot_stop" ).c_str() );
+        }
+
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     auto ViewportPanel::DrawCameraFrustum() -> void {

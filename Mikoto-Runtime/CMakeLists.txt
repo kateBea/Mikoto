@@ -25,7 +25,7 @@ set_target_properties(MikotoRuntime PROPERTIES PROJECT_LABEL "Mikoto-Runtime")
 target_include_directories(MikotoRuntime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 mikoto_use_modules(MikotoRuntime PRIVATE
-    Core Animation Assets Audio Material Math Physics Project Renderer Scene Scripting Text)
+    Core Animation Assets Audio Material Math Multiplayer Physics Project Renderer Scene Scripting Text)
 
 include("${CMAKE_SOURCE_DIR}/CMake/Deployment.cmake")
 mikoto_deploy_application(MikotoRuntime)

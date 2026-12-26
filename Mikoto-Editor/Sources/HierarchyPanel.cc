@@ -76,7 +76,6 @@ namespace mikoto::editor {
     using namespace mikoto::scene;
     using namespace mikoto::renderer;
 
-    static constexpr core::cstr kEntityDragPayload{ "MIKOTO_ENTITY" };
 
     // The columns, from left to right. The components stay hidden until the headings' menu shows them.
     static constexpr int kVisibilityColumn{ 0 };
@@ -342,7 +341,7 @@ namespace mikoto::editor {
             { ICON_MD_TUNE, "audio_group_component", entity.HasComponent<scene::AudioMixerGroupComponent>() },
             { ICON_MD_CODE, "inspector_behaviours", entity.HasComponent<scene::BehaviourComponent>() },
             { ICON_FA_PERSON_RUNNING, "component_menu_animator", entity.HasComponent<scene::AnimatorComponent>(), true },
-            { ICON_MD_KEY, "KeyframeAnimation", entity.HasComponent<scene::KeyframeAnimationComponent>() },
+            { ICON_MDI_FILMSTRIP, "inspector_sequence_player", entity.HasComponent<scene::SequencePlayerComponent>() },
             { ICON_MD_ACCESSIBILITY_NEW, "SkinnedMeshRenderer", entity.HasComponent<scene::SkinnedMeshRenderer>() },
             { ICON_MD_FITNESS_CENTER, "RigidBody", entity.HasComponent<scene::RigidBodyComponent>() },
             { ICON_MD_POLYLINE, "MeshCollider", entity.HasComponent<scene::MeshColliderComponent>() },

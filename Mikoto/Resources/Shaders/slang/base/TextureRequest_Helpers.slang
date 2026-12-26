@@ -74,3 +74,15 @@ void RequestMaterialTextures( uint64_t requests, uint index, MaterialParameters 
         InterlockedMaxBufferUint( requests, index * sizeof( uint ), step );
     }
 }
+
+// Behind the materials, in the requests of rays: a bit for each group of clusters in the world that they want.
+static const uint kClusterRequestOffset = kTextureRequestMaximumMaterials * sizeof( uint );
+
+void RequestClusterGroup( uint64_t requests, uint group ) {
+    uint place = kClusterRequestOffset + ( group / 32 ) * sizeof( uint );
+    uint bit = 1u << ( group % 32 );
+
+    if ( ( LoadRWBufferValue<uint>( requests, place ) & bit ) == 0 ) {
+        InterlockedOrBufferUint( requests, place, bit );
+    }
+}

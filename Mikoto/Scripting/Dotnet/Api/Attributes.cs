@@ -108,3 +108,35 @@ public sealed class CreateAssetMenuAttribute : Attribute
     /// <summary>The new file's name, without the extension.</summary>
     public string FileName { get; set; } = "";
 }
+
+/// <summary>In a game that is played together, every machine gets the server's value of this field.</summary>
+/// <remarks>Only what the server writes travels. The field is saved with the behaviour, as public ones are.</remarks>
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class ReplicatedAttribute : Attribute
+{
+    /// <summary>The method that hears of a new value, on every machine; it can take the old one.</summary>
+    public string? OnChanged { get; set; }
+
+    /// <summary>Simulate of a PredictedBehaviour changes the field, so a correction sets it back too.</summary>
+    public bool Predicted { get; set; }
+}
+
+/// <summary>Players call the method with CallServer, and the server runs it.</summary>
+/// <remarks>Anybody can send anything: check what the caller ( Network.Caller ) may do before doing it.</remarks>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class ServerCallAttribute : Attribute
+{
+    /// <summary>Only the player who owns the actor may call it; on unless it is turned off.</summary>
+    public bool RequiresOwner { get; set; } = true;
+
+    /// <summary>The call may get lost, and never waits for an earlier one.</summary>
+    public bool Unreliable { get; set; }
+}
+
+/// <summary>The server calls the method with CallClients or CallPlayer, and the players' machines run it, the host's included.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class ClientCallAttribute : Attribute
+{
+    /// <summary>The call may get lost, and never waits for an earlier one.</summary>
+    public bool Unreliable { get; set; }
+}

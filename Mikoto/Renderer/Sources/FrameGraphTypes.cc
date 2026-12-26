@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/utility.h>
+
 #include <Renderer/Core/FrameGraphTypes.hh>
 
 namespace mikoto::renderer {
@@ -41,10 +43,14 @@ namespace mikoto::renderer {
     }
 
     auto FGResource::GetBarrierHistory() -> FGBarrierHistory & {
-        return mSharedBuffer ? mSharedBuffer->mBarrierHistory : mBarrierHistory;
+        return const_cast<FGBarrierHistory &>( eastl::as_const( *this ).GetBarrierHistory() );
     }
 
     auto FGResource::GetBarrierHistory() const -> const FGBarrierHistory & {
+        if ( mSharedTexture ) {
+            return mSharedTexture->mBarrierHistory;
+        }
+
         return mSharedBuffer ? mSharedBuffer->mBarrierHistory : mBarrierHistory;
     }
 

@@ -349,6 +349,9 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateAccelStructure( const AccelStructureCreateDescription& description ) -> AccelStructureHandle = 0;
 
+        /** What clusters and partitions may be, where they are supported and requested. */
+        MKT_NODISCARD virtual auto GetRayTracingLimits() const -> RayTracingLimits = 0;
+
         /**
          * Creates an opacity micromap array for one bottom-level geometry. It is built on the GPU
          * with the first bottom-level structure that references it. Needs OpacityMicromaps.

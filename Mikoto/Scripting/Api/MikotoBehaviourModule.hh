@@ -34,6 +34,7 @@
 #include "MikotoBehaviourAbi.hh"
 #include "MikotoCoroutine.hh"
 #include "MikotoReflection.hh"
+#include "MikotoRendering.hh"
 
 namespace mikoto::script {
 
@@ -79,6 +80,7 @@ namespace mikoto::script {
                     .mSend = &Send,
                     .mSetFields = &SetFields,
                     .mCaptureFields = &CaptureFields,
+                    .mInvoke = &Invoke,
                 } );
             }
 
@@ -130,6 +132,7 @@ namespace mikoto::script {
             const ClassInfo *mClass{};
             std::vector<std::function<void()>> mPending{};
             std::string mCaptured{};
+            std::string mResult{};
         };
 
     private:
@@ -229,6 +232,25 @@ namespace mikoto::script {
             }
 
             schema.Set( "fields", std::move( fields ) );
+            schema.Set( "predicts", json::Value::Bool( info.mPredicts ) );
+            auto calls{ json::Value::Array() };
+
+            for ( const auto &function: info.mFunctions ) {
+                if ( !ReadFlag( function.mMetadata, "server" ) && !ReadFlag( function.mMetadata, "client" ) ) {
+                    continue;
+                }
+
+                auto entry{ json::Value::Object() };
+                entry.Set( "name", json::Value::String( function.mName ) );
+
+                for ( const auto &[key, value]: function.mMetadata.GetMembers() ) {
+                    entry.Set( key, value );
+                }
+
+                calls.Add( std::move( entry ) );
+            }
+
+            schema.Set( "calls", std::move( calls ) );
             return schema.Write();
         }
 
@@ -286,6 +308,7 @@ namespace mikoto::script {
         static auto Destroy( void *instance ) -> void {
             auto *live{ static_cast<LiveInstance *>( instance ) };
             StopAllCoroutines( *live->mObject );
+            RenderSchedule::EndOwner( *live->mObject );
             std::erase( GetLive(), live );
 
             try {
@@ -338,6 +361,52 @@ namespace mikoto::script {
             return live.mCaptured.c_str();
         }
 
+        // The engine's own two, or a function the class reflects.
+        static auto Call( LiveInstance &live, std::string_view name, const json::Value &arguments ) -> std::optional<json::Value> {
+            if ( auto *predicting{ dynamic_cast<PredictingBehaviour *>( live.mObject.get() ) } ) {
+                if ( name == "ReadInput" ) {
+                    return predicting->ReadInputValue();
+                }
+
+                if ( name == "Simulate" ) {
+                    const auto &elements{ arguments.GetElements() };
+                    const bool fits{ elements.size() == 2 && predicting->SimulateValue( elements[0], elements[1].As<float>().value_or( 0.0f ) ) };
+                    return fits ? std::optional{ json::Value{} } : std::nullopt;
+                }
+            }
+
+            FieldContext context{ .mWorld = live.mObject->GetReference().mWorld };
+
+            for ( const auto &function: live.mClass->mFunctions ) {
+                if ( function.mName == name ) {
+                    return function.mInvoke( live.mObject.get(), arguments, context );
+                }
+            }
+
+            return std::nullopt;
+        }
+
+        static auto Invoke( void *instance, const char *function, const char *arguments ) -> const char * {
+            auto &live{ *static_cast<LiveInstance *>( instance ) };
+
+            try {
+                ResolvePending( live );
+                const auto values{ json::Value::Parse( arguments ) };
+                const auto result{ values && values->IsArray() ? Call( live, function, *values ) : std::nullopt };
+
+                if ( !result ) {
+                    return nullptr;
+                }
+
+                live.mResult = result->Write();
+                return live.mResult.c_str();
+            }
+            catch ( const std::exception &error ) {
+                Report( live.mClass->mName + "." + function + ": " + error.what() );
+                return nullptr;
+            }
+        }
+
         static auto GetShortName( const std::string &name ) -> std::string {
             const auto separator{ name.rfind( ':' ) };
             return separator == std::string::npos ? name : name.substr( separator + 1 );
@@ -345,7 +414,13 @@ namespace mikoto::script {
 
         static auto Tick( std::uint64_t world, std::uint32_t tick ) -> std::int32_t {
             try {
-                return CoroutineScheduler::Tick( world, static_cast<CoroutineTick>( tick ) ) ? 1 : 0;
+                const bool ran{ CoroutineScheduler::Tick( world, static_cast<CoroutineTick>( tick ) ) };
+
+                if ( static_cast<CoroutineTick>( tick ) == CoroutineTick::eEndOfFrame ) {
+                    RenderSchedule::Tick( world, []( const std::string &message ) { Report( message ); } );
+                }
+
+                return ran ? 1 : 0;
             }
             catch ( const std::exception &error ) {
                 Report( std::string{ "coroutines: " } + error.what() );
@@ -491,6 +566,24 @@ namespace mikoto::script {
         }
 
         return actor.AddBehaviour( GetBehaviourClassName( typeid( T ) ), BehaviourLanguage::eCpp ) ? GetBehaviour<T>( actor ) : nullptr;
+    }
+
+    /** Runs a ServerCall of @p behaviour on the server: `CallServer( *this, "Use", 3 )`. On the server itself it runs at once. */
+    template<typename... Arguments>
+    auto CallServer( const Behaviour &behaviour, const std::string &function, const Arguments &...arguments ) -> void {
+        behaviour.SendServerCall( function, WriteArguments( arguments... ) );
+    }
+
+    /** Runs a ClientCall of @p behaviour on the machine of every player who has its actor; only the server can. */
+    template<typename... Arguments>
+    auto CallClients( const Behaviour &behaviour, const std::string &function, const Arguments &...arguments ) -> void {
+        behaviour.SendClientCall( 0, function, WriteArguments( arguments... ) );
+    }
+
+    /** The same, for one player. */
+    template<typename... Arguments>
+    auto CallPlayer( const Behaviour &behaviour, int player, const std::string &function, const Arguments &...arguments ) -> void {
+        behaviour.SendClientCall( player, function, WriteArguments( arguments... ) );
     }
 
     /** The Game Instance as T, or null when the project's class is another ( Unreal's

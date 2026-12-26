@@ -28,7 +28,11 @@ void main( inout Hit payload, BuiltInTriangleIntersectionAttributes attributes )
     uint instance = InstanceIndex();
     InstanceRecord record = LoadInstanceRecord( instance );
 
-    payload.mTriangle = record.mTriangleOffset + PrimitiveIndex();
+#if defined( MKT_CLUSTER_RAYS )
+    payload.mTriangle = GetHitTriangle( record, PrimitiveIndex(), GetClusterID() );
+#else
+    payload.mTriangle = GetHitTriangle( record, PrimitiveIndex(), 0 );
+#endif
     payload.mInstance = instance;
     payload.mBarycentrics = attributes.barycentrics;
 }

@@ -113,6 +113,56 @@ namespace mikoto::scene {
         };
     }
 
+    // ---------------------------------------------------------------- Network actors
+
+    static constexpr const char *kRelevanceNames[]{ "Distance", "Always", "Owner", "Team" };
+    static constexpr const char *kSmoothingNames[]{ "Interpolate", "None" };
+
+    /** The value called @p name, or the first one. */
+    template<typename Value, core::usize Count>
+    MKT_NODISCARD static auto ParseName( const char *const ( &names )[Count], const std::string &name ) -> Value {
+        for ( core::usize index{}; index < Count; ++index ) {
+            if ( name == names[index] ) {
+                return static_cast<Value>( index );
+            }
+        }
+
+        return {};
+    }
+
+    static auto SerializeComponent( const NetworkActorComponent &component, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Relevance" << YAML::Value << kRelevanceNames[static_cast<core::usize>( component.mRelevance )];
+        emitter << YAML::Key << "Smoothing" << YAML::Value << kSmoothingNames[static_cast<core::usize>( component.mSmoothing )];
+        emitter << YAML::Key << "Range" << YAML::Value << component.mRange;
+        emitter << YAML::Key << "Priority" << YAML::Value << component.mPriority;
+        emitter << YAML::Key << "SendsMovement" << YAML::Value << component.mSendsMovement;
+        emitter << YAML::Key << "Properties" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+
+        for ( const auto &property: component.mProperties ) {
+            emitter << property.c_str();
+        }
+
+        emitter << YAML::EndSeq;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeNetworkActor( const YAML::Node &node ) -> NetworkActorComponent {
+        NetworkActorComponent component{
+            .mRelevance = ParseName<NetworkRelevance>( kRelevanceNames, node["Relevance"].as<std::string>( "" ) ),
+            .mSmoothing = ParseName<NetworkSmoothing>( kSmoothingNames, node["Smoothing"].as<std::string>( "" ) ),
+        };
+        component.mRange = node["Range"].as<core::f32>( component.mRange );
+        component.mPriority = node["Priority"].as<core::f32>( component.mPriority );
+        component.mSendsMovement = node["SendsMovement"].as<bool>( component.mSendsMovement );
+
+        for ( const auto &property: node["Properties"] ) {
+            component.mProperties.emplace_back( property.as<std::string>().c_str() );
+        }
+
+        return component;
+    }
+
     auto AddScriptingSerializers( ComponentSerializers &serializers ) -> void {
         // Plain data: a copy gets its own instances from the behaviour system.
         serializers.Add( {
@@ -125,6 +175,24 @@ namespace mikoto::scene {
                 return InstallComponent( DeserializeBehaviours( reader.mNode ) );
             },
             .mCopy = &CopyComponent<BehaviourComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "NetworkActorComponent",
+            .mHas = &HasComponentToWrite<NetworkActorComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<NetworkActorComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeNetworkActor( reader.mNode ) );
+            },
+            .mCopy = []( ComponentCopy &copy ) {
+                CopyComponent<NetworkActorComponent>( copy );
+
+                if ( copy.mResult.HasComponent<NetworkActorComponent>() ) {
+                    copy.mResult.GetComponent<NetworkActorComponent>().ResetRuntime();
+                }
+            },
         } );
 
         serializers.Add( {

@@ -32,6 +32,7 @@
 
 #include <Scripting/Api/ScriptApiBridge.hh>
 #include <Scripting/Api/ScriptContext.hh>
+#include <Scripting/Api/ScriptGraphics.hh>
 #include <Scripting/Behaviour/BehaviourWorldSystem.hh>
 #include <Scripting/Behaviour/ExecutionOrder.hh>
 #include <Scripting/Game/GameFlow.hh>
@@ -352,6 +353,7 @@ namespace mikoto::scripting {
         mSnapshot.clear();
 
         BehaviourRuntimes::ForEach( [&]( IBehaviourRuntime &runtime ) { runtime.EndSession( world ); } );
+        ScriptGraphics::EndSession( world );
         ScriptContext::Unregister( world );
         mSession = Session::eNone;
     }
@@ -383,6 +385,7 @@ namespace mikoto::scripting {
 
         ScriptContext::Scope scope{ world };
         ScriptContext::Advance( world, GetFixedStep() );
+        ScriptGraphics::BeginUpdate( world );
 
         CheckHotReload( world );
         Synchronize( world );
@@ -486,13 +489,63 @@ namespace mikoto::scripting {
             return;
         }
 
+        WriteFields( actor, slot, saved->mFields );
+    }
+
+    auto BehaviourWorldSystem::WriteFields( const core::u64 actor, const core::u64 slot, const eastl::string_view fields ) -> void {
+        const auto found{ mSession == Session::eNone || !mWorld ? mActors.end() : mActors.find( actor ) };
+
+        if ( found == mActors.end() ) {
+            return;
+        }
+
         ScriptContext::Scope scope{ *mWorld };
 
         for ( auto *instance: found->second.mInstances ) {
             if ( instance->mSlot == slot && instance->mObject && !instance->mDestroyed ) {
-                instance->mObject->SetFields( saved->mFields );
+                instance->mObject->SetFields( fields );
             }
         }
+    }
+
+    auto BehaviourWorldSystem::Invoke( const core::u64 actor, const core::u64 slot, const eastl::string_view method, const eastl::string_view arguments ) -> eastl::optional<eastl::string> {
+        const auto found{ mSession != Session::ePlay || !mWorld ? mActors.end() : mActors.find( actor ) };
+
+        if ( found == mActors.end() ) {
+            return eastl::nullopt;
+        }
+
+        ScriptContext::Scope scope{ *mWorld };
+
+        for ( auto *instance: found->second.mInstances ) {
+            if ( instance->mSlot == slot && instance->mObject && !instance->mDestroyed ) {
+                return instance->mObject->Invoke( method, arguments );
+            }
+        }
+
+        return eastl::nullopt;
+    }
+
+    auto BehaviourWorldSystem::Broadcast( const BehaviourMessage message, const void *argument ) -> void {
+        if ( mSession == Session::ePlay && mWorld ) {
+            ScriptContext::Scope scope{ *mWorld };
+            SendToAll( message, argument );
+        }
+    }
+
+    auto BehaviourWorldSystem::Notify( const core::u64 actor, const BehaviourMessage message, const void *argument ) -> void {
+        if ( mSession == Session::ePlay && mWorld ) {
+            ScriptContext::Scope scope{ *mWorld };
+            SendTo( actor, message, argument );
+        }
+    }
+
+    auto BehaviourWorldSystem::HasInstance( const core::u64 actor, const core::u64 slot ) const -> bool {
+        const auto found{ mActors.find( actor ) };
+
+        return found != mActors.end() && eastl::any_of( found->second.mInstances.begin(), found->second.mInstances.end(), [&]( const Instance *instance ) {
+            return instance->mSlot == slot && instance->mObject && !instance->mDestroyed;
+        } );
     }
 
     auto BehaviourWorldSystem::Synchronize( scene::World &world ) -> void {

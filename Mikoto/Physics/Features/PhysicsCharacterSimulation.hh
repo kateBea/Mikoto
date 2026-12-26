@@ -44,6 +44,7 @@ namespace mikoto::physics {
     /** Where a character got to. */
     struct PhysicsCharacterState {
         PhysicsPose mPose{};
+        core::float3 mVelocity{}; /**< what it goes on with: falling, or what carries it */
         bool mGrounded{};
     };
 
@@ -57,6 +58,9 @@ namespace mikoto::physics {
         /** A teleport: the character restarts at @p pose. */
         virtual auto SetCharacterPose( PhysicsCharacterID character, const PhysicsPose &pose ) -> void = 0;
         virtual auto SetCharacterRotation( PhysicsCharacterID character, const core::quat &rotation ) -> void = 0;
+
+        /** Back to a state ReadCharacter gave, here or on another machine, as if nothing had happened since. */
+        virtual auto SetCharacterState( PhysicsCharacterID character, const PhysicsCharacterState &state ) -> void = 0;
 
         /** Before a step: the move the step applies. Virtual characters move here. */
         virtual auto MoveCharacter( PhysicsCharacterID character, const scene::CharacterControllerComponent &settings,

@@ -1,0 +1,356 @@
+Sequence: 1
+FrameLength: 1000
+Range: [0, 1248000]
+Bindings:
+  - ID: 1
+    Name: Host
+    Actor: 361
+  - ID: 2
+    Name: Guest
+    Actor: 364
+  - ID: 3
+    Name: Door
+    Actor: 292
+  - ID: 4
+    Name: "Door handle"
+    Actor: 298
+  - ID: 5
+    Name: Lantern
+    Actor: 367
+  - ID: 6
+    Name: "Fire light"
+    Actor: 328
+  - ID: 7
+    Name: "Camera outside"
+    Actor: 375
+  - ID: 8
+    Name: "Camera at the table"
+    Actor: 376
+  - ID: 9
+    Name: "Camera at the door"
+    Actor: 377
+Tracks:
+  - ID: 10
+    Type: Camera
+    Sections:
+      - ID: 11
+        Range: [0, 264000]
+        Target: 7
+      - ID: 12
+        Range: [264000, 494000]
+        Target: 8
+      - ID: 13
+        Range: [461000, 792000]
+        EaseIn: 34000
+        Target: 9
+      - ID: 14
+        Range: [792000, 1248000]
+        EaseOut: 84000
+        Target: 8
+  - ID: 15
+    Type: Fade
+    Sections:
+      - ID: 16
+        Range: [0, 72000]
+        EaseOut: 58000
+  - ID: 17
+    Type: Subtitle
+    Sections:
+      - ID: 18
+        Range: [77000, 154000]
+        EaseIn: 8000
+        EaseOut: 8000
+        Name: "THE LATE GUEST"
+      - ID: 19
+        Range: [168000, 254000]
+        EaseIn: 8000
+        EaseOut: 8000
+        Name: "Nobody had come up that road since the first snow."
+      - ID: 20
+        Range: [374000, 451000]
+        EaseIn: 8000
+        EaseOut: 8000
+        Name: "At this hour? Wait. I am coming."
+      - ID: 21
+        Range: [600000, 677000]
+        EaseIn: 8000
+        EaseOut: 8000
+        Name: "I saw your fire from the ridge. May I?"
+      - ID: 22
+        Range: [686000, 758000]
+        EaseIn: 8000
+        EaseOut: 8000
+        Name: "It burns for two as well as for one."
+      - ID: 23
+        Range: [1066000, 1157000]
+        EaseIn: 8000
+        EaseOut: 8000
+        Name: "And the night went on outside, without them."
+  - ID: 24
+    Type: Audio
+    Sections:
+      - ID: 25
+        Range: [0, 1248000]
+        EaseOut: 72000
+        Path: "../Audio/Wind.wav"
+        Loops: true
+        Curves:
+          Volume:
+            Keys: [[0, 0.55], [259000, 0.55, Constant], [264000, 0.16], [538000, 0.16], [566000, 0.6], [854000, 0.6], [893000, 0.14]]
+  - ID: 26
+    Type: Event
+    Events:
+      - Time: 250000
+        Name: Arrived
+      - Time: 893000
+        Name: Together
+  - ID: 27
+    Type: Transform
+    Binding: 2
+    Sections:
+      - ID: 28
+        Range: [0, 1248000]
+        Keeps: true
+        Curves:
+          PositionX:
+            Keys: [[0, 1.9, Linear], [14000, 1.9, Linear], [230000, 1.5, Linear], [754000, 1.5, Linear], [816000, 1.45, Linear], [828000, 1.2, Linear], [893000, -1.9, Linear], [912000, -1.9, Linear]]
+          PositionZ:
+            Keys: [[0, 15.6, Linear], [14000, 15.6, Linear], [230000, 4.35, Linear], [754000, 4.35, Linear], [816000, 1.2, Linear], [828000, 0.95, Linear], [893000, -0.15, Linear], [912000, -0.15, Linear]]
+          RotationY:
+            Keys: [[0, 180.0], [14000, 180.0], [230000, 180.0], [754000, 180.0], [816000, 180.0], [828000, 248.0513], [893000, 248.0513], [912000, 241.2602]]
+  - ID: 29
+    Type: Animation
+    Binding: 2
+    Sections:
+      - ID: 30
+        Range: [7000, 240000]
+        EaseIn: 10000
+        EaseOut: 10000
+        Name: Walking_A
+        Speed: 1.85
+        Loops: true
+      - ID: 31
+        Range: [247000, 278000]
+        EaseIn: 6000
+        EaseOut: 6000
+        Name: Interact
+      - ID: 32
+        Range: [749000, 902000]
+        EaseIn: 10000
+        EaseOut: 12000
+        Name: Walking_A
+        Speed: 1.85
+        Loops: true
+      - ID: 33
+        Range: [898000, 1248000]
+        EaseIn: 26000
+        Name: Sit_Floor_Idle
+        Loops: true
+  - ID: 34
+    Type: Goal
+    Binding: 2
+    Sections:
+      - ID: 35
+        Range: [528000, 912000]
+        EaseIn: 29000
+        EaseOut: 36000
+        Name: LookAt
+        Target: 1
+  - ID: 36
+    Type: Attach
+    Binding: 5
+    Sections:
+      - ID: 37
+        Range: [0, 1248000]
+        Target: 2
+        Name: handslot.r
+        Keeps: true
+        Curves:
+          PositionY:
+            Keys: [[0, -0.04]]
+  - ID: 38
+    Type: Transform
+    Binding: 1
+    Sections:
+      - ID: 39
+        Range: [0, 1248000]
+        Keeps: true
+        Curves:
+          PositionX:
+            Keys: [[0, -1.95, Linear], [374000, -1.95, Linear], [403000, -1.95, Linear], [511000, 2.15, Linear], [526000, 2.15, Linear], [696000, 2.15, Linear], [725000, 2.8, Linear], [840000, 2.8, Linear], [936000, 2.8, Linear], [1046000, -1.9, Linear], [1070000, -1.9, Linear]]
+          PositionZ:
+            Keys: [[0, -1.85, Linear], [374000, -1.85, Linear], [403000, -1.85, Linear], [511000, 1.95, Linear], [526000, 1.95, Linear], [696000, 1.95, Linear], [725000, 1.35, Linear], [840000, 1.35, Linear], [936000, 1.35, Linear], [1046000, -1.95, Linear], [1070000, -1.95, Linear]]
+          RotationY:
+            Keys: [[0, -60.46122], [374000, -60.4612], [403000, 47.1747], [511000, 47.1747], [526000, -25.56], [696000, -25.56], [725000, -23.4287], [840000, -115.7407], [936000, -125.0738], [1046000, -125.0738], [1070000, -58.4957]]
+  - ID: 40
+    Type: Animation
+    Binding: 1
+    Sections:
+      - ID: 41
+        Range: [0, 379000]
+        EaseOut: 24000
+        Name: Sit_Floor_Idle
+        Loops: true
+      - ID: 42
+        Range: [396000, 518000]
+        EaseIn: 10000
+        EaseOut: 10000
+        Name: Walking_A
+        Speed: 1.85
+        Loops: true
+      - ID: 43
+        Range: [694000, 727000]
+        EaseIn: 7000
+        EaseOut: 7000
+        Name: Walking_Backwards
+        Speed: 1.1
+        Loops: true
+      - ID: 44
+        Range: [934000, 1054000]
+        EaseIn: 10000
+        EaseOut: 10000
+        Name: Walking_A
+        Speed: 1.75
+        Loops: true
+  - ID: 45
+    Type: Goal
+    Binding: 1
+    Sections:
+      - ID: 46
+        Range: [521000, 562000]
+        EaseIn: 12000
+        EaseOut: 17000
+        Name: RightHand
+        Target: 4
+  - ID: 47
+    Type: Goal
+    Binding: 1
+    Sections:
+      - ID: 48
+        Range: [557000, 960000]
+        EaseIn: 24000
+        EaseOut: 29000
+        Name: LookAt
+        Target: 2
+  - ID: 49
+    Type: Transform
+    Binding: 3
+    Sections:
+      - ID: 50
+        Range: [533000, 898000]
+        Curves:
+          RotationY:
+            Keys: [[533000, 0.0], [576000, 104.0], [859000, 104.0], [893000, 0.0]]
+  - ID: 51
+    Type: Audio
+    Binding: 3
+    Sections:
+      - ID: 52
+        Range: [259000, 293000]
+        Path: "../Audio/Knock.wav"
+      - ID: 53
+        Range: [310000, 343000]
+        Path: "../Audio/Knock.wav"
+      - ID: 54
+        Range: [533000, 581000]
+        Path: "../Audio/Door_Open.wav"
+      - ID: 55
+        Range: [857000, 890000]
+        Path: "../Audio/Door_Open.wav"
+        Speed: 1.3
+        Curves:
+          Volume:
+            Keys: [[857000, 0.6]]
+      - ID: 56
+        Range: [890000, 914000]
+        Path: "../Audio/Door_Close.wav"
+  - ID: 57
+    Type: Event
+    Binding: 6
+    Events:
+      - Time: 550000
+        Name: Draft
+  - ID: 58
+    Type: Transform
+    Binding: 7
+    Sections:
+      - ID: 59
+        Range: [0, 264000]
+        Curves:
+          PositionX:
+            Keys: [[0, 6.6], [144000, 5.6], [264000, 4.6]]
+          PositionY:
+            Keys: [[0, 1.55], [144000, 1.6], [264000, 1.7]]
+          PositionZ:
+            Keys: [[0, 18.6], [144000, 15.0], [264000, 12.4]]
+          RotationX:
+            Keys: [[0, -3.55317], [144000, -2.58594], [264000, -2.40624]]
+          RotationY:
+            Keys: [[0, 39.40066], [144000, 25.40772], [264000, 19.00598]]
+  - ID: 60
+    Type: Transform
+    Binding: 8
+    Sections:
+      - ID: 61
+        Range: [264000, 494000]
+        Curves:
+          PositionX:
+            Keys: [[264000, 1.55], [365000, 1.55], [418000, 1.6], [494000, 1.6]]
+          PositionY:
+            Keys: [[264000, 1.12], [365000, 1.12], [418000, 1.25], [494000, 1.3]]
+          PositionZ:
+            Keys: [[264000, -1.62], [365000, -1.62], [418000, -1.6], [494000, -1.55]]
+          RotationX:
+            Keys: [[264000, -4.34823], [365000, -3.86505], [418000, -1.78904], [494000, -2.361]]
+          RotationY:
+            Keys: [[264000, 88.70905], [365000, 87.90278], [418000, 91.78991], [494000, 165.67728]]
+      - ID: 62
+        Range: [792000, 1248000]
+        Curves:
+          PositionX:
+            Keys: [[792000, 2.3], [900000, 1.9], [1104000, 1.4]]
+          PositionY:
+            Keys: [[792000, 1.65], [900000, 1.6], [1104000, 1.5]]
+          PositionZ:
+            Keys: [[792000, -0.9], [900000, -0.7], [1104000, -0.8]]
+          RotationX:
+            Keys: [[792000, -8.0644], [900000, -11.58847], [1104000, -10.60671]]
+          RotationY:
+            Keys: [[792000, 157.0679], [900000, 91.4688], [1104000, 87.13759]]
+  - ID: 63
+    Type: Property
+    Binding: 8
+    Property: Camera.FocusDistance
+    Sections:
+      - ID: 64
+        Range: [264000, 1248000]
+        Curves:
+          Value:
+            Keys: [[264000, 1.02], [317000, 1.02], [358000, 3.6], [418000, 3.4], [494000, 2.4], [792000, 2.6, Constant], [804000, 2.7], [900000, 4.0], [1104000, 3.6]]
+  - ID: 65
+    Type: Property
+    Binding: 8
+    Property: Camera.FieldOfView
+    Sections:
+      - ID: 66
+        Range: [264000, 1248000]
+        Curves:
+          Value:
+            Keys: [[264000, 30.0], [365000, 30.0], [418000, 34.0], [494000, 40.0], [792000, 42.0, Constant], [797000, 42.0], [1104000, 36.0]]
+  - ID: 67
+    Type: Transform
+    Binding: 9
+    Sections:
+      - ID: 68
+        Range: [461000, 792000]
+        Curves:
+          PositionX:
+            Keys: [[461000, 2.6], [564000, 1.3], [792000, 1.25]]
+          PositionY:
+            Keys: [[461000, 1.75], [564000, 1.6], [792000, 1.55]]
+          PositionZ:
+            Keys: [[461000, -2.35], [564000, -1.35], [792000, -0.75]]
+          RotationX:
+            Keys: [[461000, -7.64659], [564000, -3.76866], [792000, -2.6281]]
+          RotationY:
+            Keys: [[461000, 160.01689], [564000, 182.51688], [792000, 183.28924]]

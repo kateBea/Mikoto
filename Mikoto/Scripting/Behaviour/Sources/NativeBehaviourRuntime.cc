@@ -199,6 +199,13 @@ namespace mikoto::scripting {
             return fields ? eastl::optional<eastl::string>{ fields } : eastl::nullopt;
         }
 
+        auto Invoke( eastl::string_view method, eastl::string_view arguments ) -> eastl::optional<eastl::string> override {
+            const eastl::string name{ method };
+            const eastl::string values{ arguments };
+            const auto *result{ mEntry.mInvoke( mInstance, name.c_str(), values.c_str() ) };
+            return result ? eastl::optional<eastl::string>{ result } : eastl::nullopt;
+        }
+
         ~NativeBehaviourInstance() override {
             mEntry.mDestroy( mInstance );
         }

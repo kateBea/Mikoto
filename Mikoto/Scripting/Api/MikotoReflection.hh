@@ -59,13 +59,17 @@
 //   class     Menu = "Group/Name", RequireComponent = ( "Rigidbody", "Health" ), DisallowMultiple,
 //             ExecutionOrder = n, ExecuteInEditMode; FileName = "..." for scriptable assets
 //   property  Category or Header = "...", Tooltip = "...", Range = ( min, max ), ClampMin = n,
-//             ClampMax = n, Multiline or Multiline = lines, HideInInspector; EditAnywhere is the default
-//   function  Callable ( listed for script graphs )
+//             ClampMax = n, Multiline or Multiline = lines, HideInInspector; EditAnywhere is the default;
+//             Replicated ( every machine of a game gets the server's value ), Predicted ( Replicated, and Simulate
+//             changes it ), OnChanged = "Function" ( hears of a new value, with the old one if it takes it )
+//   function  Callable ( listed for script graphs ); ServerCall ( players call it, the server runs it ), with
+//             RequiresOwner = false for one that anybody may call; ClientCall ( the server calls it, the players
+//             run it ); Unreliable ( may get lost ). What OnChanged names needs MKT_FUNCTION() too.
 //
 // Field types: bool, integers, float, double, std::string, Vector2/3/4, Quaternion, Color,
 // MKT_ENUM enums, std::optional<Actor>, std::optional<Light> ( any engine component ), pointers
 // to reflected behaviours, const pointers to reflected scriptable assets, asset references
-// ( Texture, Material, Model, Prefab, SceneAsset, AudioClip, VideoClip ), and std::vector of any
+// ( Texture, Material, Model, Prefab, SceneAsset, AudioClip, VideoClip, ShaderFile ), and std::vector of any
 // of these.
 
 #include <array>
@@ -74,6 +78,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <typeinfo>
 #include <vector>
@@ -186,6 +191,11 @@ namespace mikoto::script {
     /** A field that names a video. */
     struct VideoClip : AssetReference<VideoClip> {
         static constexpr const char *kAssetKind{ "Video" };
+    };
+
+    /** A shader file of the project; ComputeShader::Load( shader.mPath ) and ShaderMaterial::Load run it. */
+    struct ShaderFile : AssetReference<ShaderFile> {
+        static constexpr const char *kAssetKind{ "Shader" };
     };
 
     /** An enum's name, and its values with their names in declaration order, for MKT_ENUM
@@ -548,6 +558,182 @@ namespace mikoto::script {
         std::function<json::Value( const void * )> mWrite{};
     };
 
+    // ---------------------------------------------------------------- Structs
+
+    /** Stands for any value, to count what a struct takes. */
+    struct AnyValue {
+        template<typename T>
+        constexpr operator T() const;
+    };
+
+    inline constexpr std::size_t kMostStructFields{ 8 };
+
+    /** How many fields the struct has. */
+    template<typename T, typename... Values>
+    constexpr auto CountFields() -> std::size_t {
+        if constexpr ( sizeof...( Values ) < kMostStructFields && requires { T{ Values{}..., AnyValue{} }; } ) {
+            return CountFields<T, Values..., AnyValue>();
+        }
+        else {
+            return sizeof...( Values );
+        }
+    }
+
+    /** Calls @p visit with each field of a struct of at most eight. */
+    template<typename T, typename Visit>
+    auto VisitFields( T &value, Visit &&visit ) -> void {
+        constexpr auto kCount{ CountFields<std::remove_const_t<T>>() };
+
+        if constexpr ( kCount == 1 ) {
+            auto &[a]{ value };
+            visit( a );
+        }
+        else if constexpr ( kCount == 2 ) {
+            auto &[a, b]{ value };
+            ( visit( a ), visit( b ) );
+        }
+        else if constexpr ( kCount == 3 ) {
+            auto &[a, b, c]{ value };
+            ( visit( a ), visit( b ), visit( c ) );
+        }
+        else if constexpr ( kCount == 4 ) {
+            auto &[a, b, c, d]{ value };
+            ( visit( a ), visit( b ), visit( c ), visit( d ) );
+        }
+        else if constexpr ( kCount == 5 ) {
+            auto &[a, b, c, d, e]{ value };
+            ( visit( a ), visit( b ), visit( c ), visit( d ), visit( e ) );
+        }
+        else if constexpr ( kCount == 6 ) {
+            auto &[a, b, c, d, e, f]{ value };
+            ( visit( a ), visit( b ), visit( c ), visit( d ), visit( e ), visit( f ) );
+        }
+        else if constexpr ( kCount == 7 ) {
+            auto &[a, b, c, d, e, f, g]{ value };
+            ( visit( a ), visit( b ), visit( c ), visit( d ), visit( e ), visit( f ), visit( g ) );
+        }
+        else if constexpr ( kCount == 8 ) {
+            auto &[a, b, c, d, e, f, g, h]{ value };
+            ( visit( a ), visit( b ), visit( c ), visit( d ), visit( e ), visit( f ), visit( g ), visit( h ) );
+        }
+    }
+
+    template<typename T>
+    concept FieldType = requires { FieldTraits<T>::kType; };
+
+    /** Reads a value another machine sent: a field type, or a struct of them as an array. False when it is something else. */
+    template<typename T>
+    auto ReadValue( const json::Value &value, T &result, FieldContext &context ) -> bool {
+        if constexpr ( FieldType<T> ) {
+            // The traits keep what a value of another kind can't change; here that is an error.
+            const auto kind{ FieldTraits<T>::Write( result ).GetKind() };
+
+            if ( !FieldTraits<T>::kList && kind != value.GetKind() ) {
+                return false;
+            }
+
+            FieldTraits<T>::Read( value, result, context );
+            return true;
+        }
+        else {
+            if ( !value.IsArray() ) {
+                return false;
+            }
+
+            const auto &elements{ value.GetElements() };
+            std::size_t index{};
+            bool fits{ true };
+
+            VisitFields( result, [&]( auto &field ) {
+                fits = fits && index < elements.size() && ReadValue( elements[index], field, context );
+                ++index;
+            } );
+
+            return fits;
+        }
+    }
+
+    template<typename T>
+    auto WriteValue( const T &value ) -> json::Value {
+        if constexpr ( FieldType<T> ) {
+            return FieldTraits<T>::Write( value );
+        }
+        else {
+            auto array{ json::Value::Array() };
+            VisitFields( value, [&]( const auto &field ) { array.Add( WriteValue( field ) ); } );
+            return array;
+        }
+    }
+
+    /** The arguments of a call on another machine, as text. */
+    template<typename... Arguments>
+    auto WriteArguments( const Arguments &...arguments ) -> std::string {
+        auto array{ json::Value::Array() };
+        ( array.Add( WriteValue( arguments ) ), ... );
+        return array.Write();
+    }
+
+    // ---------------------------------------------------------------- Functions
+
+    /** A reflected function: how to call it with a JSON array. */
+    struct FunctionInfo {
+        std::string mName{};
+
+        /** MKT_FUNCTION's specifiers, as schema keys ( server, client, requiresOwner, reliable ). */
+        json::Value mMetadata{ json::Value::Object() };
+
+        /** Empty when the arguments aren't what it takes. */
+        std::function<std::optional<json::Value>( void *, const json::Value &, FieldContext & )> mInvoke{};
+    };
+
+    // ---------------------------------------------------------------- Prediction
+
+    /** The base of PredictedBehaviour, without its input's type. */
+    class PredictingBehaviour : public Behaviour {
+    public:
+        virtual auto ReadInputValue() -> json::Value = 0;
+        virtual auto SimulateValue( const json::Value &input, float step ) -> bool = 0;
+    };
+
+    /**
+     * A behaviour its player doesn't wait for: Simulate runs at once on the machine of the actor's owner, on the server when
+     * the input gets there, and again on the owner's machine if the server came to another result. It has to come to the same
+     * result from the same input: it reads nothing but the input, its own Predicted fields and the actor.
+     *
+     *     struct PlayerInput {
+     *         Vector2 mMove{};
+     *         bool mJump{};
+     *     };
+     *
+     *     class PlayerMovement final : public PredictedBehaviour<PlayerInput> { ... };
+     */
+    template<typename Input>
+    class PredictedBehaviour : public PredictingBehaviour {
+    protected:
+        /** What the player wants now. Called only on the owner's machine, once per step. */
+        virtual auto ReadInput() -> Input = 0;
+
+        /** One step of it. */
+        virtual auto Simulate( const Input &input, float step ) -> void = 0;
+
+    private:
+        auto ReadInputValue() -> json::Value override {
+            return WriteValue( ReadInput() );
+        }
+
+        auto SimulateValue( const json::Value &value, float step ) -> bool override {
+            Input input{};
+            FieldContext context{ .mWorld = GetReference().mWorld };
+
+            if ( !ReadValue( value, input, context ) ) {
+                return false;
+            }
+
+            Simulate( input, step );
+            return true;
+        }
+    };
+
     /** A reflected class, as MikotoHeaderTool describes it. */
     struct ClassInfo {
         std::string mName{};
@@ -571,6 +757,10 @@ namespace mikoto::script {
 
         /** Base class fields first, then the class's, in declaration order. */
         std::vector<FieldInfo> mFields{};
+        std::vector<FunctionInfo> mFunctions{};
+
+        /** Derived from PredictedBehaviour. */
+        bool mPredicts{};
 
         const std::type_info *mType{};
     };
@@ -591,6 +781,7 @@ namespace mikoto::script {
             };
 
             info.mKind = KindOf<Class>();
+            info.mPredicts = std::is_base_of_v<PredictingBehaviour, Class>;
 
             if constexpr ( std::is_abstract_v<Class> ) {
                 // Only a base.
@@ -663,12 +854,50 @@ namespace mikoto::script {
             };
         }
 
-        /** A reflected base's fields and messages come first ( MikotoHeaderTool calls it ). */
+        template<ReflectedClass Class, typename Result, typename... Parameters>
+        static auto MakeFunction( Result ( Class::*function )( Parameters... ), const char *name, const char *metadata ) -> FunctionInfo {
+            return {
+                .mName = name,
+                .mMetadata = json::Value::Parse( metadata ).value_or( json::Value::Object() ),
+                .mInvoke = [function]( void *self, const json::Value &arguments, FieldContext &context ) -> std::optional<json::Value> {
+                    std::tuple<std::remove_cvref_t<Parameters>...> values{};
+                    const auto &elements{ arguments.GetElements() };
+                    std::size_t index{};
+
+                    const bool fits{ std::apply( [&]( auto &...value ) {
+                        return ( ( index < elements.size() && ReadValue( elements[index++], value, context ) ) && ... );
+                    }, values ) };
+
+                    if ( !fits ) {
+                        return std::nullopt;
+                    }
+
+                    for ( const auto &resolve: context.mPending ) {
+                        resolve();
+                    }
+
+                    context.mPending.clear();
+
+                    return std::apply( [&]( auto &...value ) -> json::Value {
+                        if constexpr ( std::is_void_v<Result> ) {
+                            ( AsClass<Class>( self )->*function )( value... );
+                            return json::Value{};
+                        }
+                        else {
+                            return WriteValue( ( AsClass<Class>( self )->*function )( value... ) );
+                        }
+                    }, values );
+                },
+            };
+        }
+
+        /** A reflected base's fields, functions and messages come first ( MikotoHeaderTool calls it ). */
         template<ReflectedClass Base>
         static auto Inherit( ClassInfo &info ) -> void {
             auto base{ Describe<Base>() };
             info.mMessages |= base.mMessages;
             info.mFields.insert( info.mFields.begin(), base.mFields.begin(), base.mFields.end() );
+            info.mFunctions.insert( info.mFunctions.begin(), base.mFunctions.begin(), base.mFunctions.end() );
         }
     };
 

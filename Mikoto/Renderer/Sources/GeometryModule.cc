@@ -44,6 +44,7 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 
 #include <Scene/Component.hh>
+#include <Renderer/VirtualGeometry/ViewScale.hh>
 
 namespace mikoto::renderer {
     using namespace core;
@@ -650,6 +651,52 @@ namespace mikoto::renderer {
 
     auto GeometryModule::GetGeometryLayoutRevision() const -> u64 {
         return mWorld ? mWorld->mArena.GetLayoutRevision() : 0;
+    }
+
+    auto GeometryModule::UseRayClusters() -> void {
+        if ( mWorld ) {
+            mWorld->mClusters.KeepAlive();
+            mWorld->mRayClusters.KeepAlive();
+        }
+    }
+
+    auto GeometryModule::RequestClusters( const eastl::span<const u32> groups ) -> void {
+        if ( mWorld ) {
+            mWorld->mClusters.Request( groups );
+        }
+    }
+
+    auto GeometryModule::RequestClusterDetail( const u32 virtualMesh, const f32 error ) -> void {
+        if ( mWorld ) {
+            mWorld->mClusters.RequestDetail( virtualMesh, error );
+        }
+    }
+
+    auto GeometryModule::FindRayClusters( const MeshRenderData *mesh ) const -> eastl::optional<RayClusterMesh> {
+        const auto *allocation{ FindMeshAllocation( mesh ) };
+        const auto number{ allocation ? mWorld->mArena.GetVirtualMesh( allocation->mSlot ) : 0u };
+
+        // Zero stands for none.
+        if ( number == 0 ) {
+            return {};
+        }
+
+        const RayClusterMesh found{
+            .mVirtualMesh = number - 1,
+            .mSerial = mWorld->mClusters.GetMeshSerial( number - 1 ),
+        };
+        return mWorld->mRayClusters.GetStructure( found.mVirtualMesh, found.mSerial ) ? eastl::optional<RayClusterMesh>{ found } : eastl::optional<RayClusterMesh>{};
+    }
+
+    auto GeometryModule::GetRayClusters() const -> const VirtualRayGeometry * {
+        return mWorld ? &mWorld->mRayClusters : nullptr;
+    }
+
+    auto GeometryModule::GetAllowedError() const -> float2 {
+        const auto view{ BuildCullView( false ) };
+        const auto scale{ GetViewScale( view ) };
+        const auto error{ scale.mPixelScale > 0.0f ? mLodError / scale.mPixelScale : 0.0f };
+        return scale.mEye.w != 0.0f ? float2{ error, 0.0f } : float2{ 0.0f, error };
     }
 
     auto GeometryModule::FindInstanceSlot( entt::entity entity ) const -> u32 {

@@ -13,15 +13,20 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <bit>
 #include <filesystem>
 #include <set>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <slang-com-ptr.h>
 #include <slang.h>
 
+#include <EASTL/algorithm.h>
+#include <EASTL/optional.h>
 #include <EASTL/utility.h>
 
 #include <Core/Core.hh>
@@ -96,6 +101,10 @@ namespace mikoto::shaders {
             text += string::Format( "|{}={}", macro.mName.c_str(), macro.mValue.c_str() );
         }
 
+        for ( const auto &path: target.mSearchPaths ) {
+            text += string::Format( "|{}", path.c_str() );
+        }
+
         return text;
     }
 
@@ -109,6 +118,7 @@ namespace mikoto::shaders {
         eastl::vector<slang::CompilerOptionEntry> mOptions{};
         eastl::vector<ShaderMacro> mMacroText{};
         eastl::vector<slang::PreprocessorMacroDesc> mMacros{};
+        eastl::vector<eastl::string> mSearchPathText{};
         eastl::vector<const char *> mSearchPaths{};
         slang::SessionDesc mSession{};
 
@@ -140,9 +150,11 @@ namespace mikoto::shaders {
                 mMacros.push_back( { macro.mName.c_str(), macro.mValue.c_str() } );
             }
 
+            mSearchPathText = compiler.mSearchPaths;
+            mSearchPathText.insert( mSearchPathText.end(), target.mSearchPaths.begin(), target.mSearchPaths.end() );
             mSearchPaths.clear();
 
-            for ( const auto &path: compiler.mSearchPaths ) {
+            for ( const auto &path: mSearchPathText ) {
                 mSearchPaths.push_back( path.c_str() );
             }
 
@@ -191,15 +203,23 @@ namespace mikoto::shaders {
                 return *found;
             }
 
-            Session session{ .mConfiguration = configuration, .mDescription = eastl::make_unique<SessionConfiguration>() };
+            mSessions.push_back( CreateSession( target, compiler ) );
+            mSessions.back().mConfiguration = configuration;
+            return mSessions.back();
+        }
+
+        // One that knows no file yet and belongs to the caller.
+        auto CreateSession( const ShaderTargetDescription &target, const ShaderCompilerDescription &compiler ) -> Session {
+            Prepare();
+
+            Session session{ .mDescription = eastl::make_unique<SessionConfiguration>() };
             session.mDescription->Build( *mGlobal, target, compiler );
 
             if ( SLANG_FAILED( mGlobal->createSession( session.mDescription->mSession, session.mSession.writeRef() ) ) ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot create a Slang session for profile '{}'.", target.mProfile.c_str() ) );
             }
 
-            mSessions.push_back( eastl::move( session ) );
-            return mSessions.back();
+            return session;
         }
 
         auto ReleaseResources() noexcept -> void {
@@ -441,21 +461,273 @@ namespace mikoto::shaders {
         return key;
     }
 
-    auto ShaderCompiler::Compile( const ShaderCompileRequest &request ) -> CompiledShader {
-        MKT_BEGIN_PROFILER_NAMED();
+    static auto GetSourcePath( const ShaderCompileRequest &request ) -> std::filesystem::path {
+        return std::filesystem::absolute( std::filesystem::path{ request.mSourcePath.c_str() } ).lexically_normal();
+    }
 
-        const auto source{ std::filesystem::absolute( std::filesystem::path{ request.mSourcePath.c_str() } ).lexically_normal() };
-        const auto moduleName{ source.stem().string() };
-
-        auto lease{ Acquire() };
-        auto &session{ *lease.GetContext().GetSession( request.mTarget, mDescription ).mSession };
-
+    static auto LoadModule( slang::ISession &session, const std::filesystem::path &source ) -> Slang::ComPtr<slang::IModule> {
         Slang::ComPtr<slang::IBlob> diagnostics{};
-        Slang::ComPtr<slang::IModule> module{ session.loadModuleFromSource( moduleName.c_str(), source.generic_string().c_str(), nullptr, diagnostics.writeRef() ) };
+        Slang::ComPtr<slang::IModule> module{ session.loadModuleFromSource( source.stem().string().c_str(), source.generic_string().c_str(), nullptr, diagnostics.writeRef() ) };
 
         if ( !module ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}': {}", source.generic_string(), GetDiagnostics( diagnostics, "cannot load the module." ).c_str() ) );
         }
+
+        return module;
+    }
+
+    // [Reflection]
+
+    // The resource types of Mikoto.slang, by name.
+    static auto FindResourceType( std::string_view name ) -> eastl::optional<ShaderValueType> {
+        static constexpr std::pair<std::string_view, ShaderValueType> kTypes[]{
+            { "Buffer", ShaderValueType::eBuffer },
+            { "RWBuffer", ShaderValueType::eRWBuffer },
+            { "Texture", ShaderValueType::eTexture },
+            { "RWTexture", ShaderValueType::eRWTexture },
+            { "RayScene", ShaderValueType::eScene },
+        };
+
+        for ( const auto &[known, type]: kTypes ) {
+            if ( known == name ) {
+                return type;
+            }
+        }
+
+        return {};
+    }
+
+    static auto GetFullName( slang::TypeReflection &type ) -> std::string {
+        Slang::ComPtr<slang::IBlob> name{};
+
+        if ( SLANG_FAILED( type.getFullName( name.writeRef() ) ) || !name ) {
+            return type.getName() ? type.getName() : "";
+        }
+
+        return std::string{ static_cast<const char *>( name->getBufferPointer() ) };
+    }
+
+    // "vector<float,3>" as it is written: float3.
+    static auto GetWrittenName( slang::TypeReflection &type ) -> std::string {
+        if ( type.getKind() != slang::TypeReflection::Kind::Vector ) {
+            return GetFullName( type );
+        }
+
+        return GetFullName( *type.getElementType() ) + std::to_string( type.getElementCount() );
+    }
+
+    static auto FindScalarType( slang::TypeReflection &type ) -> eastl::optional<ShaderValueType> {
+        switch ( type.getScalarType() ) {
+            case slang::TypeReflection::ScalarType::Float32: return ShaderValueType::eFloat;
+            case slang::TypeReflection::ScalarType::Int32: return ShaderValueType::eInt;
+            case slang::TypeReflection::ScalarType::UInt32: return ShaderValueType::eUint;
+            default: return {};
+        }
+    }
+
+    // A generic's argument by its name in the shader: "RWBuffer<Bird>" holds Bird.
+    static auto GetGenericArgument( const std::string &name ) -> std::string {
+        const auto open{ name.find( '<' ) };
+        const auto close{ name.rfind( '>' ) };
+
+        return open == std::string::npos || close == std::string::npos || close <= open ? std::string{} : name.substr( open + 1, close - open - 1 );
+    }
+
+    static auto ReadDefault( slang::VariableReflection &variable, ShaderParameter &parameter ) -> void {
+        Slang::ComPtr<slang::IBlob> value{};
+
+        if ( SLANG_FAILED( variable.getDefaultValueBlob( value.writeRef() ) ) || !value ) {
+            return;
+        }
+
+        // One 32-bit word per component; whole numbers fit a float up to 16 million.
+        const auto *words{ static_cast<const u32 *>( value->getBufferPointer() ) };
+        const auto count{ eastl::min<usize>( value->getBufferSize() / sizeof( u32 ), parameter.mComponents ) };
+
+        for ( usize index{}; index < count; ++index ) {
+            switch ( parameter.mType ) {
+                case ShaderValueType::eInt: parameter.mDefault[as<glm::length_t>( index )] = as<f32>( std::bit_cast<i32>( words[index] ) ); break;
+                case ShaderValueType::eUint: parameter.mDefault[as<glm::length_t>( index )] = as<f32>( words[index] ); break;
+                default: parameter.mDefault[as<glm::length_t>( index )] = std::bit_cast<f32>( words[index] ); break;
+            }
+        }
+    }
+
+    static auto ReadParameter( slang::ProgramLayout &program, slang::VariableLayoutReflection &field ) -> ShaderParameter {
+        auto &type{ *field.getTypeLayout()->getType() };
+        auto &variable{ *field.getVariable() };
+        const auto fullName{ GetFullName( type ) };
+
+        ShaderParameter parameter{
+            .mName = field.getName(),
+            .mOffset = as<u32>( field.getOffset() ),
+            .mSize = as<u32>( field.getTypeLayout()->getSize() ),
+        };
+
+        const auto reject{ [&]( cstr reason ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "error: parameter '{}' is a '{}': {}", parameter.mName.c_str(), GetWrittenName( type ), reason ) );
+        } };
+
+        switch ( type.getKind() ) {
+            case slang::TypeReflection::Kind::Scalar:
+            case slang::TypeReflection::Kind::Vector: {
+                const auto scalar{ FindScalarType( type ) };
+
+                if ( !scalar ) {
+                    reject( "parameters are float, int or uint, alone or up to four; for a switch use uint." );
+                }
+
+                parameter.mType = *scalar;
+                parameter.mComponents = as<u32>( type.getKind() == slang::TypeReflection::Kind::Vector ? type.getElementCount() : 1 );
+                ReadDefault( variable, parameter );
+                break;
+            }
+            case slang::TypeReflection::Kind::Matrix: {
+                if ( type.getRowCount() != 4 || type.getColumnCount() != 4 || type.getScalarType() != slang::TypeReflection::ScalarType::Float32 ) {
+                    reject( "a matrix parameter is a float4x4." );
+                }
+
+                parameter.mType = ShaderValueType::eMatrix;
+                break;
+            }
+            default: {
+                const auto resource{ FindResourceType( std::string_view{ fullName }.substr( 0, fullName.find( '<' ) ) ) };
+
+                if ( !resource ) {
+                    reject( "parameters are numbers and the resource types of Mikoto.slang." );
+                }
+
+                parameter.mType = *resource;
+
+                if ( parameter.IsBuffer() ) {
+                    const auto element{ GetGenericArgument( fullName ) };
+
+                    if ( auto *elementType{ program.findTypeByName( element.c_str() ) } ) {
+                        parameter.mElement = GetWrittenName( *elementType ).c_str();
+                        parameter.mStride = as<u32>( program.getTypeLayout( elementType, slang::LayoutRules::DefaultStructuredBuffer )->getStride() );
+                    }
+                    else {
+                        reject( "its element's type is unknown." );
+                    }
+                }
+
+                break;
+            }
+        }
+
+        for ( u32 index{}; index < variable.getUserAttributeCount(); ++index ) {
+            auto &attribute{ *variable.getUserAttributeByIndex( index ) };
+            const std::string_view name{ attribute.getName() };
+
+            if ( name == "Range" ) {
+                parameter.mHasRange = SLANG_SUCCEEDED( attribute.getArgumentValueFloat( 0, &parameter.mMin ) ) &&
+                                      SLANG_SUCCEEDED( attribute.getArgumentValueFloat( 1, &parameter.mMax ) );
+            }
+            else if ( name == "Color" ) {
+                parameter.mIsColor = true;
+            }
+        }
+
+        return parameter;
+    }
+
+    static auto ReadParameters( slang::ProgramLayout &program, slang::TypeReflection &type ) -> ShaderParameterLayout {
+        auto &layout{ *program.getTypeLayout( &type, slang::LayoutRules::DefaultStructuredBuffer ) };
+
+        ShaderParameterLayout result{
+            .mStruct = type.getName(),
+            .mSize = as<u32>( layout.getSize() ),
+        };
+
+        for ( u32 index{}; index < layout.getFieldCount(); ++index ) {
+            result.mParameters.push_back( ReadParameter( program, *layout.getFieldByIndex( index ) ) );
+        }
+
+        return result;
+    }
+
+    static auto GetEntryStage( SlangStage stage ) -> ShaderEntryStage {
+        switch ( stage ) {
+            case SLANG_STAGE_COMPUTE: return ShaderEntryStage::eCompute;
+            case SLANG_STAGE_VERTEX: return ShaderEntryStage::eVertex;
+            case SLANG_STAGE_FRAGMENT: return ShaderEntryStage::ePixel;
+            default: return ShaderEntryStage::eOther;
+        }
+    }
+
+    auto ShaderCompiler::Reflect( const ShaderCompileRequest &request ) -> ShaderReflection {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        const auto source{ GetSourcePath( request ) };
+        auto lease{ Acquire() };
+        auto &context{ lease.GetContext() };
+        auto own{ context.CreateSession( request.mTarget, mDescription ) };
+        auto &session{ *own.mSession };
+        const auto module{ LoadModule( session, source ) };
+
+        Slang::ComPtr<slang::IBlob> diagnostics{};
+        auto *program{ module->getLayout( 0, diagnostics.writeRef() ) };
+
+        if ( !program ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}': {}", source.generic_string(), GetDiagnostics( diagnostics, "it has no layout." ).c_str() ) );
+        }
+
+        ShaderReflection reflection{ .mDependencies = CollectDependencies( session, *module, source ) };
+
+        for ( SlangInt32 index{}; index < module->getDefinedEntryPointCount(); ++index ) {
+            Slang::ComPtr<slang::IEntryPoint> entry{};
+
+            if ( SLANG_FAILED( module->getDefinedEntryPoint( index, entry.writeRef() ) ) || !entry ) {
+                continue;
+            }
+
+            auto &layout{ *entry->getLayout()->getEntryPointByIndex( 0 ) };
+            SlangUInt groupSize[3]{ 1, 1, 1 };
+            layout.getComputeThreadGroupSize( std::size( groupSize ), groupSize );
+
+            reflection.mEntryPoints.push_back( ShaderEntryPoint{
+                .mName = layout.getName(),
+                .mStage = GetEntryStage( layout.getStage() ),
+                .mGroupSize = { as<u32>( groupSize[0] ), as<u32>( groupSize[1] ), as<u32>( groupSize[2] ) },
+            } );
+        }
+
+        // Mikoto.slang names the parameter struct so ( MKT_SHADER_PARAMETERS ).
+        if ( auto *parameters{ program->findTypeByName( "MktShaderParameters" ) } ) {
+            reflection.mParameters = ReadParameters( *program, *parameters );
+        }
+
+        auto *effect{ program->findTypeByName( "IScreenEffect" ) };
+
+        for ( const auto declaration: module->getModuleReflection()->getChildrenOfKind<slang::DeclReflection::Kind::Struct>() ) {
+            auto *type{ effect ? declaration->getType() : nullptr };
+
+            if ( type && program->isSubType( type, effect ) ) {
+                reflection.mEffects.push_back( ReadParameters( *program, *type ) );
+            }
+        }
+
+        return reflection;
+    }
+
+    auto ShaderCompiler::Compile( const ShaderCompileRequest &request ) -> CompiledShader {
+        MKT_BEGIN_PROFILER_NAMED();
+
+        const auto source{ GetSourcePath( request ) };
+
+        auto lease{ Acquire() };
+        auto &context{ lease.GetContext() };
+
+        // Goes before the lease does.
+        Context::Session own{};
+
+        if ( request.mFresh ) {
+            own = context.CreateSession( request.mTarget, mDescription );
+        }
+
+        auto &session{ *( request.mFresh ? own : context.GetSession( request.mTarget, mDescription ) ).mSession };
+        const auto module{ LoadModule( session, source ) };
+        Slang::ComPtr<slang::IBlob> diagnostics{};
 
         Slang::ComPtr<slang::IEntryPoint> entry{};
 

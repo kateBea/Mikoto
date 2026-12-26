@@ -26,6 +26,8 @@
 
 #include <Application/EditorState.hh>
 
+#include <Multiplayer/MultiplayerSystem.hh>
+
 #include <Panels/GamePreviewPanel.hh>
 
 #include <Renderer/Gui/CanvasInput.hh>
@@ -49,6 +51,10 @@ namespace mikoto::editor {
     static constexpr u32 kRecordingFrameRate{ 60 };
     static constexpr ImVec4 kRecordColor{ 0.95f, 0.26f, 0.21f, 1.0f };
 
+    // Between and around the views of several players, in pixels.
+    static constexpr f32 kViewGap{ 2.0f };
+    static constexpr f32 kPlayedBorder{ 2.0f };
+
     // Of the button's height: the record dot's radius, and the stop square's half side and corners.
     static constexpr f32 kRecordDotRadius{ 0.25f };
     static constexpr f32 kRecordStopExtent{ 0.21f };
@@ -60,12 +66,12 @@ namespace mikoto::editor {
         mPanelIsVisible = false;
     }
 
-    auto GamePreviewPanel::FeedGameUi( const core::float2 pointer, const bool hovered ) -> bool {
+    auto GamePreviewPanel::FeedGameUi( const View &view, const core::float2 pointer, const bool hovered ) -> bool {
         if ( !ui::RmlUiService::GetPtr() || !mState->mRuntimeActive ) {
             return false;
         }
 
-        const auto taken{ ui::FeedViewInput( mState->mActiveScene, mState->mGameCamera, ui::UiInputFrame{
+        const auto taken{ ui::FeedViewInput( view.mWorld, view.mCamera, ui::UiInputFrame{
             .mPointer = pointer,
             .mInside = hovered,
             .mKeyboard = mPanelIsFocused,
@@ -142,6 +148,149 @@ namespace mikoto::editor {
         return hovered;
     }
 
+    auto GamePreviewPanel::CollectViews() const -> eastl::vector<View> {
+        eastl::vector<View> views{ {
+            .mWorld = mState->mActiveScene,
+            .mCamera = mState->mGameCamera,
+            .mRenderer = mState->mGameRenderer,
+            .mSize = &mState->mGamePreviewSize,
+            .mIsRequested = &mState->mGamePreviewRequested,
+        } };
+
+        for ( const auto &guest: mState->mPlayGuests ) {
+            views.push_back( {
+                .mWorld = guest->mWorld.GetPtr(),
+                .mCamera = guest->mHasCamera ? &guest->mCamera : nullptr,
+                .mRenderer = guest->mRenderer.get(),
+                .mSize = &guest->mSize,
+                .mIsRequested = &guest->mIsRequested,
+            } );
+        }
+
+        return views;
+    }
+
+    auto GamePreviewPanel::DrawViews() -> void {
+        const auto views{ CollectViews() };
+        const auto origin{ ImGui::GetCursorScreenPos() };
+        const auto available{ ImGui::GetContentRegionAvail() };
+
+        // Two beside each other, three or four in two rows.
+        const auto columns{ views.size() > 1 ? 2u : 1u };
+        const auto rows{ ( static_cast<u32>( views.size() ) + columns - 1 ) / columns };
+        const auto gap{ views.size() > 1 ? kViewGap : 0.0f };
+        const float2 size{ ( available.x - gap * static_cast<f32>( columns - 1 ) ) / static_cast<f32>( columns ),
+            ( available.y - gap * static_cast<f32>( rows - 1 ) ) / static_cast<f32>( rows ) };
+
+        if ( size.x <= 1.0f || size.y <= 1.0f ) {
+            return;
+        }
+
+        for ( u32 index{}; index < views.size(); ++index ) {
+            const float2 cell{ static_cast<f32>( index % columns ), static_cast<f32>( index / columns ) };
+            DrawView( views[index], index, float2{ origin.x, origin.y } + cell * ( size + gap ), size );
+        }
+
+        ImGui::SetCursorScreenPos( { origin.x, origin.y + available.y } );
+        ImGui::Dummy( {} );
+    }
+
+    auto GamePreviewPanel::DrawView( const View &view, const u32 index, const float2 position, const float2 size ) -> void {
+        const bool isAlone{ mState->mPlayGuests.empty() };
+        const bool isFirst{ index == 0 };
+        ImGui::PushID( static_cast<int>( index ) );
+        ImGui::SetCursorScreenPos( { position.x, position.y } );
+
+        if ( !view.mCamera || !view.mRenderer ) {
+            const auto message{ MKT_LOC( "game_preview_no_active_main_camera_add_a_camera_component_and_mark" ) };
+
+            if ( ImGui::BeginChild( "##NoCamera", { size.x, size.y } ) ) {
+                imgui::CenteredText( message.c_str(), size.x, size.y, true );
+            }
+
+            ImGui::EndChild();
+            ImGui::PopID();
+            return;
+        }
+
+        *view.mIsRequested = true;
+        *view.mSize = size;
+        auto texture{ view.mRenderer->GetFinalImage() };
+
+        if ( !texture ) {
+            ImGui::TextUnformatted( MKT_LOC( "game_preview_preparing_game_preview" ).c_str() );
+            ImGui::PopID();
+            return;
+        }
+
+        imgui::widget::Image( texture, { size.x, size.y } );
+        const bool pictureHovered{ ImGui::IsItemHovered() };
+        const float2 end{ position + size };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        const bool recordHovered{ isFirst && mState->mRuntimeActive && DrawRecordButton( { end.x, position.y } ) };
+
+        // Outside Play it shows what the camera, or an open sequence, makes of the scene.
+        if ( !mState->mRuntimeActive ) {
+            const auto spacing{ ImGui::GetStyle().ItemSpacing };
+            DrawPictureGuides( *draw, { position.x, position.y }, { end.x, end.y }, mState->mViewSettings.mGuides );
+            ImGui::SetCursorScreenPos( { end.x - ImGui::GetFrameHeight() - spacing.x, position.y + spacing.y } );
+            DrawPictureGuidesButton( mState->mViewSettings.mGuides );
+        }
+
+        const bool hovered{ pictureHovered && !recordHovered };
+
+        if ( hovered && ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) ||
+                            ImGui::IsMouseClicked( ImGuiMouseButton_Middle ) ) ) {
+            ImGui::SetWindowFocus();
+            mState->mPlayedView = index;
+        }
+
+        mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
+        const bool isPlayed{ mState->mPlayedView == index };
+
+        if ( !isAlone ) {
+            const auto padding{ ImGui::GetStyle().FramePadding };
+            const auto &name{ multiplayer::MultiplayerSystem::Find( *view.mWorld )->GetName() };
+            draw->AddText( { position.x + padding.x * 2.0f, position.y + padding.y * 2.0f }, ImGui::GetColorU32( isPlayed ? ImGuiCol_Text : ImGuiCol_TextDisabled ), name.c_str() );
+
+            if ( isPlayed ) {
+                draw->AddRect( { position.x, position.y }, { end.x, end.y }, ImGui::GetColorU32( ImGuiCol_CheckMark ), 0.0f, ImDrawFlags_None, kPlayedBorder );
+            }
+        }
+
+        if ( isPlayed ) {
+            const auto mouse{ ImGui::GetMousePos() };
+            FeedView( view, ( float2{ mouse.x, mouse.y } - position ) / size, size, hovered );
+        }
+        else {
+            renderer::CancelCanvasInput( *view.mWorld );
+        }
+
+        ImGui::PopID();
+    }
+
+    auto GamePreviewPanel::FeedView( const View &view, const float2 pointer, const float2 size, const bool hovered ) -> void {
+        // Game UI documents take the pointer and keys first ( see RuntimeLayer ).
+        const auto uiPointer{ FeedGameUi( view, pointer, hovered ) };
+        const auto *ui{ ui::RmlUiService::GetPtr() };
+        const auto uiKeyboard{ ui && mState->mRuntimeActive && mPanelIsFocused && ui->WantsKeyboard( view.mWorld->GetScreen() ) };
+
+        scripting::ScriptingService::Get()->SetInputFocus(
+            mState->mRuntimeActive && mPanelIsFocused && !ImGui::GetIO().WantTextInput && !uiKeyboard, hovered && !uiPointer );
+        scripting::ScriptingService::Get()->SetGameView( pointer, size );
+
+        // Keys and the gamepad navigate the canvases from the game itself ( scripting::GameUiInput ),
+        // gated by the input focus set above.
+        if ( mState->mRuntimeActive && mPanelIsFocused ) {
+            renderer::UpdateCanvasInput( *view.mWorld, *view.mCamera, pointer,
+                ImGui::IsMouseDown( ImGuiMouseButton_Left ), ImGui::IsMouseClicked( ImGuiMouseButton_Left ),
+                ImGui::IsMouseReleased( ImGuiMouseButton_Left ), hovered && !uiPointer );
+        }
+        else {
+            renderer::CancelCanvasInput( *view.mWorld );
+        }
+    }
+
     auto GamePreviewPanel::OnRender( float ) -> void {
         mState->mGamePreviewRequested = false;
         mPanelIsFocused = false;
@@ -185,64 +334,8 @@ namespace mikoto::editor {
             if ( !mState->mGameRenderer ) {
                 ImGui::TextWrapped( MKT_LOC( "game_preview_game_scene_rendering_is_unavailable_for_the_current_backend" ).c_str() );
             }
-            else if ( !mState->mGameCamera ) {
-                const auto message{ MKT_LOC( "game_preview_no_active_main_camera_add_a_camera_component_and_mark" ) };
-                const auto available{ ImGui::GetContentRegionAvail() };
-                imgui::CenteredText( message.c_str(), available.x, available.y, true );
-            }
             else {
-                const ImVec2 available{ ImGui::GetContentRegionAvail() };
-
-                if ( available.x > 1.0f && available.y > 1.0f ) {
-                    mState->mGamePreviewRequested = true;
-                    mState->mGamePreviewSize = { available.x, available.y };
-                    ImVec2 size{ available };
-
-                    const ImVec2 cursor{ ImGui::GetCursorPos() };
-                    ImGui::SetCursorPos( { cursor.x + ( available.x - size.x ) * 0.5f, cursor.y + ( available.y - size.y ) * 0.5f } );
-                    auto texture{ mState->mGameRenderer->GetFinalImage() };
-
-                    if ( texture ) {
-                        imgui::widget::Image( texture, size );
-                        const bool pictureHovered{ ImGui::IsItemHovered() };
-                        const auto origin{ ImGui::GetItemRectMin() };
-                        const bool recordHovered{ mState->mRuntimeActive && DrawRecordButton( { origin.x + size.x, origin.y } ) };
-                        const bool hovered{ pictureHovered && !recordHovered };
-
-                        if ( hovered && ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ||
-                                            ImGui::IsMouseClicked( ImGuiMouseButton_Right ) || ImGui::IsMouseClicked( ImGuiMouseButton_Middle ) ) ) {
-                            ImGui::SetWindowFocus();
-                        }
-
-                        mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
-
-                        const auto mouse{ ImGui::GetMousePos() };
-                        const core::float2 pointer{ ( mouse.x - origin.x ) / size.x, ( mouse.y - origin.y ) / size.y };
-
-                        // Game UI documents take the pointer and keys first ( see RuntimeLayer ).
-                        const auto uiPointer{ FeedGameUi( pointer, hovered ) };
-                        const auto *ui{ ui::RmlUiService::GetPtr() };
-                        const auto uiKeyboard{ ui && mState->mRuntimeActive && mPanelIsFocused && ui->WantsKeyboard( ui::kScreenTarget ) };
-
-                        scripting::ScriptingService::Get()->SetInputFocus(
-                            mState->mRuntimeActive && mPanelIsFocused && !ImGui::GetIO().WantTextInput && !uiKeyboard, hovered && !uiPointer );
-                        scripting::ScriptingService::Get()->SetGameView( pointer, { size.x, size.y } );
-
-                        if ( mState->mRuntimeActive && mState->mActiveScene && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) ) {
-                            renderer::UpdateCanvasInput( *mState->mActiveScene, *mState->mGameCamera, pointer,
-                                ImGui::IsMouseDown( ImGuiMouseButton_Left ), ImGui::IsMouseClicked( ImGuiMouseButton_Left ),
-                                ImGui::IsMouseReleased( ImGuiMouseButton_Left ), hovered && !uiPointer );
-                            // Keys and the gamepad navigate the canvases from the game itself
-                            // ( scripting::GameUiInput ), gated by the input focus set above.
-                        }
-                        else if ( mState->mActiveScene ) {
-                            renderer::CancelCanvasInput( *mState->mActiveScene );
-                        }
-                    }
-                    else {
-                        ImGui::TextUnformatted( MKT_LOC( "game_preview_preparing_game_preview" ).c_str() );
-                    }
-                }
+                DrawViews();
             }
         }
 

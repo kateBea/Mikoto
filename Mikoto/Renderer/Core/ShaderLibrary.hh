@@ -51,6 +51,9 @@ namespace mikoto::renderer {
         class IGpuDevice;
     }
 
+    /** The macro that names a project's file to a shader of the engine, which is then compiled as the project's own are. */
+    inline constexpr eastl::string_view kUserFileMacro{ "MKT_USER_EFFECT_FILE" };
+
     /** Generated code for one entry point, in a language the device accepts. */
     struct NativeShaderCode {
         eastl::vector<core::ubyte> mCode{};
@@ -89,6 +92,15 @@ namespace mikoto::renderer {
          */
         auto Clear() -> void;
 
+        /**
+         * Drops what was compiled from a file outside the shader folder, so that the next request reads it again:
+         * a project's shader that was saved. Pipelines keep the modules they were made with.
+         */
+        auto Forget( const filesystem::Path &path ) -> void;
+
+        /** Where a project's shaders find what they include by its path in the project. */
+        auto SetProjectPath( const filesystem::Path &path ) -> void;
+
         /** Whether ray generation is compiled with shader execution reordering: requested in the
          *  configuration together with ray-tracing pipelines, and supported by the device. */
         MKT_NODISCARD auto UsesExecutionReordering() const -> bool;
@@ -96,6 +108,10 @@ namespace mikoto::renderer {
         /** Whether ray generation traces its visibility rays inline ( RayQuery ): the device has ray
          *  queries enabled beside ray-tracing pipelines. */
         MKT_NODISCARD auto UsesInlineRayQueries() const -> bool;
+
+        /** Whether shaders that trace rays learn which cluster of a bottom level they hit: the device builds
+         *  those from clusters ( GpuFeatureSupportFlagsBits::ClusterStructures ). */
+        MKT_NODISCARD auto UsesClusterStructures() const -> bool;
 
         /** Compiles one entry point to native code without caching it. For code needed
          * before the device exists, e.g. a context's presentation shaders.
@@ -115,6 +131,9 @@ namespace mikoto::renderer {
             eastl::span<const shaders::ShaderMacro> macros = {} ) -> rhi::ShaderModuleHandle;
 
         /** Base directory of relative shader paths. */
+        /** What a project's shader declares, read from its file every time. Throws with the compiler's diagnostics. */
+        MKT_NODISCARD auto Reflect( const filesystem::Path &path ) -> shaders::ShaderReflection;
+
         MKT_NODISCARD auto GetRootPath() const -> const filesystem::Path & { return mRootPath; }
 
         ~ShaderLibrary();
@@ -134,7 +153,13 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+
+        // Below the shader folder, unless it is absolute: then it is a project's.
         MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
+
+        // How a file is compiled. A project's files change while the editor runs, and include each other by project path.
+        MKT_NODISCARD auto MakeRequest( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
+            eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderCompileRequest;
         MKT_NODISCARD auto FindVariant( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> Variant *;
         MKT_NODISCARD auto CreateModule( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
@@ -149,6 +174,7 @@ namespace mikoto::renderer {
 
         filesystem::Path mRootPath{};
         filesystem::Path mCachePath{};
+        filesystem::Path mProjectPath{};
         bool mCacheShaders{};
 
         eastl::vector<Variant> mVariants{};

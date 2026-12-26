@@ -50,6 +50,7 @@
 #include <Physics/ContactEvents.hh>
 #include <Physics/PhysicsWorldDescription.hh>
 
+#include <Scene/CameraDirector.hh>
 #include <Scene/CameraShake.hh>
 #include <Scene/Component.hh>
 #include <Scene/DebugDraw.hh>
@@ -59,6 +60,7 @@
 #include <Scene/WaterSurface.hh>
 #include <Scene/Weather.hh>
 #include <Scene/WorldPartition.hh>
+#include <Scene/WorldPreview.hh>
 #include <Scene/WorldSystem.hh>
 
 namespace mikoto::physics {
@@ -290,6 +292,32 @@ namespace mikoto::scene {
          */
         auto SetTimeScale( core::f32 scale ) -> void;
 
+        /** Slows time down on top of the time scale, such as a sequence's slow motion. Its own number, so a
+         * pause menu that sets the time scale and a sequence never undo each other. Idle resets it to 1.
+         */
+        auto SetTimeDilation( core::f32 dilation ) -> void;
+
+        /** Lets time run a little faster or slower, to stay in step with a server. On top of everything else. */
+        auto SetClockCorrection( core::f32 rate ) -> void;
+
+        /** Off, scripts read no input and nothing is heard: whoever sits here looks at another world, such as
+         * another player's view in the editor.
+         */
+        auto SetFocus( bool hasFocus ) -> void;
+
+        /** Which of the interface's screens this world's documents show on ( ui::UiTargetId ): 0 is the game's,
+         * other players' views in the editor have their own.
+         */
+        auto SetScreen( core::u64 screen ) -> void;
+
+        /** Off, scripts read every key, button and axis as released, such as during a cutscene. Going back
+         * to Idle turns it on again.
+         */
+        auto SetInputEnabled( bool enabled ) -> void;
+
+        /** Borrowed until null or another one is set; the world ends it when its state changes, and when it goes. */
+        auto SetPreview( IWorldPreview *preview ) -> void;
+
         /** Runs every system's FixedUpdate; the physics system calls it before each step. */
         auto RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void;
 
@@ -380,9 +408,11 @@ namespace mikoto::scene {
          * @param archive Captured or loaded single-root hierarchy, borrowed during this call.
          * @param parent Destination parent, or null to create a world root.
          * @param rootTransform Optional replacement local transform relative to parent.
+         * @param ids The ids its actors get, in the archive's order, where another machine has chosen them; empty makes new ones.
          * @return Root owned by this world, valid until it is destroyed.
          */
-        MKT_NODISCARD auto InstantiateHierarchy( const ActorArchive &archive, Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {} ) -> Actor *;
+        MKT_NODISCARD auto InstantiateHierarchy( const ActorArchive &archive, Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
+            eastl::span<const core::u64> ids = {} ) -> Actor *;
 
         MKT_NODISCARD auto GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal>;
 
@@ -407,6 +437,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetTime() const -> const WorldTime &;
 
         MKT_NODISCARD auto GetTimeScale() const -> core::f32;
+        MKT_NODISCARD auto GetTimeDilation() const -> core::f32;
 
         /** The contacts the physics steps reported since the last update, collected once for
          * every system at the start of Update; empty outside Play.
@@ -439,6 +470,18 @@ namespace mikoto::scene {
          */
         MKT_NODISCARD auto GetCameraShakes() -> CameraShakePlayer &;
         MKT_NODISCARD auto GetCameraShakes() const -> const CameraShakePlayer &;
+
+        /** Chooses the camera the world is seen through, and blends from one to the next. */
+        MKT_NODISCARD auto GetCameraDirector() -> CameraDirector &;
+        MKT_NODISCARD auto GetCameraDirector() const -> const CameraDirector &;
+
+        /** What an editor shows without meaning it; null when everything is as the scene has it. */
+        MKT_NODISCARD auto GetPreview() const -> IWorldPreview *;
+
+        /** Whether scripts get what the player does. */
+        MKT_NODISCARD auto IsInputEnabled() const -> bool;
+        MKT_NODISCARD auto HasFocus() const -> bool;
+        MKT_NODISCARD auto GetScreen() const -> core::u64;
 
         /** FFT water surfaces the renderer read back, for buoyancy ( a thread-safe cache ). */
         MKT_NODISCARD auto GetWaterSurfaces() const -> const WaterSurfaceSnapshots &;
@@ -538,7 +581,7 @@ namespace mikoto::scene {
         auto LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
             const eastl::vector<material::MaterialHandle> *materials, ActorDocumentMode mode,
             Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
-            eastl::vector<core::u64> *createdRoots = nullptr ) -> Actor *;
+            eastl::vector<core::u64> *createdRoots = nullptr, eastl::span<const core::u64> ids = {} ) -> Actor *;
 
         auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
 
@@ -568,6 +611,8 @@ namespace mikoto::scene {
             eastl::span<TransformPose> worldPoses,
             eastl::span<core::u8> dirty ) -> core::usize;
 
+        auto EndPreview() -> void;
+
     private:
         bool mLoadingActorArchive{};
 
@@ -583,6 +628,11 @@ namespace mikoto::scene {
         Weather mWeather{};
         DebugDrawList mDebugDraw{};
         CameraShakePlayer mCameraShakes{};
+        CameraDirector mCameraDirector{};
+        IWorldPreview *mPreview{};
+        bool mInputEnabled{ true };
+        bool mHasFocus{ true };
+        core::u64 mScreen{};
         WaterSurfaceSnapshots mWaterSurfaces{};
 
         entt::registry mRegistry{};
@@ -599,6 +649,8 @@ namespace mikoto::scene {
 
         WorldTime mTime{};
         core::f32 mTimeScale{ 1.0f };
+        core::f32 mTimeDilation{ 1.0f };
+        core::f32 mClockCorrection{ 1.0f };
         eastl::vector<physics::ContactEvent> mContactEvents{};
 
         // Installed from WorldSystemRegistry at construction, run by phase in Update.

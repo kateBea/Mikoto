@@ -1,0 +1,251 @@
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Player",
+  "PrefabRoot": 1,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Player",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 2,
+          "TagComponent": {
+            "Name": "Picture",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 3,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../../Character_Lab/Assets/Models/Rogue.glb"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 2
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 2,
+            "ModelPath": "../../../Character_Lab/Assets/Models/Rogue.glb",
+            "GraphPath": "../../../Character_Lab/Assets/Animation/Adventurer.mktanimgraph",
+            "Playing": true,
+            "RootMotion": false
+          }
+        },
+        {
+          "Type": 4,
+          "ID": 4,
+          "TagComponent": {
+            "Name": "Name plate",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              2.25,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Player",
+            "FontPath": "engine:/Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.2,
+            "WorldSize": 0.2,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.2,
+            "Alignment": 1,
+            "Color": [
+              1,
+              1,
+              1,
+              1.0
+            ],
+            "OutlineWidth": 0.12,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 5,
+          "TagComponent": {
+            "Name": "Tracer",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0.0,
+              -20.0,
+              0.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              0.012,
+              0.012,
+              0.5
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../../../Shared/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 0
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.3,
+        "HalfHeight": 0.55,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "AudioSourceComponent": {
+        "ClipPath": "../Audio/Shot.wav",
+        "Volume": 0.8,
+        "Pitch": 1.0,
+        "Looping": false,
+        "Spatialized": true,
+        "Muted": false,
+        "MinDistance": 5,
+        "MaxDistance": 90,
+        "Rolloff": 1,
+        "Attenuation": 1,
+        "PlayOnStart": false
+      },
+      "OutlineComponent": {
+        "Enabled": true,
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "Width": 2.0,
+        "BehindObjects": 0.0,
+        "Group": 0
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ArenaPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ],
+      "NetworkActorComponent": {
+        "Relevance": "Always",
+        "Smoothing": "Interpolate",
+        "Range": 150.0,
+        "Priority": 4.0,
+        "SendsMovement": true,
+        "Properties": []
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Materials/Tracer.mktmtl"
+    }
+  ]
+}

@@ -100,6 +100,43 @@ namespace mikoto::headertool {
         }
     }
 
+    /** The one word after "Key =". */
+    static auto SwitchValue( const Specifier &specifier ) -> std::string {
+        const auto &value{ SingleValue( specifier ) };
+
+        if ( value.mText != "true" && value.mText != "false" ) {
+            throw HeaderError( specifier.mLine, specifier.mKey + " takes true or false" );
+        }
+
+        return value.mText;
+    }
+
+    // MKT_FUNCTION's specifiers.
+    static auto FunctionMetadata( const FunctionInfo &function ) -> std::string {
+        JsonObject metadata{};
+
+        for ( const auto &specifier: function.mSpecifiers ) {
+            const auto &key{ specifier.mKey };
+
+            if ( key == "ServerCall" || key == "ClientCall" ) {
+                Flag( specifier );
+                metadata.Add( key == "ServerCall" ? "server" : "client", "true" );
+            }
+            else if ( key == "Unreliable" ) {
+                Flag( specifier );
+                metadata.Add( "reliable", "false" );
+            }
+            else if ( key == "RequiresOwner" ) {
+                metadata.Add( "requiresOwner", SwitchValue( specifier ) );
+            }
+            else if ( key != "Callable" ) {
+                throw HeaderError( specifier.mLine, "unknown function specifier " + key );
+            }
+        }
+
+        return metadata.Text();
+    }
+
     // MKT_CLASS's specifiers, as BehaviourSchema.hh's keys.
     static auto ClassMetadata( const ClassInfo &info ) -> std::string {
         JsonObject metadata{};
@@ -144,7 +181,7 @@ namespace mikoto::headertool {
             std::string list{};
 
             for ( const auto &function: info.mFunctions ) {
-                list += ( list.empty() ? "\"" : ",\"" ) + function + "\"";
+                list += ( list.empty() ? "\"" : ",\"" ) + function.mName + "\"";
             }
 
             metadata.Add( "functions", "[" + list + "]" );
@@ -187,6 +224,17 @@ namespace mikoto::headertool {
                 Flag( specifier );
                 metadata.Add( "hidden", "true" );
             }
+            else if ( key == "Replicated" || key == "Predicted" ) {
+                Flag( specifier );
+                metadata.Add( "replicated", "true" );
+
+                if ( key == "Predicted" ) {
+                    metadata.Add( "predicted", "true" );
+                }
+            }
+            else if ( key == "OnChanged" ) {
+                metadata.AddString( "onChanged", StringValue( specifier ) );
+            }
             else if ( key != "EditAnywhere" ) {
                 throw HeaderError( specifier.mLine, "unknown property specifier " + key );
             }
@@ -217,6 +265,10 @@ namespace mikoto::headertool {
 
             for ( const auto &property: info.mProperties ) {
                 ( void )PropertyMetadata( property );
+            }
+
+            for ( const auto &function: info.mFunctions ) {
+                ( void )FunctionMetadata( function );
             }
         }
     }
@@ -269,6 +321,11 @@ namespace mikoto::headertool {
             for ( const auto &property: info.mProperties ) {
                 out << "        info.mFields.push_back( MakeField( &" << qualified << "::" << property.mName << ", \"" << property.mName << "\", R\"mkt("
                     << PropertyMetadata( property ) << ")mkt\" ) );\n";
+            }
+
+            for ( const auto &function: info.mFunctions ) {
+                out << "        info.mFunctions.push_back( MakeFunction( &" << qualified << "::" << function.mName << ", \"" << function.mName << "\", R\"mkt("
+                    << FunctionMetadata( function ) << ")mkt\" ) );\n";
             }
 
             out << "        return info;\n    }\n";

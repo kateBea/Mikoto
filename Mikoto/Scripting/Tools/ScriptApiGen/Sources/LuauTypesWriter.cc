@@ -25,7 +25,12 @@ namespace mikoto::scriptgen {
         const auto &type{ schema.Find( name ) };
 
         switch ( type.mKind ) {
-            case TypeKind::ePrimitive: return type.mPrimitive == Primitive::eBool ? "boolean" : type.mPrimitive == Primitive::eString ? "string" : "number";
+            case TypeKind::ePrimitive:
+                if ( type.mPrimitive == Primitive::eBytes ) {
+                    return "any";
+                }
+
+                return type.mPrimitive == Primitive::eBool ? "boolean" : type.mPrimitive == Primitive::eString ? "string" : "number";
             case TypeKind::eEnum: return "number";
             default: return type.mName;
         }
@@ -53,7 +58,7 @@ namespace mikoto::scriptgen {
                 continue;
             }
 
-            const auto optional{ parameter.mDefault || schema.Find( parameter.mType ).mKind == TypeKind::eObject };
+            const auto optional{ parameter.mDefault || schema.Find( parameter.mType ).mKind == TypeKind::eObject || schema.Find( parameter.mType ).mKind == TypeKind::eResource };
             text += ( text.empty() ? "" : ", " ) + ParameterName( parameter.mName ) + ": " + LuauType( schema, parameter.mType ) + ( optional ? "?" : "" );
         }
 
@@ -281,7 +286,7 @@ declare Mathf: {
         } };
 
         for ( const auto &member: type.mMembers ) {
-            if ( member.mStatic ) {
+            if ( member.mStatic || member.mInternal ) {
                 continue;
             }
 
@@ -297,7 +302,10 @@ declare Mathf: {
 
         if ( table ) {
             out << "    StartCoroutine: (self: any, routine: (...any) -> ...any, ...any) -> Wait,\n"
-                << "    StopCoroutine: (self: any, routine: Wait) -> (),\n    StopAllCoroutines: (self: any) -> (),\n}\n\n";
+                << "    StopCoroutine: (self: any, routine: Wait) -> (),\n    StopAllCoroutines: (self: any) -> (),\n"
+                << "    --- Runs one of the class's ServerCalls on the server; at once on the server itself.\n    CallServer: (self: any, method: string, ...any) -> (),\n"
+                << "    --- Runs one of the class's ClientCalls for every player who has this actor. Only the server can.\n    CallClients: (self: any, method: string, ...any) -> (),\n"
+                << "    --- The same, for one player.\n    CallPlayer: (self: any, player: number, method: string, ...any) -> (),\n}\n\n";
             return;
         }
 
@@ -310,7 +318,7 @@ declare Mathf: {
         bool declared{};
 
         for ( const auto &member: type.mMembers ) {
-            if ( member.mStatic && member.mKind == MemberKind::eMethod ) {
+            if ( member.mStatic && !member.mInternal && member.mKind == MemberKind::eMethod ) {
                 out << ( declared ? "" : "declare " + type.mName + ": {\n" );
                 declared = true;
                 WriteDoc( member.mDoc, "    ", out );
@@ -326,8 +334,13 @@ declare Mathf: {
             << "-- Mikoto's scripting API for Luau's type checker: point luau-lsp's definition files at it.\n\n";
 
         for ( const auto &type: schema.GetTypes() ) {
+            if ( type.mInternal ) {
+                continue;
+            }
+
             switch ( type.mKind ) {
                 case TypeKind::eValue: WriteValue( schema, type, out ); break;
+                case TypeKind::eResource:
                 case TypeKind::eObject: WriteObject( schema, type, out ); break;
                 case TypeKind::eEnum:
                     WriteDoc( type.mDoc, "", out );
@@ -344,6 +357,10 @@ declare Mathf: {
                     out << "declare " << type.mName << ": {\n";
 
                     for ( const auto &member: type.mMembers ) {
+                        if ( member.mInternal ) {
+                            continue;
+                        }
+
                         const auto property{ member.mKind == MemberKind::eProperty };
                         WriteDoc( member.mDoc, "    ", out );
                         out << "    " << member.mName << ": " << ( property ? LuauType( schema, member.mType ) : FunctionType( schema, member, "" ) ) << ",\n";

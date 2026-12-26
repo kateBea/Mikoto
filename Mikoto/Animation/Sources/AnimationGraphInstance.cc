@@ -33,6 +33,8 @@ namespace mikoto::animation {
             mParameters.push_back( parameter.mDefault );
         }
 
+        mTriggerCounts.resize( mParameters.size() );
+
         const auto *root{ mGraph->FindGraph( mGraph->mRoot ) };
         const auto *output{ root ? root->GetOutput() : nullptr };
 
@@ -92,7 +94,9 @@ namespace mikoto::animation {
 
     auto AnimationGraphInstance::SetParameter( const GraphID parameter, const f32 value ) -> void {
         if ( const auto *found{ mGraph->FindParameter( parameter ) } ) {
-            mParameters[static_cast<usize>( found - mGraph->mParameters.begin() )] = value;
+            const auto index{ static_cast<usize>( found - mGraph->mParameters.begin() ) };
+            mParameters[index] = value;
+            mTriggerCounts[index] += found->mType == GraphParameterType::eTrigger && value > 0.0f ? 1 : 0;
         }
     }
 
@@ -124,6 +128,18 @@ namespace mikoto::animation {
     auto AnimationGraphInstance::GetParameter( const GraphID parameter, const f32 fallback ) const -> f32 {
         const auto *found{ parameter == kInvalidGraphID ? nullptr : mGraph->FindParameter( parameter ) };
         return found ? mParameters[static_cast<usize>( found - mGraph->mParameters.begin() )] : fallback;
+    }
+
+    auto AnimationGraphInstance::CaptureParameters() const -> eastl::vector<f32> {
+        auto values{ mParameters };
+
+        for ( usize index{}; index < values.size(); ++index ) {
+            if ( mGraph->mParameters[index].mType == GraphParameterType::eTrigger ) {
+                values[index] = static_cast<f32>( mTriggerCounts[index] );
+            }
+        }
+
+        return values;
     }
 
     auto AnimationGraphInstance::FindParameter( const eastl::string_view name ) const -> const f32 * {

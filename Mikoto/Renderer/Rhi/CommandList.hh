@@ -419,6 +419,8 @@ namespace mikoto::renderer::rhi {
     class IQueryPool;
     class IAccelerationStructure;
     struct AccelStructureBuild;
+    struct ClusterGeometry;
+    struct PartitionedInstance;
 
     /**
      * Records GPU work for later execution by an @ref IQueue.
@@ -931,6 +933,23 @@ namespace mikoto::renderer::rhi {
 
         /** Copies a bottom level into one made with the size it asked for ( AccelStructureCreateDescription::mCompactedSize ). */
         virtual auto Compact( IAccelerationStructure* source, IAccelerationStructure* destination ) -> void = 0;
+
+        /**
+         * Asks how many bytes clusters take once built, 32 bits each, into the start of @p sizes, a buffer with
+         * AccelStructureStorage usage. Their mTarget doesn't matter yet.
+         * @pre As for Build, with GpuFeatureSupportFlagsBits::ClusterStructures.
+         */
+        virtual auto MeasureClusters( eastl::span<const ClusterGeometry> clusters, IBuffer* sizes ) -> void = 0;
+
+        /** Builds clusters where mTarget says. Bottom levels made of them go into a later call of Build. */
+        virtual auto BuildClusters( eastl::span<const ClusterGeometry> clusters ) -> void = 0;
+
+        /**
+         * Changes places of a partitioned scene and builds the partitions they are in. The first call has to write
+         * every place that the scene has room for. Traces recorded before still see the old scene.
+         * @pre As for Build, with GpuFeatureSupportFlagsBits::PartitionedTopLevels.
+         */
+        virtual auto WriteInstances( IAccelerationStructure* scene, eastl::span<const PartitionedInstance> instances ) -> void = 0;
 
         /**
          * Acquires a buffer range from another queue on the receiving command list.

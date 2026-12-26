@@ -41,8 +41,9 @@ public abstract class Asset : IEquatable<Asset>
 
     public override string ToString() => Path;
 
-    // The kinds the editor knows ( BehaviourAssetKind in BehaviourSchema.hh ), by class.
-    private static readonly Dictionary<Type, (string Kind, Func<string, Asset> Create)> Kinds = new()
+    // The kinds the editor knows ( BehaviourAssetKind in BehaviourSchema.hh ), by class. A shader is not only a file: each
+    // field gets one with parameters of its own.
+    private static readonly Dictionary<Type, (string Kind, Func<string, object> Create)> Kinds = new()
     {
         [typeof(Texture)] = ("Texture", path => new Texture(path)),
         [typeof(Material)] = ("Material", path => new Material(path)),
@@ -51,11 +52,13 @@ public abstract class Asset : IEquatable<Asset>
         [typeof(SceneAsset)] = ("Scene", path => new SceneAsset(path)),
         [typeof(AudioClip)] = ("AudioClip", path => new AudioClip(path)),
         [typeof(VideoClip)] = ("Video", path => new VideoClip(path)),
+        [typeof(ComputeShader)] = ("Shader", ComputeShader.Load),
+        [typeof(ShaderMaterial)] = ("Shader", ShaderMaterial.Load),
     };
 
     internal static string? GetKind(Type type) => Kinds.TryGetValue(type, out var entry) ? entry.Kind : null;
 
-    internal static Asset? Create(Type type, string path) =>
+    internal static object? Create(Type type, string path) =>
         string.IsNullOrEmpty(path) || !Kinds.TryGetValue(type, out var entry) ? null : entry.Create(path);
 }
 

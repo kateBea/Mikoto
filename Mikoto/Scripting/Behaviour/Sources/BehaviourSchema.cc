@@ -52,7 +52,7 @@ namespace mikoto::scripting {
         { BehaviourClassKind::eWorldSubsystem, "WorldSubsystem" },
     } };
 
-    static constexpr eastl::array<eastl::pair<BehaviourAssetKind, eastl::string_view>, 7> kAssetKindNames{ {
+    static constexpr eastl::array<eastl::pair<BehaviourAssetKind, eastl::string_view>, 8> kAssetKindNames{ {
         { BehaviourAssetKind::eTexture, "Texture" },
         { BehaviourAssetKind::eMaterial, "Material" },
         { BehaviourAssetKind::eModel, "Model" },
@@ -60,6 +60,7 @@ namespace mikoto::scripting {
         { BehaviourAssetKind::eScene, "Scene" },
         { BehaviourAssetKind::eAudioClip, "AudioClip" },
         { BehaviourAssetKind::eVideo, "Video" },
+        { BehaviourAssetKind::eShader, "Shader" },
     } };
 
     template<typename Enum, core::usize Count>
@@ -178,6 +179,18 @@ namespace mikoto::scripting {
             .mLines = static_cast<core::u32>( Number( object, "lines" ).value_or( 0.0 ) ),
             .mList = object.value( "list", false ),
             .mHidden = object.value( "hidden", false ),
+            .mIsReplicated = object.value( "replicated", false ),
+            .mIsPredicted = object.value( "predicted", false ),
+            .mOnChanged = Text( object, "onChanged" ),
+        };
+    }
+
+    static auto ParseCall( const nlohmann::json &object ) -> BehaviourCall {
+        return {
+            .mName = Text( object, "name" ),
+            .mIsForServer = object.value( "server", false ),
+            .mRequiresOwner = object.value( "requiresOwner", true ),
+            .mIsReliable = object.value( "reliable", true ),
         };
     }
 
@@ -193,6 +206,7 @@ namespace mikoto::scripting {
             .mFileName = Text( object, "fileName" ),
             .mRequiredComponents = Strings( object, "requires" ),
             .mDisallowMultiple = object.value( "disallowMultiple", false ),
+            .mPredicts = object.value( "predicts", false ),
         };
 
         if ( schema.mClassName.empty() ) {
@@ -203,6 +217,14 @@ namespace mikoto::scripting {
             for ( const auto &entry: *fields ) {
                 if ( auto field{ entry.is_object() ? ParseField( entry ) : eastl::nullopt } ) {
                     schema.mFields.push_back( eastl::move( *field ) );
+                }
+            }
+        }
+
+        if ( const auto calls{ object.find( "calls" ) }; calls != object.end() && calls->is_array() ) {
+            for ( const auto &entry: *calls ) {
+                if ( entry.is_object() ) {
+                    schema.mCalls.push_back( ParseCall( entry ) );
                 }
             }
         }

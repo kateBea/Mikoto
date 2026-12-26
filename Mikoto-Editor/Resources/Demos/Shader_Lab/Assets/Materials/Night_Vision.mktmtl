@@ -1,0 +1,11 @@
+Version: 2
+Type: PostProcessMaterial
+Name: Night Vision
+Material:
+  Contrast: 1
+  Saturation: 1
+  Stage: 1
+  Category: 1
+ScreenEffect:
+  Shader: ../Shaders/NightVision.slang
+  Effect: NightVision

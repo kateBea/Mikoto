@@ -542,8 +542,22 @@ namespace mikoto::renderer {
             item.mDeformed = ( gpuCandidate ? skinned || simulated : !item.mPalette.empty() ) || item.mFoliage || displaced;
             item.mGpuDeformed = item.mDeformed && gpuCandidate;
 
+            // Only what never moves its vertices, lets no ray through and gives no light: clusters come and go, while
+            // coverage is baked per mesh, and lights are chosen by their triangles.
+            const auto emission{ GetMaterialEmission( materialRecord ) };
+            const bool canBeClusters{ UsesClusters() && !item.mDeformed && !item.mMeshEmitter && emission.x <= 0.0f && emission.y <= 0.0f && emission.z <= 0.0f &&
+                                      materialRecord.mAlphaMode == as<u32>( material::AlphaMode::eOpaque ) };
+
+            if ( const auto clusters{ canBeClusters ? mGeometry->FindRayClusters( fullMesh.GetPtr() ) : eastl::nullopt } ) {
+                item.mMesh = fullMesh;
+                item.mVirtualMesh = clusters->mVirtualMesh;
+                item.mVirtualSerial = clusters->mSerial;
+            }
+
             // Local shape identity excludes shading and rigid motion for static meshes.
             item.mShapeRevision = kRevisionHashSeed;
+            Hash( item.mShapeRevision, item.mVirtualMesh );
+            Hash( item.mShapeRevision, item.mVirtualSerial );
             Hash( item.mShapeRevision, item.mMesh.GetPtr() );
             Hash( item.mShapeRevision, item.mMesh->GetRevision() );
             Hash( item.mShapeRevision, item.mMesh->GetTopologyHash() );

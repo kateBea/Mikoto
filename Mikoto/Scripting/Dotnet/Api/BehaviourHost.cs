@@ -34,7 +34,7 @@ internal struct BehaviourClassAbi
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct BehaviourHostTable
 {
-    public const uint Version = 4;
+    public const uint Version = 5;
 
     public uint Size;
     public uint HostVersion;
@@ -49,6 +49,7 @@ internal unsafe struct BehaviourHostTable
     public delegate* unmanaged[Cdecl]<nint, byte*, void> SetFields;
     public delegate* unmanaged[Cdecl]<nint, nint> CaptureFields;
     public delegate* unmanaged[Cdecl]<void> ReloadAssemblies;
+    public delegate* unmanaged[Cdecl]<nint, byte*, byte*, nint> Invoke;
 }
 
 /// <summary>Loads a world's script assembly in its own collectible context; ScriptCore stays shared.</summary>
@@ -138,6 +139,40 @@ internal sealed class BehaviourClass
     internal List<SerializedField> OrderedFields { get; }
     internal Dictionary<string, SerializedField> Fields { get; }
 
+    // Methods the engine calls by name, as they are asked for.
+    private readonly Dictionary<string, MethodInfo?> _methods = new();
+
+    /// <summary>The methods marked with ServerCall or ClientCall, those of base classes included.</summary>
+    internal IEnumerable<MethodInfo> NetworkCalls => MethodsOf(Type)
+        .Where(method => method.IsDefined(typeof(ServerCallAttribute)) || method.IsDefined(typeof(ClientCallAttribute)))
+        .DistinctBy(method => method.Name);
+
+    /// <summary>The class's method of this name, at any access level, or null.</summary>
+    internal MethodInfo? FindMethod(string name)
+    {
+        if (!_methods.TryGetValue(name, out var method))
+        {
+            method = MethodsOf(Type).FirstOrDefault(candidate => candidate.Name == name);
+            _methods.Add(name, method);
+        }
+
+        return method;
+    }
+
+    // The class's own first, then its bases' below Behaviour.
+    private static IEnumerable<MethodInfo> MethodsOf(Type type)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+        for (var current = type; current != null && current != typeof(Behaviour); current = current.BaseType)
+        {
+            foreach (var method in current.GetMethods(flags))
+            {
+                yield return method;
+            }
+        }
+    }
+
     /// <summary>The class's root: the engine type its fields stop at.</summary>
     private static Type RootOf(Type type) => typeof(Behaviour).IsAssignableFrom(type) ? typeof(Behaviour) : typeof(ScriptableAsset);
 
@@ -189,7 +224,7 @@ internal sealed class BehaviourClass
 
             foreach (var field in current.GetFields(flags).OrderBy(field => field.MetadataToken))
             {
-                var serialized = field.IsPublic || field.IsDefined(typeof(SerializeFieldAttribute));
+                var serialized = field.IsPublic || field.IsDefined(typeof(SerializeFieldAttribute)) || field.IsDefined(typeof(ReplicatedAttribute));
 
                 if (!serialized || field.IsInitOnly || field.IsLiteral || field.IsDefined(typeof(NonSerializedAttribute)) || !names.Add(field.Name))
                 {
@@ -310,6 +345,7 @@ public static unsafe class BehaviourHost
             table->SetFields = &SetFields;
             table->CaptureFields = &CaptureFields;
             table->ReloadAssemblies = &ReloadAssemblies;
+            table->Invoke = &Invoke;
 
             // Bind runs on the engine thread: awaits in scripts resume there.
             SynchronizationContext.SetSynchronizationContext(new EngineSynchronizationContext());
@@ -328,6 +364,7 @@ public static unsafe class BehaviourHost
         try
         {
             CoroutineScheduler.EndWorld(world);
+            RenderSchedule.EndWorld(world);
 
             if (!Sessions.Remove(world, out var session))
             {
@@ -492,6 +529,83 @@ public static unsafe class BehaviourHost
         }
     }
 
+    /// <summary>Calls a method by name with a JSON array ( IBehaviourInstance::Invoke ); its result as JSON, or 0.</summary>
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static nint Invoke(nint handle, byte* method, byte* arguments)
+    {
+        if (GCHandle.FromIntPtr(handle).Target is not BehaviourRecord record)
+        {
+            return 0;
+        }
+
+        var name = Text(method);
+        CoroutineScheduler.CurrentWorld = record.Instance.Reference.World;
+
+        try
+        {
+            if (record.Pending is { } pending)
+            {
+                record.Pending = null;
+                pending.ForEach(resolve => resolve());
+            }
+
+            using var document = JsonDocument.Parse(Text(arguments));
+            var result = InvokeMethod(record, name, document.RootElement);
+            return result == null ? 0 : Marshal.StringToCoTaskMemUTF8(result);
+        }
+        catch (Exception exception)
+        {
+            Report($"{record.Class.Type.Name}.{name}", exception);
+            return 0;
+        }
+    }
+
+    private static string? InvokeMethod(BehaviourRecord record, string name, JsonElement arguments)
+    {
+        const string nothing = "null";
+
+        if (record.Instance is IPredictedBehaviour predicted)
+        {
+            switch (name)
+            {
+                case "ReadInput":
+                    return predicted.ReadInput();
+                case "Simulate":
+                    return predicted.Simulate(arguments[0], arguments[1].GetSingle()) ? nothing : null;
+            }
+        }
+
+        if (record.Class.FindMethod(name) is not { } method)
+        {
+            return null;
+        }
+
+        var parameters = method.GetParameters();
+        var values = new object?[parameters.Length];
+
+        for (var index = 0; index < parameters.Length; ++index)
+        {
+            if (index < arguments.GetArrayLength())
+            {
+                if (!NetworkCodec.TryRead(arguments[index], parameters[index].ParameterType, record.Instance.Reference.World, out values[index]))
+                {
+                    return null;
+                }
+            }
+            else if (parameters[index].HasDefaultValue)
+            {
+                values[index] = parameters[index].DefaultValue;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        var result = method.Invoke(record.Instance, values);
+        return method.ReturnType == typeof(void) ? nothing : NetworkCodec.Write(result);
+    }
+
     /// <summary>
     /// The script assemblies were rebuilt: the next class lookup of every world loads them again
     /// in a new context. Old contexts unload once their last behaviour is released.
@@ -527,7 +641,14 @@ public static unsafe class BehaviourHost
 
         try
         {
-            return CoroutineScheduler.Tick(world, (CoroutineTick)tick) ? 1 : 0;
+            var ran = CoroutineScheduler.Tick(world, (CoroutineTick)tick);
+
+            if ((CoroutineTick)tick == CoroutineTick.EndOfFrame)
+            {
+                RenderSchedule.Tick(world, Report);
+            }
+
+            return ran ? 1 : 0;
         }
         catch (Exception exception)
         {

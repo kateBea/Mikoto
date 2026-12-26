@@ -255,6 +255,18 @@ auto InitCVariables() -> void {
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "device_feature_cluster_structures",
+        "Request ray-tracing structures made of clusters; skipped where unsupported.",
+        gConfiguration.Get<bool>( "renderer.device_feature_cluster_structures", true ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "device_feature_partitioned_top_levels",
+        "Request ray-tracing scenes built in partitions; skipped where unsupported.",
+        gConfiguration.Get<bool>( "renderer.device_feature_partitioned_top_levels", true ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
         "device_feature_mesh_shaders",
         "Request the optional hardware mesh-shader path.",
         gConfiguration.Get<bool>( "renderer.device_feature_mesh_shaders", true ),

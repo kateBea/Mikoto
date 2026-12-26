@@ -43,6 +43,11 @@ namespace mikoto::audio {
          * Offline mixing/tests: do not open hardware or start an audio thread.
          */
         bool mNoDevice{};
+
+        /**
+         * A machine without speakers, such as a server: sounds take their time and nobody hears them.
+         */
+        bool mIsSilent{};
     };
 
     /**

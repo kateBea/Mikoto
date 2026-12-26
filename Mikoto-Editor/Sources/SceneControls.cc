@@ -29,10 +29,85 @@
 #include <Panels/SceneControls.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
     static constexpr std::array<core::cstr, 3> kSceneControlIcons{ ICON_MD_PLAY_ARROW, ICON_MD_BOLT, ICON_MD_STOP };
+
+    // Its width is the same with and without a number, so nothing beside it moves.
+    MKT_NODISCARD static auto GetPlayersButtonWidth() -> float {
+        return ImGui::CalcTextSize( ICON_MD_GROUP " 4" ).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    }
+
+    // How many play, and how bad the line between them is.
+    static auto DrawPlayOptions( EditorState &state ) -> void {
+        constexpr core::f32 kMilliseconds{ 1000.0f };
+        constexpr core::f32 kPercent{ 100.0f };
+        constexpr core::f32 kMostDelay{ 500.0f };
+        constexpr core::f32 kMostJitter{ 100.0f };
+        constexpr core::f32 kMostLoss{ 30.0f };
+        constexpr core::f32 kWidth{ 22.0f };
+
+        auto &options{ state.mPlayOptions };
+        auto &conditions{ options.mConditions };
+        ImGui::SetNextWindowSize( { kWidth * ImGui::GetFontSize(), 0.0f } );
+        const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_WindowPadding, ImVec2{ 10.0f, 10.0f } };
+
+        if ( !ImGui::BeginPopup( "##PlayWith" ) ) {
+            return;
+        }
+
+        if ( BeginPropertyTable( "##PlayOptions" ) ) {
+            ImGui::BeginDisabled( state.mRuntimeActive );
+            auto players{ static_cast<core::i32>( options.mPlayers ) };
+            NextProperty( MKT_LOC( "play_with_players" ), MKT_LOC( "play_with_players_help" ) );
+
+            if ( ImGui::SliderInt( "##Players", &players, 1, PlayOptions::kMostPlayers, "%d", ImGuiSliderFlags_AlwaysClamp ) ) {
+                options.mPlayers = static_cast<core::u32>( players );
+            }
+
+            ImGui::EndDisabled();
+            ImGui::BeginDisabled( options.mPlayers < 2 );
+            auto delay{ conditions.mDelay * kMilliseconds };
+            auto jitter{ conditions.mJitter * kMilliseconds };
+            auto loss{ conditions.mLoss * kPercent };
+
+            if ( DrawFloatRow( "play_with_delay", delay, { 0.0f, kMostDelay }, "%.0f ms", true, "play_with_delay_help" ) ) {
+                conditions.mDelay = delay / kMilliseconds;
+            }
+
+            if ( DrawFloatRow( "play_with_jitter", jitter, { 0.0f, kMostJitter }, "%.0f ms", true, "play_with_jitter_help" ) ) {
+                conditions.mJitter = jitter / kMilliseconds;
+            }
+
+            if ( DrawFloatRow( "play_with_loss", loss, { 0.0f, kMostLoss }, "%.0f %%", true, "play_with_loss_help" ) ) {
+                conditions.mLoss = loss / kPercent;
+            }
+
+            ImGui::EndDisabled();
+            ImGui::EndTable();
+        }
+
+        ImGui::EndPopup();
+    }
+
+    static auto DrawPlayersButton( EditorState &state ) -> void {
+        const auto players{ state.mPlayOptions.mPlayers };
+        const eastl::string text{ players > 1 ? string::Format( ICON_MD_GROUP " {}###PlayWith", players ) : eastl::string{ ICON_MD_GROUP "###PlayWith" } };
+
+        if ( ImGui::Button( text.c_str(), { GetPlayersButtonWidth(), 0.0f } ) ) {
+            ImGui::OpenPopup( "##PlayWith" );
+        }
+
+        imgui::SetCursorHandOnLastItemHovered();
+        {
+            imgui::ImGuiScopedStyleVar popupPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f, 8.0f } };
+            imgui::widget::MakeHelpPopUpDelay( MKT_LOC( "play_with_title" ).c_str(), "", 1.5f );
+        }
+
+        DrawPlayOptions( state );
+    }
 
     auto GetSceneControlsWidth( const SceneControlVisibility& visibility ) -> float {
         const std::array<bool, 3> visible{ visibility.mPlay, visibility.mSimulate, visibility.mStop };
@@ -44,6 +119,11 @@ namespace mikoto::editor {
                 width += ImGui::CalcTextSize( kSceneControlIcons[index] ).x + ImGui::GetStyle().FramePadding.x * 2.0f;
                 ++count;
             }
+        }
+
+        if ( visibility.mPlay ) {
+            width += GetPlayersButtonWidth();
+            ++count;
         }
 
         return count > 0 ? width + ImGui::GetStyle().ItemSpacing.x * static_cast<float>( count - 1 ) : 0.0f;
@@ -125,6 +205,13 @@ namespace mikoto::editor {
                 imgui::widget::MakeHelpPopUpDelay( labelsDesc[2], "", 1.5f );
             }
 
+            ImGui::EndDisabled();
+        }
+
+        if ( visibility.mPlay ) {
+            ImGui::SameLine();
+            ImGui::BeginDisabled( !hasScene );
+            DrawPlayersButton( state );
             ImGui::EndDisabled();
         }
     }

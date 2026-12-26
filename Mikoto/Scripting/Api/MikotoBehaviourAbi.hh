@@ -60,6 +60,11 @@ namespace mikoto::scripting::abi {
 
         /** The instance's fields as JSON, for hot reload; valid until the next call. */
         const char *( *mCaptureFields )( void *instance ){};
+
+        /** Calls one of its reflected functions with a JSON array; gives the result as JSON, valid until the next call,
+         * or null when there is no such function, when the arguments don't fit or when it failed ( logged ).
+         */
+        const char *( *mInvoke )( void *instance, const char *function, const char *arguments ){};
     };
 
     /** What MikotoGetBehaviourModule returns; the engine refuses another size or API hash. */

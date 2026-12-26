@@ -40,6 +40,7 @@
 #include <Renderer/ForwardRenderer/Passes/InstancePartitions.hh>
 #include <Renderer/VirtualGeometry/MeshDetail.hh>
 #include <Renderer/VirtualGeometry/VirtualGeometryWorld.hh>
+#include <Renderer/VirtualGeometry/VirtualRayGeometry.hh>
 
 #include <Scene/Components/ScreenContent.hh>
 
@@ -443,6 +444,7 @@ namespace mikoto::renderer {
 
         GeometryArena mArena{};
         VirtualGeometryWorld mClusters{};
+        VirtualRayGeometry mRayClusters{};
         MeshDetail mMeshDetail{};
 
         /** Center and extent of what looked different at the last preparation, before and after, for shadows that are kept. */

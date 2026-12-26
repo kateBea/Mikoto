@@ -73,6 +73,10 @@ namespace mikoto::scriptgen {
             return TypeKind::eObject;
         }
 
+        if ( kind == "resource" ) {
+            return TypeKind::eResource;
+        }
+
         Fail( "unknown kind '" + kind + "'" );
         return {};
     }
@@ -121,6 +125,7 @@ namespace mikoto::scriptgen {
         }
 
         member.mStatic = node["static"] && node["static"].as<bool>();
+        member.mInternal = node["internal"] && node["internal"].as<bool>();
         return member;
     }
 
@@ -133,7 +138,7 @@ namespace mikoto::scriptgen {
     }
 
     auto Function::HasSelf() const -> bool {
-        return mOwner->mKind == TypeKind::eObject && !mMember->mStatic;
+        return ( mOwner->mKind == TypeKind::eObject || mOwner->mKind == TypeKind::eResource ) && !mMember->mStatic;
     }
 
     auto Function::GetParameters() const -> std::vector<Parameter> {
@@ -171,6 +176,8 @@ namespace mikoto::scriptgen {
             { "u32", Primitive::eU32 },
             { "f32", Primitive::eF32 },
             { "f64", Primitive::eF64 },
+            { "u64", Primitive::eU64 },
+            { "bytes", Primitive::eBytes },
             { "string", Primitive::eString },
         };
 
@@ -185,6 +192,7 @@ namespace mikoto::scriptgen {
             type.mComponent = ReadFlag( node, "component" );
             type.mInstanced = ReadFlag( node, "instanced" );
             type.mInheritable = ReadFlag( node, "inheritable" );
+            type.mInternal = ReadFlag( node, "internal" );
             type.mGenerated = ReadString( node, "generated", false );
 
             for ( const auto &field: node["fields"] ) {
@@ -308,10 +316,10 @@ namespace mikoto::scriptgen {
                 for ( const auto &parameter: message.mParameters ) {
                     const auto &parameterType{ Find( parameter.mType ) };
                     const auto allowed{ parameterType.mKind == TypeKind::eObject || parameterType.mKind == TypeKind::eValue || parameterType.mPrimitive == Primitive::eBool ||
-                                        parameterType.mPrimitive == Primitive::eF32 || parameterType.mPrimitive == Primitive::eString };
+                                        parameterType.mPrimitive == Primitive::eI32 || parameterType.mPrimitive == Primitive::eF32 || parameterType.mPrimitive == Primitive::eString };
 
                     if ( !allowed ) {
-                        Fail( type.mName + "." + message.mName + ": message parameters are objects, value types, bool, f32 or string" );
+                        Fail( type.mName + "." + message.mName + ": message parameters are objects, value types, bool, i32, f32 or string" );
                     }
 
                     CheckReference( type.mName + "." + message.mName, parameter.mType );
@@ -347,8 +355,8 @@ namespace mikoto::scriptgen {
                     Fail( type.mName + "." + member.mName + ": lists hold object types" );
                 }
 
-                if ( member.mStatic && type.mKind != TypeKind::eObject ) {
-                    Fail( type.mName + "." + member.mName + ": static only applies to object types" );
+                if ( member.mStatic && type.mKind != TypeKind::eObject && type.mKind != TypeKind::eResource ) {
+                    Fail( type.mName + "." + member.mName + ": static only applies to object and resource types" );
                 }
             }
         }

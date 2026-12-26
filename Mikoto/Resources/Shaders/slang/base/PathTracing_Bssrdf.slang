@@ -203,7 +203,7 @@ bool SampleBssrdf( Surface entry, inout PathSampler random, SampledWavelengths l
 #if defined( MKT_PATH_COMPUTE )
         TraceInlineRay( ray, RAY_FLAG_NONE, RAY_VISIBLE_INSTANCES, hit );
 #else
-        TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_VISIBLE_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
+        TraceRay( OpenRayScene( Parameters.mScene ), RAY_FLAG_NONE, RAY_VISIBLE_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
 #endif
         if ( hit.mDistance < 0.0 ) {
             break;

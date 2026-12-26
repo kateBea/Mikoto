@@ -62,6 +62,7 @@ namespace mikoto::scripting {
         eScene,
         eAudioClip,
         eVideo,
+        eShader,
     };
 
     /** One saved field and its Inspector metadata ( Unity's attributes, Unreal's specifiers ). */
@@ -95,6 +96,29 @@ namespace mikoto::scripting {
 
         /** HideInInspector: saved, but not drawn. */
         bool mHidden{};
+
+        /** Replicated: in a game that is played together, every machine gets what the server has. */
+        bool mIsReplicated{};
+
+        /** Replicated( Predicted ): Simulate changes it, so a correction sets it back as well. */
+        bool mIsPredicted{};
+
+        /** The method that hears of a new value, with the old one if it takes it; empty for none. */
+        eastl::string mOnChanged{};
+    };
+
+    /** A method that is run on other machines ( ServerCall, ClientCall ). */
+    struct BehaviourCall {
+        eastl::string mName{};
+
+        /** Players call it, and the server runs it; otherwise the server calls it, and the players run it. */
+        bool mIsForServer{};
+
+        /** Only the player who owns the actor may call the server. */
+        bool mRequiresOwner{ true };
+
+        /** Sent until it arrives. */
+        bool mIsReliable{ true };
     };
 
     /** What a class is: a behaviour, a scriptable asset, or one of the game framework's script
@@ -134,6 +158,10 @@ namespace mikoto::scripting {
         bool mDisallowMultiple{};
 
         eastl::vector<BehaviourField> mFields{};
+        eastl::vector<BehaviourCall> mCalls{};
+
+        /** It has ReadInput and Simulate, so its owner needn't wait for the server ( PredictedBehaviour ). */
+        bool mPredicts{};
 
         MKT_NODISCARD auto FindField( eastl::string_view name ) const -> const BehaviourField *;
 
@@ -142,8 +170,9 @@ namespace mikoto::scripting {
 
         /** The classes a runtime describes, as a JSON array ( the form BehaviourSchema.cs writes:
          * kind, class, menu, fileName, requires, disallowMultiple and fields, each with name,
-         * type, reference, enum, default, header, tooltip, min, max, lines, list and hidden ). Classes
-         * that fail to parse are left out.
+         * type, reference, enum, default, header, tooltip, min, max, lines, list, hidden, replicated,
+         * predicted and onChanged; predicts; and calls, each with name, server, requiresOwner and
+         * reliable ). Classes that fail to parse are left out.
          */
         MKT_NODISCARD static auto ParseList( eastl::string_view json ) -> eastl::vector<BehaviourSchema>;
     };

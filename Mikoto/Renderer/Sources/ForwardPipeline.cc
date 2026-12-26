@@ -257,6 +257,30 @@ namespace mikoto::renderer {
         }
     }
 
+    // The parameters of a project's own shaders, for everything they do in the view.
+    static auto RegisterUserShaders( PipelineContext &context ) -> void {
+        context.mState.mUserShaders.RegisterUpload( context.mGraph, context.mKey.mUserShaders );
+    }
+
+    static auto RegisterUserPasses( PipelineContext &context, UserPassStage stage, FGTextureHandle color ) -> void {
+        if ( context.mKey.mUserShaders.mPasses == 0 ) {
+            return;
+        }
+
+        auto &state{ context.mState };
+        const auto *rays{ context.mKey.mPathTracing ? &state.mPathTracing->GetRayTracingModule() : state.mRayTracingPass.get() };
+        state.mUserShaders.RegisterPasses( context.mGraph, stage, color, rays );
+    }
+
+    // After the scene for tracing is built, so that a pass can trace it for lighting to come.
+    static auto RegisterUserPassesBeforeLighting( PipelineContext &context ) -> void {
+        RegisterUserPasses( context, UserPassStage::eBeforeLighting, {} );
+    }
+
+    static auto RegisterUserPassesAfterDepthOfField( PipelineContext &context ) -> void {
+        RegisterUserPasses( context, UserPassStage::eAfterDepthOfField, context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor );
+    }
+
     static auto RegisterTransparencyGrid( PipelineContext &context ) -> void {
         auto &state{ context.mState };
         auto &transparency{ state.mTransparencyModule };
@@ -567,6 +591,12 @@ namespace mikoto::renderer {
             state.mTransparencyModule.RegisterResolve( context.mGraph );
             RegisterViewFeatures( context, ViewFeatureStage::eAfterTransparencyResolve );
         }
+
+        if ( context.mKey.mUserShaders.mDraws ) {
+            state.mUserShaders.RegisterDraws( context.mGraph );
+        }
+
+        RegisterUserPasses( context, UserPassStage::eAfterTransparency, context.mGraph.GetData<GeomShadingModuleInfo>().mColorImage );
     }
 
     static auto RegisterTemporalSource( PipelineContext &context ) -> void {
@@ -666,9 +696,21 @@ namespace mikoto::renderer {
             context.mState.mDenoiserModule.GetOutput(), context.mKey.mResolution );
     }
 
+    // On the picture that the engine's own adjustments of the stage left.
+    static auto RegisterUserEffects( PipelineContext &context, material::PostProcessStage stage ) -> void {
+        if ( !context.mKey.mUserShaders.mEffects ) {
+            return;
+        }
+
+        const auto &post{ context.mGraph.GetData<PostProcessModuleInfo>() };
+        const auto &info{ stage == material::PostProcessStage::eBeforeToneMapping ? post.mBeforeToneMapping : post.mAfterToneMapping };
+        context.mState.mUserShaders.RegisterEffects( context.mGraph, stage, info.mColorImage );
+    }
+
     static auto RegisterRasterHdrEffects( PipelineContext &context ) -> void {
         auto &post{ context.mState.mPostEffectsPasses };
         post.RegisterPostProcess( context.mGraph, material::PostProcessStage::eBeforeToneMapping );
+        RegisterUserEffects( context, material::PostProcessStage::eBeforeToneMapping );
         post.RegisterBloom( context.mGraph,
             context.mGraph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget,
             context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
@@ -679,6 +721,7 @@ namespace mikoto::renderer {
         auto &post{ context.mState.mPostEffectsPasses };
         const auto sceneColor{ context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor };
         post.RegisterPostProcess( context.mGraph, material::PostProcessStage::eBeforeToneMapping, sceneColor );
+        RegisterUserEffects( context, material::PostProcessStage::eBeforeToneMapping );
         post.RegisterBloom( context.mGraph, context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
         post.RegisterEyeAdaptationPass( context.mGraph, sceneColor );
     }
@@ -700,6 +743,8 @@ namespace mikoto::renderer {
     // Display-space material effects finish the image after camera compositing.
     static auto RegisterDisplayPostProcess( PipelineContext &context ) -> void {
         context.mState.mPostEffectsPasses.RegisterPostProcess( context.mGraph, material::PostProcessStage::eAfterToneMapping );
+        RegisterUserEffects( context, material::PostProcessStage::eAfterToneMapping );
+        RegisterUserPasses( context, UserPassStage::eAfterToneMapping, context.mGraph.GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage );
     }
 
     static auto PublishPathTracedOutput( PipelineContext &context ) -> void {
@@ -791,6 +836,7 @@ namespace mikoto::renderer {
         { "Geometry", RegisterOcclusionCulling },
         { "Weather", RegisterWeatherMaps },
         { "Geometry", RegisterGBuffer },
+        { "Project shaders", RegisterUserShaders },
         { "Geometry", RegisterTextureRequests },
         { "Terrain", RegisterTerrainSurface },
         { "Decals", RegisterDecalBuffer },
@@ -808,6 +854,7 @@ namespace mikoto::renderer {
         { "Sky light", RegisterSkyboxFiltering },
         { "Sky light", RegisterSkyboxRender },
         { "Reflections", RegisterReflectionTargets },
+        { "Project shaders", RegisterUserPassesBeforeLighting },
         { "Shading", RegisterShading },
         { "Shading", RegisterSubsurface },
         { "Shading", RegisterRasterContours },
@@ -830,6 +877,7 @@ namespace mikoto::renderer {
         { "Anti-aliasing", RegisterTemporal },
         { "Depth of field", RegisterDepthOfField },
         { "Depth of field", RegisterAfterDepthOfField },
+        { "Project shaders", RegisterUserPassesAfterDepthOfField },
         { "Capture", RegisterRasterReferenceCapture },
         { "Weather", RegisterLensDrops },
         { "Post processing", RegisterColorGradient },
@@ -865,6 +913,7 @@ namespace mikoto::renderer {
         { "Geometry", RegisterDepthPrepass },
         { "Weather", RegisterWeatherMaps },
         { "Geometry", RegisterGBuffer },
+        { "Project shaders", RegisterUserShaders },
         { "Geometry", RegisterTextureRequests },
         { "Terrain", RegisterTerrainGeneration },
         { "Clouds", RegisterCloudModel },
@@ -881,6 +930,7 @@ namespace mikoto::renderer {
         { "Path tracing", RegisterPathTracing },
         { "Path tracing", RegisterFocusMeter },
         { "Capture", RegisterReferenceCapture },
+        { "Project shaders", RegisterUserPassesBeforeLighting },
         { "Path tracing", RegisterPathComposite },
         { "Shading", RegisterPathTracedContours },
         { "Interface", RegisterWorldText },
@@ -889,6 +939,7 @@ namespace mikoto::renderer {
         { "Effects", RegisterFeatureRender },
         { "Debug views", RegisterWireframe },
         { "Depth of field", RegisterPathDepthOfField },
+        { "Project shaders", RegisterUserPassesAfterDepthOfField },
         { "Weather", RegisterLensDrops },
         { "Post processing", RegisterPathTracedHdrEffects },
         { "Post processing", RegisterTonemap },

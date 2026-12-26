@@ -31,6 +31,11 @@
 
 #include <Application/EditorState.hh>
 
+#include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/UserShaders/UserShader.hh>
+
+#include <Scripting/Behaviour/ProjectScripts.hh>
+
 namespace mikoto::editor {
     using ScriptBuilder = scripting::ScriptBuilder;
 
@@ -93,7 +98,52 @@ namespace mikoto::editor {
         ImGui::SeparatorText( MKT_LOC( "compiler_status_shader_compiler" ).c_str() );
         ImGui::Text( "Slang: %s", spGetBuildTagString() );
         ImGui::TextWrapped( MKT_LOC( "compiler_status_runtime_shader_compilation_uses_slang_spir_v_reflection_uses_spirv" ).c_str() );
+        DrawShaders();
         ImGui::End();
+    }
+
+    // The project's shaders that are in use; a mistake in one opens with its text.
+    auto CompilerStatusPanel::DrawShaders() -> void {
+        const auto* shaders{ renderer::RenderSystem::Get().GetUserShaders() };
+
+        if ( !shaders || shaders->GetShaders().empty() ) {
+            return;
+        }
+
+        ImGui::SeparatorText( MKT_LOC( "compiler_status_project_shaders" ).c_str() );
+
+        for ( const auto& shader: shaders->GetShaders() ) {
+            const auto name{ scripting::ProjectScripts::MakeRelative( shader->GetPath() ) };
+            const auto& error{ shader->GetError() };
+
+            if ( !mFilter.PassFilter( name.c_str() ) && !mFilter.PassFilter( error.c_str() ) ) {
+                continue;
+            }
+
+            const auto* state{ shader->IsCompiling() ? "compiler_status_compiling" : error.empty() ? "compiler_status_succeeded" : "compiler_status_failed" };
+            const auto flags{ error.empty() ? ImGuiTreeNodeFlags_Leaf : ImGuiTreeNodeFlags_DefaultOpen };
+            ImGui::PushID( shader.get() );
+
+            if ( ImGui::TreeNodeEx( "##Shader", flags, "%s: %s", name.c_str(), MKT_LOC( state ).c_str() ) ) {
+                if ( !error.empty() ) {
+                    if ( ImGui::Button( imgui::widget::LocalizedLabel( "shader_open", "OpenShader" ).c_str() ) ) {
+                        mState->mOpen.mShader.Request( shader->GetPath() );
+                    }
+
+                    ImGui::SameLine();
+
+                    if ( ImGui::Button( imgui::widget::LocalizedLabel( "compiler_status_copy_diagnostics", "Copy diagnostics" ).c_str() ) ) {
+                        ImGui::SetClipboardText( error.c_str() );
+                    }
+
+                    ImGui::TextUnformatted( error.c_str() );
+                }
+
+                ImGui::TreePop();
+            }
+
+            ImGui::PopID();
+        }
     }
 
     auto CompilerStatusPanel::DrawBuilds() -> void {

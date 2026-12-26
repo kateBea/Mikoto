@@ -73,6 +73,7 @@
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MediaPlayer.hh>
+#include <Renderer/ForwardRenderer/Passes/UserShaderModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
@@ -186,6 +187,9 @@ namespace mikoto::renderer {
         /** Compiled materials changed the shaders. */
         core::u64 mShaderRevision{};
 
+        /** The project's own shaders ( UserShaderModule ). */
+        UserShaderRequirements mUserShaders{};
+
         MKT_NODISCARD auto operator==( const RenderGraphKey & ) const -> bool = default;
     };
 
@@ -261,6 +265,9 @@ namespace mikoto::renderer {
 
         /** Features of other modules ( particles ), one each, from ViewFeatureRegistry. */
         eastl::vector<eastl::unique_ptr<IViewFeature>> mFeatures{ ViewFeatureRegistry::Create( mTargetResolution ) };
+
+        /** What the project's own shaders do. */
+        UserShaderModule mUserShaders{ mTargetResolution };
 
         // Scene shading
         AtmosphereModule mAtmosModule{ mTargetResolution };

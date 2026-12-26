@@ -46,7 +46,7 @@ namespace mikoto::asset {
     }
 
     auto Prefab::Instantiate( scene::World &destination, const PrefabInstantiateDescription &description ) const -> scene::Actor * {
-        return destination.InstantiateHierarchy( mData.mArchive, description.mParent, description.mRootTransform );
+        return destination.InstantiateHierarchy( mData.mArchive, description.mParent, description.mRootTransform, description.mActorIDs );
     }
 
     auto Prefab::Clear() -> void {

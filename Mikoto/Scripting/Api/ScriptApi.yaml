@@ -37,16 +37,20 @@
 #                   the script runtimes make such references and no member takes or returns one.
 #                   inheritable: true marks the class scripts derive from ( an instanced
 #                   component ); it lists messages.
+#     kind: resource  something on the graphics card that a script makes or loads and holds by a
+#                   number. Its static members make one; C#'s Dispose, C++'s last copy and Lua's
+#                   garbage collector let go of it, and Play's end lets go of the rest.
+#   internal: true on a type or member hides it from scripts: the languages' own layers use it.
 #   messages of inheritable types: what the engine calls on a script ( Unity's Awake, Update,
 #     OnTriggerEnter ): message: name, with doc and params ( at most one: an object, a
-#     value, bool, f32 or string ).
+#     value, bool, i32, f32 or string ).
 #     Each language finds them its own way: C# and Lua by name, native code as virtuals.
 #   members of static and object types:
 #     property: name, with type, doc, and readonly: true when there is no setter.
 #     method:   name, with params ( name, type, default; out: true for a value the call
 #               fills ), returns ( void when absent; "Actor[]" for a list of objects ), doc,
 #               and static: true on an object type for a member that takes no object.
-#   Types: bool, i32, u32, f32, f64, string, the value, enum and object types above. Objects
+#   Types: bool, i32, u32, f32, f64, u64 ( internal members only ), string, bytes ( memory ), the value, enum and object types above. Objects
 #   may be null where a doc says so.
 
 types:
@@ -87,6 +91,11 @@ types:
     doc: The space a transform operation works in.
     values: [ Self, World ]
 
+  - name: TweenEase
+    kind: enum
+    doc: How a tween goes from its start to its end. In starts slowly, Out ends slowly, InOut does both; Back goes a little too far and settles; Bounce and Elastic do what they say.
+    values: [ Linear, In, Out, InOut, Back, Bounce, Elastic ]
+
   - name: Key
     kind: enum
     doc: A keyboard key, by Unity's KeyCode names ( Alpha1 is the 1 above the letters, Return is Enter ).
@@ -116,6 +125,11 @@ types:
     kind: enum
     doc: Weather everybody knows by name ( Weather.TransitionTo ).
     values: [ Clear, Drizzle, Rain, Downpour, Thunderstorm, Sleet, Snow, Blizzard, Mist, Sandstorm ]
+
+  - name: NetworkRole
+    kind: enum
+    doc: What this machine is in a game that is played together. Offline plays alone and decides everything itself; Host is the server and has a player of its own; Server is the server alone.
+    values: [ Offline, Client, Host, Server ]
 
   - name: ComponentType
     kind: enum
@@ -278,6 +292,45 @@ types:
         doc: Whether the game runs in the editor rather than as a built game.
       - method: Quit
         doc: Closes the built game after this frame; Play in the editor logs it and keeps running, as in Unity.
+
+  - name: Tween
+    kind: static
+    doc: Moves a value to another over time, in scaled seconds, from what it is when the tween starts. A new tween takes over from a running one of the same value. Every call gives a number for Stop and IsRunning.
+    members:
+      - method: Move
+        params: [ { name: transform, type: Transform }, { name: to, type: Vector3 }, { name: seconds, type: f32 }, { name: ease, type: TweenEase, default: InOut } ]
+        returns: u32
+        doc: Moves to a position relative to the parent.
+      - method: Rotate
+        params: [ { name: transform, type: Transform }, { name: to, type: Quaternion }, { name: seconds, type: f32 }, { name: ease, type: TweenEase, default: InOut } ]
+        returns: u32
+        doc: Turns to a rotation relative to the parent, the shortest way.
+      - method: Scale
+        params: [ { name: transform, type: Transform }, { name: to, type: Vector3 }, { name: seconds, type: f32 }, { name: ease, type: TweenEase, default: InOut } ]
+        returns: u32
+        doc: Scales to a size relative to the parent.
+      - method: Property
+        params: [ { name: actor, type: Actor }, { name: property, type: string }, { name: to, type: f32 }, { name: seconds, type: f32 }, { name: ease, type: TweenEase, default: InOut } ]
+        returns: u32
+        doc: "Moves a number of a component, named by both, such as Light.Intensity or Camera.FieldOfView. Every number, vector or color a component has here can be moved; another name is an error."
+      - method: PropertyVector
+        params: [ { name: actor, type: Actor }, { name: property, type: string }, { name: to, type: Vector3 }, { name: seconds, type: f32 }, { name: ease, type: TweenEase, default: InOut } ]
+        returns: u32
+        doc: As Property, for a vector, such as SpringArm.ShoulderOffset; a vector of two leaves the third number out.
+      - method: PropertyColor
+        params: [ { name: actor, type: Actor }, { name: property, type: string }, { name: to, type: Color }, { name: seconds, type: f32 }, { name: ease, type: TweenEase, default: InOut } ]
+        returns: u32
+        doc: As Property, for a color, such as Light.Color.
+      - method: Stop
+        params: [ { name: tween, type: u32 } ]
+        doc: Leaves the value where the tween has brought it.
+      - method: StopAll
+        params: [ { name: actor, type: Actor } ]
+        doc: Stops every tween of the actor.
+      - method: IsRunning
+        params: [ { name: tween, type: u32 } ]
+        returns: bool
+        doc: Whether the tween is still on its way.
 
   - name: SceneManager
     kind: static
@@ -1249,7 +1302,13 @@ types:
       - property: IsMain
         type: bool
         readonly: true
-        doc: Whether the game renders through this camera.
+        doc: Whether the game may be seen through this camera; of the active ones the one with the highest Priority is.
+      - property: Priority
+        type: i32
+        doc: The active main camera with the highest priority shows the game. Raise it to switch to this camera, and lower it to go back.
+      - property: BlendTime
+        type: f32
+        doc: The seconds the view takes to come over to this camera when it is chosen; 0 cuts.
       - property: DepthOfField
         type: bool
         doc: Whether what is out of focus blurs. Focus and lens settings below take effect with it on.
@@ -1663,6 +1722,12 @@ types:
       - property: EmissionColor
         type: Color
         doc: The light the surface gives off ( linear RGB, in multiples of white ); black for none.
+      - property: Metalness
+        type: f32
+        doc: How much of the surface is metal, 0 to 1, multiplied with the metalness texture.
+      - property: Roughness
+        type: f32
+        doc: How rough the surface is, 0 for a mirror to 1, multiplied with the roughness texture.
 
   - name: SpriteRenderer
     kind: object
@@ -2046,6 +2111,47 @@ types:
         type: bool
         doc: Follows a convex shape around the actor's mesh instead of the box.
 
+  - name: SequencePlayer
+    kind: object
+    component: true
+    doc: Plays a sequence made in the Sequencer, a cutscene or anything that moves over time. When it ends, the game has everything back, but for what its tracks are set to keep. OnSequenceFinished tells its actor of the end, OnSequenceEvent of the events on the way.
+    members:
+      - property: Sequence
+        type: string
+        doc: The sequence file, relative to the project. Setting it stops the one that plays.
+      - property: IsPlaying
+        type: bool
+        readonly: true
+        doc: Whether it plays now; not while it is paused.
+      - property: Time
+        type: f32
+        doc: Seconds from the start. Setting it jumps there, without the events on the way.
+      - property: Duration
+        type: f32
+        readonly: true
+        doc: The whole length in seconds, at a speed of 1; 0 without a sequence.
+      - property: Speed
+        type: f32
+        doc: How fast it plays; 1 as it was made, 0 stands still.
+      - property: IsLooping
+        type: bool
+        doc: Whether it starts over at its end instead of stopping.
+      - method: Play
+        doc: Plays from where it stands, or from the start after its end.
+      - method: Pause
+        doc: Holds everything where it is; Play goes on.
+      - method: Stop
+        doc: Ends it, gives everything back and returns to the start.
+      - method: Skip
+        doc: Goes to the end at once, as when the player skips a cutscene. OnSequenceFinished comes as usual, and what its tracks are set to keep is kept.
+      - method: GoTo
+        params: [ { name: marker, type: string } ]
+        returns: bool
+        doc: Jumps to a marker of the sequence; false when it has none of that name.
+      - method: Bind
+        params: [ { name: role, type: string }, { name: performer, type: Actor } ]
+        doc: Has an actor take the part with this name in the sequence, such as the player's character. Null gives the part back to the actor the sequence names.
+
   - name: SpringArm
     kind: object
     component: true
@@ -2290,6 +2396,166 @@ types:
         readonly: true
         doc: The arguments of the event TakeEvent took, as text, comma separated ( "3" ).
 
+  - name: Network
+    kind: static
+    doc: "A game that is played together. The server decides: it makes actors, moves them and changes their replicated fields, and every other machine shows that. A machine that plays alone decides everything too, so the same scripts work without a network."
+    members:
+      - property: Role
+        type: NetworkRole
+        readonly: true
+        doc: What this machine is now.
+      - property: IsServer
+        type: bool
+        readonly: true
+        doc: Whether this machine decides what happens, as the server, as the host, or because the game is played alone.
+      - property: IsOnline
+        type: bool
+        readonly: true
+        doc: Whether the game is played together, or this machine is joining one.
+      - property: IsJoining
+        type: bool
+        readonly: true
+        doc: Whether Connect was called and the server has not answered yet.
+      - property: LocalPlayer
+        type: i32
+        readonly: true
+        doc: This machine's player, from 1. Also 1 when the game is played alone; 0 on a server without a player of its own.
+      - property: LocalName
+        type: string
+        doc: What the others call this machine's player. Set it before Host or Connect.
+      - property: LoginToken
+        type: string
+        doc: What the server's OnPlayerLogin gets to see with Network.GetPlayerLogin, such as a password or a ticket of a shop. Set it before Connect.
+      - property: RequiresLogin
+        type: bool
+        doc: Whether players wait for Network.AcceptPlayer before they are in ( OnPlayerLogin ). For the server.
+      - property: MostPlayers
+        type: i32
+        doc: How many can play, the host's own player included; 16 unless it is set before Host.
+      - property: SendRate
+        type: i32
+        doc: How often the server sends, per second; 30 unless it is set before Host.
+      - property: InterpolationDelay
+        type: f32
+        doc: How far in the past others are shown, in seconds, so that there is always a next state to move to; 0.1 unless it is set before Host.
+      - property: BytesPerSecond
+        type: i32
+        doc: What the server sends to each player at most; 64000 unless it is set before Host. What doesn't fit comes later, the important first.
+      - method: Host
+        params: [ { name: port, type: i32, default: 7777 } ]
+        returns: bool
+        doc: Makes the running game one that others can join, with a player on this machine; false when the port is taken. Actors with a NetworkActor component exist for everybody from now on.
+      - method: StartServer
+        params: [ { name: port, type: i32, default: 7777 } ]
+        returns: bool
+        doc: As Host, without a player on this machine.
+      - method: Connect
+        params: [ { name: address, type: string } ]
+        returns: bool
+        doc: Joins a game at an address such as "192.168.0.7", "192.168.0.7:7777" or "play.example.com". OnConnected or OnDisconnected says what became of it; then the game's scene loads. False for an empty address.
+      - method: Leave
+        doc: Leaves the game, or ends it for everybody on the server. The scene stays as it is.
+      - property: Caller
+        type: i32
+        readonly: true
+        doc: Inside a ServerCall, the player who called; this machine's own player on a host. 0 outside.
+      - property: IsReplaying
+        type: bool
+        readonly: true
+        doc: Inside Simulate, whether the step has been shown before and only its result changes ( a correction ). Sounds and effects belong to the first time.
+      - property: PlayerCount
+        type: i32
+        readonly: true
+        doc: How many are in the game.
+      - method: GetPlayer
+        params: [ { name: index, type: i32 } ]
+        returns: i32
+        doc: The player at a place in the list, from 0; 0 past its end.
+      - method: GetPlayerName
+        params: [ { name: player, type: i32 } ]
+        returns: string
+        doc: What the player is called; empty for one who is not in the game.
+      - method: GetPlayerLogin
+        params: [ { name: player, type: i32 } ]
+        returns: string
+        doc: The server, what the player sent as Network.LoginToken.
+      - method: GetPlayerRoundTrip
+        params: [ { name: player, type: i32 } ]
+        returns: f32
+        doc: Seconds to the player and back, on the server; on a client, to the server and back, whatever the player.
+      - method: IsPlayerReady
+        params: [ { name: player, type: i32 } ]
+        returns: bool
+        doc: The server, whether the player has the scene.
+      - property: IsEveryoneReady
+        type: bool
+        readonly: true
+        doc: The server, whether every player has the scene, or had 20 seconds to load it.
+      - method: AcceptPlayer
+        params: [ { name: player, type: i32 } ]
+        doc: Lets in a player who waits ( OnPlayerLogin ).
+      - method: Kick
+        params: [ { name: player, type: i32 }, { name: reason, type: string } ]
+        doc: Removes a player from the game, or refuses one who waits. Their OnDisconnected gets the reason.
+      - method: SetPlayerTeam
+        params: [ { name: player, type: i32 }, { name: team, type: i32 } ]
+        doc: The server, puts a player in a team, from 0 to 255; actors for a team only exist for its players.
+      - method: GetPlayerTeam
+        params: [ { name: player, type: i32 } ]
+        returns: i32
+        doc: The server, the player's team; 0 unless it was set.
+      - method: FindPlayerActor
+        params: [ { name: player, type: i32 } ]
+        returns: Actor
+        doc: The first actor whose NetworkActor belongs to the player, or null.
+      - method: Raycast
+        params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000 }, { name: ignored, type: Actor, default: null }, { name: layerMask, type: i32, default: -3 } ]
+        returns: bool
+        doc: "A shot: Physics.Raycast that also hits characters, by the capsule of their CharacterController, and never the ignored actor. On the server, inside a ServerCall or Simulate, everybody else is where the shooting player saw them, up to 0.2 seconds beyond the interpolation delay ago."
+      - property: AnnouncedName
+        type: string
+        doc: What a search in the local network shows for a game this machine hosts. Empty, it is not found.
+      - method: SearchGames
+        doc: Asks the local network for games; those that answer are in GameCount and GetGameName within a second or so.
+      - property: GameCount
+        type: i32
+        readonly: true
+        doc: How many games the last search has found.
+      - method: GetGameName
+        params: [ { name: index, type: i32 } ]
+        returns: string
+        doc: The name of a game that was found.
+      - method: GetGameAddress
+        params: [ { name: index, type: i32 } ]
+        returns: string
+        doc: The address of a game that was found, for Connect.
+      - method: GetGamePlayers
+        params: [ { name: index, type: i32 } ]
+        returns: i32
+        doc: How many play the game that was found.
+
+  - name: NetworkActor
+    kind: object
+    component: true
+    doc: Makes the actor exist on every machine of a game that is played together. The server decides where it is and what it has; the others show it.
+    members:
+      - property: Owner
+        type: i32
+        doc: The player whose input drives the actor ( PredictedBehaviour ) and who may make its ServerCalls; 0 for nobody. Only the server can set it.
+      - property: IsOwner
+        type: bool
+        readonly: true
+        doc: Whether this machine's player owns the actor. Nobody's actors belong to the server.
+      - property: Team
+        type: i32
+        doc: The team that gets the actor, from 0 to 255, while its relevance is Team. Only the server can set it.
+      - property: Range
+        type: f32
+        doc: Metres from a player's actor within which the player gets this one, while its relevance is Distance.
+      - property: Priority
+        type: f32
+        doc: How soon it is sent when not everything fits, compared to others; 1 unless it is set.
+
   - name: Decals
     kind: static
     doc: Decals spawned at runtime, such as bullet holes, scorch marks and footprints, without actors. Each lives for its lifetime and fades out over its last second; past the pool's capacity the oldest are recycled. They are cleared when Play ends.
@@ -2329,6 +2595,12 @@ types:
         type: bool
         readonly: true
         doc: Enabled, and its actor active in the hierarchy.
+      - method: SendServerCall
+        params: [ { name: method, type: string }, { name: arguments, type: string } ]
+        doc: What CallServer does, with the arguments as a JSON array in the form fields are saved in.
+      - method: SendClientCall
+        params: [ { name: player, type: i32 }, { name: method, type: string }, { name: arguments, type: string } ]
+        doc: What CallClients and CallPlayer do, with the arguments as a JSON array in the form fields are saved in; player 0 is every player.
     messages:
       - message: Awake
         doc: Once, when the behaviour is created in an active actor, even when it is disabled. Other behaviours may not have had theirs yet.
@@ -2408,8 +2680,270 @@ types:
       - message: OnAnimationEvent
         params: [ { name: name, type: string } ]
         doc: A clip reached an event placed on its timeline, such as a footstep. The Animator's actor gets it, or the nearest one above it that listens; Animator.EventValue is the event's number.
+      - message: OnSequenceEvent
+        params: [ { name: name, type: string } ]
+        doc: A sequence came to an event. The actor the event's track is about gets it, or the SequencePlayer's own for a track of the whole sequence.
+      - message: OnSequenceFinished
+        doc: This actor's SequencePlayer played to its end; a looping one never does, nor one that is stopped.
       - message: OnParticleSystemStopped
         doc: This actor's particle system finished ( nothing left to spawn and the last particle gone ), or was stopped and cleared.
+      - message: OnPlayerJoined
+        params: [ { name: player, type: i32 } ]
+        doc: Somebody is in the game now, this machine's own player included. Every machine hears it. The server gives a player an actor in OnPlayerReady.
+      - message: OnPlayerReady
+        params: [ { name: player, type: i32 } ]
+        doc: On the server, a player has the scene and gets its actors from now on, after joining and after every change of scene. The place to make the player's actor and to set its NetworkActor.Owner.
+      - message: OnPlayerLeft
+        params: [ { name: player, type: i32 } ]
+        doc: Somebody left the game, or was lost. The server removes the player's actors, if nobody else should have them.
+      - message: OnPlayerLogin
+        params: [ { name: player, type: i32 } ]
+        doc: On the server, while Network.RequiresLogin is on, somebody wants in and waits for Network.AcceptPlayer or Network.Kick. Network.GetPlayerLogin gives what they sent.
+      - message: OnConnected
+        doc: This machine has joined a game ( Network.Connect ). The scene of that game loads next.
+      - message: OnDisconnected
+        params: [ { name: reason, type: string } ]
+        doc: The game this machine had joined is over, or could not be joined; the reason is a sentence. What the server had made is still there.
+      - message: OnOwnerChanged
+        doc: This actor's NetworkActor.Owner changed, on the server and on every machine that has the actor. A new actor with an owner gets it after its Start.
       - message: OnSceneLoaded
         params: [ { name: path, type: string } ]
         doc: A level or sub-scene finished loading; every behaviour gets it, the new scene's right after their Start. The scene Play starts with sends none.
+
+  # ---------------------------------------------------------------- the project's own shaders
+  - name: GraphicsFormat
+    kind: enum
+    doc: What a pixel of a render texture holds. RGBA16Float fits light and most results.
+    values: [ RGBA16Float, RGBA8, R8, R16Float, RG16Float, R32Float, RGBA32Float ]
+
+  - name: DrawBlend
+    kind: enum
+    doc: How something drawn mixes with the picture. Alpha covers it by the color's alpha, Additive adds light.
+    values: [ Opaque, Alpha, Additive ]
+
+  - name: DrawTopology
+    kind: enum
+    doc: What a draw's vertices form.
+    values: [ Triangles, Lines, Points ]
+
+  - name: Graphics
+    kind: static
+    doc: Draws with the project's own vertex and pixel shaders. A draw is for one frame; call it again in every Update.
+    members:
+      - property: IsSupported
+        type: bool
+        readonly: true
+        doc: Whether the project's own shaders run here. On Direct3D 11, OpenGL and a server without a screen the calls do nothing.
+      - property: SupportsRays
+        type: bool
+        readonly: true
+        doc: Whether passes can trace rays ( RayScene in Mikoto.slang ).
+      - method: DrawProcedural
+        params: [ { name: material, type: ShaderMaterial }, { name: vertices, type: i32 }, { name: instances, type: i32, default: 1 }, { name: center, type: Vector3, default: "0, 0, 0" }, { name: size, type: Vector3, default: "0, 0, 0" } ]
+        doc: Runs the vertex shader for vertices without a mesh. center and size say where in the world the result lies, so that views that don't see it skip it; without a size it is always drawn.
+      - method: DrawProceduralIndirect
+        params: [ { name: material, type: ShaderMaterial }, { name: arguments, type: GraphicsBuffer }, { name: offset, type: i32, default: 0 }, { name: center, type: Vector3, default: "0, 0, 0" }, { name: size, type: Vector3, default: "0, 0, 0" } ]
+        doc: DrawProcedural with counts that a shader wrote. Four uints from offset ( in bytes ), which are vertices, instances, 0 and 0.
+      - method: DrawMesh
+        params: [ { name: material, type: ShaderMaterial }, { name: model, type: string }, { name: position, type: Vector3 }, { name: rotation, type: Quaternion, default: "0, 0, 0, 1" }, { name: scale, type: Vector3, default: "1, 1, 1" }, { name: instances, type: i32, default: 1 } ]
+        doc: Draws a model file of the project with the shader ( GetMeshVertex in Mikoto.slang ). With several instances the shader places them itself.
+      - method: Release
+        params: [ { name: handle, type: u64 } ]
+        internal: true
+        doc: Lets go of a resource.
+
+  - name: GraphicsBuffer
+    kind: resource
+    doc: Memory on the graphics card that shaders read and write, as elements of one size. It starts as zeros.
+    members:
+      - method: Create
+        static: true
+        params: [ { name: count, type: i32 }, { name: stride, type: i32 } ]
+        returns: GraphicsBuffer
+        doc: A buffer of count elements of stride bytes. The stride is a multiple of 4 and the size of the shader's struct.
+      - property: Count
+        type: i32
+        readonly: true
+        doc: How many elements there are.
+      - property: Stride
+        type: i32
+        readonly: true
+        doc: Bytes in one element.
+      - method: SetData
+        params: [ { name: data, type: bytes }, { name: first, type: i32, default: 0 } ]
+        doc: Writes elements from first on. Dispatches called before it still see the old ones. In Lua, data is a buffer, or a table of numbers and vectors, which become floats.
+      - method: RequestRead
+        returns: GraphicsReadback
+        doc: Copies the buffer back as it is after the dispatches called so far. The copy is there a few frames later.
+
+  - name: GraphicsReadback
+    kind: resource
+    doc: A buffer on its way back from the graphics card.
+    members:
+      - property: IsDone
+        type: bool
+        readonly: true
+        doc: Whether the data is there.
+      - method: GetData
+        returns: bytes
+        doc: The buffer's bytes. In Lua they are a buffer ( buffer.readf32 ).
+
+  - name: RenderTexture
+    kind: resource
+    doc: A picture that shaders read and write. It starts black and transparent.
+    members:
+      - method: Create
+        static: true
+        params: [ { name: width, type: i32 }, { name: height, type: i32 }, { name: format, type: GraphicsFormat, default: RGBA16Float } ]
+        returns: RenderTexture
+        doc: A texture of that many pixels.
+      - property: Width
+        type: i32
+        readonly: true
+        doc: Pixels from left to right.
+      - property: Height
+        type: i32
+        readonly: true
+        doc: Pixels from top to bottom.
+
+  - name: ComputeShader
+    kind: resource
+    doc: A shader file of the project whose compute entry points a script runs. Parameters keep their values between dispatches.
+    members:
+      - method: Load
+        static: true
+        params: [ { name: path, type: string } ]
+        returns: ComputeShader
+        doc: The shader of a file, such as "Assets/Shaders/Flock.slang", with parameters of its own.
+      - property: Path
+        type: string
+        readonly: true
+        doc: The file, relative to the project.
+      - method: SetNumber
+        params: [ { name: name, type: string }, { name: value, type: f64 } ]
+        doc: Sets a parameter that is one number.
+      - method: SetVector
+        params: [ { name: name, type: string }, { name: value, type: Vector4 } ]
+        doc: Sets a parameter of two, three or four numbers. Those the shader doesn't have are left out.
+      - method: SetMatrix
+        params: [ { name: name, type: string }, { name: values, type: bytes } ]
+        doc: Sets a float4x4 parameter from 16 numbers, column by column.
+      - method: SetBuffer
+        params: [ { name: name, type: string }, { name: value, type: GraphicsBuffer } ]
+        doc: Sets a Buffer or RWBuffer parameter.
+      - method: SetRenderTexture
+        params: [ { name: name, type: string }, { name: value, type: RenderTexture } ]
+        doc: Sets a Texture or RWTexture parameter to a texture made by a script.
+      - method: SetTexture
+        params: [ { name: name, type: string }, { name: path, type: string } ]
+        doc: Sets a Texture parameter to an image of the project. The shader sees none until it is loaded.
+      - method: Dispatch
+        params: [ { name: entryPoint, type: string }, { name: threadsX, type: i32 }, { name: threadsY, type: i32, default: 1 }, { name: threadsZ, type: i32, default: 1 } ]
+        doc: Runs an entry point for at least that many threads, in whole groups. Calls run in order, and each sees what the ones before it wrote.
+      - method: DispatchIndirect
+        params: [ { name: entryPoint, type: string }, { name: arguments, type: GraphicsBuffer }, { name: offset, type: i32, default: 0 } ]
+        doc: Runs an entry point for as many groups as a shader wrote. Three uints from offset, in bytes.
+
+  - name: ShaderMaterial
+    kind: resource
+    doc: A shader file of the project whose vertex and pixel entry points draw something ( Graphics ).
+    members:
+      - method: Load
+        static: true
+        params: [ { name: path, type: string } ]
+        returns: ShaderMaterial
+        doc: A material that draws with the shader of a file, such as "Assets/Shaders/Birds.slang".
+      - property: Path
+        type: string
+        readonly: true
+        doc: The file, relative to the project.
+      - property: Blend
+        type: DrawBlend
+        doc: How the color mixes with the picture.
+      - property: Topology
+        type: DrawTopology
+        doc: What the vertices form.
+      - property: DepthTest
+        type: bool
+        doc: Whether nearer things hide it. On at first.
+      - property: DepthWrite
+        type: bool
+        doc: Whether it hides farther things drawn after it. On at first; turn it off for transparent things.
+      - property: TwoSided
+        type: bool
+        doc: Whether triangles show from behind. On at first.
+      - method: SetNumber
+        params: [ { name: name, type: string }, { name: value, type: f64 } ]
+        doc: Sets a parameter that is one number.
+      - method: SetVector
+        params: [ { name: name, type: string }, { name: value, type: Vector4 } ]
+        doc: Sets a parameter of two, three or four numbers. Those the shader doesn't have are left out.
+      - method: SetMatrix
+        params: [ { name: name, type: string }, { name: values, type: bytes } ]
+        doc: Sets a float4x4 parameter from 16 numbers, column by column.
+      - method: SetBuffer
+        params: [ { name: name, type: string }, { name: value, type: GraphicsBuffer } ]
+        doc: Sets a Buffer or RWBuffer parameter.
+      - method: SetRenderTexture
+        params: [ { name: name, type: string }, { name: value, type: RenderTexture } ]
+        doc: Sets a Texture or RWTexture parameter to a texture made by a script.
+      - method: SetTexture
+        params: [ { name: name, type: string }, { name: path, type: string } ]
+        doc: Sets a Texture parameter to an image of the project. The shader sees none until it is loaded.
+
+  - name: PassRecord
+    kind: resource
+    internal: true
+    doc: A render pass as the engine sees it, behind RenderPass.
+    members:
+      - method: Create
+        static: true
+        params: [ { name: name, type: string } ]
+        returns: PassRecord
+        doc: A pass without tasks.
+      - method: AddTexture
+        params: [ { name: name, type: string }, { name: width, type: i32 }, { name: height, type: i32 }, { name: scale, type: f32 }, { name: format, type: GraphicsFormat } ]
+        returns: i32
+        doc: Declares a texture for the frame; without a size it has the view's times scale. Returns its number.
+      - method: AddBuffer
+        params: [ { name: name, type: string }, { name: count, type: i32 }, { name: stride, type: i32 } ]
+        returns: i32
+        doc: Declares a buffer for the frame. Returns its number.
+      - method: AddTask
+        params: [ { name: name, type: string }, { name: draws, type: bool } ]
+        returns: i32
+        doc: Adds a task. Returns its number.
+      - method: AddUse
+        params: [ { name: task, type: i32 }, { name: access, type: i32 }, { name: kind, type: i32 }, { name: index, type: i32 } ]
+        doc: Declares that a task uses one of the pass's or the view's resources ( UserPassAccess, UserPassResource ).
+      - method: AddBufferUse
+        params: [ { name: task, type: i32 }, { name: access, type: i32 }, { name: buffer, type: GraphicsBuffer } ]
+        doc: The same for a buffer of the script.
+      - method: AddTextureUse
+        params: [ { name: task, type: i32 }, { name: access, type: i32 }, { name: texture, type: RenderTexture } ]
+        doc: The same for a texture of the script.
+      - method: Start
+        params: [ { name: stage, type: i32 } ]
+        doc: Puts the pass into the views at a stage ( UserPassStage ).
+      - method: Stop
+        doc: Takes it out.
+      - method: Clear
+        params: [ { name: task, type: i32 } ]
+        doc: Drops a task's commands, to record new ones.
+      - method: SetComputeResource
+        params: [ { name: shader, type: ComputeShader }, { name: name, type: string }, { name: kind, type: i32 }, { name: index, type: i32 } ]
+        static: true
+        doc: Sets a shader's parameter to one of the pass's or the view's resources.
+      - method: SetMaterialResource
+        params: [ { name: material, type: ShaderMaterial }, { name: name, type: string }, { name: kind, type: i32 }, { name: index, type: i32 } ]
+        static: true
+        doc: The same for a material.
+      - method: Dispatch
+        params: [ { name: task, type: i32 }, { name: shader, type: ComputeShader }, { name: entryPoint, type: string }, { name: threadsX, type: i32 }, { name: threadsY, type: i32 }, { name: threadsZ, type: i32 } ]
+        doc: Records a dispatch.
+      - method: DispatchPixels
+        params: [ { name: task, type: i32 }, { name: shader, type: ComputeShader }, { name: entryPoint, type: string }, { name: kind, type: i32 }, { name: index, type: i32 } ]
+        doc: Records a dispatch with a thread for each pixel of a texture.
+      - method: Draw
+        params: [ { name: task, type: i32 }, { name: material, type: ShaderMaterial }, { name: vertices, type: i32 }, { name: instances, type: i32 } ]
+        doc: Records a draw.

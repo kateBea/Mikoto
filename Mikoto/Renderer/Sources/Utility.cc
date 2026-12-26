@@ -168,6 +168,7 @@ namespace mikoto::renderer::rhi {
             case GraphicsAPI::eD3D12: return "DirectX 12";
             case GraphicsAPI::eD3D11: return "DirectX 11";
             case GraphicsAPI::eOpenGL: return "OpenGL";
+            case GraphicsAPI::eNull: return "None";
             default: return nullptr;
         }
     }

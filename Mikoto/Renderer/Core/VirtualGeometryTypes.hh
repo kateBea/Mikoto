@@ -43,6 +43,14 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kVirtualPageAlignment{ 16 };
     inline constexpr core::u32 kVirtualNoIndex{ ~core::u32{} };
 
+    /** In a triangle's identity: it names one of a cluster, not of the mesh's index buffer. */
+    inline constexpr core::u32 kVirtualTriangleFlag{ 1u << 31 };
+
+    /** The identity of a cluster's first triangle; the others count up from it. */
+    MKT_NODISCARD constexpr auto GetVirtualTriangle( const core::u32 group, const core::u32 cluster ) -> core::u32 {
+        return kVirtualTriangleFlag | ( ( ( group << kVirtualClusterBits ) | cluster ) << kVirtualTriangleBits );
+    }
+
     // VirtualMeshRecord::mFlags: what a vertex has besides position, normal and first texture coordinates.
     inline constexpr core::u32 kVirtualUv1Bit{ 1u << 0 };
     inline constexpr core::u32 kVirtualColorBit{ 1u << 1 };

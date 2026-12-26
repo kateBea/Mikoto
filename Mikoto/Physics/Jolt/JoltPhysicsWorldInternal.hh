@@ -264,6 +264,7 @@ namespace mikoto::physics::jolt {
         auto DestroyCharacter( PhysicsCharacterID character ) -> void override;
         auto SetCharacterPose( PhysicsCharacterID character, const PhysicsPose &pose ) -> void override;
         auto SetCharacterRotation( PhysicsCharacterID character, const core::quat &rotation ) -> void override;
+        auto SetCharacterState( PhysicsCharacterID character, const PhysicsCharacterState &state ) -> void override;
         auto MoveCharacter( PhysicsCharacterID character, const scene::CharacterControllerComponent &settings,
             const PhysicsCharacterMove &move, core::f32 step ) -> void override;
 
@@ -280,6 +281,7 @@ namespace mikoto::physics::jolt {
         struct CharacterRecord {
             JPH::Ref<JPH::Character> mRigid{};
             JPH::Ref<JPH::CharacterVirtual> mVirtual{};
+            core::u32 mLayer{};
             eastl::vector<ContactEvent> mContacts{};
         };
 

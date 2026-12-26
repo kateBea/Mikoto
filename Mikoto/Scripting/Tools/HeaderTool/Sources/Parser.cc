@@ -300,8 +300,8 @@ namespace mikoto::headertool {
                     ParseProperty( info );
                 }
                 else if ( IsIdentifier( kFunctionMarker ) ) {
-                    ( void )ParseSpecifiers();
-                    info.mFunctions.push_back( ReadFunctionName() );
+                    auto specifiers{ ParseSpecifiers() };
+                    info.mFunctions.push_back( { .mName = ReadFunctionName(), .mSpecifiers = std::move( specifiers ) } );
                 }
                 else if ( IsIdentifier( kClassMarker ) || IsIdentifier( kEnumMarker ) ) {
                     throw HeaderError( Current().mLine, "nested reflected types are not supported; declare them at namespace scope" );

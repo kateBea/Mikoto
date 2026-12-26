@@ -114,12 +114,13 @@ namespace mikoto::animation {
         }
 
         mFade.Stop();
+        mLayers.clear();
         mPrevious.reset();
         mPlayer.reset();
         mClips = eastl::make_shared<CharacterClips>( mModel, eastl::move( library ), mRig->GetRig() );
 
         if ( playing ) {
-            mPlayer = eastl::make_unique<ClipPlayer>( mAnimation ? mClips->Add( *mAnimation ) : mClips->Find( name ), !mPlaysOnce );
+            mPlayer = eastl::make_unique<ClipPlayer>( mAnimation ? mClips->Add( mAnimation ) : mClips->Find( name ), !mPlaysOnce );
             mPlayer->SetProgress( progress );
         }
     }
@@ -303,7 +304,7 @@ namespace mikoto::animation {
     }
 
     auto Animator::SetAnimation( core::Ref<asset::Animation> animation, asset::AssetRef<asset::Animation> reference ) -> void {
-        const auto *clip{ animation && !mPoses.empty() ? mClips->Add( *animation ) : nullptr };
+        const auto *clip{ animation && !mPoses.empty() ? mClips->Add( animation ) : nullptr };
 
         if ( !clip ) {
             return;
@@ -326,6 +327,58 @@ namespace mikoto::animation {
         // The very end is the last frame, not the first.
         mPlayer->SetProgress( glm::clamp( seconds, 0.0f, duration * ( 1.0f - glm::epsilon<f32>() ) ) / duration );
         Evaluate( 0.0f );
+    }
+
+    auto Animator::SetClipLayers( const eastl::span<const ClipLayer> layers ) -> void {
+        if ( !mClips ) {
+            return;
+        }
+
+        mLayers.resize( layers.size() );
+
+        for ( usize index{}; index < layers.size(); ++index ) {
+            auto &layer{ mLayers[index] };
+            const auto &wanted{ layers[index] };
+
+            if ( !layer.mPlayer || layer.mSettings.mClip != wanted.mClip || layer.mSettings.mLoops != wanted.mLoops || !( layer.mSettings.mAsset == wanted.mAsset ) ) {
+                layer.mPlayer = eastl::make_unique<ClipPlayer>( wanted.mAsset ? mClips->Add( wanted.mAsset ) : mClips->Find( wanted.mClip ), wanted.mLoops );
+            }
+
+            layer.mSettings = wanted;
+
+            if ( const auto duration{ layer.mPlayer->GetDuration() }; duration > 0.0f ) {
+                layer.mPlayer->SetProgress( glm::max( wanted.mSeconds, 0.0f ) / duration );
+            }
+        }
+    }
+
+    auto Animator::GetRootStep( const eastl::string_view name, const f32 seconds, const bool loops ) -> RootStep {
+        const auto *clip{ mClips ? mClips->Find( name ) : nullptr };
+
+        if ( !clip || !clip->mRootPath || clip->mDuration <= 0.0f ) {
+            return {};
+        }
+
+        const auto last{ loops ? seconds : glm::min( seconds, clip->mDuration ) };
+        const auto rounds{ static_cast<u32>( last / clip->mDuration ) };
+        const auto round{ clip->mRootPath->GetStep( 0.0f, clip->mDuration ) };
+        RootStep whole{};
+
+        const auto add{ [&whole]( const RootStep &step ) {
+            whole.mMove += glm::angleAxis( whole.mTurn, float3{ 0.0f, 1.0f, 0.0f } ) * step.mMove;
+            whole.mTurn += step.mTurn;
+        } };
+
+        for ( u32 index{}; index < rounds; ++index ) {
+            add( round );
+        }
+
+        if ( const auto rest{ last - static_cast<f32>( rounds ) * clip->mDuration }; rest > 0.0f ) {
+            add( clip->mRootPath->GetStep( 0.0f, rest ) );
+        }
+
+        whole.mMove *= clip->mRootScale;
+        return whole;
     }
 
     auto Animator::PlayGraph( const f32 seconds ) -> bool {
@@ -397,7 +450,7 @@ namespace mikoto::animation {
     }
 
     auto Animator::IsHeld() const -> bool {
-        return eastl::any_of( mPoses.begin(), mPoses.end(), []( const ArmaturePose &pose ) {
+        return !mLayers.empty() || eastl::any_of( mPoses.begin(), mPoses.end(), []( const ArmaturePose &pose ) {
             return pose.mConstraints.IsActive();
         } );
     }
@@ -452,6 +505,7 @@ namespace mikoto::animation {
         }
 
         mWasHeld = IsHeld() || ( mRig && mRig->IsBusy() );
+        mWasLayered = !mLayers.empty();
     }
 
     auto Animator::EvaluateArmature( const u32 armature, const f32 seconds, const RigInstance::WeightReader &weights ) -> void {
@@ -487,6 +541,18 @@ namespace mikoto::animation {
             else {
                 mFade.Apply( armature, {}, locals );
             }
+        }
+
+        else if ( !mLayers.empty() || mWasLayered ) {
+            CopyPose( GetRestPose( *skeleton.GetOzzSkeleton() ), locals );
+        }
+
+        for ( const auto &layer: mLayers ) {
+            // The clip leaves joints it doesn't move as they are.
+            const PosePool::Lease over{ pool, locals.size() };
+            CopyPose( locals, over.Get() );
+            layer.mPlayer->Sample( armature, over.Get() );
+            BlendPoses( locals, over.Get(), glm::clamp( layer.mSettings.mWeight, 0.0f, 1.0f ), locals );
         }
 
         pose.mSolved = pose.mLocals;

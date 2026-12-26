@@ -27,6 +27,11 @@
 
 
 #include <Application/AnimationAssignment.hh>
+#include <Application/CameraPilot.hh>
+#include <Application/PictureGuides.hh>
+#include <Application/PlayGuest.hh>
+#include <Application/SequenceKeys.hh>
+#include <Application/SequencePreview.hh>
 #include <Application/AssetImportDialog.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
@@ -140,9 +145,11 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mParameterCollection{};
         EditorRequest<filesystem::Path> mScriptGraph{};
         EditorRequest<filesystem::Path> mScript{};
+        EditorRequest<filesystem::Path> mShader{};
         EditorRequest<filesystem::Path> mAnimationGraph{};
         EditorRequest<filesystem::Path> mAnimationRig{};
         EditorRequest<ClipSettingsRequest> mClipSettings{};
+        EditorRequest<filesystem::Path> mSequence{};
 
         // What the media panels open.
         EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
@@ -255,6 +262,9 @@ namespace mikoto::editor {
             bool mFixedExposure{};
             core::f32 mFixedEv{ 15.0f };
 
+            /** Over what a camera shows, in the Game panel and while the viewport looks through one. */
+            PictureGuides mGuides{};
+
             core::f32 mLineWidth{ 1.0f };
             /** Ctrl's steps for the gizmo and G, R, S. */
             TransformSnap mSnap{};
@@ -340,6 +350,15 @@ namespace mikoto::editor {
         // Both the Content Browser and entity inspector select this asset for
         // the shared material graph workspace. Its resource is edited and saved directly.
         core::Ref<asset::Material> mEditMaterial{};
+        /** The sequence that is open in the Sequencer, as it shows in the scene. */
+        SequencePreview mSequencePreview{};
+        /** The camera the viewport looks through, if it does. */
+        CameraPilot mCameraPilot{};
+        /** A key the Inspector asks the Sequencer for. */
+        EditorRequest<SequenceKeyRequest> mSequenceKey{};
+        /** Whether a sequence is open that can take keys. */
+        bool mTakesSequenceKeys{};
+
         EditorOpenRequests mOpen{};
         EditorCommands mCommands{};
 
@@ -394,6 +413,14 @@ namespace mikoto::editor {
         ViewportInfo mMaximizedViewport{};
 
         core::float2 mGamePreviewSize{ 1920.0f, 1080.0f };
+
+        /** Playing with several players: the first one's world is the active scene. */
+        PlayOptions mPlayOptions{};
+        eastl::vector<eastl::unique_ptr<PlayGuest>> mPlayGuests{};
+
+        /** Whose keyboard and ears these are: 0 is the first player, the guests follow. */
+        core::u32 mPlayedView{};
+
         scene::SceneCamera *mEditorCamera{};
         renderer::ISceneRenderer *mGameRenderer{};
         renderer::ISceneRenderer *mEditorRenderer{};

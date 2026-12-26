@@ -183,7 +183,7 @@ namespace mikoto::renderer::vulkan {
     };
 
     // Readable names of the optional features a context can request ( renderer.device_feature_* ).
-    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 19> kFeatureNames{ {
+    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 21> kFeatureNames{ {
         { GpuFeatureSupportFlagsBits::AnisotropicFiltering, "anisotropic filtering" },
         { GpuFeatureSupportFlagsBits::HardwareWireframe, "hardware wireframe" },
         { GpuFeatureSupportFlagsBits::WindowPresentation, "window presentation" },
@@ -203,10 +203,13 @@ namespace mikoto::renderer::vulkan {
         { GpuFeatureSupportFlagsBits::MeshShaderQueries, "mesh shader queries" },
         { GpuFeatureSupportFlagsBits::OpacityMicromaps, "opacity micromaps" },
         { GpuFeatureSupportFlagsBits::BufferInt64Atomics, "64-bit atomics in buffers" },
+        { GpuFeatureSupportFlagsBits::ClusterStructures, "ray-tracing structures made of clusters" },
+        { GpuFeatureSupportFlagsBits::PartitionedTopLevels, "partitioned ray-tracing scenes" },
     } };
 
     // Requests a device may lack: they are enabled where supported and skipped otherwise.
-    static constexpr GpuFeatureSupportFlags kOptionalFeatures{ GpuFeatureSupportFlagsBits::MeshShaderQueries | GpuFeatureSupportFlagsBits::OpacityMicromaps };
+    static constexpr GpuFeatureSupportFlags kOptionalFeatures{ GpuFeatureSupportFlagsBits::MeshShaderQueries | GpuFeatureSupportFlagsBits::OpacityMicromaps |
+                                                              GpuFeatureSupportFlagsBits::ClusterStructures | GpuFeatureSupportFlagsBits::PartitionedTopLevels };
 
     static auto GetMissingFeaturesDescription( GpuFeatureSupportFlags requested, GpuFeatureSupportFlags supported ) -> eastl::string {
         eastl::string missing{};
@@ -1348,6 +1351,8 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceFaultFeaturesEXT faultFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
         VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT reorderFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_EXT };
         VkPhysicalDeviceOpacityMicromapFeaturesEXT micromapFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT };
+        VkPhysicalDeviceClusterAccelerationStructureFeaturesNV clusterFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CLUSTER_ACCELERATION_STRUCTURE_FEATURES_NV };
+        VkPhysicalDevicePartitionedAccelerationStructureFeaturesNV partitionFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PARTITIONED_ACCELERATION_STRUCTURE_FEATURES_NV };
 
         // What a crash report asks for has to be on before the crash.
         // https://docs.vulkan.org/samples/latest/samples/extensions/device_fault/README.html
@@ -1453,6 +1458,26 @@ namespace mikoto::renderer::vulkan {
             micromapFeatures.pNext = mEnabled13Features.pNext;
             mEnabled13Features.pNext = MKT_ADDRESSOF( micromapFeatures );
         }
+
+        const auto isEnabled{ [&]( const GpuFeatureSupportFlags feature ) {
+            return ( rayTracingPipelines || rayQueries ) && IsFeatureRequested( feature ) && IsFeatureSupported( feature );
+        } };
+
+        if ( isEnabled( GpuFeatureSupportFlagsBits::ClusterStructures ) ) {
+            mExtensions.emplace_back( VK_NV_CLUSTER_ACCELERATION_STRUCTURE_EXTENSION_NAME );
+            clusterFeatures.clusterAccelerationStructure = VK_TRUE;
+            clusterFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = MKT_ADDRESSOF( clusterFeatures );
+        }
+
+        if ( isEnabled( GpuFeatureSupportFlagsBits::PartitionedTopLevels ) ) {
+            mExtensions.emplace_back( VK_NV_PARTITIONED_ACCELERATION_STRUCTURE_EXTENSION_NAME );
+            partitionFeatures.partitionedAccelerationStructure = VK_TRUE;
+            partitionFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = MKT_ADDRESSOF( partitionFeatures );
+        }
+
+        QueryRayTracingLimits();
 
         if ( rayQueries ) {
             mExtensions.emplace_back( VK_KHR_RAY_QUERY_EXTENSION_NAME );
@@ -2974,7 +2999,8 @@ namespace mikoto::renderer::vulkan {
         barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
         barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_MEMORY_READ_BIT;
         barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-        barrier.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_SHADER_READ_BIT;
+        barrier.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_SHADER_READ_BIT |
+                                VK_ACCESS_2_TRANSFER_READ_BIT;
 
         VkDependencyInfo dependency{ VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
         dependency.memoryBarrierCount = 1;
@@ -2992,6 +3018,9 @@ namespace mikoto::renderer::vulkan {
         }
 
         eastl::vector<rhi::IBuffer *> inputs{};
+        eastl::vector<AccelerationStructure *> clusters{};
+        eastl::vector<rhi::AccelStructureBuild> ordinary{};
+        ordinary.reserve( builds.size() );
 
         for ( const auto &build: builds ) {
             auto *structure{ core::checked_cast<AccelerationStructure *>( build.mStructure ) };
@@ -3002,9 +3031,16 @@ namespace mikoto::renderer::vulkan {
 
             CheckUse( structure );
 
+            if ( structure->GetType() == rhi::AccelStructureType::eClusters ) {
+                clusters.push_back( structure );
+                continue;
+            }
+
+            ordinary.push_back( build );
+
             if ( structure->GetType() == rhi::AccelStructureType::eTopLevel ) {
                 for ( const auto &instance: structure->GetInstanceDescriptions() ) {
-                    MKT_ASSERT( core::checked_cast<const AccelerationStructure *>( instance.mBottomLevel.GetPtr() )->IsBuildRecorded(),
+                    MKT_ASSERT( !instance.mBottomLevel || core::checked_cast<const AccelerationStructure *>( instance.mBottomLevel.GetPtr() )->IsBuildRecorded(),
                         "A top level needs its bottom levels built in a call before" );
                 }
 
@@ -3032,15 +3068,16 @@ namespace mikoto::renderer::vulkan {
         }
 
         // As many at a time as the scratch memory holds.
+        const eastl::span<const rhi::AccelStructureBuild> together{ ordinary.data(), ordinary.size() };
         core::usize first{};
         VkDeviceSize scratch{};
 
-        for ( core::usize index{}; index < builds.size(); ++index ) {
-            const auto &structure{ *core::checked_cast<const AccelerationStructure *>( builds[index].mStructure ) };
-            const auto size{ memory::AlignUp( structure.GetScratchSize( builds[index].mIsRefit ), structure.GetBuildScratchAlignment() ) };
+        for ( core::usize index{}; index < ordinary.size(); ++index ) {
+            const auto &structure{ *core::checked_cast<const AccelerationStructure *>( ordinary[index].mStructure ) };
+            const auto size{ memory::AlignUp( structure.GetScratchSize( ordinary[index].mIsRefit ), structure.GetBuildScratchAlignment() ) };
 
             if ( index != first && scratch + size > kMaxScratchBytes ) {
-                BuildTogether( builds.subspan( first, index - first ) );
+                BuildTogether( together.subspan( first, index - first ) );
                 first = index;
                 scratch = 0;
             }
@@ -3048,7 +3085,14 @@ namespace mikoto::renderer::vulkan {
             scratch += size;
         }
 
-        BuildTogether( builds.subspan( first ) );
+        if ( !ordinary.empty() ) {
+            BuildTogether( together.subspan( first ) );
+        }
+
+        if ( !clusters.empty() ) {
+            BuildFromClusters( clusters );
+        }
+
         SetAccelStructureBarrier();
     }
 

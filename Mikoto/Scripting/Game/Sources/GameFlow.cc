@@ -602,6 +602,11 @@ namespace mikoto::scripting {
         }
 
         CreateLevelRules( world );
+        ++mLevelNumber;
+    }
+
+    auto GameFlowWorldSystem::GetLevelNumber() const -> core::u32 {
+        return mLevelNumber;
     }
 
 }// namespace mikoto::scripting

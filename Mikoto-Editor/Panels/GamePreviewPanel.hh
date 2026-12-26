@@ -15,7 +15,21 @@
 #ifndef MIKOTO_PANELS_GAME_PREVIEW_PANEL_HH
 #define MIKOTO_PANELS_GAME_PREVIEW_PANEL_HH
 
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
 #include <Panels/Panel.hh>
+
+namespace mikoto::scene {
+    class SceneCamera;
+    class World;
+}
+
+namespace mikoto::renderer {
+    class ISceneRenderer;
+}
 
 namespace mikoto::editor {
 
@@ -41,9 +55,28 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
 
+        /** One player's picture of the game. */
+        struct View {
+            scene::World* mWorld{};
+            const scene::SceneCamera* mCamera{};
+            renderer::ISceneRenderer* mRenderer{};
+            core::float2* mSize{};
+            bool* mIsRequested{};
+        };
+
+        /** The first player's picture, then those of the players that Play lets in. */
+        MKT_NODISCARD auto CollectViews() const -> eastl::vector<View>;
+
+        /** All of them side by side, in the rest of the window. */
+        auto DrawViews() -> void;
+        auto DrawView( const View& view, core::u32 index, core::float2 position, core::float2 size ) -> void;
+
+        /** The pointer and the keys go to the view that is played. */
+        auto FeedView( const View& view, core::float2 pointer, core::float2 size, bool hovered ) -> void;
+
         /** Gives the game's UI documents this frame's pointer and, while the view is focused, the
          * keys. Returns whether a document element is under the pointer. */
-        auto FeedGameUi( core::float2 pointer, bool hovered ) -> bool;
+        auto FeedGameUi( const View& view, core::float2 pointer, bool hovered ) -> bool;
 
         /** Starts and stops a recording, over the picture's top right corner while playing.
          * Returns whether the pointer is on it, so the game leaves that click alone. */

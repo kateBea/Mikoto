@@ -61,6 +61,20 @@ namespace mikoto::scripting {
             return text;
         }
 
+        auto Invoke( eastl::string_view method, eastl::string_view arguments ) -> eastl::optional<eastl::string> override {
+            const eastl::string name{ method };
+            const eastl::string values{ arguments };
+            auto *result{ mHost.mInvoke( mHandle, name.c_str(), values.c_str() ) };
+
+            if ( result == nullptr ) {
+                return eastl::nullopt;
+            }
+
+            eastl::string text{ result };
+            mHost.mFreeText( result );
+            return text;
+        }
+
         ~DotnetBehaviourInstance() override {
             mHost.mRelease( mHandle );
         }

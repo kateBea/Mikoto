@@ -137,6 +137,8 @@ namespace mikoto::editor {
                 return "animation_graph";
             case FileType::eMikoto_AnimationRig:
                 return "animation_rig";
+            case FileType::eMikoto_Sequence:
+                return "sequence";
             case FileType::eMikoto_ScriptGraph:
                 return "script_graph";
 

@@ -22,6 +22,7 @@ namespace mikoto::scriptgen {
             case TypeKind::eEnum: return "enum";
             case TypeKind::eStatic: return "static class";
             case TypeKind::eObject: return "class";
+            case TypeKind::eResource: return "resource";
             default: return "";
         }
     }
@@ -50,6 +51,10 @@ namespace mikoto::scriptgen {
             << "reads a property `Position` through `GetPosition()` and `SetPosition( value )`.\n";
 
         for ( const auto &type: schema.GetTypes() ) {
+            if ( type.mInternal ) {
+                continue;
+            }
+
             out << "\n## " << type.mName << " ( " << KindName( type.mKind ) << " )\n\n" << type.mDoc << "\n";
 
             if ( !type.mFields.empty() ) {
@@ -77,6 +82,10 @@ namespace mikoto::scriptgen {
             }
 
             for ( const auto &member: type.mMembers ) {
+                if ( member.mInternal ) {
+                    continue;
+                }
+
                 out << "- " << Signature( member ) << ": " << member.mDoc << "\n";
             }
 

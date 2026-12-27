@@ -88,7 +88,7 @@ namespace mikoto::renderer {
         sunLight.reset();
 
         const bool wasEnabled{ mEnabled };
-        mEnabled = scene && mCamera && scene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere;
+        mEnabled = scene && mCamera && scene->GetSkySource() == scene::SkyLightSource::eAtmosphere;
 
         if ( !mEnabled ) {
             if ( mConfigured && !wasEnabled ) {

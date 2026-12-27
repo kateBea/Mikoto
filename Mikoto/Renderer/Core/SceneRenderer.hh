@@ -318,7 +318,6 @@ namespace mikoto::renderer {
         material::MaterialHandle mSkybox{};
         ToneMapper mToneMapper{ ToneMapper::eAgX };
         core::f32 mIntensity{ 1.0f };
-        bool mLightingEnabled{ true };
     };
 
     /** Reads the environment of @p world; a null world gives the defaults. */

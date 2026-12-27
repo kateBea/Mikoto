@@ -223,7 +223,7 @@ namespace mikoto::renderer {
         const auto background{ GetSceneBackground( look.mClearFlags ) };
 
         passes.mEnvironment.Prepare( graph, scene, dynamic_cast<const material::SkyboxMaterial *>( mEnvironment.mSkybox.GetPtr() ),
-            mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f,
+            mEnvironment.mIntensity,
             background == SceneBackgroundType::ePrefilterMap ? look.mSkyboxBlur : 0.0f );
         passes.mEnvironment.PrepareProbes( scene, camera->GetPosition(), mSettings.mRayTracing.mIndirectLighting != IndirectLighting::eEnvironment );
         const auto &environment{ passes.mEnvironment.GetEnvironment() };

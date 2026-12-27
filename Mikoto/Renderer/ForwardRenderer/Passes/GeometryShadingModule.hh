@@ -207,7 +207,6 @@ namespace mikoto::renderer {
         auto SetAmbientScale( core::f32 ambient ) -> void;
 
         auto SetAtmosphereEnabled( bool enabled ) -> void;
-        auto SetEnvironmentLightingEnabled( bool enabled ) -> void;
         auto SetSkyboxMaterial( material::MaterialHandle material ) -> void;
         auto SetSkyboxPassesEnabled( FrameGraph& graph, bool enabled ) -> void;
 
@@ -301,7 +300,6 @@ namespace mikoto::renderer {
         MaterialGraphPayload mSkyboxGraphPayload{};
         material::MaterialGraphBinding mSkyboxGraphBinding{};
 
-        bool mEnvironmentLightingEnabled{ true };
         bool mAtmosphereEnabled{};
         bool mSkyboxPassesDisabled{};
 

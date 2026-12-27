@@ -54,6 +54,9 @@ namespace mikoto::editor {
      */
     auto DrawSkyIlluminance( material::SkyboxMaterial &sky ) -> bool;
 
+    /** The direction to the brightest spot of a sky's picture. Nothing while it is measured, or when it can't be. */
+    MKT_NODISCARD auto FindSkySun( const material::SkyboxMaterial &sky ) -> eastl::optional<core::float3>;
+
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_LIGHT_SOURCE_WIDGETS_HH

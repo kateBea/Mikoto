@@ -128,7 +128,7 @@ namespace mikoto::renderer {
     auto CompatibilityAtmosphereModule::Prepare( FrameGraph &graph, const scene::World *world ) -> void {
         MKT_BEGIN_PROFILER();
 
-        mEnabled = world && world->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere;
+        mEnabled = world && world->GetSkySource() == scene::SkyLightSource::eAtmosphere;
         mSunLight.reset();
 
         if ( !mEnabled ) {

@@ -84,12 +84,6 @@ namespace mikoto::scene {
         return mCookedCells;
     }
 
-    static auto OnSkyboxMaterialAdded( entt::registry &reg, entt::entity e ) -> void {
-        MKT_BEGIN_PROFILER();
-        auto &sbComponent{ reg.get<SkyboxMaterialComponent>( e ) };
-        sbComponent.SetMaterial( asset::AssetRegistryService::Get()->CreateMaterial( material::SkyboxMaterialDescription{} ) );
-    }
-
     static auto OnMeshRendererAdded( entt::registry &reg, entt::entity e ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -211,8 +205,6 @@ namespace mikoto::scene {
 
         // Renderer
         mRegistry.on_construct<MeshComponent>().connect<&OnMeshRendererAdded>();
-
-        mRegistry.on_construct<SkyboxMaterialComponent>().connect<&OnSkyboxMaterialAdded>();
 
         // Animation
         mRegistry.on_destroy<AnimatorComponent>().connect<&World::OnAnimatorRemoved>( this );
@@ -543,15 +535,6 @@ namespace mikoto::scene {
         return mToneMapping;
     }
 
-    auto World::GetEnvironmentLightingSource() const -> EnvironmentLightingSource {
-        MKT_BEGIN_PROFILER();
-        if ( const auto *sky{ GetSkyLight() } ) {
-            return sky->GetSource() == SkyLightSource::eAtmosphere ? EnvironmentLightingSource::eAtmosphere : EnvironmentLightingSource::eEnvironmentMap;
-        }
-
-        return mEnvironmentLightingSource;
-    }
-
     auto World::SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void {
         mAtmosphereSettings = settings;
         mAtmosphereSettings.Sanitize();
@@ -708,63 +691,51 @@ namespace mikoto::scene {
         RunSystems( WorldPhase::ePublish, frame );
     }
 
-    auto World::GetEnvironmentIntensity() const -> core::f32 {
-        const auto *sky{ GetSkyLight() };
-        const core::f32 intensity{ sky ? ( sky->IsEnabled() ? sky->GetIntensity() : 0.0f ) : 1.0f };
-        const auto source{ GetEnvironmentLightingSource() };
-        if ( source == EnvironmentLightingSource::eSceneLightsOnly ) {
-            return 0.0f;
+    auto World::GetSkyActor() const -> const Actor * {
+        const TagComponent *selected{};
+
+        for ( const auto [entity, sky, tag]: mRegistry.view<SkyLightComponent, TagComponent>().each() ) {
+            if ( tag.IsActive() && ( !selected || tag.GetGuid() < selected->GetGuid() ) ) {
+                selected = &tag;
+            }
         }
-        const auto environment{ source == EnvironmentLightingSource::eEnvironmentMap ? GetEnvironmentMaterial() : material::MaterialHandle{} };
-        return intensity * ( environment ? environment.As<material::SkyboxMaterial>()->GetAmbientScale() : 1.0f );
+
+        return selected ? FindByID( selected->GetGuid() ) : nullptr;
     }
 
     auto World::GetSkyLight() const -> const SkyLightComponent * {
-        const SkyLightComponent *selected{};
-        core::u64 selectedID{};
-        for ( const auto [entity, sky, tag]: mRegistry.view<SkyLightComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() && ( !selected || tag.GetGuid() < selectedID ) ) {
-                selected = &sky;
-                selectedID = tag.GetGuid();
-            }
-        }
-
-        return selected;
+        const auto *actor{ GetSkyActor() };
+        return actor ? &actor->GetComponent<SkyLightComponent>() : nullptr;
     }
 
-    auto World::SetEnvironmentLightingSource( EnvironmentLightingSource source ) -> void {
-        MKT_BEGIN_PROFILER();
-        mEnvironmentLightingSource = source;
+    auto World::GetSkySource() const -> SkyLightSource {
+        const auto *sky{ GetSkyLight() };
+        return sky ? sky->GetSource() : SkyLightSource::eNone;
     }
 
-    auto World::GetEnvironmentMaterial() const -> material::MaterialHandle {
-        MKT_BEGIN_PROFILER();
-        if ( const auto *sky{ GetSkyLight() }; sky && sky->GetSource() == SkyLightSource::eEnvironmentMap && sky->GetEnvironmentMaterial() ) {
-            return sky->GetEnvironmentMaterial();
+    auto World::HasSky() const -> bool {
+        return GetSkySource() == SkyLightSource::eAtmosphere || GetSkyPicture();
+    }
+
+    auto World::GetSkyPicture() const -> material::MaterialHandle {
+        const auto *sky{ GetSkyLight() };
+        return sky && sky->GetSource() == SkyLightSource::ePicture ? sky->GetPicture() : material::MaterialHandle{};
+    }
+
+    auto World::GetEnvironmentIntensity() const -> core::f32 {
+        const auto *sky{ GetSkyLight() };
+
+        // The path tracer has a plain sky of its own for scenes without one.
+        if ( !sky ) {
+            return 1.0f;
         }
 
-        material::MaterialHandle selected;
-        core::u64 selectedID{};
-        bool selectedComplete{};
-
-        for ( auto [entity, skybox, tag]: mRegistry.view<SkyboxMaterialComponent, TagComponent>().each() ) {
-            if ( !tag.IsActive() || !skybox.GetMaterial() ) {
-                continue;
-            }
-
-            auto candidate{ skybox.GetMaterial().As<material::SkyboxMaterial>() };
-            const bool complete{ candidate->HasRequiredTextures() };
-            // Prefer a usable map, then use GUID order so save/load and ECS
-            // storage reordering cannot silently pick a different environment.
-            if ( !selected || ( complete && !selectedComplete ) ||
-                 ( complete == selectedComplete && tag.GetGuid() < selectedID ) ) {
-                selected = candidate;
-                selectedID = tag.GetGuid();
-                selectedComplete = complete;
-            }
+        if ( !sky->IsEnabled() || sky->GetSource() == SkyLightSource::eNone ) {
+            return 0.0f;
         }
 
-        return selected;
+        const auto picture{ GetSkyPicture() };
+        return sky->GetIntensity() * ( picture ? picture.As<material::SkyboxMaterial>()->GetAmbientScale() : 1.0f );
     }
 
     auto World::GetMainCamera() const -> const Actor * {

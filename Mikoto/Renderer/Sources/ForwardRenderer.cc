@@ -861,7 +861,7 @@ namespace mikoto::renderer {
         features |= has( eastl::type_identity<scene::LandscapeComponent>{} ) ? kPathFeatureTerrain : 0u;
         features |= has( eastl::type_identity<scene::GroomComponent>{} ) ? kPathFeatureHair : 0u;
         features |= has( eastl::type_identity<scene::WaterRenderComponent>{} ) ? kPathFeatureWater | kPathFeatureTransmission : 0u;
-        features |= scene.GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere ? kPathFeatureAtmosphere : 0u;
+        features |= scene.GetSkySource() == scene::SkyLightSource::eAtmosphere ? kPathFeatureAtmosphere : 0u;
         features |= hasVolumes ? kPathFeatureVolumes : 0u;
         features |= hasWeather ? kPathFeatureWeather : 0u;
         return features;
@@ -889,7 +889,7 @@ namespace mikoto::renderer {
             .mFog = registry && !pathTracing && !( registry->view<scene::FogComponent>().empty() && registry->view<scene::WeatherComponent>().empty() ),
             .mWeather = registry && !registry->view<scene::WeatherComponent>().empty(),
             .mSmoke = registry && !pathTracing && !registry->view<scene::SmokeComponent>().empty(),
-            .mHaze = scene && scene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere && scene->GetAtmosphereSettings().mAerialPerspective,
+            .mHaze = scene && scene->GetSkySource() == scene::SkyLightSource::eAtmosphere && scene->GetAtmosphereSettings().mAerialPerspective,
             .mCloudVolumes = clouds,
             .mCloudLighting = clouds != 0 && ( !pathTracing || landscapes ),
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
@@ -1131,7 +1131,7 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::GetEnvironmentScale() const -> core::f32 {
-        return mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f;
+        return mEnvironment.mIntensity;
     }
 
     // Rays would meet the coarse version of meshes that keep only a stand-in, so they take the clusters then in any case.
@@ -1254,7 +1254,6 @@ namespace mikoto::renderer {
         state.mTonemapModule.SetToneMapping( environment.mToneMapper );
         state.mTonemapModule.SetDisplayOutput( mSettings.mDisplay );
         state.mGeometryShading.SetAmbientScale( environment.mIntensity );
-        state.mGeometryShading.SetEnvironmentLightingEnabled( environment.mLightingEnabled );
         SetSkyboxMaterial( environment.mSkybox );
 
         // Quality settings that need no new graph.
@@ -1692,7 +1691,6 @@ namespace mikoto::renderer {
         if ( atmosphereEnabled ) {
             // The atmosphere owns image-based lighting until the source changes back:
             // never project an unrelated panorama over its generated cubemap.
-            state.mGeometryShading.SetEnvironmentLightingEnabled( true );
             state.mGeometryShading.SetAmbientScale( mEnvironment.mIntensity );
             state.mGeometryShading.SetSkyboxPassesEnabled( *state.mFrameGraph, false );
             SetPassEnabled( *state.mFrameGraph, kPrefilterPass, atmosphereChanged );
@@ -1703,8 +1701,6 @@ namespace mikoto::renderer {
             // atmosphere, even if its asset did not change.
             state.mSkyboxStateInitialized = false;
             SetSkyboxMaterial( state.mSkyboxMaterial );
-            state.mGeometryShading.SetEnvironmentLightingEnabled(
-                scene && scene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap );
         }
     }
 

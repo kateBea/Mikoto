@@ -178,11 +178,6 @@ namespace mikoto::renderer {
         mBackgroundType = bg;
     }
 
-    auto GeometryShadingModule::SetEnvironmentLightingEnabled( bool enabled ) -> void {
-        MKT_BEGIN_PROFILER();
-        mEnvironmentLightingEnabled = enabled;
-    }
-
     auto GeometryShadingModule::SetAtmosphereEnabled( bool enabled ) -> void {
         mAtmosphereEnabled = enabled;
     }
@@ -1461,7 +1456,7 @@ namespace mikoto::renderer {
 
                 .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? kAtmospherePrefilterMips : mPrefilterMipLevels ) |
                                                 ( mAreGlintsSoftened ? kSoftGlintsBit : 0u ) |
-                                                ( mEnvironmentLightingEnabled && ( mAtmosphereEnabled || !mSkyboxMaterial.IsEmpty() ) ? 0x80000000u : 0u ),
+                                                ( mAtmosphereEnabled || !mSkyboxMaterial.IsEmpty() ? 0x80000000u : 0u ),
                 .mScaleIblAmbient = mAbientScale,
                 // Camera clear flags control the visible background only.
                 // An environment still lights/reflects on objects over a solid color.
@@ -1688,7 +1683,7 @@ namespace mikoto::renderer {
                 .mSsaoIntensity = mSsaoIntensity,
                 .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? kAtmospherePrefilterMips : mPrefilterMipLevels ) |
                                                 ( mAreGlintsSoftened ? kSoftGlintsBit : 0u ) |
-                                                ( mEnvironmentLightingEnabled && ( mAtmosphereEnabled || !mSkyboxMaterial.IsEmpty() ) ? 0x80000000u : 0u ),
+                                                ( mAtmosphereEnabled || !mSkyboxMaterial.IsEmpty() ? 0x80000000u : 0u ),
                 .mScaleIblAmbient = mAbientScale,
                 .mShadowRecordCount = blackboard.Get<ShadowMapInfo>().mRecordCount,
                 .mClearBackground = mBackgroundType == SceneBackgroundType::eClearColor ? 1u : 0u,

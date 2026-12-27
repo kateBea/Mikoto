@@ -30,6 +30,7 @@
 
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
+#include <Scene/SkyUpgrade.hh>
 #include <Scene/World.hh>
 #include <Scene/YamlTypes.hh>
 
@@ -266,22 +267,11 @@ namespace mikoto::scene {
                 << YAML::Key << "OcclusionDistance" << YAML::Value << sky.GetOcclusionDistance()
                 << YAML::Key << "OcclusionSamplesPerFrame" << YAML::Value << sky.GetOcclusionSamplesPerFrame();
 
-        if ( sky.GetEnvironmentMaterial() ) {
-            emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( sky.GetEnvironmentMaterial() ).GetC_Str();
+        if ( sky.GetPicture() ) {
+            emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( sky.GetPicture() ).GetC_Str();
         }
 
         emitter << YAML::EndMap;
-    }
-
-    static auto SerializeComponent( SkyboxMaterialComponent component, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
-        MKT_BEGIN_PROFILER();
-        YAML::Node node{};
-
-        if ( auto material{ component.GetMaterial() } ) {
-            node["MaterialPath"] = materialFiles.Save( material ).GetC_Str();
-        }
-
-        emitter << node;
     }
 
     static auto SerializeComponent( const PostProcessMaterialComponent &component, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
@@ -735,7 +725,7 @@ namespace mikoto::scene {
         SkyLightComponent sky{};
         sky.SetEnabled( properties["Enabled"].as<bool>( true ) );
         const auto source{ properties["Source"].as<core::u32>( 0 ) };
-        if ( source > core::as<core::u32>( SkyLightSource::eEnvironmentMap ) ) {
+        if ( source >= core::as<core::u32>( SkyLightSource::eCount ) ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid skylight source." );
         }
         sky.SetSource( core::as<SkyLightSource>( source ) );
@@ -744,43 +734,13 @@ namespace mikoto::scene {
         sky.SetOcclusionDistance( properties["OcclusionDistance"].as<float>( 50.0f ) );
         sky.SetOcclusionSamplesPerFrame( properties["OcclusionSamplesPerFrame"].as<core::u32>( 2 ) );
         if ( properties["MaterialPath"] ) {
-            sky.SetEnvironmentMaterial( materialFiles.Load( properties ) );
+            sky.SetPicture( materialFiles.Load( properties ) );
+        }
+        else if ( const auto picture{ properties[kInlineSkyPictureKey.data()] } ) {
+            sky.SetPicture( materialFiles.ImportLegacy( picture, "SkyboxMaterial" ) );
         }
 
         return InstallComponent( sky );
-    }
-
-    static auto ReadSkybox( const ComponentReader &reader ) -> ComponentInstaller {
-        const auto &skybox{ reader.mNode };
-        material::MaterialHandle material{};
-
-        if ( skybox.size() == 0 ) {
-            return {};
-        }
-
-        if ( reader.mVersion >= 3 ) {
-            material = reader.mMaterialFiles.Load( skybox );
-        }
-        else {
-            auto properties{ YAML::Clone( skybox ) };
-            properties["SkyboxType"] = skybox["Type"].as<core::i32>( 1 );
-            material = reader.mMaterialFiles.ImportLegacy( properties, "SkyboxMaterial" );
-        }
-
-        if ( !dynamic_cast<material::SkyboxMaterial *>( material.GetPtr() ) ) {
-            MKT_THROW_RUNTIME_ERROR( "Skybox component requires a skybox material." );
-        }
-
-        return [material]( ComponentTarget &target ) {
-            target.mActor.AddComponent<SkyboxMaterialComponent>().SetMaterial( material );
-        };
-    }
-
-    // A new skybox component gets a default material, so the source's is set after it.
-    static auto CopySkybox( ComponentCopy &copy ) -> void {
-        if ( copy.mSource.HasComponent<SkyboxMaterialComponent>() ) {
-            copy.mResult.AddComponent<SkyboxMaterialComponent>().SetMaterial( copy.mSource.GetComponent<SkyboxMaterialComponent>().GetMaterial() );
-        }
     }
 
     static auto ReadPostProcessMaterial( const ComponentReader &reader ) -> ComponentInstaller {
@@ -931,16 +891,6 @@ namespace mikoto::scene {
             },
             .mRead = &ReadSkyLight,
             .mCopy = &CopyComponent<SkyLightComponent>,
-        } );
-
-        serializers.Add( {
-            .mKey = "SkyboxMaterialComponent",
-            .mHas = &HasComponentToWrite<SkyboxMaterialComponent>,
-            .mWrite = []( ComponentWriter &writer ) {
-                SerializeComponent( writer.mActor.GetComponent<SkyboxMaterialComponent>(), writer.mOutput, writer.mMaterialFiles );
-            },
-            .mRead = &ReadSkybox,
-            .mCopy = &CopySkybox,
         } );
 
         serializers.Add( {

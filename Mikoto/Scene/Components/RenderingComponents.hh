@@ -569,13 +569,15 @@ namespace mikoto::scene {
         material::MaterialHandle mMaterial{};
     };
 
-    /** What the light from the sky is taken from. */
+    /** What the sky is. */
     enum class SkyLightSource : core::u32 {
-        eAtmosphere,
-        eEnvironmentMap
+        eAtmosphere, /**< air lit by the sun ( World::GetAtmosphereSettings ) */
+        ePicture,    /**< a panorama or six faces ( SkyLightComponent::GetPicture ) */
+        eNone,       /**< nothing to see, and no light from it */
+        eCount,
     };
 
-    /** Global sky illumination. The lowest active entity GUID selects one skylight. */
+    /** The scene's sky, and the light from it. Of several, the active one with the lowest GUID counts ( World::GetSkyLight ). */
     class SkyLightComponent final {
     public:
         auto SetEnabled( bool enabled ) -> void;
@@ -584,7 +586,7 @@ namespace mikoto::scene {
         auto SetOcclusionEnabled( bool enabled ) -> void;
         auto SetOcclusionDistance( core::f32 distance ) -> void;
         auto SetOcclusionSamplesPerFrame( core::u32 samples ) -> void;
-        auto SetEnvironmentMaterial( material::MaterialHandle material ) -> void;
+        auto SetPicture( material::MaterialHandle material ) -> void;
 
         MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto GetIntensity() const -> core::f32;
@@ -592,10 +594,12 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetSource() const -> SkyLightSource;
         MKT_NODISCARD auto GetOcclusionDistance() const -> core::f32;
         MKT_NODISCARD auto GetOcclusionSamplesPerFrame() const -> core::u32;
-        MKT_NODISCARD auto GetEnvironmentMaterial() const -> material::MaterialHandle;
+
+        /** A SkyboxMaterial, kept while the source is another one. */
+        MKT_NODISCARD auto GetPicture() const -> material::MaterialHandle;
 
     private:
-        bool mEnabled{ true };
+        bool mEnabled{ true }; /**< Whether it lights the scene; it shows either way. */
         SkyLightSource mSource{ SkyLightSource::eAtmosphere };
         core::f32 mIntensity{ 1.0f };
 
@@ -604,28 +608,7 @@ namespace mikoto::scene {
         core::f32 mOcclusionDistance{ 50.0f };
         core::u32 mOcclusionSamplesPerFrame{ 2 };
 
-        material::MaterialHandle mEnvironmentMaterial{};
-    };
-
-    /** The world's sky picture. */
-    class SkyboxMaterialComponent {
-    public:
-        explicit SkyboxMaterialComponent() = default;
-
-        SkyboxMaterialComponent( const SkyboxMaterialComponent &other ) = default;
-        SkyboxMaterialComponent( SkyboxMaterialComponent &&other ) = default;
-
-        auto operator=( const SkyboxMaterialComponent &other ) -> SkyboxMaterialComponent & = default;
-        auto operator=( SkyboxMaterialComponent &&other ) -> SkyboxMaterialComponent & = default;
-
-        auto SetMaterial( material::MaterialHandle material ) -> void;
-
-        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
-
-        ~SkyboxMaterialComponent() = default;
-
-    private:
-        material::MaterialHandle mMaterial{};
+        material::MaterialHandle mPicture{};
     };
 
     /** A user interface made of widgets, on the screen or in the world. */

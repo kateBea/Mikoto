@@ -125,7 +125,6 @@ namespace mikoto::editor {
         auto DrawVideoComponentTab( scene::Actor &entity ) -> void;
         auto DrawRenderComponentTab( scene::Actor &entity ) -> void;
         auto DrawCameraComponentTab( scene::Actor &entity ) -> void;
-        auto DrawSkyboxComponentTab( scene::Actor &entity ) -> void;
         auto DrawPhysicsComponentTab( scene::Actor &entity ) -> void;
         auto DrawMeshInfo( scene::MeshComponent &component ) -> void;
         auto DrawTilemapComponentTab( scene::Actor &entity ) -> void;

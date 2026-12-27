@@ -135,7 +135,7 @@ namespace mikoto::editor {
             mCamera.SetExposureSettings( scene::MakePreviewExposure( mExposure ) );
 
             // Only the showcase's own lights.
-            mScene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eSceneLightsOnly );
+            mScene->CreateActor( "Sky" )->AddComponent<scene::SkyLightComponent>().SetSource( scene::SkyLightSource::eNone );
 
             stage = "updating showcase scene";
             mScene->Update( 0.0f );

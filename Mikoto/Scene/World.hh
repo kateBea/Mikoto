@@ -78,13 +78,6 @@ namespace mikoto::scene {
 
     inline constexpr core::usize kNoTransformParent{ eastl::numeric_limits<core::usize>::max() };
 
-    /** What lights a scene besides its lights. */
-    enum class EnvironmentLightingSource : core::u8 {
-        eEnvironmentMap,
-        eSceneLightsOnly,
-        eAtmosphere
-    };
-
     /** A script class named by a scene or the project: its language ( CSharp, Lua,
      * Cpp ), source ( project-relative ) and class, as behaviour slots name theirs.
      */
@@ -170,8 +163,6 @@ namespace mikoto::scene {
 
         /** Tells asset streaming what a view sees. Give each view its own owner; with retainDistant, far assets stay loaded. */
         auto UpdateStreamingView( const void *owner, const Camera &camera, bool retainDistant = false ) const -> void;
-
-        auto SetEnvironmentLightingSource( EnvironmentLightingSource source ) -> void;
 
         auto SetToneMapping( renderer::ToneMapper type ) -> void;
         auto SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void;
@@ -349,9 +340,16 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
-        MKT_NODISCARD auto GetEnvironmentIntensity() const -> core::f32;
+        /** The actor whose Sky Light counts; null for a scene without a sky. */
+        MKT_NODISCARD auto GetSkyActor() const -> const Actor *;
         MKT_NODISCARD auto GetSkyLight() const -> const SkyLightComponent *;
-        MKT_NODISCARD auto GetEnvironmentLightingSource() const -> EnvironmentLightingSource;
+        MKT_NODISCARD auto GetSkySource() const -> SkyLightSource;
+
+        /** Whether there is an atmosphere or a picture. */
+        MKT_NODISCARD auto HasSky() const -> bool;
+
+        /** What the sky's light is multiplied by. */
+        MKT_NODISCARD auto GetEnvironmentIntensity() const -> core::f32;
         MKT_NODISCARD auto GetAtmosphereSettings() const -> const renderer::AtmosphereSettings &;
 
         /**
@@ -365,7 +363,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto FindSunLight() const -> eastl::optional<SunLight>;
 
         MKT_NODISCARD auto GetToneMapping() const -> renderer::ToneMapper;
-        MKT_NODISCARD auto GetEnvironmentMaterial() const -> material::MaterialHandle;
+        MKT_NODISCARD auto GetSkyPicture() const -> material::MaterialHandle;
 
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
@@ -651,7 +649,6 @@ namespace mikoto::scene {
         renderer::AtmosphereSettings mAtmosphereSettings{};
         renderer::ToneMapper mToneMapping{ renderer::ToneMapper::eAgX };
 
-        EnvironmentLightingSource mEnvironmentLightingSource{ EnvironmentLightingSource::eEnvironmentMap };
 
         physics::PhysicsSceneBridge *mPhysics{};
 

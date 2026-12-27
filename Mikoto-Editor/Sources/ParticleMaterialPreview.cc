@@ -75,7 +75,9 @@ namespace mikoto::editor {
         light->AddComponent<scene::LightComponent>();
 
         auto *environmentActor{ mScene->CreateActor( "Preview environment" ) };
-        environmentActor->AddComponent<scene::SkyboxMaterialComponent>();
+        auto &sky{ environmentActor->AddComponent<scene::SkyLightComponent>() };
+        sky.SetSource( scene::SkyLightSource::ePicture );
+        sky.SetOcclusionEnabled( false );
         mSkyboxActor = environmentActor->Get();
 
         mPostProcess = core::Ref<material::PostProcessMaterial>::New( "Particle preview bloom" );
@@ -146,7 +148,7 @@ namespace mikoto::editor {
             if ( mEnvironment ) {
                 mSkybox = core::Ref<material::SkyboxMaterial>::New(
                     material::SkyboxMaterialDescription{}.SetEquirectangular( environment ) );
-                mScene->GetRegistry().get<scene::SkyboxMaterialComponent>( mSkyboxActor ).SetMaterial( mSkybox );
+                mScene->GetRegistry().get<scene::SkyLightComponent>( mSkyboxActor ).SetPicture( mSkybox );
             }
         }
 

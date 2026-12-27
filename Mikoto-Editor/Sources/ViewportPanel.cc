@@ -36,6 +36,7 @@
 #include <Application/ModelImport.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
+#include <Application/SkyProperties.hh>
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/Prefab.hh>
@@ -698,46 +699,6 @@ namespace mikoto::editor {
 
             ImGui::EndPopup();
         }
-    }
-
-    /**
-     * Lights the scene with @p material: the actor with the skybox ( created when missing )
-     * takes it, and the lighting source becomes the environment map. One undo step.
-     */
-    static auto SetSceneEnvironment( EditorState &state, const material::MaterialHandle &material ) -> void {
-        if ( !state.mActiveScene ) {
-            return;
-        }
-
-        auto &scene{ *state.mActiveScene };
-        const auto label{ MKT_LOC( "undo_set_environment" ) };
-        const ScopedUndoTransaction transaction{ state.mUndo, state, label };
-
-        scene::Actor *environment{};
-
-        for ( const auto &entry: scene.GetActors() ) {
-            if ( entry.second->HasComponent<scene::SkyboxMaterialComponent>() ) {
-                environment = entry.second.get();
-                break;
-            }
-        }
-
-        if ( environment ) {
-            const core::u64 id{ environment->GetComponent<scene::TagComponent>().GetGuid() };
-            const ScopedActorEdit edit{ state, label, eastl::span<const core::u64>{ &id, 1 } };
-            environment->GetComponent<scene::SkyboxMaterialComponent>().SetMaterial( material );
-        }
-        else {
-            environment = scene.CreateActor( scene::ActorCreateInfo{ .mName = "Environment" } );
-            environment->AddComponent<scene::SkyboxMaterialComponent>().SetMaterial( material );
-
-            const core::u64 id{ environment->GetComponent<scene::TagComponent>().GetGuid() };
-            RecordCreatedActors( state, label, eastl::span<const core::u64>{ &id, 1 } );
-        }
-
-        EditSceneSettings( state, label, []( scene::World &world ) {
-            world.SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eEnvironmentMap );
-        } );
     }
 
     auto ViewportPanel::AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Actor *root ) -> void {
@@ -3190,7 +3151,7 @@ namespace mikoto::editor {
                 else if ( mTextureUsage == 1 ) {
                     auto material{ core::Ref<material::SkyboxMaterial>::New( "Dropped environment" ) };
                     material->SetEquirectangular( mTextureRequest );
-                    SetSceneEnvironment( *mEditorState, material );
+                    SetSkyPicture( *mEditorState, material );
                     ImGui::CloseCurrentPopup();
                 }
                 else if ( target && target->HasComponent<scene::MaterialComponent>() ) {
@@ -3385,7 +3346,7 @@ namespace mikoto::editor {
                     component.SetIsInternal( false );
                 }
                 else {
-                    SetSceneEnvironment( *mEditorState, resource );
+                    SetSkyPicture( *mEditorState, resource );
                 }
 
                 ImGui::CloseCurrentPopup();

@@ -338,7 +338,6 @@ namespace mikoto::editor {
 
     auto SceneSettings::Capture( const scene::World &world ) -> SceneSettings {
         return {
-            .mEnvironmentSource = world.GetEnvironmentLightingSource(),
             .mAtmosphere = world.GetAtmosphereSettings(),
             .mToneMapping = world.GetToneMapping(),
             .mPartition = world.GetPartitionSettings(),
@@ -347,7 +346,6 @@ namespace mikoto::editor {
     }
 
     auto SceneSettings::Apply( scene::World &world ) const -> void {
-        world.SetEnvironmentLightingSource( mEnvironmentSource );
         world.SetAtmosphereSettings( mAtmosphere );
         world.SetToneMapping( mToneMapping );
         world.SetPartitionSettings( mPartition );

@@ -271,7 +271,6 @@ namespace mikoto::editor {
         ActorIcon{ "audio_source", &HasAny<scene::AudioSourceComponent>, &Collect<scene::AudioSourceComponent> },
         ActorIcon{ "audio_listener", &HasAny<scene::AudioListenerComponent>, &Collect<scene::AudioListenerComponent> },
         ActorIcon{ "sky_light", &HasAny<scene::SkyLightComponent>, &Collect<scene::SkyLightComponent> },
-        ActorIcon{ "skybox", &HasAny<scene::SkyboxMaterialComponent>, &Collect<scene::SkyboxMaterialComponent> },
         ActorIcon{ "volumetric_cloud", &HasAny<scene::CloudComponent>, &Collect<scene::CloudComponent> },
         ActorIcon{ "global_fog", &HasGlobalFog, &Collect<scene::FogComponent> },
         ActorIcon{ "local_fog", &HasAny<scene::FogComponent>, &Collect<scene::FogComponent> },

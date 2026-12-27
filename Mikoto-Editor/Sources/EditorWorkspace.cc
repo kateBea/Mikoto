@@ -126,9 +126,8 @@ namespace mikoto::editor {
 
     // Shows the world's sky when it has one, otherwise the clear colour.
     static auto GetCameralessLook( const scene::World &world ) -> scene::CameraLook {
-        const bool sky{ world.GetEnvironmentMaterial() || world.GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
         auto look{ kDefaultViewLook };
-        look.mClearFlags = sky ? scene::CameraClearFlags::eSkybox : scene::CameraClearFlags::eClearColor;
+        look.mClearFlags = world.HasSky() ? scene::CameraClearFlags::eSkybox : scene::CameraClearFlags::eClearColor;
         return look;
     }
 
@@ -223,21 +222,18 @@ namespace mikoto::editor {
 
     // Hides what gives an opened scene its own sky, so the chosen environment shows.
     static auto HideSceneEnvironment( scene::World &world ) -> void {
-        for ( auto [entity, skybox, tag]: world.GetRegistry().view<scene::SkyboxMaterialComponent, scene::TagComponent>().each() ) {
-            tag.SetActive( false );
-        }
-
         for ( auto [entity, sky, tag]: world.GetRegistry().view<scene::SkyLightComponent, scene::TagComponent>().each() ) {
             tag.SetActive( false );
         }
     }
 
     static auto AddViewerEnvironment( scene::World &world, const SceneViewerSettings &settings ) -> void {
-        const auto addSkyLight = [&world]( scene::SkyLightSource source, core::f32 intensity ) {
+        const auto addSkyLight = [&world]( scene::SkyLightSource source, core::f32 intensity ) -> scene::SkyLightComponent & {
             auto &sky{ world.CreateActor( "Viewer sky light" )->AddComponent<scene::SkyLightComponent>() };
             sky.SetSource( source );
             sky.SetIntensity( intensity );
             sky.SetOcclusionEnabled( true );
+            return sky;
         };
 
         switch ( settings.mEnvironment ) {
@@ -248,8 +244,7 @@ namespace mikoto::editor {
                 atmosphere.mAerialDistance = kViewerAerialDistance;
                 atmosphere.mUseDirectionalLight = settings.mLighting != ViewerLighting::eFile;
                 world.SetAtmosphereSettings( atmosphere );
-                world.SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eAtmosphere );
-                addSkyLight( scene::SkyLightSource::eAtmosphere, kViewerAtmosphereSkyLight );
+                ( void )addSkyLight( scene::SkyLightSource::eAtmosphere, kViewerAtmosphereSkyLight );
                 break;
             }
             case ViewerEnvironment::eImage: {
@@ -261,9 +256,7 @@ namespace mikoto::editor {
 
                 auto material{ core::Ref<material::SkyboxMaterial>::New( "Viewer environment" ) };
                 material->SetEquirectangular( texture );
-                world.CreateActor( "Viewer environment" )->AddComponent<scene::SkyboxMaterialComponent>().SetMaterial( material );
-                world.SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eEnvironmentMap );
-                addSkyLight( scene::SkyLightSource::eEnvironmentMap, kViewerImageSkyLight );
+                addSkyLight( scene::SkyLightSource::ePicture, kViewerImageSkyLight ).SetPicture( material );
                 break;
             }
             case ViewerEnvironment::eScene:

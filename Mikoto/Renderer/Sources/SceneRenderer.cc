@@ -42,10 +42,9 @@ namespace mikoto::renderer {
         }
 
         return SceneEnvironment{
-            .mSkybox = world->GetEnvironmentMaterial(),
+            .mSkybox = world->GetSkyPicture(),
             .mToneMapper = world->GetToneMapping(),
             .mIntensity = world->GetEnvironmentIntensity(),
-            .mLightingEnabled = world->GetEnvironmentLightingSource() != scene::EnvironmentLightingSource::eSceneLightsOnly,
         };
     }
 

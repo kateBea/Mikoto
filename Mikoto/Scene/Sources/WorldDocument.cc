@@ -52,6 +52,7 @@
 #include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
 #include <Scene/SceneSettingsSerializer.hh>
+#include <Scene/SkyUpgrade.hh>
 #include <Scene/World.hh>
 #include <Scene/WorldTextWriter.hh>
 #include <Scene/YamlTypes.hh>
@@ -204,7 +205,6 @@ namespace mikoto::scene {
         emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
 
         emitter << YAML::Key << "Scene" << YAML::Value << GetName().data();
-        emitter << YAML::Key << "EnvironmentLightingSource" << YAML::Value << static_cast<core::i32>( mEnvironmentLightingSource );
         emitter << YAML::Key << "Atmosphere" << YAML::Value;
         SerializeAtmosphere( emitter, mAtmosphereSettings );
         emitter << YAML::Key << "ToneMapping" << YAML::Value << static_cast<core::i32>( mToneMapping );
@@ -648,17 +648,12 @@ namespace mikoto::scene {
             const auto materials{ ReadMaterialTable( data, version, materialFiles ) };
 
             const auto name{ data["Scene"].as<std::string>() };
-            const auto environmentSource{ data["EnvironmentLightingSource"].as<core::i32>( 0 ) };
             const auto atmosphereSettings{ DeserializeAtmosphere( data["Atmosphere"] ) };
             // Older scene files keep the established ACES default.
             const auto toneMapping{ data["ToneMapping"].as<core::i32>( 0 ) };
 
             if ( toneMapping < 0 || toneMapping >= static_cast<core::i32>( renderer::ToneMapper::eCount ) ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid scene tone-mapping operator" );
-            }
-
-            if ( environmentSource < 0 || environmentSource > static_cast<core::i32>( EnvironmentLightingSource::eAtmosphere ) ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid environment lighting source." );
             }
 
             eastl::vector<ActorRecord> records{};
@@ -673,7 +668,6 @@ namespace mikoto::scene {
             if ( !append ) {
                 SetState( WorldState::eIdle );
                 Clear();
-                SetEnvironmentLightingSource( core::as<EnvironmentLightingSource>( environmentSource ) );
                 SetAtmosphereSettings( atmosphereSettings );
                 SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
                 SetPartitionSettings( WorldPartitionSettings::Deserialize( data["WorldPartition"] ) );
@@ -868,6 +862,7 @@ namespace mikoto::scene {
             ConvertSceneAssetPaths( data, file->GetPath(), false );
         }
 
+        UpgradeSky( data, true );
         ( void )LoadActorDocument( data, file->GetPath(), nullptr, ActorDocumentMode::eReplace );
         SetCompressionEnabled( file->GetCompression() == filesystem::FileCompression::eZstd );
     }
@@ -929,18 +924,15 @@ namespace mikoto::scene {
             MKT_THROW_RUNTIME_ERROR( std::string{ path.GetC_Str() } + " has actor " + std::to_string( id ) + ", which a loaded scene already has: two scenes loaded together need different actor ids." );
         }
 
+        UpgradeSky( document, applySettings );
+
         eastl::vector<core::u64> roots{};
         ( void )LoadActorDocument( document, path, nullptr, ActorDocumentMode::eCell, nullptr, {}, &roots );
 
         if ( applySettings ) {
             // As LoadActorDocument applies them when it replaces the scene, without the Clear,
             // which would end every behaviour session.
-            const core::i32 environment{ document["EnvironmentLightingSource"].as<core::i32>( 0 ) };
             const core::i32 toneMapping{ document["ToneMapping"].as<core::i32>( 0 ) };
-
-            if ( environment >= 0 && environment <= static_cast<core::i32>( EnvironmentLightingSource::eAtmosphere ) ) {
-                SetEnvironmentLightingSource( core::as<EnvironmentLightingSource>( environment ) );
-            }
 
             if ( toneMapping >= 0 && toneMapping < static_cast<core::i32>( renderer::ToneMapper::eCount ) ) {
                 SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );

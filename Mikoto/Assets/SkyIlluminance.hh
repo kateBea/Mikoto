@@ -40,6 +40,19 @@ namespace mikoto::asset {
      */
     MKT_NODISCARD auto MeasureSkyIlluminance( const Image &top, eastl::span<const ImageHandle> sides ) -> eastl::optional<core::f32>;
 
+    /**
+     * Where a picture of the surroundings is brightest above the horizon: at its sun, if it shows one.
+     * @param panorama As for MeasureSkyIlluminance.
+     * @returns The direction to it in the world, as the sky is drawn. Nothing when the pixels can't be read.
+     */
+    MKT_NODISCARD auto FindSkySun( const Image &panorama ) -> eastl::optional<core::float3>;
+
+    /**
+     * The same for a cube.
+     * @param sides The faces at +X, -X, +Z and -Z, in this order: right, left, back and front.
+     */
+    MKT_NODISCARD auto FindSkySun( const Image &top, eastl::span<const ImageHandle> sides ) -> eastl::optional<core::float3>;
+
 }// namespace mikoto::asset
 
 #endif// MIKOTO_ASSETS_SKY_ILLUMINANCE_HH

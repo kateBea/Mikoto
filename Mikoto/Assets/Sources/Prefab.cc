@@ -18,6 +18,7 @@
 #include <Core/Exception.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
+#include <Scene/SkyUpgrade.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::asset {
@@ -140,6 +141,7 @@ namespace mikoto::asset {
             archive.mDocument["RelativeAssetPaths"] = false;
         }
 
+        scene::UpgradeSky( archive.mDocument, false );
         archive.RebuildMetadata();
         eastl::string name{ archive.mDocument["Scene"].as<std::string>( "Prefab" ).c_str() };
         mData.mArchive = eastl::move( archive );

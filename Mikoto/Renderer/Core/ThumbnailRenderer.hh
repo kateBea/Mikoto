@@ -51,7 +51,8 @@ namespace mikoto::renderer {
     class ThumbnailRenderer final : public IRenderer {
     public:
         // Render-thread API. One job is retained until its submission completes;
-        // CPU model preparation is asynchronous; Poll never waits. The callback receives owned RGBA pixels for caching.
+        // Preparing a model and compiling shaders happen on other threads; Poll never waits. The callback receives owned RGBA
+        // pixels for caching.
         // A supplied image bypasses model rendering and is uploaded directly.
         using PreviewCallback = eastl::function<void( asset::ImageHandle )>;
 
@@ -104,10 +105,14 @@ namespace mikoto::renderer {
     private:
         // [Internal types]
         struct Preparation;
+        struct GraphBuild;
         struct PostProcessPreview;
 
     private:
         // [Internal usage]
+        auto StartGraphBuild( Preparation& preparation ) -> void;
+        auto FinishGraphBuild() -> void;
+        auto Fail( eastl::string_view error ) -> void;
         auto SubmitPreview( const ThumbnailPreviewSettings& settings, material::MaterialHandle material ) -> void;
 
     private:
@@ -121,7 +126,9 @@ namespace mikoto::renderer {
         eastl::unique_ptr<FrameGraph> mGraph{};
         eastl::unique_ptr<ThumbnailPasses> mPasses{};
         eastl::shared_ptr<Preparation> mPreparation{};
+        eastl::unique_ptr<GraphBuild> mBuild{};
         eastl::unique_ptr<PostProcessPreview> mPostProcessPreview{};
+        eastl::unique_ptr<PostProcessPreview> mPostProcessBuild{}; // Until its shaders are ready.
 
         asset::ModelHandle mPreviewModel{};
         core::Ref<asset::Animation> mPreviewAnimation{};

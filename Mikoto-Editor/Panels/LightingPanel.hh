@@ -15,6 +15,9 @@
 #ifndef MIKOTO_PANELS_LIGHTING_PANEL_HH
 #define MIKOTO_PANELS_LIGHTING_PANEL_HH
 
+#include <Application/SceneUndo.hh>
+#include <Application/UndoGestureTracker.hh>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -47,10 +50,14 @@ namespace mikoto::editor {
         // [Internal usage]
         auto DrawAtmosphere() -> void;
         auto DrawEnvironment() -> void;
+        auto DrawSky( scene::Actor &actor ) -> void;
 
     private:
         EditorState* mEditorState{};
-        eastl::string mEnvironmentError{};
+
+        // The Sky Light shown last, whose edits are undo steps.
+        core::u64 mSkyActor{};
+        UndoGestureTracker<ActorSnapshot> mUndoGesture{};
     };
 }// namespace mikoto::editor
 

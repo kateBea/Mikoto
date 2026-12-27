@@ -13,7 +13,11 @@
 // limitations under the License.
 
 #include <cmath>
+#include <iterator>
 #include <numbers>
+
+#include <EASTL/algorithm.h>
+#include <EASTL/vector.h>
 
 #include <glm/glm.hpp>
 
@@ -113,5 +117,152 @@ namespace mikoto::asset {
         }
 
         return static_cast<f32>( sum );
+    }
+
+    /** A pixel of the sky, seen from the middle. */
+    struct SkyTexel {
+        float3 mDirection{};
+        f32 mLuminance{};
+        f32 mSolidAngle{};
+    };
+
+    template<typename Visit>
+    static auto VisitPanorama( const Image &panorama, const Visit &visit ) -> void {
+        const auto stride{ glm::max( panorama.mWidth / kLargestWidth, 1u ) };
+        const auto rowAngle{ kPi / static_cast<f32>( panorama.mHeight ) };
+        const auto columnAngle{ 2.0f * kPi / static_cast<f32>( panorama.mWidth ) };
+
+        for ( u32 y{}; y * 2 < panorama.mHeight; ++y ) {
+            const auto zenith{ ( static_cast<f32>( y ) + 0.5f ) * rowAngle };
+
+            for ( u32 x{}; x < panorama.mWidth; x += stride ) {
+                // The middle of a row is +X, a quarter to its right +Z ( SampleSphericalMap ).
+                const auto azimuth{ ( static_cast<f32>( x ) + 0.5f ) * columnAngle - kPi };
+
+                visit( SkyTexel{
+                    .mDirection = { std::sin( zenith ) * std::cos( azimuth ), std::cos( zenith ), std::sin( zenith ) * std::sin( azimuth ) },
+                    .mLuminance = GetLuminance( panorama, x, y ),
+                    .mSolidAngle = std::sin( zenith ) * rowAngle * columnAngle,
+                } );
+            }
+        }
+    }
+
+    /** How a cube's face stands in the world: where its picture's right, lower edge and middle are. */
+    struct FaceAxes {
+        float3 mRight{};
+        float3 mDown{};
+        float3 mForward{};
+    };
+
+    static constexpr FaceAxes kTopAxes{ { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f } };
+    static constexpr FaceAxes kSideAxes[]{
+        { { 0.0f, 0.0f, -1.0f }, { 0.0f, -1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f } },
+        { { 0.0f, 0.0f, 1.0f }, { 0.0f, -1.0f, 0.0f }, { -1.0f, 0.0f, 0.0f } },
+        { { 1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
+        { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } },
+    };
+
+    template<typename Visit>
+    static auto VisitFace( const Image &face, const FaceAxes &axes, const Visit &visit ) -> void {
+        const auto stride{ glm::max( face.mWidth / kLargestWidth, 1u ) };
+        const auto area{ 4.0f / ( static_cast<f32>( face.mWidth ) * static_cast<f32>( face.mHeight ) ) };
+
+        for ( u32 y{}; y < face.mHeight; ++y ) {
+            for ( u32 x{}; x < face.mWidth; x += stride ) {
+                const auto u{ 2.0f * ( static_cast<f32>( x ) + 0.5f ) / static_cast<f32>( face.mWidth ) - 1.0f };
+                const auto v{ 2.0f * ( static_cast<f32>( y ) + 0.5f ) / static_cast<f32>( face.mHeight ) - 1.0f };
+                const auto point{ axes.mForward + axes.mRight * u + axes.mDown * v };
+
+                if ( const auto length{ glm::length( point ) }; point.y > 0.0f ) {
+                    visit( SkyTexel{
+                        .mDirection = point / length,
+                        .mLuminance = GetLuminance( face, x, y ),
+                        .mSolidAngle = area / ( length * length * length ),
+                    } );
+                }
+            }
+        }
+    }
+
+    // Looks for the brightest patch first, so that a single bright pixel doesn't count, then for the middle of what shines
+    // in it.
+    template<typename VisitSky>
+    static auto FindBrightest( const VisitSky &visitSky ) -> float3 {
+        static constexpr u32 kCells{ 96 }; // Along each side of the unfolded sky: patches of one or two degrees.
+        static constexpr f32 kSunCosine{ 0.995f }; // Within about six degrees of the patch.
+        static constexpr f32 kShare{ 0.5f }; // Of the brightest pixel there.
+
+        struct Cell {
+            float3 mDirection{};
+            f32 mLight{};
+            f32 mSolidAngle{};
+
+            MKT_NODISCARD auto GetLuminance() const -> f32 {
+                return mSolidAngle > 0.0f ? mLight / mSolidAngle : -1.0f;
+            }
+        };
+
+        eastl::vector<Cell> cells( usize{ kCells } * kCells );
+
+        // The half octahedron over the horizon, turned by 45 degrees, is a square.
+        const auto getIndex{ []( const f32 position ) {
+            return glm::min( static_cast<u32>( ( position * 0.5f + 0.5f ) * kCells ), kCells - 1 );
+        } };
+
+        visitSky( [&]( const SkyTexel &texel ) {
+            const auto &direction{ texel.mDirection };
+            const auto sum{ std::abs( direction.x ) + direction.y + std::abs( direction.z ) };
+            auto &cell{ cells[usize{ getIndex( ( direction.x + direction.z ) / sum ) } * kCells + getIndex( ( direction.x - direction.z ) / sum )] };
+            cell.mDirection += direction * texel.mSolidAngle;
+            cell.mLight += texel.mLuminance * texel.mSolidAngle;
+            cell.mSolidAngle += texel.mSolidAngle;
+        } );
+
+        const auto brightest{ eastl::max_element( cells.begin(), cells.end(), []( const Cell &left, const Cell &right ) {
+            return left.GetLuminance() < right.GetLuminance();
+        } ) };
+        const auto patch{ glm::normalize( brightest->mDirection ) };
+        f32 peak{};
+
+        visitSky( [&]( const SkyTexel &texel ) {
+            if ( glm::dot( texel.mDirection, patch ) > kSunCosine ) {
+                peak = glm::max( peak, texel.mLuminance );
+            }
+        } );
+
+        float3 middle{};
+
+        visitSky( [&]( const SkyTexel &texel ) {
+            if ( glm::dot( texel.mDirection, patch ) > kSunCosine && texel.mLuminance >= peak * kShare ) {
+                middle += texel.mDirection * ( texel.mLuminance * texel.mSolidAngle );
+            }
+        } );
+
+        return glm::length( middle ) > 0.0f ? glm::normalize( middle ) : patch;
+    }
+
+    auto FindSkySun( const Image &panorama ) -> eastl::optional<float3> {
+        if ( !IsReadable( panorama ) ) {
+            return eastl::nullopt;
+        }
+
+        return FindBrightest( [&]( const auto &visit ) { VisitPanorama( panorama, visit ); } );
+    }
+
+    auto FindSkySun( const Image &top, const eastl::span<const ImageHandle> sides ) -> eastl::optional<float3> {
+        const bool isReadable{ eastl::all_of( sides.begin(), sides.end(), []( const ImageHandle &side ) { return side && IsReadable( *side ); } ) };
+
+        if ( !IsReadable( top ) || !isReadable || sides.size() != std::size( kSideAxes ) ) {
+            return eastl::nullopt;
+        }
+
+        return FindBrightest( [&]( const auto &visit ) {
+            VisitFace( top, kTopAxes, visit );
+
+            for ( usize side{}; side < sides.size(); ++side ) {
+                VisitFace( *sides[side], kSideAxes[side], visit );
+            }
+        } );
     }
 }// namespace mikoto::asset

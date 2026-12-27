@@ -86,6 +86,8 @@
 #include <Application/ProbeVolumeInspector.hh>
 #include <Application/ReflectionProbeInspector.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/SkyProperties.hh>
+#include <Application/TextureTooltip.hh>
 #include <Application/CameraShakeInspector.hh>
 #include <Application/SequenceKeyMenu.hh>
 #include <Application/SequencePlayerInspector.hh>
@@ -278,62 +280,6 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DrawTextureProperties( const renderer::rhi::ITexture &texture ) -> void {
-        // Auto-sized tooltip windows need content-sized columns, rather than
-        // stretch columns whose width depends on the window being measured.
-        if ( !ImGui::BeginTable( "TextureProperties", 2, ImGuiTableFlags_SizingFixedFit ) ) {
-            return;
-        }
-
-        const auto row{ []( const char *label, const eastl::string &value ) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled( "%s", label );
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted( value.c_str() );
-        } };
-        const auto samples{ 1u << core::as<core::u32>( texture.GetSampleCount() ) };
-        row( MKT_LOC( "inspector_dimensions" ).c_str(), string::Format( "{} x {}", texture.GetWidth(), texture.GetHeight() ) );
-        row( MKT_LOC( "inspector_format" ).c_str(), renderer::rhi::GetFormatInfo( texture.GetFormat() ).mName );
-        row( MKT_LOC( "inspector_mip_levels" ).c_str(), string::Format( "{}", texture.GetMipLevelCount() ) );
-        // Storage counts compressed blocks, all mips and cube faces. Driver
-        // allocation alignment is backend-dependent, so label this an estimate.
-        row( MKT_LOC( "inspector_gpu_data_estimated" ).c_str(), string::Format( "{:.2f} MiB", texture.GetStorageSizeBytes() * core::as<core::f64>( samples ) / ( 1024.0 * 1024.0 ) ) );
-        row( "MSAA", samples == 1 ? eastl::string{ MKT_LOC( "inspector_off" ).c_str() } : string::Format( "{}x", samples ) );
-        ImGui::EndTable();
-    }
-
-    static auto ShowTextureHoverTooltip( const renderer::rhi::TextureHandle &texture ) -> void {
-        MKT_BEGIN_PROFILER();
-        // A tooltip can own an auto-sized platform viewport. Measure its parent
-        // before BeginTooltip so the preview cannot resize its own size limit.
-        const ImVec2 available{ ImGui::GetWindowViewport()->WorkSize };
-
-        if ( !imgui::widget::BeginItemTooltip() ) {
-            return;
-        }
-
-        if ( texture ) {
-            // Fit the longest edge while preserving rectangular texture proportions.
-            const core::f32 edge{ eastl::min( ImGui::GetFontSize() * 16.0f,
-                eastl::min( available.x * 0.5f, available.y * 0.4f ) ) };
-            const core::f32 longest{ core::as<core::f32>( eastl::max( texture->GetWidth(), texture->GetHeight() ) ) };
-
-            if ( longest > 0.0f ) {
-                imgui::widget::Image( texture,
-                    { edge * texture->GetWidth() / longest, edge * texture->GetHeight() / longest } );
-            }
-
-            ImGui::Separator();
-            DrawTextureProperties( *texture );
-        }
-        else {
-            ImGui::TextUnformatted( MKT_LOC( "inspector_click_me_to_load_a_texture" ).c_str() );
-        }
-
-        imgui::widget::EndItemTooltip();
-    }
-
     static auto UpdateMaterialTexture( material::SurfaceMaterial &standardMat, material::MapType mapType ) -> void {
         MKT_BEGIN_PROFILER();
         const std::initializer_list<filesystem::FileDialogPair> filters{
@@ -350,47 +296,6 @@ namespace mikoto::editor {
 
             if ( texture.IsReady() ) {
                 standardMat.SetTexture( mapType, texture );
-            }
-        }
-    }
-
-    static auto LoadMaterialTexture( material::SkyboxMaterial &skyboxMat, material::SkyboxFace face ) -> void {
-        MKT_BEGIN_PROFILER();
-        const std::initializer_list<filesystem::FileDialogPair> filters{
-            { MKT_LOC( "inspector_textures" ).c_str(), "jpg,jpeg,png" },
-            { "JPG", "jpg" },
-            { "JPEG", "jpeg" },
-            { "PNG", "png" }
-        };
-
-        const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
-
-        if ( !path.IsEmpty() ) {
-            auto textureHandle{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
-
-            if ( textureHandle.IsReady() ) {
-                skyboxMat.SetFace( face, textureHandle );
-            }
-        }
-    }
-
-    static auto LoadMaterialTexture( material::SkyboxMaterial &skyboxMat ) -> void {
-        MKT_BEGIN_PROFILER();
-        const std::initializer_list<filesystem::FileDialogPair> filters{
-            { MKT_LOC( "inspector_textures" ).c_str(), "jpg,jpeg,png,hdr,ktx2" },
-            { "JPG", "jpg" },
-            { "JPEG", "jpeg" },
-            { "PNG", "png" },
-            { "HDR", "hdr" }
-        };
-
-        const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
-
-        if ( !path.IsEmpty() ) {
-            auto textureHandle{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
-
-            if ( textureHandle.IsReady() ) {
-                skyboxMat.SetEquirectangular( textureHandle );
             }
         }
     }
@@ -1018,7 +923,7 @@ namespace mikoto::editor {
     static auto GetGroundIlluminance( const scene::World &world ) -> eastl::optional<core::f32> {
         static constexpr core::float3 kLuminanceWeights{ 0.2126f, 0.7152f, 0.0722f };
 
-        if ( world.GetEnvironmentLightingSource() != scene::EnvironmentLightingSource::eAtmosphere ) {
+        if ( world.GetSkySource() != scene::SkyLightSource::eAtmosphere ) {
             return eastl::nullopt;
         }
 
@@ -5032,238 +4937,11 @@ namespace mikoto::editor {
 
     auto InspectorPanel::DrawSkyLightComponentTab( scene::Actor &entity ) -> void {
         auto &sky{ entity.GetComponent<scene::SkyLightComponent>() };
-        bool enabled{ sky.IsEnabled() };
-        if ( DrawSwitchProperty( "Enabled", enabled ) ) {
-            sky.SetEnabled( enabled );
+        DrawSkyLight( *mState, sky );
+
+        if ( sky.GetSource() == scene::SkyLightSource::eAtmosphere ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "sky_atmosphere_help" ).c_str() );
         }
-
-        int source{ core::as<int>( sky.GetSource() ) };
-        const char *sources[]{ "Procedural atmosphere", "Environment map (HDRI)" };
-        ImGui::TextUnformatted( "Source" );
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth( -1.0f );
-        if ( ImGui::Combo( "##SkyLightSource", &source, sources, IM_ARRAYSIZE( sources ) ) ) {
-            sky.SetSource( core::as<scene::SkyLightSource>( source ) );
-        }
-
-        auto intensity{ sky.GetIntensity() };
-        if ( DrawFloatProperty( "Intensity", &intensity, { 0.0f, 10.0f }, "%.3f", true ) ) {
-            sky.SetIntensity( intensity );
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "inspector_sky_intensity_help" ) );
-
-        if ( sky.GetSource() == scene::SkyLightSource::eEnvironmentMap ) {
-            auto environment{ sky.GetEnvironmentMaterial() };
-            if ( !environment ) {
-                environment = asset::AssetRegistryService::Get()->CreateMaterial( material::SkyboxMaterialDescription{} );
-                sky.SetEnvironmentMaterial( environment );
-            }
-
-            auto *map{ core::checked_cast<material::SkyboxMaterial *>( environment.GetPtr() ) };
-            auto texture{ map->GetEquirectangular() };
-            if ( !texture ) {
-                texture = asset::AssetRegistryService::Get()->GetDummyTexture();
-            }
-            ImGui::TextUnformatted( "HDRI" );
-            ImGui::SameLine();
-            if ( imgui::widget::PushImageButton( "##SkyLightMap", imgui::ImGuiService::Get()->GetTextureID( texture ), ImVec2{ 64, 64 } ) ) {
-                LoadMaterialTexture( *map );
-            }
-            if ( ImGui::BeginDragDropTarget() ) {
-                if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                    map->SetEquirectangular( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>(
-                        filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) );
-                }
-                ImGui::EndDragDropTarget();
-            }
-        }
-
-        bool occlusion{ sky.IsOcclusionEnabled() };
-        if ( DrawSwitchProperty( "Sky occlusion", occlusion ) ) {
-            sky.SetOcclusionEnabled( occlusion );
-        }
-        auto distance{ sky.GetOcclusionDistance() };
-        if ( DrawFloatProperty( "Occlusion distance", &distance, { .1f, 1000.0f }, "%.1f m", true ) ) {
-            sky.SetOcclusionDistance( distance );
-        }
-        core::i32 samples{ core::as<core::i32>( sky.GetOcclusionSamplesPerFrame() ) };
-        if ( imgui::widget::CircleInt( "Samples per frame", &samples, 1, 64 ) ) {
-            sky.SetOcclusionSamplesPerFrame( core::as<core::u32>( samples ) );
-        }
-        ImGui::TextWrapped( "Choose SSAO or ray-traced AO in Renderer. Distance and samples apply to ray-traced sky occlusion; moving scenes need more samples because their history resets. The lowest active skylight entity ID selects the global source." );
-    }
-
-    auto InspectorPanel::DrawSkyboxComponentTab( scene::Actor &entity ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !entity.HasComponent<scene::SkyboxMaterialComponent>() ) {
-            return;
-        }
-
-        scene::SkyboxMaterialComponent &sbComponent{ entity.GetComponent<scene::SkyboxMaterialComponent>() };
-        material::SkyboxMaterial *material{ core::checked_cast<material::SkyboxMaterial *>( sbComponent.GetMaterial().GetPtr() ) };
-
-        if ( !material ) {
-            return;
-        }
-
-        ImGui::TextUnformatted( MKT_LOC( "inspector_material_name" ).c_str() );
-        ImGui::SameLine();
-
-        if ( imgui::widget::InputText( material->GetName(), true ) ) {
-            // Nothing
-        }
-
-        // Select type of skybox texture (equirectangular or cube faces)
-        ImGui::Spacing();
-        ImGui::TextUnformatted( MKT_LOC( "inspector_skybox_type" ).c_str() );
-        material::SkyboxType currentSkyboxType{ material->GetType() };
-        eastl::array<std::string, core::as<core::usize>( material::SkyboxType::eCount )> choicesAlpha{
-            MKT_LOC( "inspector_cube_faces" ).c_str(), MKT_LOC( "inspector_hdr_texture" ).c_str()
-        };
-
-        ImGui::SameLine();
-        material::SkyboxType newSkyboxType{ imgui::widget::Combo( choicesAlpha, currentSkyboxType ) };
-
-        if ( newSkyboxType != currentSkyboxType ) {
-            material->SetType( newSkyboxType );
-        }
-
-        ImGui::Spacing();
-        ImGui::SeparatorText( MKT_LOC( "inspector_texture_s" ).c_str() );
-
-        constexpr auto columnCount{ 2 };
-        constexpr ImGuiTableFlags specularTableFlags{ ImGuiTableFlags_None | ImGuiTableFlags_BordersInner };
-
-        ImGui::Spacing();
-
-        const auto drawTextureButton{ []( eastl::string_view id, ImTextureID texture ) -> bool {
-            imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, 3.0f };
-            imgui::ImGuiScopedStyleVar border{ ImGuiStyleVar_FrameBorderSize, 1.0f };
-            imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 2.0f, 2.0f } };
-            ImGui::PushStyleColor( ImGuiCol_Button, ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f } );
-            const bool clicked{ imgui::widget::PushImageButton( id, texture, ImVec2{ 64.0f, 64.0f } ) };
-            ImGui::PopStyleColor();
-            return clicked;
-        } };
-
-        if ( material->IsType( material::SkyboxType::eCubeFaces ) ) {
-            if ( ImGui::BeginTable( "##SetupSkyboxComponentTable_CubeFaces", columnCount, specularTableFlags ) ) {
-                const eastl::array<eastl::pair<material::SkyboxFace, eastl::string_view>, 6> kCubeFaces{ { { material::SkyboxFace::eTop, MKT_LOC( "inspector_top_y" ).c_str() },
-                    { material::SkyboxFace::eBottom, MKT_LOC( "inspector_bottom_y" ).c_str() },
-                    { material::SkyboxFace::eBack, MKT_LOC( "inspector_back_z" ).c_str() },
-                    { material::SkyboxFace::eFront, MKT_LOC( "inspector_front_z" ).c_str() },
-                    { material::SkyboxFace::eLeft, MKT_LOC( "inspector_left_x" ).c_str() },
-                    { material::SkyboxFace::eRight, MKT_LOC( "inspector_right_x" ).c_str() } } };
-
-                for ( core::usize i{}; i < kCubeFaces.size(); ++i ) {
-                    ImGui::TableNextRow();
-                    ImGui::TableSetColumnIndex( 0 );
-
-                    renderer::rhi::TextureHandle face{ material ? material->GetFace( kCubeFaces[i].first ) : renderer::rhi::TextureHandle::CreateEmpty() };
-
-                    ImGui::TextUnformatted( fmt::format( "{}", ICON_MD_TEXTURE ).c_str() );
-                    ImGui::SameLine();
-                    ImGui::TextUnformatted( string::Format( fmt::runtime( MKT_LOC( "inspector_face" ).c_str() ), kCubeFaces[i].second ).c_str() );
-
-                    if ( face.IsEmpty() ) {
-                        face = asset::AssetRegistryService::Get()->GetDummyTexture();
-                    }
-
-                    if ( drawTextureButton( string::Format( "##SetupSkyboxComponentTab:{}", kCubeFaces[i].second ), imgui::ImGuiService::Get()->GetTextureID( face ) ) ) {
-                        if ( material ) {
-                            LoadMaterialTexture( *material, kCubeFaces[i].first );
-                        }
-                    }
-
-                    if ( ImGui::BeginDragDropTarget() ) {
-                        if ( const ImGuiPayload *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                            auto cubeMap{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) };
-                            material->SetFace( kCubeFaces[i].first, cubeMap );
-
-                            engine::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
-                        }
-
-                        ImGui::EndDragDropTarget();
-                    }
-
-                    if ( ImGui::IsItemHovered() ) {
-                        ShowTextureHoverTooltip( material->GetFace( kCubeFaces[i].first ) );
-                        ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-                    }
-
-                    ImGui::TableSetColumnIndex( 1 );
-
-                    imgui::ImGuiScopedStyleVar borderSize{ ImGuiStyleVar_FrameBorderSize, 1.5f };
-
-                    if ( ImGui::Button( string::Format( fmt::runtime( MKT_LOC( "inspector_remove" ).c_str() ), kCubeFaces[i].second ).c_str() ) ) {
-                    }
-
-                    if ( ImGui::IsItemHovered() ) {
-                        ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-                    }
-                }
-
-                ImGui::EndTable();
-            }
-        }
-        else if ( material->IsType( material::SkyboxType::eEquirectangular ) ) {
-            if ( ImGui::BeginTable( "##SetupSkyboxComponentTable_FlatImage", columnCount, specularTableFlags ) ) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex( 0 );
-
-                renderer::rhi::TextureHandle face{ material ? material->GetEquirectangular() : renderer::rhi::TextureHandle::CreateEmpty() };
-
-                ImGui::TextUnformatted( string::Format( "{}", ICON_MD_TEXTURE ).c_str() );
-                ImGui::SameLine();
-                ImGui::TextUnformatted( MKT_LOC( "inspector_equirectangular" ).c_str() );
-
-                if ( face.IsEmpty() ) {
-                    face = asset::AssetRegistryService::Get()->GetDummyTexture();
-                }
-
-                if ( drawTextureButton( "##SetupSkyboxComponentTable_FlatImage01", imgui::ImGuiService::Get()->GetTextureID( face ) ) ) {
-                    if ( material ) {
-                        LoadMaterialTexture( *material );
-                    }
-                }
-
-                if ( ImGui::BeginDragDropTarget() ) {
-                    if ( const ImGuiPayload *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_IMAGE" ) } ) {
-                        auto cubeMap{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ static_cast<cstr>( payload->Data ) }, renderer::rhi::TextureDimension::eTexture2D ) };
-                        material->SetEquirectangular( cubeMap );
-
-                        engine::RuntimeConsole::Get()->Debug( "You dropped texture from CONTENT_BROWSER_TEXT_IMAGE" );
-                    }
-
-                    ImGui::EndDragDropTarget();
-                }
-
-                if ( ImGui::IsItemHovered() ) {
-                    ShowTextureHoverTooltip( material->GetEquirectangular() );
-                    ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-                }
-
-                ImGui::TableSetColumnIndex( 1 );
-
-                imgui::ImGuiScopedStyleVar borderSize{ ImGuiStyleVar_FrameBorderSize, 1.5f };
-
-                if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_remove_image", "Remove Image" ).c_str() ) ) {
-                }
-
-                if ( ImGui::IsItemHovered() ) {
-                    ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-                }
-
-                ImGui::EndTable();
-            }
-        }
-
-        ImGui::SeparatorText( MKT_LOC( "inspector_settings" ).c_str() );
-        ImGui::Spacing();
-
-        ( void )DrawSkyIlluminance( *material );
     }
 
     template<typename Component>
@@ -5900,7 +5578,6 @@ namespace mikoto::editor {
         // Materials
         RegisterComponent<scene::MaterialComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_material" ).c_str() ), ICON_MD_INSIGHTS ), &InspectorPanel::DrawMaterialComponentTab, "Rendering" );
         RegisterComponent<scene::SkyLightComponent>( string::Format( "{} Sky Light", ICON_MD_WB_CLOUDY ), &InspectorPanel::DrawSkyLightComponentTab, "Environment" );
-        RegisterComponent<scene::SkyboxMaterialComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_skybox" ).c_str() ), ICON_MD_CLOUD ), &InspectorPanel::DrawSkyboxComponentTab, "Rendering" );
         RegisterComponent<scene::PostProcessMaterialComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_post_process" ).c_str() ), ICON_MD_DRAW ), &InspectorPanel::DrawPostProcessComponentTab, "Rendering" );
 
         RegisterComponent<scene::PostProcessVolumeComponent>( MKT_LOC( "fx_volume" ).c_str(), &InspectorPanel::DrawPostProcessVolumeComponentTab, "Rendering" );

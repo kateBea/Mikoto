@@ -315,14 +315,10 @@ namespace mikoto::editor {
     // The sky, when it is an equirectangular image: pbrt-v4 lights only equal-area octahedral
     // images, which its imgtool converts to. The command is written beside the light.
     static auto WriteEnvironment( PbrtWriter &writer, const scene::World &world ) -> bool {
-        for ( const auto [entity, component]: world.GetRegistry().view<scene::SkyboxMaterialComponent>().each() ) {
-            const auto material{ component.GetMaterial() };
-            const auto *sky{ dynamic_cast<const material::SkyboxMaterial *>( material.GetPtr() ) };
+        const auto picture{ world.GetSkyPicture() };
+        const auto *sky{ dynamic_cast<const material::SkyboxMaterial *>( picture.GetPtr() ) };
 
-            if ( !sky || !sky->IsType( material::SkyboxType::eEquirectangular ) || !static_cast<bool>( sky->GetEquirectangularAsset() ) ) {
-                continue;
-            }
-
+        if ( sky && sky->IsType( material::SkyboxType::eEquirectangular ) && static_cast<bool>( sky->GetEquirectangularAsset() ) ) {
             const eastl::string source{ sky->GetEquirectangularAsset().GetRef().GetPath().GetC_Str() };
             writer.mWorld += string::Format( "# pbrt-v4 needs the sky as an equal-area image:\n"
                                              "#   imgtool makeequiarea {} --outfile environment.exr\n"

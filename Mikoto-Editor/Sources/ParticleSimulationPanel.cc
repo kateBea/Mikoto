@@ -755,14 +755,12 @@ namespace mikoto::editor {
                     sky->SetAmbientScale( 1 );
 
                     // The preview world shows and is lit by this map.
-                    auto environments{ mScene->GetRegistry().view<scene::SkyboxMaterialComponent>() };
-
-                    if ( environments.empty() ) {
-                        mScene->CreateActor( "Preview environment" )->AddComponent<scene::SkyboxMaterialComponent>().SetMaterial( sky );
-                    }
-                    else {
-                        environments.get<scene::SkyboxMaterialComponent>( environments.front() ).SetMaterial( sky );
-                    }
+                    auto skies{ mScene->GetRegistry().view<scene::SkyLightComponent>() };
+                    auto &light{ skies.empty() ? mScene->CreateActor( "Preview environment" )->AddComponent<scene::SkyLightComponent>()
+                                               : skies.get<scene::SkyLightComponent>( skies.front() ) };
+                    light.SetSource( scene::SkyLightSource::ePicture );
+                    light.SetPicture( sky );
+                    light.SetOcclusionEnabled( false );
                 }
 
                 DrawToolbar();

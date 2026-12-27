@@ -196,7 +196,6 @@ namespace mikoto::editor {
         atmosphere.mAerialDistance = kStarterAerialDistance;
         atmosphere.mUseDirectionalLight = true;
         world.SetAtmosphereSettings( atmosphere );
-        world.SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eAtmosphere );
 
         auto *skyEntity{ world.CreateActor( "Sky light - atmosphere IBL" ) };
         auto &sky{ skyEntity->AddComponent<scene::SkyLightComponent>() };

@@ -187,11 +187,16 @@ namespace mikoto::editor {
         return eastl::nullopt;
     }
 
+    /** What a picture of the sky says about its light. */
+    struct SkyLight {
+        eastl::optional<f32> mIlluminance{}; /**< At a multiplier of one. */
+        eastl::optional<float3> mToSun{};
+    };
+
     /** What the background task found out about one picture. */
     struct SkyMeasurement {
         std::mutex mMutex{};
-        bool mIsDone{};
-        eastl::optional<f32> mIlluminance{};
+        SkyLight mLight{}; // Empty until it is done.
     };
 
     static auto GetPictures( const material::SkyboxMaterial &sky ) -> eastl::vector<filesystem::Path> {
@@ -203,33 +208,38 @@ namespace mikoto::editor {
 
         eastl::vector<filesystem::Path> pictures{};
 
-        for ( const auto face: { SkyboxFace::eTop, SkyboxFace::eFront, SkyboxFace::eBack, SkyboxFace::eLeft, SkyboxFace::eRight } ) {
+        // The order asset::FindSkySun takes the sides in.
+        for ( const auto face: { SkyboxFace::eTop, SkyboxFace::eRight, SkyboxFace::eLeft, SkyboxFace::eBack, SkyboxFace::eFront } ) {
             pictures.push_back( sky.GetFaceAsset( face ).GetRef().GetPath() );
         }
 
         return pictures;
     }
 
-    static auto Measure( const eastl::vector<filesystem::Path> &pictures ) -> eastl::optional<f32> {
+    static auto Measure( const eastl::vector<filesystem::Path> &pictures ) -> SkyLight {
         eastl::vector<asset::ImageHandle> images{};
 
         for ( const auto &picture: pictures ) {
             images.push_back( asset::LoadTextureImage( picture ) );
         }
 
-        const auto light{ images.size() == 1 ? asset::MeasureSkyIlluminance( *images.front() )
-                                             : asset::MeasureSkyIlluminance( *images.front(), eastl::span<const asset::ImageHandle>{ images }.subspan( 1 ) ) };
+        const bool isPanorama{ images.size() == 1 };
+        const auto sides{ eastl::span<const asset::ImageHandle>{ images }.subspan( 1 ) };
+        const auto light{ isPanorama ? asset::MeasureSkyIlluminance( *images.front() ) : asset::MeasureSkyIlluminance( *images.front(), sides ) };
 
-        // A value of 1 in the picture is 1 / kPhotometricScale nits.
-        return light && *light > 0.0f ? eastl::make_optional( *light / renderer::kPhotometricScale ) : eastl::nullopt;
+        return SkyLight{
+            // A value of 1 in the picture is 1 / kPhotometricScale nits.
+            .mIlluminance = light && *light > 0.0f ? eastl::make_optional( *light / renderer::kPhotometricScale ) : eastl::nullopt,
+            .mToSun = isPanorama ? asset::FindSkySun( *images.front() ) : asset::FindSkySun( *images.front(), sides ),
+        };
     }
 
-    // The light of a sky's picture at a multiplier of one; nothing while it is measured, or when it can't be.
-    static auto FindSkyIlluminance( const material::SkyboxMaterial &sky ) -> eastl::optional<f32> {
+    // The light of a sky's picture; nothing while it is measured, or when it can't be.
+    static auto FindSkyLight( const material::SkyboxMaterial &sky ) -> SkyLight {
         static ankerl::unordered_dense::map<eastl::string, eastl::shared_ptr<SkyMeasurement>> measurements{};
 
         if ( !sky.HasRequiredTextures() ) {
-            return eastl::nullopt;
+            return {};
         }
 
         const auto pictures{ GetPictures( sky ) };
@@ -237,7 +247,7 @@ namespace mikoto::editor {
 
         for ( const auto &picture: pictures ) {
             if ( picture.IsEmpty() ) {
-                return eastl::nullopt;
+                return {};
             }
 
             key += picture.GetC_Str();
@@ -250,7 +260,7 @@ namespace mikoto::editor {
             measurement = eastl::make_shared<SkyMeasurement>();
 
             threading::TaskService::Get()->ExecuteWorkerTask( [measurement, pictures] {
-                eastl::optional<f32> light{};
+                SkyLight light{};
 
                 try {
                     light = Measure( pictures );
@@ -259,13 +269,16 @@ namespace mikoto::editor {
                 }
 
                 std::lock_guard lock{ measurement->mMutex };
-                measurement->mIlluminance = light;
-                measurement->mIsDone = true;
+                measurement->mLight = light;
             } );
         }
 
         std::lock_guard lock{ measurement->mMutex };
-        return measurement->mIsDone ? measurement->mIlluminance : eastl::nullopt;
+        return measurement->mLight;
+    }
+
+    auto FindSkySun( const material::SkyboxMaterial &sky ) -> eastl::optional<float3> {
+        return FindSkyLight( sky ).mToSun;
     }
 
     auto DrawSkyIlluminance( material::SkyboxMaterial &sky ) -> bool {
@@ -273,12 +286,21 @@ namespace mikoto::editor {
         struct LastSeen {
             f32 mUnit{};
             f32 mLux{};
+            i32 mFrame{};
         };
 
         static ankerl::unordered_dense::map<const material::SkyboxMaterial *, LastSeen> lastSeen{};
 
-        const auto unit{ FindSkyIlluminance( sky ) };
+        const auto unit{ FindSkyLight( sky ).mIlluminance };
         auto scale{ sky.GetAmbientScale() };
+        auto &last{ lastSeen[MKT_ADDRESSOF( sky )] };
+
+        // One that wasn't shown a moment ago may be another sky at the same address: nothing to take over.
+        if ( ImGui::GetFrameCount() - last.mFrame > 1 ) {
+            last = {};
+        }
+
+        last.mFrame = ImGui::GetFrameCount();
 
         if ( !unit ) {
             static constexpr float2 kMultipliers{ 0.0f, 10.0f };
@@ -292,7 +314,6 @@ namespace mikoto::editor {
         }
 
         bool changed{};
-        auto &last{ lastSeen[MKT_ADDRESSOF( sky )] };
 
         if ( last.mUnit > 0.0f && last.mUnit != *unit ) {
             scale = last.mLux / *unit;
@@ -315,7 +336,8 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        last = { .mUnit = *unit, .mLux = lux };
+        last.mUnit = *unit;
+        last.mLux = lux;
 
         if ( changed ) {
             sky.SetAmbientScale( lux / *unit );

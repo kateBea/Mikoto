@@ -77,7 +77,6 @@ namespace mikoto::editor {
             MakeEntry<scene::MeshComponent>( eRendering, "MeshComponent", "Mesh", "component_menu_mesh" ),
             MakeEntry<scene::VideoComponent>( eRendering, "VideoComponent", "Video" ),
             MakeEntry<scene::MaterialComponent>( eRendering, "MaterialComponent", "Physical Material", "component_menu_physical_material" ),
-            MakeEntry<scene::SkyboxMaterialComponent>( eRendering, "SkyboxMaterialComponent", "Skybox Material", "component_menu_skybox_material" ),
             MakeEntry<scene::PostProcessMaterialComponent>( eRendering, "PostProcessMaterialComponent", "Post-Process Material", "component_menu_post_process_material" ),
             MakeEntry<scene::CameraComponent>( eRendering, "CameraComponent", "Camera", "component_menu_camera" ),
             MakeEntry<scene::SpringArmComponent>( eRendering, "SpringArmComponent", "Spring arm", "inspector_spring_arm" ),

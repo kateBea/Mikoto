@@ -700,10 +700,9 @@ namespace mikoto::renderer {
             const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
             params.mShadows = ctx.GetAddress( b.Get<ShadowMapInfo>().mRecordsBuffer );
             params.mShadowCount = b.Get<ShadowMapInfo>().mRecordCount;
-            const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
-            const auto environment{ mScene->GetEnvironmentMaterial() };
 
-            if ( atmosphere || ( mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap && environment ) ) {
+            if ( mScene->HasSky() ) {
+                const bool atmosphere{ mScene->GetSkySource() == scene::SkyLightSource::eAtmosphere };
                 params.mEnvironment = ctx.GetSRV( atmosphere ? lighting.mAtmospherePrefilter : lighting.mPrefilterCubeRT );
                 params.mIrradiance = ctx.GetSRV( lighting.mIrradianceCubeRT );
                 params.mBrdf = ctx.GetSRV( lighting.mBrdfColorTarget );

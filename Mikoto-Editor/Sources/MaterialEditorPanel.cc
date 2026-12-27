@@ -556,8 +556,8 @@ namespace mikoto::editor {
             else if ( selected->HasComponent<scene::TextComponent>() ) {
                 selectedMaterial = selected->GetComponent<scene::TextComponent>().GetMaterial().As<material::IMaterial>();
             }
-            else if ( selected->HasComponent<scene::SkyboxMaterialComponent>() ) {
-                selectedMaterial = selected->GetComponent<scene::SkyboxMaterialComponent>().GetMaterial();
+            else if ( selected->HasComponent<scene::SkyLightComponent>() ) {
+                selectedMaterial = selected->GetComponent<scene::SkyLightComponent>().GetPicture();
             }
         }
 
@@ -570,7 +570,7 @@ namespace mikoto::editor {
                                      ( selected->HasComponent<scene::CloudComponent>() || selected->HasComponent<scene::FogComponent>() ) ) ||
                                  ( dynamic_cast<material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) && selected->HasComponent<scene::PostProcessMaterialComponent>() ) ||
                                  ( dynamic_cast<material::TextMaterial *>( mMaterialResource.GetPtr() ) && selected->HasComponent<scene::TextComponent>() ) ||
-                                 ( dynamic_cast<material::SkyboxMaterial *>( mMaterialResource.GetPtr() ) && selected->HasComponent<scene::SkyboxMaterialComponent>() ) ) };
+                                 ( dynamic_cast<material::SkyboxMaterial *>( mMaterialResource.GetPtr() ) && selected->HasComponent<scene::SkyLightComponent>() ) ) };
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_new", "New" ).c_str() ) ) {
             ImGui::OpenPopup( imgui::widget::LocalizedLabel( "material_editor_new_material_type", "New material type" ).c_str() );
@@ -706,7 +706,9 @@ namespace mikoto::editor {
                         selected->GetComponent<scene::TextComponent>().SetMaterial( clone.As<material::TextMaterial>() );
                     }
                     else if ( dynamic_cast<material::SkyboxMaterial *>( clone.GetPtr() ) ) {
-                        selected->GetComponent<scene::SkyboxMaterialComponent>().SetMaterial( clone );
+                        auto &light{ selected->GetComponent<scene::SkyLightComponent>() };
+                        light.SetSource( scene::SkyLightSource::ePicture );
+                        light.SetPicture( clone );
                     }
                     else if ( dynamic_cast<material::PostProcessMaterial *>( clone.GetPtr() ) ) {
                         selected->GetComponent<scene::PostProcessMaterialComponent>().SetMaterial( clone );

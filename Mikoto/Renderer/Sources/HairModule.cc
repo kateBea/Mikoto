@@ -531,9 +531,7 @@ namespace mikoto::renderer {
             };
 
             // Image-based ambient light, as the terrain decides it.
-            const auto source{ mScene->GetEnvironmentLightingSource() };
-            const bool hasEnvironment{ source == scene::EnvironmentLightingSource::eAtmosphere ||
-                                       ( source == scene::EnvironmentLightingSource::eEnvironmentMap && mScene->GetEnvironmentMaterial() ) };
+            const bool hasEnvironment{ mScene->HasSky() };
 
             const auto &hair{ blackboard.Get<HairModuleInfo>() };
             const auto &shading{ blackboard.Get<GeomShadingModuleInfo>() };

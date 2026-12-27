@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <exception>
-
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <EASTL/string.h>
@@ -29,12 +27,6 @@
 
 #include <Memory/Allocator.hh>
 
-#include <Filesystem/FileSystem.hh>
-
-#include <Assets/AssetRegistryService.hh>
-
-#include <Material/SkyboxMaterial.hh>
-
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 
 #include <Scene/World.hh>
@@ -45,10 +37,10 @@
 
 #include <Panels/LightingPanel.hh>
 
-#include <Application/LightSourceWidgets.hh>
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/SkyProperties.hh>
 
 namespace mikoto::editor {
 
@@ -184,84 +176,49 @@ namespace mikoto::editor {
             return;
         }
 
-        auto& scene{ *mEditorState->mActiveScene };
+        auto &scene{ *mEditorState->mActiveScene };
         ImGui::BeginDisabled( mEditorState->mRuntimeActive );
-        const core::cstr choices[]{
-            MKT_LOC( "lighting_environment_map_ibl" ).c_str(),
-            MKT_LOC( "lighting_scene_lights_only" ).c_str(),
-            MKT_LOC( "lighting_atmosphere_sky_ibl" ).c_str()
-        };
-        core::i32 source{ static_cast<core::i32>( scene.GetEnvironmentLightingSource() ) };
 
-        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_lighting_source", "Lighting source" ) ).c_str(), &source, choices, 3 ) ) {
-            EditSceneSettings( *mEditorState, MKT_LOC( "undo_lighting_source" ), [source]( scene::World &world ) {
-                world.SetEnvironmentLightingSource( static_cast<scene::EnvironmentLightingSource>( source ) );
-            } );
-        }
+        if ( const auto *actor{ scene.GetSkyActor() } ) {
+            DrawSky( *scene.FindByID( actor->GetComponent<scene::TagComponent>().GetGuid() ) );
 
-        ImGui::TextWrapped( MKT_LOC( "lighting_environment_map_and_atmosphere_provide_ambient_lighting_and_reflections_scene" ).c_str() );
-
-        if ( scene.GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere ) {
-            DrawAtmosphere();
-            ImGui::EndDisabled();
-            return;
-        }
-
-        auto environment{ scene.GetEnvironmentMaterial().As<material::SkyboxMaterial>() };
-        ImGui::SeparatorText( MKT_LOC( "lighting_environment_map" ).c_str() );
-
-        if ( environment && environment->HasRequiredTextures() ) {
-            if ( environment->IsType( material::SkyboxType::eEquirectangular ) ) {
-                ImGui::TextWrapped( "%s", environment->GetEquirectangularAsset().GetRef().GetPath().GetC_Str() );
-            }
-            else {
-                ImGui::TextUnformatted( MKT_LOC( "lighting_six_face_cubemap_edit_faces_in_the_skybox_inspector" ).c_str() );
+            if ( scene.GetSkySource() == scene::SkyLightSource::eAtmosphere ) {
+                DrawAtmosphere();
             }
         }
         else {
-            ImGui::TextWrapped( MKT_LOC( "lighting_no_complete_environment_map_choose_a_panorama_below_or_assign" ).c_str() );
-        }
+            ImGui::TextWrapped( "%s", MKT_LOC( "sky_missing" ).c_str() );
 
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "lighting_choose_environment_map", "Choose environment map..." ).c_str() ) ) {
-            try {
-                const std::initializer_list<filesystem::FileDialogPair> filters{
-                    { .mDescription = MKT_LOC( "lighting_environment_panorama" ).c_str(), .mPattern = "hdr,png,jpg,jpeg,ktx2" }
-                };
-                const filesystem::Path path{ filesystem::OpenFileDialog( filters ) };
-
-                if ( !path.IsEmpty() ) {
-                    const auto texture{ asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( path, renderer::rhi::TextureDimension::eTexture2D ) };
-
-                    if ( !texture.IsReady() ) {
-                        mEnvironmentError = MKT_LOC( "lighting_could_not_load_the_environment_map" ).c_str();
-                    }
-                    else {
-                        if ( !environment ) {
-                            auto* entity{ scene.CreateActor( "Environment" ) };
-                            environment = entity->AddComponent<scene::SkyboxMaterialComponent>().GetMaterial().As<material::SkyboxMaterial>();
-                        }
-
-                        environment->SetType( material::SkyboxType::eEquirectangular );
-                        environment->SetEquirectangular( texture );
-                        mEnvironmentError.clear();
-                    }
-                }
-            } catch ( const std::exception& error ) {
-                mEnvironmentError = error.what();
+            if ( ImGui::Button( MKT_LOC( "sky_add" ).c_str() ) ) {
+                AddSkyLight( *mEditorState );
             }
         }
 
-        if ( environment ) {
-            ImGui::BeginDisabled( source != static_cast<core::i32>( scene::EnvironmentLightingSource::eEnvironmentMap ) );
-            ( void )DrawSkyIlluminance( *environment );
-            ImGui::EndDisabled();
-        }
-
-        if ( !mEnvironmentError.empty() ) {
-            ImGui::TextWrapped( "%s", mEnvironmentError.c_str() );
-        }
-
         ImGui::EndDisabled();
+    }
+
+    auto LightingPanel::DrawSky( scene::Actor &actor ) -> void {
+        // As the Inspector records its edits: one step from the first touch of a control to its release.
+        const auto capture{ [this]() -> eastl::optional<ActorSnapshot> {
+            if ( !mEditorState->mActiveScene || !mEditorState->mActiveScene->FindByID( mSkyActor ) ) {
+                return eastl::nullopt;
+            }
+
+            return CaptureActors( *mEditorState->mActiveScene, eastl::span<const u64>{ &mSkyActor, 1 } );
+        } };
+
+        if ( const auto id{ actor.GetComponent<scene::TagComponent>().GetGuid() }; id != mSkyActor ) {
+            mSkyActor = id;
+            mUndoGesture.Reset();
+        }
+
+        mUndoGesture.Begin( mEditorState->mUndo, capture );
+        ImGui::SeparatorText( actor.GetComponent<scene::TagComponent>().GetTag().c_str() );
+        DrawSkyLight( *mEditorState, actor.GetComponent<scene::SkyLightComponent>() );
+
+        mUndoGesture.End( mEditorState->mUndo, capture, [this]( ActorSnapshot before, ActorSnapshot after ) {
+            mEditorState->mUndo.Push( *mEditorState, MKT_LOC( "sky_source" ), eastl::make_unique<ActorSnapshotCommand>( eastl::move( before ), eastl::move( after ) ) );
+        } );
     }
 
     auto LightingPanel::DrawAtmosphere() -> void {

@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <chrono>
+#include <future>
 #include <mutex>
 #include <stdexcept>
 
@@ -75,6 +77,29 @@ namespace mikoto::renderer {
         bool mReady{};
     };
 
+    /** A graph whose shaders are compiling, which can take minutes, and what it will show. */
+    struct ThumbnailRenderer::GraphBuild {
+        // The graph's callbacks hold the passes.
+        eastl::unique_ptr<ThumbnailPasses> mPasses{};
+        eastl::unique_ptr<FrameGraph> mGraph{};
+
+        asset::ModelHandle mModel{};
+        ThumbnailPreviewSettings mSettings{};
+        material::MaterialHandle mMaterial{};
+        core::u32 mWidth{};
+        core::u32 mHeight{};
+
+        std::future<void> mCompilation{}; // Last, so that it ends before the graph goes.
+    };
+
+    static auto StartCompilation( FrameGraph &graph ) -> std::future<void> {
+        return std::async( std::launch::async, [&graph] { graph.Compile(); } );
+    }
+
+    static auto IsFinished( const std::future<void> &compilation ) -> bool {
+        return compilation.wait_for( std::chrono::seconds{ 0 } ) == std::future_status::ready;
+    }
+
     struct ThumbnailRenderer::PostProcessPreview {
         static constexpr auto kResolution{ rhi::RenderResolution::e720P };
 
@@ -84,6 +109,8 @@ namespace mikoto::renderer {
         eastl::unique_ptr<FrameGraph> mGraph{};
         rhi::TextureHandle mSource{};
         FGTextureHandle mOutput{};
+
+        std::future<void> mCompilation{}; // Last, so that it ends before the graph goes.
     };
 
     auto ThumbnailRendererCreateInfo::SetName( eastl::string_view name ) -> ThumbnailRendererCreateInfo & {
@@ -125,6 +152,8 @@ namespace mikoto::renderer {
         // The owning editor waits for the device before destroying its panels
         // and renderers. A submitted graph must not be destroyed early.
         mPreparation.reset();
+        mBuild.reset();
+        mPostProcessBuild.reset();
         mCallback = {};
         mGraph.reset();
         mPasses.reset();
@@ -263,9 +292,11 @@ namespace mikoto::renderer {
                 .Executes( []( RasterContext&, core::Blackboard& ) {
                 } ) );
 
-            graph.Compile();
-
-            mPostProcessPreview = eastl::move( preview );
+            // Poll takes it over; the caller asks again until then.
+            preview->mCompilation = StartCompilation( graph );
+            mPostProcessBuild = eastl::move( preview );
+            mBusy = true;
+            return false;
         }
 
         mError.clear();
@@ -301,6 +332,61 @@ namespace mikoto::renderer {
         mBusy = true;
     }
 
+    // Registration stays on the render thread, where the graph's callbacks run later. Only the shaders are compiled elsewhere.
+    auto ThumbnailRenderer::StartGraphBuild( Preparation &preparation ) -> void {
+        if ( !preparation.mError.empty() ) {
+            MKT_THROW_RUNTIME_ERROR( preparation.mError.c_str() );
+        }
+
+        auto build{ eastl::make_unique<GraphBuild>() };
+        build->mPasses = eastl::move( preparation.mPasses );
+        build->mModel = eastl::move( preparation.mModel );
+        build->mSettings = preparation.mSettings;
+        build->mMaterial = eastl::move( preparation.mMaterial );
+        build->mWidth = preparation.mWidth;
+        build->mHeight = preparation.mHeight;
+
+        mShaderLibrary = RenderSystem::Get().GetShaderLibrary();
+        build->mGraph = FrameGraph::Create( mDevice, mShaderLibrary );
+        build->mGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
+
+        auto &passes{ *build->mPasses };
+        auto &graph{ *build->mGraph };
+        passes.RegisterUpload( graph );
+        passes.RegisterShadows( graph );
+        passes.RegisterPrefilter( graph );
+        passes.RegisterEnvironment( graph );
+        passes.RegisterMaterials( graph );
+        passes.RegisterBloom( graph );
+        passes.RegisterTonemap( graph );
+        passes.RegisterReadback( graph );
+        passes.RegisterSampledOutput( graph );
+
+        build->mCompilation = StartCompilation( graph );
+        mBuild = eastl::move( build );
+    }
+
+    auto ThumbnailRenderer::FinishGraphBuild() -> void {
+        const auto build{ eastl::move( mBuild ) };
+        build->mCompilation.get();
+
+        mGraph = eastl::move( build->mGraph );
+        mPasses = eastl::move( build->mPasses );
+        mPreviewModel = build->mModel;
+        mPreviewAnimation = build->mSettings.mAnimation;
+        mPreviewAnimationRatio = build->mSettings.mAnimationRatio;
+        mWidth = build->mWidth;
+        mHeight = build->mHeight;
+        SubmitPreview( build->mSettings, eastl::move( build->mMaterial ) );
+    }
+
+    auto ThumbnailRenderer::Fail( const eastl::string_view error ) -> void {
+        mError = error;
+        mBusy = false;
+        mCompleted = true;
+        mGraph.reset();
+    }
+
     auto ThumbnailRenderer::Poll() -> void {
         if ( mPreparation ) {
             auto pending{ mPreparation };
@@ -311,40 +397,30 @@ namespace mikoto::renderer {
                 mPreparation.reset();
 
                 try {
-                    if ( !pending->mError.empty() ) {
-                        MKT_THROW_RUNTIME_ERROR( pending->mError.c_str() );
-                    }
-
-                    // Publish completed CPU preparation before issuing work on the renderer thread.
-                    mGraph.reset();
-                    mPasses = eastl::move( pending->mPasses );
-                    mShaderLibrary = RenderSystem::Get().GetShaderLibrary();
-                    mGraph = FrameGraph::Create( mDevice, mShaderLibrary );
-                    mGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
-
-                    mPasses->RegisterUpload( *mGraph );
-                    mPasses->RegisterShadows( *mGraph );
-                    mPasses->RegisterPrefilter( *mGraph );
-                    mPasses->RegisterEnvironment( *mGraph );
-                    mPasses->RegisterMaterials( *mGraph );
-                    mPasses->RegisterBloom( *mGraph );
-                    mPasses->RegisterTonemap( *mGraph );
-                    mPasses->RegisterReadback( *mGraph );
-                    mPasses->RegisterSampledOutput( *mGraph );
-                    mGraph->Compile();
-
-                    mPreviewModel = pending->mModel;
-                    mPreviewAnimation = pending->mSettings.mAnimation;
-                    mPreviewAnimationRatio = pending->mSettings.mAnimationRatio;
-                    mWidth = pending->mWidth;
-                    mHeight = pending->mHeight;
-                    SubmitPreview( pending->mSettings, eastl::move( pending->mMaterial ) );
+                    StartGraphBuild( *pending );
                 } catch ( const std::exception &error ) {
-                    mError = error.what();
-                    mBusy = false;
-                    mCompleted = true;
-                    mGraph.reset();
+                    Fail( error.what() );
                 }
+            }
+        }
+
+        if ( mBuild && IsFinished( mBuild->mCompilation ) ) {
+            try {
+                FinishGraphBuild();
+            } catch ( const std::exception &error ) {
+                Fail( error.what() );
+            }
+        }
+
+        if ( mPostProcessBuild && IsFinished( mPostProcessBuild->mCompilation ) ) {
+            auto build{ eastl::move( mPostProcessBuild ) };
+            mBusy = false;
+
+            try {
+                build->mCompilation.get();
+                mPostProcessPreview = eastl::move( build );
+            } catch ( const std::exception &error ) {
+                mError = error.what();
             }
         }
 

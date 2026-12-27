@@ -281,10 +281,7 @@ namespace mikoto::renderer {
                 };
 
                 // As the terrain takes it ( TerrainModule::UploadSurfaces ).
-                const auto source{ mScene->GetEnvironmentLightingSource() };
-
-                if ( source == scene::EnvironmentLightingSource::eAtmosphere ||
-                     ( source == scene::EnvironmentLightingSource::eEnvironmentMap && mScene->GetEnvironmentMaterial() ) ) {
+                if ( mScene->HasSky() ) {
                     parameters.mIrradiance = context.GetSRV( shading.mIrradianceCubeRT );
                     parameters.mIrradianceSampler = context.GetSampler( shading.mSkyboxCubeSampler );
                     parameters.mAmbient = mScene->GetEnvironmentIntensity();

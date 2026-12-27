@@ -190,36 +190,6 @@
     },
     {
       "Type": 0,
-      "ID": 4,
-      "TagComponent": {
-        "Name": "Daylight HDR skybox ( Animation Playground )",
-        "Visibility": true
-      },
-      "TransformComponent": {
-        "Position": [
-          0,
-          0.1,
-          0
-        ],
-        "Rotation": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ],
-        "Uniform Scale": false
-      },
-      "Children": [],
-      "SkyboxMaterialComponent": {
-        "MaterialPath": "../../Shared/Materials/Playground_Environment.mktmtl"
-      }
-    },
-    {
-      "Type": 0,
       "ID": 5,
       "TagComponent": {
         "Name": "HUD",

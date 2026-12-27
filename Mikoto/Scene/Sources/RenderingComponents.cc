@@ -840,7 +840,7 @@ namespace mikoto::scene {
     }
 
     auto SkyLightComponent::SetSource( SkyLightSource source ) -> void {
-        mSource = source == SkyLightSource::eEnvironmentMap ? source : SkyLightSource::eAtmosphere;
+        mSource = source < SkyLightSource::eCount ? source : SkyLightSource::eAtmosphere;
     }
 
     auto SkyLightComponent::GetSource() const -> SkyLightSource {
@@ -879,28 +879,16 @@ namespace mikoto::scene {
         return mOcclusionSamplesPerFrame;
     }
 
-    auto SkyLightComponent::SetEnvironmentMaterial( material::MaterialHandle material ) -> void {
+    auto SkyLightComponent::SetPicture( material::MaterialHandle material ) -> void {
         if ( material && !dynamic_cast<material::SkyboxMaterial *>( material.GetPtr() ) ) {
-            MKT_THROW_RUNTIME_ERROR( "A skylight requires a skybox material." );
+            MKT_THROW_RUNTIME_ERROR( "A sky's picture is a skybox material." );
         }
 
-        mEnvironmentMaterial = eastl::move( material );
+        mPicture = eastl::move( material );
     }
 
-    auto SkyLightComponent::GetEnvironmentMaterial() const -> material::MaterialHandle {
-        return mEnvironmentMaterial;
-    }
-
-    auto SkyboxMaterialComponent::GetMaterial() const -> material::MaterialHandle {
-        return mMaterial;
-    }
-
-    auto SkyboxMaterialComponent::SetMaterial( material::MaterialHandle material ) -> void {
-        if ( !dynamic_cast<material::SkyboxMaterial *>( material.GetPtr() ) ) {
-            return;
-        }
-
-        mMaterial = material;
+    auto SkyLightComponent::GetPicture() const -> material::MaterialHandle {
+        return mPicture;
     }
 
     auto VideoComponent::SetClip( const asset::AssetRef<asset::VideoClip> &clip ) -> void {

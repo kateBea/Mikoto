@@ -848,9 +848,8 @@ namespace mikoto::renderer {
         // render paths. The optional LDR/debug overlay remains unlit.
         const auto *lighting{ hdr ? &b.Get<GeomShadingModuleInfo>() : nullptr };
         const auto *shadows{ hdr ? &b.Get<ShadowMapInfo>() : nullptr };
-        const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
-        const auto environment{ mScene->GetEnvironmentMaterial() };
-        const bool ibl{ hdr && ( atmosphere || ( mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap && environment ) ) };
+        const bool atmosphere{ mScene->GetSkySource() == scene::SkyLightSource::eAtmosphere };
+        const bool ibl{ hdr && mScene->HasSky() };
         mGraphPayload.Begin();
         eastl::vector<TerrainSurfaceData> surfaces{};
         eastl::vector<core::u64> contents{};

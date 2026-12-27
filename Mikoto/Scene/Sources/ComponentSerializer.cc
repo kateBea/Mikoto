@@ -35,7 +35,6 @@ namespace mikoto::scene {
         "MeshComponent",
         "MaterialComponent",
         "SkyLightComponent",
-        "SkyboxMaterialComponent",
         "PostProcessMaterialComponent",
         "PostProcessVolumeComponent",
         "AnimatorComponent",

@@ -75,8 +75,6 @@ namespace mikoto::editor {
             mRenderer->Initialize();
             mCamera.SetLook( kDefaultViewLook );
 
-            // Text only: no environment light.
-            mScene->SetEnvironmentLightingSource( scene::EnvironmentLightingSource::eSceneLightsOnly );
             ReloadSample();
             mScene->Update( 0.0f );
         } catch ( const std::exception& error ) {

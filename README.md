@@ -89,7 +89,7 @@ For a complete list of third-party libraries and how they are used throughout th
 
 ## The Renderer
 
-The GPU decides what a frame shows and which triangles that takes. The CPU says what changed in the world since the last frame, and records the same few draws no matter how many objects there are. This section follows one frame through the default path for Vulkan and Direct3D 12. OpenGL and Direct3D 11 have a simpler forward renderer of their own.
+The GPU decides what a frame shows and which triangles that takes. The CPU says what changed in the world since the last frame, and records the same few draws no matter how many objects there are.
 
 ### Frame Graph
 

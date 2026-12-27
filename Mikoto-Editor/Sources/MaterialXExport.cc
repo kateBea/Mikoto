@@ -912,6 +912,36 @@ namespace mikoto::editor {
             return { .mNode = created, .mType = result };
         }
 
+        // Base + ( 1 - base ) ( 1 - | normal . view | )^exponent. MaterialX's view direction points the other way, which
+        // makes no difference here.
+        if ( type == kFresnelNode ) {
+            auto normal{ Read( node, kFresnelNormalPin ) };
+
+            if ( normal.mType.empty() ) {
+                normal = geometry( "normal", "vector3" );
+            }
+
+            const auto unit{ Add( "normalize", "vector3" ) };
+            Bind( unit, "in", "vector3", normal );
+            const auto cosine{ Add( "dotproduct", "float" ) };
+            cosine->addInput( "in1", "vector3" )->setConnectedNode( unit );
+            cosine->addInput( "in2", "vector3" )->setConnectedNode( geometry( "viewdirection", "vector3" ).mNode );
+            const auto facing{ Add( "absval", "float" ) };
+            facing->addInput( "in", "float" )->setConnectedNode( cosine );
+            const auto turned{ Add( "subtract", "float" ) };
+            turned->addInput( "in1", "float" )->setValue( 1.0f );
+            turned->addInput( "in2", "float" )->setConnectedNode( facing );
+            const auto power{ Add( "power", "float" ) };
+            power->addInput( "in1", "float" )->setConnectedNode( turned );
+            Bind( power, "in2", "float", Read( node, kFresnelExponentPin ) );
+
+            const auto created{ Add( "mix", "float" ) };
+            Bind( created, "bg", "float", Read( node, kFresnelBasePin ) );
+            created->addInput( "fg", "float" )->setValue( 1.0f );
+            created->addInput( "mix", "float" )->setConnectedNode( power );
+            return { .mNode = created, .mType = "float" };
+        }
+
         // Mikoto's procedurals have their own patterns: MaterialX's nearest noise, scaled the same way.
         if ( type == "Procedural.Noise" || type == "Procedural.Voronoi" ) {
             const bool cellular{ type == "Procedural.Voronoi" };

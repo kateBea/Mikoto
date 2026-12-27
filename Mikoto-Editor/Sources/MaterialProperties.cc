@@ -1211,6 +1211,10 @@ namespace mikoto::editor {
         return settings.mLineWidth > 0.0f ? CheckerboardPattern::eLines : CheckerboardPattern::eSquares;
     }
 
+    auto MakeDefaultCheckerboard() -> material::CheckerboardSettings {
+        return MakeCheckerboard( CheckerboardPattern::eLinesAndSmallSquares );
+    }
+
     // Colors that someone chose stay; those a pattern came with make way for the next one's.
     static auto SetCheckerboardPattern( material::CheckerboardSettings &settings, const CheckerboardPattern pattern ) -> void {
         const auto old{ MakeCheckerboard( GetCheckerboardPattern( settings ) ) };
@@ -1225,6 +1229,14 @@ namespace mikoto::editor {
         settings.mLineWidth = next.mLineWidth * settings.mCellSize;
     }
 
+    // Switched off, and as every material starts.
+    MKT_NODISCARD static auto IsUntouched( const material::CheckerboardSettings &settings ) -> bool {
+        const material::CheckerboardSettings initial{};
+        return !settings.mEnabled && GetCheckerboardPattern( settings ) == CheckerboardPattern::eSquares &&
+               settings.mCellSize == initial.mCellSize && settings.mOffset == initial.mOffset &&
+               settings.mColorA == initial.mColorA && settings.mColorB == initial.mColorB;
+    }
+
     auto DrawSurfaceDetail( SurfaceMaterial &material ) -> bool {
         auto gradient{ material.GetColorGradient() };
         bool changed{ DrawColorGradient( gradient, GradientDomain::eSurface ) };
@@ -1232,7 +1244,7 @@ namespace mikoto::editor {
             material.SetColorGradient( gradient );
         }
         if ( ImGui::CollapsingHeader( MKT_LOC( "material_checkerboard" ).c_str() ) ) {
-            auto checker{ material.GetCheckerboard() };
+            auto checker{ IsUntouched( material.GetCheckerboard() ) ? MakeDefaultCheckerboard() : material.GetCheckerboard() };
             bool edited{};
 
             if ( ImGui::BeginTable( "##Checkerboard", 2, ImGuiTableFlags_SizingStretchSame ) ) {

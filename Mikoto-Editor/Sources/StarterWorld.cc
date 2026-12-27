@@ -15,6 +15,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <Application/EditorPaths.hh>
+#include <Application/MaterialProperties.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Animation/AnimationWorld.hh>
@@ -209,7 +210,7 @@ namespace mikoto::editor {
     static auto PopulatePlayground( scene::World &world, const StarterWorldResources &resources ) -> void {
         using BodyType = scene::RigidBodyComponent::BodyType;
         static constexpr core::f32 kPlaygroundRoughness{ 0.75f };
-        static constexpr core::float4 kPlaygroundWallColor{ 0.42f, 0.5f, 0.6f, 1.0f };// light slate
+        static constexpr core::float4 kPlaygroundWallColor{ 0.093f, 0.102f, 0.114f, 1.0f };// dark slate
         static constexpr core::f32 kPlaygroundCubeSize{ 1.6f };
 
         const auto cube{ GetStarterCube( resources.mCube ) };
@@ -217,9 +218,8 @@ namespace mikoto::editor {
 
         auto *ground{ MakeStarterBox( world, cube, { "Checkerboard ground (Static)", { 0.0f, -0.5f, 0.0f }, { 32.0f, 1.0f, 28.0f },
             { 1.0f, 1.0f, 1.0f, 1.0f }, kPlaygroundRoughness } ) };
-        auto checkerboard{ material::CheckerboardSettings{} };
+        auto checkerboard{ MakeDefaultCheckerboard() };
         checkerboard.mEnabled = true;
-        checkerboard.mCellSize = 1.0f;
         ground->GetComponent<scene::MaterialComponent>().GetMaterial().As<material::SurfaceMaterial>()->SetCheckerboard( checkerboard );
 
         MakeStarterBox( world, cube, { "Back wall / controls", { 0.0f, 1.5f, -13.7f }, { 32.0f, 3.0f, 0.6f }, kPlaygroundWallColor, kPlaygroundRoughness } );

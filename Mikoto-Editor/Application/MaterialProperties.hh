@@ -25,12 +25,20 @@ namespace mikoto::scene {
     class World;
 }
 
-namespace mikoto::material { class SurfaceMaterial; class VolumeMaterial; }
+namespace mikoto::material {
+    class SurfaceMaterial;
+    class VolumeMaterial;
+    struct CheckerboardSettings;
+}
 
 namespace mikoto::editor {
     /** Surface detail shared by the material editor and entity inspector: colour gradient,
      * checkerboard, foliage wind and height mapping. OpenPBR's parameters are DrawOpenPbrProperties. */
     auto DrawSurfaceDetail( material::SurfaceMaterial& material ) -> bool;
+
+    /** The checkerboard a material gets when someone switches it on, still switched off: lines and small squares. */
+    MKT_NODISCARD auto MakeDefaultCheckerboard() -> material::CheckerboardSettings;
+
     auto DrawVolumeMaterial( material::VolumeMaterial& material ) -> bool;
 
     /**

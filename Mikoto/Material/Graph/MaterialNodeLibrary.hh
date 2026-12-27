@@ -194,6 +194,12 @@ namespace mikoto::material::graph {
     inline constexpr eastl::string_view kEyeIrisPin{ "Iris" };
     inline constexpr eastl::string_view kEyeNormalPin{ "Normal" };
 
+    /** How far a surface turns away from the viewer: Base where it faces them, 1 at its outline. */
+    inline constexpr eastl::string_view kFresnelNode{ "Utility.Fresnel" };
+    inline constexpr eastl::string_view kFresnelExponentPin{ "Exponent" };
+    inline constexpr eastl::string_view kFresnelBasePin{ "Base" };
+    inline constexpr eastl::string_view kFresnelNormalPin{ "Normal" };
+
     // Node types the compiler handles itself.
     inline constexpr eastl::string_view kFunctionCallNode{ "Function.Call" };
     inline constexpr eastl::string_view kCollectionScalarNode{ "Parameter.CollectionScalar" };

@@ -233,6 +233,25 @@ namespace mikoto::material::graph {
         context.mOutputs.push_back( context.mBuilder.Swizzle( context.mOutputs.front(), "a" ) );
     }
 
+    // Schlick's shape ( 1994 ) with an exponent of one's own:
+    //
+    //   base + ( 1 - base ) ( 1 - | n . v | )^exponent
+    //
+    // The two sides of a thin surface look alike.
+    static auto EmitFresnel( NodeEmitContext &context ) -> void {
+        auto &builder{ context.mBuilder };
+        const auto exponent{ context.mInputs[0] };
+        const auto base{ context.mInputs[1] };
+        const auto normal{ context.mInputs[2] };
+
+        const auto unary{ [&builder]( IROp op, IRValue a ) { return builder.Emit( op, eastl::array{ a } ); } };
+        const auto binary{ [&builder]( IROp op, IRValue a, IRValue b ) { return builder.Emit( op, eastl::array{ a, b } ); } };
+
+        const auto facing{ unary( IROp::eAbsolute, binary( IROp::eDot, unary( IROp::eNormalize, normal ), builder.Input( I::eCameraVector ) ) ) };
+        const auto turned{ binary( IROp::ePower, unary( IROp::eSaturate, unary( IROp::eOneMinus, facing ) ), exponent ) };
+        context.mOutputs.push_back( builder.Emit( IROp::eLerp, eastl::array{ base, builder.Constant( Value::Float( 1.0f ) ), turned } ) );
+    }
+
     // Air to aqueous humor.
     static constexpr core::f32 kEyeRefraction{ 1.0f / 1.336f };
 
@@ -562,6 +581,9 @@ namespace mikoto::material::graph {
                 { Pin( "A", T::eClosure ), Pin( "B", T::eClosure ) }, { Out( "Shader", T::eClosure ) }, &EmitOp<IROp::eAddClosure> },
 
             // Utility
+            { kFresnelNode, "Fresnel", C::eUtility, kShaded | kParticle,
+                { Pin( kFresnelExponentPin, T::eFloat, Value::Float( 5.0f ) ), Pin( kFresnelBasePin, T::eFloat ), FromInput( kFresnelNormalPin, T::eFloat3, I::eWorldNormal ) },
+                { Out( "Result", T::eFloat ) }, &EmitFresnel },
             { kRerouteNode, "Reroute", C::eUtility, kAllDomains, { Number( "In" ) }, { Out( "Out" ) }, &EmitIdentity },
 
             // Functions: their pins come from the function's group interface.

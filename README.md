@@ -91,27 +91,6 @@ For a complete list of third-party libraries and how they are used throughout th
 
 The GPU decides what a frame shows and which triangles that takes. The CPU says what changed in the world since the last frame, and records the same few draws no matter how many objects there are. This section follows one frame through the default path for Vulkan and Direct3D 12. OpenGL and Direct3D 11 have a simpler forward renderer of their own.
 
-```mermaid
-flowchart TB
-    subgraph World[1. Once per world]
-        direction LR
-        A[Upload what changed] --> B[Skin and deform] --> C[Simulate water, smoke and hair]
-    end
-    subgraph Visible[2. What is visible]
-        direction LR
-        D[Cull and draw what<br/>was visible last frame] --> E[Build the depth pyramid] --> F[Cull again and draw<br/>what was missed]
-    end
-    subgraph Light[3. Light]
-        direction LR
-        G[Materials from the<br/>visibility buffer] --> H[Shadows] --> I[Indirect light<br/>and occlusion] --> J[Shading]
-    end
-    subgraph Picture[4. The picture]
-        direction LR
-        K[Fog, water and glass] --> L[Anti-aliasing] --> M[Lens, bloom and exposure] --> N[Tone mapping<br/>and interface]
-    end
-    World --> Visible --> Light --> Picture
-```
-
 ### Frame Graph
 
 Every pass is a node of a frame graph. A pass declares which textures and buffers it reads and writes, and at which stage, but it never places a barrier. From these declarations the graph finds the dependencies between the passes and drops the ones whose results nobody uses. Each remaining pass moves to the earliest place its dependencies allow, so that independent passes stand together and share their barriers, and several passes in a row that read the same resource only wait once.

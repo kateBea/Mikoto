@@ -1,6 +1,6 @@
 # Mikoto Features
 
-Mikoto is an experimental C++20 game engine and editor under active development.
+Mikoto is an experimental C++26 game engine and editor under active development.
 This checklist describes the current implementation, rather than feature parity
 between every graphics backend or a guarantee of production readiness.
 
@@ -31,27 +31,35 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Separate Scene and Game cameras/views
 - [x] Spring arm follow camera (Unreal's Spring Arm): a component on the camera actor that follows a target over one shoulder, with zoom range, pivot height near/far, auto shoulder swap, a sphere-swept collision test against static colliders, follow lag, an aim framing (closer, tighter, narrower field of view) and a screen-centre aim point for scripts; `SpringArm` in C#, Lua and C++ (EXPERIMENTAL)
 - [x] Camera render-to-texture through `TextureRenderComponent`: independent raster/path-traced captures, selectable resolution, 30/60/120 FPS capture limits, Base Color or Emissive material overrides, and serialized camera references/settings (EXPERIMENTAL; Vulkan/D3D12, compatible GPU required for path tracing)
-- [x] MSAA (EXPERIMENTAL; sample counts depend on backend/device support)
+- [x] MSAA with a resolve that keeps bright edges smooth, and coverage for cut-out leaves
 - [x] Infinite editor grid
-- [ ] Deferred lighting renderer (the existing G-buffer/prepass does not constitute deferred lighting)
-- [ ] Dedicated transfer and compute queues in Vulkan and Direct3D 12
-- [ ] Async compute scheduling and synchronization
-- [ ] Order-independent transparency (evaluate per-pixel linked lists)
+- [x] Two shading paths to choose from: Clustered Forward, and Deferred with a visibility buffer and one packed surface per pixel
+- [x] One light grid ( clusters 64 pixels wide, 32 slices deep ) for meshes, terrain, grass, hair, water, fog and decals
+- [x] Dedicated transfer and compute queues in Vulkan and Direct3D 12
+- [x] Async compute scheduled by the frame graph
+- [x] Order-independent transparency ( AVBOIT )
 - [ ] Height, bump, displacement and parallax mapping
 - [ ] Improve the renderer's dedicated 2D rendering path
-- [ ] Hi-Z occlusion culling
-- [ ] Automatic mesh LOD selection and generation
+- [x] Occlusion culling against last frame's depth and this one's
+- [x] Levels of detail made on import, chosen by their error on screen, for the camera and for shadows; levels from a file ( `_LOD1` )
+- [x] Far trees as lit cards with photos from many directions, baked by a click or on import, also for the cells of a world partition that aren't loaded
+- [x] Virtual geometry: clusters chosen by their error on screen, streamed, for solid, cut-out and swaying meshes, plants stored as building blocks, far crowns as voxels (EXPERIMENTAL; mesh shaders)
+- [x] Your own shaders without rebuilding the engine: compute, materials, screen effects and passes of a script's own from C#, Lua and C++, reloaded when saved; demo Shader Lab
 - [x] Projected decals: boxes binned in the light clusters and applied to the surface before lighting (colour, normal, roughness, metallic, occlusion, emission), with sort order, decal layers, angle/depth/distance fades, `.mktdecal` assets, editor placement with box handles, runtime spawning from scripts, atlas frames and flipbooks, per-material decal response, terrain and transparent receivers, and the same decals in ray tracing and the path tracer; material decals (a surface material evaluated in decal space) through a compute DBuffer in raster; mesh decals blended over the surface beneath or drawn through the DBuffer; a decal cluster heatmap and binning statistics (EXPERIMENTAL)
 - [x] Grass: blades or custom meshes generated on the GPU from the terrain patches in view, with a density budget, wind, per-layer placement and settings, a far look in the terrain's material, and grass in ray tracing
 - [ ] Foliage placement tools (trees, bushes, rocks)
-- [ ] Fur rendering
+- [x] Strand hair and fur: grooms, a hair material, light scattering between strands, shadows, wind, and cards for far away
+- [x] Skin with light that spreads below the surface, and eyes with a cornea, an iris and light gathering on it; demo Portrait
+- [x] Fog with even, height and local volumes, lit by all lamps, one with the haze of the atmosphere
+- [x] Smoke, fire, steam and dust: simulated on the GPU or played from OpenVDB files; demo Smoke Lab
+- [x] Weather: rain, snow, sand, wet ground, puddles, tracks in snow, mist, lightning, from place to place and over time; demo Weather Cycle
 - [x] Sea and lakes: an FFT ocean (JONSWAP, TMA and Phillips spectra, waves spread by wavelength, swell) with foam that grows on crests and fades behind them, light through thin crests, caustics from the waves, shore waves, ripples and wakes, and an underwater view with its own look per water
 - [x] Sea states: calm, breeze, rough and storm built in, `.mktsea` assets, and blending from one to another without a break in the waves; a Water panel with a wave profile and debug views, and wind and swell arrows in the viewport
 - [x] Rivers along splines: width, depth, speed and foam, falls as sheets of water, ends that turn into the lake or sea they meet, a bed carved into the terrain, and a flow baked from a shallow-water simulation around rocks and bends
 - [x] Dry areas that keep water out of a boat's hull or a room below the sea: surface, underwater view and buoyancy stop at them
 - [x] Water in ray tracing and the path tracer: infinite oceans and rivers with the same waves and foam as raster
 - [x] Script classes `Water` (surface, foam and current at a position, sea states) and `DryArea`; demos Sea States and River
-- [ ] Visibility buffer
+- [x] Visibility buffer
 - [ ] General split-screen/camera compositing workflow
 - [ ] Complete OpenGL and Direct3D 11 backend parity (backend code exists)
 
@@ -78,13 +86,23 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Cascaded directional shadows
 - [x] Alpha-masked shadow casters
 - [x] Shadow caster culling and configurable shadow quality
+- [x] Terrain as a shadow caster, and casters at any distance toward the sun
+- [x] Lamps' shadow maps in one texture, sized by importance and kept while nothing in reach moves; area lights cast too
+- [x] Contact shadows, and shadows that get softer the farther they fall ( High and Ultra )
 - [x] HDR skyboxes and environment lighting
 - [x] Image-based lighting with irradiance, prefiltered specular environment maps and a BRDF lookup
-- [x] Atmospheric scattering and aerial perspective (EXPERIMENTAL; no volumetric clouds)
-- [x] Screen-space ambient occlusion (SSAO)
-- [x] Hardware ray-traced shadows, reflections and global illumination (EXPERIMENTAL; compatible GPU required)
+- [x] Atmospheric scattering and aerial perspective
+- [x] Volumetric clouds that cast shadows and follow the weather
+- [x] Screen-space ambient occlusion: SSAO, GTAO and CORTAO; reflections have an occlusion of their own
+- [x] Screen-space reflections
+- [x] Hardware ray-traced shadows, reflections and bounced light (EXPERIMENTAL; compatible GPU required)
+- [x] Many lamps with ray-traced shadows for one ray per pixel ( ReSTIR )
+- [x] Virtual shadow maps for the sun (EXPERIMENTAL)
+- [x] Bounced light without ray tracing: probe volumes baked in the editor
 - [x] Separate ray-tracing shader tables with explicit record selection, setup-time builds and command-context binding (Vulkan 1.3 / D3D12)
-- [x] Progressive path tracing with sample and bounce controls (EXPERIMENTAL)
+- [x] Progressive path tracing with sample and bounce controls, spectral rendering and resampling ( ReSTIR DI, GI and PT ) (EXPERIMENTAL)
+- [x] Denoisers side by side: NRD, OIDN and DLSS Ray Reconstruction
+- [x] Lights in kelvin, presets for lamps, suns, skies and glowing surfaces, and sky pictures set in lux
 - [x] Area lights
 - [x] Ray-traced ambient occlusion (RTAO)
 - [ ] Coloured/translucent shadow transmission
@@ -92,23 +110,24 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Reflection probes: box and sphere probes captured with the full scene renderer into prefiltered cubemaps, with separate influence and proxy volumes, parallax correction, priority and blend distance, Baked or Realtime ( on load, every frame one face at a time, or via scripting ), used by forward, visibility-buffer, transparent, subsurface, terrain and water shading in place of the sky; viewport volume drawing and the `ReflectionProbe` script class (EXPERIMENTAL; specular only, captured at load rather than saved to disk)
 - [ ] Planar reflections
 - [ ] Ambient occlusion volumes
-- [ ] Volumetric clouds and a weather system
+- [x] Sky visibility for volumes and reflection probes: how much of the sky's light comes into a room
 - [ ] Complete physically based camera/lens simulation for path-traced depth of field
 
 ## Post processing
 
-- [x] Tone mapping with selectable operators
-- [x] Exposure and gamma controls
-- [x] Configurable bloom
-- [x] Cinematic raster depth of field (EXPERIMENTAL; foreground reconstruction needs further work)
+- [x] Tone mapping: ACES 2.0, AgX, Gran Turismo 7, Khronos PBR Neutral, Uncharted 2, Reinhard and linear, all on one middle grey; HDR10 output
+- [x] Exposure in EV100: automatic, fixed, or from aperture, shutter and ISO, with a curve that keeps night dark
+- [x] Local exposure: dark and bright parts of a picture brought closer together
+- [x] Light meter, exposure in false colors, and a color chart
+- [x] Bloom as a lens spreads light, or as a glow over a threshold
+- [x] Cinematic raster depth of field with bokeh sprites and autofocus on a distance, an actor or a point of the picture
 - [x] Physical lens controls: filmback, focal length, aperture, focus distance and diaphragm shape
 - [x] Depth-of-field quality settings and focus-layer visualization
 - [x] Chromatic aberration with intensity and direction controls
 - [x] Selection outlines using jump flooding
-- [x] Automatic exposure/eye adaptation
 - [ ] LUT colour grading and expanded colour correction
-- [ ] Motion blur
-- [ ] FXAA, SMAA and temporal anti-aliasing
+- [x] Motion blur by shutter angle
+- [x] Temporal anti-aliasing (TAA), SMAA and DLAA
 - [ ] Dedicated SSAA resolve/downsampling mode
 - [ ] Temporal upscaling
 - [ ] Lens flare, lens dirt, film grain, vignette and lens distortion (placeholder passes)
@@ -125,12 +144,11 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Serialized emitter recipes and `.mktpart` presets
 - [x] Particle effects with multiple emitters.
 - [x] Optional GPU compute particle simulation and depth sorting (experimental; CPU/GPU selector in the Renderer panel)
-- [ ] Textured particles, flipbooks and mesh particles
+- [x] Textured particles, flipbooks, sprites lit from six sides, and mesh particles
 - [ ] Particle collisions, lighting and shadows
 - [ ] Soft intersections with scene depth
 - [ ] Unified sorting of particles and transparent meshes
-- [ ] Particle integration into the bloom/depth-of-field chain
-- [ ] Smoke
+- [x] Particles in bloom and depth of field
 
 ## HUD and text
 
@@ -163,7 +181,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Scene viewport and Game preview
 - [x] Play, pause and simulation workflows
 - [x] Object picking, selection and transform gizmos
-- [x] Outlines from OutlineComponent ( groups, widths, through or hidden behind objects ) and the editor's selection, with antialiased silhouettes and separable jump flood with MSAA
+- [x] Outlines from OutlineComponent ( groups, widths, fading, through or hidden behind objects ) and the editor's selection, with antialiased silhouettes and separable jump flood with MSAA
 - [x] Inspector editing for scene components
 - [x] Content browser with filtering, thumbnails and drag-and-drop workflows
 - [x] Prefab creation/instantiation and a prefab browser (editing workflows remain limited)
@@ -201,7 +219,8 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Clip settings (`.mktclips`): events scripts hear (`OnAnimationEvent`), curves, root motion that moves the actor or its character controller
 - [x] Float, integer, boolean and trigger parameters with transition conditions
 - [x] Animation Graph panel: live character, clips to drag in, parameters as controls, blend space plane, copy and paste, undo, running nodes lit up in Play
-- [x] Keyframe timeline for transforms and light colour/intensity
+- [x] Sequencer: `.mktsequence` files with tracks for actors, cameras, clips, sound, events, subtitles and any property, sections with eases, curves, recording from Play, and rendering to video; demo Short Film
+- [x] Camera director: cameras with priorities and blends, for play and cutscenes alike
 - [x] Rigs (`.mktrig`) with a Rig panel: named goals and chains, solvers for limbs, looking, feet on uneven ground, body and long chains; a person's skeleton sets itself up. Goals follow actors from the Inspector or scripts
 - [x] Retargeting: a graph plays its clips on characters with another skeleton
 - [x] Demo Character Lab
@@ -223,7 +242,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Fly-camera and first-person C# examples
 - [x] Native C++ engine/application development
 - [x] Keyboard, mouse and clipboard input
-- [ ] Native C++ scripting with script loading and hot reload
+- [x] Native C++ scripting with hot reload
 - [ ] Complete gamepad/controller input API
 - [ ] Input action maps and rebinding UI
 
@@ -275,8 +294,8 @@ the next priorities from longer-term candidates; release versions are not assign
 - [ ] Jolt GPU strand-hair simulation and rendering integration
 - [x] Rigid-body buoyancy on the rendered waves, with a river's current
 - [ ] Wind simulation
-- [ ] Physics snapshots, deterministic replay and state restoration (current stepping uses bounded frame delta and collision substeps, without a fixed-tick accumulator)
-- [ ] End-to-end double-precision large-world physics (scene transforms and physics conversions currently use floats)
+- [x] A second engine, Box3D, chosen per scene, with positions in double precision, recording and exact replay (EXPERIMENTAL)
+- [x] Destruction: meshes cut into pieces in the editor, that break from hits, blasts and their own weight; demo Demolition
 
 ## Audio
 
@@ -315,12 +334,12 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Parallel block compression with configurable worker count
 - [x] Texture compression benchmark/debug layer
 - [ ] Complete the asset HDR image processor: load an equirectangular HDR image from a file path and project it onto six cubemap faces (initial implementation reference: [ivarout/HdriToCubemap](https://github.com/ivarout/HdriToCubemap)).
-- [ ] General BC1–BC5 import compression options
-- [ ] Full mip-chain generation/storage in the compressed import cache
+- [x] Quick, balanced and best texture compression; packaged games get the best
+- [x] Textures cooked with all of their mips
 - [ ] General KTX2 cubemap/array, supercompression and Basis transcoding support
 - [ ] Native compressed DDS upload preservation through the import/cache path
 - [x] Initial asynchronous model residency requests, bounded import scheduling, pending scene roots and unused-model cache eviction
-- [ ] Complete asset streaming and residency-budget management (texture mip/mesh LOD streaming, byte-budget admission and reclaimable geometry remain pending)
+- [x] Textures streamed by what the picture needs, within a memory limit
 
 ## Networking
 
@@ -328,9 +347,10 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] HTTP/HTTPS utilities with OpenSSL support
 - [x] GameNetworkingSockets 1.6.0 exposed through the Networking module
 - [x] Direct access to GameNetworkingSockets connections/messages (application-owned initialization, callbacks and shutdown)
-- [ ] Mikoto-level multiplayer session and replication APIs
-- [ ] Networked entity ownership, RPCs and state synchronization
-- [ ] Prediction, reconciliation and interpolation
+- [x] Games for up to 16 players: the server decides, over addresses or the local network, with or without a window; demo Arena
+- [x] Actors that travel, properties and script fields that follow by marking them, and calls to the server or to players, in C#, Lua and C++
+- [x] Prediction of your own character, smooth movement of the others, and hits judged by what the shooter saw
+- [x] Several players in the editor with *Play with*, with delay and loss to test, and a Network panel
 - [ ] Matchmaking/lobbies and application-provided P2P signaling
 - [ ] Steamworks integration (GameNetworkingSockets alone does not provide this)
 
@@ -346,7 +366,8 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Logging, assertions, file utilities and file watching
 - [x] Custom memory allocators and reference-counted resources
 - [x] CPU instrumentation and optional Tracy profiling
-- [x] GPU queries/statistics, frame-graph statistics and pass visualization
+- [x] GPU profiler: an overlay on the picture and a window with a timeline per queue, history, and before and after; RenderDoc, PIX and Nsight started from the editor
+- [x] Frame-graph statistics and pass visualization
 - [x] Frustum, cascade, physics and depth-of-field debug views
 - [ ] Editor game-export wizard and complete shipping/deployment workflow
 - [ ] macOS/Metal support

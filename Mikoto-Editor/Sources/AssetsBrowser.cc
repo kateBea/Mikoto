@@ -330,6 +330,7 @@ namespace mikoto::editor {
 
         if ( scan->mReady ) {
             mEntries = eastl::move( scan->mEntries );
+            mIsShownStale = true;
             mMessage = scan->mError;
             mScan.reset();
         }
@@ -348,6 +349,7 @@ namespace mikoto::editor {
         mSinceCount = 0.0f;
         mCountedScene = scene;
         mUsers.clear();
+        mIsShownStale |= mSceneOnly;
 
         if ( !scene ) {
             return;
@@ -363,7 +365,14 @@ namespace mikoto::editor {
             const auto &source{ material::GetMaterialSourcePath( *material ) };
 
             if ( !source.IsEmpty() ) {
-                mUsers[GetMaterialKey( source )].push_back( as<u64>( tag.GetGuid() ) );
+                // Making a key asks the file system: once per file.
+                auto &key{ mKeys[eastl::string{ source.GetPath() }] };
+
+                if ( key.empty() ) {
+                    key = GetMaterialKey( source );
+                }
+
+                mUsers[key].push_back( as<u64>( tag.GetGuid() ) );
             }
         }
     }
@@ -408,6 +417,7 @@ namespace mikoto::editor {
         if ( ImGui::BeginCombo( "##Type", preview.c_str() ) ) {
             if ( ImGui::Selectable( allTypes.c_str(), mTypeFilter == 0 ) ) {
                 mTypeFilter = 0;
+                mIsShownStale = true;
             }
 
             for ( i32 index{}; index < as<i32>( eastl::size( kMaterialKinds ) ); ++index ) {
@@ -415,6 +425,7 @@ namespace mikoto::editor {
 
                 if ( ImGui::Selectable( imgui::widget::LocalizedLabel( kind.mKey, kind.mFallback ).c_str(), mTypeFilter == index + 1 ) ) {
                     mTypeFilter = index + 1;
+                    mIsShownStale = true;
                 }
             }
 
@@ -427,6 +438,7 @@ namespace mikoto::editor {
 
         if ( ImGui::InputTextWithHint( "##Filter", filterHint.c_str(), mFilter.InputBuf, IM_ARRAYSIZE( mFilter.InputBuf ) ) ) {
             mFilter.Build();
+            mIsShownStale = true;
         }
 
         const auto sceneLabel{ imgui::widget::LocalizedLabel( "materials_browser_scene_only", "In this scene" ) };
@@ -435,7 +447,9 @@ namespace mikoto::editor {
         // The row's right edge in window coordinates, which SameLine's offset counts from.
         const f32 rowRight{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
 
+        const bool wasSceneOnly{ mSceneOnly };
         DrawInlineSwitch( sceneLabel, mSceneOnly );
+        mIsShownStale |= mSceneOnly != wasSceneOnly;
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "materials_browser_scene_only_help" ).c_str() );
 
         ImGui::SameLine( eastl::max( rowRight - buttonWidth, ImGui::GetCursorPosX() ) );
@@ -561,24 +575,33 @@ namespace mikoto::editor {
         ImGui::Dummy( ImVec2{ 0.0f, kCardPadding + rowMargin } );
     }
 
-    auto MaterialsBrowserPanel::DrawGrid() -> void {
-        eastl::vector<const MaterialBrowserEntry *> shown{};
-        shown.reserve( mEntries.size() );
+    auto MaterialsBrowserPanel::UpdateShown() -> void {
+        if ( !mIsShownStale ) {
+            return;
+        }
 
-        for ( const auto &entry: mEntries ) {
+        mIsShownStale = false;
+        mShown.clear();
+
+        for ( usize index{}; index < mEntries.size(); ++index ) {
+            const auto &entry{ mEntries[index] };
             const bool typeMatches{ mTypeFilter == 0 || entry.mType == kMaterialKinds[mTypeFilter - 1].mType };
             const auto searchText{ string::Format( "{} {}", entry.mName, entry.mPath.GetC_Str() ) };
 
             if ( typeMatches && ( !mSceneOnly || GetUsers( entry ) ) && mFilter.PassFilter( searchText.c_str() ) ) {
-                shown.push_back( &entry );
+                mShown.push_back( index );
             }
         }
+    }
+
+    auto MaterialsBrowserPanel::DrawGrid() -> void {
+        UpdateShown();
 
         if ( ImGui::BeginChild( "MaterialGrid", ImVec2{ 0.0f, 0.0f } ) ) {
             if ( mScan && mEntries.empty() ) {
                 ImGui::TextDisabled( "%s", MKT_LOC( "materials_browser_scanning" ).c_str() );
             }
-            else if ( shown.empty() ) {
+            else if ( mShown.empty() ) {
                 const bool filtered{ mFilter.IsActive() || mTypeFilter != 0 || mSceneOnly };
                 ImGui::TextDisabled( "%s", MKT_LOC( filtered ? "materials_browser_no_matching" : "materials_browser_no_materials" ).c_str() );
             }
@@ -591,11 +614,21 @@ namespace mikoto::editor {
                 const f32 size{ GetCardThumbnailSize( availableWidth, columns ) };
 
                 if ( ImGui::BeginTable( "Materials", columns, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings ) ) {
-                    for ( const auto *entry: shown ) {
-                        ImGui::TableNextColumn();
-                        ImGui::PushID( entry->mKey.c_str() );
-                        DrawCard( *entry, size );
-                        ImGui::PopID();
+                    // A project can have thousands of materials: only the rows in view are drawn, all of one height.
+                    const auto perRow{ as<usize>( columns ) };
+                    ImGuiListClipper clipper{};
+                    clipper.Begin( as<i32>( ( mShown.size() + perRow - 1 ) / perRow ) );
+
+                    while ( clipper.Step() ) {
+                        const auto last{ eastl::min( as<usize>( clipper.DisplayEnd ) * perRow, mShown.size() ) };
+
+                        for ( auto place{ as<usize>( clipper.DisplayStart ) * perRow }; place < last; ++place ) {
+                            const auto &entry{ mEntries[mShown[place]] };
+                            ImGui::TableNextColumn();
+                            ImGui::PushID( entry.mKey.c_str() );
+                            DrawCard( entry, size );
+                            ImGui::PopID();
+                        }
                     }
 
                     ImGui::EndTable();
@@ -623,6 +656,8 @@ namespace mikoto::editor {
             mRoot = root;
             mScan.reset();
             mEntries.clear();
+            mKeys.clear();
+            mIsShownStale = true;
             mSelected = {};
             RefreshLibrary();
         }
@@ -631,7 +666,6 @@ namespace mikoto::editor {
         }
 
         UpdateScan();
-        CountSceneUsers( timeStep );
 
         ImGui::SetNextWindowSize( ImVec2{ 540.0f, 400.0f }, ImGuiCond_FirstUseEver );
 
@@ -640,6 +674,7 @@ namespace mikoto::editor {
             return;
         }
 
+        CountSceneUsers( timeStep );
         mPanelIsHovered = ImGui::IsWindowHovered();
         mPanelIsFocused = ImGui::IsWindowFocused();
 

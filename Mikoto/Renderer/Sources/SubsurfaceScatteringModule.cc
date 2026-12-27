@@ -38,11 +38,11 @@ namespace mikoto::renderer {
             .SetName( name )
             .SetWidth( width )
             .SetHeight( height )
-            .SetFormat( Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( TextureUsageFlagsBits::RenderTarget | TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopySource ) );
     }
 
-    // Fullscreen triangle into one RGBA16F target, shared by scattering and the composite.
+    // Fullscreen triangle into one target, shared by scattering and the composite.
     static auto CreateFullscreenPipeline( FrameGraph& graph, cstr name, cstr shader ) -> FGPipelineHandle {
         return graph.Create( FGPipelineDescription{}
             .SetName( name )
@@ -52,7 +52,7 @@ namespace mikoto::renderer {
             .SetDepthTest( false )
             .SetDepthWrite( false )
             .SetBlendEnable( false )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( shader, FGStageType::ePixel ) );
     }
@@ -202,7 +202,7 @@ namespace mikoto::renderer {
             .SetBlendEnable( false )
             .SetMultisampling( multisampling )
             .SetDepthFormat( Format::eD32 )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
+            .AddColorFormat( shading.mLightFormat )
             .PushShader( "SubsurfaceCompositeMSAA_Vert.slang", FGStageType::eVertex )
             .PushShader( "SubsurfaceCompositeMSAA_Frag.slang", FGStageType::ePixel ) ) };
 

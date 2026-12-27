@@ -48,7 +48,7 @@ SurfaceTargets main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 w
     targets.mSurface = PackSurface( point, false, PackSurfaceEmission( point.mEmission ) );
     targets.mDistance = -ground.mViewPosition.z;
     targets.mNormal = EncodeGuideNormal( point.mNormal );
-    targets.mColor = float4( point.mOpenPbr.mBaseColor, 1.0 );
+    targets.mColor = EncodeGuideColor( point.mOpenPbr.mBaseColor, point.mModel == SurfaceModelUnlit );
     targets.mEmissive = float4( 0.0 );
     return targets;
 }

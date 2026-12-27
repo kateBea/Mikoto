@@ -117,6 +117,30 @@ namespace mikoto::text {
         return "Unknown Language";
     }
 
+    /** The language alone, without a country: "en", "es", "ja" or "zh". */
+    MKT_NODISCARD constexpr auto GetLanguageCode( const ISOLanguage language ) -> eastl::string_view {
+        using enum ISOLanguage;
+
+        switch ( language ) {
+            case ES_ES: return "es";
+            case JA_JP: return "ja";
+            case ZH_CN: return "zh";
+            case EN_US:
+            case EN_GB: break;
+        }
+
+        return "en";
+    }
+
+    /** The code of the language that the interface shows now. */
+    MKT_NODISCARD auto GetCurrentLanguageCode() -> eastl::string_view;
+
+    /**
+     * A font of the system with the characters that Mikoto's own fonts lack in the language shown now.
+     * @returns Empty if the language needs none or the system has none that Mikoto knows.
+     */
+    MKT_NODISCARD auto FindSystemFont() -> filesystem::Path;
+
     /** Where the translations are, and which language to start with. */
     struct LocalizationServiceCreateInfo {
         filesystem::Path mLocalizationBasePath{}; /**< Assets/Localization */

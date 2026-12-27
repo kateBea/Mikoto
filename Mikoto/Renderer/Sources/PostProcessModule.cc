@@ -14,6 +14,7 @@
 
 #include <bit>
 #include <fstream>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -37,6 +38,7 @@
 #include <Math/Random.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/LightUnits.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
@@ -156,37 +158,58 @@ namespace mikoto::renderer {
     MKT_NODISCARD static auto GetViewBloom( const World *scene, const Camera *camera, const BloomSettings &fallback,
         eastl::vector<scene::PostProcessVolumeContribution> &volumes ) -> eastl::optional<BloomSettings> {
         const auto *sceneBloom{ GetSceneMaterialBloom( scene ) };
-        auto base{ sceneBloom ? *sceneBloom : fallback };
-        BloomSettings blended{};
-        blended.mThreshold = 0.0f;
-        blended.mIntensity = 0.0f;
-        blended.mScatter = 0.0f;
-        blended.mRadius = 0.0f;
-        float coverage{};
-        bool hasVolumes{};
+        const auto &base{ sceneBloom ? *sceneBloom : fallback };
+
         scene::CollectPostProcessVolumes( scene, camera, volumes );
+
+        core::f32 coverage{};
+        core::f32 largestWeight{};
+        BloomMethod method{ base.mMethod };
+
         for ( const auto &volume: volumes ) {
-            const auto *material{ dynamic_cast<const material::PostProcessMaterial *>( volume.mMaterial.GetPtr() ) };
-            if ( !material ) {
-                continue;
+            if ( const auto *material{ dynamic_cast<const material::PostProcessMaterial *>( volume.mMaterial.GetPtr() ) } ) {
+                coverage += volume.mWeight;
+
+                if ( volume.mWeight > largestWeight ) {
+                    largestWeight = volume.mWeight;
+                    method = material->GetBloomSettings().mMethod;
+                }
             }
-            const auto &settings{ material->GetBloomSettings() };
-            blended.mThreshold += settings.mThreshold * volume.mWeight;
-            blended.mIntensity += ( material->IsBloomEnabled() ? settings.mIntensity : 0.0f ) * volume.mWeight;
-            blended.mScatter += settings.mScatter * volume.mWeight;
-            blended.mRadius += settings.mRadius * volume.mWeight;
-            coverage += volume.mWeight;
-            hasVolumes |= volume.mWeight > 0.0f;
         }
-        if ( !hasVolumes ) {
+
+        if ( largestWeight <= 0.0f ) {
             return sceneBloom ? eastl::optional<BloomSettings>{ base } : eastl::nullopt;
         }
+
         const auto remaining{ glm::max( 1.0f - coverage, 0.0f ) };
-        blended.mThreshold += base.mThreshold * remaining;
-        blended.mIntensity += ( base.mEnabled ? base.mIntensity : 0.0f ) * remaining;
-        blended.mScatter += base.mScatter * remaining;
-        blended.mRadius += base.mRadius * remaining;
-        blended.mEnabled = blended.mIntensity > 0.0f;
+
+        // One chain serves the view: the method with the most weight, to which the other one adds no light.
+        method = remaining > largestWeight ? base.mMethod : method;
+        BloomSettings blended{
+            .mMethod = method,
+            .mSpread = 0.0f,
+            .mIntensity = 0.0f,
+            .mScatter = 0.0f,
+            .mRadius = 0.0f,
+        };
+
+        const auto add{ [&blended]( const BloomSettings &settings, const core::f32 weight ) -> void {
+            const bool adds{ settings.mEnabled && settings.mMethod == blended.mMethod };
+            blended.mSpread += adds ? settings.mSpread * weight : 0.0f;
+            blended.mIntensity += adds ? settings.mIntensity * weight : 0.0f;
+            blended.mThreshold += settings.mThreshold * weight;
+            blended.mScatter += settings.mScatter * weight;
+            blended.mRadius += settings.mRadius * weight;
+        } };
+
+        for ( const auto &volume: volumes ) {
+            if ( const auto *material{ dynamic_cast<const material::PostProcessMaterial *>( volume.mMaterial.GetPtr() ) } ) {
+                add( material->GetBloomSettings(), volume.mWeight );
+            }
+        }
+
+        add( base, remaining );
+        blended.mEnabled = GetBloomStrength( blended ) > 0.0f;
         return blended;
     }
 
@@ -320,6 +343,10 @@ namespace mikoto::renderer {
         mBloomSettings.mEnabled = material.IsBloomEnabled();
     }
 
+    auto PostEffectsPass::SetExposure( const core::f32 exposure ) -> void {
+        mExposure = exposure;
+    }
+
     auto PostEffectsPass::SetEnableBloom( bool value ) -> void {
         MKT_BEGIN_PROFILER();
         mBloomSettings.mEnabled = value;
@@ -430,6 +457,16 @@ namespace mikoto::renderer {
         mGtaoSettings = settings;
     }
 
+    auto PostEffectsPass::SetAveraged( const bool enabled ) -> void {
+        mIsAveraged = enabled;
+    }
+
+    // Which of the patterns of ambient occlusion a frame takes: always the first when nothing averages them.
+    static auto GetNoiseFrame( const bool isAveraged ) -> core::u32 {
+        constexpr core::u32 kNoiseFrames{ 64 };
+        return isAveraged ? core::as<core::u32>( RenderSystem::Get()->GetFrameIndex() % kNoiseFrames ) : 0u;
+    }
+
     // Lookup tables shipped beside the vendored headers. The occluder table is 24 x 24 x 16
     // R16_UINT texels for 16 rays; the bent-normal table 2^16 R8G8_SNORM entries.
     static constexpr eastl::string_view kCortaoOccluderTablePath{ "Resources/Shaders/slang/vendor/CORTAO/tables/24x24x16x16_R16_UINT.bin" };
@@ -447,10 +484,10 @@ namespace mikoto::renderer {
         core::f32 mBackfaceBoost{};
         core::f32 mFilterDepthSensitivity{};
         core::f32 mFilterNormalSensitivity{};
-        core::u32 mRandomSeed{};// Constant: Mikoto has no temporal AO accumulation yet.
+        core::u32 mRandomSeed{};
     };
 
-    MKT_NODISCARD static auto ToShaderSettings( const CortaoSettings &settings ) -> CortaoShaderSettings {
+    MKT_NODISCARD static auto ToShaderSettings( const CortaoSettings &settings, const core::u32 noiseFrame ) -> CortaoShaderSettings {
         return CortaoShaderSettings{
             .mMaxScreenRadius = settings.mMaxScreenRadius,
             .mMipBias = settings.mMipBias,
@@ -459,6 +496,7 @@ namespace mikoto::renderer {
             .mBackfaceBoost = settings.mBackfaceBoost,
             .mFilterDepthSensitivity = settings.mFilterDepthSensitivity,
             .mFilterNormalSensitivity = settings.mFilterNormalSensitivity,
+            .mRandomSeed = noiseFrame,
         };
     }
 
@@ -586,7 +624,7 @@ namespace mikoto::renderer {
                     .mDistances = ctx.GetSRV( prepass.mGBufferDistanceTarget ),
                     .mNormals = ctx.GetSRV( prepass.mGBufferNormalTarget ),
                     .mMipCount = kCortaoMipCount,
-                    .mRandomSeed = ToShaderSettings( mCortaoSettings ).mRandomSeed,
+                    .mRandomSeed = GetNoiseFrame( mIsAveraged ),
                 };
 
                 for ( core::u32 level{}; level < kCortaoMipCount; ++level ) {
@@ -633,7 +671,7 @@ namespace mikoto::renderer {
                     .mOccluderTable = ctx.GetSRV( info.mCortaoOccluderTable ),
                     .mOutput = ctx.GetUAV( occlusion ),
                     .mMipCount = kCortaoMipCount,
-                    .mSettings = ToShaderSettings( mCortaoSettings ),
+                    .mSettings = ToShaderSettings( mCortaoSettings, GetNoiseFrame( mIsAveraged ) ),
                 };
 
                 for ( core::u32 level{}; level < kCortaoMipCount; ++level ) {
@@ -734,6 +772,7 @@ namespace mikoto::renderer {
                     core::u32 mSampleCount{};
                     core::f32 mRadius{};
                     core::f32 mBias{};
+                    core::u32 mNoiseFrame{};
                 } parameters{
                     .mCamera = ctx.GetAddress( camera ),
                     .mResolution = size,
@@ -743,6 +782,7 @@ namespace mikoto::renderer {
                     .mSampleCount = mSsaoSettings.mSamples,
                     .mRadius = mSsaoSettings.mRadius,
                     .mBias = mSsaoSettings.mBias,
+                    .mNoiseFrame = GetNoiseFrame( mIsAveraged ),
                 };
 
                 ctx.Bind( occlusionPipeline );
@@ -889,6 +929,7 @@ namespace mikoto::renderer {
                 core::f32 mThinOccluderCompensation{};
                 core::f32 mDepthMipOffset{};
                 core::f32 mFinalValuePower{};
+                core::u32 mNoiseFrame{};
             } parameters{
                 .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
                 .mDimensions = size,
@@ -905,6 +946,7 @@ namespace mikoto::renderer {
                 .mThinOccluderCompensation = mGtaoSettings.mThinOccluderCompensation,
                 .mDepthMipOffset = mGtaoSettings.mDepthMipOffset,
                 .mFinalValuePower = mGtaoSettings.mFinalValuePower,
+                .mNoiseFrame = GetNoiseFrame( mIsAveraged ),
             };
 
             context.Bind( mainPipeline );
@@ -913,8 +955,8 @@ namespace mikoto::renderer {
                 ( size.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
         } ) );
 
-        // Spatial filtering only: a fixed Hilbert/R2 pattern avoids flicker when
-        // raster TAA is absent. No un-reprojected temporal AO history is retained.
+        // Filtered over neighbors only. Over time it's anti-aliasing that averages, when it's on; the
+        // pattern stands still otherwise, or it would flicker.
         const auto denoisePipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "GTAO_Denoise_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eCompute )
@@ -955,12 +997,10 @@ namespace mikoto::renderer {
     }
 
     static auto HasBloom( const FrameGraph &graph ) -> bool {
-        const auto &settings{ graph.GetData<PostProcessModuleInfo>().mBloomSettings };
-        return settings.mEnabled && settings.mIntensity != 0.0f;
+        return GetBloomStrength( graph.GetData<PostProcessModuleInfo>().mBloomSettings ) > 0.0f;
     }
 
-    auto PostEffectsPass::RegisterBloom( FrameGraph& graph, FGTextureHandle source,
-        FGTextureHandle materialSource ) -> void {
+    auto PostEffectsPass::RegisterBloom( FrameGraph &graph, FGTextureHandle picture, FGTextureHandle emission ) -> void {
         // https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -974,7 +1014,7 @@ namespace mikoto::renderer {
             .SetName( "BloomDownSample_Pipeline" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthTest( false )
             .SetDepthWrite( false )
@@ -986,7 +1026,7 @@ namespace mikoto::renderer {
             .SetName( "BloomUpSample_Pipeline" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthTest( false )
             .SetDepthWrite( false )
@@ -1008,7 +1048,7 @@ namespace mikoto::renderer {
                 .SetWidth( width )
                 .SetHeight( height )
                 .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-                .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+                .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
                 .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) };
 
             // Every level except the final result only lives inside the bloom passes,
@@ -1041,16 +1081,16 @@ namespace mikoto::renderer {
 
         for ( core::u32 mip{}; mip < kMaxBloomChainImages; ++mip ) {
             auto downSample{ FGTask::Raster( string::Format( "BloomDownSample Mip {}", mip ) )
-                .Reads( mip == 0 ? source : info.mBloomChainImages[mip - 1].mImage )
+                .Reads( mip == 0 ? picture : info.mBloomChainImages[mip - 1].mImage )
                 .ColorAttachment( info.mBloomChainImages[mip].mImage ) };
 
-            if ( mip == 0 && materialSource.mHandle ) {
-                downSample.Reads( materialSource );
+            if ( mip == 0 && emission.mHandle ) {
+                downSample.Reads( emission );
             }
 
             graph.AddTask( downSample
                 .RunsWhen( [&graph] { return HasBloom( graph ); } )
-                .Executes( [mip]( RasterContext& ctx, core::Blackboard& blackboard ) {
+                .Executes( [this, mip]( RasterContext& ctx, core::Blackboard& blackboard ) {
                     const auto& post{ blackboard.Get<PostProcessModuleInfo>() };
                     const auto input{ mip == 0 ? post.mBloomSource : post.mBloomChainImages[mip - 1].mImage };
                     const auto& target{ post.mBloomChainImages[mip] };
@@ -1058,11 +1098,13 @@ namespace mikoto::renderer {
                         core::u32 mSamplerID;
                         core::u32 mTargetImageID;
                         core::f32 mThreshold;
+                        core::f32 mLimit;
                         core::u32 mPrefilter;
                     } params{
                         .mSamplerID = ctx.GetSampler( post.mBloomSampler ),
                         .mTargetImageID = ctx.GetSRV( input ),
-                        .mThreshold = post.mBloomSettings.mThreshold,
+                        .mThreshold = GetBloomThreshold( post.mBloomSettings, mExposure ),
+                        .mLimit = kBrightestBloom / mExposure,
                         .mPrefilter = mip == 0 ? 1u : 0u,
                     };
 
@@ -1082,11 +1124,14 @@ namespace mikoto::renderer {
         }
         
         // This frame's settings and source, before the graph asks whether the chain runs.
-        graph.SetFrameResourceSetup( string::Format( "BloomDownSample Mip {}", 0 ), [this, source, materialSource]( FGNodeBuilder&, core::Blackboard& blackboard ) {
+        graph.SetFrameResourceSetup( string::Format( "BloomDownSample Mip {}", 0 ), [this, picture, emission]( FGNodeBuilder&, core::Blackboard& blackboard ) {
             auto& post{ blackboard.Get<PostProcessModuleInfo>() };
             const auto materialBloom{ GetViewBloom( mScene, mCamera, mBloomSettings, mVolumeContributions ) };
             post.mBloomSettings = materialBloom ? *materialBloom : mBloomSettings;
-            post.mBloomSource = materialBloom && materialSource.mHandle ? materialSource : source;
+
+            // The project's glow is for materials that ask for it; everything else starts from the whole picture.
+            const bool isPerMaterial{ !materialBloom && post.mBloomSettings.mMethod == BloomMethod::eGlow && emission.mHandle };
+            post.mBloomSource = isPerMaterial ? emission : picture;
         } );
 
         for ( core::i32 mip{ core::as<core::i32>( kMaxBloomChainImages ) - 2 }; mip >= 0; --mip ) {
@@ -1166,7 +1211,7 @@ namespace mikoto::renderer {
             .SetWidth( dimensions.first )
             .SetHeight( dimensions.second )
             .SetDimensions( rhi::TextureDimension::eTexture2D )
-            .SetFormat( rhi::Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) );
 
         info.mSampler = graph.Create( FGSamplerDescription{}
@@ -1182,7 +1227,7 @@ namespace mikoto::renderer {
             .SetDepthTest( false )
             .SetDepthWrite( false )
             .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "PostProcessMaterial_Frag.slang", FGStageType::ePixel ) );
 
@@ -1369,7 +1414,7 @@ namespace mikoto::renderer {
             info.mExposureHistory = graph.Create( FGBufferDescription{}
                 .SetName( "Exposure_History" )
                 .SetSizeBytes( sizeof( core::float4 ) )
-                .SetUsage( rhi::BufferUsageFlagsBits::Structured ) );
+                .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource ) );
         }
     }
 
@@ -1401,7 +1446,8 @@ namespace mikoto::renderer {
             task.Uses( FGPipelineStage::eComputeShader, info.mExposureHistogram, stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
             if ( stage == 1 ) {
-                task.Reads( hdrSource );
+                task.Reads( hdrSource )
+                    .Reads( graph.GetData<PrepassModuleInfo>().mGBufferColorTarget );
             }
 
             if ( stage == 2 ) {
@@ -1441,12 +1487,12 @@ namespace mikoto::renderer {
                     core::f32 mDeltaTime{};
                     core::f32 mSpeedUp{};
                     core::f32 mSpeedDown{};
-                    core::u32 mPadding{};
+                    core::u32 mSurfaceColors{};
 
                     eastl::array<core::f32, scene::kNightAndDayPoints> mNightAndDay{};
                 } parameters{
                     .mHistogram = context.GetAddress( data.mExposureHistogram ),
-                    .mHistory = context.GetAddress( data.mExposureHistory ),
+                    .mHistory = stage == 2 ? context.GetAddress( data.mExposureHistory ) : 0u,
                     .mSource = stage == 1 ? context.GetSRV( hdrSource ) : 0u,
                     .mWidth = core::as<core::u32>( dimensions.first ),
                     .mHeight = core::as<core::u32>( dimensions.second ),
@@ -1462,6 +1508,7 @@ namespace mikoto::renderer {
                     .mDeltaTime = data.mExposureDeltaTime,
                     .mSpeedUp = settings.mSpeedUp,
                     .mSpeedDown = settings.mSpeedDown,
+                    .mSurfaceColors = stage == 1 ? context.GetSRV( blackboard.Get<PrepassModuleInfo>().mGBufferColorTarget ) : 0u,
                     .mNightAndDay = settings.mNightAndDay,
                 };
                 context.Bind( pipeline );
@@ -1489,9 +1536,15 @@ namespace mikoto::renderer {
             auto &data{ blackboard.Get<PostProcessModuleInfo>() };
             const auto *history{ static_cast<const core::float4 *>( manager.GetBufferMappedAddress( data.mExposureReadback ) ) };
             data.mMeteredEv.reset();
+            data.mMeteredExposure.reset();
 
             if ( history && data.mExposureSettings.mMode == scene::ExposureMode::eAutomatic ) {
                 data.mMeteredEv = history->x;
+
+                // Nothing is measured before the first frame is through.
+                if ( std::isfinite( history->z ) && history->z > 0.0f ) {
+                    data.mMeteredExposure = history->z;
+                }
             }
         }, true );
 

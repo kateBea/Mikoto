@@ -172,7 +172,7 @@ namespace mikoto::renderer {
 
         // Order-independent pipelines resolve per channel: the filter draw multiplies the scene
         // by the transmittance, the add draw adds the transparent colour.
-        const auto fullScreen{ []( cstr name, cstr shader ) {
+        const auto fullScreen{ [&graph]( cstr name, cstr shader ) {
             return FGPipelineDescription{}
                 .SetName( name )
                 .SetPipelineType( rhi::PipelineType::eGraphics )
@@ -181,7 +181,7 @@ namespace mikoto::renderer {
                 .SetDepthTest( false )
                 .SetDepthWrite( false )
                 .SetBlendEnable( true )
-                .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+                .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
                 .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
                 .PushShader( shader, FGStageType::ePixel );
         } };

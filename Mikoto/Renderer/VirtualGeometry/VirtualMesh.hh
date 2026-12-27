@@ -16,6 +16,8 @@
 #ifndef MIKOTO_RENDERER_VIRTUAL_GEOMETRY_VIRTUAL_MESH_HH
 #define MIKOTO_RENDERER_VIRTUAL_GEOMETRY_VIRTUAL_MESH_HH
 
+#include <fstream>
+
 #include <EASTL/span.h>
 #include <EASTL/vector.h>
 
@@ -27,10 +29,6 @@
 
 #include <Renderer/Core/VirtualGeometryTypes.hh>
 
-namespace mikoto::asset {
-    struct VertexDescription_Std430Alignment;
-}// namespace mikoto::asset
-
 namespace mikoto::renderer {
 
     /** Meshes with fewer triangles stay ordinary: their levels of detail are cheap enough. */
@@ -41,18 +39,35 @@ namespace mikoto::renderer {
         core::float3 mGridOrigin{}; /**< positions lie on this grid, so clusters that meet share their corners */
         core::f32 mGridStep{};
 
-        core::u32 mLevelCount{};
-        core::u32 mFlags{}; /**< kVirtual*Bit */
+        core::u32 mRootCount{}; /**< of its trees */
+        core::u32 mDepth{};     /**< levels of nodes from a root to the lowest group, through parts */
+        core::u32 mFlags{};     /**< kVirtual*Bit */
+
+        // With building blocks ( VirtualPart ).
+        core::u32 mPartIdentities{}; /**< names of groups that belong to parts */
+        core::u32 mBlockGroups{};    /**< groups before the mesh's own */
 
         // For statistics.
+        core::u32 mLevelCount{};
         core::u32 mTriangleCount{}; /**< of the full mesh */
         core::u32 mClusterCount{};  /**< of all levels */
+        core::u32 mVoxelCount{};    /**< triangles that stand for a voxel */
     };
 
     /** Which simpler groups each group went into: those with clusters made from it. */
     struct VirtualMeshLinks {
         eastl::vector<core::u32> mFirst{}; /**< per group, where its own start in mCoarser, plus the end */
         eastl::vector<core::u32> mCoarser{};
+    };
+
+    /** What of a virtual mesh is always in memory. */
+    struct VirtualMeshTables {
+        eastl::vector<VirtualGroup> mGroups{}; /**< of the blocks, then of the mesh */
+        eastl::vector<VirtualNode> mNodes{};   /**< of the mesh, then of the blocks */
+        VirtualMeshLinks mLinks{};
+
+        eastl::vector<VirtualPart> mParts{};
+        eastl::vector<core::u32> mOwners{}; /**< per identity of a part's group, the part */
     };
 
     /** Where a virtual mesh's pages lie on disk. */
@@ -70,23 +85,21 @@ namespace mikoto::renderer {
     class VirtualMesh final : public core::ReferenceCounted<VirtualMesh> {
     public:
         /** @param pages Every group's clusters; VirtualGroup::mPage says where each starts. */
-        VirtualMesh( const VirtualMeshDescription &description, eastl::vector<VirtualGroup> groups, eastl::vector<VirtualNode> nodes, VirtualMeshLinks links,
-            eastl::vector<core::ubyte> pages );
+        VirtualMesh( const VirtualMeshDescription &description, VirtualMeshTables tables, eastl::vector<core::ubyte> pages );
 
         /** From a cook. */
-        VirtualMesh( const VirtualMeshDescription &description, eastl::vector<VirtualGroup> groups, eastl::vector<VirtualNode> nodes, VirtualMeshLinks links,
-            const VirtualMeshSource &source );
+        VirtualMesh( const VirtualMeshDescription &description, VirtualMeshTables tables, const VirtualMeshSource &source );
 
         /** The pages lie in a file now and leave memory. Before anyone reads them. */
         auto MoveToFile( const VirtualMeshSource &source ) -> void;
 
-        /** Copies the page of @p group. Any thread. @return False when the file can't be read. */
-        MKT_NODISCARD auto ReadPage( core::u32 group, eastl::span<core::ubyte> target ) const -> bool;
-
         MKT_NODISCARD auto GetDescription() const -> const VirtualMeshDescription & { return mDescription; }
-        MKT_NODISCARD auto GetGroups() const -> eastl::span<const VirtualGroup> { return mGroups; }
-        MKT_NODISCARD auto GetNodes() const -> eastl::span<const VirtualNode> { return mNodes; }
-        MKT_NODISCARD auto GetLinks() const -> const VirtualMeshLinks & { return mLinks; }
+        MKT_NODISCARD auto GetTables() const -> const VirtualMeshTables & { return mTables; }
+        MKT_NODISCARD auto GetGroups() const -> eastl::span<const VirtualGroup> { return mTables.mGroups; }
+        MKT_NODISCARD auto GetNodes() const -> eastl::span<const VirtualNode> { return mTables.mNodes; }
+
+        /** Whether it is made of building blocks, so that its groups aren't all in its own space. */
+        MKT_NODISCARD auto HasParts() const -> bool { return !mTables.mParts.empty(); }
 
         /** The groups that stand in for @p group where it is too fine or not in memory; none for the simplest. */
         MKT_NODISCARD auto GetCoarser( core::u32 group ) const -> eastl::span<const core::u32>;
@@ -100,9 +113,7 @@ namespace mikoto::renderer {
 
     private:
         VirtualMeshDescription mDescription{};
-        eastl::vector<VirtualGroup> mGroups{};
-        eastl::vector<VirtualNode> mNodes{};
-        VirtualMeshLinks mLinks{};
+        VirtualMeshTables mTables{};
 
         // The pages: in memory, or in a file.
         eastl::vector<core::ubyte> mPages{};
@@ -111,15 +122,19 @@ namespace mikoto::renderer {
     using VirtualMeshHandle = core::RefConst<VirtualMesh>;
 
     /**
-     * Cuts a mesh into clusters, joins neighbors into groups, simplifies each group to half with its border kept, and
-     * goes on with the result until one group is left ( Karis and others, "Nanite: A Deep Dive", 2021 ).
-     * https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
-     *
-     * @param isCutout Leaves and the like: what is left of them grows, so that they cover as much.
-     * @return Nothing for meshes that are too small or too large for it.
+     * Reads pages, one after the other. The meshes of a model share their file, so it stays open from one to the next: use
+     * one for all that is read at once, and let go of it, since the file can't be replaced meanwhile.
      */
-    MKT_NODISCARD auto BuildVirtualMesh( eastl::span<const asset::VertexDescription_Std430Alignment> vertices, eastl::span<const core::u32> indices, bool isCutout )
-        -> core::Ref<VirtualMesh>;
+    class VirtualPageReader final {
+    public:
+        /** Copies the page of @p group. @return False when the file can't be read, or belongs to another cook by now. */
+        MKT_NODISCARD auto Read( const VirtualMesh &mesh, core::u32 group, eastl::span<core::ubyte> target ) -> bool;
+
+    private:
+        filesystem::Path mPath{};
+        std::ifstream mFile{};
+        core::u64 mStamp{};
+    };
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_VIRTUAL_GEOMETRY_VIRTUAL_MESH_HH

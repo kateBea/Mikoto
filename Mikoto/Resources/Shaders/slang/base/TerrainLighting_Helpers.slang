@@ -52,15 +52,16 @@ float3 GetReceiverNormal( float3 world, float3 normal ) {
     return dot( plane, normal ) < 0.0 ? -plane : plane;
 }
 
-// Which part of the contact shadow of grass a surface takes.
-enum class GrassContact {
-    eNone,  // hair, and captures the layer wasn't drawn for
+// Which of the sun's layers a surface takes.
+enum class SunLayer {
+    eNone,  // hair, and captures the layers weren't drawn for
     eGround,
     eGrass,
 };
 
-// A light's visibility from its shadow maps, and for the sun from the contact layer of grass.
-float GetLightShadow( uint64_t records, uint recordCount, LightInfo light, float3 world, float3 receiverNormal, float viewDepth, float3 screenPosition, GrassContact contact ) {
+// A light's visibility from its shadow maps, or for the sun from the layer worked out for the whole picture. That of
+// grass only holds what stands right in front of a blade.
+float GetLightShadow( uint64_t records, uint recordCount, LightInfo light, float3 world, float3 receiverNormal, float viewDepth, float3 screenPosition, SunLayer layer ) {
     TerrainShadowMaps maps;
     maps.mRecords = records;
     ShadowMetadata record;
@@ -68,18 +69,16 @@ float GetLightShadow( uint64_t records, uint recordCount, LightInfo light, float
         return 1.0;
     }
 
+    bool hasLayer = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL && layer != SunLayer::eNone;
+    uint texture = hasLayer ? record.TextureID( layer == SunLayer::eGrass ? kGrassLayerSlot : kSunLayerSlot ) : kMissingShadowTexture;
+    float seen = 1.0;
+    bool isSame = texture != kMissingShadowTexture && LoadSunLayer( maps.GetMap( texture ), screenPosition, seen );
+    if ( isSame && layer == SunLayer::eGround ) {
+        return seen;
+    }
+
     float visibility = SampleShadow( maps, light, record, world, receiverNormal, viewDepth );
-
-    if ( light.mActiveLightType != LIGHT_TYPE_DIRECTIONAL || contact == GrassContact::eNone ) {
-        return visibility;
-    }
-
-    uint layer = record.TextureID( kGrassContactSlot );
-    if ( layer != kMissingShadowTexture ) {
-        visibility = min( visibility, GrassContactVisibility( maps.GetMap( layer ), screenPosition, contact == GrassContact::eGrass ) );
-    }
-
-    return visibility;
+    return isSame ? min( visibility, seen ) : visibility;
 }
 
 // What arrives at a point from a light, and from where. An area light counts as one direction,

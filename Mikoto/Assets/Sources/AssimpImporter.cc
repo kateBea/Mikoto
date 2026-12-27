@@ -22,6 +22,7 @@
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 #include <assimp/DefaultIOSystem.h>
+#include <assimp/config.h>
 #include <assimp/postprocess.h>
 #include <assimp/GltfMaterial.h>
 
@@ -49,6 +50,7 @@
 #include <Filesystem/FileSystem.hh>
 
 #include <Assets/AssimpImporter.hh>
+#include <Assets/ImportedModel.hh>
 #include <Assets/Utility.hh>
 #include <Assets/AnimationFactory.hh>
 
@@ -125,12 +127,17 @@ namespace mikoto::asset {
         auto GetNodeName( const aiNode* node ) const -> const eastl::string&;
         auto SetTargetSkeleton( const ozz::animation::Skeleton &skeleton, const aiAnimation &clip ) -> void;
 
+        /** How many nodes the skeleton gets. Meshes that stand still aren't among them. */
+        MKT_NODISCARD auto GetJointCount() const -> core::usize;
+
     private:
         // [Internal usage]
+        auto CollectJoints() -> void;
         auto RegisterNode( const aiNode* node ) -> void;
 
     private:
         const aiScene& mScene;
+        ankerl::unordered_dense::set<const aiNode*> mJoints{};
         ankerl::unordered_dense::map<const aiNode*, eastl::string> mNames{};
         ankerl::unordered_dense::map<eastl::string, const aiNode*> mSourceNodes{};
         ankerl::unordered_dense::map<eastl::string, const aiNode*> mRuntimeNodes{};
@@ -358,6 +365,8 @@ namespace mikoto::asset {
 
         source.Get( AI_MATKEY_GLTF_ALPHACUTOFF, result.mAlphaCutoff );
         result.mOpenPbr = material::MapGltfToOpenPbr( inputs, kAssimpEmissionNitsPerUnit );
+        result.mEmissionFollowsExposure = material::IsPaintedEmission( inputs );
+        result.mIsTransmissionTinted = inputs.mTransmission > 0.0f;
         return result;
     }
 
@@ -468,6 +477,7 @@ namespace mikoto::asset {
     AssimpAnimationImporter::AssimpAnimationImporter( const aiScene& scene )
         : mScene{ scene } {
         RegisterNode( scene.mRootNode );
+        CollectJoints();
 
         for ( core::u32 index{}; index < scene.mNumAnimations; ++index ) {
             // The index keeps names unique even after filesystem sanitization.
@@ -482,6 +492,93 @@ namespace mikoto::asset {
 
             mClipNames.emplace_back( name.c_str() );
         }
+    }
+
+    auto AssimpAnimationImporter::GetJointCount() const -> core::usize {
+        return mJoints.size();
+    }
+
+    auto AssimpAnimationImporter::CollectJoints() -> void {
+        MKT_BEGIN_PROFILER();
+        ankerl::unordered_dense::set<const aiNode*> moving{};
+        bool hasBones{};
+        const auto addMoving{ [&]( const aiString& name ) {
+            if ( const auto found{ mSourceNodes.find( name.C_Str() ) }; found != mSourceNodes.end() && found->second ) {
+                moving.insert( found->second );
+            }
+        } };
+
+        for ( core::u32 index{}; index < mScene.mNumAnimations; ++index ) {
+            const auto& clip{ *mScene.mAnimations[index] };
+
+            for ( core::u32 channel{}; channel < clip.mNumChannels; ++channel ) {
+                addMoving( clip.mChannels[channel]->mNodeName );
+            }
+        }
+
+        for ( core::u32 index{}; index < mScene.mNumMeshes; ++index ) {
+            const auto& mesh{ *mScene.mMeshes[index] };
+            hasBones |= mesh.HasBones();
+
+            for ( core::u32 bone{}; bone < mesh.mNumBones; ++bone ) {
+                if ( mesh.mBones[bone]->mNode ) {
+                    moving.insert( mesh.mBones[bone]->mNode );
+                }
+                else {
+                    addMoving( mesh.mBones[bone]->mName );
+                }
+            }
+        }
+
+        if ( moving.empty() ) {
+            return;
+        }
+
+        // What moves, what hangs on it, and the way up to the root, which holds changes of units and axes.
+        const auto addMoved{ [&]( auto&& self, const aiNode* node, const bool isCarried ) -> bool {
+            const bool isMoved{ isCarried || moving.contains( node ) };
+            bool isJoint{ isMoved };
+
+            for ( core::u32 child{}; child < node->mNumChildren; ++child ) {
+                isJoint |= self( self, node->mChildren[child], isMoved );
+            }
+
+            if ( isJoint ) {
+                mJoints.insert( node );
+            }
+
+            return isJoint;
+        } };
+        addMoved( addMoved, mScene.mRootNode, false );
+
+        if ( !hasBones ) {
+            return;
+        }
+
+        // A character keeps its helpers without a mesh as well: clips from other files may move them.
+        const auto hasMeshes{ []( auto&& self, const aiNode* node ) -> bool {
+            bool found{ node->mNumMeshes != 0 };
+
+            for ( core::u32 child{}; child < node->mNumChildren && !found; ++child ) {
+                found = self( self, node->mChildren[child] );
+            }
+
+            return found;
+        } };
+        const auto addHelpers{ [&]( auto&& self, const aiNode* node, const bool isHelper ) -> void {
+            if ( isHelper ) {
+                mJoints.insert( node );
+            }
+
+            for ( core::u32 child{}; child < node->mNumChildren; ++child ) {
+                const auto* next{ node->mChildren[child] };
+
+                if ( isHelper || mJoints.contains( next ) || !hasMeshes( hasMeshes, next ) ) {
+                    self( self, next, isHelper || !mJoints.contains( next ) );
+                }
+            }
+        } };
+        addHelpers( addHelpers, mScene.mRootNode, false );
     }
 
     auto AssimpAnimationImporter::RegisterNode( const aiNode* node ) -> void {
@@ -591,16 +688,22 @@ namespace mikoto::asset {
     }
 
     auto AssimpAnimationImporter::Import( ozz::animation::offline::RawSkeleton* skeleton, const NodeType& ) -> bool {
-        // Include ancestors and rigid attachments, not just aiBones. Their local
+        // Include ancestors and moving attachments, not just aiBones. Their local
         // transforms carry unit conversion and can have animation channels too.
+        if ( mJoints.empty() ) {
+            return false;
+        }
+
         skeleton->roots.resize( 1 );
         const auto visit{ [&]( auto&& self, const aiNode* node, auto& joint ) -> void {
             joint.name = GetNodeName( node ).c_str();
             joint.transform = Transform( node->mTransformation );
-            joint.children.resize( node->mNumChildren );
 
             for ( core::u32 index{}; index < node->mNumChildren; ++index ) {
-                self( self, node->mChildren[index], joint.children[index] );
+                if ( mJoints.contains( node->mChildren[index] ) ) {
+                    joint.children.emplace_back();
+                    self( self, node->mChildren[index], joint.children.back() );
+                }
             }
         } };
         visit( visit, mScene.mRootNode, skeleton->roots[0] );
@@ -799,7 +902,7 @@ namespace mikoto::asset {
         : ModelImporter{ device } {
     }
 
-    auto AssimpImporter::Import( const ModelLoadDescription& description, ModelDataDescription& out ) -> void {
+    auto AssimpImporter::Import( const ModelLoadDescription& description, ImportedModel& out ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !description.mFile ) {
@@ -812,8 +915,13 @@ namespace mikoto::asset {
         const AssetDependencyResolver dependencies{ path };
         Assimp::Importer parser{};
         parser.SetIOHandler( new ProjectLocalModelIO{ dependencies } );
+
+        // Both leave the normals of the file alone.
+        const auto& normals{ description.mImportConfig.mMissingNormals };
+        const auto normalStep{ normals.mMode == NormalMode::eHard ? aiProcess_GenNormals : aiProcess_GenSmoothNormals };
+        parser.SetPropertyFloat( AI_CONFIG_PP_GSN_MAX_SMOOTHING_ANGLE, normals.mMode == NormalMode::eByAngle ? normals.mAngle : 175.0f );
         const auto* scene{ parser.ReadFile( path.GetAbsolute().c_str(),
-            aiProcess_Triangulate | aiProcess_GenSmoothNormals | aiProcess_FlipUVs | aiProcess_PopulateArmatureData ) };
+            aiProcess_Triangulate | normalStep | aiProcess_FlipUVs | aiProcess_PopulateArmatureData ) };
 
         if ( !scene || !scene->mRootNode || ( scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE ) ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Assimp '{}' failed: {}", path.GetC_Str(), parser.GetErrorString() ).c_str() );
@@ -822,27 +930,25 @@ namespace mikoto::asset {
         ModelDataDescription result{};
         result.mName = scene->mName.length ? scene->mName.C_Str() : description.mFile->GetName().data();
         AssimpAnimationImporter animationImporter{ *scene };
-        bool needsSkeleton{ scene->HasAnimations() };
+        const auto joints{ animationImporter.GetJointCount() };
 
-        for ( core::u32 index{}; index < scene->mNumMeshes; ++index ) {
-            needsSkeleton |= scene->mMeshes[index]->HasBones();
-        }
-
-        if ( needsSkeleton ) {
+        if ( joints != 0 && animation::SkinningBuilder::CanBuild( path, joints ) ) {
             auto skinning{ animation::SkinningBuilder{}
                 .SetPath( path )
                 .SetImporter( animationImporter )
-                // Invalidate embedded clips baked before the tick-precision fix.
-                .SetSourceFingerprint( 0x415353494d503032ull )
+                // Changes whenever the same file gives another skeleton or other clips.
+                .SetSourceFingerprint( 0x415353494d503033ull )
                 .SetImportAnimations( scene->HasAnimations() )
                 .Build() };
 
-            if ( !skinning || !skinning->mSkeleton ) {
-                MKT_THROW_RUNTIME_ERROR( "Assimp skeleton import failed." );
+            if ( skinning && skinning->mSkeleton ) {
+                result.mSkeleton = eastl::move( skinning->mSkeleton );
+                result.mAnimations = eastl::move( skinning->mAnimations );
             }
-
-            result.mSkeleton = eastl::move( skinning->mSkeleton );
-            result.mAnimations = eastl::move( skinning->mAnimations );
+            else {
+                // The meshes are still worth having. They stay in the pose of the file.
+                MKT_CORE_LOGGER_ERROR( "The skeleton of '{}' could not be imported. The model is loaded without its animation.", path.GetC_Str() );
+            }
         }
 
         ankerl::unordered_dense::map<const aiTexture*, filesystem::Path> embedded{};
@@ -936,7 +1042,8 @@ namespace mikoto::asset {
                     continue;
                 }
 
-                if ( needsSkeleton ) {
+                // A mesh that stands still has no joint.
+                if ( result.mSkeleton && ( source.HasBones() || result.mSkeleton->FindJoint( animationImporter.GetNodeName( node ) ) ) ) {
                     auto& binding{ mesh.mSkinBinding };
                     binding.mIsRigidAttachment = !source.HasBones();
                     InitializeSkinningSpace( mesh.mTransform, binding );
@@ -994,6 +1101,6 @@ namespace mikoto::asset {
             MKT_THROW_RUNTIME_ERROR( "Assimp model contains no triangle meshes." );
         }
         // Publish only a complete import; callers never see partially loaded data.
-        out = eastl::move( result );
+        out = ImportedModel{ .mData = eastl::move( result ) };
     }
 }// namespace mikoto::asset

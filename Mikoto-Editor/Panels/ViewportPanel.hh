@@ -390,6 +390,8 @@ namespace mikoto::editor {
         ImVec2 mViewToolbarOffset{};
         ImVec2 mClassicToolbarOffset{};
 
+        eastl::optional<core::float2> mLightMeterPoint{}; // Where the light meter looks: under the mouse, or where it last was.
+
         bool mSceneImageHovered{};
         bool mPickingBlockedByOverlay{};
         bool mOrientationDragged{};

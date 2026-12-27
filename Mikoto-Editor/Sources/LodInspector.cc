@@ -52,6 +52,7 @@ namespace mikoto::editor {
     static constexpr f32 kBorderGap{ 0.95f };  // a level's border stays below this share of the one before
     static constexpr float2 kQualityBounds{ 0.25f, 4.0f };
     static constexpr float2 kCardBounds{ 0.5f, 50.0f };// percent
+    static constexpr float2 kStandInBounds{ 128.0f, 100'000.0f };// triangles
     static constexpr f32 kAtlasSide{ 8.0f };   // in lines of text
     static constexpr f32 kPercent{ 100.0f };
     static constexpr f32 kCentimeters{ 100.0f };
@@ -265,11 +266,26 @@ namespace mikoto::editor {
 
     // Drawn from clusters, whether the mesh has any, and what they take.
     auto LodInspector::DrawVirtualGeometry( const renderer::MeshRenderData &mesh ) -> bool {
-        const bool changed{ DrawSwitchProperty( MKT_LOC( "lod_virtual_geometry" ), mSettings.mVirtualGeometry ) };
+        bool changed{ DrawSwitchProperty( MKT_LOC( "lod_virtual_geometry" ), mSettings.mVirtualGeometry ) };
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "lod_virtual_geometry_help" ).c_str() );
 
         if ( !mSettings.mVirtualGeometry ) {
             return changed;
+        }
+
+        bool keepsFullMesh{ !mSettings.mStandIn.mIsUsed };
+        changed |= DrawSwitchProperty( MKT_LOC( "asset_import_keep_full_mesh" ), keepsFullMesh );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_keep_full_mesh_help" ).c_str() );
+        mSettings.mStandIn.mIsUsed = !keepsFullMesh;
+
+        if ( mSettings.mStandIn.mIsUsed ) {
+            auto triangles{ as<f32>( mSettings.mStandIn.mTriangles ) };
+
+            if ( DrawFloatProperty( MKT_LOC( "asset_import_stand_in_triangles" ), &triangles, kStandInBounds, "%.0f", true ) ) {
+                mSettings.mStandIn.mTriangles = static_cast<u32>( triangles );
+            }
+
+            changed |= ImGui::IsItemDeactivatedAfterEdit();
         }
 
         if ( const auto &clusters{ mesh.GetVirtualMesh() } ) {
@@ -277,6 +293,15 @@ namespace mikoto::editor {
             const auto &description{ clusters->GetDescription() };
             ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "lod_virtual_geometry_size" ).c_str() ), description.mClusterCount, description.mLevelCount,
                 as<f64>( clusters->GetSource().mBytes ) / kBytesPerMiB ).c_str() );
+
+            if ( clusters->HasParts() ) {
+                ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "lod_virtual_geometry_parts" ).c_str() ), clusters->GetTables().mParts.size(), description.mTriangleCount ).c_str() );
+            }
+
+            if ( description.mVoxelCount != 0 ) {
+                ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "lod_virtual_geometry_voxels" ).c_str() ), description.mVoxelCount ).c_str() );
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "lod_virtual_geometry_voxels_help" ).c_str() );
+            }
         }
         else if ( mesh.IsSkinned() || mesh.GetIndices().size() / 3 < renderer::kVirtualFewestTriangles ) {
             ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "lod_virtual_geometry_none" ).c_str() ), renderer::kVirtualFewestTriangles ).c_str() );

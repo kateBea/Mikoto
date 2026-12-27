@@ -35,4 +35,8 @@ void main( inout Hit payload, BuiltInTriangleIntersectionAttributes attributes )
 #endif
     payload.mInstance = instance;
     payload.mBarycentrics = attributes.barycentrics;
+
+    if ( IsTubeInstance( record ) ) {
+        payload.mBarycentrics = GetTubeCoordinates( record, payload.mTriangle, WorldRayOrigin(), WorldRayDirection(), RayTCurrent() );
+    }
 }

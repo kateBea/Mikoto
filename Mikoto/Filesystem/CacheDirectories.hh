@@ -43,6 +43,7 @@ namespace mikoto::filesystem {
         Path mProject{}; /**< the project file's folder */
         Path mCache{}; /**< what the project can rebuild */
         Path mWork{}; /**< what it can't: undo's trash, Play's files */
+        bool mIsSealed{}; /**< the cache came with a packaged game ( CacheDirectories::kSealFile ) */
     };
 
     /**
@@ -72,6 +73,15 @@ namespace mikoto::filesystem {
         // Inside the work folder.
         static constexpr eastl::string_view kTrashFolder{ "Trash" };
         static constexpr eastl::string_view kPlayFolder{ "Play" };
+
+        /**
+         * In the cache of a packaged game: what is there was made for exactly the files beside it. Their dates
+         * don't say so any more, since copying and unpacking a game changes them.
+         */
+        static constexpr eastl::string_view kSealFile{ "sealed" };
+
+        /** The clusters of a model, beside its cook. They can take many gigabytes, and hours to make again. */
+        static constexpr eastl::string_view kClustersExtension{ ".mkpages" };
 
         // Inside the user's cache.
         static constexpr eastl::string_view kShadersFolder{ "Shaders" };

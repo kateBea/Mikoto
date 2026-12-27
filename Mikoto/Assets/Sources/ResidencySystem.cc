@@ -43,22 +43,23 @@ namespace mikoto::asset {
     // A file that was being replaced is there again by then.
     static constexpr std::chrono::seconds kRetryDelay{ 5 };
 
-    // Left free for render targets, geometry and other programs: one part in this many.
-    static constexpr usize kReserveShare{ 8 };
+    // While more keep coming, textures that arrived wait this long for others.
+    static constexpr std::chrono::milliseconds kApplyInterval{ 500 };
 
     // Sizes grow again only when they would leave a tenth of the budget, or they would go back and forth.
     static constexpr f64 kGrowthShare{ 0.9 };
 
-    ResidencySystem::ResidencySystem( renderer::rhi::IGpuDevice &device )
-        : mDevice{ MKT_ADDRESSOF( device ) } {
+    ResidencySystem::ResidencySystem( renderer::rhi::IGpuDevice &device, renderer::MemoryShares &shares )
+        : mDevice{ MKT_ADDRESSOF( device ) },
+          mShares{ MKT_ADDRESSOF( shares ) } {
         mStatistics.mLargestSize = Texture::kWholeSize;
-        MeasureMemory();
     }
 
     auto ResidencySystem::Shutdown() -> void {
         std::unique_lock lock{ mMutex };
         mIdle.wait( lock, [this] { return mActive == 0; } );
         mArrivals.clear();
+        mReady.clear();
         mLoading.clear();
     }
 
@@ -75,10 +76,6 @@ namespace mikoto::asset {
         return mStatistics;
     }
 
-    auto ResidencySystem::IsMemoryShort() const -> bool {
-        return mFreeBytes < mReserveBytes;
-    }
-
     // The other APIs have no descriptor heap to put a new texture in while the old one is drawn.
     auto ResidencySystem::CanStream() const -> bool {
         return mSettings.mStreamTextures && mDevice->GetDescriptorHeap();
@@ -89,7 +86,10 @@ namespace mikoto::asset {
         const bool hasArrivals{ TakeArrivals() };
         const auto now{ Clock::now() };
 
-        // Something arrived: there is room for the next one.
+        ApplyArrivals();
+        mShares->Report( renderer::MemoryUser::eTextures, GetHeldBytes(),
+            mSettings.mTextureLimitBytes > 0 ? eastl::min( mSettings.mTextureLimitBytes, mStatistics.mWantedBytes ) : mStatistics.mWantedBytes );
+
         if ( !hasArrivals && now - mLastPlan < kPlanInterval ) {
             return;
         }
@@ -98,7 +98,6 @@ namespace mikoto::asset {
 
         const auto streamed{ textures.GetLoaded( []( const Texture &texture ) { return texture.IsStreamed(); } ) };
 
-        MeasureMemory();
         LimitSizes( streamed );
         Plan( streamed );
 
@@ -118,11 +117,24 @@ namespace mikoto::asset {
             arrivals.swap( mArrivals );
         }
 
+        mReady.insert( mReady.end(), eastl::make_move_iterator( arrivals.begin() ), eastl::make_move_iterator( arrivals.end() ) );
+        return !arrivals.empty();
+    }
+
+    auto ResidencySystem::ApplyArrivals() -> void {
         const auto now{ Clock::now() };
         eastl::erase_if( mFailures, [&]( const Failure &failure ) { return failure.mUntil <= now; } );
 
-        for ( auto &arrival: arrivals ) {
-            mLoading.erase( eastl::find( mLoading.begin(), mLoading.end(), arrival.mTexture.GetPtr() ) );
+        const bool isMoreComing{ mStatistics.mWaiting > mReady.size() };
+
+        if ( mReady.empty() || ( isMoreComing && now - mLastApplied < kApplyInterval ) ) {
+            return;
+        }
+
+        mLastApplied = now;
+
+        for ( auto &arrival: mReady ) {
+            eastl::erase_if( mLoading, [&]( const Pending &pending ) { return pending.mTexture == arrival.mTexture.GetPtr(); } );
 
             if ( arrival.mResource ) {
                 arrival.mTexture->SetResident( eastl::move( arrival.mResource ), arrival.mFirstLevel );
@@ -132,20 +144,37 @@ namespace mikoto::asset {
             }
         }
 
-        return !arrivals.empty();
-    }
-
-    auto ResidencySystem::MeasureMemory() -> void {
-        mFreeBytes = mDevice->GetMemoryAvailable();
-        mReserveBytes = mDevice->GetMemoryTotal() / kReserveShare;
+        mReady.clear();
     }
 
     auto ResidencySystem::HasFailed( const Texture &texture ) const -> bool {
         return eastl::any_of( mFailures.begin(), mFailures.end(), [&]( const Failure &failure ) { return failure.mTexture == MKT_ADDRESSOF( texture ); } );
     }
 
-    auto ResidencySystem::CanLoad( const Texture &texture ) const -> bool {
-        return eastl::find( mLoading.begin(), mLoading.end(), MKT_ADDRESSOF( texture ) ) == mLoading.end() && !HasFailed( texture );
+    auto ResidencySystem::IsLoading( const Texture &texture ) const -> bool {
+        return eastl::any_of( mLoading.begin(), mLoading.end(), [&]( const Pending &pending ) { return pending.mTexture == MKT_ADDRESSOF( texture ); } );
+    }
+
+    auto ResidencySystem::GetHeldBytes() const -> usize {
+        usize bytes{ mStatistics.mTextureBytes };
+
+        for ( const auto &arrival: mReady ) {
+            bytes += arrival.mResource ? arrival.mTexture->GetStreamLevels()[arrival.mFirstLevel].mBytes : 0;
+        }
+
+        return bytes;
+    }
+
+    auto ResidencySystem::GetComingBytes() const -> usize {
+        usize bytes{ mStatistics.mTextureBytes };
+
+        for ( const auto &pending: mLoading ) {
+            const auto &levels{ pending.mTexture->GetStreamLevels() };
+            bytes += levels[pending.mFirstLevel].mBytes;
+            bytes -= levels[pending.mTexture->GetFirstLevel()].mBytes;
+        }
+
+        return bytes;
     }
 
     auto ResidencySystem::IsSettled( const Texture &texture, const u32 size ) const -> bool {
@@ -180,9 +209,7 @@ namespace mikoto::asset {
             mStatistics.mTextureBytes += texture->GetStreamLevels()[texture->GetFirstLevel()].mBytes;
         }
 
-        // What textures have now is theirs; the rest is what is free beyond the reserve, or missing from it.
-        const auto owned{ mStatistics.mTextureBytes + mFreeBytes };
-        const auto automatic{ owned > mReserveBytes ? owned - mReserveBytes : usize{} };
+        const auto automatic{ mShares->GetLimit( renderer::MemoryUser::eTextures ) };
         mStatistics.mTextureBudgetBytes = mSettings.mTextureLimitBytes > 0 ? eastl::min( mSettings.mTextureLimitBytes, automatic ) : automatic;
         mStatistics.mWantedBytes = GetWantedBytes( textures, Texture::kWholeSize );
 
@@ -206,13 +233,18 @@ namespace mikoto::asset {
     }
 
     auto ResidencySystem::Plan( const eastl::vector<Ref<Texture>> &textures ) -> void {
+        const auto hasRoom{ [this] { return mLoading.size() - mReady.size() < kMaximumLoads; } };
         eastl::vector<Change> missing{};
         eastl::vector<Change> spare{};
 
         // Loads under way count as done.
-        usize resident{ mStatistics.mTextureBytes };
+        usize resident{ GetComingBytes() };
 
         for ( const auto &texture: textures ) {
+            if ( IsLoading( *texture ) ) {
+                continue;
+            }
+
             const auto wanted{ GetWantedLevel( *texture, mStatistics.mLargestSize ) };
             const auto first{ texture->GetFirstLevel() };
             const auto &levels{ texture->GetStreamLevels() };
@@ -220,7 +252,7 @@ namespace mikoto::asset {
             if ( wanted < first ) {
                 missing.push_back( { .mTexture = texture, .mFirstLevel = wanted } );
             }
-            else if ( wanted > first && CanLoad( *texture ) ) {
+            else if ( wanted > first && !HasFailed( *texture ) ) {
                 spare.push_back( {
                     .mTexture = texture,
                     .mFirstLevel = wanted,
@@ -229,7 +261,7 @@ namespace mikoto::asset {
             }
         }
 
-        mStatistics.mWaiting = static_cast<u32>( missing.size() );
+        mStatistics.mWaiting = static_cast<u32>( missing.size() + mLoading.size() );
 
         // The blurriest first.
         eastl::sort( missing.begin(), missing.end(), []( const Change &left, const Change &right ) {
@@ -250,7 +282,7 @@ namespace mikoto::asset {
             } );
 
             for ( const auto &change: spare ) {
-                if ( mLoading.size() >= kMaximumLoads || IsWithinBudget( needed ) ) {
+                if ( !hasRoom() || IsWithinBudget( needed ) ) {
                     break;
                 }
 
@@ -260,14 +292,14 @@ namespace mikoto::asset {
         }
 
         for ( const auto &change: missing ) {
-            if ( mLoading.size() >= kMaximumLoads ) {
+            if ( !hasRoom() ) {
                 break;
             }
 
             const auto &levels{ change.mTexture->GetStreamLevels() };
             const auto added{ levels[change.mFirstLevel].mBytes - levels[change.mTexture->GetFirstLevel()].mBytes };
 
-            if ( !CanLoad( *change.mTexture ) || !IsWithinBudget( resident + added ) ) {
+            if ( HasFailed( *change.mTexture ) || !IsWithinBudget( resident + added ) ) {
                 continue;
             }
 
@@ -279,7 +311,7 @@ namespace mikoto::asset {
     // The smaller levels are read and uploaded again with the new ones: a third more to copy, and
     // no copy between textures that other queues may still be reading.
     auto ResidencySystem::Load( const Change &change ) -> void {
-        mLoading.push_back( change.mTexture.GetPtr() );
+        mLoading.push_back( { change.mTexture.GetPtr(), change.mFirstLevel } );
         {
             const std::lock_guard lock{ mMutex };
             ++mActive;

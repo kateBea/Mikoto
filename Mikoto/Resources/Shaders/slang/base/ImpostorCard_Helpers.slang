@@ -50,12 +50,18 @@ struct ImpostorDrawParameters {
     uint mLayerCapacity;
     Pointer mLayers;
     Pointer mLayerCount;
+
+    // Cards of far cells instead of the scene's; 0 = the scene's.
+    Pointer mFarCards;
+    Pointer mFarOrigins;// float4 for each grove
+    uint mFarFirstPicture;
+    uint mPadding;
 };
 MKT_DECLARE_PUSH_CONSTANT( ImpostorDrawParameters, parameters );
 
 struct ImpostorVertex {
     float2 mPlace : TEXCOORD0;// on the card, -1 to 1
-    nointerpolation uint mSlot : TEXCOORD1;
+    nointerpolation uint mSlot : TEXCOORD1;// of the instance, or the far card
     nointerpolation float mShown : TEXCOORD2;
     nointerpolation uint3 mCells : TEXCOORD3;// x | y << 16 of each picture
     nointerpolation float3 mWeights : TEXCOORD4;
@@ -94,4 +100,45 @@ float3 ToImpostorModel( ImpostorFrame frame, float3 direction ) {
 
 GeometryImpostorPlacement LoadImpostorPlacement( GeometrySceneRecord scene, GeometryInstanceRecord instance ) {
     return LoadBufferValue<GeometryImpostorPlacement>( scene.mImpostors, ( instance.mImpostor - 1 ) * sizeof( GeometryImpostorPlacement ) );
+}
+
+/** A card outside of the scene's geometry; FarCardRecord on the C++ side. */
+struct FarCard {
+    float3 mCenter;// from its grove's origin
+    float mRadius;
+    float4 mRotation;
+    uint mPicture;
+    uint mGrove;
+    uint2 mPadding;
+};
+
+/** Where a card stands and what is on it. */
+struct ImpostorSubject {
+    ImpostorFrame mFrame;
+    ImpostorRecord mRecord;
+};
+
+ImpostorSubject LoadImpostorSubject( uint slot ) {
+    ImpostorSubject subject;
+    uint picture;
+
+    if ( parameters.mFarCards != 0 ) {
+        FarCard card = LoadBufferValue<FarCard>( parameters.mFarCards, slot * sizeof( FarCard ) );
+        subject.mFrame.mCenter = LoadBufferValue<float4>( parameters.mFarOrigins, card.mGrove * sizeof( float4 ) ).xyz + card.mCenter;
+        subject.mFrame.mRadius = card.mRadius;
+        subject.mFrame.mRotation[0] = RotateByQuaternion( card.mRotation, float3( 1.0, 0.0, 0.0 ) );
+        subject.mFrame.mRotation[1] = RotateByQuaternion( card.mRotation, float3( 0.0, 1.0, 0.0 ) );
+        subject.mFrame.mRotation[2] = RotateByQuaternion( card.mRotation, float3( 0.0, 0.0, 1.0 ) );
+        picture = parameters.mFarFirstPicture + card.mPicture;
+    }
+    else {
+        GeometrySceneRecord scene = LoadGeometryScene( parameters.mScene );
+        GeometryInstanceRecord instance = LoadGeometryInstanceRecord( scene, slot );
+        GeometryImpostorPlacement placement = LoadImpostorPlacement( scene, instance );
+        subject.mFrame = GetImpostorFrame( scene, instance, slot, placement );
+        picture = placement.mImpostor;
+    }
+
+    subject.mRecord = LoadBufferValue<ImpostorRecord>( parameters.mRecords, picture * sizeof( ImpostorRecord ) );
+    return subject;
 }

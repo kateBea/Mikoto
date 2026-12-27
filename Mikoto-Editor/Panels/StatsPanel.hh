@@ -78,6 +78,8 @@ namespace mikoto::editor {
             core::u32 shaderTextures{};
             core::u32 shaderTextureCapacity{};
             asset::ResidencyStatistics textureResidency{};
+            core::usize rayClusterBytes{};
+            core::usize rayClusterLimit{};
             core::f64 uptime{};
 
             core::usize entities{};

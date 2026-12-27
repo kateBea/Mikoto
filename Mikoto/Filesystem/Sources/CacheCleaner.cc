@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -46,6 +47,9 @@ namespace mikoto::filesystem {
 
     // The large kinds, whose files are rebuilt from their source when missing.
     static constexpr CacheKind kTrimmedKinds[]{ CacheKind::eTextures, CacheKind::eModels, CacheKind::eThumbnails };
+
+    // How long the clusters of a model outside the open project are kept without anyone loading it.
+    static constexpr std::chrono::days kClusterPatience{ 30 };
 
     static auto GetFolder( const Path &cache, eastl::string_view name ) -> fs::path {
         return cache.GetPathTyped<fs::path>() / std::string{ name.data(), name.size() };
@@ -178,7 +182,7 @@ namespace mikoto::filesystem {
         return removed;
     }
 
-    auto CacheCleaner::Trim( const Path &cache, core::u64 limitBytes ) -> CacheUsage {
+    auto CacheCleaner::Trim( const Path &cache, core::u64 limitBytes, const bool isOpenProject ) -> CacheUsage {
         MKT_BEGIN_PROFILER();
 
         if ( limitBytes == 0 || cache.IsEmpty() ) {
@@ -191,12 +195,22 @@ namespace mikoto::filesystem {
             core::u64 mBytes{};
         };
 
+        const auto now{ fs::file_time_type::clock::now() };
         eastl::vector<File> files{};
         core::u64 total{};
         const auto collect{ [&]( const fs::directory_entry &entry ) {
             std::error_code error{};
+
             const auto bytes{ entry.file_size( error ) };
             const auto used{ entry.last_write_time( error ) };
+
+            // The clusters, and the model they belong to.
+            std::error_code ignored{};
+            const bool hasClusters{ fs::exists( fs::path{ entry.path() }.replace_extension( CacheDirectories::kClustersExtension.data() ), ignored ) };
+
+            if ( hasClusters && ( isOpenProject || now - used < kClusterPatience ) ) {
+                return;
+            }
 
             if ( !error ) {
                 files.push_back( { entry, used, bytes } );
@@ -239,8 +253,8 @@ namespace mikoto::filesystem {
 
         try {
             Report( "files whose source is gone", RemoveStale( roots ) );
-            Report( "least recently used files of the project", Trim( roots.mCache, limitBytes ) );
-            Report( "least recently used shared files", Trim( CacheDirectories::GetUserRoot(), limitBytes ) );
+            Report( "least recently used files of the project", Trim( roots.mCache, limitBytes, true ) );
+            Report( "least recently used shared files", Trim( CacheDirectories::GetUserRoot(), limitBytes, false ) );
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_WARN( "The cache cleanup stopped: {}", error.what() );
         }

@@ -194,8 +194,10 @@ namespace mikoto::renderer {
 
         mPlanMilliseconds = lap();
         RecordBatches();
+
         mRecordMilliseconds = lap();
         SubmitBatches();
+        
         mSubmitMilliseconds = lap();
         ApplyTextureSwaps();
 
@@ -592,10 +594,11 @@ namespace mikoto::renderer {
         // the first graphics batch's list, where the Tracy context collects them.
         // https://github.com/wolfpld/tracy/blob/v0.14.1/public/client/TracyScoped.hpp
         const bool tracyZone{ batch.mCommands.GetPtr() == mSchedule.mBatches.front().mCommands.GetPtr() };
+
         const eastl::string_view file{ pass.mSourceLocation.file_name() };
         const eastl::string_view function{ pass.mSourceLocation.function_name() };
-        const tracy::ScopedZone cpuZone{ pass.mSourceLocation.line(), file.data(), file.size(),
-            function.data(), function.size(), pass.mName.data(), pass.mName.size(), core::u32{}, MIKOTO_TRACY_CALLSTACK_DEPTH, true };
+        
+        const tracy::ScopedZone cpuZone{ pass.mSourceLocation.line(), file.data(), file.size(), function.data(), function.size(), pass.mName.data(), pass.mName.size(), core::u32{}, MIKOTO_TRACY_CALLSTACK_DEPTH, true };
 #endif
 
         commands.BeginDebugLabel( pass.mDebugLabel, rhi::kColorTransparent );

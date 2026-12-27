@@ -28,7 +28,7 @@ namespace mikoto::renderer {
     using namespace core;
 
     // As in base/VirtualCulling.slang.
-    static constexpr u32 kRounds{ 6 };
+    static constexpr u32 kRounds{ 10 };
     static constexpr u32 kHeadGroups{ 2 * kRounds };
     static constexpr u32 kHeadCount{ kHeadGroups + 2 };
     static constexpr u32 kDrawLater{ 0 };
@@ -84,7 +84,7 @@ namespace mikoto::renderer {
         u32 mPadding1{};
 
         u64 mPartitions{};
-        u64 mPadding2{};
+        u64 mMarks{};
     };
 
     /** VirtualCullParameters of base/VirtualCulling.slang. */
@@ -112,6 +112,10 @@ namespace mikoto::renderer {
 
     auto VirtualCulling::SetReads( const eastl::span<const FGBufferHandle> buffers ) -> void {
         mReads.assign( buffers.begin(), buffers.end() );
+    }
+
+    auto VirtualCulling::SetMarks( const FGBufferHandle marks ) -> void {
+        mMarks = marks;
     }
 
     auto VirtualCulling::SetCondition( eastl::function<bool()> condition ) -> void {
@@ -278,6 +282,10 @@ namespace mikoto::renderer {
 
             if ( phase == VirtualPhase::eFirst ) {
                 mPartitions.Use( task );
+
+                if ( mMarks.mHandle ) {
+                    task.Reads( mMarks );
+                }
             }
 
             if ( mHasOcclusion ) {
@@ -401,6 +409,7 @@ namespace mikoto::renderer {
             .mListsPerView = GetListsPerView(),
             .mSmallSize = mListsSmall ? kSmallSize : 0.0f,
             .mPartitions = mPartitions.GetList( context ),
+            .mMarks = mMarks.mHandle ? context.GetAddress( mMarks ) : 0,
         } );
 
         if ( hasHistory ) {
@@ -451,7 +460,8 @@ namespace mikoto::renderer {
             context.WaitForBufferWrites();
         }
 
-        for ( u32 round{}; round < kRounds; ++round ) {
+        // One more for those that are tested again: they start with themselves instead of their children.
+        for ( u32 round{}; round < eastl::min( mWorld->mClusters.GetDepth() + 1, kRounds ); ++round ) {
             Dispatch( context, mNodePipeline, phase, round, { GetGroups( mCapacities.mNodes, kThreads ), 1, 1 } );
             context.WaitForBufferWrites();
         }

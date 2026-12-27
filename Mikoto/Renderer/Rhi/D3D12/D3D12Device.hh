@@ -59,6 +59,7 @@
 #include <dxgidebug.h>
 #include <wrl.h>
 
+#include <Renderer/Rhi/Dlss.hh>
 #include <Renderer/Rhi/D3D12/D3D12Texture.hh>
 #include <Renderer/Rhi/D3D12/D3D12SwapChain.hh>
 #include <Renderer/Rhi/D3D12/D3D12QueryPool.hh>
@@ -806,6 +807,7 @@ namespace mikoto::renderer::d3d12 {
         auto RunGarbageCollection() -> void override;
 
         auto WaitIdle() -> void override;
+        auto SavePipelines() -> void override;
 
         auto DumpMessages() -> void;
 
@@ -908,6 +910,7 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetDevice() -> ID3D12Device2*;
         MKT_NODISCARD auto GetAdapter() -> IDXGIAdapter4*;
+        MKT_NODISCARD auto GetDlssContext() -> rhi::DlssContext&;
         MKT_NODISCARD auto GetVideoDevice() const -> ID3D12VideoDevice*;
 
         MKT_NODISCARD auto GetHeapResources() -> DeviceResources*;
@@ -963,6 +966,7 @@ namespace mikoto::renderer::d3d12 {
 
         // Requests constrain initialization; support is cached independently of those requests.
         renderer::rhi::GpuFeatureSupportFlags mRequestedFeatures{ renderer::rhi::GpuFeatureSupportFlagsBits::None };
+        renderer::rhi::GpuFeatureSupportFlags mOptionalFeatures{ renderer::rhi::GpuFeatureSupportFlagsBits::None };
         renderer::rhi::GpuFeatureSupportFlags mSupportedFeatures{ renderer::rhi::GpuFeatureSupportFlagsBits::None };
 
         Microsoft::WRL::ComPtr<IDXGIFactory4> mFactory{};
@@ -972,6 +976,7 @@ namespace mikoto::renderer::d3d12 {
         Microsoft::WRL::ComPtr<ID3D12VideoDevice> mVideoDevice{};
         Microsoft::WRL::ComPtr<IDXGIAdapter1> mAdapter1{};
         Microsoft::WRL::ComPtr<IDXGIAdapter4> mAdapter4{};
+        rhi::DlssContext mDlssContext{};
 
         DXGI_ADAPTER_DESC3 mDeviceDescription3{};
 

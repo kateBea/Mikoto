@@ -76,6 +76,8 @@ struct OpenPbrSurfaceInputs {
     float3 mCoatNormal;// geometry_coat_normal in the BxDF's frame; zero for the shading normal
     float mCoatRotation;// the coat anisotropy's turn from the specular's, in turns
 
+    float mIrisWeight;// how much of the base is an iris, facing along z, with the coat's normal as its cornea's
+
     float mFuzzWeight;
     SampledSpectrum mFuzzColor;
     float mFuzzRoughness;
@@ -229,6 +231,33 @@ float3 GetOpenPbrEmissionCover( OpenPbrTableBindings tables, float cosTheta, flo
     return cover;
 }
 
+// An iris under its cornea, which gathers light like a lens: the iris is brighter than its angle to the light says,
+// and brightest on the side away from it. Fitted to rays traced through a cornea of human size ( radius 7.8 mm, index
+// 1.336, the iris 2.95 mm below its top and 5.8 mm wide ), as light on the iris over light on a surface that faces it:
+//
+//   E( p, l ) = ( 0.305 + 0.945 c - 0.115 p.l - 0.515 c |p|^2 ) * smoothstep( where the last ray lands )
+//
+// p goes across the iris, 1 at its rim; l is the direction to the light and c its cosine. RMS error 0.07; the plain
+// cosine's is 0.22.
+static const float kIrisRimSine = 0.5;// how far the eyeball's normal has turned at the rim: 5.9 mm on a ball of 12 mm
+static const float4 kIrisLight = float4( 0.305, 0.945, -0.115, -0.515 );
+static const float4 kIrisLitEdge = float4( 0.672, 0.493, -0.67, 0.404 );
+static const float kIrisHorizon = 0.1;
+static const float kIrisMeanLight = 1.17;// from everywhere at once
+
+float GetIrisLight( float3 corneaNormal, float3 toLight ) {
+    float2 place = corneaNormal.xy / kIrisRimSine;
+    float cosine = toLight.z;
+    float sideways = length( toLight.xy );
+    float2 direction = sideways > 0.0 ? toLight.xy / sideways : float2( 1.0, 0.0 );
+    float along = dot( place, direction );
+    float across = dot( place, float2( -direction.y, direction.x ) );
+
+    float light = kIrisLight.x + kIrisLight.y * cosine + kIrisLight.z * along * sideways + kIrisLight.w * cosine * dot( place, place );
+    float lit = smoothstep( 0.0, kIrisLitEdge.w, along + kIrisLitEdge.x + kIrisLitEdge.y * cosine + kIrisLitEdge.z * across * across );
+    return max( light, 0.0 ) * lit * smoothstep( 0.0, kIrisHorizon, cosine );
+}
+
 struct OpenPbrSurfaceBxDF {
     OpenPbrMetalBxDF mMetal;
     OpenPbrOpaqueDielectricBxDF mDielectric;
@@ -244,6 +273,7 @@ struct OpenPbrSurfaceBxDF {
     OpenPbrFuzz mFuzz;
 
     float mMetalness;
+    float mIrisWeight;
     uint mMode;// kTransportRadiance or kTransportImportance, for refraction
     float mCoatWeight;
     SampledSpectrum mCoatTransmission;// sqrt( coat_color ): transmittance through the coat at normal incidence
@@ -291,7 +321,9 @@ struct OpenPbrSurfaceBxDF {
                 body += mDielectric.Specular( wo, wi );
             }
             if ( ( mLobes & OpenPbrLobeDiffuse ) != 0 ) {
-                body += mDielectric.Diffuse( tables, wo, wi );
+                // f times the cosine is what counts, so the iris's light stands in for the cosine.
+                float gathered = mIrisWeight > 0.0 && wi.z > 0.0 ? GetIrisLight( mCoatNormal, wi ) / wi.z : 1.0;
+                body += mDielectric.Diffuse( tables, wo, wi ) * lerp( 1.0, gathered, mIrisWeight );
             }
             value += ( 1.0 - mMetalness ) * ( 1.0 - mTranslucentWeight ) * body;
         }
@@ -422,6 +454,7 @@ OpenPbrSurfaceBxDF MakeOpenPbrSurface( OpenPbrTableBindings tables, float3 wo, O
     surface.mCoatBitangent = cross( surface.mCoatNormal, surface.mCoatTangent );
     float coatViewCosine = saturate( surface.ToCoat( wo ).z );
     surface.mMetalness = saturate( inputs.mMetalness );
+    surface.mIrisWeight = saturate( inputs.mIrisWeight );
     SampledSpectrum baseColor = inputs.mBaseColor * inputs.mBaseWeight;
 
     // Indices: the coat is entered from the exterior; under it, the base's index is relative to the

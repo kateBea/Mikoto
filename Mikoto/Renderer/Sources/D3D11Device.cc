@@ -2004,6 +2004,10 @@ namespace mikoto::renderer::d3d11 {
         return ( mFeatureSupportFlags & requestFlags ) == requestFlags;
     }
 
+    auto Device::SavePipelines() -> void {
+        // The driver keeps its own.
+    }
+
     auto Device::WaitIdle() -> void {
         if ( mQueue ) {
             core::checked_cast<Queue *>( mQueue.GetPtr() )->CollectGarbage( true );

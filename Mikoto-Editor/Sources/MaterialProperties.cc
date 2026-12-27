@@ -497,6 +497,13 @@ namespace mikoto::editor {
             changed |= DrawEvProperty( "fx_ev_max", settings.mMaximumEv );
         }
 
+        EffectPropertyRow( MKT_LOC( "exposure_local_shadows" ).c_str() );
+        changed |= DrawFloatProperty( "##local_shadows", &settings.mLocalShadows, { 0.0f, 1.0f }, "%.2f", true );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "exposure_local_shadows_help" ).c_str() );
+        EffectPropertyRow( MKT_LOC( "exposure_local_highlights" ).c_str() );
+        changed |= DrawFloatProperty( "##local_highlights", &settings.mLocalHighlights, { 0.0f, 1.0f }, "%.2f", true );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "exposure_local_highlights_help" ).c_str() );
+
         ImGui::EndTable();
 
         if ( settings.mMode == scene::ExposureMode::eAutomatic && ImGui::TreeNodeEx( MKT_LOC( "fx_metering" ).c_str(), ImGuiTreeNodeFlags_SpanAvailWidth ) ) {
@@ -546,36 +553,61 @@ namespace mikoto::editor {
     }
 
 
+    auto DrawBloomRows( renderer::BloomSettings &settings, void ( *startRow )( const char *name ) ) -> bool {
+        static constexpr core::f32 kPercent{ 100.0f };
+        static constexpr core::float2 kSpreadPercent{ 0.0f, 30.0f };
+        static constexpr core::float2 kThresholdStops{ -4.0f, 8.0f };
+
+        bool changed{};
+
+        const auto slider{ [&]( const core::cstr key, core::f32 &value, const core::float2 range, const core::cstr format ) -> void {
+            startRow( MKT_LOC( key ).c_str() );
+            ImGui::PushID( key );
+            changed |= imgui::widget::Slider( "##Value", value, range, format );
+            ImGui::PopID();
+        } };
+
+        startRow( MKT_LOC( "renderer_enabled" ).c_str() );
+        changed |= imgui::widget::ToggleSwitch( "##renderer_bloom_enabled", settings.mEnabled );
+
+        ImGui::BeginDisabled( !settings.mEnabled );
+        startRow( MKT_LOC( "bloom_method" ).c_str() );
+        auto method{ static_cast<int>( settings.mMethod ) };
+
+        if ( ImGui::Combo( "##bloom_method", &method, MKT_LOC( "bloom_methods" ).c_str() ) ) {
+            settings.mMethod = static_cast<renderer::BloomMethod>( method );
+            changed = true;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "bloom_method_help" ).c_str() );
+
+        if ( settings.mMethod == renderer::BloomMethod::eLens ) {
+            auto percent{ settings.mSpread * kPercent };
+            slider( "bloom_spread", percent, kSpreadPercent, "%.1f %%" );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "bloom_spread_help" ).c_str() );
+            settings.mSpread = percent / kPercent;
+        } else {
+            slider( "renderer_threshold", settings.mThreshold, kThresholdStops, "%.1f" );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "bloom_threshold_help" ).c_str() );
+            slider( "renderer_intensity", settings.mIntensity, { 0.0f, 10.0f }, "%.2f" );
+        }
+
+        slider( "renderer_scatter", settings.mScatter, { 0.0f, 1.0f }, "%.2f" );
+        slider( "renderer_radius", settings.mRadius, { 0.5f, 3.0f }, "%.2f" );
+        ImGui::EndDisabled();
+        return changed;
+    }
+
     auto DrawPostProcessBloom( material::PostProcessMaterial &material ) -> bool {
         ImGui::SeparatorText( MKT_LOC( "renderer_bloom" ).c_str() );
 
         auto settings{ material.GetBloomSettings() };
-        bool changed{ DrawSwitchProperty( imgui::widget::LocalizedLabel( "post_process_bloom_enabled", "PostProcessBloom" ), settings.mEnabled ) };
+        bool changed{};
 
-        ImGui::BeginDisabled( !settings.mEnabled );
-        if ( ImGui::BeginTable( "##PostProcessBloomParameters", 2, ImGuiTableFlags_SizingStretchSame ) ) {
-            const auto slider{ []( core::cstr key, core::f32 &value, core::float2 range ) -> bool {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
-
-                ImGui::TableNextColumn();
-                ImGui::SetNextItemWidth( -1.0f );
-                ImGui::PushID( key );
-                const bool changed{ DrawFloatProperty( "##Value", &value, range, "%.2f", false ) };
-                ImGui::PopID();
-
-                return changed;
-            } };
-
-            changed |= slider( "renderer_threshold", settings.mThreshold, { 0.0f, 100.0f } );
-            changed |= slider( "renderer_intensity", settings.mIntensity, { 0.0f, 10.0f } );
-            changed |= slider( "renderer_scatter", settings.mScatter, { 0.0f, 1.0f } );
-            changed |= slider( "renderer_radius", settings.mRadius, { 0.5f, 3.0f } );
+        if ( BeginPropertyTable( "##PostProcessBloomParameters" ) ) {
+            changed = DrawBloomRows( settings, []( const char *name ) -> void { NextProperty( name ); } );
             ImGui::EndTable();
         }
-        ImGui::EndDisabled();
 
         if ( changed ) {
             material.SetBloomSettings( settings );

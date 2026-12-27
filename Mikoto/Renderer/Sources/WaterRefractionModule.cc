@@ -130,7 +130,7 @@ namespace mikoto::renderer {
                 .SetName( string::Format( "WaterRefraction_Color_{}", index ) )
                 .SetWidth( info.mWidth )
                 .SetHeight( info.mHeight )
-                .SetFormat( rhi::Format::eRGBA16_FLOAT )
+                .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
                 .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::RenderTarget ) );
             layer.mDepth = graph.CreateTransient( FGTextureDescription{}
                 .SetName( string::Format( "WaterRefraction_Depth_{}", index ) )

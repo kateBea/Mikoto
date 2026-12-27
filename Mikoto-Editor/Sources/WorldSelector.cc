@@ -28,6 +28,8 @@
 #include <Core/Profiler.hh>
 #include <Text/LocalizationService.hh>
 
+#include <Ui/Markdown.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Filesystem/FileSystem.hh>
@@ -489,7 +491,7 @@ namespace mikoto::editor {
     auto WorldSelector::LoadGuide( World& world ) -> const eastl::string& {
         if ( !world.mGuideChecked ) {
             world.mGuideChecked = true;
-            const filesystem::Path guide{ world.mProject.GetPathTyped<std::filesystem::path>().parent_path() / kGuideFile };
+            const filesystem::Path guide{ ui::FindTranslation( world.mProject.GetPathTyped<std::filesystem::path>().parent_path() / kGuideFile ) };
 
             if ( guide.IsFile() ) {
                 world.mGuide = filesystem::FileHandle::New( guide )->GetContentsString();

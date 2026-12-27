@@ -69,8 +69,9 @@ namespace mikoto::renderer {
 
         core::i32 mActiveLightType{};
 
+        /** The light's shadow record, or -1. A world's lamps that cast shadows have kMaxShadowSuns, until a view has ranked them. */
         core::i32 mShadowIndex{ -1 };
-        core::u32 mShadowSlot{};
+        core::u32 mShadowSlot{}; /**< suns: which one it is of those that cast shadows */
         core::f32 mPadding{};
 
         /** Area basis vectors; w stores half width/length and half height, respectively. */
@@ -127,9 +128,10 @@ namespace mikoto::renderer {
         eastl::vector<LightParameters> mLights{};
         eastl::vector<rhi::TextureHandle> mEmissionTextures{};
         eastl::vector<core::u32> mActorIDs{};
+        eastl::vector<core::u32> mBodyIDs{}; /**< the actor that looks like the light, which casts no shadow in it */
 
-        /** Lights with a shadow slot, by type: directional, point, spot. Their slots count up from 0. */
-        eastl::array<core::u32, 3> mShadowLights{};
+        /** Lights that cast shadows, by type: directional, point, spot, area. The suns' slots count up from 0. */
+        eastl::array<core::u32, 4> mShadowLights{};
 
         // Revisions it was gathered at.
         core::u64 mPreparedWorldRevision{ ~core::u64{} };
@@ -145,12 +147,19 @@ namespace mikoto::renderer {
         core::f32 mBaseFrequency{ 1.0f }; /**< Initial lattice cells across the texture, (0, 64]. */
     };
 
+    /** Meters from its position that a light reaches, its own shape included. */
+    MKT_NODISCARD auto GetLightReach( const LightParameters &light ) -> core::f32;
+    /** How much of the picture's height that takes, up to all of it for a camera inside. */
+    MKT_NODISCARD auto GetLightScreenShare( const LightParameters &light, const scene::Camera &camera ) -> core::f32;
+
     /** What the passes before shading made: depth, normals, motion and lights. */
     struct PrepassModuleInfo {
         FGTextureHandle mPerlinNoiseTarget{};
         FGTextureHandle mFractalBrownianMotionTarget{};
 
         const LightParameters *mCpuLights{};
+        const core::u32 *mCpuLightObjects{}; /**< the actor of each */
+        const core::u32 *mCpuLightBodies{};  /**< WorldLightData::mBodyIDs */
         core::u32 mShadowRecordCount{};
         // Depth prepass
         FGTextureHandle mDepthPrepassColorTarget{};
@@ -261,6 +270,7 @@ namespace mikoto::renderer {
         auto RegisterSmallClusters( FrameGraph &graph, VirtualPhase phase ) -> void;
 
         auto SetupLightList( TransferContext &ctx, FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void;
+        auto RankShadowLamps() -> void;
 
     private:
         const scene::World *mScene{};
@@ -274,6 +284,9 @@ namespace mikoto::renderer {
         bool mVisibilityBufferRequested{};
 
         eastl::vector<LightParameters> mLights{};
+        eastl::vector<core::u32> mLightObjects{}; // the actor of each
+        eastl::vector<core::u32> mLightBodies{};  // WorldLightData::mBodyIDs of each
+        eastl::vector<eastl::pair<core::f32, core::u32>> mShadowLamps{};// scratch of RankShadowLamps
         eastl::vector<core::usize> mCaptureLights{};// scratch of SetupLightList
         eastl::vector<LightReach> mLightReaches{};
         eastl::vector<LightDetails> mLightDetails{};

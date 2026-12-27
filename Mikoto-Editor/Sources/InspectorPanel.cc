@@ -37,6 +37,7 @@
 #include <Animation/SkinnedAnimation.hh>
 
 #include <Application/FogInspector.hh>
+#include <Application/LightSourceWidgets.hh>
 #include <Application/MaterialProperties.hh>
 #include <Application/OpenPbrProperties.hh>
 #include <Application/ParticleProperties.hh>
@@ -108,6 +109,7 @@
 #include <Physics/PhysicsComponentCapabilities.hh>
 #include <Physics/PhysicsSceneBridge.hh>
 
+#include <Renderer/Core/AtmosphereParameters.hh>
 #include <Renderer/Core/MeshRenderData.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Particles/ParticleEmitter.hh>
@@ -873,20 +875,6 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
-    // A light's intensity in its unit ( LightUnits.hh ): a logarithmic track up to the type's editor
-    // limit, then the number with its unit, which also takes values beyond the track.
-    static auto DrawLightIntensity( core::cstr id, const renderer::LightType type, renderer::LightObject &light ) -> void {
-        const core::f32 maximum{ type == renderer::LightType::eDirectional ? renderer::kMaxIlluminance :
-                                 type == renderer::LightType::eAreaLight   ? renderer::kMaxLuminance :
-                                                                             renderer::kMaxLuminousPower };
-        const auto format{ string::Format( "%.1f {}", renderer::GetIntensityUnit( type ) ) };
-        float intensity{ light.GetIntensity() };
-
-        if ( imgui::widget::CircleSlider( id, &intensity, 0.0f, maximum, format, false, true ) ) {
-            light.SetIntensity( intensity );
-        }
-    }
-
     static auto DrawPointLightOptions( scene::LightComponent &lightComponent ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -897,6 +885,12 @@ namespace mikoto::editor {
             glm::vec3 diffuseComponent{ pointLightData.GetColor() };
 
             if ( imgui::widget::ColorEdit3( "##PointLightColor", diffuseComponent ) ) {
+                pointLightData.SetColor( diffuseComponent );
+            }
+
+            LightPropertyRow( "inspector_color_temperature", "inspector_color_temperature_help" );
+
+            if ( DrawColorTemperature( "##PointLightTemperature", diffuseComponent ) ) {
                 pointLightData.SetColor( diffuseComponent );
             }
 
@@ -956,6 +950,12 @@ namespace mikoto::editor {
 
             imgui::SetCursorHandOnLastItemHovered();
 
+            LightPropertyRow( "inspector_color_temperature", "inspector_color_temperature_help" );
+
+            if ( DrawColorTemperature( "##SpotLightTemperature", color ) ) {
+                spotLightData.SetColor( color );
+            }
+
             LightPropertyRow( "inspector_luminous_power", "inspector_spot_luminous_power_help" );
             DrawLightIntensity( "##SpotLightIntensity", renderer::LightType::eSpot, spotLightData );
 
@@ -1001,6 +1001,34 @@ namespace mikoto::editor {
         }
     }
 
+    // Puts a sun at a height over the horizon and keeps where it stands around it.
+    static auto RaiseSun( renderer::DirectionalLight &light, const core::float4x4 &world, const core::f32 elevation ) -> void {
+        static constexpr core::f32 kSteep{ 1.0e-4f };
+        const core::float3x3 rotation{ world };
+        const auto direction{ rotation * light.GetDirection() };
+        const core::float2 flat{ direction.x, direction.z };
+        const auto around{ glm::dot( flat, flat ) > kSteep ? glm::normalize( flat ) : core::float2{ 1.0f, 0.0f } };
+        const auto angle{ glm::radians( elevation ) };
+        const core::float3 raised{ around.x * glm::cos( angle ), -glm::sin( angle ), around.y * glm::cos( angle ) };
+
+        light.SetDirection( glm::normalize( glm::inverse( rotation ) * raised ) );
+    }
+
+    // The sun's light on level ground facing it, after the air, in lux.
+    static auto GetGroundIlluminance( const scene::World &world ) -> eastl::optional<core::f32> {
+        static constexpr core::float3 kLuminanceWeights{ 0.2126f, 0.7152f, 0.0722f };
+
+        if ( world.GetEnvironmentLightingSource() != scene::EnvironmentLightingSource::eAtmosphere ) {
+            return eastl::nullopt;
+        }
+
+        auto settings{ world.GetAtmosphereSettings() };
+        settings.Sanitize();
+        const auto sun{ renderer::FindAtmosphereSun( world, settings ) };
+        const auto transmittance{ renderer::GetGroundSunTransmittance( renderer::MakeAtmosphereData( settings, sun ) ) };
+        return glm::dot( sun.mIlluminance * transmittance, kLuminanceWeights ) / renderer::kPhotometricScale;
+    }
+
     // How a directional light stands as the scene's sun ( World::FindSunLight ).
     enum class SunRole : core::u8 {
         eNone,
@@ -1009,7 +1037,9 @@ namespace mikoto::editor {
     };
 
     // Returns the new "Use as sun" state when the box is toggled.
-    static auto DrawDirectionalLightOptions( scene::LightComponent &lightComponent, const SunRole role ) -> eastl::optional<bool> {
+    // groundIlluminance is what of the sun's light reaches the ground now, in lux; empty without an atmosphere.
+    static auto DrawDirectionalLightOptions( scene::LightComponent &lightComponent, const core::float4x4 &world, const SunRole role,
+        const eastl::optional<core::f32> groundIlluminance ) -> eastl::optional<bool> {
         MKT_BEGIN_PROFILER();
         eastl::optional<bool> useAsSun{};
 
@@ -1019,11 +1049,29 @@ namespace mikoto::editor {
             LightPropertyRow( "inspector_illuminance", "inspector_illuminance_help" );
             DrawLightIntensity( "##Intensity", renderer::LightType::eDirectional, direLightData );
 
+            if ( groundIlluminance ) {
+                LightPropertyRow( "inspector_ground_illuminance", "inspector_ground_illuminance_help" );
+                ImGui::Text( "%.0f lx", core::as<core::f64>( *groundIlluminance ) );
+            }
+
+            LightPropertyRow( "inspector_sun_preset", "inspector_sun_preset_help" );
+
+            if ( const auto preset{ DrawSunPresets( "SunPresets" ) } ) {
+                direLightData.SetIntensity( preset->mIlluminance );
+                RaiseSun( direLightData, world, preset->mElevation );
+            }
+
             LightPropertyRow( "inspector_color" );
             glm::vec4 diffuse{ direLightData.GetColor(), 1.0f };
 
             if ( imgui::widget::ColorEdit4( "##DirectionalLightDiffuse", diffuse ) ) {
                 direLightData.SetColor( diffuse );
+            }
+
+            LightPropertyRow( "inspector_color_temperature", "inspector_color_temperature_help" );
+
+            if ( core::float3 color{ diffuse }; DrawColorTemperature( "##DirectionalLightTemperature", color ) ) {
+                direLightData.SetColor( color );
             }
 
             LightPropertyRow( "inspector_angular_radius", "inspector_angular_radius_help" );
@@ -3367,7 +3415,9 @@ namespace mikoto::editor {
                 const bool chosen{ world && world->GetAtmosphereSettings().mSunActor == guid };
                 const SunRole role{ chosen ? SunRole::eChosen : sun && sun->mGuid == guid ? SunRole::eAutomatic : SunRole::eNone };
 
-                if ( const auto useAsSun{ DrawDirectionalLightOptions( lightComponent, role ) }; useAsSun && mState ) {
+                const auto ground{ world && role != SunRole::eNone ? GetGroundIlluminance( *world ) : eastl::nullopt };
+
+                if ( const auto useAsSun{ DrawDirectionalLightOptions( lightComponent, entity.GetComponent<scene::TransformComponent>().GetWorldTransform(), role, ground ) }; useAsSun && mState ) {
                     EditSceneSettings( *mState, MKT_LOC( "undo_sun_light" ), [guid, use = *useAsSun]( scene::World &scene ) {
                         auto settings{ scene.GetAtmosphereSettings() };
                         settings.mSunActor = use ? guid : 0;
@@ -3408,6 +3458,12 @@ namespace mikoto::editor {
             auto color{ light.GetColor() };
 
             if ( imgui::widget::ColorEdit3( "##AreaColor", color ) ) {
+                light.SetColor( color );
+            }
+
+            LightPropertyRow( "inspector_color_temperature", "inspector_color_temperature_help" );
+
+            if ( DrawColorTemperature( "##AreaTemperature", color ) ) {
                 light.SetColor( color );
             }
 
@@ -3487,6 +3543,15 @@ namespace mikoto::editor {
 
                 if ( DrawFloatProperty( "##AreaRange", &range, { 0.0f, 100.0f }, "%.2f m", false ) ) {
                     light.SetRange( range );
+                }
+            }
+
+            if ( light.GetShape() != renderer::AreaLightShape::eMesh ) {
+                LightPropertyRow( "inspector_cast_shadows" );
+                bool castShadows{ light.IsShadowCaster() };
+
+                if ( imgui::widget::ToggleSwitch( "##AreaLightShadows", castShadows ) ) {
+                    light.SetIsShadowCaster( castShadows );
                 }
             }
 
@@ -3849,6 +3914,8 @@ namespace mikoto::editor {
         ImGui::BeginDisabled( !outline.mEnabled );
         changed |= ImGui::ColorEdit4( PropertyLabel( MKT_LOC( "outline_color" ) ).c_str(), glm::value_ptr( outline.mColor ), ImGuiColorEditFlags_AlphaBar );
         changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "outline_width" ) ).c_str(), &outline.mWidth, scene::OutlineComponent::kMinWidth, scene::OutlineComponent::kMaxWidth, "%.1f px" );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "outline_fade" ) ).c_str(), &outline.mFade, 0.0f, 1.0f, "%.2f" );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "outline_fade_help" ).c_str() );
         changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "outline_behind_objects" ) ).c_str(), &outline.mBehindObjects, 0.0f, 1.0f, "%.2f" );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "outline_behind_objects_help" ).c_str() );
         changed |= ImGui::InputScalar( PropertyLabel( MKT_LOC( "outline_group" ) ).c_str(), ImGuiDataType_U32, &outline.mGroup, &kOutlineGroupStep );
@@ -4694,7 +4761,7 @@ namespace mikoto::editor {
 
                 i32 quality{ as<i32>( settings.mShadowQuality ) };
 
-                if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_shadow_quality" ) ).c_str(), &quality, MKT_LOC( "renderer_low_medium_high" ).c_str() ) ) {
+                if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_shadow_quality" ) ).c_str(), &quality, MKT_LOC( "renderer_shadow_qualities" ).c_str() ) ) {
                     settings.mShadowQuality = as<ShadowMapQuality>( quality );
                 }
 
@@ -5196,32 +5263,7 @@ namespace mikoto::editor {
         ImGui::SeparatorText( MKT_LOC( "inspector_settings" ).c_str() );
         ImGui::Spacing();
 
-        core::f32 ambientScale{ material->GetAmbientScale() };
-
-        const core::f32 contentWidth{ ImGui::GetContentRegionAvail().x };
-        const core::f32 labelWidth{ contentWidth * 0.30f };
-        const core::f32 sliderWidth{ contentWidth - labelWidth };
-
-        auto DrawProperty = []( const char *label, const char *id, core::f32 &value, core::f32 min, core::f32 max, core::f32 labelWidth, core::f32 sliderWidth ) {
-            ImGui::PushID( id );
-
-            ImGui::TextUnformatted( label );
-            ImGui::SameLine( labelWidth );
-
-            ImGui::SetNextItemWidth( sliderWidth );
-            DrawFloatProperty( "##Slider", &value, { min, max }, "%.3f", false );
-
-            if ( ImGui::IsItemHovered() ) {
-                ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-            }
-
-            ImGui::PopID();
-        };
-
-        // Move exposure and gamma to environment tab
-        DrawProperty( MKT_LOC( "inspector_ambient_scale" ).c_str(), MKT_LOC( "inspector_ambientscale" ).c_str(), ambientScale, 0.0f, 10.0f, labelWidth, sliderWidth );
-
-        material->SetAmbientScale( ambientScale );
+        ( void )DrawSkyIlluminance( *material );
     }
 
     template<typename Component>
@@ -5457,6 +5499,9 @@ namespace mikoto::editor {
             ImGui::EndDisabled();
             row( MKT_LOC( "fx_blend_weight" ).c_str() );
             changed |= DrawFloatProperty( "##BlendWeight", &settings.mBlendWeight, { 0.0f, 1.0f }, "%.3f", false );
+            row( MKT_LOC( "sky_visibility" ).c_str() );
+            changed |= DrawFloatProperty( "##SkyVisibility", &settings.mSkyVisibility, { 0.0f, 1.0f }, "%.2f", true );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "sky_visibility_help" ).c_str() );
             row( MKT_LOC( "fx_volume_material" ).c_str() );
             const auto *selected{ mState->mActiveScene->FindByID( component.GetSceneMaterialEntityID() ) };
             const auto preview{ selected ? selected->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( "fx_owned_material" ) };

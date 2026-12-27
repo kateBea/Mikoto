@@ -133,6 +133,7 @@ namespace mikoto::renderer {
         FGBufferHandle mExposureReadback{};
         scene::ExposureSettings mExposureSettings{};
         eastl::optional<core::f32> mMeteredEv{}; /**< A few frames old; empty unless the view is automatic. */
+        eastl::optional<core::f32> mMeteredExposure{}; /**< What the picture was multiplied by then. */
         core::f32 mExposureDeltaTime{};
         bool mResetExposure{ true };
 
@@ -184,9 +185,13 @@ namespace mikoto::renderer {
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void;
 
-        /** Raster scenes can keep their emissive source unless a material supplies full-image bloom. */
-        auto RegisterBloom( FrameGraph& graph, FGTextureHandle source,
-            FGTextureHandle materialSource = {} ) -> void;
+        /**
+         * Spreads light around bright things ( BloomSettings ).
+         * @param picture The finished picture before tone mapping.
+         * @param emission What materials with bloom emit, for the project's glow. Without it, glow starts from the picture.
+         */
+        auto RegisterBloom( FrameGraph &graph, FGTextureHandle picture, FGTextureHandle emission = {} ) -> void;
+
         /** GPU histogram and per-view adaptation history. Register after the HDR
          * material stage and before tone mapping; image-only previews may omit it.
          * hdrSource must already exist and contain scene HDR before creative grading.
@@ -218,12 +223,18 @@ namespace mikoto::renderer {
         /** The exposure an automatic view was last given. Passes before the metering read the last frame's. */
         auto RegisterExposureHistory( FrameGraph &graph ) -> void;
 
+        /** The view's exposure, as far as it is known: what counts as bright for bloom. */
+        auto SetExposure( core::f32 exposure ) -> void;
+
         auto SetEnableBloom( bool value ) -> void;
         auto GetBloomSettings() -> BloomSettings&;
 
         auto SetGtaoSettings( const GtaoSettings &settings ) -> void;
         auto SetSsaoSettings( const SsaoSettings &settings ) -> void;
         auto SetCortaoSettings( const CortaoSettings &settings ) -> void;
+
+        /** Something averages the pictures ( TemporalModule ): ambient occlusion takes another pattern each frame. */
+        auto SetAveraged( bool enabled ) -> void;
 
         /** CORTAO ( Isheden, Carbon Engine implementation, MIT ): prepass, main pass and filter. */
         auto RegisterCortao( FrameGraph& graph ) -> void;
@@ -271,12 +282,14 @@ namespace mikoto::renderer {
 
         // Bloom
         BloomSettings mBloomSettings{};
+        core::f32 mExposure{ 1.0f };
 
         // GTAO parameters update pass constants; denoise-pass count is captured
         // when the renderer rebuilds the graph, just like the AO method itself.
         GtaoSettings mGtaoSettings{};
 
         CortaoSettings mCortaoSettings{};
+        bool mIsAveraged{};
         SsaoSettings mSsaoSettings{};
         eastl::vector<core::ubyte> mCortaoOccluderData{};
         eastl::vector<core::ubyte> mCortaoBentNormalData{};

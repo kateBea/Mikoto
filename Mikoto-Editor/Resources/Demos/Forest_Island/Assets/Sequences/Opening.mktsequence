@@ -1,0 +1,38 @@
+Sequence: 1
+FrameLength: 1000
+Range: [0, 259200]
+Bindings:
+  - ID: 1
+    Name: "Opening camera"
+    Actor: 101433
+Tracks:
+  - ID: 2
+    Type: Camera
+    Sections:
+      - ID: 3
+        Range: [0, 259200]
+        EaseOut: 24000
+        Target: 1
+  - ID: 4
+    Type: Fade
+    Sections:
+      - ID: 5
+        Range: [0, 24000]
+        EaseOut: 20000
+  - ID: 6
+    Type: Transform
+    Binding: 1
+    Sections:
+      - ID: 7
+        Range: [0, 259200]
+        Curves:
+          PositionX:
+            Keys: [[0, 292.3932, Linear], [85400, 312.4068, Constant], [86400, 424.3579, Linear], [171800, 290.6421, Constant], [172800, 253.1466, Linear], [259200, 262.819, Linear]]
+          PositionY:
+            Keys: [[0, 346.0456, Linear], [85400, 339.0456, Constant], [86400, 316.5713, Linear], [171800, 303.9713, Constant], [172800, 8.2432, Linear], [259200, 8.3191, Linear]]
+          PositionZ:
+            Keys: [[0, 350.7163, Linear], [85400, 280.4837, Constant], [86400, -1532.3722, Linear], [171800, -1469.6278, Constant], [172800, -2228.983, Linear], [259200, -2232.4129, Linear]]
+          RotationX:
+            Keys: [[0, -7.736, Linear], [85400, -7.7293, Constant], [86400, -6.8869, Linear], [171800, -6.881, Constant], [172800, 0.5981, Linear], [259200, 0.5976, Linear]]
+          RotationY:
+            Keys: [[0, 25.3167, Linear], [85400, 34.0539, Constant], [86400, 156.3129, Linear], [171800, 165.0334, Constant], [172800, -29.4775, Linear], [259200, -20.8195, Linear]]

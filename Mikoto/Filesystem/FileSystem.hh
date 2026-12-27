@@ -187,6 +187,9 @@ namespace mikoto::filesystem {
      */
     MKT_NODISCARD auto ReplaceFileContents( const Path& path, const void* data, core::usize sizeBytes ) -> bool;
 
+    /** What is free on the drive @p path lies on, in bytes; the path itself need not exist. Zero when the system doesn't say. */
+    MKT_NODISCARD auto GetFreeDriveSpace( const Path& path ) -> core::u64;
+
     MKT_NODISCARD auto IsRegularFile(const Path& path) -> bool;
     MKT_NODISCARD auto IsDirectory(const Path& path) -> bool;
 

@@ -66,7 +66,12 @@ namespace mikoto::editor {
 
             auto& step{ mSteps[mStep] };
 
-            if ( step.mBackground ) {
+            if ( step.mAdvance ) {
+                if ( step.mAdvance() ) {
+                    CompleteStep();
+                }
+            }
+            else if ( step.mBackground ) {
                 mWorker = std::async( std::launch::async, eastl::move( step.mExecute ) );
             }
             else {

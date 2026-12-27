@@ -14,7 +14,9 @@
 
 #include <fstream>
 
+#include <EASTL/algorithm.h>
 #include <EASTL/array.h>
+#include <EASTL/sort.h>
 #include <EASTL/vector.h>
 
 #include <Core/Exception.hh>
@@ -30,6 +32,7 @@
 #include <Renderer/Core/Light.hh>
 
 #include <Scene/Component.hh>
+#include <Scene/World.hh>
 
 #include <Application/EditorIcons.hh>
 
@@ -225,11 +228,22 @@ namespace mikoto::editor {
     struct ActorIcon {
         eastl::string_view mIcon{};
         bool ( *mMarks )( const scene::Actor & ){};
+        void ( *mCollect )( const entt::registry &, eastl::vector<entt::entity> & ){}; // whoever it might mark
     };
 
     template<typename... Components>
     MKT_NODISCARD static auto HasAny( const scene::Actor &actor ) -> bool {
         return ( actor.HasComponent<Components>() || ... );
+    }
+
+    template<typename... Components>
+    static auto Collect( const entt::registry &registry, eastl::vector<entt::entity> &entities ) -> void {
+        const auto add{ [&]( const auto &view ) {
+            for ( const auto entity: view ) {
+                entities.push_back( entity );
+            }
+        } };
+        ( add( registry.view<Components>() ), ... );
     }
 
     template<typename Collider>
@@ -253,55 +267,62 @@ namespace mikoto::editor {
 
     // The first that fits is the actor's, so what an actor is mainly for comes first.
     static constexpr eastl::array kActorIcons{
-        ActorIcon{ "camera", &HasAny<scene::CameraComponent> },
-        ActorIcon{ "audio_source", &HasAny<scene::AudioSourceComponent> },
-        ActorIcon{ "audio_listener", &HasAny<scene::AudioListenerComponent> },
-        ActorIcon{ "sky_light", &HasAny<scene::SkyLightComponent> },
-        ActorIcon{ "skybox", &HasAny<scene::SkyboxMaterialComponent> },
-        ActorIcon{ "volumetric_cloud", &HasAny<scene::CloudComponent> },
-        ActorIcon{ "global_fog", &HasGlobalFog },
-        ActorIcon{ "local_fog", &HasAny<scene::FogComponent> },
-        ActorIcon{ "local_fog", &HasAny<scene::SmokeComponent> },
-        ActorIcon{ "global_fog", &HasAny<scene::WeatherComponent> },
-        ActorIcon{ "sphere_reflection_probe", &HasSphereProbe },
-        ActorIcon{ "box_reflection_probe", &HasAny<scene::ReflectionProbeComponent> },
-        ActorIcon{ "box_reflection_probe", &HasAny<scene::ProbeVolumeComponent> },
-        ActorIcon{ "post_process_volume", &HasAny<scene::PostProcessVolumeComponent, scene::PostProcessMaterialComponent> },
-        ActorIcon{ "particle_system", &HasAny<particles::ParticleSimulatorComponent> },
-        ActorIcon{ "decal", &HasAny<scene::DecalComponent> },
-        ActorIcon{ "wind_area", &HasAny<scene::WindAreaComponent> },
-        ActorIcon{ "water_volume", &HasAny<scene::WaterVolumeComponent> },
-        ActorIcon{ "dry_area", &HasAny<scene::DryAreaComponent> },
-        ActorIcon{ "river", &HasAny<scene::RiverComponent> },
-        ActorIcon{ "water", &HasAny<scene::WaterRenderComponent> },
-        ActorIcon{ "spline", &HasAny<scene::SplineComponent> },
-        ActorIcon{ "camera_shake", &HasAny<scene::CameraShakeSourceComponent> },
-        ActorIcon{ "spring_arm", &HasAny<scene::SpringArmComponent> },
-        ActorIcon{ "text", &HasAny<scene::TextComponent> },
-        ActorIcon{ "canvas", &HasAny<scene::CanvasComponent> },
-        ActorIcon{ "ui_document", &HasAny<scene::UiDocumentComponent> },
+        ActorIcon{ "camera", &HasAny<scene::CameraComponent>, &Collect<scene::CameraComponent> },
+        ActorIcon{ "audio_source", &HasAny<scene::AudioSourceComponent>, &Collect<scene::AudioSourceComponent> },
+        ActorIcon{ "audio_listener", &HasAny<scene::AudioListenerComponent>, &Collect<scene::AudioListenerComponent> },
+        ActorIcon{ "sky_light", &HasAny<scene::SkyLightComponent>, &Collect<scene::SkyLightComponent> },
+        ActorIcon{ "skybox", &HasAny<scene::SkyboxMaterialComponent>, &Collect<scene::SkyboxMaterialComponent> },
+        ActorIcon{ "volumetric_cloud", &HasAny<scene::CloudComponent>, &Collect<scene::CloudComponent> },
+        ActorIcon{ "global_fog", &HasGlobalFog, &Collect<scene::FogComponent> },
+        ActorIcon{ "local_fog", &HasAny<scene::FogComponent>, &Collect<scene::FogComponent> },
+        ActorIcon{ "local_fog", &HasAny<scene::SmokeComponent>, &Collect<scene::SmokeComponent> },
+        ActorIcon{ "global_fog", &HasAny<scene::WeatherComponent>, &Collect<scene::WeatherComponent> },
+        ActorIcon{ "sphere_reflection_probe", &HasSphereProbe, &Collect<scene::ReflectionProbeComponent> },
+        ActorIcon{ "box_reflection_probe", &HasAny<scene::ReflectionProbeComponent>, &Collect<scene::ReflectionProbeComponent> },
+        ActorIcon{ "box_reflection_probe", &HasAny<scene::ProbeVolumeComponent>, &Collect<scene::ProbeVolumeComponent> },
+        ActorIcon{ "post_process_volume", &HasAny<scene::PostProcessVolumeComponent, scene::PostProcessMaterialComponent>, &Collect<scene::PostProcessVolumeComponent, scene::PostProcessMaterialComponent> },
+        ActorIcon{ "particle_system", &HasAny<particles::ParticleSimulatorComponent>, &Collect<particles::ParticleSimulatorComponent> },
+        ActorIcon{ "decal", &HasAny<scene::DecalComponent>, &Collect<scene::DecalComponent> },
+        ActorIcon{ "wind_area", &HasAny<scene::WindAreaComponent>, &Collect<scene::WindAreaComponent> },
+        ActorIcon{ "water_volume", &HasAny<scene::WaterVolumeComponent>, &Collect<scene::WaterVolumeComponent> },
+        ActorIcon{ "dry_area", &HasAny<scene::DryAreaComponent>, &Collect<scene::DryAreaComponent> },
+        ActorIcon{ "river", &HasAny<scene::RiverComponent>, &Collect<scene::RiverComponent> },
+        ActorIcon{ "water", &HasAny<scene::WaterRenderComponent>, &Collect<scene::WaterRenderComponent> },
+        ActorIcon{ "spline", &HasAny<scene::SplineComponent>, &Collect<scene::SplineComponent> },
+        ActorIcon{ "camera_shake", &HasAny<scene::CameraShakeSourceComponent>, &Collect<scene::CameraShakeSourceComponent> },
+        ActorIcon{ "spring_arm", &HasAny<scene::SpringArmComponent>, &Collect<scene::SpringArmComponent> },
+        ActorIcon{ "text", &HasAny<scene::TextComponent>, &Collect<scene::TextComponent> },
+        ActorIcon{ "canvas", &HasAny<scene::CanvasComponent>, &Collect<scene::CanvasComponent> },
+        ActorIcon{ "ui_document", &HasAny<scene::UiDocumentComponent>, &Collect<scene::UiDocumentComponent> },
     };
 
     static constexpr eastl::array kMeshlessActorIcons{
-        ActorIcon{ "character_controller", &HasAny<scene::CharacterControllerComponent> },
-        ActorIcon{ "vehicle", &HasAny<scene::VehicleComponent> },
-        ActorIcon{ "ragdoll", &HasAny<scene::RagdollComponent> },
-        ActorIcon{ "cloth", &HasAny<scene::ClothComponent> },
-        ActorIcon{ "soft_body", &HasAny<scene::SoftBodyComponent> },
+        ActorIcon{ "character_controller", &HasAny<scene::CharacterControllerComponent>, &Collect<scene::CharacterControllerComponent> },
+        ActorIcon{ "vehicle", &HasAny<scene::VehicleComponent>, &Collect<scene::VehicleComponent> },
+        ActorIcon{ "ragdoll", &HasAny<scene::RagdollComponent>, &Collect<scene::RagdollComponent> },
+        ActorIcon{ "cloth", &HasAny<scene::ClothComponent>, &Collect<scene::ClothComponent> },
+        ActorIcon{ "soft_body", &HasAny<scene::SoftBodyComponent>, &Collect<scene::SoftBodyComponent> },
         ActorIcon{ "physics_joint",
             &HasAny<scene::DistanceJointComponent, scene::FixedJointComponent, scene::PointJointComponent, scene::HingeJointComponent,
                 scene::SliderJointComponent, scene::ConeJointComponent, scene::SwingTwistJointComponent, scene::SixDofJointComponent,
+                scene::PathJointComponent, scene::GearJointComponent, scene::RackAndPinionJointComponent, scene::PulleyJointComponent>,
+            &Collect<scene::DistanceJointComponent, scene::FixedJointComponent, scene::PointJointComponent, scene::HingeJointComponent,
+                scene::SliderJointComponent, scene::ConeJointComponent, scene::SwingTwistJointComponent, scene::SixDofJointComponent,
                 scene::PathJointComponent, scene::GearJointComponent, scene::RackAndPinionJointComponent, scene::PulleyJointComponent> },
-        ActorIcon{ "buoyancy", &HasAny<scene::BuoyancyComponent> },
-        ActorIcon{ "water_interactor", &HasAny<scene::WaterInteractorComponent> },
+        ActorIcon{ "buoyancy", &HasAny<scene::BuoyancyComponent>, &Collect<scene::BuoyancyComponent> },
+        ActorIcon{ "water_interactor", &HasAny<scene::WaterInteractorComponent>, &Collect<scene::WaterInteractorComponent> },
         ActorIcon{ "trigger",
             &HasTrigger<scene::BoxColliderComponent, scene::SphereColliderComponent, scene::CapsuleColliderComponent,
                 scene::CylinderColliderComponent, scene::MeshColliderComponent, scene::CompoundColliderComponent,
                 scene::BoxCollider2DComponent, scene::CircleCollider2DComponent, scene::CapsuleCollider2DComponent,
+                scene::PolygonCollider2DComponent>,
+            &Collect<scene::BoxColliderComponent, scene::SphereColliderComponent, scene::CapsuleColliderComponent,
+                scene::CylinderColliderComponent, scene::MeshColliderComponent, scene::CompoundColliderComponent,
+                scene::BoxCollider2DComponent, scene::CircleCollider2DComponent, scene::CapsuleCollider2DComponent,
                 scene::PolygonCollider2DComponent> },
-        ActorIcon{ "video", &HasAny<scene::VideoComponent> },
-        ActorIcon{ "render_texture", &HasAny<scene::TextureRenderComponent> },
-        ActorIcon{ "actor_group", &HasAny<scene::GroupComponent> },
+        ActorIcon{ "video", &HasAny<scene::VideoComponent>, &Collect<scene::VideoComponent> },
+        ActorIcon{ "render_texture", &HasAny<scene::TextureRenderComponent>, &Collect<scene::TextureRenderComponent> },
+        ActorIcon{ "actor_group", &HasAny<scene::GroupComponent>, &Collect<scene::GroupComponent> },
     };
 
     MKT_NODISCARD static auto GetLightIcon( const scene::LightComponent &light ) -> eastl::string_view {
@@ -333,9 +354,9 @@ namespace mikoto::editor {
             return GetLightIcon( actor.GetComponent<scene::LightComponent>() );
         }
 
-        for ( const auto &[icon, marks]: kActorIcons ) {
-            if ( marks( actor ) ) {
-                return icon;
+        for ( const auto &icon: kActorIcons ) {
+            if ( icon.mMarks( actor ) ) {
+                return icon.mIcon;
             }
         }
 
@@ -343,13 +364,33 @@ namespace mikoto::editor {
             return {};
         }
 
-        for ( const auto &[icon, marks]: kMeshlessActorIcons ) {
-            if ( marks( actor ) ) {
-                return icon;
+        for ( const auto &icon: kMeshlessActorIcons ) {
+            if ( icon.mMarks( actor ) ) {
+                return icon.mIcon;
             }
         }
 
         return {};
+    }
+
+    auto GetIconActors( const scene::World &world ) -> eastl::vector<entt::entity> {
+        MKT_BEGIN_PROFILER();
+
+        const auto &registry{ world.GetRegistry() };
+        eastl::vector<entt::entity> entities{};
+        Collect<scene::LightComponent>( registry, entities );
+
+        for ( const auto &icon: kActorIcons ) {
+            icon.mCollect( registry, entities );
+        }
+
+        for ( const auto &icon: kMeshlessActorIcons ) {
+            icon.mCollect( registry, entities );
+        }
+
+        eastl::sort( entities.begin(), entities.end() );
+        entities.erase( eastl::unique( entities.begin(), entities.end() ), entities.end() );
+        return entities;
     }
 
     // IconSet

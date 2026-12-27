@@ -16,6 +16,8 @@
 #include <EASTL/array.h>
 #include <EASTL/sort.h>
 
+#include <Scene/Actor.hh>
+#include <Scene/Component.hh>
 #include <Scene/ComponentSerializer.hh>
 
 namespace mikoto::scene {
@@ -128,5 +130,29 @@ namespace mikoto::scene {
         eastl::stable_sort( mStageOrder.begin(), mStageOrder.end(), []( const ComponentSerializer &left, const ComponentSerializer &right ) {
             return left.mStage < right.mStage;
         } );
+    }
+
+    auto OpenActorRecord( ComponentWriter &writer ) -> void {
+        auto &output{ writer.mOutput };
+        output << YAML::BeginMap;
+        output << YAML::Key << "Type" << YAML::Value << static_cast<int>( writer.mActor.GetType() );
+
+        // Document references are remapped to fresh runtime GUIDs on load.
+        output << YAML::Key << "ID" << YAML::Value << writer.mActor.GetComponent<TagComponent>().GetGuid();
+
+        for ( const auto &serializer: ComponentSerializers::Get().GetFileOrder() ) {
+            if ( serializer.mHas && serializer.mHas( writer.mWorld, writer.mActor ) ) {
+                output << YAML::Key << serializer.mKey.data() << YAML::Value;
+                serializer.mWrite( writer );
+            }
+        }
+
+        // The hierarchy is stored by nesting, not as a component.
+        output << YAML::Key << "Children" << YAML::Value << YAML::BeginSeq;
+    }
+
+    auto CloseActorRecord( YAML::Emitter &emitter ) -> void {
+        emitter << YAML::EndSeq;
+        emitter << YAML::EndMap;
     }
 }// namespace mikoto::scene

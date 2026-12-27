@@ -307,6 +307,10 @@ namespace mikoto::material {
         parameters.mEmission.mLuminance = renderer::ShaderToLuminance( brightest );
     }
 
+    auto IsPaintedEmission( const GltfPbrInputs &gltf ) -> bool {
+        return gltf.mEmissiveStrength == 1.0f && gltf.mEmissive != float3{ 0.0f };
+    }
+
     auto MapGltfToOpenPbr( const GltfPbrInputs &gltf, const f32 emissionNitsPerUnit ) -> OpenPbrParameters {
         OpenPbrParameters p{};
 

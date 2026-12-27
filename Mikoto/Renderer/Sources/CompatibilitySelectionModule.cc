@@ -30,7 +30,7 @@ namespace mikoto::renderer {
     // Matches CompatibilityOutline_Frag.slang.
     struct CompatibilityOutlineStyle {
         core::float4 mColor{};
-        core::float4 mRadius{};// x: pixels
+        core::float4 mRadius{};// x: pixels, y: OutlineStyle::mFade
     };
 
     struct alignas( 16 ) CompatibilityOutlineParameters {
@@ -42,7 +42,7 @@ namespace mikoto::renderer {
     };
 
     MKT_NODISCARD static auto MakeStyle( const OutlineStyle &style ) -> CompatibilityOutlineStyle {
-        return { .mColor = style.mColor, .mRadius = { glm::round( style.mWidth ), 0.0f, 0.0f, 0.0f } };
+        return { .mColor = style.mColor, .mRadius = { glm::round( style.mWidth ), style.mFade, 0.0f, 0.0f } };
     }
 
     MKT_NODISCARD static auto MapSelectionPixel( const ReadPixelViewportInfo &viewport, rhi::Extent2D size ) -> eastl::optional<core::uint2> {

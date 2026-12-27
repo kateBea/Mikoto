@@ -141,6 +141,7 @@ namespace mikoto::ui {
 
     private:
         // [Internal usage]
+        auto LoadLanguageFont() -> void;
         auto ReloadChangedDocuments() -> void;
         auto LoadDocument( UiDocument &document ) -> void;
         auto FeedKeyboard( Rml::Context &context ) -> void;
@@ -171,6 +172,10 @@ namespace mikoto::ui {
 
         core::u64 mModelGeneration{};
         core::u64 mUpdatedFrame{ ~core::u64{ 0 } };
+
+        // The language that the fonts were last checked for.
+        eastl::string_view mFontLanguage{};
+        bool mHasLanguageFont{};
 
         // Debugger and hot reload.
         bool mDebuggerVisible{};

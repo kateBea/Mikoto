@@ -25,6 +25,8 @@ namespace mikoto::renderer {
         eNone,
         eMsaa,     /**< several samples on the edges of meshes: sharp, nothing trails */
         eTemporal, /**< each picture blended with the last ones ( TemporalModule ): everything on screen */
+        eDlaa,     /**< the same by NVIDIA's network, on RTX cards; TAA elsewhere */
+        eSmaa,     /**< from one picture, by the shape of its edges ( SmaaModule ): cheap, on every card */
         eCount,
     };
 

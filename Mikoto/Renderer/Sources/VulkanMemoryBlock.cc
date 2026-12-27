@@ -19,6 +19,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanHelpers.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
@@ -56,7 +58,15 @@ namespace mikoto::renderer::vulkan {
         allocationInfo.priority = 1.0f;
 
         auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
-        MKT_VK_CHECK( allocator->AllocateMemory( requirements, allocationInfo, mAllocation, mAllocationInfo ) );
+        const auto result{ allocator->AllocateMemory( requirements, allocationInfo, mAllocation, mAllocationInfo ) };
+
+        if ( result == VK_ERROR_OUT_OF_DEVICE_MEMORY ) {
+            MKT_CORE_LOGGER_WARN( "The graphics card has no {} MiB in one piece for '{}'.", mDescription.mSize >> 20u, mDebugName );
+            mAllocation = VK_NULL_HANDLE;
+            return;
+        }
+
+        MKT_VK_CHECK( result );
 
         allocator->SetAllocationName( mAllocation, mDebugName.c_str() );
 

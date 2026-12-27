@@ -54,9 +54,11 @@ namespace mikoto::filesystem {
          *
          * @param cache A project's cache, or the user's.
          * @param limitBytes Zero for no limit.
+         * @param isOpenProject Models with clusters stay there and don't count: they would have to be made again at once.
+         *                      Elsewhere that holds for those used within the last month.
          * @return What was deleted.
          */
-        static auto Trim( const Path &cache, core::u64 limitBytes ) -> CacheUsage;
+        static auto Trim( const Path &cache, core::u64 limitBytes, bool isOpenProject ) -> CacheUsage;
 
         /** RemoveStale and Trim for a project, then Trim for what the user's projects share. */
         static auto Run( const CacheRoots &roots, core::u64 limitBytes ) -> void;

@@ -62,6 +62,7 @@
 #include <Application/TerrainBrushInspector.hh>
 #include <Application/TransformSnap.hh>
 #include <Application/EditorState.hh>
+#include <Application/LightMeterOverlay.hh>
 
 #include <Logging/Logger.hh>
 
@@ -582,12 +583,25 @@ namespace mikoto::editor {
 
         ImGui::SetCursorPos( mStartCursorPos );
 
+        if ( !mEditorState->mViewSettings.mLightMeter ) {
+            mLightMeterPoint.reset();
+        } else if ( mPanelIsHovered && mViewport.mWidth > 0.0f && mViewport.mHeight > 0.0f ) {
+            const auto mouse{ ImGui::GetMousePos() };
+            mLightMeterPoint = core::float2{ ( mouse.x - mViewport.mX ) / mViewport.mWidth, ( mouse.y - mViewport.mY ) / mViewport.mHeight };
+        }
+
         EditRendererSettings( *mEditorState->mEditorRenderer, [this]( renderer::SceneRenderSettings &settings ) {
             settings.mView.mInfoOverlay = mEditorState->mShowRendererInfo;
             settings.mView.mInfoOverlayCorner = mEditorState->mRendererInfoCorner;
             settings.mView.mGpuOverlay = mEditorState->mGpuOverlay;
             settings.mView.mGpuOverlayCorner = mEditorState->mGpuOverlayCorner;
+            settings.mView.mLightMeterPoint = mLightMeterPoint;
         } );
+
+        if ( const auto reading{ GetDiagnostics( *mEditorState->mEditorRenderer ).GetLightMeterReading() }; reading && mLightMeterPoint ) {
+            DrawLightMeter( *reading, { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight },
+                { mViewport.mX + mLightMeterPoint->x * mViewport.mWidth, mViewport.mY + mLightMeterPoint->y * mViewport.mHeight } );
+        }
 
         if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
             DrawPerformanceOverlay( false );
@@ -4758,6 +4772,9 @@ namespace mikoto::editor {
                 DrawFloatProperty( "##FixedEv", &view.mFixedEv, { -4.0f, 20.0f }, "EV %.1f", true );
             }
 
+            ( void )ViewSettingsSwitch( "viewport_light_meter", view.mLightMeter );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_light_meter_help" ).c_str() );
+
             int volumeVisibility{ view.mCameraLightVolumesSelectedOnly ? 0 : 1 };
             ViewSettingsProperty( MKT_LOC( "viewport_volume_visibility" ).c_str() );
 
@@ -4957,49 +4974,51 @@ namespace mikoto::editor {
             draw->AddLine( project( p ), project( q ), color, width > 0.0f ? width : settings.mLineWidth );
         };
 
+        if ( settings.mShowIcons ) {
+            for ( const auto handle: GetIconActors( *scene ) ) {
+                const auto *actor{ scene->FindByHandle( handle ) };
+
+                if ( !actor || !actor->GetComponent<scene::TagComponent>().IsActive() ) {
+                    continue;
+                }
+
+                const auto position{ vp * actor->GetComponent<scene::TransformComponent>().GetWorldTransform()[3] };
+
+                if ( position.w > 0 && position.z >= 0 && position.z <= position.w ) {
+                    DrawActorIcon( *actor, project( position ) );
+                }
+            }
+        }
+
+        // The selected actor and all below it.
+        eastl::vector<core::u64> selected{};
+
+        if ( settings.mShowSelectedWireframe && settings.mArmatureDebugMode != renderer::ArmatureDebugMode::eArmatureOnly && mEditorState->mSelectedEntityID != 0 ) {
+            selected.push_back( mEditorState->mSelectedEntityID );
+        }
+
         // BuildSkinningPalette initializes every entry before a successful palette is read.
-        // Reuse the storage; static meshes and icon-only overlays never need it filled.
+        // Reuse the storage; static meshes never need it filled.
         eastl::array<core::float4x4, asset::kMaxBonesPerMesh> palette;
 
-        for ( const auto &entry: scene->GetActors() ) {
-            const auto id{ entry.first };
-            const auto &entity{ *entry.second };
+        for ( core::usize index{}; index < selected.size(); ++index ) {
+            const auto *actor{ scene->FindByID( selected[index] ) };
+
+            if ( !actor ) {
+                continue;
+            }
+
+            const auto &entity{ *actor };
+
+            for ( const auto child: entity.GetComponent<scene::RelationComponent>().GetChildren() ) {
+                selected.push_back( child );
+            }
 
             if ( !entity.GetComponent<scene::TagComponent>().IsActive() ) {
                 continue;
             }
 
             const auto world{ entity.GetComponent<scene::TransformComponent>().GetWorldTransform() };
-
-            if ( settings.mShowIcons ) {
-                const auto position{ vp * world[3] };
-
-                if ( position.w > 0 && position.z >= 0 && position.z <= position.w ) {
-                    DrawActorIcon( entity, project( position ) );
-                }
-            }
-
-            if ( !settings.mShowSelectedWireframe || settings.mArmatureDebugMode == renderer::ArmatureDebugMode::eArmatureOnly ) {
-                continue;
-            }
-
-            bool selected{};
-
-            if ( settings.mShowSelectedWireframe ) {
-                selected = id == mEditorState->mSelectedEntityID;
-
-                for ( auto parent = entity.GetComponent<scene::RelationComponent>().GetParent(); !selected && parent; ) {
-                    selected = *parent == mEditorState->mSelectedEntityID;
-                    auto *ancestor = scene->FindByID( *parent );
-                    parent = ancestor ? ancestor->GetComponent<scene::RelationComponent>().GetParent() : eastl::nullopt;
-                }
-            }
-
-            const bool showWireframe{ selected && settings.mShowSelectedWireframe };
-
-            if ( !showWireframe ) {
-                continue;
-            }
 
             if ( !entity.HasComponent<scene::MeshComponent>() || !entity.GetComponent<scene::MeshComponent>().HasMesh() ) {
                 continue;
@@ -5012,33 +5031,31 @@ namespace mikoto::editor {
             if ( entity.HasComponent<scene::SkinnedMeshRenderer>() ) {
                 animator = scene->GetAnimation().Find( entity.GetComponent<scene::SkinnedMeshRenderer>().GetAnimatorID() );
 
-                if ( animator && showWireframe ) {
+                if ( animator ) {
                     const auto &pose = animator->GetJointModelMatrices( mesh->GetSkinBinding().mRigIndex );
                     skinned = animation::BuildSkinningPalette( mesh->GetSkinBinding(), { pose.data(), pose.size() }, palette );
                 }
             }
 
-            if ( showWireframe ) {
-                const auto &vertices = mesh->GetCollisionVertices();
-                const auto &indices = mesh->GetCollisionIndices();
-                const auto &skin = mesh->GetSkinningVertices();
+            const auto &vertices = mesh->GetCollisionVertices();
+            const auto &indices = mesh->GetCollisionIndices();
+            const auto &skin = mesh->GetSkinningVertices();
 
-                eastl::vector<core::float3> positions{};
-                positions.reserve( vertices.size() );
+            eastl::vector<core::float3> positions{};
+            positions.reserve( vertices.size() );
 
-                for ( core::usize i = 0; i < vertices.size(); ++i ) {
-                    const auto p = skinned && i < skin.size() ? animation::SkinVertexPosition( skin[i], palette ) : vertices[i];
-                    positions.push_back( float3( world * float4( p, 1 ) ) );
+            for ( core::usize i = 0; i < vertices.size(); ++i ) {
+                const auto p = skinned && i < skin.size() ? animation::SkinVertexPosition( skin[i], palette ) : vertices[i];
+                positions.push_back( float3( world * float4( p, 1 ) ) );
+            }
+
+            for ( core::usize i{}; i + 2 < indices.size(); i += 3 ) {
+                if ( indices[i] >= positions.size() || indices[i + 1] >= positions.size() || indices[i + 2] >= positions.size() ) {
+                    continue;
                 }
 
-                for ( core::usize i{}; i + 2 < indices.size(); i += 3 ) {
-                    if ( indices[i] >= positions.size() || indices[i + 1] >= positions.size() || indices[i + 2] >= positions.size() ) {
-                        continue;
-                    }
-
-                    for ( int edge = 0; edge < 3; ++edge ) {
-                        line( positions[indices[i + edge]], positions[indices[i + ( edge + 1 ) % 3]], imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, kColliderLineOpacity ) );
-                    }
+                for ( int edge = 0; edge < 3; ++edge ) {
+                    line( positions[indices[i + edge]], positions[indices[i + ( edge + 1 ) % 3]], imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, kColliderLineOpacity ) );
                 }
             }
         }

@@ -147,6 +147,7 @@ namespace mikoto::renderer {
 
             // What its draws need.
             bool mHasContours{};
+            bool mFollowsExposure{}; /**< unlit, or its emission does */
             bool mAfterDepthOfField{};
             bool mHasGraph{};
             bool mWind{};
@@ -235,6 +236,8 @@ namespace mikoto::renderer {
             bool mActorStatic{}; /**< the actor is marked Static ( baked probe captures draw only these ) */
             bool mShadowOnly{}; /**< only light views draw it ( MeshComponent::IsShadowOnly ) */
             core::u32 mDecalChannels{}; /**< the channels a DBuffer mesh decal writes */
+            bool mIsMoving{}; /**< it has moved lately ( mMovers ) */
+            core::u64 mMovedAt{}; /**< by mCasterChangeFrame */
             bool mDynamic{}; /**< re-examined every preparation (skinned, deformed mesh, video, capture) */
 
             // The world bounds of a posed mesh, from its joints ( MeshNode::GetSkinnedBounds ).
@@ -360,6 +363,9 @@ namespace mikoto::renderer {
         auto RequireAccelerationBuildInput() -> void;
 
         MKT_NODISCARD auto IsUploadPending() const -> bool;
+
+        /** Whether something that never stands still, a skeleton or a plant in the wind, casts into a sphere. */
+        MKT_NODISCARD auto HasRestlessCaster( const core::float3 &center, core::f32 radius ) const -> bool;
         MKT_NODISCARD auto IsDeformationPending() const -> bool;
 
     public:
@@ -447,8 +453,10 @@ namespace mikoto::renderer {
         VirtualRayGeometry mRayClusters{};
         MeshDetail mMeshDetail{};
 
-        /** Center and extent of what looked different at the last preparation, before and after, for shadows that are kept. */
+        /** Center and extent of what looked different at the last preparation, before and after, for shadows that are kept.
+         * The center's w is 1 for casters that stand still and 0 for those that move anyway. */
         eastl::vector<core::float4> mCasterChanges{};
+        eastl::vector<core::u32> mMovers{}; /**< instances that count as moving until they have stood still for a while */
         core::u64 mCasterChangeFrame{}; /**< counts the preparations */
         eastl::shared_ptr<SceneGeometryCache> mSharedCache{};
 
@@ -463,6 +471,7 @@ namespace mikoto::renderer {
         const scene::World *mPreparedWorld{};
 
         bool mRebuild{ true };
+        bool mHasStandIns{}; /**< a mesh in use is only a coarse version of its clusters ( MeshRenderData::IsStandIn ) */
 
         // Materials, palettes and deformation jobs without instances go together, now and then.
         bool mHasReleased{};
@@ -546,6 +555,7 @@ namespace mikoto::renderer {
         auto ScheduleJobs() -> void;
         auto RefreshMaterial( core::u32 slot ) -> bool;
         auto NoteCaster( const GeometryInstanceRecord &record ) -> void;
+        auto SettleMovers() -> void;
         auto WriteInstance( core::u32 slot, const SceneGeometryCache::Entry &derived ) -> void;
 
         MKT_NODISCARD auto ResolveInstance( entt::entity entity ) -> core::u32;

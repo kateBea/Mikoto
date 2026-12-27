@@ -65,6 +65,9 @@ namespace mikoto::renderer {
 
         // Final image.
         FGTextureHandle mToneMapped{};
+        FGTextureHandle mSmaaEdges{};
+        FGTextureHandle mSmaaWeights{};
+        FGTextureHandle mSmaa{}; /**< The picture with smooth edges ( when enabled ). */
         FGTextureHandle mAberration{}; /**< Chromatic aberration ( when enabled ). */
         FGTextureHandle mOutline{}; /**< Scene outlines and the selection. */
 
@@ -80,6 +83,7 @@ namespace mikoto::renderer {
         FGSamplerHandle mClampSampler{};
         FGSamplerHandle mMaterialSampler{};
 
+        bool mSmaaEnabled{};
         bool mAberrationEnabled{};
     };
 

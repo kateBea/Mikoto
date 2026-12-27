@@ -22,10 +22,15 @@ static const uint kShadowRaySteps = 8;
 static const uint kShadowFirstRays = 4;     // when they agree, the others would too
 static const float kShadowRayHeight = 50.0; // meters that the steps cover; what is higher counts at the last one
 static const float kGoldenAngle = 2.39996323;
+static const float kNotCovered = 1e30;
+static const float kRiseMargin = 2.0;
+static const float kFlattestLight = 0.05;    // cosine of its angle to the normal, for the bias
 
-/** Depth along the light of what it meets first, in meters, from @p level on or the next coarser one that is there. */
-bool LoadShadowDepth( ShadowPagesHead head, uint64_t frame, float2 place, uint level, out float depth ) {
+/** Depth along the light of what it meets first, in meters, from @p level on or the next coarser one that is there: that one
+ * is @p found. */
+bool LoadShadowDepth( ShadowPagesHead head, uint64_t frame, float2 place, uint level, out float depth, out uint found ) {
     depth = 0.0;
+    found = level;
     for ( ; level < head.mLevels; ++level ) {
         int2 texel = int2( floor( place / GetShadowTexel( head, level ) ) );
         int2 page = texel >> kShadowPageBits;
@@ -40,10 +45,16 @@ bool LoadShadowDepth( ShadowPagesHead head, uint64_t frame, float2 place, uint l
 
         uint offset = GetShadowTexelOffset( entry & kShadowPagePlaceMask, uint2( texel ) & ( kShadowPageSide - 1 ) );
         depth = head.mDown.w + head.mForward.w * LoadBufferValue<float>( head.mPool, offset );
+        found = level;
         return true;
     }
 
     return false;
+}
+
+bool LoadShadowDepth( ShadowPagesHead head, uint64_t frame, float2 place, uint level, out float depth ) {
+    uint found;
+    return LoadShadowDepth( head, frame, place, level, depth, found );
 }
 
 uint HashShadowPoint( float3 world, uint frame ) {
@@ -57,7 +68,11 @@ uint HashShadowPoint( float3 world, uint frame ) {
  *
  * Rays go to points of the sun's disk and compare their height above the surface with the map's at a few steps. A step
  * only counts what stands between its own height and the next one's: whatever is higher, the ray may still pass by.
- * After Unreal's shadow map ray tracing. */
+ * After Unreal's shadow map ray tracing.
+ *
+ * The map knows the highest thing at a place only. Below the edge of a dome, a ray runs under the dome first and then over
+ * the roof beside it, and the map never said that the roof goes on below the dome. So a ray that comes out from under
+ * something higher is taken to have met what it then finds below itself. */
 float SampleShadowPages( uint64_t frame, float3 world, float3 normal ) {
     ShadowPagesHead head = LoadShadowPages( frame );
     uint level = GetShadowLevel( head, world );
@@ -66,10 +81,15 @@ float SampleShadowPages( uint64_t frame, float3 world, float3 normal ) {
     // Off the surface, or its own texels would shadow it: more the flatter the light falls on it.
     float towards = -dot( normal, head.mForward.xyz );
     float slope = 1.0 - saturate( abs( towards ) );
-    float3 start = world + normal * ( ( towards < 0.0 ? -1.0 : 1.0 ) * texel * ( 0.75 + 1.5 * slope ) );
+    float lift = 0.75 + 1.5 * slope;// texels
+    float3 start = world + normal * ( ( towards < 0.0 ? -1.0 : 1.0 ) * texel * lift );
     float2 place = GetShadowPlane( head, start );
     float depth = dot( head.mForward.xyz, start );
-    float bias = texel * ( 0.5 + slope );
+
+    // Of a coarser level that stands in, the surface needs the lift that its texels ask for, here along the light.
+    float flat = max( abs( towards ), kFlattestLight );
+    float liftAlongLight = lift / flat;
+    float rise = kRiseMargin * sqrt( saturate( 1.0 - flat * flat ) ) / flat;// of the surface itself, per meter to the side
 
     uint hash = HashShadowPoint( world, head.mNoise );
     float turn = float( hash & 0xffffu ) * ( 6.2831853 / 65536.0 );
@@ -83,15 +103,24 @@ float SampleShadowPages( uint64_t frame, float3 world, float3 normal ) {
         float2 direction = radius * float2( cos( turn + float( ray ) * kGoldenAngle ), sin( turn + float( ray ) * kGoldenAngle ) );
         bool isBlocked = false;
         float height = 0.0;
+        float covered = kNotCovered;// the height from which on something higher was above the ray
 
         for ( uint step = 0; step < kShadowRaySteps && !isBlocked; ++step ) {
             float share = ( float( step ) + 1.0 ) / float( kShadowRaySteps );
             float next = step + 1 < kShadowRaySteps ? kShadowRayHeight * share * share * share : 1e30;
             float blocker;
+            uint found;
 
-            if ( LoadShadowDepth( head, frame, place + direction * height, level, blocker ) ) {
+            if ( LoadShadowDepth( head, frame, place + direction * height, level, blocker, found ) ) {
                 float above = depth - blocker;
-                isBlocked = above > max( height, bias ) && above <= next;
+                float coarse = GetShadowTexel( head, found );
+                float bias = coarse * ( 0.5 + slope ) + ( coarse - texel ) * liftAlongLight;
+                float lowest = covered < height ? covered + rise * radius * height : height;
+                isBlocked = above > max( lowest, bias ) && above <= next;
+                covered = above > next ? min( covered, height ) : kNotCovered;
+            }
+            else {
+                covered = kNotCovered;
             }
 
             height = next;

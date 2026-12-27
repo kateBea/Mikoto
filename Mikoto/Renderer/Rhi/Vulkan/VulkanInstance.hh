@@ -74,6 +74,8 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceOpacityMicromapFeaturesEXT mMicromapFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT };
         VkPhysicalDeviceClusterAccelerationStructureFeaturesNV mClusterFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CLUSTER_ACCELERATION_STRUCTURE_FEATURES_NV };
         VkPhysicalDevicePartitionedAccelerationStructureFeaturesNV mPartitionFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PARTITIONED_ACCELERATION_STRUCTURE_FEATURES_NV };
+        VkPhysicalDeviceRayTracingLinearSweptSpheresFeaturesNV mTubeFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_LINEAR_SWEPT_SPHERES_FEATURES_NV };
+        VkPhysicalDeviceMaintenance5FeaturesKHR mMaintenance5Features{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR };
 
         ankerl::unordered_dense::set<eastl::string> mAvailableExtensions{};
         ankerl::unordered_dense::map<core::u32, VulkanQueueData> mQueueInfos{};

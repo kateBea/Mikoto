@@ -54,6 +54,7 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto UpdateEditorServices() -> void;
+
         /** Photographs imported plants, and loads models again whose pictures are new. */
         auto UpdateImpostors() -> void;
         auto RenderWorkspace( float timeStep ) -> void;
@@ -66,6 +67,8 @@ namespace mikoto::editor {
         auto HandleWindowClose( platform::Event &event ) -> void;
         auto HandleKeyPressed( const platform::KeyPressedEvent &event ) -> void;
         auto HandleCameraButton( platform::MouseButton button, bool pressed ) -> void;
+
+        auto HandleControllerInputEvents( platform::Event &event ) -> void;
 
         // Application setup.
         auto InitAssets() -> void;

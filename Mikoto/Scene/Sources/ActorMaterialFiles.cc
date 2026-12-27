@@ -56,7 +56,7 @@ namespace mikoto::scene {
         }
 
         if ( mCapturedMaterials ) {
-            const filesystem::Path path{ string::Format( "@material:{}", mCapturedMaterials->size() ) };
+            const filesystem::Path path{ string::Format( "{}{}", kRetainedPrefix, mCapturedMaterials->size() ) };
             mCapturedMaterials->push_back( material );
             mSaved.emplace( material.GetPtr(), path );
             return path;
@@ -72,10 +72,10 @@ namespace mikoto::scene {
 
     auto ActorMaterialFiles::Load( const YAML::Node &reference ) -> material::MaterialHandle {
         const filesystem::Path path{ reference["MaterialPath"].as<std::string>().c_str() };
-        const eastl::string_view text{ path.GetC_Str() };
+        const std::string_view text{ path.GetC_Str() };
 
-        if ( text.starts_with( "@material:" ) ) {
-            const auto index{ std::stoull( std::string{ text.substr( 10 ).data(), text.size() - 10 } ) };
+        if ( text.starts_with( kRetainedPrefix ) ) {
+            const auto index{ std::stoull( std::string{ text.substr( kRetainedPrefix.size() ) } ) };
 
             if ( !mRetainedMaterials || index >= mRetainedMaterials->size() ) {
                 MKT_THROW_RUNTIME_ERROR( "Missing retained prefab material." );

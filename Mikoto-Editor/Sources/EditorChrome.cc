@@ -40,10 +40,12 @@
 #include <Animation/AnimationWorld.hh>
 
 #include <Application/ProjectCreationDialog.hh>
+#include <Application/RendererTools.hh>
 #include <Application/StarterWorld.hh>
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/ImageProcessing.hh>
+#include <Assets/MeshFactory.hh>
 #include <Assets/TextureCook.hh>
 #include <Assets/Utility.hh>
 
@@ -150,6 +152,50 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine();
+    }
+
+    // The status bar shows imports that take longer: small models are done before anyone could read it.
+    static constexpr f64 kShownImportSeconds{ 1.0 };
+
+    // Only the clusters are counted; the other stages say what they do and for how long.
+    static auto GetImportFraction( const asset::ModelImportStatus &import ) -> eastl::optional<f32> {
+        if ( import.mStage != asset::ModelImportStage::eClusters || import.mDone == 0 || import.mTriangles == 0 ) {
+            return eastl::nullopt;
+        }
+
+        return static_cast<f32>( static_cast<f64>( import.mDone ) / static_cast<f64>( import.mTriangles ) );
+    }
+
+    static auto GetImportStageText( const asset::ModelImportStage stage ) -> eastl::string {
+        switch ( stage ) {
+            case asset::ModelImportStage::eClusters:
+                return MKT_LOC( "editor_status_clusters" );
+            case asset::ModelImportStage::eSaving:
+                return MKT_LOC( "editor_status_saving_model" );
+            case asset::ModelImportStage::eUploading:
+                return MKT_LOC( "editor_status_uploading_model" );
+            default:
+                return MKT_LOC( "editor_status_reading_model" );
+        }
+    }
+
+    static auto FormatClock( const f64 seconds ) -> eastl::string {
+        static constexpr u64 kMinute{ 60 };
+        const auto whole{ static_cast<u64>( glm::max( 0.0, seconds ) ) };
+        return string::Format( "{}:{:02}", whole / kMinute, whole % kMinute );
+    }
+
+    static auto FormatImportTime( const asset::ModelImportStatus &import ) -> eastl::string {
+        // The first meshes say too little about the rest.
+        static constexpr f32 kPredictableFraction{ 0.03f };
+        const auto fraction{ GetImportFraction( import ) };
+
+        if ( !fraction || *fraction < kPredictableFraction ) {
+            return string::Format( fmt::runtime( MKT_LOC( "editor_status_elapsed" ).c_str() ), FormatClock( import.mSeconds ).c_str() );
+        }
+
+        const auto left{ import.mStageSeconds * ( 1.0 - *fraction ) / *fraction };
+        return string::Format( fmt::runtime( MKT_LOC( "editor_status_elapsed_left" ).c_str() ), FormatClock( import.mSeconds ).c_str(), FormatClock( left ).c_str() );
     }
 
     auto EditorChrome::InitTitleBar() -> void {
@@ -489,6 +535,20 @@ namespace mikoto::editor {
             mStatusLoadingProgress = assets ? assets->GetLoadingProgress() : asset::AssetLoadingProgress{};
             mStatusCompressionProgress = asset::GetTextureCompressionProgress();
             mStatusTasks = mContext.mBackgroundTasks.GetStatus();
+            mStatusImports.clear();
+
+            for ( auto &import: asset::MeshFactory::Get()->GetImports() ) {
+                if ( import.mSeconds >= kShownImportSeconds ) {
+                    mStatusImports.push_back( eastl::move( import ) );
+                }
+            }
+
+            const auto *scene{ mContext.mEditorState->mActiveScene };
+            mStatusExpansions = scene ? scene->GetModelExpansions() : eastl::vector<scene::ModelExpansion>{};
+
+            const bool buildsShaders{ mContext.mEditorRenderer && GetDiagnostics( *mContext.mEditorRenderer ).GetPathShaderState() == renderer::PathShaderState::eBuilding };
+            mStatusShaderStart = !buildsShaders ? -1.0 : mStatusShaderStart < 0.0 ? now : mStatusShaderStart;
+
             mStatusWorkRefresh = now + 0.15;
         }
 
@@ -497,7 +557,8 @@ namespace mikoto::editor {
         const bool compressing{ !mStatusCompressionProgress.empty() };
         const bool workspace{ mContext.mWorkspaceOperation.IsBusy() };
         const bool tasks{ !mStatusTasks.empty() };
-        const bool busy{ pending != 0 || compressing || workspace || tasks };
+        const bool shaders{ mStatusShaderStart >= 0.0 };
+        const bool busy{ pending != 0 || compressing || workspace || tasks || shaders || !mStatusImports.empty() || !mStatusExpansions.empty() };
         constexpr const char *popupID{ "##BackgroundTasks" };
         const float scale{ ImGui::GetFontSize() / 17.0f };
 
@@ -513,10 +574,16 @@ namespace mikoto::editor {
         if ( busy ) {
             eastl::string label{};
             eastl::string number{};
-            f32 progress{};
+            eastl::optional<f32> progress{}; // none moves the bar without claiming a percentage
 
-            // Show measured block progress during encoding, otherwise finished requests in the batch.
-            if ( compressing ) {
+            // The longest work first.
+            if ( !mStatusImports.empty() ) {
+                const auto &import{ mStatusImports.front() };
+                progress = GetImportFraction( import );
+                label = GetImportStageText( import.mStage );
+                number = progress ? string::Format( "{}%", as<u32>( *progress * 100.0f ) ) : FormatClock( import.mSeconds );
+            }
+            else if ( compressing ) {
                 usize completed{}, total{};
 
                 for ( const auto &texture: mStatusCompressionProgress ) {
@@ -526,23 +593,34 @@ namespace mikoto::editor {
 
                 progress = total ? as<f32>( completed ) / as<f32>( total ) : 0.0f;
                 label = string::Format( "{} ({})", MKT_LOC( "editor_status_compressing" ), mStatusCompressionProgress.size() );
-                number = string::Format( "{}%", as<u32>( progress * 100.0f ) );
+                number = string::Format( "{}%", as<u32>( *progress * 100.0f ) );
             }
             else if ( pending ) {
-                progress = loading.mTotal ? as<f32>( loading.mCompleted ) / as<f32>( loading.mTotal ) : 0.0f;
+                // Finished requests, not progress inside one.
+                progress = loading.mCompleted ? eastl::make_optional( as<f32>( loading.mCompleted ) / as<f32>( loading.mTotal ) ) : eastl::nullopt;
                 label = MKT_LOC( "editor_status_loading" );
                 number = string::Format( "{}/{}", loading.mCompleted, loading.mTotal );
+            }
+            else if ( !mStatusExpansions.empty() ) {
+                const auto &expansion{ mStatusExpansions.front() };
+                progress = as<f32>( expansion.mCreated ) / as<f32>( glm::max<usize>( expansion.mTotal, 1 ) );
+                label = MKT_LOC( "editor_status_adding_objects" );
+                number = string::Format( "{}/{}", expansion.mCreated, expansion.mTotal );
             }
             else if ( tasks ) {
                 // The first task leads; the details list every running one.
                 const auto &task{ mStatusTasks.front() };
-                progress = task.mTotal ? as<f32>( task.mCompleted ) / as<f32>( task.mTotal ) : 0.0f;
+                progress = task.mTotal ? eastl::make_optional( as<f32>( task.mCompleted ) / as<f32>( task.mTotal ) ) : eastl::nullopt;
                 label = mStatusTasks.size() > 1 ? string::Format( "{} (+{})", task.mTitle, mStatusTasks.size() - 1 ) : task.mTitle;
                 number = task.mTotal ? string::Format( "{}/{}", task.mCompleted, task.mTotal ) : eastl::string{ "1" };
             }
             else if ( workspace ) {
                 label = MKT_LOC( "editor_status_working" );
                 number = "1";
+            }
+            else if ( shaders ) {
+                label = MKT_LOC( "editor_status_building_shaders" );
+                number = FormatClock( now - mStatusShaderStart );
             }
 
             const float height{ ImGui::GetTextLineHeight() };
@@ -567,12 +645,8 @@ namespace mikoto::editor {
             const ImVec2 maximum{ minimum.x + barWidth, minimum.y + 6.0f * scale };
             draw->AddRectFilled( minimum, maximum, ImGui::GetColorU32( ImGuiCol_FrameBg ), 3.0f * scale );
 
-            // Imports report completed requests, not progress inside a request.
-            // Keep the first long load visibly active without inventing a percentage.
-            const bool measured{ pending ? loading.mCompleted != 0 : ( tasks && mStatusTasks.front().mTotal != 0 ) };
-            const bool indeterminate{ !compressing && !measured };
-            const float start{ indeterminate ? glm::fract( as<f32>( now * 0.6 ) ) * 0.7f : 0.0f };
-            const float end{ indeterminate ? start + 0.3f : glm::clamp( progress, 0.0f, 1.0f ) };
+            const float start{ progress ? 0.0f : glm::fract( as<f32>( now * 0.6 ) ) * 0.7f };
+            const float end{ progress ? glm::clamp( *progress, 0.0f, 1.0f ) : start + 0.3f };
 
             if ( end > start ) {
                 draw->AddRectFilled( { minimum.x + start * barWidth, minimum.y },
@@ -636,7 +710,9 @@ namespace mikoto::editor {
         ImGui::PushTextWrapPos( 0.0f );
         ImGui::TextUnformatted( MKT_LOC( "editor_status_background_tasks" ).c_str() );
 
-        if ( !pending && !compressing && !workspace && !tasks ) {
+        const bool shaders{ mStatusShaderStart >= 0.0 };
+
+        if ( !pending && !compressing && !workspace && !tasks && !shaders && mStatusImports.empty() && mStatusExpansions.empty() ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "editor_status_no_background_tasks" ).c_str() );
         }
 
@@ -667,6 +743,60 @@ namespace mikoto::editor {
 
             drawAssets( loading.mLoading, MKT_LOC( "editor_status_loading" ).c_str() );
             drawAssets( loading.mQueued, MKT_LOC( "editor_status_queued" ).c_str() );
+        }
+
+        for ( const auto &import: mStatusImports ) {
+            static constexpr f64 kMillion{ 1'000'000.0 };
+            static constexpr f64 kGigabyte{ 1024.0 * 1024.0 * 1024.0 };
+            ImGui::SeparatorText( GetImportStageText( import.mStage ).c_str() );
+            ImGui::TextWrapped( "%s", eastl::string{ import.mModel.GetFilename() }.c_str() );
+            ImGui::TextDisabled( "%s", FormatImportTime( import ).c_str() );
+
+            const auto fraction{ GetImportFraction( import ) };
+
+            if ( !fraction && import.mStage != asset::ModelImportStage::eClusters ) {
+                ImGui::ProgressBar( -as<f32>( ImGui::GetTime() ), { -1.0f, 0.0f }, "" );
+                continue;
+            }
+
+            ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "editor_status_clusters_details" ).c_str() ), as<f64>( import.mDone ) / kMillion, as<f64>( import.mTriangles ) / kMillion,
+                as<f64>( import.mMemory ) / kGigabyte, as<f64>( import.mDisk ) / kGigabyte ).c_str() );
+
+            const auto percent{ string::Format( "{:.1f}%", fraction.value_or( 0.0f ) * 100.0f ) };
+
+            if ( !expanded ) {
+                ImGui::ProgressBar( fraction.value_or( 0.0f ), { -1.0f, 0.0f }, percent.c_str() );
+                continue;
+            }
+
+            const auto cancelLabel{ MKT_LOC( import.mIsCancelled ? "editor_status_cancelling_task" : "editor_status_cancel_task" ) };
+            const float buttonWidth{ ImGui::CalcTextSize( cancelLabel.c_str() ).x + ImGui::GetStyle().FramePadding.x * 2.0f };
+            ImGui::ProgressBar( fraction.value_or( 0.0f ), { -( buttonWidth + ImGui::GetStyle().ItemSpacing.x ), 0.0f }, percent.c_str() );
+            ImGui::SameLine();
+            ImGui::BeginDisabled( import.mIsCancelled );
+            ImGui::PushID( import.mModel.GetC_Str() );
+
+            if ( ImGui::Button( cancelLabel.c_str() ) ) {
+                asset::MeshFactory::Get()->CancelImport( import.mModel );
+                mStatusWorkRefresh = 0.0;
+            }
+
+            ImGui::PopID();
+            ImGui::EndDisabled();
+        }
+
+        for ( const auto &expansion: mStatusExpansions ) {
+            const auto count{ string::Format( "{}/{}", expansion.mCreated, expansion.mTotal ) };
+            ImGui::SeparatorText( MKT_LOC( "editor_status_adding_objects" ).c_str() );
+            ImGui::TextWrapped( "%s", expansion.mName.c_str() );
+            ImGui::ProgressBar( as<f32>( expansion.mCreated ) / as<f32>( glm::max<usize>( expansion.mTotal, 1 ) ), { -1.0f, 0.0f }, count.c_str() );
+        }
+
+        if ( shaders ) {
+            ImGui::SeparatorText( MKT_LOC( "editor_status_building_shaders" ).c_str() );
+            ImGui::TextWrapped( "%s", MKT_LOC( "editor_status_building_shaders_details" ).c_str() );
+            ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "editor_status_elapsed" ).c_str() ), FormatClock( ImGui::GetTime() - mStatusShaderStart ).c_str() ).c_str() );
+            ImGui::ProgressBar( -as<f32>( ImGui::GetTime() ), { -1.0f, 0.0f }, "" );
         }
 
         for ( const auto &task: mStatusTasks ) {

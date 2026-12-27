@@ -234,6 +234,10 @@ namespace mikoto::editor {
             mSnapshot.textureResidency = assets->GetResidencyStatistics();
         }
 
+        const auto& shares{ RenderSystem::Get()->GetMemoryShares() };
+        mSnapshot.rayClusterBytes = shares.GetHeld( MemoryUser::eRayClusters );
+        mSnapshot.rayClusterLimit = shares.GetLimit( MemoryUser::eRayClusters );
+
         mSnapshot.cpu = core::SystemStats::Get()->GetCpuName();
         mSnapshot.cpuPercent = core::SystemStats::Get()->GetCpuUsage();
         mSnapshot.totalRam = core::SystemStats::Get()->GetTotalRam();
@@ -583,6 +587,13 @@ namespace mikoto::editor {
                 Row( MKT_LOC( "stats_streamed_textures_wanted" ).c_str(), Memory( double( textures.mWantedBytes ) ).c_str(),
                     MKT_LOC( "stats_streamed_textures_wanted_help" ).c_str() );
                 Row( MKT_LOC( "stats_largest_texture" ).c_str(), string::Format( "{}", textures.mLargestSize ).c_str(), MKT_LOC( "stats_largest_texture_help" ).c_str() );
+            }
+
+            if ( mSnapshot.rayClusterBytes > 0 ) {
+                Row( MKT_LOC( "stats_ray_clusters" ).c_str(),
+                    string::Format( fmt::runtime( MKT_LOC( "stats_ray_clusters_value" ).c_str() ), Memory( double( mSnapshot.rayClusterBytes ) ),
+                        Memory( double( mSnapshot.rayClusterLimit ) ) ).c_str(),
+                    MKT_LOC( "stats_ray_clusters_help" ).c_str() );
             }
 
             Row( MKT_LOC( "stats_assets_evicted_from_cache" ).c_str(), string::Format( "{}", mSnapshot.streamingEvicted ).c_str() );

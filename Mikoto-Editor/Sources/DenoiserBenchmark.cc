@@ -137,7 +137,6 @@ namespace mikoto::editor {
         tracing.mPathSampleBudget = PathSampleBudget::eFixed;
         tracing.mPathSamplesPerFrame = trial.mSamples;
         tracing.mPathAovsEnabled = false;
-        tracing.mShaderSpecializationEnabled = false;
 
         denoiser.mEnabled = true;
         denoiser.mBackend = GetBackend( trial.mDenoiser );

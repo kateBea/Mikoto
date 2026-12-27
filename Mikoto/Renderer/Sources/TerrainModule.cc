@@ -58,6 +58,7 @@ namespace mikoto::renderer {
 
     // Quadtree LOD; mirrors base/TerrainLod_Helpers.slang.
     static constexpr core::u32 kTerrainPatchQuads{ 16 };
+    static constexpr core::u32 kTerrainPatchVertices{ kTerrainPatchQuads * kTerrainPatchQuads * 6 };
     static constexpr core::u32 kTerrainMaxLevels{ 12 };
 
     // Levels finer than the grid, where the layers' height maps raise the ground, how far they start
@@ -328,6 +329,7 @@ namespace mikoto::renderer {
         info.mLodNodes[1] = lodBuffer( "Terrain_LodNodesB", kTerrainNodeCapacity * sizeof( core::uint4 ) );
         info.mLodCounters = lodBuffer( "Terrain_LodCounters", ( kTerrainMaxLevels + 1 ) * sizeof( core::u32 ) );
         info.mPatches = lodBuffer( "Terrain_Patches", sizeof( core::uint2 ) );
+        info.mAllPatches = lodBuffer( "Terrain_AllPatches", sizeof( core::uint2 ) );
         info.mPatchArguments = lodBuffer( "Terrain_PatchArguments", sizeof( DrawIndirectCommand ), rhi::BufferUsageFlagsBits::IndirectDraw );
 
         info.mNodeBoundsPipeline = graph.Create( FGPipelineDescription{}
@@ -395,6 +397,7 @@ namespace mikoto::renderer {
                 .CopyDestination( info.mLodRecords )
                 .CopyDestination( info.mNodeBounds )
                 .CopyDestination( info.mPatches )
+                .CopyDestination( info.mAllPatches )
                 .CopyDestination( info.mPatchArguments );
         } };
 
@@ -802,7 +805,8 @@ namespace mikoto::renderer {
         ctx.EnsureBufferCapacity( info.mNodeBounds, glm::max( core::u32{ 1 }, mNodeBoundsCount ) * sizeof( core::float2 ) );
         ctx.EnsureBufferCapacity( info.mPatches, glm::max( core::u32{ 1 }, mPatchCount ) * sizeof( core::uint2 ) );
         ctx.EnsureBufferCapacity( info.mPatchArguments, glm::max( core::usize{ 1 }, mTerrains.size() ) * sizeof( DrawIndirectCommand ) );
-        ctx.EnsureBufferCapacity( info.mLodCounters, ( kTerrainMaxLevels + 1 + mTerrains.size() ) * sizeof( core::u32 ) );
+        ctx.EnsureBufferCapacity( info.mAllPatches, CastsShadows() ? glm::max( core::u32{ 1 }, mPatchCount ) * sizeof( core::uint2 ) : sizeof( core::uint2 ) );
+        ctx.EnsureBufferCapacity( info.mLodCounters, ( kTerrainMaxLevels + 1 + mTerrains.size() * 2 ) * sizeof( core::u32 ) );
 
         if ( !records.empty() ) {
             mUploads.Upload( info.mLodRecords, 0, records.data(), records.size() * sizeof( TerrainLodRecord ) );
@@ -1107,7 +1111,7 @@ namespace mikoto::renderer {
             }
         }
 
-        eastl::vector<core::u32> counters( kTerrainMaxLevels + 1 + mTerrains.size(), 0u );
+        eastl::vector<core::u32> counters( kTerrainMaxLevels + 1 + mTerrains.size() * 2, 0u );
         counters[0] = static_cast<core::u32>( roots.size() );
 
         ctx.Upload( info.mLodCounters, 0, counters.data(), counters.size() * sizeof( core::u32 ) );
@@ -1147,7 +1151,8 @@ namespace mikoto::renderer {
                 .Reads( input )
                 .Writes( output )
                 .Writes( info.mLodCounters )
-                .Writes( info.mPatches );
+                .Writes( info.mPatches )
+                .Writes( info.mAllPatches );
 
             if ( occlusion ) {
                 task.Reads( hiZFrame )
@@ -1173,9 +1178,11 @@ namespace mikoto::renderer {
                         SPointer mPatches{};
                         SPointer mCamera{};
                         SPointer mHiZFrame{};
+                        SPointer mAllPatches{};
                         core::u32 mStep{};
                         core::u32 mNodeCapacity{};
                         core::f32 mTargetPixels{};
+                        core::u32 mTerrainCount{};
                     } parameters{
                         .mRecords = ctx.GetAddress( info.mLodRecords ),
                         .mBounds = ctx.GetAddress( info.mNodeBounds ),
@@ -1186,9 +1193,11 @@ namespace mikoto::renderer {
                         .mPatches = ctx.GetAddress( info.mPatches ),
                         .mCamera = ctx.GetAddress( camera ),
                         .mHiZFrame = hiZFrame.mHandle != 0 ? ctx.GetAddress( hiZFrame ) : SPointer{},
+                        .mAllPatches = CastsShadows() ? ctx.GetAddress( info.mAllPatches ) : SPointer{},
                         .mStep = step,
                         .mNodeCapacity = kTerrainNodeCapacity,
                         .mTargetPixels = kTerrainTargetPatchPixels,
+                        .mTerrainCount = core::as<core::u32>( mTerrains.size() ),
                     };
 
                     ctx.Bind( info.mLodSelectPipeline );
@@ -1263,7 +1272,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthFormat( rhi::Format::eD32 )
             .SetBlendEnable( false )
-            .AddColorFormat( hdr ? rhi::Format::eRGBA16_FLOAT : rhi::Format::eBGRA8_UNORM )
+            .AddColorFormat( hdr ? graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat : rhi::Format::eBGRA8_UNORM )
             .PushShader( "TerrainPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "TerrainPlane_Frag.slang", FGStageType::ePixel ) );
 
@@ -1387,11 +1396,7 @@ namespace mikoto::renderer {
             const auto &shadows{ graph.GetData<ShadowMapInfo>() };
             ReadShadowMaps( task, shadows );
 
-            for ( const auto receiver: shadows.mGrassReceiverData ) {
-                if ( receiver.mHandle ) {
-                    task.Reads( receiver );
-                }
-            }
+            ReadSunLayers( task, shadows );
 
             ReadAirShadow( task, graph );
         }
@@ -1557,6 +1562,188 @@ namespace mikoto::renderer {
             DrawPatches( ctx, b, nullptr );
             ctx.EndRender();
         } ) );
+    }
+
+    auto TerrainModule::CastsShadows() const -> bool {
+        return HasTerrain() && HasShadowLight( mScene, LightType::eDirectional );
+    }
+
+    auto TerrainModule::RegisterTerrainShadows( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<TerrainModuleInfo>() };
+        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+
+        const auto createBuffer{ [&]( const char *name, const core::usize bytes, const rhi::BufferUsageFlags usage ) {
+            return graph.Create( FGBufferDescription{}
+                .SetName( name )
+                .SetSizeBytes( bytes )
+                .SetUsage( rhi::BufferUsageFlags{ rhi::BufferUsageFlagsBits::Structured } | usage )
+                .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+        } };
+        info.mShadowCascades = createBuffer( "Terrain_ShadowCascades", kMaxShadowSuns * kDirectionalCascades * sizeof( core::uint2 ), rhi::BufferUsageFlagsBits::CopyDest );
+        info.mShadowPatches = createBuffer( "Terrain_ShadowPatches", sizeof( core::uint2 ), rhi::BufferUsageFlagsBits::CopyDest );
+        info.mShadowArguments = createBuffer( "Terrain_ShadowArguments", sizeof( DrawIndirectCommand ),
+            rhi::BufferUsageFlags{ rhi::BufferUsageFlagsBits::CopyDest } | rhi::BufferUsageFlagsBits::IndirectDraw );
+
+        graph.AddTask( FGTask::Transfer( "Terrain_PrepareShadows" )
+            // Orders it after the suns are known.
+            .CopySource( shadows.mRecordsBuffer )
+            .CopyDestination( info.mShadowCascades )
+            .CopyDestination( info.mShadowPatches )
+            .CopyDestination( info.mShadowArguments )
+            .RunsWhen( [this] { return CastsShadows(); } )
+            .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<TerrainModuleInfo>() };
+                const auto &shadows{ blackboard.Get<ShadowMapInfo>() };
+                mShadowCascades.clear();
+
+                for ( const auto record: shadows.mDirectionalRecords ) {
+                    for ( core::u32 face{}; face < shadows.mDirectionalCascadeCount && record < shadows.mRecordCount; ++face ) {
+                        mShadowCascades.push_back( { record, face } );
+                    }
+                }
+
+                if ( mShadowCascades.empty() || mTerrains.empty() ) {
+                    return;
+                }
+
+                const auto cascades{ mShadowCascades.size() };
+                const eastl::vector<DrawIndirectCommand> draws( cascades * mTerrains.size(), DrawIndirectCommand{ .mVertexCount = kTerrainPatchVertices } );
+                context.EnsureBufferCapacity( info.mShadowPatches, cascades * glm::max( mPatchCount, 1u ) * sizeof( core::uint2 ) );
+                context.EnsureBufferCapacity( info.mShadowArguments, draws.size() * sizeof( DrawIndirectCommand ) );
+                context.UploadArray( info.mShadowCascades, 0, mShadowCascades );
+                context.UploadArray( info.mShadowArguments, 0, draws );
+            } ) );
+
+        const auto selectPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Terrain_ShadowPatchesPipeline" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "TerrainShadowPatches_Comp.slang", FGStageType::eCompute ) ) };
+
+        graph.AddTask( FGTask::Compute( "Terrain_ShadowPatches" )
+            .Reads( info.mLodRecords )
+            .Reads( info.mNodeBounds )
+            .Reads( info.mGrids )
+            .Reads( info.mLodCounters )
+            .Reads( info.mAllPatches )
+            .Reads( info.mShadowCascades )
+            .Reads( shadows.mRecordsBuffer )
+            .Writes( info.mShadowPatches )
+            .ReadsWrites( info.mShadowArguments )
+            .RunsWhen( [this] { return CastsShadows(); } )
+            .Executes( [this, selectPipeline]( ComputeContext &context, core::Blackboard &blackboard ) {
+                if ( mShadowCascades.empty() || mTerrains.empty() ) {
+                    return;
+                }
+
+                const auto &info{ blackboard.Get<TerrainModuleInfo>() };
+
+                // Matches Parameters in TerrainShadowPatches_Comp.slang.
+                struct Parameters {
+                    SPointer mRecords{};
+                    SPointer mBounds{};
+                    SPointer mGrids{};
+                    SPointer mCounters{};
+                    SPointer mAllPatches{};
+                    SPointer mShadows{};
+                    SPointer mCascades{};
+                    SPointer mPatches{};
+                    SPointer mArguments{};
+                    core::u32 mTerrain{};
+                    core::u32 mTerrainCount{};
+                    core::u32 mCascadeCount{};
+                    core::u32 mPatchCount{};
+                } parameters{
+                    .mRecords = context.GetAddress( info.mLodRecords ),
+                    .mBounds = context.GetAddress( info.mNodeBounds ),
+                    .mGrids = context.GetAddress( info.mGrids ),
+                    .mCounters = context.GetAddress( info.mLodCounters ),
+                    .mAllPatches = context.GetAddress( info.mAllPatches ),
+                    .mShadows = context.GetAddress( blackboard.Get<ShadowMapInfo>().mRecordsBuffer ),
+                    .mCascades = context.GetAddress( info.mShadowCascades ),
+                    .mPatches = context.GetAddress( info.mShadowPatches ),
+                    .mArguments = context.GetAddress( info.mShadowArguments ),
+                    .mTerrainCount = core::as<core::u32>( mTerrains.size() ),
+                    .mCascadeCount = core::as<core::u32>( mShadowCascades.size() ),
+                    .mPatchCount = mPatchCount,
+                };
+
+                context.Bind( selectPipeline );
+
+                for ( const auto &terrain: mTerrains ) {
+                    context.SetParameters( parameters );
+                    context.Dispatch( ( terrain.mPatchCapacity + kTerrainLodGroupSize - 1 ) / kTerrainLodGroupSize, 1, 1 );
+                    ++parameters.mTerrain;
+                }
+            } ) );
+
+        // A mountain between the sun and a cascade's near plane still shades it.
+        const auto drawPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Terrain_Shadows" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( true )
+            .SetDepthWrite( true )
+            .SetDepthClamp( true )
+            .SetDepthFormat( rhi::Format::eD32 )
+            .PushShader( "TerrainShadow_Vert.slang", FGStageType::eVertex )
+            .PushShader( "TerrainShadow_Frag.slang", FGStageType::ePixel ) ) };
+
+        auto task{ FGTask::Raster( "Terrain_Shadows" ) };
+        DeclareGroundReads( graph, task );
+        task.Reads( FGPipelineStage::eVertexShader, info.mShadowPatches )
+            .Reads( FGPipelineStage::eVertexShader, shadows.mRecordsBuffer )
+            .Reads( FGPipelineStage::eVertexShader, camera )
+            .IndirectArguments( info.mShadowArguments );
+
+        for ( const auto &cascades: shadows.mDirectional ) {
+            for ( core::u32 face{}; face < shadows.mDirectionalCascadeCount; ++face ) {
+                task.DepthAttachment( cascades[face] );
+            }
+        }
+
+        graph.AddTask( task.RunsWhen( [this] { return CastsShadows(); } )
+            .Executes( [this, camera, drawPipeline]( RasterContext &context, core::Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<TerrainModuleInfo>() };
+                const auto &shadows{ blackboard.Get<ShadowMapInfo>() };
+                const auto size{ shadows.mDirectionalSize };
+
+                for ( core::u32 cascade{}; cascade < mShadowCascades.size(); ++cascade ) {
+                    const auto record{ mShadowCascades[cascade].x };
+                    const auto face{ mShadowCascades[cascade].y };
+                    const auto sun{ eastl::find( shadows.mDirectionalRecords.begin(), shadows.mDirectionalRecords.end(), record ) - shadows.mDirectionalRecords.begin() };
+
+                    context.BeginRender( RenderBeginDescription{}
+                        .SetRenderArea( rhi::Rect{ core::as<core::i32>( size ), core::as<core::i32>( size ) } )
+                        .AddDepthTarget( shadows.mDirectional[sun][face], rhi::LoadOp::eLoad ) );
+                    context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                        rhi::Viewport( core::as<core::f32>( size ), core::as<core::f32>( size ) ) ) );
+                    context.Bind( drawPipeline );
+
+                    // The auxiliary pointer and the actor's place name the cascade ( TerrainShadow_Vert ).
+                    TerrainParameters parameters{
+                        .mGrids = context.GetAddress( info.mGrids ),
+                        .mCamera = context.GetAddress( camera ),
+                        .mElevationColors = context.GetAddress( shadows.mRecordsBuffer ),
+                        .mActor = record | ( face << 16 ),
+                    };
+
+                    for ( core::u32 index{}; index < mTerrains.size(); ++index ) {
+                        parameters.mTerrain = index;
+                        parameters.mSurface = context.GetAddress( info.mSurfaces ) + index * sizeof( TerrainSurfaceData );
+                        parameters.mPatches = context.GetAddress( info.mShadowPatches ) +
+                            ( core::usize{ cascade } * mPatchCount + mTerrains[index].mPatchOffset ) * sizeof( core::uint2 );
+                        context.SetParameters( parameters );
+                        context.DrawIndirect( DrawIndirectState{}
+                            .SetBuffer( info.mShadowArguments )
+                            .SetDrawCount( 1 )
+                            .SetFirstDraw( cascade * core::as<core::u32>( mTerrains.size() ) + index ) );
+                    }
+
+                    context.EndRender();
+                }
+            } ) );
     }
 
     // The selected patches with positions only, as the depth pass and the actor masks draw them.

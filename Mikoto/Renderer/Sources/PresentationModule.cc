@@ -265,6 +265,10 @@ namespace mikoto::renderer {
             case FinalImageType::eVirtualLevels:
             case FinalImageType::eTriangleSize:
             case FinalImageType::eShadowPages:
+            case FinalImageType::eShadowTexels:
+            case FinalImageType::eShadowKept:
+            case FinalImageType::eShadowTiles:
+            case FinalImageType::eShadingRate:
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 
@@ -272,6 +276,7 @@ namespace mikoto::renderer {
             case FinalImageType::eLuminance:
             case FinalImageType::eLightness:
             case FinalImageType::eLightnessDifference:
+            case FinalImageType::eExposureColors:
 
             case FinalImageType::eClusterHeatmap:
             case FinalImageType::eClusterHeatmapOverlay:
@@ -402,6 +407,30 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "ShadowPagesDebug_Frag.slang", FGStageType::ePixel ) ) };
 
+        const auto shadowMapsPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "ShadowMapsDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ShadowMapsDebug_Frag.slang", FGStageType::ePixel ) ) };
+
+        const auto shadingRatePipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "ShadingRateDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ShadingRateDebug_Frag.slang", FGStageType::ePixel ) ) };
+
         const auto guideDebugPipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "SurfaceGuideDebug_Pipeline" )
             .SetPipelineType( rhi::PipelineType::eGraphics )
@@ -483,6 +512,7 @@ namespace mikoto::renderer {
 
                 shadingPassData.mTonemapColor,
                 shadingPassData.mColorImage,
+                shadingPassData.mShadingRates,
 
                 postProcessData.mBeforeToneMapping.mColorImage,
                 postProcessData.mAfterToneMapping.mColorImage,
@@ -499,7 +529,8 @@ namespace mikoto::renderer {
                 }
             }
 
-            if ( const auto *temporal{ graph.TryGetData<TemporalModuleInfo>() } ) {
+            // Ray-traced sun shadows need its frame, but no motion.
+            if ( const auto *temporal{ graph.TryGetData<TemporalModuleInfo>() }; temporal && temporal->mMotion.mHandle ) {
                 task.Reads( temporal->mMotion );
             }
 
@@ -529,7 +560,7 @@ namespace mikoto::renderer {
 
         task.ColorAttachment( presentData.mColorImage );
 
-        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, visibilityDebugPipeline, streamingDebugPipeline, guideDebugPipeline, motionDebugPipeline, shadowPagesPipeline, indirectDebugPipeline, denoiserGuidePipeline]( RasterContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, visibilityDebugPipeline, streamingDebugPipeline, guideDebugPipeline, motionDebugPipeline, shadowPagesPipeline, shadowMapsPipeline, shadingRatePipeline, indirectDebugPipeline, denoiserGuidePipeline]( RasterContext& ctx, core::Blackboard& b ) {
             const auto& presentData{ b.Get<PresentationPassData>() };
             const auto& geometryData{ b.Get<GeometrySceneInfo>() };
 
@@ -556,11 +587,17 @@ namespace mikoto::renderer {
                 b.Get<PrepassModuleInfo>().mVisibilityBufferEnabled };
 
             const auto* temporal{ b.TryGet<TemporalModuleInfo>() };
-            const bool motionDebug{ !fixedSource && mPresentTarget == FinalImageType::eMotion && temporal };
+            const bool motionDebug{ !fixedSource && mPresentTarget == FinalImageType::eMotion && temporal && temporal->mMotion.mHandle };
 
             // One without a sun wasn't filled this frame.
             const auto* shadows{ b.TryGet<ShadowMapInfo>() };
             const bool shadowPagesDebug{ !fixedSource && mPresentTarget == FinalImageType::eShadowPages && shadows && shadows->mHasPages };
+
+            const bool shadowMapsDebug{ !fixedSource && mPresentTarget >= FinalImageType::eShadowTexels && mPresentTarget <= FinalImageType::eShadowTiles &&
+                shadows && shadows->mRecordCount != 0 };
+
+            const auto rates{ b.Contains<GeomShadingModuleInfo>() ? b.Get<GeomShadingModuleInfo>().mShadingRates : FGTextureHandle{} };
+            const bool rateDebug{ !fixedSource && mPresentTarget == FinalImageType::eShadingRate && rates.mHandle };
 
             const bool guideDebug{ !fixedSource && ( mPresentTarget == FinalImageType::eGBuffer_Position || mPresentTarget == FinalImageType::eGBuffer_Normals ) };
 
@@ -653,6 +690,39 @@ namespace mikoto::renderer {
                 };
                 ctx.SetParameters( parameters );
             }
+            else if ( rateDebug ) {
+                // Matches Parameters in ShadingRateDebug_Frag.slang.
+                struct Parameters {
+                    core::u32 mRates{};
+                    core::u32 mWidth{};
+                    core::u32 mHeight{};
+                };
+                const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+                ctx.SetParameters( Parameters{
+                    .mRates = ctx.GetSRV( rates ),
+                    .mWidth = static_cast<core::u32>( width ),
+                    .mHeight = static_cast<core::u32>( height ),
+                } );
+            }
+            else if ( shadowMapsDebug ) {
+                // Matches Parameters in ShadowMapsDebug_Frag.slang.
+                struct Parameters {
+                    SPointer mCamera{};
+                    SPointer mRecords{};
+                    core::u32 mRecordCount{};
+                    core::u32 mDepth{};
+                    core::u32 mAtlas{};
+                    core::u32 mMode{};
+                } parameters{
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mRecords = ctx.GetAddress( shadows->mRecordsBuffer ),
+                    .mRecordCount = shadows->mRecordCount,
+                    .mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
+                    .mAtlas = ctx.GetSRV( shadows->mAtlas ),
+                    .mMode = static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eShadowTexels ),
+                };
+                ctx.SetParameters( parameters );
+            }
             else if ( streamingDebug ) {
                 const auto& prepass{ b.Get<PrepassModuleInfo>() };
                 struct Parameters {
@@ -733,6 +803,12 @@ namespace mikoto::renderer {
             }
             else if ( shadowPagesDebug ) {
                 pipeline = shadowPagesPipeline;
+            }
+            else if ( shadowMapsDebug ) {
+                pipeline = shadowMapsPipeline;
+            }
+            else if ( rateDebug ) {
+                pipeline = shadingRatePipeline;
             }
             else if ( guideDebug ) {
                 pipeline = guideDebugPipeline;

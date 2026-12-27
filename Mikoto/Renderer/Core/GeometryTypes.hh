@@ -90,6 +90,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryShadowOnlyBit{ 1u << 26 }; // only light views draw it ( MeshComponent::IsShadowOnly )
 
     inline constexpr core::u32 kGeometryVirtualBit{ 1u << 28 };    // may be drawn as clusters ( VirtualGeometryTypes.hh ) once its mesh has them in memory
+    inline constexpr core::u32 kGeometryMovingBit{ 1u << 29 };     // was somewhere else a moment ago: shadow maps that are kept leave it out
 
     /** Alpha classes, in the order of a view's draw segments. */
     enum class GeometryClass : core::u32 {
@@ -136,6 +137,8 @@ namespace mikoto::renderer {
         core::u64 mVirtualNodes{};  /**< VirtualNode[] */
         core::u64 mVirtualGroups{}; /**< VirtualGroup[] */
         core::u64 mVirtualPages{};
+        core::u64 mVirtualParts{}; /**< VirtualPart[], and which of them their groups belong to */
+        core::u64 mPadding{};
     };
 
     /** One resident mesh. Stream offsets are bytes into the attribute arena; an absent
@@ -229,6 +232,10 @@ namespace mikoto::renderer {
 
     /** A view's list of cards starts with the arguments of its one draw. */
     inline constexpr core::usize kGeometryImpostorHeaderBytes{ 16 };
+    inline constexpr core::u32 kGeometryImpostorFadeSteps{ 8 };
+
+    /** Two triangles for each of eight rows ( base/Impostor_Helpers.slang ). */
+    inline constexpr core::u32 kImpostorCardVertices{ 48 };
 
     /** Per-material deformation controls, indexed like the material table. */
     struct GeometryMaterialDeform {
@@ -288,6 +295,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryCullVirtualBit{ 1u << 8 };     // leaves out what the view draws as clusters
     inline constexpr core::u32 kGeometryCullPlantsBit{ 1u << 9 };      // draws what sways in the wind as clusters, too
     inline constexpr core::u32 kGeometryCullCardsBit{ 1u << 10 };      // draws far models as cards
+    inline constexpr core::u32 kGeometryCullStillBit{ 1u << 11 };      // light views: only what stands still, for maps that are kept
+    inline constexpr core::u32 kGeometryCullMovingBit{ 1u << 12 };     // light views: only the rest
     inline constexpr core::u32 kGeometryCullLevelShift{ 16 };          // from here on: the level of mShadowPages
 
     /** One culling view. Light views use the same record, one per batch entry. */
@@ -305,7 +314,8 @@ namespace mikoto::renderer {
         core::u64 mHiZFrame{};                  /**< GeometryHiZFrame, 0 without occlusion */
         core::u64 mShadowPages{};               /**< ShadowPagesFrame, for a level of the sun's virtual shadow map */
         core::u64 mHistory{};                   /**< a camera's: a u32 per slot, in which frame it was last visible and its level of detail then */
-        core::u64 mPadding{};
+        core::u32 mLeftOutObject{};             /**< light views: the actor that casts no shadow, a lamp's own; 0 for none */
+        core::u32 mPadding{};
     };
 
     /** Up to kGeometryPartitionSize instances that stand near each other, so that a view can leave out all of them at once. */

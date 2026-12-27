@@ -77,6 +77,8 @@ namespace mikoto::renderer::rhi {
 
         // Creating a swap chain needs WindowPresentation.
         GpuFeatureSupportFlags mFeatureSupportFlags{ GpuFeatureSupportFlagsBits::None };
+        /** Those of them that a device may lack: there it is as if nobody had asked. The others it must have. */
+        GpuFeatureSupportFlags mOptionalFeatures{ GpuFeatureSupportFlagsBits::None };
         ValidationLevel mValidation{ ValidationLevel::eOff };
         CrashDiagnosticsLevel mCrashDiagnostics{ CrashDiagnosticsLevel::eBasic };
 
@@ -151,6 +153,12 @@ namespace mikoto::renderer::rhi {
          * Blocks until all submitted GPU work has finished.
          */
         virtual auto WaitIdle() -> void = 0;
+
+        /**
+         * Stores the pipelines compiled so far for the next start, where the API lets us. Happens by itself when the
+         * device goes; call it after a long build, which a crash would lose. Any thread.
+         */
+        virtual auto SavePipelines() -> void = 0;
 
         /**
          * Creates and prepares a denoiser feature for one view on this device.

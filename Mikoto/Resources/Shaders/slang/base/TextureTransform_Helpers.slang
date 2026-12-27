@@ -19,7 +19,7 @@
 // MapType ids from Material/SurfaceMaterial.hh, OpenPBR's texture roles. Keep the row array of every
 // material record (MeshMaterialInfo and the thumbnail record) in sync when adding a map role.
 static const uint MaterialMapBaseColor = 0;
-static const uint MaterialMapMetalnessRoughness = 1;// green specular_roughness, blue base_metalness
+static const uint MaterialMapMetalnessRoughness = 1;// green specular_roughness, blue base_metalness ( MaterialRoughnessInRedBit )
 static const uint MaterialMapMetalness = 2;// red
 static const uint MaterialMapRoughness = 3;// red
 static const uint MaterialMapSpecularWeight = 4;

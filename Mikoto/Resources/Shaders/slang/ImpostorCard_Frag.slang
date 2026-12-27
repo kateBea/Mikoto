@@ -53,7 +53,7 @@ ImpostorPixel main( ImpostorVertex input ) {
         float highlight = 0.04 * roughness * roughness / ( kPi * lobe * lobe ) * 0.25 * saturate( facing );
 
         lit += arriving.mIlluminance * ( reflected + highlight ) *
-            GetLightShadow( parameters.mShadows, parameters.mShadowCount, light, world, n, viewDepth, input.mPosition.xyz, GrassContact::eNone );
+            GetLightShadow( parameters.mShadows, parameters.mShadowCount, light, world, n, viewDepth, input.mPosition.xyz, SunLayer::eNone );
     }
 
     if ( parameters.mIrradiance != 0xFFFFFFFFu ) {

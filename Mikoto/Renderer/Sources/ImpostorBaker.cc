@@ -44,7 +44,14 @@ namespace mikoto::renderer {
     ImpostorBaker::~ImpostorBaker() = default;
 
     auto ImpostorBaker::Bake( asset::ModelHandle model, const asset::ImpostorDescription &description ) -> void {
-        if ( !model || model->GetPath().IsEmpty() || model->IsSkinned() || IsBaking( model->GetPath() ) ) {
+        if ( model && !model->GetPath().IsEmpty() && !model->IsSkinned() ) {
+            const auto path{ model->GetPath() };
+            Bake( ImpostorSubject{ .mModel = eastl::move( model ), .mPath = path }, description );
+        }
+    }
+
+    auto ImpostorBaker::Bake( ImpostorSubject subject, const asset::ImpostorDescription &description ) -> void {
+        if ( IsBaking( subject.mPath ) ) {
             return;
         }
 
@@ -54,7 +61,7 @@ namespace mikoto::renderer {
         }
 
         auto job{ eastl::make_unique<Job>() };
-        job->mModel = eastl::move( model );
+        job->mSubject = eastl::move( subject );
         job->mDescription = description;
         RequestTextures( *job );
         mJobs.push_back( eastl::move( job ) );
@@ -63,10 +70,25 @@ namespace mikoto::renderer {
 
     // The materials' textures stream in on their own time; a picture taken before that would be gray.
     auto ImpostorBaker::RequestTextures( Job &job ) const -> void {
-        for ( usize index{}; index < job.mModel->GetMeshNodeCount(); ++index ) {
-            for ( const auto &[path, binding]: job.mModel->GetMeshNode( index ).GetProperties().mTextureBindings ) {
-                if ( !binding.mTexture && !path.IsEmpty() ) {
-                    job.mTextures.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( material::GetTextureLoad( binding.mMapType, path ) ) );
+        const auto request{ [&]( const material::MapType type, const filesystem::Path &path ) {
+            if ( !path.IsEmpty() ) {
+                job.mTextures.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( material::GetTextureLoad( type, path ) ) );
+            }
+        } };
+        const auto &[model, materials, path]{ job.mSubject };
+
+        for ( usize index{}; index < model->GetMeshNodeCount(); ++index ) {
+            if ( index < materials.size() && materials[index] ) {
+                for ( u32 type{}; type < as<u32>( material::MapType::eCount ); ++type ) {
+                    request( as<material::MapType>( type ), materials[index]->GetTexturePath( as<material::MapType>( type ) ) );
+                }
+
+                continue;
+            }
+
+            for ( const auto &[texture, binding]: model->GetMeshNode( index ).GetProperties().mTextureBindings ) {
+                if ( !binding.mTexture ) {
+                    request( binding.mMapType, texture );
                 }
             }
         }
@@ -75,7 +97,8 @@ namespace mikoto::renderer {
     auto ImpostorBaker::Draw( Job &job ) const -> void {
         static constexpr u32 kAnySize{ 16 };// the passes for thumbnails want one
 
-        job.mPasses = eastl::make_unique<ThumbnailPasses>( job.mModel, kAnySize, kAnySize );
+        job.mPasses = eastl::make_unique<ThumbnailPasses>( job.mSubject.mModel, kAnySize, kAnySize );
+        job.mPasses->SetMaterials( job.mSubject.mMaterials );
         job.mGraph = FrameGraph::Create( MKT_ADDRESSOF( mDevice ), RenderSystem::Get().GetShaderLibrary() );
         job.mPasses->RegisterUpload( *job.mGraph );
         job.mPasses->RegisterImpostor( *job.mGraph, job.mDescription );
@@ -108,14 +131,14 @@ namespace mikoto::renderer {
             job.mGraph->ExecuteReadbacks();
 
             if ( job.mIsRead ) {
-                threading::TaskService::Get()->ExecuteWorkerTask( [cooking = job.mCooking, model = job.mModel] {
+                threading::TaskService::Get()->ExecuteWorkerTask( [cooking = job.mCooking, path = job.mSubject.mPath] {
                     eastl::string error{};
 
                     try {
                         const auto impostor{ asset::Impostor::Cook( cooking->mPictures ) };
 
-                        if ( !impostor->Save( model->GetPath() ) ) {
-                            error = "Cannot write the file beside the model.";
+                        if ( !impostor->Save( path ) ) {
+                            error = "Cannot write the file of its pictures.";
                         }
                     } catch ( const std::exception &exception ) {
                         error = exception.what();
@@ -137,11 +160,11 @@ namespace mikoto::renderer {
         }
 
         if ( job.mCooking->mError.empty() ) {
-            finished.push_back( job.mModel->GetPath() );
+            finished.push_back( job.mSubject.mPath );
         }
         else {
             mError = job.mCooking->mError;
-            MKT_CORE_LOGGER_ERROR( "Impostor of {}: {}", job.mModel->GetPath().GetC_Str(), mError.c_str() );
+            MKT_CORE_LOGGER_ERROR( "Impostor of {}: {}", job.mSubject.mPath.GetC_Str(), mError.c_str() );
         }
 
         return true;
@@ -161,7 +184,7 @@ namespace mikoto::renderer {
             isOver = Advance( *mJobs.front(), finished );
         } catch ( const std::exception &exception ) {
             mError = exception.what();
-            MKT_CORE_LOGGER_ERROR( "Impostor of {}: {}", mJobs.front()->mModel->GetPath().GetC_Str(), mError.c_str() );
+            MKT_CORE_LOGGER_ERROR( "Impostor of {}: {}", mJobs.front()->mSubject.mPath.GetC_Str(), mError.c_str() );
             isOver = true;
         }
 
@@ -172,9 +195,24 @@ namespace mikoto::renderer {
         return finished;
     }
 
-    auto ImpostorBaker::IsBaking( const filesystem::Path &model ) const -> bool {
+    auto ImpostorBaker::Cancel( const filesystem::Path &directory ) -> void {
+        const eastl::string_view folder{ directory.GetC_Str() };
+
+        // The first may be on the graphics card; it finishes.
+        for ( usize index{ mJobs.size() }; index-- > 1; ) {
+            if ( eastl::string_view{ mJobs[index]->mSubject.mPath.GetC_Str() }.starts_with( folder ) ) {
+                mJobs.erase( mJobs.begin() + index );
+            }
+        }
+    }
+
+    auto ImpostorBaker::IsIdle() const -> bool {
+        return mJobs.empty();
+    }
+
+    auto ImpostorBaker::IsBaking( const filesystem::Path &path ) const -> bool {
         return eastl::any_of( mJobs.begin(), mJobs.end(), [&]( const auto &job ) {
-            return job->mModel->GetPath() == model;
+            return job->mSubject.mPath == path;
         } );
     }
 

@@ -18,6 +18,8 @@
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Game/GameFlow.hh>
 
+#include <Text/LocalizationService.hh>
+
 #include "ScriptApiImplementation.g.hh"
 
 namespace mikoto::scripting::api {
@@ -30,6 +32,16 @@ namespace mikoto::scripting::api {
 
     auto Application::GetIsEditor() -> bool {
         return ProjectScripts::IsEditor();
+    }
+
+    auto Application::GetLanguage() -> eastl::string {
+        return eastl::string{ text::GetCurrentLanguageCode() };
+    }
+
+    auto Application::SetLanguage( eastl::string_view value ) -> void {
+        if ( auto *service{ text::LocalizationService::GetPtr() } ) {
+            service->SetLanguage( text::InferIso( value ) );
+        }
     }
 
     auto Application::Quit() -> void {

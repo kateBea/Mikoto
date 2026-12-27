@@ -29,7 +29,9 @@ void main( uint thread : SV_DispatchThreadID ) {
     uint2 entry = LoadRWBufferValue<uint2>( frame.mClusters, ( GetVirtualLaterStart( frame ) + thread ) * sizeof( uint2 ) );
     GeometrySceneRecord scene = LoadGeometryScene( frame.mScene );
     VirtualInstance instance = LoadCulledInstance( scene, entry.x & kVirtualSlotMask );
-    VirtualGroup owner = LoadVirtualGroup( scene, instance.mMesh, GetVirtualTriangleGroup( entry.y ) );
+    uint identity = GetVirtualTriangleGroup( entry.y );
+    instance = EnterVirtualPart( scene, instance, FindVirtualPart( scene, instance.mMesh, identity ) );
+    VirtualGroup owner = LoadVirtualGroup( scene, instance.mMesh, instance.mPart.GetRow( identity ) );
     VirtualCluster cluster = LoadVirtualCluster( GetVirtualPage( scene, owner ), GetVirtualTriangleCluster( entry.y ) );
     VisitVirtualCluster( frame, LoadVirtualCullView( frame, entry.x >> kVirtualViewShift ), instance, cluster, entry, parameters.mPhase );
 }

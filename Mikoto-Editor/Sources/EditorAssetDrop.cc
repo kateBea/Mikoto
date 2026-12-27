@@ -146,6 +146,28 @@ namespace mikoto::editor {
         return false;
     }
 
+    static auto DrawCopyProgress( asset::AssetCopyProgress &copy ) -> void {
+        static constexpr f64 kGigabyte{ 1024.0 * 1024.0 * 1024.0 };
+
+        ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_copying" ).c_str() );
+
+        const auto total{ static_cast<f64>( copy.mTotal.load() ) };
+        const auto copied{ static_cast<f64>( copy.mCopied.load() ) };
+        const auto text{ string::Format( fmt::runtime( MKT_LOC( "asset_import_copied" ).c_str() ), copied / kGigabyte, total / kGigabyte ) };
+
+        // Negative fractions move: the files are still being looked for.
+        ImGui::ProgressBar( total > 0.0 ? static_cast<float>( copied / total ) : -static_cast<float>( ImGui::GetTime() ), { -1.0f, 0.0f }, total > 0.0 ? text.c_str() : "" );
+
+        const bool isCancelled{ copy.mIsCancelled };
+        ImGui::BeginDisabled( isCancelled );
+
+        if ( ImGui::Button( string::Format( "{}###CancelCopy", MKT_LOC( isCancelled ? "editor_status_cancelling_task" : "editor_status_cancel_task" ) ).c_str() ) ) {
+            copy.mIsCancelled = true;
+        }
+
+        ImGui::EndDisabled();
+    }
+
     auto EditorAssetDrop::HandleUploadAsset() -> void {
         auto &upload{ mContext.mEditorState->mUploadContext };
 
@@ -157,7 +179,8 @@ namespace mikoto::editor {
 
         if ( !upload.mPopupOpened ) {
             upload.mSettings = {};
-            upload.mMakeProjectLocal = false;
+            upload.mProjectAssets = mContext.mProject ? mContext.mProject->GetAssetsDirectory() : filesystem::Path{};
+            upload.mMakeProjectLocal = !upload.mProjectAssets.IsEmpty();
             upload.mLocalPrepared = false;
             upload.mPreparation.reset();
             upload.mSelectedPath = 0;
@@ -171,6 +194,7 @@ namespace mikoto::editor {
                 }
             }
 
+            InspectModels( upload );
             ImGui::OpenPopup( popupTitle.c_str() );
             upload.mPopupOpened = true;
         }
@@ -179,8 +203,9 @@ namespace mikoto::editor {
         if ( auto preparation{ upload.mPreparation } ) {
             const std::lock_guard lock{ preparation->mMutex };
             if ( preparation->mReady ) {
-                upload.mError = preparation->mError;
-                if ( upload.mError.empty() ) {
+                const bool isCancelled{ preparation->mCopy.mIsCancelled };
+                upload.mError = isCancelled ? eastl::string{} : preparation->mError;
+                if ( !isCancelled && upload.mError.empty() ) {
                     upload.mDroppedPaths = eastl::move( preparation->mPaths );
                     upload.mLocalPrepared = true;
                     importPrepared = true;
@@ -203,12 +228,13 @@ namespace mikoto::editor {
 
         if ( ImGui::BeginPopupModal( popupTitle.c_str(), upload.mPreparation ? nullptr : &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking ) ) {
             const bool preparing{ upload.mPreparation != nullptr };
-            ImGui::BeginDisabled( preparing );
-            const auto action{ importPrepared ? AssetImportDialogAction::eImport :
-                DrawAssetImportContents( upload, mContext.mEditorState->mActiveScene != nullptr ) };
-            ImGui::EndDisabled();
+            auto action{ importPrepared ? AssetImportDialogAction::eImport : AssetImportDialogAction::eNone };
+
             if ( preparing ) {
-                ImGui::TextDisabled( "Copying source files and dependencies into project Assets..." );
+                DrawCopyProgress( upload.mPreparation->mCopy );
+            }
+            else if ( !importPrepared ) {
+                action = DrawAssetImportContents( upload, mContext.mEditorState->mActiveScene != nullptr );
             }
 
             if ( action == AssetImportDialogAction::eImport ) {
@@ -253,12 +279,9 @@ namespace mikoto::editor {
         }
 
         if ( upload.mMakeProjectLocal && !upload.mLocalPrepared ) {
-            if ( !mContext.mProject ) {
-                MKT_THROW_RUNTIME_ERROR( "Open a project before making imported assets project local." );
-            }
             auto preparation{ eastl::make_shared<AssetImportPreparation>() };
             const auto paths{ upload.mDroppedPaths };
-            const auto assetsDirectory{ mContext.mProject->GetAssetsDirectory() };
+            const auto assetsDirectory{ upload.mProjectAssets };
             threading::TaskService::Get()->ExecuteWorkerTask( [preparation, paths, assetsDirectory] {
                 eastl::vector<filesystem::Path> localPaths{};
                 eastl::string error{};
@@ -266,7 +289,7 @@ namespace mikoto::editor {
                     for ( const auto &path: paths ) {
                         const auto type{ asset::IsFileModel( path ) ? asset::AssetType::eModel :
                             asset::IsFileAudio( path ) ? asset::AssetType::eAudio : asset::AssetType::eTexture };
-                        localPaths.push_back( asset::MakeAssetProjectLocal( path, assetsDirectory, type ) );
+                        localPaths.push_back( asset::MakeAssetProjectLocal( path, assetsDirectory, type, {}, &preparation->mCopy ) );
                     }
                 } catch ( const std::exception &exception ) {
                     error = exception.what();

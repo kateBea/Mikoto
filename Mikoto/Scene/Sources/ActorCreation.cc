@@ -156,7 +156,7 @@ namespace mikoto::scene {
                     if ( createInfo.mModel->IsSkinned() ) {
                         core::u64 animatorID{ mWorld.GetAnimation().Create( createInfo.mModel ) };
                         result->AddComponent<AnimatorComponent>( animatorID );
-                        if ( createInfo.mModel->GetMeshNode( 0 ).HasGeometry() ) {
+                        if ( !createInfo.mModel->GetMeshNode( 0 ).GetSkinBinding().mJoints.empty() ) {
                             result->AddComponent<SkinnedMeshRenderer>( animatorID );
                         }
                     }
@@ -178,8 +178,6 @@ namespace mikoto::scene {
         MKT_ASSERT( index > -1, "Index must be a positive integer" );
         MKT_ASSERT( !model.IsEmpty(), "Model cannot be empty" );
 
-        actor.AddComponent<MeshComponent>( model, index );
-
         asset::MeshNode &meshNode{ model->GetMeshNode( index ) };
 
         // Meshes have their own transformation from whatever modeling tool they were used
@@ -187,6 +185,7 @@ namespace mikoto::scene {
         TransformComponent &transform{ actor.GetComponent<TransformComponent>() };
         transform.SetTransform( meshNode.GetTransform() );
 
+        // Before the mesh: one that finds no material gets its own, and nothing would share the model's.
         if ( !actor.HasComponent<MaterialComponent>() ) {
             auto &imported{ mImportedMaterials[model.GetPtr()] };
             imported.mModel = model;
@@ -201,6 +200,8 @@ namespace mikoto::scene {
 
             actor.AddComponent<MaterialComponent>( material );
         }
+
+        actor.AddComponent<MeshComponent>( model, index );
     }
 
     auto ActorCreation::SetupModelNode( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void {
@@ -322,7 +323,7 @@ namespace mikoto::scene {
         };
 
         if ( Actor * child{ Create( entityCreateInfo ) } ) {
-            if ( !model.IsEmpty() && model->IsSkinned() && model->GetMeshNode( index ).HasGeometry() ) {
+            if ( !model.IsEmpty() && !model->GetMeshNode( index ).GetSkinBinding().mJoints.empty() ) {
                 child->AddComponent<SkinnedMeshRenderer>( animatorID );
             }
 
@@ -434,6 +435,26 @@ namespace mikoto::scene {
     auto ActorCreation::HasPending() const -> bool {
         const std::lock_guard lock{ mMutex };
         return !mIncoming.empty() || !mPending.empty();
+    }
+
+    auto ActorCreation::GetExpansions() const -> eastl::vector<ModelExpansion> {
+        eastl::vector<ModelExpansion> expansions{};
+
+        // Only the scene's thread touches the pending commands.
+        for ( const auto &command: mPending ) {
+            const auto &info{ command.mCreateInfo };
+            const auto model{ info.mModel ? info.mModel : command.mModelRequest.GetIfReady() };
+
+            if ( command.mModelRootID != 0 && model ) {
+                expansions.push_back( ModelExpansion{
+                    .mName = info.mName,
+                    .mCreated = command.mNextMesh,
+                    .mTotal = model->GetMeshNodeCount(),
+                } );
+            }
+        }
+
+        return expansions;
     }
 
     auto ActorCreation::Collect() -> void {

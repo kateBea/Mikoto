@@ -279,6 +279,10 @@ namespace mikoto::editor {
                 return string::Format( "MSAA {}x", 1u << core::as<core::u32>( samples ) );
             case renderer::AntiAliasing::eTemporal:
                 return MKT_LOC( "renderer_anti_aliasing_temporal" );
+            case renderer::AntiAliasing::eDlaa:
+                return "DLAA";
+            case renderer::AntiAliasing::eSmaa:
+                return "SMAA";
             default:
                 return MKT_LOC( "renderer_anti_aliasing_none" );
         }
@@ -291,10 +295,20 @@ namespace mikoto::editor {
             return changed;
         }
 
-        for ( const auto method: { renderer::AntiAliasing::eNone, renderer::AntiAliasing::eTemporal } ) {
+        for ( const auto method: { renderer::AntiAliasing::eNone, renderer::AntiAliasing::eTemporal, renderer::AntiAliasing::eDlaa, renderer::AntiAliasing::eSmaa } ) {
+            // TAA stands in where the network doesn't run, so a project that has it keeps it.
+            const bool isMissing{ method == renderer::AntiAliasing::eDlaa && device && renderer::GetDlaaSupport( *device ) == renderer::rhi::DenoiserSupport::eUnavailable };
+            ImGui::BeginDisabled( isMissing && settings.mAntiAliasing != method );
+
             if ( ImGui::Selectable( GetAntiAliasingLabel( method, settings.mMultisampling ).c_str(), settings.mAntiAliasing == method ) ) {
                 settings.mAntiAliasing = method;
                 changed = true;
+            }
+
+            ImGui::EndDisabled();
+
+            if ( isMissing ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_dlaa_missing" ).c_str() );
             }
         }
 

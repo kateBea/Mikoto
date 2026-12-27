@@ -62,14 +62,35 @@ namespace mikoto::renderer {
 
     using namespace mikoto::scene;
 
+    // Samplers limit every texture they read. Cubes of very different sizes share the one for the sky, the atmosphere's
+    // small one among them, so it leaves them all their mips.
+    static constexpr core::f32 kEveryMip{ 32.0f };
+
+    // The atmosphere's reflections: a small cube with its complete mip chain.
+    static constexpr core::u32 kAtmospherePrefilterSize{ 128 };
+    static constexpr core::u32 kAtmospherePrefilterMips{ 8 };
+
     // The lists of tiles, as in base/LightingPass.slang.
     static constexpr core::u32 kLightingBase{ 0 };
     static constexpr core::u32 kLightingLayered{ 1 };
     static constexpr core::u32 kLightingStylized{ 2 };
-    static constexpr core::u32 kLightingKindCount{ 3 };
+    static constexpr core::u32 kLightingShared{ 3 };
+    static constexpr core::u32 kLightingKindCount{ 4 };
+
+    // The shading rate's flags, as in base/ShadingRate.slang.
+    static constexpr core::u32 kRateEnabledBit{ 1u << 0 };
+    static constexpr core::u32 kRateHistoryBit{ 1u << 1 };
+    static constexpr core::u32 kRateOffsetShift{ 2 };
+    static constexpr core::u32 kRatePixels{ 4 };
 
     // The pass that sorts belongs to no list.
     static constexpr core::u32 kEveryLightingTile{ ~0u };
+
+    // Ray-traced direct light, with kRayDirectWithoutSunsBit of base/PbrShading.slang.
+    static auto GetRayDirect( PassContext &context, const RayTracingInfo &rays ) -> core::u32 {
+        constexpr core::u32 kWithoutSuns{ 1u << 30 };
+        return context.GetSRV( rays.mDirect ) | ( rays.mIsDirectWithoutSuns ? kWithoutSuns : 0u );
+    }
 
     GeometryShadingModule::GeometryShadingModule( renderer::rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -112,8 +133,24 @@ namespace mikoto::renderer {
         mMultisampling = samples;
     }
 
+    // kPbrSoftGlintsBit in base/PbrShading.slang.
+    static constexpr core::u32 kSoftGlintsBit{ 1u << 24 };
+
     auto GeometryShadingModule::SetColorStorageRequired( bool required ) -> void {
         mColorStorageRequired = required;
+    }
+
+    auto GeometryShadingModule::SetGlintsSoftened( const bool enabled ) -> void {
+        mAreGlintsSoftened = enabled;
+    }
+
+    auto GeometryShadingModule::SetSharesLight( const bool enabled, const bool isAveraged ) -> void {
+        mSharesLight = enabled;
+        mIsRateAveraged = isAveraged;
+    }
+
+    auto GeometryShadingModule::ResetHistory() -> void {
+        mHasLastRates = false;
     }
 
     auto GeometryShadingModule::SetMergeWireframeToFinalOutput( bool merge ) -> void {
@@ -296,7 +333,7 @@ namespace mikoto::renderer {
 
         auto iblSampler{ FGSamplerDescription{}
             .SetName( "IBLCubeSampler_Sampler01" )
-            .SetMipLevels( core::as<core::f32>( glm::max( mSkyboxMipLevels, mPrefilterMipLevels ) - 1 ) )
+            .SetMipLevels( kEveryMip )
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( renderer::rhi::SamplerWrapMode::eClampToEdge )
             .SetBorderColor( renderer::rhi::kColorBlack ) };
@@ -310,7 +347,7 @@ namespace mikoto::renderer {
             .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
             .SetMipCount( mPrefilterMipLevels )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT ) };// For HDR values
+            .SetFormat( info.mLightFormat ) };// For HDR values
         info.mPrefilterCubeRT = graph.Create( colorImage );
 
         // A smooth, disk-free atmosphere does not need the panorama's 1024
@@ -318,16 +355,16 @@ namespace mikoto::renderer {
         // interactive sun edits without changing imported-environment quality.
         colorImage
             .SetName( "Atmosphere_PrefilterCube" )
-            .SetWidth( 128 )
-            .SetHeight( 128 )
-            .SetMipCount( 8 );
+            .SetWidth( kAtmospherePrefilterSize )
+            .SetHeight( kAtmospherePrefilterSize )
+            .SetMipCount( kAtmospherePrefilterMips );
         info.mAtmospherePrefilter = graph.Create( colorImage );
 
         auto pipelineBuilder{ FGPipelineDescription{}
             .SetName( "Prefilter_Pipeline" )
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( info.mLightFormat )
             .PushShader( "Prefilter_Vert.slang", FGStageType::eVertex )
             .PushShader( "Prefilter_Frag.slang", FGStageType::ePixel ) };
         info.mPrefilterPipeline = graph.Create( pipelineBuilder );
@@ -361,8 +398,8 @@ namespace mikoto::renderer {
                     .mIndexBufferID = ctx.GetSRV( data.mBoxIndexBuffer )
                 };
 
-                const core::u32 mipCount{ mAtmosphereEnabled ? 8u : mPrefilterMipLevels };
-                const core::u32 dimension{ mAtmosphereEnabled ? 128u : mPrefilterDimensions };
+                const core::u32 mipCount{ mAtmosphereEnabled ? kAtmospherePrefilterMips : mPrefilterMipLevels };
+                const core::u32 dimension{ mAtmosphereEnabled ? kAtmospherePrefilterSize : mPrefilterDimensions };
 
                 for ( core::u32 mipLevel{}; mipLevel < mipCount; mipLevel++ ) {
                     params.mRoughness = core::as<core::f32>( mipLevel ) / core::as<core::f32>( eastl::max( 1u, mipCount - 1 ) );
@@ -465,7 +502,8 @@ namespace mikoto::renderer {
             .SetMipCount( mSkyboxMipLevels )
             .SetDimensions( renderer::rhi::TextureDimension::eTextureCube )
             .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest )
+            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource | 
+                renderer::rhi::TextureUsageFlagsBits::CopyDest )
             .SetFormat( renderer::rhi::Format::eRGBA32_FLOAT ) };// For HDR values
         info.mSkyboxCubeRT = graph.Create( skyboxCube );
         info.mAtmosphereCube = graph.GetOrCreate<AtmosphereModuleInfo>().mEnvironmentCube;
@@ -474,6 +512,7 @@ namespace mikoto::renderer {
             .SetName( "Skybox_MaterialGraph" )
             .SetSizeBytes( sizeof( material::MaterialGraphBinding ) )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
+
         graph.AddTask( FGTask::Transfer( "Skybox_MaterialGraphUpload" )
             .CopyDestination( graph.GetData<GeomShadingModuleInfo>().mSkyboxGraph )
             .Executes( [this, &graph]( TransferContext& context, core::Blackboard& blackboard ) {
@@ -483,10 +522,12 @@ namespace mikoto::renderer {
                 if ( mSkyboxMaterial ) {
                     binding = mSkyboxGraphPayload.Append( context, mSkyboxMaterial->GetGraph()->GetProgram() );
                 }
+
                 const auto address{ mSkyboxGraphPayload.Prepare( context, buffer, sizeof( binding ) ) };
                 if ( binding.mProgram != 0 ) {
                     binding.mProgram += address - 1;
                 }
+
                 // Texture residency can change without an authored edit. Rebuild
                 // the source and derived environment together when bindings change.
                 if ( std::memcmp( &binding, &mSkyboxGraphBinding, sizeof( binding ) ) != 0 || mSkyboxGraphPayload.HasChanges() ) {
@@ -497,6 +538,7 @@ namespace mikoto::renderer {
                         graph.EnablePass( "IrradiancePass" );
                     }
                 }
+
                 context.Upload( buffer, 0, &binding, sizeof( binding ) );
                 mSkyboxGraphPayload.Upload( context, buffer, sizeof( binding ) );
             } ) );
@@ -650,6 +692,7 @@ namespace mikoto::renderer {
 
     auto GeometryShadingModule::SetSkyboxPassesEnabled( FrameGraph &graph, bool enabled ) -> void {
         MKT_BEGIN_PROFILER();
+
         // Atmosphere mode requests this every frame. Do not recull the graph
         // for an already-disabled group; enabling always wakes cached passes.
         if ( !enabled && mSkyboxPassesDisabled ) {
@@ -665,6 +708,7 @@ namespace mikoto::renderer {
                 graph.DisablePass( name );
             }
         } };
+
         setEnabled( "SkyboxProjection" );
         setEnabled( "SkyboxProjection_Graphics" );
 
@@ -676,6 +720,8 @@ namespace mikoto::renderer {
 
 
     auto GeometryShadingModule::RegisterSkyboxMipmaps( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER();
+
         // Projection writes only the base level of the source cubemap. GGX
         // prefiltering chooses a source LOD from each importance sample's PDF and
         // solid-angle footprint; it needs averaged radiance at those source levels.
@@ -707,9 +753,8 @@ namespace mikoto::renderer {
         // for its 11 generated mips, rather than 132 passes split by face.
         // The passes sleep after execution and wake when the environment changes.
 
-        MKT_BEGIN_PROFILER();
-
         const auto cube{ graph.GetOrCreate<GeomShadingModuleInfo>().mSkyboxCubeRT };
+
         // Keep all six downsampled faces until the copy pass. Reuse a half-size,
         // single-level scratch cube; smaller mips use its upper-left region.
         // The scratch only lives while mips are rebuilt, so it aliases other memory.
@@ -816,8 +861,9 @@ namespace mikoto::renderer {
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget |
-                           renderer::rhi::TextureUsageFlagsBits::ShaderResource | renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::CopySource )
-            .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT ) };// Will support HDR values
+                renderer::rhi::TextureUsageFlagsBits::ShaderResource | 
+                renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::CopySource )
+            .SetFormat( info.mLightFormat ) };// Will support HDR values
 
         // Deferred lighting, the resolve of multisampling and temporal anti-aliasing write it from a compute shader.
         if ( IsDeferred( graph ) || mMultisampling != rhi::Multisampling::eMsaaX1 || mColorStorageRequired ) {
@@ -834,7 +880,7 @@ namespace mikoto::renderer {
                 .SetName( "Shading_MSAA_Color" )
                 .SetWidth( dimensions.first )
                 .SetHeight( dimensions.second )
-                .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+                .SetFormat( info.mLightFormat )
                 .SetMultisampling( mMultisampling )
                 .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource |
                                renderer::rhi::TextureUsageFlagsBits::CopySource ) );
@@ -856,7 +902,7 @@ namespace mikoto::renderer {
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .SetDepthTest( false )
             .SetDepthWrite( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( info.mLightFormat )
             .PushShader( "Skybox_Vert.slang", FGStageType::eVertex )
             .PushShader( "Skybox_Frag.slang", FGStageType::ePixel ) };
         info.mSkyboxRenderPipeline = graph.Create( pipelineBuilder );
@@ -916,6 +962,7 @@ namespace mikoto::renderer {
                 .mMaxMipLevel = mPrefilterMipLevels,
                 .mSkyboxBlur = mSkyboxBlur
             };
+
             ctx.SetParameters( params );
 
             const auto dimensions{ InferDimensions( mResolution ) };
@@ -971,8 +1018,8 @@ namespace mikoto::renderer {
         // Float32 alpha preserves exact material/instance identities in large scenes.
         const auto original{ texture( "Subsurface_Diffuse", renderer::rhi::Format::eRGBA32_FLOAT ) };
         const auto metadata{ texture( "Subsurface_IdentityDepth", renderer::rhi::Format::eRGBA32_FLOAT ) };
-        const auto specular{ texture( "Subsurface_Specular", renderer::rhi::Format::eRGBA16_FLOAT ) };
-        const auto ambient{ texture( "Subsurface_Ambient", renderer::rhi::Format::eRGBA16_FLOAT ) };
+        const auto specular{ texture( "Subsurface_Specular", graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) };
+        const auto ambient{ texture( "Subsurface_Ambient", graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) };
 
         auto &info{ graph.GetOrCreate<SubsurfaceScatteringInfo>() };
         info.mDiffuse = original;
@@ -999,7 +1046,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetDepthFormat( rhi::Format::eD32 )
             .SetMultisampling( rhi::Multisampling::eMsaaX1 )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "StylizedContour_Vert.slang", FGStageType::eVertex )
             .PushShader( "StylizedContour_Frag.slang", FGStageType::ePixel ) ) };
 
@@ -1076,7 +1123,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetBlendEnable( true )
             .SetMultisampling( mMultisampling )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
             .PushShader( "StylizedCrease_Frag.slang", FGStageType::ePixel ) ) };
 
@@ -1180,7 +1227,7 @@ namespace mikoto::renderer {
             .SetMultisampling( refraction || subsurface || afterDepthOfField ? renderer::rhi::Multisampling::eMsaaX1 : mMultisampling )
             .SetAlphaToCoverage( alphaToCoverage )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
-            .AddColorFormat( subsurface || orderIndependent ? renderer::rhi::Format::eRGBA32_FLOAT : renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( subsurface || orderIndependent ? renderer::rhi::Format::eRGBA32_FLOAT : info.mLightFormat )
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthWrite( refraction || ( !subsurface && !contour && !transparent && mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ) )
             .SetDepthTest( true )
@@ -1203,14 +1250,14 @@ namespace mikoto::renderer {
         }
 
         if ( subsurface ) {
-            pipelineBuilder.AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
-                .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            pipelineBuilder.AddColorFormat( info.mLightFormat )
+                .AddColorFormat( info.mLightFormat )
                 .AddColorFormat( renderer::rhi::Format::eRGBA32_FLOAT );
         }
 
         if ( captureReflections ) {
             pipelineBuilder.AddColorFormat( rhi::Format::eRGBA16_FLOAT )
-                .AddColorFormat( rhi::Format::eRGBA16_FLOAT );
+                .AddColorFormat( info.mLightFormat );
         }
 
         const auto *vertexShader{ contour ? "StylizedContour_Vert.slang" : "PBR_Shading_Vert.slang" };
@@ -1336,11 +1383,7 @@ namespace mikoto::renderer {
 
         ReadShadowMaps( task, shadowMapData );
 
-        for ( const auto receiver: shadowMapData.mGrassReceiverData ) {
-            if ( receiver.mHandle ) {
-                task.Reads( receiver );
-            }
-        }
+        ReadSunLayers( task, shadowMapData );
 
         if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() } ) {
             hair->DeclareReads( task );
@@ -1416,7 +1459,8 @@ namespace mikoto::renderer {
                 .mSamplerCubeID = ctx.GetSampler( finalCompData.mSkyboxCubeSampler ),
                 .mSamplerBasicID = ctx.GetSampler( scene.mMaterialSampler ),
 
-                .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? 8u : mPrefilterMipLevels ) |
+                .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? kAtmospherePrefilterMips : mPrefilterMipLevels ) |
+                                                ( mAreGlintsSoftened ? kSoftGlintsBit : 0u ) |
                                                 ( mEnvironmentLightingEnabled && ( mAtmosphereEnabled || !mSkyboxMaterial.IsEmpty() ) ? 0x80000000u : 0u ),
                 .mScaleIblAmbient = mAbientScale,
                 // Camera clear flags control the visible background only.
@@ -1435,10 +1479,10 @@ namespace mikoto::renderer {
                 }
 
                 if ( ray.mTraceOutputsReady && ray.mShadowsEnabled ) {
-                    params.mRayDirect = ctx.GetSRV( ray.mDirect );
+                    params.mRayDirect = GetRayDirect( ctx, ray );
                 }
 
-                if ( ray.mTraceOutputsReady && ( ray.mReflectionsEnabled || ray.mGlobalIlluminationEnabled ) ) {
+                if ( ray.mTraceOutputsReady && ( ray.mReflectionsEnabled || ray.mGlobalIlluminationEnabled || ray.mAreLampsSampled ) ) {
                     params.mRayIndirect = ctx.GetSRV( ray.mIndirect );
                     params.mPrefilterMipLevelsAndSkybox |= ( ray.mReflectionsEnabled ? 0x20000000u : 0u ) |
                                                            ( ray.mGlobalIlluminationEnabled ? 0x40000000u : 0u );
@@ -1548,13 +1592,66 @@ namespace mikoto::renderer {
     auto GeometryShadingModule::RegisterDeferredLighting( FrameGraph &graph, const bool captureReflections ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        mLightingTiles.CreateResources( graph, "Lighting", kLightingKindCount, rhi::GetRenderDimensions( mResolution ) );
+        const auto size{ rhi::GetRenderDimensions( mResolution ) };
+        const auto tiles{ ( size + SurfaceTiles::kTileSize - 1u ) / SurfaceTiles::kTileSize };
+        const auto createTileImage{ [&]( const core::cstr name, const rhi::Format format ) {
+            return graph.Create( FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( tiles.x )
+                .SetHeight( tiles.y )
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetFormat( format )
+                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
+        } };
+
+        mHasLastRates = false;
+        mRateChange = createTileImage( "ShadingRate_Change", rhi::Format::eR8_UNORM );
+        graph.GetOrCreate<GeomShadingModuleInfo>().mShadingRates = createTileImage( "ShadingRate_Rates", rhi::Format::eRG8_UNORM );
+
+        mLightingTiles.CreateResources( graph, "Lighting", kLightingKindCount, size );
         RegisterLightingFrame( graph );
 
         RegisterLightingStage( graph, "Lighting_Sort", "LightingSort_Comp.slang", kEveryLightingTile, captureReflections );
         RegisterLightingStage( graph, "Lighting_Base", "LightingBase_Comp.slang", kLightingBase, captureReflections );
         RegisterLightingStage( graph, "Lighting_Layered", "LightingLayered_Comp.slang", kLightingLayered, captureReflections );
         RegisterLightingStage( graph, "Lighting_Stylized", "LightingStylized_Comp.slang", kLightingStylized, captureReflections );
+        RegisterLightingStage( graph, "Lighting_Shared", "LightingShared_Comp.slang", kLightingShared, captureReflections );
+        RegisterRateMeasure( graph );
+    }
+
+    // How much the light differed in each tile, for the next frame.
+    auto GeometryShadingModule::RegisterRateMeasure( FrameGraph &graph ) -> void {
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "ShadingRate_Measure" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "ShadingRate_Comp.slang", FGStageType::eCompute ) ) };
+
+        graph.AddTask( FGTask::Compute( "ShadingRate_Measure" )
+            .Reads( graph.GetData<GeomShadingModuleInfo>().mRasterColorImage )
+            .Reads( graph.GetData<SurfaceModuleInfo>().mSurface )
+            .Writes( mRateChange )
+            .RunsWhen( [this] { return mSharesLight; } )
+            .Executes( [this, pipeline]( ComputeContext &context, core::Blackboard &blackboard ) {
+                // Matches Parameters in ShadingRate_Comp.slang.
+                struct Parameters {
+                    core::u32 mColor{};
+                    core::u32 mSurface{};
+                    core::u32 mChange{};
+                };
+
+                context.Bind( pipeline );
+                context.SetParameters( Parameters{
+                    .mColor = context.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mRasterColorImage ),
+                    .mSurface = context.GetSRV( blackboard.Get<SurfaceModuleInfo>().mSurface ),
+                    .mChange = context.GetUAV( mRateChange ),
+                } );
+                mLightingTiles.DispatchSort( context );
+
+                if ( mCamera ) {
+                    mLastViewProjection = mCamera->GetViewProjection();
+                    mHasLastRates = true;
+                }
+            } ) );
     }
 
     auto GeometryShadingModule::RegisterLightingFrame( FrameGraph &graph ) -> void {
@@ -1568,7 +1665,9 @@ namespace mikoto::renderer {
             core::f32 mScaleIblAmbient{ 1.0f };
             core::u32 mShadowRecordCount{};
             core::u32 mClearBackground{};
-            core::u32 mPadding[3]{};
+            core::u32 mRateFlags{};
+            core::u32 mPadding[2]{};
+            core::float4x4 mPreviousViewProjection{ 1.0f };
         };
 
         mLightingFrame = graph.Create( FGBufferDescription{}
@@ -1587,12 +1686,22 @@ namespace mikoto::renderer {
                 .mScene = ctx.GetAddress( blackboard.Get<GeometrySceneInfo>().mSceneBuffer ),
                 .mCamera = ctx.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
                 .mSsaoIntensity = mSsaoIntensity,
-                .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? 8u : mPrefilterMipLevels ) |
+                .mPrefilterMipLevelsAndSkybox = ( mAtmosphereEnabled ? kAtmospherePrefilterMips : mPrefilterMipLevels ) |
+                                                ( mAreGlintsSoftened ? kSoftGlintsBit : 0u ) |
                                                 ( mEnvironmentLightingEnabled && ( mAtmosphereEnabled || !mSkyboxMaterial.IsEmpty() ) ? 0x80000000u : 0u ),
                 .mScaleIblAmbient = mAbientScale,
                 .mShadowRecordCount = blackboard.Get<ShadowMapInfo>().mRecordCount,
                 .mClearBackground = mBackgroundType == SceneBackgroundType::eClearColor ? 1u : 0u,
+                .mPreviousViewProjection = mLastViewProjection,
             };
+
+            if ( mSharesLight ) {
+                // Another pixel of the four each time, if something averages them; else a still one, which doesn't flicker.
+                mRateOffset = mIsRateAveraged ? ( mRateOffset + 1 ) % kRatePixels : 0;
+                frame.mRateFlags = kRateEnabledBit | ( mHasLastRates ? kRateHistoryBit : 0u ) | mRateOffset << kRateOffsetShift;
+            }
+
+            mHasLastRates &= mSharesLight;
 
             // Same ray-traced lighting selection as the raster pass.
             if ( blackboard.Contains<RayTracingInfo>() ) {
@@ -1658,11 +1767,7 @@ namespace mikoto::renderer {
                 .Reads( hair->Get( HairStorage::eDensity ) );
         }
 
-        for ( const auto receiver: shadowMapData.mGrassReceiverData ) {
-            if ( receiver.mHandle ) {
-                task.Reads( receiver );
-            }
-        }
+        ReadSunLayers( task, shadowMapData );
 
         if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() } ) {
             hair->DeclareReads( task );
@@ -1693,6 +1798,10 @@ namespace mikoto::renderer {
 
         if ( isSorting ) {
             mLightingTiles.DeclareSort( task );
+            task.Reads( prepass.mGBufferDistanceTarget )
+                .Reads( prepass.mGBufferNormalTarget )
+                .Reads( mRateChange )
+                .Writes( graph.GetData<GeomShadingModuleInfo>().mShadingRates );
         }
         else {
             mLightingTiles.DeclareDispatch( task );
@@ -1730,6 +1839,8 @@ namespace mikoto::renderer {
                 core::u32 mSamplerCubeID{};
                 core::u32 mSamplerBasicID{};
                 core::u32 mShadowInfoBufferID{};
+                core::u32 mRateChange{};
+                core::u32 mRates{};
             } parameters{
                 .mFrame = ctx.GetAddress( mLightingFrame ),
                 .mLists = isSorting ? mLightingTiles.GetSortLists( ctx ) : mLightingTiles.GetLists( ctx ),
@@ -1744,6 +1855,10 @@ namespace mikoto::renderer {
             }
 
             if ( isSorting ) {
+                parameters.mDistance = ctx.GetSRV( blackboard.Get<PrepassModuleInfo>().mGBufferDistanceTarget );
+                parameters.mNormal = ctx.GetSRV( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget );
+                parameters.mRateChange = ctx.GetSRV( mRateChange );
+                parameters.mRates = ctx.GetUAV( info.mShadingRates );
                 ctx.Bind( pipeline );
                 ctx.SetParameters( parameters );
                 mLightingTiles.DispatchSort( ctx );
@@ -1776,10 +1891,10 @@ namespace mikoto::renderer {
                 }
 
                 if ( ray.mTraceOutputsReady && ray.mShadowsEnabled ) {
-                    parameters.mRayDirect = ctx.GetSRV( ray.mDirect );
+                    parameters.mRayDirect = GetRayDirect( ctx, ray );
                 }
 
-                if ( ray.mTraceOutputsReady && ( ray.mReflectionsEnabled || ray.mGlobalIlluminationEnabled ) ) {
+                if ( ray.mTraceOutputsReady && ( ray.mReflectionsEnabled || ray.mGlobalIlluminationEnabled || ray.mAreLampsSampled ) ) {
                     parameters.mRayIndirect = ctx.GetSRV( ray.mIndirect );
                 }
             }
@@ -1875,7 +1990,7 @@ namespace mikoto::renderer {
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .SetDepthWrite( false )
             .SetCullMode( renderer::rhi::CullMode::eNone )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "Wireframe_Vert.slang", FGStageType::eVertex )
             .PushShader( "Wireframe_Frag.slang", FGStageType::ePixel ) };
         info.mOutputMergePipeline = graph.Create( outputMergeWireframePipelineBuilder );

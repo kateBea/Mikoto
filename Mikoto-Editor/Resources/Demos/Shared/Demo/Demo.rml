@@ -42,6 +42,7 @@
             <h1 id="menu-name"></h1>
             <button id="menu-continue" class="wide accent">Continue</button>
             <button id="menu-guide" class="wide">Guide</button>
+            <button id="menu-flight" class="wide">Opening flight</button>
             <button id="menu-restart" class="wide">Restart</button>
             <div class="row">
                 <span class="label">Quality</span>

@@ -150,7 +150,7 @@ namespace mikoto::renderer {
     auto UseGeometryScene( FGTask &task, const GeometrySceneInfo &scene, FGPipelineStage stage ) -> void {
         for ( const auto buffer: { scene.mSceneBuffer, scene.mAttributeBuffer, scene.mMeshBuffer, scene.mInstanceBuffer, scene.mTransformBuffer,
                   scene.mMaterialBuffer, scene.mMaterialDeformBuffer, scene.mPaletteBuffer, scene.mDeformationBuffer, scene.mWindBuffer, scene.mImpostorBuffer,
-                  scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer } ) {
+                  scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer, scene.mVirtualPartBuffer } ) {
             task.Reads( stage, buffer );
         }
 
@@ -582,6 +582,25 @@ namespace mikoto::renderer {
         mComputeClustersEnabled = enabled;
     }
 
+    auto GeometryModule::SetMaskClustersEnabled( bool enabled ) -> void {
+        mMaskClustersEnabled = enabled;
+    }
+
+    auto GeometryModule::AreMaskClustersEnabled() const -> bool {
+        return mMaskClustersEnabled;
+    }
+
+    auto GeometryModule::GetCameraView() const -> GeometryCullView {
+        return BuildCullView( false );
+    }
+
+    // As IsVirtualInstance in base/Geometry_Types.slang.
+    auto GeometryModule::HasMaskClusters( const u32 slot ) const -> bool {
+        const auto &record{ mWorld->mRecords[slot] };
+        const bool isLeftOut{ ( record.mFlags & kGeometryWindBit ) != 0 && !mPlantClustersEnabled };
+        return mMaskClustersEnabled && ( record.mFlags & kGeometryVirtualBit ) != 0 && !isLeftOut && mWorld->mArena.GetRecord( record.mMesh ).mVirtualMesh != 0;
+    }
+
     auto GeometryModule::SetClusterMemoryShare( f32 share ) -> void {
         if ( mWorld ) {
             mWorld->mClusters.SetMemoryShare( share );
@@ -632,8 +651,16 @@ namespace mikoto::renderer {
         return mHasStylizedContours;
     }
 
+    auto GeometryModule::FollowsExposure() const -> bool {
+        return mFollowsExposure;
+    }
+
     auto GeometryModule::GetSharedMaterialCount() const -> usize {
         return mWorld ? mWorld->mMaterialSlots.size() : 0;
+    }
+
+    auto GeometryModule::HasStandIns() const -> bool {
+        return mWorld && mWorld->mHasStandIns;
     }
 
     auto GeometryModule::GetContentRevision() const -> u64 {
@@ -861,6 +888,7 @@ namespace mikoto::renderer {
         info.mVirtualNodeBuffer = importClusters( "VirtualNodes", &VirtualGeometryWorld::mNodeStorage );
         info.mVirtualGroupBuffer = importClusters( "VirtualGroups", &VirtualGeometryWorld::mGroupStorage );
         info.mVirtualPageBuffer = importClusters( "VirtualPages", &VirtualGeometryWorld::mPageStorage );
+        info.mVirtualPartBuffer = importClusters( "VirtualParts", &VirtualGeometryWorld::mPartStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
         info.mLightDrawBuffer = import( "GeometryLightDraws", &GeometryWorld::mLightDrawStorage );
 
@@ -910,7 +938,7 @@ namespace mikoto::renderer {
             graph.RequestRebuild();
         }
 
-        if ( mVirtualGeometryEnabled ) {
+        if ( mVirtualGeometryEnabled || mMaskClustersEnabled ) {
             world->mClusters.KeepAlive();
         }
 
@@ -954,14 +982,17 @@ namespace mikoto::renderer {
 
         // What some material asks for a pass of its own: known here, so without any the pass does not run.
         mHasStylizedContours = false;
+        mFollowsExposure = false;
         mHasAfterDepthOfField = false;
 
         for ( const auto &material: mWorld->mMaterials ) {
             mHasStylizedContours |= material.mSource && material.mHasContours;
+            mFollowsExposure |= material.mSource && material.mFollowsExposure;
             mHasAfterDepthOfField |= material.mSource && material.mAfterDepthOfField;
         }
 
         info.mHasStylizedContours = mHasStylizedContours;
+        info.mFollowsExposure = mFollowsExposure;
         info.mHasAfterDepthOfField = mHasAfterDepthOfField;
     }
 
@@ -1007,6 +1038,7 @@ namespace mikoto::renderer {
 
         if ( mMaterials.size() != count || replaced ) {
             mMaterials.resize( count );
+            mPackedMaterials.assign( count, PackedMaterial{} );
 
             for ( u32 slot{}; slot < count; ++slot ) {
                 mDirtyMaterials.push_back( slot );
@@ -1028,6 +1060,16 @@ namespace mikoto::renderer {
             }
 
             auto *surface{ const_cast<material::SurfaceMaterial *>( state.mSurface ) };
+
+            // Only textures that stream, graphs and screens change without a new revision.
+            const PackedMaterial packed{ .mSurface = surface, .mRevision = state.mRevision };
+            const bool isRestless{ state.mHasGraph || state.mScreen || surface->HasStreamedTextures() };
+
+            if ( !isRestless && mPackedMaterials[slot] == packed ) {
+                continue;
+            }
+
+            mPackedMaterials[slot] = packed;
 
             if ( residency ) {
                 surface->UpdateTextureResidency();
@@ -1192,6 +1234,7 @@ namespace mikoto::renderer {
             .mVirtualNodes = address( info.mVirtualNodeBuffer ),
             .mVirtualGroups = address( info.mVirtualGroupBuffer ),
             .mVirtualPages = address( info.mVirtualPageBuffer ),
+            .mVirtualParts = address( info.mVirtualPartBuffer ),
         };
         context.UploadValue( info.mSceneBuffer, 0, record );
     }
@@ -1217,9 +1260,8 @@ namespace mikoto::renderer {
             }
         }
 
-        // No cards yet, of two triangles for each row ( kImpostorCardVertices ).
-        static constexpr u32 kCardVertices{ 8 * 6 };
-        static constexpr eastl::array<u32, 4> kNoCards{ kCardVertices, 0, 0, 0 };
+        // No cards yet.
+        static constexpr eastl::array<u32, 4> kNoCards{ kImpostorCardVertices, 0, 0, 0 };
         static_assert( sizeof( kNoCards ) == kGeometryImpostorHeaderBytes );
 
         const auto cards{ world.mImpostorPlacements.empty() ? usize{ 1 } : world.mInstances.size() };

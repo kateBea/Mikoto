@@ -61,6 +61,7 @@ namespace mikoto::scene {
         mLoadRadius = eastl::max( mLoadRadius, 0.0 );
         mUnloadRadius = eastl::max( mUnloadRadius, mLoadRadius );
         mCellsPerFrame = eastl::max( mCellsPerFrame, 1u );
+        mFarRadius = eastl::max( mFarRadius, 0.0 );
     }
 
     auto WorldPartitionSettings::Serialize( YAML::Emitter &out ) const -> void {
@@ -70,6 +71,8 @@ namespace mikoto::scene {
         out << YAML::Key << "LoadRadius" << YAML::Value << mLoadRadius;
         out << YAML::Key << "UnloadRadius" << YAML::Value << mUnloadRadius;
         out << YAML::Key << "CellsPerFrame" << YAML::Value << mCellsPerFrame;
+        out << YAML::Key << "FarCards" << YAML::Value << mFarCardsEnabled;
+        out << YAML::Key << "FarRadius" << YAML::Value << mFarRadius;
         out << YAML::EndMap;
     }
 
@@ -85,6 +88,8 @@ namespace mikoto::scene {
         settings.mLoadRadius = node["LoadRadius"].as<core::f64>( settings.mLoadRadius );
         settings.mUnloadRadius = node["UnloadRadius"].as<core::f64>( settings.mUnloadRadius );
         settings.mCellsPerFrame = node["CellsPerFrame"].as<core::u32>( settings.mCellsPerFrame );
+        settings.mFarCardsEnabled = node["FarCards"].as<bool>( settings.mFarCardsEnabled );
+        settings.mFarRadius = node["FarRadius"].as<core::f64>( settings.mFarRadius );
         settings.Sanitize();
 
         return settings;
@@ -259,6 +264,22 @@ namespace mikoto::scene {
         return cells;
     }
 
+    auto WorldPartition::CollectFarGroves( const World &world ) -> FarGroves {
+        auto settings{ world.GetPartitionSettings() };
+        settings.Sanitize();
+
+        // What moves doesn't stand where its picture would.
+        eastl::vector<core::u64> roots{};
+
+        for ( const auto *root: world.GetRootActors() ) {
+            if ( IsSpatiallyLoaded( world, *root ) && !MovesWhilePlaying( world.GetRegistry(), root->Get() ) ) {
+                roots.push_back( root->GetComponent<TagComponent>().GetGuid() );
+            }
+        }
+
+        return FarGroves::Collect( world, roots, settings.mCellSize );
+    }
+
     auto WorldPartition::Build( World &world, eastl::span<const core::double3> sources ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -267,8 +288,16 @@ namespace mikoto::scene {
         mSettings.Sanitize();
         world.UpdateWorldTransformations();
 
+        const auto &cooked{ world.GetCookedCells() };
+
+        if ( mSettings.mFarCardsEnabled ) {
+            mFarDirectory = GetCookDirectory( world.GetSourcePath() );
+            mFarGroves = cooked ? FarGroves::Load( mFarDirectory ) : CollectFarGroves( world );
+            ++mFarGrovesRevision;
+        }
+
         // A cooked scene was loaded without its streamed hierarchies: every cell starts on disk.
-        if ( const auto &cooked{ world.GetCookedCells() } ) {
+        if ( cooked ) {
             for ( const auto &source: cooked->mCells ) {
                 auto &cell{ mCells[source.mCoordinates.GetKey()] };
                 cell.mCoordinates = source.mCoordinates;
@@ -619,6 +648,27 @@ namespace mikoto::scene {
         }
     }
 
+    auto WorldPartition::GetFarGroves() const -> const FarGroves & {
+        return mFarGroves;
+    }
+
+    auto WorldPartition::GetFarGrovesRevision() const -> core::u64 {
+        return mFarGrovesRevision;
+    }
+
+    auto WorldPartition::GetFarDirectory() const -> const filesystem::Path & {
+        return mFarDirectory;
+    }
+
+    auto WorldPartition::IsCellLoaded( const core::u64 key ) const -> bool {
+        const auto cell{ mCells.find( key ) };
+        return cell != mCells.end() && cell->second.mLoaded;
+    }
+
+    auto WorldPartition::GetSettings() const -> const WorldPartitionSettings & {
+        return mSettings;
+    }
+
     auto WorldPartition::GetMovedRoots() const -> eastl::vector<core::u64> {
         eastl::vector<core::u64> roots{};
 
@@ -737,6 +787,8 @@ namespace mikoto::scene {
         index << YAML::EndSeq << YAML::EndMap;
         filesystem::FileHandle::New( filesystem::Path{ directory / kCookIndexName }, true )->Write( eastl::string_view{ index.c_str(), index.size() } );
 
+        CollectFarGroves( world ).Save( filesystem::Path{ directory } );
+
         MKT_CORE_LOGGER_INFO( "World partition: cooked {} cells into {}.", written, directory.generic_string() );
         return written;
     }
@@ -783,6 +835,8 @@ namespace mikoto::scene {
         mMembers.clear();
         mStatistics = {};
         mBuilt = false;
+        mFarGroves = {};
+        ++mFarGrovesRevision;
     }
 
     auto WorldPartition::IsBuilt() const -> bool {

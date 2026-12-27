@@ -23,7 +23,9 @@
 #include "base/Bloom_Helpers.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/ChromaticAberration_Helpers.slang"
+#include "base/ExposureColors.slang"
 #include "base/Lightness.slang"
+#include "base/LocalExposure.slang"
 #include "base/Memory_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 
@@ -43,8 +45,8 @@ struct DrawParams {
     int mToneMapType;
     uint mBloomImageID;
     uint mBloomSamplerID;
-    float mBloomIntensity;
-    uint mBloomEnabled;
+    float mBloomStrength;
+    float mBloomRemainder;
     uint mVisualizeDepthOfField;
     Pointer mExposureHistory;
     uint mAutoExposureEnabled;
@@ -52,10 +54,17 @@ struct DrawParams {
     DisplayOutput mOutput;
     float mAberrationWidth; // the fringe's width at a corner, percent of the half-diagonal; zero: off
     float mAberrationStart; // field height the fringe starts at ( 0 centre, 1 corner )
+    float2 mLocalTiles;     // for GetLocalExposure, as the next
+    float2 mLocalStrength;
+    uint mLocalGrid;        // or kNoLocalGrid
+    uint mLocalSampler;
 };
+
+static const uint kNoLocalGrid = 0xffffffffu;
 
 MKT_DECLARE_SAMPLERS samplers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
+MKT_DECLARE_TEXTURE_SRV( Texture3D<float4> ) localGrids;
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
@@ -64,6 +73,8 @@ MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 static const uint kLuminanceViewOff = 0;
 static const uint kLuminanceViewLuminance = 1;
 static const uint kLuminanceViewLightness = 2;
+static const uint kLuminanceViewDifference = 3;
+static const uint kLuminanceViewExposure = 4;// a color per stop around middle grey
 
 // The difference runs from black over orange at half this many stops to white, which only
 // saturated blues reach.
@@ -73,6 +84,10 @@ static const float3 kLightnessViewMiddle = float3( 1.0, 0.3, 0.03 );
 float4 ShowLuminance( float3 color, float exposure ) {
     float luminance = GetLuminance( max( color, 0.0 ) );
     float scale = GetLightnessScale( color );
+
+    if ( parameters.mLuminanceView == kLuminanceViewExposure ) {
+        return float4( EncodeDisplay( GetExposureColor( luminance * exposure ), parameters.mOutput ), 1.0 );
+    }
 
     if ( parameters.mLuminanceView == kLuminanceViewLuminance || parameters.mLuminanceView == kLuminanceViewLightness ) {
         float grey = parameters.mLuminanceView == kLuminanceViewLightness ? luminance * scale : luminance;
@@ -95,7 +110,7 @@ struct TonemapSource : IChromaticAberrationSource {
 
         if ( mHasBloom ) {
             float3 bloom = textures[parameters.mBloomImageID].SampleLevel( samplers[parameters.mBloomSamplerID], uv, 0 ).rgb;
-            color = BloomComposite( color, bloom, parameters.mBloomIntensity );
+            color = BloomComposite( color, bloom, parameters.mBloomStrength, parameters.mBloomRemainder );
         }
 
         return color.rgb;
@@ -118,7 +133,7 @@ FSOutput main( FSInput input ) {
     TonemapSource source;
     source.mScene = texture;
     source.mSampler = sampler;
-    source.mHasBloom = parameters.mBloomEnabled != 0;
+    source.mHasBloom = parameters.mBloomStrength > 0.0;
 
     uint width;
     uint height;
@@ -136,6 +151,11 @@ FSOutput main( FSInput input ) {
     if ( parameters.mLuminanceView != kLuminanceViewOff ) {
         output.mColor = ShowLuminance( color.rgb, exposure );
         return output;
+    }
+
+    if ( parameters.mLocalGrid != kNoLocalGrid ) {
+        color.rgb *= GetLocalExposure( localGrids[parameters.mLocalGrid], samplers[parameters.mLocalSampler], input.mUV,
+            parameters.mLocalTiles, GetLuminance( max( color.rgb, 0.0 ) ), exposure, parameters.mLocalStrength );
     }
 
     output.mColor = ApplyToneMapping( color, parameters.mToneMapType, exposure, parameters.mOutput );

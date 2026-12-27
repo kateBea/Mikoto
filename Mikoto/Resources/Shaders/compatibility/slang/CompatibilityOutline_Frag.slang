@@ -16,7 +16,7 @@ static const uint kMaxStyles = 32;
 
 struct OutlineStyle {
     float4 Color;
-    float4 Radius; // x: pixels
+    float4 Radius; // x: pixels, y: share of the opacity that is gone where the line ends
 };
 
 // Matches CompatibilityOutlineParameters.
@@ -41,6 +41,12 @@ float4 DrawOver( float4 color, float4 outline ) {
     return float4( lerp( color.rgb, outline.rgb, outline.a ), color.a );
 }
 
+// The line at a number of pixels from the edge, 1 being the first; as GetOutlineFade in Outline_Helpers.
+float4 GetLine( OutlineStyle style, int step ) {
+    float fade = style.Radius.y * smoothstep( 0.0f, 1.0f, float( step - 1 ) / max( style.Radius.x, 1.0f ) );
+    return float4( style.Color.rgb, style.Color.a * ( 1.0f - fade ) );
+}
+
 // Dilates the depth-tested masks and draws their outer edges, the scene's outlines first and the
 // selection over them. OutlineModule does the same with distances in the forward renderer.
 [shader( "fragment" )]
@@ -61,7 +67,7 @@ float4 main( float4 position : SV_Position ) : SV_Target0 {
     int selectionRadius = int( parameters.Selection.Radius.x );
     int radius = max( selectionRadius, parameters.MaxSceneRadius );
     bool groupFound = false;
-    bool selectionFound = false;
+    int selectionStep = 0;
 
     for ( int step = 1; step <= radius; ++step ) {
         for ( int y = -1; y <= 1; ++y ) {
@@ -71,14 +77,14 @@ float4 main( float4 position : SV_Position ) : SV_Target0 {
                 OutlineStyle style = parameters.Styles[GetStyle( there )];
 
                 if ( !groupFound && GetGroup( there ) > GetGroup( here ) && step <= int( style.Radius.x ) ) {
-                    color = DrawOver( color, style.Color );
+                    color = DrawOver( color, GetLine( style, step ) );
                     groupFound = true;
                 }
 
-                selectionFound = selectionFound || ( step <= selectionRadius && IsSelected( there ) );
+                selectionStep = selectionStep == 0 && step <= selectionRadius && IsSelected( there ) ? step : selectionStep;
             }
         }
     }
 
-    return selectionFound && !IsSelected( here ) ? DrawOver( color, parameters.Selection.Color ) : color;
+    return selectionStep > 0 && !IsSelected( here ) ? DrawOver( color, GetLine( parameters.Selection, selectionStep ) ) : color;
 }

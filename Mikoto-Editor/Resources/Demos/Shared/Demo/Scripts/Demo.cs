@@ -19,7 +19,7 @@ using Mikoto;
 /// menu. It belongs on an actor with a UI document that shows Shared/Demo/Demo.rml. Other scripts add controls with AddControls,
 /// in their Awake.
 /// </summary>
-/// <remarks>H or Back opens the guide, Escape or Start the menu, Page Up and Page Down visit the stations, and F1 hides
+/// <remarks>The guide shows in the interface's language where the README has a translation. H or Back opens the guide, Escape or Start the menu, Page Up and Page Down visit the stations, and F1 hides
 /// everything for pictures and measurements.</remarks>
 public sealed class Demo : Behaviour
 {
@@ -49,6 +49,7 @@ public sealed class Demo : Behaviour
     private bool _guideOpen;
     private bool _menuOpen;
     private bool _hidden;
+    private bool _isFlying;
     private float _timeScale = 1;
 
     /// <summary>Adds controls to the "Try it" card. Call it in Awake; a lower order comes first.</summary>
@@ -94,6 +95,20 @@ public sealed class Demo : Behaviour
             Fill();
         }
 
+        // Nothing covers the opening flight, and its keys only end it.
+        bool isFlying = OpeningFlight.Current is { IsFlying: true };
+
+        if (isFlying != _isFlying)
+        {
+            _isFlying = isFlying;
+            ShowFrame();
+        }
+
+        if (_isFlying)
+        {
+            return;
+        }
+
         ReadKeys();
         ReadGuide();
 
@@ -126,7 +141,8 @@ public sealed class Demo : Behaviour
         _document.SetClass("try", "off", !ShowsInterface || _panel.IsEmpty);
         _document.SetClass("tab-scripts", "off", _scripts.Count == 0);
         _document.SetClass("tab-credits", "off", credits.Length == 0);
-        _document.SetClass("frame", "off", _hidden);
+        _document.SetClass("menu-flight", "off", OpeningFlight.Current is null);
+        ShowFrame();
 
         _station = null;
         _visitor = null;
@@ -136,12 +152,14 @@ public sealed class Demo : Behaviour
         _document.SetAttribute("frame", "filled", "true");
     }
 
+    private void ShowFrame() => _document.SetClass("frame", "off", _hidden || _isFlying);
+
     private void ReadKeys()
     {
         if (Input.GetKeyDown(Key.F1))
         {
             _hidden = !_hidden;
-            _document.SetClass("frame", "off", _hidden);
+            ShowFrame();
         }
 
         if (Input.GetKeyDown(Key.Escape) || Input.GetGamepadButtonDown(GamepadButton.Start))
@@ -222,6 +240,11 @@ public sealed class Demo : Behaviour
         {
             ShowMenu(false);
             ShowGuide(true);
+        }
+        else if (_document.WasClicked("menu-flight"))
+        {
+            ShowMenu(false);
+            OpeningFlight.Current?.Fly();
         }
         else if (_document.WasClicked("menu-restart"))
         {
@@ -333,7 +356,7 @@ public sealed class Demo : Behaviour
 
         _station = station;
         _document.SetClass("place", "off", false);
-        _document.SetText("place-name", station.Heading);
+        _document.SetText("place-name", DemoFiles.TranslateHeading(station.Heading));
         _document.SetText("place-number", $"{IndexOf(station) + 1} of {DemoStation.All.Count}");
         ScrollToStation();
     }
@@ -342,7 +365,7 @@ public sealed class Demo : Behaviour
     {
         if (_guideOpen && _station is not null)
         {
-            _document.ScrollTo(DemoFiles.GetHeadingId(_station.Heading));
+            _document.ScrollTo(DemoFiles.GetHeadingId(DemoFiles.TranslateHeading(_station.Heading)));
         }
     }
 

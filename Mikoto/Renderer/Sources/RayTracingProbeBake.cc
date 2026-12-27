@@ -106,10 +106,12 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterProbeBakePasses( FrameGraph &graph, const bool atmosphere ) -> void {
-        mProbeBakePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "ProbeBake_Pipeline" )
+        FGPipelineDescription pipeline{};
+        pipeline.SetName( "ProbeBake_Pipeline" )
             .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "ProbeBake_Comp.slang", FGStageType::eCompute ) );
+            .PushShader( "ProbeBake_Comp.slang", FGStageType::eCompute );
+        AddFeatureMacro( pipeline );
+        mProbeBakePipeline = graph.Create( pipeline );
 
         const auto stage{ FGPipelineStage::eComputeShader };
         auto task{ FGTask::Compute( "ProbeBake_Trace" ) };

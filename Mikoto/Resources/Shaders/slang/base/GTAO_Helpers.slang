@@ -49,6 +49,7 @@ static const float kGtaoSmallRadiusRange = 100.0;
 static const float kGtaoSmallRadiusWeight = 0.5;
 
 static const uint kGtaoHilbertSize = 64u;
+static const uint kGtaoFrameStride = 288u;
 static const float2 kGtaoR2Sequence = float2( 0.75487766624669276, 0.56984029099805327 );
 
 // Index of a pixel along a 64x64 Hilbert curve. Each level picks one of four quadrants,
@@ -75,11 +76,10 @@ uint GetGtaoHilbertIndex( uint2 pixel ) {
 
 // R2 low-discrepancy noise along the Hilbert curve: u = frac( 0.5 + i * ( 1 / phi_2, 1 / phi_2^2 ) ),
 // with phi_2 the plastic number. Neighbouring pixels get well-separated slice angles and offsets.
-float2 GetGtaoSpatialNoise( uint2 pixel ) {
-    // Upstream rotates this sequence in time when TAA is available. Raster
-    // currently has no matching AO reprojection, so keep its pattern stationary.
-    // https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/vaGTAO.hlsl#L73
-    return frac( 0.5 + float( GetGtaoHilbertIndex( pixel ) ) * kGtaoR2Sequence );
+// Where something averages frames, each takes another stretch of the sequence, as upstream does:
+// https://github.com/GameTechDev/XeGTAO/blob/a5b1686c7ea37788eeb3576b5be47f7c03db532c/Source/Rendering/Shaders/vaGTAO.hlsl#L73
+float2 GetGtaoNoise( uint2 pixel, uint frame ) {
+    return frac( 0.5 + float( GetGtaoHilbertIndex( pixel ) + kGtaoFrameStride * frame ) * kGtaoR2Sequence );
 }
 
 // View-space position from a UV and a positive linear depth d. Unproject any point on

@@ -56,6 +56,13 @@ namespace mikoto::renderer {
         ePaths,
     };
 
+    /** How many pixels get a path in each frame while a denoiser with a memory gathers them ( base/SparsePaths.slang ). */
+    enum class PathDensity : core::u8 {
+        eFull,
+        eThreeQuarters,
+        eHalf,
+    };
+
     /** How many samples a frame takes: a fixed number, or what a frame time leaves room for. */
     enum class PathSampleBudget : core::u8 {
         eFixed,
@@ -109,6 +116,12 @@ namespace mikoto::renderer {
         core::f32 mAoMaxDistance{}; /**< Zero selects PBRT's unlimited-distance default. */
 
         core::u32 mShadowSamplesPerFrame{ 1 };
+
+        /**
+         * With mShadowsEnabled: a pixel tries a few lamps, reuses what its neighbors and the last frames found, and
+         * traces one ray, however many lamps there are ( ReSTIR DI ). Needs ray queries and a denoiser with a memory.
+         */
+        bool mSampledLampsEnabled{};
         core::u32 mReflectionMaxBounces{ 4 };
 
         /** Chosen for a project; only its quality is the player's choice. */
@@ -126,6 +139,7 @@ namespace mikoto::renderer {
          */
         core::u32 mPathSamplesPerFrame{ 1 };
         PathSampleBudget mPathSampleBudget{ PathSampleBudget::eFixed }; /**< automatic budgets ignore mPathSamplesPerFrame */
+        PathDensity mPathDensity{ PathDensity::eFull };              /**< counts where a frame takes one sample per pixel */
         core::u32 mPathMaxBounces{ 5 };
         core::u32 mPathMaxSamples{ 4096 };
 
@@ -136,8 +150,8 @@ namespace mikoto::renderer {
         bool mSpectralRenderingEnabled{};
 
         /**
-         * Traces with a path tracer compiled for the features the scene uses ( kPathFeature* ), built
-         * in the background while the universal one traces: vk_gltf_renderer's "Optimize Shader".
+         * Traces with shaders compiled for the features the scene uses ( kPathFeature* ) instead of all there are, as
+         * vk_gltf_renderer's "Optimize Shader": they are ready sooner and run faster.
          */
         bool mShaderSpecializationEnabled{ true };
 
@@ -211,8 +225,14 @@ namespace mikoto::renderer {
         /** Changes build only the part of the scene around them. Only where RayScenePartitions::IsSupported. */
         bool mPartitionsEnabled{};
 
+        /** Hair is made of tubes instead of crossed strips. Only where RayTracingModule::CanTraceTubes. */
+        bool mHairTubesEnabled{};
+
         /** Whether raster traces rays for diffuse indirect light at each pixel. */
         MKT_NODISCARD auto TracesIndirectLight() const -> bool;
+
+        /** Whether lamps are sampled, where the device and the denoiser can. */
+        MKT_NODISCARD auto SamplesLamps() const -> bool;
 
         auto Sanitize() -> void;
     };
@@ -248,6 +268,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kRayInstanceSurfaceBit{ 1u << 2 };
     /** Made of the clusters of a virtual mesh ( VirtualRayGeometry ), whose number stands for the first index. */
     inline constexpr core::u32 kRayInstanceClusterBit{ 1u << 3 };
+    /** Strands of hair as tubes instead of strips ( rhi::AccelStructureCreateDescription::mIsTubes ). */
+    inline constexpr core::u32 kRayInstanceTubeBit{ 1u << 4 };
 
     /**
      * The TLAS mask of what only casts shadows: shadow rays meet every instance, the others those with the lowest
@@ -292,10 +314,11 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kHybridReflectionsOption{ 1u << 0 };
     inline constexpr core::u32 kHybridGiOption{ 1u << 1 };
     inline constexpr core::u32 kHybridShadowHistoryOption{ 1u << 2 };
+    inline constexpr core::u32 kHybridWithoutSunsOption{ 1u << 3 };
 
     /**
-     * Path tracer features, mirrored by kPathFeature* in PathTracing_Constants.slang: the path tracer
-     * specialized for a scene compiles only those its materials, surfaces and view use. The low bits
+     * Features of the shaders that trace, mirrored by kPathFeature* in PathTracing_Constants.slang: they are
+     * compiled with those a scene's materials, surfaces and view use ( RenderGraphKey::mPathFeatures ). The low bits
      * are OpenPBR's lobes ( material::kOpenPbrFeature* ), so a material's features pass straight
      * through; the high bits are surfaces, the view and Mikoto's extensions.
      */
@@ -318,7 +341,16 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kPathFeatureDiffuseRoughness{ 1u << 21 };// EON diffuse ( base_diffuse_roughness )
     inline constexpr core::u32 kPathFeatureMeasuredConductor{ 1u << 22 };// material::MeasuredConductor
     inline constexpr core::u32 kPathFeatureWater{ 1u << 23 };
-    inline constexpr core::u32 kPathFeaturesAll{ ~0u };// the universal path tracer
+    inline constexpr core::u32 kPathFeatureWeather{ 1u << 24 };
+    inline constexpr core::u32 kPathFeaturesAll{ ~0u };
+
+    /** Which shaders a view traces with. */
+    enum class PathShaderState : core::u8 {
+        eUniversal,   /**< with every feature compiled */
+        eBuilding,    /**< those for the scene are being built, and it is drawn without rays meanwhile */
+        eSpecialized, /**< for the features of its scene */
+        eFailed,      /**< they could not be built: the scene is drawn without rays */
+    };
 
     /**
      * Path tracing reads the material record every renderer shares. Its texture
@@ -415,6 +447,7 @@ namespace mikoto::renderer {
         core::u32 mRows{};
         RaySurfaceKind mKind{};
         bool mHasHoles{}; /**< rays pass where the surface is open ( landscape holes ) */
+        bool mIsTubes{};  /**< hair: a row per strand and a column per point, instead of strips */
     };
 
     /** The addresses of everything ray-tracing shaders read about a scene. */
@@ -426,7 +459,7 @@ namespace mikoto::renderer {
         eastl::vector<Light> mLights{};
         eastl::vector<const IesProfile *> mLightProfiles{}; /**< referenced by Light::mProfileTangent.w */
 
-        eastl::vector<MeshInstance> mMeshes{};
+        eastl::vector<const MeshInstance *> mMeshes{}; /**< only while the scene is packed */
         eastl::vector<SurfaceInstance> mSurfaces{};
 
         eastl::vector<rhi::TextureHandle> mTextures{};

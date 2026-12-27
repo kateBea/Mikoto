@@ -126,7 +126,7 @@ namespace mikoto::renderer::d3d12 {
         add( blend.mEnabled, blend.mSrcColorFactor, blend.mDstColorFactor, blend.mColorOperation );
         add( blend.mSrcAlphaFactor, blend.mDstAlphaFactor, blend.mAlphaOperation, blend.mWriteMask );
         add( description.mPrimitiveTopology, description.mPolygonMode, description.mCullMode, description.mWindingOrder, description.mMultisampling, description.mAlphaToCoverage );
-        add( description.mDepthFormat, description.mDepthCompareOp, description.mEnableDepthTest, description.mEnableDepthWrite, description.mEnableStencilTest );
+        add( description.mDepthFormat, description.mDepthCompareOp, description.mEnableDepthTest, description.mEnableDepthWrite, description.mEnableDepthClamp, description.mEnableStencilTest );
         return key;
     }
 
@@ -205,7 +205,7 @@ namespace mikoto::renderer::d3d12 {
         rasterDesc.DepthBias = D3D12_DEFAULT_DEPTH_BIAS;
         rasterDesc.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
         rasterDesc.SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
-        rasterDesc.DepthClipEnable = TRUE;
+        rasterDesc.DepthClipEnable = mDesc.mEnableDepthClamp ? FALSE : TRUE;
         rasterDesc.MultisampleEnable = mDesc.mMultisampling != renderer::rhi::Multisampling::eMsaaX1;
         rasterDesc.AntialiasedLineEnable = FALSE;
         rasterDesc.ForcedSampleCount = 0;

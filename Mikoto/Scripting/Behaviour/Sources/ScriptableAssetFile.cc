@@ -68,7 +68,7 @@ namespace mikoto::scripting {
         }
 
         const std::string text{ std::istreambuf_iterator<char>{ stream }, std::istreambuf_iterator<char>{} };
-        const auto document{ nlohmann::json::parse( text, nullptr, false ) };
+        const auto document = nlohmann::json::parse( text, nullptr, false );
 
         if ( !document.is_object() || document.value( "Type", std::string{} ) != kFileType ) {
             MKT_CORE_LOGGER_ERROR( "Scriptable asset {}: not a scriptable asset file.", path.GetC_Str() );
@@ -93,7 +93,7 @@ namespace mikoto::scripting {
     }
 
     auto ScriptableAssetFile::Save( const filesystem::Path &path ) const -> bool {
-        auto fields{ nlohmann::json::parse( mFields.c_str(), nullptr, false ) };
+        auto fields = nlohmann::json::parse( mFields.c_str(), nullptr, false );
 
         const nlohmann::json document{
             { "Type", kFileType },

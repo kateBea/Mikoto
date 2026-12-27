@@ -156,6 +156,7 @@ namespace mikoto::filesystem {
         const auto root{ Native( project.ToAbsolute() ).lexically_normal() };
         const auto cached{ Native( cache.ToAbsolute() ).lexically_normal() };
         const auto work{ IsBundled( root ) ? cached : root };
+        std::error_code error{};
 
         auto &state{ GetState() };
         const std::lock_guard lock{ state.mMutex };
@@ -163,6 +164,7 @@ namespace mikoto::filesystem {
             .mProject = Path{ root },
             .mCache = Path{ cached },
             .mWork = Path{ work / FromText( kWorkFolder ) },
+            .mIsSealed = fs::is_regular_file( cached / FromText( kSealFile ), error ),
         };
     }
 

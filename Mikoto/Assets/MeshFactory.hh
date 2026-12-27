@@ -15,6 +15,10 @@
 #ifndef MIKOTO_ASSETS_MESH_FACTORY_HH
 #define MIKOTO_ASSETS_MESH_FACTORY_HH
 
+#include <atomic>
+#include <mutex>
+
+#include <EASTL/shared_ptr.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
@@ -27,6 +31,7 @@
 #include <Assets/Importer.hh>
 #include <Assets/AssetModel.hh>
 #include <Assets/ModelCook.hh>
+#include <Assets/ModelImportProgress.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
@@ -48,11 +53,22 @@ namespace mikoto::asset {
 
         auto ImportModel( const ModelLoadDescription& loadInfo ) -> ModelHandle;
 
+        /** What imports may use of the main memory, together, in bytes; zero for a share of what is free. For those that start later. */
+        auto SetImportMemory( core::u64 bytes ) -> void;
+
+        /** The model's import ends before its next mesh and fails; nothing happens when there is none. */
+        auto CancelImport( const filesystem::Path& model ) -> void;
+
+        /** The running imports. Any thread. */
+        MKT_NODISCARD auto GetImports() const -> eastl::vector<ModelImportStatus>;
+
         /** Makes a model from meshes built at runtime. It has no path, so scenes can't refer to it. */
         MKT_NODISCARD auto CreateModel( eastl::string_view name, eastl::vector<MeshNodeDescription> nodes ) -> ModelHandle;
 
     private:
         // [Internal usage]
+        auto RunImport( const ModelLoadDescription& description, ModelImportProgress& progress ) -> ModelHandle;
+        auto CookModel( const ModelLoadDescription& description, core::u64 key, ModelImportProgress& progress ) -> CookedModel;
         auto ConstructModel( CookedModel& model, const filesystem::Path& source, const ImportConfiguration& options, bool loadTextures ) -> ModelHandle;
 
     private:
@@ -60,6 +76,10 @@ namespace mikoto::asset {
 
         eastl::unique_ptr<ModelImporter> mAssimpImporter{};
         eastl::unique_ptr<ModelImporter> mGltfImporter{};
+
+        mutable std::mutex mImportsMutex{};
+        eastl::vector<eastl::shared_ptr<ModelImportProgress>> mImports{};
+        std::atomic<core::u64> mImportMemory{};
     };
 }
 

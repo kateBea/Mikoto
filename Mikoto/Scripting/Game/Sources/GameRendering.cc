@@ -43,6 +43,10 @@ namespace mikoto::scripting {
         renderer::FinalImageType::eAmbientLight,
         renderer::FinalImageType::eDenoiserColor,
         renderer::FinalImageType::eMotion,
+        renderer::FinalImageType::eShadowTexels,
+        renderer::FinalImageType::eShadowKept,
+        renderer::FinalImageType::eShadowTiles,
+        renderer::FinalImageType::eExposureColors,
     };
 
     // By GameDenoiser, from eAutomatic on.
@@ -78,12 +82,15 @@ namespace mikoto::scripting {
             .mVirtualGeometry = project.mVirtualGeometryEnabled,
             .mLodError = project.mLodError,
             .mVirtualShadowMaps = project.mShadowMethod == renderer::ShadowMethod::eVirtual,
+            .mContactShadows = project.mContactShadowsEnabled,
+            .mSampledLamps = traced.mSampledLampsEnabled,
             .mRayTracedReflections = traced.mReflectionsEnabled,
             .mIndirectLight = static_cast<GameIndirectLight>( traced.mIndirectLighting ),
             .mFogQuality = static_cast<GameFogQuality>( project.mFogQuality ),
             .mPathSamples = static_cast<core::i32>( traced.mPathSamplesPerFrame ),
             .mDenoiser = GetDenoiser( project.mDenoiser ),
             .mTemporalQuality = static_cast<GameTemporalQuality>( project.mTemporalAntiAliasing.mQuality ),
+            .mMotionBlur = project.mMotionBlur.mEnabled ? project.mMotionBlur.mShutterAngle : 0.0f,
         };
 #else
         ( void )project;
@@ -129,6 +136,8 @@ namespace mikoto::scripting {
         apply( &GameRenderingValues::mVirtualShadowMaps, [&]( const bool value ) {
             settings.mShadowMethod = value ? renderer::ShadowMethod::eVirtual : renderer::ShadowMethod::eConventional;
         } );
+        apply( &GameRenderingValues::mContactShadows, [&]( const bool value ) { settings.mContactShadowsEnabled = value; } );
+        apply( &GameRenderingValues::mSampledLamps, [&]( const bool value ) { traced.mSampledLampsEnabled = value; } );
         apply( &GameRenderingValues::mRayTracedReflections, [&]( const bool value ) { traced.mReflectionsEnabled = value && canTrace; } );
         apply( &GameRenderingValues::mIndirectLight, [&]( const GameIndirectLight value ) {
             if ( value != GameIndirectLight::eRayTraced || canTrace ) {
@@ -151,6 +160,9 @@ namespace mikoto::scripting {
 
         apply( &GameRenderingValues::mTemporalQuality, [&]( const GameTemporalQuality value ) {
             settings.mTemporalAntiAliasing.mQuality = static_cast<renderer::TemporalQuality>( value );
+        } );
+        apply( &GameRenderingValues::mMotionBlur, [&]( const core::f32 value ) {
+            settings.mMotionBlur = { .mEnabled = value > 0.0f, .mShutterAngle = value };
         } );
 
         if ( sValues.mView != GameRenderView::ePicture ) {

@@ -15,6 +15,7 @@
 // Which pages of the sun's virtual shadow map the picture needs: those that its pixels look up.
 
 #include "base/Camera_Helpers.slang"
+#include "base/DepthSurface.slang"
 #include "base/Memory_Helpers.slang"
 #include "base/ShadowPages.slang"
 
@@ -22,11 +23,11 @@ struct Parameters {
     uint64_t mFrame;
     uint64_t mCamera;
     uint mDepth;
-    uint mPadding;
+    uint mMeshDistance;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
-MKT_DECLARE_TEXTURE_SRV( Texture2D<float> ) depths;
+MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) textures;
 
 // A pixel this close to a page's border, in pages, wants the page behind it too: its rays may cross over.
 static const float kBorder = 0.125;
@@ -47,19 +48,25 @@ void Want( ShadowPagesHead head, uint level, int2 page, int2 window ) {
 void main( uint2 pixel : SV_DispatchThreadID ) {
     uint width;
     uint height;
-    depths[parameters.mDepth].GetDimensions( width, height );
+    textures[parameters.mDepth].GetDimensions( width, height );
     if ( pixel.x >= width || pixel.y >= height ) {
         return;
     }
 
-    float depth = depths[parameters.mDepth].Load( int3( pixel, 0 ) );
+    float depth = textures[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
     if ( depth >= 1.0 ) {
         return;
     }
 
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    float2 uv = ( float2( pixel ) + 0.5 ) / float2( width, height );
-    float3 world = CameraWorldFromDepth( camera, float2( uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0 ), depth );
+    int2 size = int2( width, height );
+    float3 view = CameraViewFromDepth( camera, GetPixelNdc( int2( pixel ), size ), depth );
+    if ( -view.z >= kFarSurface ) {
+        float distance = LoadSurfaceDistance( textures[parameters.mDepth], textures[parameters.mMeshDistance], int2( pixel ), camera );
+        view = GetGuidePosition( camera, int2( pixel ), float2( size ), distance );
+    }
+
+    float3 world = CameraWorldFromView( camera, view );
 
     ShadowPagesHead head = LoadShadowPages( parameters.mFrame );
     uint level = GetShadowLevel( head, world );

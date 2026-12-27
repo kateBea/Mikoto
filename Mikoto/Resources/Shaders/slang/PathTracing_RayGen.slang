@@ -19,7 +19,9 @@
 //   kPathOutputFrame   the denoisers' noisy picture and its guides; MKT_SPLIT_SIGNALS adds the light in parts
 //   kPathOutputHybrid  the same for indirect light over raster shading
 //
-// Ambient occlusion is written beside each of them.
+// MKT_PATH_CAMERA says whether paths start at the camera ( path tracing ) or at raster's surfaces. MKT_PATH_OCCLUSION
+// adds ambient occlusion beside the output, MKT_PATH_AOVS the first surface for reference renders: each traces rays
+// of its own, and code for rays is what makes this shader large.
 //
 // MKT_PATH_COMPUTE builds the same transport as a compute shader that traces every ray inline
 // ( RayQuery ) instead: no shader table, no hit or miss shaders, and no recursion state, which
@@ -28,6 +30,10 @@
 
 #ifndef MKT_PATH_OUTPUT
 #define MKT_PATH_OUTPUT 0
+#endif
+
+#ifndef MKT_PATH_CAMERA
+#define MKT_PATH_CAMERA 1
 #endif
 
 #if defined( MKT_PATH_COMPUTE ) && !defined( MKT_INLINE_RAY_QUERIES )
@@ -54,7 +60,10 @@
 
 // Every output writes the pixel from its own path; nothing is shared between threads.
 void RenderPixel( uint2 pixel ) {
+#if defined( MKT_PATH_OCCLUSION )
     RenderAmbientOcclusion( pixel );
+#endif
+
 #if MKT_PATH_OUTPUT == kPathOutputFrame
     RenderPathFrame( pixel );
 #elif MKT_PATH_OUTPUT == kPathOutputHybrid

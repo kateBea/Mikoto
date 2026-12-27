@@ -81,7 +81,8 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     float2 graphUV = input.mUv0 * materialInfo.mUvTransform.xy + materialInfo.mUvTransform.zw;
     
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPos, normalize( input.mNormal ), input.mColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPos ), ddy( input.mWorldPos ) );
-    SetMaterialGraphView( graphInput, LoadBufferValue<CameraInfo>( parameters.mCameraDataID, 0 ) );
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCameraDataID, 0 );
+    SetMaterialGraphView( graphInput, camera );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( materialInfo );
     SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
     MaterialGraphResult graphResult = EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mBasicSamplerID] );
@@ -141,7 +142,8 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     // The linear base colour ( the G-buffer debug view ) and the emission for bloom, as shading has them.
     OpenPbrPoint surface = ResolveRasterOpenPbr( materialInfo, maps, input.mColor, input.mWorldPos,
         abs( ddx( input.mWorldPos ) ) + abs( ddy( input.mWorldPos ) ), flatNormal, graphResult );
-    o.mColor = float4( surface.mBaseColor, 1.0 );
+    surface.mEmission *= GetEmissionScale( camera, materialInfo );
+    o.mColor = EncodeGuideColor( surface.mBaseColor, FollowsExposure( camera, model, materialInfo.mFlags.y, surface.mEmission ) );
     bool bloom = ( materialInfo.mFlags.y & MaterialBloomBit ) != 0;
     o.mEmissive = bloom ? float4( surface.mEmission, 1.0f ) : float4( 0.0 );
 

@@ -62,6 +62,15 @@ namespace mikoto::renderer {
             .SetCpuAccessType( rhi::AccessType::eRead );
     }
 
+    // Whom identities belong to stands behind the parts, in rows of the same size.
+    MKT_NODISCARD static auto GetOwnerRows( const VirtualMesh &mesh ) -> u32 {
+        return static_cast<u32>( ( mesh.GetTables().mOwners.size() * sizeof( u32 ) + sizeof( VirtualPart ) - 1 ) / sizeof( VirtualPart ) );
+    }
+
+    MKT_NODISCARD static auto GetPartRows( const VirtualMesh &mesh ) -> u32 {
+        return static_cast<u32>( mesh.GetTables().mParts.size() ) + GetOwnerRows( mesh );
+    }
+
     static auto CountClusters( const eastl::vector<ubyte> &page, const u32 count ) -> eastl::vector<VirtualClusterCounts> {
         constexpr u32 kCountMask{ 0xFF };// VirtualCluster::mLayout
         eastl::vector<VirtualClusterCounts> counts( count );
@@ -84,6 +93,7 @@ namespace mikoto::renderer {
         mNodeStorage->mDescription = GetStorageDescription( "VirtualNodes" );
         mGroupStorage->mDescription = GetStorageDescription( "VirtualGroups" );
         mPageStorage->mDescription = GetStorageDescription( "VirtualPages" );
+        mPartStorage->mDescription = GetStorageDescription( "VirtualParts" );
     }
 
     auto VirtualGeometryWorld::KeepAlive() -> void {
@@ -104,6 +114,16 @@ namespace mikoto::renderer {
 
     auto VirtualGeometryWorld::HasMeshes() const -> bool {
         return mFreeMeshes.size() != mMeshes.size();
+    }
+
+    auto VirtualGeometryWorld::GetDepth() const -> u32 {
+        u32 depth{};
+
+        for ( const auto &mesh: mMeshes ) {
+            depth = eastl::max( depth, mesh.mSource ? mesh.mSource->GetDescription().mDepth : 0u );
+        }
+
+        return depth;
     }
 
     auto VirtualGeometryWorld::GetErrorScale() const -> f32 {
@@ -209,6 +229,7 @@ namespace mikoto::renderer {
         mGroups.clear();
         mNodeRanges.Reset( 0 );
         mGroupRanges.Reset( 0 );
+        mPartRanges.Reset( 0 );
         mPool.Reset( mPool.GetCapacity() );
         mRequests.clear();
         mUnused.clear();
@@ -233,8 +254,9 @@ namespace mikoto::renderer {
         // Whole words of the views' bits. Without room for more, a mesh keeps its levels of detail.
         const auto firstGroup{ mGroupRanges.AllocateGrowing( static_cast<u32>( groups.size() + kWordBits - 1 ) / kWordBits * kWordBits, kVirtualMaxWorldGroups ) };
         const auto firstNode{ mNodeRanges.AllocateGrowing( static_cast<u32>( nodes.size() ) ) };
+        const auto firstPart{ source->HasParts() ? mPartRanges.AllocateGrowing( GetPartRows( *source ) ) : eastl::optional<u32>{ 0 } };
 
-        if ( !firstGroup || !firstNode ) {
+        if ( !firstGroup || !firstNode || !firstPart ) {
             MKT_CORE_LOGGER_WARN( "The world has too many virtual meshes: one is drawn with its levels of detail instead." );
             return;
         }
@@ -257,6 +279,7 @@ namespace mikoto::renderer {
             .mArenaSlot = arenaSlot,
             .mFirstNode = *firstNode,
             .mFirstGroup = *firstGroup,
+            .mFirstPart = *firstPart,
             .mSerial = ++mSerial,
             .mRevision = mSerial,
         };
@@ -282,9 +305,13 @@ namespace mikoto::renderer {
             .mGridOrigin = description.mGridOrigin,
             .mGridStep = description.mGridStep,
             .mFirstNode = mesh.mFirstNode,
-            .mRootCount = description.mLevelCount,
+            .mRootCount = description.mRootCount,
             .mFirstGroup = mesh.mFirstGroup,
             .mFlags = description.mFlags,
+            .mFirstPart = mesh.mFirstPart,
+            .mFirstOwner = mesh.mFirstPart + static_cast<u32>( source->GetTables().mParts.size() ),
+            .mPartIdentities = description.mPartIdentities,
+            .mBlockGroups = description.mBlockGroups,
         };
         mDirtyMeshes.push_back( index );
     }
@@ -306,6 +333,11 @@ namespace mikoto::renderer {
 
         mNodeRanges.Free( mesh.mFirstNode, static_cast<u32>( mesh.mSource->GetNodes().size() ) );
         mGroupRanges.Free( mesh.mFirstGroup, ( groups + kWordBits - 1 ) / kWordBits * kWordBits );
+
+        if ( mesh.mSource->HasParts() ) {
+            mPartRanges.Free( mesh.mFirstPart, GetPartRows( *mesh.mSource ) );
+        }
+
         mesh = {};
         mFreeMeshes.push_back( index );
         ++mRevision;
@@ -618,9 +650,15 @@ namespace mikoto::renderer {
             threading::TaskService::Get()->ExecuteWorkerTask( [reads = eastl::move( reads ), inbox = mInbox]() mutable {
                 MKT_PROFILE_NAMED( "VirtualGeometryRead" );
 
+                // Files are read front to back where that is possible.
+                eastl::sort( reads.begin(), reads.end(), []( const Read &left, const Read &right ) {
+                    return left.mSource->GetSource().mOffset != right.mSource->GetSource().mOffset ? left.mSource->GetSource().mOffset < right.mSource->GetSource().mOffset : left.mLocal < right.mLocal;
+                } );
+                VirtualPageReader reader{};
+
                 for ( auto &read: reads ) {
                     // Empty clusters: finer ones wait for this page, and asking for it every frame wouldn't help.
-                    if ( !read.mSource->ReadPage( read.mLocal, read.mArrival.mBytes ) ) {
+                    if ( !reader.Read( *read.mSource, read.mLocal, read.mArrival.mBytes ) ) {
                         MKT_CORE_LOGGER_WARN( "The clusters of a mesh could not be read: {}", read.mSource->GetSource().mFile );
                         eastl::fill( read.mArrival.mBytes.begin(), read.mArrival.mBytes.end(), ubyte{} );
                     }
@@ -675,8 +713,12 @@ namespace mikoto::renderer {
             markAll( mDirtyMeshes, mRecords.size() );
         }
 
-        // The nodes of a mesh go with its record.
+        // The nodes and parts of a mesh go with its record.
         if ( context.EnsureBufferCapacity( info.mVirtualNodeBuffer, eastl::max<usize>( mNodeRanges.GetCapacity(), 1 ) * sizeof( VirtualNode ) ) ) {
+            markAll( mDirtyMeshes, mRecords.size() );
+        }
+
+        if ( context.EnsureBufferCapacity( info.mVirtualPartBuffer, eastl::max<usize>( mPartRanges.GetCapacity(), 1 ) * sizeof( VirtualPart ) ) ) {
             markAll( mDirtyMeshes, mRecords.size() );
         }
 
@@ -703,6 +745,12 @@ namespace mikoto::renderer {
             if ( mesh.mSource ) {
                 context.UploadValue( info.mVirtualMeshBuffer, usize{ index } * sizeof( VirtualMeshRecord ), mRecords[index] );
                 context.UploadArray( info.mVirtualNodeBuffer, usize{ mesh.mFirstNode } * sizeof( VirtualNode ), mesh.mSource->GetNodes() );
+
+                if ( mesh.mSource->HasParts() ) {
+                    const auto &tables{ mesh.mSource->GetTables() };
+                    context.UploadArray( info.mVirtualPartBuffer, usize{ mesh.mFirstPart } * sizeof( VirtualPart ), tables.mParts );
+                    context.UploadArray( info.mVirtualPartBuffer, usize{ mRecords[index].mFirstOwner } * sizeof( VirtualPart ), tables.mOwners );
+                }
             }
         }
 

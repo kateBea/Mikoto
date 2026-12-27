@@ -74,6 +74,7 @@ float4 AccumulateAov( uint image, uint2 pixel, float4 value, uint previousSample
  *  hit with the weight of the beauty's samples, so the layers are antialiased like the beauty; the
  *  mean depth over the hits is x.a / y.a. Coverage and alpha follow deterministic coverage, as the
  *  other guides do. */
+#if defined( MKT_PATH_AOVS )
 void RenderPathAovs( uint2 pixel, uint previousSamples, uint samples ) {
     if ( Parameters.mAovImages.w == 0 || samples == 0 ) {
         return;
@@ -102,6 +103,7 @@ void RenderPathAovs( uint2 pixel, uint previousSamples, uint samples ) {
     RayImages[images.y][pixel] = AccumulateAov( images.y, pixel, normal, previousSamples, samples );
     RayImages[images.z][pixel] = AccumulateAov( images.z, pixel, float4( specular, 1.0 ), previousSamples, samples );
 }
+#endif
 
 // The same for hybrid lighting, whose first surface is raster's: the one its light is gathered at.
 void RenderHybridAovs( uint2 pixel, bool hasSurface, Surface surface, float3 toEye ) {
@@ -163,7 +165,8 @@ bool IsPixelConverged( float4 stats ) {
 // compact without forcing large Surface records through noinline call frames.
 // Sampling order and the first-bounce PDF/throughput remain the same as TraceIndirectLighting.
 void RenderRawLighting( uint2 pixel ) {
-    bool isFullPathTracingEnabled = Parameters.mFrame.w != 0;
+    // Known when the shader is compiled, so what only the other mode needs is left out of it.
+    const bool isFullPathTracingEnabled = MKT_PATH_CAMERA;
 
 #if defined( MKT_PATH_GUIDING )
     // Reference paths learn the guide and draw from it ( PathGuiding.slang ).
@@ -311,7 +314,9 @@ void RenderRawLighting( uint2 pixel ) {
 
     if ( isFullPathTracingEnabled ) {
         RayImages[Parameters.mOutput][pixel] = float4( lighting, 1 );
+#if defined( MKT_PATH_AOVS )
         RenderPathAovs( pixel, previousSamples, samples );
+#endif
     }
     else {
         RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, hasPrimarySurface );

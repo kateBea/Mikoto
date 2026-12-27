@@ -28,10 +28,12 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterAmbientVolumePass( FrameGraph &graph, const bool atmosphere ) -> void {
-        mAmbientVolumePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "AmbientVolume_Pipeline" )
+        FGPipelineDescription pipeline{};
+        pipeline.SetName( "AmbientVolume_Pipeline" )
             .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "AmbientVolume_Comp.slang", FGStageType::eCompute ) );
+            .PushShader( "AmbientVolume_Comp.slang", FGStageType::eCompute );
+        AddFeatureMacro( pipeline );
+        mAmbientVolumePipeline = graph.Create( pipeline );
 
         const auto stage{ FGPipelineStage::eComputeShader };
         const auto &info{ graph.GetData<AmbientLightInfo>() };

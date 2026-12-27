@@ -121,6 +121,11 @@ OpenPbrPoint ResolveRasterOpenPbr( MaterialParameters material, RasterMaterialTe
     return p;
 }
 
+// What a material's emission is multiplied by to be a radiance in shader units.
+float GetEmissionScale( CameraInfo camera, MaterialParameters material ) {
+    return ( material.mFlags.y & MaterialEmissionFollowsExposureBit ) != 0 ? GetUnlitLight( camera ) : 1.0;
+}
+
 bool GetMaterialTextureTransformsEqual( MaterialParameters material, uint first, uint second ) {
     if ( !HasMaterialFeature( material, MaterialFeatureTextureTransforms ) ) {
         return true;

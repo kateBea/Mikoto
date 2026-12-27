@@ -159,12 +159,7 @@ namespace mikoto::renderer {
         mGraphCompiler = eastl::make_unique<FGCompiler>( mDevice );
     }
 
-    FrameGraph::~FrameGraph() {
-        // Pipeline variants build on workers that use this graph's device, shader library and layout.
-        for ( const auto &build: mPipelineBuilds ) {
-            build.wait();
-        }
-    }
+    FrameGraph::~FrameGraph() = default;
 
     auto FrameGraph::IsBindless() const -> bool {
         return mBindless;
@@ -179,6 +174,7 @@ namespace mikoto::renderer {
 
         mExecutionPlan = mGraphCompiler->Compile( *this );
         mFramePassOrder = mExecutionPlan->mSortedPasses;
+
         mFrameOrderDirty = true;
         mReportsFrameOrder = true;
 
@@ -195,6 +191,7 @@ namespace mikoto::renderer {
         if ( !mExecutionPlan ) {
             MKT_THROW_RUNTIME_ERROR( "Frame graph must be compiled before resource preparation." );
         }
+
         mResourceManager->ResolveImports();
         FGResourcePreparationContext context{ *mResourceManager };
         prepare( context, mBlackboard );

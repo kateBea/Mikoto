@@ -241,11 +241,11 @@ namespace mikoto::scripting::api {
         const auto *system{ slot ? BehaviourWorldSystem::Find( ScriptContext::RequireCurrent() ) : nullptr };
 
         if ( !slot ) {
-            return nlohmann::json{ nlohmann::json::value_t::discarded };
+            return nlohmann::json( nlohmann::json::value_t::discarded );
         }
 
         const auto text{ system ? const_cast<BehaviourWorldSystem *>( system )->ReadFields( ScriptContext::GetActorId( actor ), *slot ) : slot->mFields };
-        const auto fields{ nlohmann::json::parse( text.c_str(), nullptr, false ) };
+        const auto fields = nlohmann::json::parse( text.c_str(), nullptr, false );
         const auto found{ fields.is_object() ? fields.find( property.mProperty ) : fields.end() };
         return fields.is_object() && found != fields.end() ? *found : GetFieldDefault( property, *slot );
     }

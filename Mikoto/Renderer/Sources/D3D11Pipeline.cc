@@ -90,7 +90,7 @@ namespace mikoto::renderer::d3d11 {
             .DepthBias = 0,
             .DepthBiasClamp = 0.0f,
             .SlopeScaledDepthBias = 0.0f,
-            .DepthClipEnable = TRUE,
+            .DepthClipEnable = !mDesc.mEnableDepthClamp,
             .ScissorEnable = TRUE,// always on, as on the other APIs
             .MultisampleEnable = ( mDesc.mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ),
             .AntialiasedLineEnable = FALSE } };

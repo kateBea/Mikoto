@@ -74,6 +74,11 @@ namespace mikoto::scene {
         core::f32 mPerceivedLightness{}; /**< 0 meters luminance, 1 how bright colours look ( base/Lightness.slang ). */
         bool mCenterWeighted{};
 
+        // Local: how far dark and bright parts of the picture come toward its middle, in every mode. Their
+        // detail stays. 0 is off, 1 leaves nothing but detail.
+        core::f32 mLocalShadows{};
+        core::f32 mLocalHighlights{};
+
         ExposureScope mScope{ ExposureScope::eGlobalLevel };
         core::u64 mVolumeEntityID{}; /**< For ExposureScope::eLocalZone. */
     };
@@ -85,6 +90,9 @@ namespace mikoto::scene {
 
     /** The EV100 a real camera with these settings is right for. */
     MKT_NODISCARD auto GetCameraEv( const ExposureSettings &settings, core::f32 aperture ) -> core::f32;
+
+    /** The darkest scene, in EV100, that a view with these settings shows as a normal picture. */
+    MKT_NODISCARD auto GetDarkestEv( const ExposureSettings &settings, core::f32 aperture ) -> core::f32;
 
     /**
      * What the renderer's light is multiplied by before tone mapping, for an EV100 and a

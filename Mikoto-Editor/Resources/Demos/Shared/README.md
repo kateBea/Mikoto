@@ -11,4 +11,4 @@ beside them.
 | Models | box, sphere and a flat screen; the Stanford dragon ( `Dragon/NOTE.txt` ) and a scanned head ( `Head/Textures/Infinite-Scan_License.txt`, CC BY 3.0 ) | MaterialX Guide, Basic Video, Animation Playground, Dragon Transmission, Skin |
 | Particles | particle and smoke images with a material each | Kenney, `License.txt` in each pack ( CC0 ) |
 | Textures | grass, rock, coast and terrain grounds | Rock030 and Grass004: ambientCG ( CC0 ); Terrain: Terrain Workshop; Coast: Tanegashima Highlands |
-| Vegetation | meadow grass, fir trees and island plants | `FirTrees/license.txt`, `Island/ATTRIBUTION.txt` |
+| Vegetation | meadow grass, fir trees and island plants. `Fir_1.gltf`, `Oak.gltf` and so on hold one tree each, so that each can have pictures of its own; they read their pack's `.bin` | `FirTrees/license.txt`, `Island/ATTRIBUTION.txt` |

@@ -774,9 +774,9 @@ namespace mikoto::particles {
             .mAlphaOperation = rhi::BlendOperation::eAdd,
         };
 
-        const auto scenePipeline{ []( cstr name ) {
+        const auto scenePipeline{ [&graph]( cstr name ) {
             return GetBillboardPipeline( name )
-                .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+                .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
                 .AddColorFormat( rhi::Format::eRGBA16_FLOAT );
         } };
 

@@ -22,6 +22,7 @@
 #pragma once
 
 #include "PathTracing_RayGeneration.slang"
+#include "SparsePaths.slang"
 
 // Copyright (c) 2023-2026 NVIDIA CORPORATION. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
@@ -38,7 +39,7 @@ struct DenoiserRayData {
     uint4 mGuideImages;       // diffuse albedo, specular albedo, normal and roughness, depth
     uint4 mMotionImages;      // motion, specular hit distance, change of light
     float4 mJitter;           // where in the pixel rays go through; z nonzero with a last frame
-    uint4 mOptions;           // x nonzero looks through clear surfaces
+    uint4 mOptions;           // x nonzero looks through clear surfaces; y which pixels go without a path ( SparsePaths )
     uint64_t mPreviousPositions;
     uint64_t mLightProbes;    // DenoiserLightChange_Comp's records, or zero
     uint2 mSize;              // of the images
@@ -322,6 +323,25 @@ void StoreSignals( uint2 pixel, DenoiserRayData data, FrameSignals signals, uint
 }
 
 #if defined( MKT_KNOWN_FIRST_HIT )
+/** Leaves a pixel to SparsePathsFill_Comp. */
+void StoreGap( uint2 pixel, DenoiserRayData data ) {
+    RayImages[data.mSignalImages.x][pixel] = float4( 0.0, 0.0, 0.0, kSparseGap );
+
+    if ( data.mSignalImages.y != 0 ) {
+        RayImages[data.mSignalImages.y][pixel] = 0.0;
+        RayImages[data.mSignalImages.z][pixel] = 0.0;
+        RayImages[data.mSignalImages.w][pixel] = 0.0;
+    }
+}
+
+static const float kSparseLeastRoughness = 0.3;// smoother ones show a reflection, which neighbors don't share
+
+/** Whether a surface's light is about that of its neighbors, but for its colors. */
+bool HasSharedLight( Surface surface ) {
+    return surface.mModel != MATERIAL_HAIR && surface.mModel != MATERIAL_MEDIUM && !surface.mIsEmissionOnly && !any( surface.mEmission > 0.0 ) &&
+           surface.mOpenPbr.mTransmissionWeight == 0.0 && surface.mOpenPbr.mSpecularRoughness >= kSparseLeastRoughness;
+}
+
 void RenderPathFrame( uint2 pixel ) {
     DenoiserRayData data = GetDenoiserRayData();
     float3 origin;
@@ -338,10 +358,15 @@ void RenderPathFrame( uint2 pixel ) {
     gFirstHit.mIsKnown = samples == 1 && lens.IsPinhole() && !gHasPassedTranslucency;
 
     bool isFiltered = true;
+    bool hasSharedLight = false;
+    float2 motion = 0.0;
 
     if ( gFirstHit.mHasSurface ) {
         isFiltered = gFirstHit.mSurface.mModel != MATERIAL_HAIR;
-        StoreGuides( pixel, data, GetSurfaceGuides( data, gFirstHit.mSurface, gFirstHit.mHit, direction, true, guideRandom ) );
+        hasSharedLight = HasSharedLight( gFirstHit.mSurface );
+        Guides guides = GetSurfaceGuides( data, gFirstHit.mSurface, gFirstHit.mHit, direction, true, guideRandom );
+        motion = guides.mMotion.xy;
+        StoreGuides( pixel, data, guides );
     }
     else {
         StoreGuides( pixel, data, GetSkyGuides( data, direction ) );
@@ -353,6 +378,22 @@ void RenderPathFrame( uint2 pixel ) {
 
     if ( Parameters.mRestir != 0 ) {
         ClearRestirSurface( pixel );
+    }
+
+    if ( hasSharedLight && gFirstHit.mIsKnown && IsSparseTurn( data.mOptions.y, pixel, data.mFrameIndex ) ) {
+        // Resampled light needs something to resample: without a last frame the pixel gets its path.
+        if ( Parameters.mRestir == 0 ) {
+            StoreGap( pixel, data );
+            return;
+        }
+
+        RestirFrame restir = LoadRestirFrame();
+
+        if ( HasRestirHistory( restir, pixel, motion, gFirstHit.mSurface, gFirstHit.mHit ) ) {
+            StoreRestirSurfaceWithoutPath( pixel, gFirstHit.mSurface, gFirstHit.mHit, -direction );
+            StoreGap( pixel, data );
+            return;
+        }
     }
 
     gRadianceCacheMode = GetFrameRadianceCacheMode();
@@ -390,6 +431,10 @@ void RenderPathFrame( uint2 pixel ) {
     }
 
     StoreSignals( pixel, data, signals, samples, isFiltered );
+
+    if ( data.mOptions.y != kSparseNone && gFirstHit.mHasSurface && !hasSharedLight ) {
+        RayImages[data.mSignalImages.x][pixel].a = kSparseOwnLight;
+    }
 }
 #endif
 
@@ -408,9 +453,13 @@ float GetLobeSelector( uint2 pixel, uint sample ) {
     return frac( ( float( index ) + 0.5 ) / float( kBayerPeriod * kBayerPeriod ) + turn + float( sample ) * 0.5 );
 }
 
+// How far away a lamp's light counts as coming from, for a denoiser that blurs near things less.
+static const float kLampSignalDistance = 1.0;
+
 /** Indirect light where raster drew a surface: one ray per sample, diffuse or specular, weighted by its
  *  chance, that ends in the radiance cache where it can. ReSTIR GI takes the light of the first diffuse one and
- *  spreads it over neighbors and frames ( Restir_Comp ). Direct light keeps its own average. */
+ *  spreads it over neighbors and frames ( Restir_Comp ), and so the light of lamps, where they are sampled. Else
+ *  direct light has a ray for each lamp and an average of its own. */
 void RenderHybridFrame( uint2 pixel ) {
     DenoiserRayData data = GetDenoiserRayData();
     PathSampler random = StartPathSampler( pixel, GetFrameSampleBase() );
@@ -441,13 +490,27 @@ void RenderHybridFrame( uint2 pixel ) {
         ClearRestirSurface( target );
     }
 
-    if ( !hasSurface || !( hasDiffuse || hasSpecular ) ) {
+    bool hasSampledLamps = Parameters.mRestir != 0 && ( LoadRestirFrame().mFlags & kRestirDirect ) != 0;
+
+    if ( !hasSurface || !( hasDiffuse || hasSpecular || hasSampledLamps ) ) {
         StoreGuides( target, data, GetSkyGuides( data, direction ) );
         StoreSignals( target, data, signals, 1, true );
         return;
     }
 
     StoreGuides( target, data, GetSurfaceGuides( data, surface, hit, direction, false, guideRandom ) );
+
+    if ( hasSampledLamps ) {
+        StoreRestirSurface( target, surface, hit, -direction );
+    }
+
+    if ( !( hasDiffuse || hasSpecular ) ) {
+        signals.AddDiffuseDistance( kLampSignalDistance );
+        signals.AddSpecularDistance( kLampSignalDistance );
+        StoreSignals( target, data, signals, 1, true );
+        return;
+    }
+
     float specularChance = SpecularProbability( surface, -direction, ALL_LOBES );
 
     if ( specularChance > 0.0 && specularChance < 1.0 ) {
@@ -460,7 +523,7 @@ void RenderHybridFrame( uint2 pixel ) {
     bool isResampled = Parameters.mRestir != 0 && specularChance < 1.0;
     bool hasRecorded = false;
 
-    if ( isResampled ) {
+    if ( isResampled && !hasSampledLamps ) {
         StoreRestirSurface( target, surface, hit, -direction );
     }
 

@@ -96,7 +96,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             float3 l = arriving.mDirection;
             float3 receiver = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? world : world + l * kSelfShadowDistance;
             float3 incoming = arriving.mIlluminance *
-                GetLightShadow( parameters.mShadows, parameters.mShadowRecords, light, receiver, normal, -viewPosition.z, pixel.xyz, GrassContact::eNone );
+                GetLightShadow( parameters.mShadows, parameters.mShadowRecords, light, receiver, normal, -viewPosition.z, pixel.xyz, SunLayer::eNone );
 
             if ( any( incoming > 0.0 ) ) {
                 float crossings = GetHairCrossings( parameters.mDensity, groom, world, l, kHairUnbounded );

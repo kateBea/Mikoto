@@ -14,6 +14,7 @@
 
 
 #include <EASTL/algorithm.h>
+#include <EASTL/numeric_limits.h>
 #include <EASTL/sort.h>
 
 #include <Core/Exception.hh>
@@ -33,7 +34,7 @@ namespace mikoto::renderer {
     using namespace core;
 
     // Clusters unpacked in a frame, to be built or measured, and how many measurements may be on their way.
-    static constexpr usize kMostJobs{ 2048 };
+    static constexpr usize kMostJobs{ 8192 };
     static constexpr usize kMostQuestions{ 4 };
 
     // What an unpacked cluster takes ( VirtualRayClusters_Comp.slang ): positions, then a byte per corner.
@@ -42,8 +43,16 @@ namespace mikoto::renderer {
 
     static constexpr usize kChunkBytes{ 16 * 1024 * 1024 };
 
-    // Frames that pass between two builds of a mesh that only gets finer, and until everything is given back.
-    static constexpr u64 kRefinePatience{ 4 };
+    // How urgent a group is that a mesh can't be traced without.
+    static constexpr f32 kNeeded{ eastl::numeric_limits<f32>::max() };
+
+    // Meshes that only get finer do so together, every so many frames: the whole scene is built again after each time. And
+    // as many as have this many groups, since the processor goes through all of them.
+    static constexpr u64 kRefineInterval{ 16 };
+    static constexpr usize kMostRefinedGroups{ 131'072 };
+
+    // Frames without a new cluster until a mesh counts as finished, and until everything is given back.
+    static constexpr u64 kSettlePatience{ 2 * kRefineInterval };
     static constexpr u64 kPatience{ 600 };
 
     auto VirtualRayGeometry::IsSupported() -> bool {
@@ -57,8 +66,16 @@ namespace mikoto::renderer {
         mLastUse = mFrame + 1;
     }
 
+    auto VirtualRayGeometry::IsRefining() const -> bool {
+        return mLastBuild != 0 && mLastBuild + kSettlePatience > mFrame;
+    }
+
     auto VirtualRayGeometry::GetRevision() const -> u64 {
         return mRevision;
+    }
+
+    auto VirtualRayGeometry::GetMeshRevision() const -> u64 {
+        return mMeshRevision;
     }
 
     auto VirtualRayGeometry::GetStructure( const u32 mesh, const u64 serial ) const -> rhi::AccelStructureHandle {
@@ -80,7 +97,7 @@ namespace mikoto::renderer {
 
         for ( const auto &chunk: mChunks ) {
             statistics.mUsedBytes += chunk.mRanges.GetUsed() * unit;
-            statistics.mCapacityBytes += chunk.mRanges.GetCapacity() * unit;
+            statistics.mCapacityBytes += GetChunkBytes( chunk );
         }
 
         return statistics;
@@ -89,21 +106,27 @@ namespace mikoto::renderer {
     auto VirtualRayGeometry::Clear() -> void {
         mMeshes.clear();
         mChunks.clear();
-        mWaiting.clear();
-        mMeasured.clear();
+        mWaiting = {};
+        mMeasured = {};
         mQuestions.clear();
         mPlan = {};
         ++mRevision;
+        ++mMeshRevision;
     }
 
     // ------------------------------------------------------------------------------------
     // Memory
     // ------------------------------------------------------------------------------------
 
-    auto VirtualRayGeometry::AddChunk( const u32 units ) -> bool {
+    auto VirtualRayGeometry::AddChunk( const u32 units, const bool isNeeded ) -> bool {
         auto *device{ RenderSystem::Get()->GetGpuDevice() };
         const usize alignment{ device->GetRayTracingLimits().mClusterAlignment };
         const auto bytes{ eastl::max( kChunkBytes, units * alignment ) };
+
+        if ( !isNeeded && !RenderSystem::Get()->GetMemoryShares().CanTake( MemoryUser::eRayClusters, bytes ) ) {
+            return false;
+        }
+
         auto buffer{ device->CreateBuffer( rhi::BufferCreateDescription{}
             .SetName( "Ray-Tracing Clusters" )
             .SetByteSize( bytes + alignment )
@@ -123,11 +146,64 @@ namespace mikoto::renderer {
 
         free->mAddress = memory::AlignUp( buffer->GetGpuDeviceAddress(), alignment );
         free->mBuffer = eastl::move( buffer );
+        RenderSystem::Get()->GetMemoryShares().Take( MemoryUser::eRayClusters, bytes );
         free->mRanges.Reset( static_cast<u32>( bytes / alignment ) );
         return true;
     }
 
-    auto VirtualRayGeometry::PlaceGroup( Group &group ) -> bool {
+    auto VirtualRayGeometry::GetChunkBytes( const Chunk &chunk ) const -> usize {
+        return usize{ chunk.mRanges.GetCapacity() } * RenderSystem::Get()->GetGpuDevice()->GetRayTracingLimits().mClusterAlignment;
+    }
+
+    auto VirtualRayGeometry::GiveBack() -> void {
+        const auto &shares{ RenderSystem::Get()->GetMemoryShares() };
+        const auto held{ shares.GetHeld( MemoryUser::eRayClusters ) };
+        const auto limit{ shares.GetLimit( MemoryUser::eRayClusters ) };
+
+        if ( held <= limit ) {
+            return;
+        }
+
+        eastl::vector<ubyte> isLeaving( mChunks.size(), 0 );
+        usize given{};
+
+        for ( auto index{ mChunks.size() }; index-- > 0 && given < held - limit; ) {
+            if ( const auto &chunk{ mChunks[index] }; chunk.mBuffer && chunk.mNeededGroups == 0 ) {
+                isLeaving[index] = 1;
+                given += GetChunkBytes( chunk );
+            }
+        }
+
+        if ( given == 0 ) {
+            return;
+        }
+
+        // The groups in them wait for room again.
+        for ( u32 index{}; index < mMeshes.size(); ++index ) {
+            auto &mesh{ mMeshes[index] };
+
+            for ( u32 local{}; local < mesh.mGroups.size(); ++local ) {
+                auto &group{ mesh.mGroups[local] };
+
+                if ( group.mState != GroupState::eBuilt || group.mCount == 0 || isLeaving[group.mChunk] == 0 ) {
+                    continue;
+                }
+
+                FreeGroup( group );
+                group.mState = GroupState::eMeasured;
+                mMeasured.push( GroupName{
+                    .mMesh = index,
+                    .mGroup = local,
+                    .mSerial = mesh.mSerial,
+                    .mUrgency = mesh.mSource->GetGroups()[local].mError,
+                } );
+                mesh.mIsChanged = true;
+                mesh.mHasLost = true;
+            }
+        }
+    }
+
+    auto VirtualRayGeometry::PlaceGroup( Group &group, const bool isNeeded ) -> bool {
         const auto alignment{ RenderSystem::Get()->GetGpuDevice()->GetRayTracingLimits().mClusterAlignment };
         const auto getUnits{ [alignment]( const u32 bytes ) {
             return ( bytes + alignment - 1 ) / alignment;
@@ -155,6 +231,8 @@ namespace mikoto::renderer {
                 group.mChunk = index;
                 group.mFirst = *first;
                 group.mCount = units;
+                group.mIsNeeded = isNeeded;
+                mChunks[index].mNeededGroups += isNeeded ? 1 : 0;
                 auto address{ mChunks[index].mAddress + u64{ *first } * alignment };
 
                 for ( const auto size: group.mSizes ) {
@@ -166,7 +244,7 @@ namespace mikoto::renderer {
                 return true;
             }
 
-            if ( attempt == 0 && !AddChunk( units ) ) {
+            if ( attempt == 0 && !AddChunk( units, isNeeded ) ) {
                 break;
             }
         }
@@ -178,6 +256,7 @@ namespace mikoto::renderer {
         if ( group.mState == GroupState::eBuilt && group.mCount != 0 ) {
             auto &chunk{ mChunks[group.mChunk] };
             chunk.mRanges.Free( group.mFirst, group.mCount );
+            chunk.mNeededGroups -= group.mIsNeeded ? 1 : 0;
 
             // What is traced still keeps the memory until then.
             if ( chunk.mRanges.GetUsed() == 0 ) {
@@ -196,6 +275,7 @@ namespace mikoto::renderer {
         }
 
         mRevision += mesh.mStructure ? 1 : 0;
+        mMeshRevision += mesh.mStructure ? 1 : 0;
         mesh = {};
     }
 
@@ -217,7 +297,9 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            const auto &source{ world.GetMesh( index ) };
+            // Structures of clusters can't be placed as parts are, so rays meet the ordinary version of such meshes.
+            const auto &found{ world.GetMesh( index ) };
+            const auto source{ found && !found->HasParts() ? found : VirtualMeshHandle{} };
 
             if ( mesh.mSource != source ) {
                 FreeMesh( mesh );
@@ -236,6 +318,7 @@ namespace mikoto::renderer {
                 }
             }
 
+            mMeshRevision += mesh.mStructure && mesh.mSerial != world.GetMeshSerial( index ) ? 1 : 0;
             mesh.mSerial = world.GetMeshSerial( index );
             mesh.mRevision = world.GetMeshRevision( index );
 
@@ -258,10 +341,16 @@ namespace mikoto::renderer {
                 FreeGroup( group );
             }
             else if ( group.mState == GroupState::eAbsent ) {
-                const GroupName name{ .mMesh = index, .mGroup = local, .mSerial = mesh.mSerial };
+                const bool isNeeded{ mesh.mSource->GetCoarser( local ).empty() };
+                const GroupName name{
+                    .mMesh = index,
+                    .mGroup = local,
+                    .mSerial = mesh.mSerial,
+                    .mUrgency = isNeeded ? kNeeded : mesh.mSource->GetGroups()[local].mError,
+                };
                 const bool isKnown{ !group.mSizes.empty() };
                 group.mState = isKnown ? GroupState::eMeasured : GroupState::eWaiting;
-                ( isKnown ? mMeasured : mWaiting ).push_back( name );
+                ( isKnown ? mMeasured : mWaiting ).push( name );
             }
         }
 
@@ -289,7 +378,7 @@ namespace mikoto::renderer {
 
                     if ( group.mState == GroupState::eAsked ) {
                         group.mState = GroupState::eMeasured;
-                        mMeasured.push_back( name );
+                        mMeasured.push( name );
                     }
                 }
 
@@ -340,10 +429,10 @@ namespace mikoto::renderer {
         } };
 
         while ( !mMeasured.empty() && hasRoom() ) {
-            const auto name{ mMeasured.front() };
+            const auto name{ mMeasured.top() };
 
             if ( auto *group{ find( name, GroupState::eMeasured ) } ) {
-                if ( !PlaceGroup( *group ) ) {
+                if ( !PlaceGroup( *group, name.mUrgency == kNeeded ) ) {
                     if ( !mIsMemoryShort ) {
                         MKT_CORE_LOGGER_WARN( "Too little graphics memory for ray-tracing clusters: some meshes are traced with less detail." );
                         mIsMemoryShort = true;
@@ -357,14 +446,15 @@ namespace mikoto::renderer {
                 AddJobs( world, name );
             }
 
-            mMeasured.pop_front();
+            mMeasured.pop();
         }
 
         mPlan.mBuildCount = mPlan.mJobs.size();
+        mLastBuild = mPlan.mBuildCount != 0 ? mFrame : mLastBuild;
 
         while ( !mWaiting.empty() && hasRoom() && mQuestions.size() < kMostQuestions ) {
-            auto name{ mWaiting.front() };
-            mWaiting.pop_front();
+            auto name{ mWaiting.top() };
+            mWaiting.pop();
 
             if ( auto *group{ find( name, GroupState::eWaiting ) } ) {
                 const auto clusters{ world.GetClusters( name.mMesh, name.mGroup ) };
@@ -374,7 +464,7 @@ namespace mikoto::renderer {
                 if ( clusters.front().mTriangles == 0 ) {
                     group->mSizes.assign( name.mCount, 0u );
                     group->mState = GroupState::eMeasured;
-                    mMeasured.push_back( name );
+                    mMeasured.push( name );
                     continue;
                 }
 
@@ -386,62 +476,86 @@ namespace mikoto::renderer {
     }
 
     auto VirtualRayGeometry::PlanMeshes( const VirtualGeometryWorld &world ) -> void {
-        for ( u32 index{}; index < mMeshes.size(); ++index ) {
-            auto &mesh{ mMeshes[index] };
+        const auto count{ static_cast<u32>( mMeshes.size() ) };
 
-            // Finer clusters can wait a little for others; a structure must not outlive any of its own.
-            if ( !mesh.mIsChanged || ( !mesh.mHasLost && mesh.mStructure && mesh.mBuiltFrame + kRefinePatience > mFrame ) ) {
+        // These can't wait: a structure must not outlive any of its clusters, and one without is seen as its stand-in.
+        for ( u32 index{}; index < count; ++index ) {
+            if ( const auto &mesh{ mMeshes[index] }; mesh.mIsChanged && ( mesh.mHasLost || !mesh.mStructure ) ) {
+                PlanMesh( world, index );
+            }
+        }
+
+        if ( mFrame % kRefineInterval != 0 ) {
+            return;
+        }
+
+        usize groups{};
+
+        for ( u32 step{}; step < count && groups < kMostRefinedGroups; ++step ) {
+            const auto index{ ( mNextMesh + step ) % count };
+
+            if ( mMeshes[index].mIsChanged ) {
+                groups += mMeshes[index].mGroups.size();
+                PlanMesh( world, index );
+            }
+
+            if ( step + 1 == count || groups >= kMostRefinedGroups ) {
+                mNextMesh = ( index + 1 ) % count;
+            }
+        }
+    }
+
+    auto VirtualRayGeometry::PlanMesh( const VirtualGeometryWorld &world, const u32 index ) -> void {
+        auto &mesh{ mMeshes[index] };
+
+        // A group counts once all of its simpler versions do, as in the VirtualGeometryWorld, so that there is exactly
+        // one level everywhere: a cluster is left out where the group it was made from takes its place.
+        eastl::vector<ubyte> isTraced( mesh.mGroups.size(), 0 );
+
+        for ( const auto local: mesh.mOrder ) {
+            const auto coarser{ mesh.mSource->GetCoarser( local ) };
+            isTraced[local] = mesh.mGroups[local].mState == GroupState::eBuilt &&
+                              eastl::all_of( coarser.begin(), coarser.end(), [&isTraced]( const u32 other ) { return isTraced[other] != 0; } );
+        }
+
+        eastl::vector<rhi::DeviceAddress> clusters{};
+        bool isWhole{ true };
+
+        for ( const auto local: mesh.mOrder ) {
+            // The simplest groups are the least that a mesh needs.
+            isWhole &= isTraced[local] != 0 || !mesh.mSource->GetCoarser( local ).empty();
+
+            if ( isTraced[local] == 0 ) {
                 continue;
             }
 
-            // A group counts once all of its simpler versions do, as in the VirtualGeometryWorld, so that there is exactly
-            // one level everywhere: a cluster is left out where the group it was made from takes its place.
-            eastl::vector<ubyte> isTraced( mesh.mGroups.size(), 0 );
+            const auto counts{ world.GetClusters( index, local ) };
 
-            for ( const auto local: mesh.mOrder ) {
-                const auto coarser{ mesh.mSource->GetCoarser( local ) };
-                isTraced[local] = mesh.mGroups[local].mState == GroupState::eBuilt &&
-                                  eastl::all_of( coarser.begin(), coarser.end(), [&isTraced]( const u32 other ) { return isTraced[other] != 0; } );
-            }
+            for ( u32 cluster{}; cluster < counts.size(); ++cluster ) {
+                const auto finer{ counts[cluster].mFinerGroup };
+                const auto address{ mesh.mGroups[local].mAddresses[cluster] };
 
-            eastl::vector<rhi::DeviceAddress> clusters{};
-            bool isWhole{ true };
-
-            for ( const auto local: mesh.mOrder ) {
-                // The simplest groups are the least that a mesh needs.
-                isWhole &= isTraced[local] != 0 || !mesh.mSource->GetCoarser( local ).empty();
-
-                if ( isTraced[local] == 0 ) {
-                    continue;
-                }
-
-                const auto counts{ world.GetClusters( index, local ) };
-
-                for ( u32 cluster{}; cluster < counts.size(); ++cluster ) {
-                    const auto finer{ counts[cluster].mFinerGroup };
-                    const auto address{ mesh.mGroups[local].mAddresses[cluster] };
-
-                    if ( address != 0 && ( finer == kVirtualNoIndex || isTraced[finer] == 0 ) ) {
-                        clusters.push_back( address );
-                    }
+                if ( address != 0 && ( finer == kVirtualNoIndex || isTraced[finer] == 0 ) ) {
+                    clusters.push_back( address );
                 }
             }
-
-            mesh.mIsChanged = false;
-            mesh.mHasLost = false;
-            mesh.mBuiltFrame = mFrame;
-            mesh.mStructure = {};
-
-            if ( isWhole && !clusters.empty() ) {
-                mesh.mStructure = RenderSystem::Get()->GetGpuDevice()->CreateAccelStructure( rhi::AccelStructureCreateDescription{
-                    .mType = rhi::AccelStructureType::eClusters,
-                    .mClusters = eastl::move( clusters ),
-                } );
-                mPlan.mStructures.push_back( mesh.mStructure );
-            }
-
-            ++mRevision;
         }
+
+        mesh.mIsChanged = false;
+        mesh.mHasLost = false;
+        const bool wasTraced{ mesh.mStructure };
+        mesh.mStructure = {};
+
+        if ( isWhole && !clusters.empty() ) {
+            mesh.mStructure = RenderSystem::Get()->GetGpuDevice()->CreateAccelStructure( rhi::AccelStructureCreateDescription{
+                .mType = rhi::AccelStructureType::eClusters,
+                .mClusters = eastl::move( clusters ),
+            } );
+            mPlan.mStructures.push_back( mesh.mStructure );
+        }
+
+        ++mRevision;
+        mMeshRevision += wasTraced != static_cast<bool>( mesh.mStructure ) ? 1 : 0;
     }
 
     auto VirtualRayGeometry::Prepare( const VirtualGeometryWorld &world ) -> void {
@@ -458,7 +572,21 @@ namespace mikoto::renderer {
             return;
         }
 
+        const auto *device{ RenderSystem::Get()->GetGpuDevice() };
         FollowMeshes( world );
+
+        if ( mFrame % kRefineInterval == 0 ) {
+            GiveBack();
+        }
+
+        // It may always get finer, so it wants whatever it can have.
+        usize held{};
+
+        for ( const auto &chunk: mChunks ) {
+            held += GetChunkBytes( chunk );
+        }
+
+        RenderSystem::Get()->GetMemoryShares().Report( MemoryUser::eRayClusters, held, device->GetMemoryTotal() );
         TakeAnswers();
         PlanBuilds( world );
         PlanMeshes( world );
@@ -502,7 +630,7 @@ namespace mikoto::renderer {
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         auto unpack{ FGTask::Compute( "VirtualRayClusters_Unpack" ) };
 
-        for ( const auto buffer: { mJobBuffer, scene.mSceneBuffer, scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer } ) {
+        for ( const auto buffer: { mJobBuffer, scene.mSceneBuffer, scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer, scene.mVirtualPartBuffer } ) {
             unpack.Reads( FGPipelineStage::eComputeShader, buffer );
         }
 

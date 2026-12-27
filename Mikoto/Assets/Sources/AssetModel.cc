@@ -261,6 +261,14 @@ namespace mikoto::asset {
         return mImpostorScreenHeight;
     }
 
+    auto Model::SetWantsImpostor( const bool value ) -> void {
+        mWantsImpostor = value;
+    }
+
+    auto Model::WantsImpostor() const -> bool {
+        return mWantsImpostor;
+    }
+
     auto Model::GetImpostorCarrier() const -> core::usize {
         core::usize node{};
 

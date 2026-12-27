@@ -36,6 +36,7 @@ namespace mikoto::renderer {
     static constexpr core::u32 kLowResolution{ 512 };
     static constexpr core::u32 kMediumResolution{ 1024 };
     static constexpr core::u32 kHighResolution{ 2048 };
+    static constexpr core::u32 kUltraResolution{ 3072 };
 
     // Above this |cos| the sun is too close to the world up axis to build a view from it.
     static constexpr core::f32 kParallelUpThreshold{ 0.99f };
@@ -124,6 +125,8 @@ namespace mikoto::renderer {
                 return kLowResolution;
             case ShadowMapQuality::eHigh:
                 return kHighResolution;
+            case ShadowMapQuality::eUltra:
+                return kUltraResolution;
             default:
                 return kMediumResolution;
         }

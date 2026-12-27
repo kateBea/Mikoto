@@ -98,7 +98,7 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
     // Coverage from the distance d to the edge, with a one-pixel antialiased fringe ( Golus ):
     // alpha = colour.a * saturate( width - d + 1 ).
     float distance = length( position.xy - nearest );
-    float alpha = style.mColor.a * saturate( style.mWidth - distance + 1.0f ) * exposed;
+    float alpha = style.mColor.a * saturate( style.mWidth - distance + 1.0f ) * GetOutlineFade( style.mFade, style.mWidth, distance ) * exposed;
 
     // Hidden where the edge is, or where something in front covers the line beside it.
     if ( style.mBehindObjects < 1.0f && alpha > 0.0f &&

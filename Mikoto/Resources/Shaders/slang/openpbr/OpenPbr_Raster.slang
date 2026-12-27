@@ -71,6 +71,7 @@ OpenPbrSurfaceInputs MakeOpenPbrRasterInputs( OpenPbrPoint p ) {
     inputs.mCoatDarkening = p.mCoatDarkening;
     inputs.mCoatNormal = float3( 0.0 );
     inputs.mCoatRotation = p.mCoatRotation - p.mSpecularRotation;
+    inputs.mIrisWeight = p.mIrisWeight;
     inputs.mFuzzWeight = p.mFuzzWeight;
     inputs.mFuzzColor = RgbLanes( p.mFuzzColor );
     inputs.mFuzzRoughness = p.mFuzzRoughness;
@@ -172,7 +173,7 @@ OpenPbrEnvironmentWeights GetOpenPbrEnvironmentWeights( OpenPbrRasterSurface sur
     // The dielectric interface and the body it lets light into.
     float complement = OpenPbrOpaqueDielectricEnergyComplement( tables, bxdf.mDielectric.mEta, bxdf.mDielectric.mTableAlpha, mu );
     float3 body = bxdf.mDielectric.mAlbedo.rgb * complement * ( 1.0 - bxdf.mDielectric.mDiffuseTransmission );
-    weights.mDiffuse = cover * dielectric * ( 1.0 - translucent ) * body;
+    weights.mDiffuse = cover * dielectric * ( 1.0 - translucent ) * body * lerp( 1.0, kIrisMeanLight, p.mIrisWeight );
     float dielectricRatio = ( p.mSpecularIor - 1.0 ) / ( p.mSpecularIor + 1.0 );
     float3 dielectricF0 = float3( dielectricRatio * dielectricRatio );
     weights.mSpecular = cover * dielectric * p.mSpecularColor * ( 1.0 - complement ) * GetOpenPbrThinFilmEnvironmentScale( p, dielectricF0, mu );

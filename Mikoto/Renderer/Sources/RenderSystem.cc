@@ -66,6 +66,7 @@ namespace mikoto::renderer {
         } );
 
         InitContext();
+        UpdateMemoryShares();
 
         // From here on there is a device to shut down, also when a later step throws: the engine
         // calls Shutdown only on services that say they are initialized.
@@ -197,8 +198,8 @@ namespace mikoto::renderer {
         // Waiting for a reusable GPU slot/swapchain image is backpressure, not
         // CPU rendering work. Keep it out of the CPU-vs-GPU comparison.
         mContext->PrepareFrame();
+        UpdateMemoryShares();
         ++mFrameIndex;
-
 
         mCpuFrameStart = std::chrono::steady_clock::now();
         mCpuFrameActive = true;
@@ -278,6 +279,15 @@ namespace mikoto::renderer {
         return mApi == api;
     }
 
+    auto RenderSystem::GetMemoryShares() -> MemoryShares& {
+        return mMemoryShares;
+    }
+
+    auto RenderSystem::UpdateMemoryShares() -> void {
+        const auto& device{ *GetGpuDevice() };
+        mMemoryShares.Update( device.GetMemoryTotal(), device.GetMemoryAvailable() );
+    }
+
     auto RenderSystem::InitContext() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -286,6 +296,7 @@ namespace mikoto::renderer {
         // The device's textures and the graph's barriers have to agree on it.
         const bool generalLayout{ mApi == rhi::GraphicsAPI::eVulkan && core::CVarRegistry::Get()->GetValue<bool>( "renderer.general_layout", false ) };
         SetGeneralTextureLayout( generalLayout );
+        const auto features{ ReadRequestedFeatures() };
 
         auto context{ eastl::make_unique<RenderContext>( RenderContextCreateInfo{
             .mWindow = mWindow,
@@ -294,7 +305,8 @@ namespace mikoto::renderer {
             .mValidation = ReadValidationLevel(),
             .mCrashDiagnostics = ReadCrashDiagnostics(),
             .mGeneralTextureLayout = generalLayout,
-            .mFeatures = ReadRequestedFeatures(),
+            .mFeatures = features.mFlags,
+            .mOptionalFeatures = features.mOptional,
             .mPresentMode = mPresentMode,
             .mPresentMethod = ReadPresentMethod()
         } ) };
@@ -362,38 +374,51 @@ namespace mikoto::renderer {
         return kBuildDefault;
     }
 
-    auto RenderSystem::ReadRequestedFeatures() const -> rhi::GpuFeatureSupportFlags {
+    auto RenderSystem::ReadRequestedFeatures() const -> RequestedFeatures {
         using Bits = rhi::GpuFeatureSupportFlagsBits;
 
+        struct Feature {
+            eastl::string_view mKey{};
+            rhi::GpuFeatureSupportFlags mFlag{};
+            bool mIsForGames{};
+        };
+
         // The same keys for every API, so that changing it keeps the requests.
-        constexpr eastl::pair<eastl::string_view, rhi::GpuFeatureSupportFlags> kFeatures[]{
-            { "device_feature_raytracing_pipelines", Bits::RayTracingPipelines },
-            { "device_feature_ray_queries", Bits::RayQueries },
+        constexpr Feature kFeatures[]{
+            { "device_feature_raytracing_pipelines", Bits::RayTracingPipelines, true },
+            { "device_feature_ray_queries", Bits::RayQueries, true },
             { "device_feature_shader_execution_reordering", Bits::ShaderExecutionReordering },
-            { "device_feature_opacity_micromaps", Bits::OpacityMicromaps },
-            { "device_feature_cluster_structures", Bits::ClusterStructures },
-            { "device_feature_partitioned_top_levels", Bits::PartitionedTopLevels },
-            { "device_feature_mesh_shaders", Bits::MeshShaders },
-            { "device_feature_task_shaders", Bits::TaskShaders },
+            { "device_feature_opacity_micromaps", Bits::OpacityMicromaps, true },
+            { "device_feature_cluster_structures", Bits::ClusterStructures, true },
+            { "device_feature_partitioned_top_levels", Bits::PartitionedTopLevels, true },
+            { "device_feature_ray_tracing_tubes", Bits::RayTracingTubes, true },
+            { "device_feature_mesh_shaders", Bits::MeshShaders, true },
+            { "device_feature_task_shaders", Bits::TaskShaders, true },
             { "device_feature_mesh_shader_queries", Bits::MeshShaderQueries },
-            { "device_feature_draw_indirect_count", Bits::DrawIndirectCount },
-            { "device_feature_texture_compression", Bits::BCTextureCompression },
+            { "device_feature_draw_indirect_count", Bits::DrawIndirectCount, true },
+            { "device_feature_texture_compression", Bits::BCTextureCompression, true },
             { "device_feature_hardware_wireframe", Bits::HardwareWireframe },
             { "device_feature_presentation_support", Bits::WindowPresentation },
-            { "device_feature_video_encoding", Bits::VideoEncoding },
-            { "device_feature_video_decoding", Bits::VideoDecoding }
+            { "device_feature_video_encoding", Bits::VideoEncoding, true },
+            { "device_feature_video_decoding", Bits::VideoDecoding, true }
         };
 
         const auto &settings{ core::CVarRegistry::Get() };
         rhi::GpuFeatureSupportFlags requested{ Bits::None };
+        rhi::GpuFeatureSupportFlags optional{ Bits::None };
 
-        for ( const auto &[key, feature]: kFeatures ) {
-            if ( settings.GetValue<bool>( key, false ) ) {
+        for ( const auto &[key, feature, isForGames]: kFeatures ) {
+            // A game sets none of them: it takes what the player's graphics card has.
+            if ( !settings.Contains( key ) && isForGames ) {
+                requested |= feature;
+                optional |= feature;
+            }
+            else if ( settings.GetValue<bool>( key, false ) ) {
                 requested |= feature;
             }
         }
 
-        if ( requested.Has( Bits::TaskShaders ) ) {
+        if ( requested.Has( Bits::TaskShaders ) && !optional.Has( Bits::TaskShaders ) ) {
             requested |= Bits::MeshShaders;
         }
 
@@ -408,7 +433,7 @@ namespace mikoto::renderer {
             MKT_CORE_LOGGER_INFO( "Videos are off while RenderDoc is loaded." );
         }
 
-        return requested;
+        return { .mFlags = requested, .mOptional = optional };
     }
 
     // "renderer.present_method" is "quad" or "copy"; without it, the method each API has run with.

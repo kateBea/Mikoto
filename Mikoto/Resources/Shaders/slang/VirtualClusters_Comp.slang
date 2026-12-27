@@ -29,8 +29,9 @@ void main( uint3 group : SV_GroupID, uint lane : SV_GroupIndex ) {
 
     uint2 entry = LoadBufferValue<uint2>( frame.mGroups, index * sizeof( uint2 ) );
     GeometrySceneRecord scene = LoadGeometryScene( frame.mScene );
-    VirtualInstance instance = LoadCulledInstance( scene, entry.x & kVirtualSlotMask );
-    VirtualGroup owner = LoadVirtualGroup( scene, instance.mMesh, entry.y );
+    VirtualInstance whole = LoadCulledInstance( scene, entry.x & kVirtualSlotMask );
+    VirtualInstance instance = EnterVirtualPart( scene, whole, FindVirtualPart( scene, whole.mMesh, entry.y ) );
+    VirtualGroup owner = LoadVirtualGroup( scene, instance.mMesh, instance.mPart.GetRow( entry.y ) );
     if ( lane >= owner.mClusterCount ) {
         return;
     }
@@ -46,8 +47,15 @@ void main( uint3 group : SV_GroupID, uint lane : SV_GroupIndex ) {
 
     // The finer version is drawn instead where this one isn't enough.
     if ( cluster.mFinerGroup != kVirtualNoIndex ) {
-        VirtualGroup finer = LoadVirtualGroup( scene, instance.mMesh, cluster.mFinerGroup );
-        bool isEnough = GetVirtualError( view, instance.mTransform, instance.mScale, finer.mCenter, finer.mRadius, finer.mError ) <= view.mView.mLodError;
+        // That may be a part's, where the mesh's own clusters begin.
+        uint identity = GetVirtualFinerGroup( cluster, instance.mPart, instance.mPartIndex );
+        VirtualInstance made = instance;
+        if ( instance.mPartIndex == kVirtualNoIndex ) {
+            made = EnterVirtualPart( scene, whole, FindVirtualPart( scene, whole.mMesh, identity ) );
+        }
+
+        VirtualGroup finer = LoadVirtualGroup( scene, made.mMesh, made.mPart.GetRow( identity ) );
+        bool isEnough = GetVirtualError( view, made.mTransform, made.mScale, finer.mCenter, finer.mRadius, finer.mError ) <= view.mView.mLodError;
         if ( !isEnough && finer.mPage != kVirtualNoIndex ) {
             return;
         }

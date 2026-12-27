@@ -16,7 +16,7 @@ Skin lets light in. Red travels farthest under it, so the edge of a shadow is wa
 
 ### Eyes
 
-Three eyes, ten times too large. The iris lies behind a clear cornea, which bends light: from the side it seems to move, as in a real eye. The white has a wet film over it.
+Three eyes, ten times too large. The iris lies behind a clear cornea, which bends light: from the side it seems to move, as in a real eye. It gathers light as well: with *One lamp* from the side, the iris stays bright, most of all on the side away from the lamp. The white has a wet film over it.
 
 ### Against the light
 

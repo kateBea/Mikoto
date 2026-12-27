@@ -125,7 +125,8 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
             draw.CheckerboardColorA.rgb, draw.CheckerboardColorB, draw.CheckerboardOffset );
     }
     float3 normal = SurfaceNormal( input );
-    float2 mr = metallicRoughness.Sample( materialSampler, SurfaceUV( input, draw.UVSets.y ) ).bg;
+    float3 packed = metallicRoughness.Sample( materialSampler, SurfaceUV( input, draw.UVSets.y ) ).rgb;
+    float2 mr = ( draw.Material.w & kRoughnessInRed ) != 0u ? packed.gr : packed.bg;
     float ao = occlusion.Sample( materialSampler, SurfaceUV( input, draw.UVSets.w ) ).r;
     float3 emission = emissive.Sample( materialSampler, SurfaceUV( input, draw.Material.x ) ).rgb;
     if ( ( draw.Material.w & kEmissiveSRGB ) == 0u ) {

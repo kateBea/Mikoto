@@ -29,16 +29,19 @@
 
 namespace mikoto::renderer {
 
+    class GrassModule;
+
     /** The grass's resources in the graph. */
     struct GrassModuleInfo {
-        // Contact shadows, in screen space.
+        const GrassModule *mModule{};
+
+        // The picture's depth with blades in front, and where they are, for contact shadows.
         FGTextureHandle mGrassContactDepth{};
         FGTextureHandle mGrassContactMask{};
         FGPipelineHandle mGrassContactDepthPipeline{};
         FGPipelineHandle mGrassContactMeshDepthPipeline{};
 
         FGPipelineHandle mGrassShadowPipeline{};
-        FGPipelineHandle mGrassContactPipeline{};
 
         /**
          * Blades: the tiles on the terrain's patches, how many there are, the size of the dispatches
@@ -101,6 +104,9 @@ namespace mikoto::renderer {
         auto SetTerrain( const TerrainModule *terrain ) -> void;
 
         auto RegisterGrass( FrameGraph &graph ) -> void;
+        /** Whether blades cast short shadows that the picture itself has to show ( SunShadowModule ). */
+        MKT_NODISCARD auto HasContactShadows() const -> bool;
+
         auto RegisterGrassShadows( FrameGraph &graph ) -> void;
         auto RegisterGrassPreparation( FrameGraph &graph ) -> void;
 

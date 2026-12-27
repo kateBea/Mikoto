@@ -19,7 +19,6 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
-#include <unordered_map>
 
 #include <EASTL/string.h>
 #include <EASTL/algorithm.h>
@@ -211,6 +210,47 @@ namespace mikoto::core {
 
 #endif
 
+    auto GetMemoryState() -> MemoryState {
+        MemoryState state{};
+
+#if defined( __linux__ )
+        static constexpr core::u64 kBytesPerKilobyte{ 1024 };
+        std::ifstream file{ "/proc/meminfo" };
+        std::string line{};
+
+        while ( std::getline( file, line ) ) {
+            std::istringstream words{ line };
+            std::string name{};
+            core::u64 kilobytes{};
+
+            if ( !( words >> name >> kilobytes ) ) {
+                continue;
+            }
+
+            if ( name == "MemTotal:" ) {
+                state.mTotal = kilobytes * kBytesPerKilobyte;
+            }
+            else if ( name == "MemAvailable:" ) {
+                state.mAvailable = kilobytes * kBytesPerKilobyte;
+            }
+            else if ( name == "Shmem:" ) {
+                state.mShared = kilobytes * kBytesPerKilobyte;
+            }
+        }
+#elif defined( _WIN32 )
+        MEMORYSTATUSEX status{
+            .dwLength = sizeof( status )
+        };
+
+        if ( GlobalMemoryStatusEx( &status ) ) {
+            state.mTotal = status.ullTotalPhys;
+            state.mAvailable = status.ullAvailPhys;
+        }
+#endif
+
+        return state;
+    }
+
     auto SystemStats::Update( float seconds ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -229,40 +269,13 @@ namespace mikoto::core {
         // Like Godot's monitors, this avoids querying process counters per frame.
         // https://docs.godotengine.org/en/stable/classes/class_performance.html
         memory::MemoryProfiler::Sample();
+
+        const auto memory{ GetMemoryState() };
+        mTotalRam = core::as<core::f64>( memory.mTotal );
+        mFreeRam = core::as<core::f64>( memory.mAvailable );
+        mSharedRam = core::as<core::f64>( memory.mShared );
+
 #if defined( __linux__ )
-        std::ifstream meminfo{ "/proc/meminfo" };
-
-        if ( !meminfo.is_open() ) {
-            return;
-        }
-
-        std::unordered_map<std::string, double> memValues{};
-        std::string line{};
-
-        while ( std::getline( meminfo, line ) ) {
-            std::istringstream iss{ line };
-            std::string key{};
-            double value{};
-
-            std::string unit{};
-
-            if ( !( iss >> key >> value >> unit ) ) {
-                continue;
-            }
-
-            // Remove the trailing colon from keys like "MemTotal:"
-            if ( !key.empty() && key.back() == ':' ) {
-                key.pop_back();
-            }
-
-            // Convert from kB to bytes
-            memValues[key] = value * 1024.0;
-        }
-
-        mTotalRam = memValues["MemTotal"];
-        mFreeRam = memValues.contains( "MemAvailable" ) ? memValues["MemAvailable"] : memValues["MemFree"];
-        mSharedRam = memValues["Shmem"];
-
         // Update CPU info
         if ( mCpuName.empty() ) {
             mCpuName = ReadCpuName();
@@ -273,16 +286,6 @@ namespace mikoto::core {
 #endif
 
 #if defined( _WIN32 ) && defined( _MSC_VER )
-        MEMORYSTATUSEX memStatus{
-            .dwLength = MKT_SIZEOF( memStatus )
-        };
-
-        if ( GlobalMemoryStatusEx( MKT_ADDRESSOF( memStatus ) ) ) {
-            mTotalRam = core::as<core::f64>( memStatus.ullTotalPhys );
-            mFreeRam = core::as<core::f64>( memStatus.ullAvailPhys );
-            mSharedRam = 0.0;// Windows does not expose shared memory like Linux
-        }
-
         mCpuUsage = GetCpuUsageWindows( mLastIdleTime, mLastKernelTime, mLastUserTime );
         mProcessRamUsage = GetProcessMemoryUsage();
 #endif

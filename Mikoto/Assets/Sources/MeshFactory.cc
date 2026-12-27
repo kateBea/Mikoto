@@ -35,15 +35,20 @@
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
+#include <Core/SystemStats.hh>
 
 #include <Logging/Logger.hh>
 
 #include <Memory/Allocator.hh>
 
 #include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
 
 #include <Assets/Utility.hh>
 #include <Assets/AssetModel.hh>
+#include <Assets/ImportedModel.hh>
+#include <Assets/MeshCombiner.hh>
+#include <Assets/MeshCook.hh>
 #include <Assets/MeshFactory.hh>
 #include <Assets/GLTFImporter.hh>
 #include <Assets/Impostor.hh>
@@ -62,6 +67,7 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/MeshRenderData.hh>
+#include <Renderer/VirtualGeometry/VirtualMeshBuilder.hh>
 
 namespace mikoto::asset {
 
@@ -87,6 +93,7 @@ namespace mikoto::asset {
             data.mRigs.clear();
             data.mAnimations.clear();
 
+            // Vertices that are still in the file come without joints once nothing binds them.
             for ( auto& mesh: data.mMeshNodes ) {
                 mesh.mTransform *= mesh.mSkinBinding.mBindPoseTransform;
                 mesh.mSkinBinding = {};
@@ -166,281 +173,6 @@ namespace mikoto::asset {
         return data.mMeshNodes.empty() && data.mRigs.empty() && !data.mSkeleton;
     }
 
-    // Index of the node whose vertices and indices a node draws; aliases point at their canonical node.
-    static auto GetGeometrySource( const MeshNodeDescription& node, const core::usize index ) -> core::usize {
-        return node.mGeometrySourceIndex < 0 ? index : static_cast<core::usize>( node.mGeometrySourceIndex );
-    }
-
-    // Whether a node's mesh can join others: skinned meshes, and those attached to a rig, move on their own.
-    static auto IsCombinable( const MeshNodeDescription& node ) -> bool {
-        return node.mHasGeometry && node.mSkinBinding.mJoints.empty() && !node.mSkinBinding.mIsRigidAttachment &&
-               !node.mIsPunctualLight && !node.mCamera;
-    }
-
-    // Appends a mesh in the model's space: the combined node has no transform of its own.
-    static auto AppendMesh( const MeshNodeDescription& geometry, const core::float4x4& transform, MeshNodeDescription& combined ) -> void {
-        const auto first{ static_cast<core::u32>( combined.mVertices.size() ) };
-        const core::float3x3 linear{ transform };
-
-        // Normals follow the inverse transpose, so uneven scales keep them perpendicular.
-        const auto normalTransform{ glm::transpose( glm::inverse( linear ) ) };
-        combined.mVertices.reserve( combined.mVertices.size() + geometry.mVertices.size() );
-
-        for ( auto vertex: geometry.mVertices ) {
-            vertex.mPosition = core::float3{ transform * core::float4{ vertex.mPosition, 1.0f } };
-            const auto normal{ normalTransform * vertex.mNormals };
-            const auto length{ glm::length( normal ) };
-            vertex.mNormals = length > 0.0f ? normal / length : vertex.mNormals;
-            combined.mVertices.push_back( vertex );
-        }
-
-        // A mirroring transform turns triangles over: swap two corners to face them back.
-        const bool isMirrored{ glm::determinant( linear ) < 0.0f };
-        combined.mIndices.reserve( combined.mIndices.size() + geometry.mIndices.size() );
-
-        for ( core::usize triangle{}; triangle + 2 < geometry.mIndices.size(); triangle += 3 ) {
-            const auto a{ geometry.mIndices[triangle] };
-            const auto b{ geometry.mIndices[triangle + 1] };
-            const auto c{ geometry.mIndices[triangle + 2] };
-            combined.mIndices.push_back( first + a );
-            combined.mIndices.push_back( first + ( isMirrored ? c : b ) );
-            combined.mIndices.push_back( first + ( isMirrored ? b : c ) );
-        }
-    }
-
-    /** Joins the meshes that share a material. The combined ones come first; what can't join follows in its old order. */
-    static auto CombineMeshes( ModelDataDescription& data ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        auto& nodes{ data.mMeshNodes };
-        eastl::vector<MeshNodeDescription> result{};
-        eastl::vector<core::i32> combinedByMaterial( eastl::max<core::usize>( data.mMaterials.size(), 1 ), -1 );
-
-        for ( core::usize index{}; index < nodes.size(); ++index ) {
-            const auto& node{ nodes[index] };
-
-            // Joined meshes get levels of their own.
-            if ( !IsCombinable( node ) || node.mLevelOf >= 0 ) {
-                continue;
-            }
-
-            const auto material{ eastl::min<core::usize>( node.MaterialIndex, combinedByMaterial.size() - 1 ) };
-
-            if ( combinedByMaterial[material] < 0 ) {
-                combinedByMaterial[material] = static_cast<core::i32>( result.size() );
-                auto& combined{ result.emplace_back() };
-                combined.mName = string::Format( "{} {}", data.mName, material );
-                combined.MaterialIndex = static_cast<core::u32>( material );
-            }
-
-            AppendMesh( nodes[GetGeometrySource( node, index )], node.mTransform, result[combinedByMaterial[material]] );
-        }
-
-        // Where each node's geometry went. The first kept node that draws a mesh owns it from now on.
-        eastl::vector<core::i32> owners( nodes.size(), -1 );
-
-        for ( core::usize index{}; index < nodes.size(); ++index ) {
-            if ( IsCombinable( nodes[index] ) || nodes[index].mLevelOf >= 0 ) {
-                continue;
-            }
-
-            auto kept{ nodes[index] };
-
-            if ( kept.mHasGeometry ) {
-                const auto source{ GetGeometrySource( kept, index ) };
-
-                if ( owners[source] < 0 ) {
-                    owners[source] = static_cast<core::i32>( result.size() );
-                    kept.mGeometrySourceIndex = -1;
-                    kept.mVertices = nodes[source].mVertices;
-                    kept.mIndices = nodes[source].mIndices;
-                }
-                else {
-                    kept.mGeometrySourceIndex = owners[source];
-                }
-            }
-
-            result.push_back( eastl::move( kept ) );
-        }
-
-        nodes = eastl::move( result );
-    }
-
-    // "Tree_LOD2_Bark": level 2 of "Tree_Bark".
-    struct LevelName {
-        eastl::string mBase{};
-        core::i32 mLevel{ -1 };
-    };
-
-    static auto ParseLevelName( const eastl::string& name ) -> LevelName {
-        static constexpr eastl::string_view kMark{ "_lod" };
-        eastl::string lower{ name };
-        lower.make_lower();
-        const auto mark{ lower.rfind( kMark.data() ) };
-        const auto digits{ mark == eastl::string::npos ? name.size() : mark + kMark.size() };
-        auto end{ digits };
-        core::i32 level{};
-
-        while ( end < name.size() && name[end] >= '0' && name[end] <= '9' && end - digits < 2 ) {
-            level = level * 10 + ( name[end] - '0' );
-            ++end;
-        }
-
-        return end > digits ? LevelName{ name.substr( 0, mark ) + name.substr( end ), level } : LevelName{ name };
-    }
-
-    /** Coarser versions a file brings along, by name. They stop being meshes of their own. */
-    static auto FindFileLevels( ModelDataDescription& data ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        auto& nodes{ data.mMeshNodes };
-        ankerl::unordered_dense::map<eastl::string, core::i32> finest{};
-        eastl::vector<LevelName> names( nodes.size() );
-
-        const auto getKey{ []( const eastl::string& base, core::u32 material ) {
-            return string::Format( "{}|{}", base, material );
-        } };
-
-        for ( core::usize index{}; index < nodes.size(); ++index ) {
-            if ( !nodes[index].mHasGeometry ) {
-                continue;
-            }
-
-            names[index] = ParseLevelName( nodes[index].mName );
-
-            if ( names[index].mLevel == 0 ) {
-                finest.try_emplace( getKey( names[index].mBase, nodes[index].MaterialIndex ), static_cast<core::i32>( index ) );
-                finest.try_emplace( names[index].mBase, static_cast<core::i32>( index ) );
-            }
-        }
-
-        for ( core::usize index{}; index < nodes.size(); ++index ) {
-            if ( names[index].mLevel <= 0 || !nodes[index].mSkinBinding.mJoints.empty() ) {
-                continue;
-            }
-
-            // A level in a material its full mesh doesn't have ( an old crossed card ) hides behind the first part.
-            auto found{ finest.find( getKey( names[index].mBase, nodes[index].MaterialIndex ) ) };
-            found = found != finest.end() ? found : finest.find( names[index].mBase );
-
-            if ( found != finest.end() ) {
-                nodes[index].mLevelOf = found->second;
-            }
-        }
-    }
-
-    /** What the file's levels of one node are made of, in the node's own space. */
-    struct FileLevels {
-        eastl::vector<eastl::vector<VertexDescription_Std430Alignment>> mVertices{};
-        eastl::vector<renderer::MeshLevelSource> mLevels{};
-    };
-
-    static auto GatherFileLevels( const ModelDataDescription& data, const core::usize node ) -> FileLevels {
-        const auto& nodes{ data.mMeshNodes };
-        eastl::vector<core::usize> found{};
-
-        for ( core::usize index{}; index < nodes.size(); ++index ) {
-            if ( nodes[index].mLevelOf == static_cast<core::i32>( node ) && nodes[index].MaterialIndex == nodes[node].MaterialIndex ) {
-                found.push_back( index );
-            }
-        }
-
-        eastl::sort( found.begin(), found.end(), [&]( const core::usize left, const core::usize right ) {
-            return ParseLevelName( nodes[left].mName ).mLevel < ParseLevelName( nodes[right].mName ).mLevel;
-        } );
-
-        FileLevels levels{};
-        levels.mVertices.reserve( found.size() );
-
-        for ( const auto index: found ) {
-            const auto& geometry{ nodes[GetGeometrySource( nodes[index], index )] };
-            auto& vertices{ levels.mVertices.emplace_back( geometry.mVertices ) };
-
-            // Files lay their levels out side by side at times: only turn and size count.
-            const auto turn{ glm::inverse( core::float3x3{ nodes[node].mTransform } ) * core::float3x3{ nodes[index].mTransform } };
-
-            if ( turn != core::float3x3{ 1.0f } ) {
-                const auto normalTurn{ glm::transpose( glm::inverse( turn ) ) };
-
-                for ( auto& vertex: vertices ) {
-                    vertex.mPosition = turn * vertex.mPosition;
-                    const auto normal{ normalTurn * vertex.mNormals };
-                    vertex.mNormals = glm::dot( normal, normal ) > 0.0f ? glm::normalize( normal ) : vertex.mNormals;
-                }
-            }
-
-            levels.mLevels.push_back( renderer::MeshLevelSource{
-                .mVertices = { vertices.data(), vertices.size() },
-                .mIndices = { geometry.mIndices.data(), geometry.mIndices.size() },
-            } );
-        }
-
-        return levels;
-    }
-
-    /** Optimizes every mesh and builds its render data, in parallel: the work a cooked model saves. */
-    static auto CookGeometry( CookedModel& model, const bool isVirtual ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        auto& nodes{ model.mData.mMeshNodes };
-
-        RunImportJobs( nodes.size(), [&]( core::usize index ) {
-            auto& mesh{ nodes[index] };
-
-            if ( mesh.mHasGeometry && GetGeometrySource( mesh, index ) == index ) {
-                OptimizeMesh( mesh );
-            }
-        } );
-
-        // A mesh is skinned when the first node drawing it has joints.
-        eastl::vector<core::ubyte> used( nodes.size() );
-        eastl::vector<core::ubyte> skinned( nodes.size() );
-
-        for ( core::usize index{}; index < nodes.size(); ++index ) {
-            const auto& node{ nodes[index] };
-            const auto source{ GetGeometrySource( node, index ) };
-
-            if ( node.mHasGeometry && node.mLevelOf < 0 && source < nodes.size() && !used[source] ) {
-                used[source] = true;
-                skinned[source] = !node.mSkinBinding.mJoints.empty();
-            }
-        }
-
-        model.mRenderData.clear();
-        model.mRenderData.resize( nodes.size() );
-
-        RunImportJobs( nodes.size(), [&]( core::usize index ) {
-            const auto& mesh{ nodes[index] };
-
-            // Empty primitives are reported by ConstructModel.
-            if ( !used[index] || mesh.mVertices.empty() || mesh.mIndices.empty() ) {
-                return;
-            }
-
-            const auto& materials{ model.mData.mMaterials };
-            const bool isCutout{ mesh.MaterialIndex < materials.size() && materials[mesh.MaterialIndex].mAlphaMode != material::AlphaMode::eOpaque };
-            const auto levels{ GatherFileLevels( model.mData, index ) };
-
-            model.mRenderData[index] = core::Ref<renderer::MeshRenderData>::New(
-                eastl::span<const VertexDescription_Std430Alignment>{ mesh.mVertices.data(), mesh.mVertices.size() },
-                eastl::span<const core::u32>{ mesh.mIndices.data(), mesh.mIndices.size() }, skinned[index] != 0,
-                isCutout ? renderer::MeshKind::eCards : renderer::MeshKind::eSolid,
-                eastl::span<const renderer::MeshLevelSource>{ levels.mLevels.data(), levels.mLevels.size() } );
-
-            if ( isVirtual && !skinned[index] ) {
-                model.mRenderData[index]->SetVirtualMesh( renderer::BuildVirtualMesh( { mesh.mVertices.data(), mesh.mVertices.size() }, { mesh.mIndices.data(), mesh.mIndices.size() }, isCutout ) );
-            }
-        } );
-
-        // Their geometry is part of the full mesh's now.
-        for ( core::usize index{}; index < nodes.size(); ++index ) {
-            if ( nodes[index].mLevelOf >= 0 && !used[index] ) {
-                nodes[index].mVertices.clear();
-                nodes[index].mIndices.clear();
-            }
-        }
-    }
-
     auto MeshFactory::ImportModel( const ModelLoadDescription& description ) -> ModelHandle {
         MKT_BEGIN_PROFILER();
 
@@ -458,41 +190,170 @@ namespace mikoto::asset {
             MKT_THROW_RUNTIME_ERROR( "Skeleton import requires authored transforms. Disable skeletons before stripping transforms." );
         }
 
+        const auto progress{ eastl::make_shared<ModelImportProgress>( loadInfo.mFile->GetPath() ) };
+
+        {
+            const std::lock_guard lock{ mImportsMutex };
+            mImports.push_back( progress );
+        }
+
+        const auto forget{ [&]() {
+            const std::lock_guard lock{ mImportsMutex };
+            mImports.erase( eastl::remove( mImports.begin(), mImports.end(), progress ), mImports.end() );
+        } };
+
+        try {
+            auto model{ RunImport( loadInfo, *progress ) };
+            forget();
+            return model;
+        }
+        catch ( ... ) {
+            forget();
+            throw;
+        }
+    }
+
+    auto MeshFactory::RunImport( const ModelLoadDescription& loadInfo, ModelImportProgress& progress ) -> ModelHandle {
+        MKT_BEGIN_PROFILER();
+
         // A cook made from the same files and settings skips importing and optimizing.
+        const auto& options{ loadInfo.mImportConfig };
         const auto& source{ loadInfo.mFile->GetPath() };
         const auto cookKey{ GetModelCookKey( source, options, loadInfo.mExtractTextures ) };
         const auto cookPath{ GetModelCookPath( source ) };
 
         if ( auto cooked{ ReadCookedModel( cookPath, cookKey ) } ) {
             MKT_CORE_LOGGER_DEBUG( "Using the cooked model for {}", source.GetC_Str() );
+            progress.SetStage( ModelImportStage::eUploading );
             return ConstructModel( *cooked, source, options, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
         }
 
-        CookedModel cooked{};
-
-        if ( loadInfo.mFile->IsExtension( "gltf" ) || loadInfo.mFile->IsExtension( "glb" ) ) {
-            MKT_CORE_LOGGER_DEBUG( "Using GLTF Importer for {}", source.GetC_Str() );
-            mGltfImporter->Import( loadInfo, cooked.mData );
-        }
-        else {
-            MKT_CORE_LOGGER_DEBUG( "Using Assimp Importer for {}", source.GetC_Str() );
-            mAssimpImporter->Import( loadInfo, cooked.mData );
-        }
-
-        ApplyImportConfiguration( cooked.mData, options );
-
-        FindFileLevels( cooked.mData );
-
-        if ( options.mCombineMeshes ) {
-            CombineMeshes( cooked.mData );
-        }
-
-        if ( !IsEmptyImport( cooked.mData ) ) {
-            CookGeometry( cooked, options.mVirtualGeometry );
-            WriteCookedModel( cookPath, cookKey, source, cooked );
-        }
-
+        auto cooked{ CookModel( loadInfo, cookKey, progress ) };
+        progress.SetStage( ModelImportStage::eUploading );
         return ConstructModel( cooked, source, options, loadInfo.mExtractTextures && !loadInfo.mDeferTextures );
+    }
+
+    auto MeshFactory::SetImportMemory( const core::u64 bytes ) -> void {
+        mImportMemory = bytes;
+    }
+
+    auto MeshFactory::GetImports() const -> eastl::vector<ModelImportStatus> {
+        const std::lock_guard lock{ mImportsMutex };
+        eastl::vector<ModelImportStatus> imports{};
+
+        for ( const auto& import: mImports ) {
+            imports.push_back( import->GetStatus() );
+        }
+
+        return imports;
+    }
+
+    auto MeshFactory::CancelImport( const Path& model ) -> void {
+        const std::lock_guard lock{ mImportsMutex };
+
+        for ( const auto& import: mImports ) {
+            if ( import->GetStatus().mModel.GetAbsolute() == model.GetAbsolute() ) {
+                import->Cancel();
+            }
+        }
+    }
+
+    // Better to say now what doesn't fit than when the drive is full or the computer stands still.
+    static auto CheckRoom( const Path& cook, const ImportedModel& model, const ImportConfiguration& options, const core::u64 availableMemory ) -> void {
+        static constexpr core::f64 kGigabyte{ 1024.0 * 1024.0 * 1024.0 };
+        static constexpr core::f64 kMillion{ 1'000'000.0 };
+        const auto toGigabytes{ []( const core::u64 bytes ) { return core::as<core::f64>( bytes ) / kGigabyte; } };
+
+        if ( !model.mGeometry ) {
+            return;
+        }
+
+        core::u64 triangles{};
+        core::u64 clusters{};
+        core::u64 whole{};
+
+        for ( core::usize node{}; node < model.mData.mMeshNodes.size(); ++node ) {
+            const auto size{ model.mGeometry->GetSize( node ) };
+            triangles += size.mTriangles;
+            clusters += EstimateClusterBytes( size );
+            whole += EstimateWholeBytes( size );
+        }
+
+        const bool isKeptWhole{ !options.mVirtualGeometry || !options.mStandIn.mIsUsed };
+
+        if ( isKeptWhole && triangles > kLargeModelTriangles && whole > availableMemory ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "This model has {:.0f} million triangles. Kept whole it needs about {:.0f} GB of memory, and {:.0f} GB are free. "
+                                                     "Right-click it in the Content Browser, switch on Virtual geometry and switch off Keep full mesh.",
+                core::as<core::f64>( triangles ) / kMillion, toGigabytes( whole ), toGigabytes( availableMemory ) ) );
+        }
+
+        const auto free{ GetFreeDriveSpace( cook ) };
+
+        if ( options.mVirtualGeometry && free != 0 && free < clusters ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "The clusters of this model need about {:.1f} GB on the drive of {}, where {:.1f} GB are free.",
+                toGigabytes( clusters ), cook.GetC_Str(), toGigabytes( free ) ) );
+        }
+    }
+
+    auto MeshFactory::CookModel( const ModelLoadDescription& description, const core::u64 key, ModelImportProgress& progress ) -> CookedModel {
+        MKT_BEGIN_PROFILER();
+
+        // The rest is left to the system and to what else is running.
+        static constexpr core::f64 kImportMemoryShare{ 0.6 };
+
+        const auto& options{ description.mImportConfig };
+        const auto& source{ description.mFile->GetPath() };
+        const auto cookPath{ GetModelCookPath( source ) };
+        const bool isGltf{ description.mFile->IsExtension( "gltf" ) || description.mFile->IsExtension( "glb" ) };
+        MKT_CORE_LOGGER_DEBUG( "Using the {} importer for {}", isGltf ? "glTF" : "Assimp", source.GetC_Str() );
+
+        ImportedModel imported{};
+        ( isGltf ? mGltfImporter : mAssimpImporter )->Import( description, imported );
+        ApplyImportConfiguration( imported.mData, options );
+        FindFileLevels( imported.mData );
+
+        const bool keepsBlocks{ options.mVirtualGeometry && options.mBuildingBlocks };
+        const auto memory{ mImportMemory.load() };
+        const auto availableMemory{ core::GetMemoryState().mAvailable };
+        MeshCookDescription cook{
+            .mSource = source,
+            .mIsVirtual = options.mVirtualGeometry,
+            .mStandIn = options.mStandIn,
+            .mProgress = &progress,
+            .mMemory = memory != 0 ? memory : static_cast<core::u64>( core::as<core::f64>( availableMemory ) * kImportMemoryShare ),
+        };
+
+        CheckRoom( cookPath, imported, options, availableMemory );
+
+        // Joining meshes works on all of them.
+        if ( options.mCombineMeshes || keepsBlocks ) {
+            if ( imported.mGeometry ) {
+                ReadAllMeshes( imported.mData, *imported.mGeometry );
+                imported.mGeometry.reset();
+            }
+
+            cook.mBlocks = CombineMeshes( imported.mData, keepsBlocks );
+        }
+
+        CookedModel cooked{ .mData = eastl::move( imported.mData ) };
+
+        if ( IsEmptyImport( cooked.mData ) ) {
+            return cooked;
+        }
+
+        ModelPagesWriter pages{ cookPath };
+        cook.mGeometry = imported.mGeometry.get();
+        cook.mPages = &pages;
+        progress.SetStage( ModelImportStage::eClusters );
+        CookMeshes( cooked, eastl::move( cook ) );
+        progress.SetStage( ModelImportStage::eSaving );
+
+        if ( !pages.Finish() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot write the clusters of {}", source.GetC_Str() ) );
+        }
+
+        WriteCookedModel( cookPath, key, source, cooked );
+        return cooked;
     }
 
     auto MeshFactory::CreateModel( eastl::string_view name, eastl::vector<MeshNodeDescription> nodes ) -> ModelHandle {
@@ -502,7 +363,7 @@ namespace mikoto::asset {
         model.mData.mName = name;
         model.mData.mMeshNodes = eastl::move( nodes );
         model.mData.mMaterials.emplace_back();
-        CookGeometry( model, false );
+        CookMeshes( model, {} );
         return ConstructModel( model, {}, {}, false );
     }
 
@@ -689,7 +550,7 @@ namespace mikoto::asset {
 
             const auto& sourceMesh{ data.mMeshNodes[geometrySource] };
 
-            if ( sourceMesh.mVertices.empty() || sourceMesh.mIndices.empty() || !model.mRenderData[geometrySource] ) {
+            if ( !model.mRenderData[geometrySource] ) {
                 MKT_THROW_RUNTIME_ERROR( "Model contains an empty primitive." );
             }
 
@@ -736,6 +597,8 @@ namespace mikoto::asset {
                 impostor->CreateTextures( *mDevice );
                 result->SetImpostor( eastl::move( impostor ), options.mImpostor.mScreenHeight );
             }
+
+            result->SetWantsImpostor( options.mImpostor.mBakesOnImport && !Impostor::IsCurrent( source ) );
         }
 
         return result;

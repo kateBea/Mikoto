@@ -26,15 +26,16 @@ namespace mikoto::editor {
 
     /**
      * Preferences > Cache: what the open project and the engine have cached, with a button to clear
-     * each kind that is rebuilt on its own, and the size limit.
+     * each kind that is rebuilt on its own, the size limit, and the memory for making clusters.
      */
     class CacheSettings final {
     public:
         /**
          * @param limitGigabytes The limit per project, edited in place; zero for none.
-         * @return Whether the limit changed.
+         * @param memoryGigabytes What imports may use, edited in place; zero for a share of what is free.
+         * @return Whether one of them changed.
          */
-        MKT_NODISCARD auto Draw( core::u32 &limitGigabytes ) -> bool;
+        MKT_NODISCARD auto Draw( core::u32 &limitGigabytes, core::u32 &memoryGigabytes ) -> bool;
 
     private:
         // [Internal types]

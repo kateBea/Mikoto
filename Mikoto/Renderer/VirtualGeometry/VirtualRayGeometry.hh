@@ -16,7 +16,7 @@
 #ifndef MIKOTO_RENDERER_VIRTUAL_GEOMETRY_VIRTUAL_RAY_GEOMETRY_HH
 #define MIKOTO_RENDERER_VIRTUAL_GEOMETRY_VIRTUAL_RAY_GEOMETRY_HH
 
-#include <EASTL/deque.h>
+#include <EASTL/priority_queue.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
@@ -46,6 +46,9 @@ namespace mikoto::renderer {
      * Each cluster in memory is built once, into a place of just its size: the graphics card says how large it gets, and a
      * few frames later the processor finds room for it. A mesh is then put together from the finest clusters it has, which
      * takes next to no time, whenever some come or go. All of its instances share that one structure.
+     *
+     * The simplest version of every mesh comes first, then finer ones, the largest differences before small ones. So a scene
+     * of thousands of meshes is complete within moments, and with too little memory all of them stay a little coarser.
      * https://github.com/nvpro-samples/vk_lod_clusters/blob/main/docs/clas_allocation.md
      */
     class VirtualRayGeometry final {
@@ -66,8 +69,14 @@ namespace mikoto::renderer {
         /** What an instance of the mesh is made of; empty while it can't be traced, or when another mesh has its place. */
         MKT_NODISCARD auto GetStructure( core::u32 mesh, core::u64 serial ) const -> rhi::AccelStructureHandle;
 
+        /** Whether finer clusters keep arriving. */
+        MKT_NODISCARD auto IsRefining() const -> bool;
+
         /** Changes with every structure. */
         MKT_NODISCARD auto GetRevision() const -> core::u64;
+
+        /** Changes when a mesh can be traced that couldn't be, or the other way around. */
+        MKT_NODISCARD auto GetMeshRevision() const -> core::u64;
         MKT_NODISCARD auto GetStatistics() const -> VirtualRayStatistics;
 
     private:
@@ -88,6 +97,7 @@ namespace mikoto::renderer {
             core::u32 mChunk{};
             core::u32 mFirst{}; /**< its range of the chunk, in units of the alignment */
             core::u32 mCount{};
+            bool mIsNeeded{}; /**< its mesh can't be traced without it */
         };
 
         struct Mesh {
@@ -97,7 +107,6 @@ namespace mikoto::renderer {
             eastl::vector<Group> mGroups{};
             eastl::vector<core::u32> mOrder{}; /**< its groups, the simplest first */
             rhi::AccelStructureHandle mStructure{};
-            core::u64 mBuiltFrame{};
             bool mIsChanged{};
             bool mHasLost{}; /**< something its structure uses is gone */
         };
@@ -107,6 +116,11 @@ namespace mikoto::renderer {
             core::u32 mGroup{};
             core::u64 mSerial{};
             core::u32 mCount{}; /**< of clusters, in a question */
+            core::f32 mUrgency{}; /**< meters that the mesh is off without it */
+
+            MKT_NODISCARD auto operator<( const GroupName &other ) const -> bool {
+                return mUrgency < other.mUrgency;
+            }
         };
 
         /** Clusters lie in blocks, which come and go; an address in one never changes. */
@@ -114,6 +128,7 @@ namespace mikoto::renderer {
             rhi::BufferHandle mBuffer{};
             rhi::DeviceAddress mAddress{};
             RangeAllocator mRanges{};
+            core::u32 mNeededGroups{};
         };
 
         /** Sizes that the graphics card was asked for. */
@@ -151,15 +166,22 @@ namespace mikoto::renderer {
         auto FreeMesh( Mesh &mesh ) -> void;
         auto Build( RayTracingContext &context ) -> void;
 
-        /** @return False without memory. */
-        MKT_NODISCARD auto PlaceGroup( Group &group ) -> bool;
-        MKT_NODISCARD auto AddChunk( core::u32 units ) -> bool;
+        /** Puts a mesh together from the clusters it has. */
+        auto PlanMesh( const VirtualGeometryWorld &world, core::u32 index ) -> void;
+
+        /** @param isNeeded The mesh can't be traced without it. @return False without memory. */
+        MKT_NODISCARD auto PlaceGroup( Group &group, bool isNeeded ) -> bool;
+        MKT_NODISCARD auto AddChunk( core::u32 units, bool isNeeded ) -> bool;
+
+        /** Leaves blocks to other users of the graphics memory ( MemoryShares ), where no mesh depends on them. */
+        auto GiveBack() -> void;
+        MKT_NODISCARD auto GetChunkBytes( const Chunk &chunk ) const -> core::usize;
 
     private:
         eastl::vector<Mesh> mMeshes{}; /**< beside those of the VirtualGeometryWorld */
         eastl::vector<Chunk> mChunks{};
-        eastl::deque<GroupName> mWaiting{};  /**< to be measured */
-        eastl::deque<GroupName> mMeasured{}; /**< to be built */
+        eastl::priority_queue<GroupName> mWaiting{};  /**< to be measured */
+        eastl::priority_queue<GroupName> mMeasured{}; /**< to be built */
         eastl::vector<Question> mQuestions{};
         Plan mPlan{};
 
@@ -170,7 +192,10 @@ namespace mikoto::renderer {
 
         core::u64 mFrame{};
         core::u64 mLastUse{};
+        core::u64 mLastBuild{}; /**< of a cluster */
         core::u64 mRevision{};
+        core::u64 mMeshRevision{};
+        core::u32 mNextMesh{}; /**< whose turn it is to get finer */
         bool mIsMemoryShort{};
     };
 }// namespace mikoto::renderer

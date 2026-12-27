@@ -38,6 +38,7 @@ struct Parameters {
     uint mSampleCount;
     float mRadius;// View-space meters.
     float mBias;  // View-space meters, against self-occlusion on flat surfaces.
+    uint mNoiseFrame;
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
@@ -47,6 +48,9 @@ MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float> ) ssaoTargets;
 static const float kGoldenAngle = 2.39996323;// pi ( 3 - sqrt( 5 ) )
 static const float kTwoPi = 6.28318531;
 static const float kMinKernelScale = 0.1;
+
+// The next frame's pattern lies this far beside the last one's ( Jimenez 2014 ).
+static const float kNoiseFrameStride = 5.588238;
 
 // Jimenez 2014: IGN( p ) = fract( 52.9829189 fract( dot( p, ( 0.06711056, 0.00583715 ) ) ) ).
 float InterleavedGradientNoise( float2 pixel ) {
@@ -99,7 +103,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float3 bitangent;
     OrthonormalBasis( normal, tangent, bitangent );
 
-    float rotation = kTwoPi * InterleavedGradientNoise( float2( pixel ) );
+    float rotation = kTwoPi * InterleavedGradientNoise( float2( pixel ) + kNoiseFrameStride * float( parameters.mNoiseFrame ) );
     float2 size = float2( parameters.mResolution );
     float occlusion = 0.0;
 

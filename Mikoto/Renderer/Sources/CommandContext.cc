@@ -810,6 +810,7 @@ namespace mikoto::renderer {
             .mDepth = texture( dispatch.mDepth ),
             .mMotion = texture( dispatch.mMotion ),
             .mSpecularHitDistance = texture( dispatch.mSpecularHitDistance ),
+            .mExposure = texture( dispatch.mExposure ),
             .mOutput = texture( dispatch.mOutput ),
             .mFrame = dispatch.mFrame,
         };
@@ -1052,6 +1053,7 @@ namespace mikoto::renderer {
                             .mVertexCount = geometry.mVertexCount,
                             .mVertexStride = geometry.mVertexStride,
                             .mIndexCount = geometry.mIndexCount,
+                            .mIsTubes = geometry.mIsTubes,
                             .mVertexOffset = geometry.mVertexOffset,
                             .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 ),
                             .mOpacityMicromap = geometry.mOpacityMicromap,

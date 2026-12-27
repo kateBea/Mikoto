@@ -84,6 +84,7 @@ namespace mikoto::renderer {
     auto ShadowPages::SetScene( const scene::World *scene ) -> void {
         auto *world{ scene ? &scene->GetRenderState()->GetGeometry() : nullptr };
         mIsReset |= world != mWorld;
+        mScene = scene;
         mWorld = world;
         mClusters.SetWorld( mWorld );
     }
@@ -99,6 +100,11 @@ namespace mikoto::renderer {
                 mPoolPages = 4096;
                 mRays = 16;
                 mQualityBias = -0.5f;
+                break;
+            case ShadowMapQuality::eUltra:
+                mPoolPages = 6144;
+                mRays = 16;
+                mQualityBias = -1.0f;
                 break;
             default:
                 mPoolPages = 2048;
@@ -120,6 +126,10 @@ namespace mikoto::renderer {
     auto ShadowPages::Skip() -> void {
         mIsActive = false;
         mIsReset = true;
+    }
+
+    auto ShadowPages::IsPlanned() const -> bool {
+        return HasShadowLight( mScene, LightType::eDirectional );
     }
 
     auto ShadowPages::IsActive() const -> bool {
@@ -250,7 +260,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto ShadowPages::Register( FrameGraph &graph, const FGTextureHandle depth, const FGBufferHandle records, const uint2 resolution ) -> void {
+    auto ShadowPages::Register( FrameGraph &graph, const FGBufferHandle records, const uint2 resolution ) -> void {
         mIsReset = true;
         mIsActive = false;
         mFrame = {};
@@ -267,15 +277,19 @@ namespace mikoto::renderer {
                 Upload( context );
             } ) );
 
-        RegisterUpdate( graph, depth, resolution );
+        RegisterUpdate( graph, resolution );
         RegisterCulling( graph, records );
         RegisterDraw( graph, records );
     }
 
-    auto ShadowPages::RegisterUpdate( FrameGraph &graph, const FGTextureHandle depth, const uint2 resolution ) -> void {
-        const auto isActive{ [this] { return IsActive(); } };
+    auto ShadowPages::RegisterUpdate( FrameGraph &graph, const uint2 resolution ) -> void {
+        // Asked before Prepare. Were it IsActive, the first frame's passes would stay out: nothing would clear the
+        // tables, and whoever looks up a shadow would follow what the memory held before.
+        const auto isPlanned{ [this] { return IsPlanned(); } };
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         const auto &camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+        const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
+        const auto distance{ graph.GetData<PrepassModuleInfo>().mGBufferDistanceTarget };
 
         graph.AddTask( FGTask::Compute( "ShadowPages_Reset" )
             .Reads( mInfo.mFrame )
@@ -284,8 +298,12 @@ namespace mikoto::renderer {
             .Writes( mOwners )
             .Writes( mStale )
             .Writes( mCounts )
-            .RunsWhen( isActive )
+            .RunsWhen( isPlanned )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
+                if ( !IsActive() ) {
+                    return;
+                }
+
                 context.Bind( mResetPipeline );
                 context.SetParameters( FrameParameters{ .mFrame = context.GetAddress( mInfo.mFrame ) } );
                 context.Dispatch( GetGroups( kShadowPageLevels * kWindowPages, kThreads ), 1, 1 );
@@ -295,15 +313,20 @@ namespace mikoto::renderer {
             .Reads( mInfo.mFrame )
             .Reads( camera )
             .Reads( depth )
+            .Reads( distance )
             .ReadsWrites( mWanted )
-            .RunsWhen( isActive )
-            .Executes( [this, depth, resolution]( ComputeContext &context, Blackboard &blackboard ) {
+            .RunsWhen( isPlanned )
+            .Executes( [this, depth, distance, resolution]( ComputeContext &context, Blackboard &blackboard ) {
+                if ( !IsActive() ) {
+                    return;
+                }
+
                 // Matches Parameters of ShadowPagesWanted_Comp.slang.
                 struct Parameters {
                     u64 mFrame{};
                     u64 mCamera{};
                     u32 mDepth{};
-                    u32 mPadding{};
+                    u32 mMeshDistance{};
                 };
 
                 context.Bind( mWantedPipeline );
@@ -311,6 +334,7 @@ namespace mikoto::renderer {
                     .mFrame = context.GetAddress( mInfo.mFrame ),
                     .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
                     .mDepth = context.GetSRV( depth ),
+                    .mMeshDistance = context.GetSRV( distance ),
                 } );
                 context.Dispatch( GetGroups( resolution.x, kWantedGroupSide ), GetGroups( resolution.y, kWantedGroupSide ), 1 );
             } ) );
@@ -320,8 +344,12 @@ namespace mikoto::renderer {
         graph.AddTask( stale.Reads( mInfo.mFrame )
             .Reads( mBoxes )
             .ReadsWrites( mStale )
-            .RunsWhen( isActive )
+            .RunsWhen( isPlanned )
             .Executes( [this]( ComputeContext &context, Blackboard &blackboard ) {
+                if ( !IsActive() ) {
+                    return;
+                }
+
                 // Matches Parameters of ShadowPagesStale_Comp.slang.
                 struct Parameters {
                     u64 mFrame{};
@@ -357,8 +385,12 @@ namespace mikoto::renderer {
             .ReadsWrites( mOwners )
             .ReadsWrites( mLists )
             .ReadsWrites( mCounts )
-            .RunsWhen( isActive )
+            .RunsWhen( isPlanned )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
+                if ( !IsActive() ) {
+                    return;
+                }
+
                 context.Bind( mUpdatePipeline );
                 context.SetParameters( FrameParameters{ .mFrame = context.GetAddress( mInfo.mFrame ) } );
                 context.Dispatch( GetGroups( mPoolPages, kThreads ), 1, 1 );
@@ -376,8 +408,12 @@ namespace mikoto::renderer {
             .Reads( mCounts )
             .ReadsWrites( mInfo.mPool )
             .ReadsWrites( mDrawn )
-            .RunsWhen( isActive )
+            .RunsWhen( isPlanned )
             .Executes( [this]( ComputeContext &context, Blackboard & ) {
+                if ( !IsActive() ) {
+                    return;
+                }
+
                 context.Bind( mMarksPipeline );
                 context.SetParameters( FrameParameters{ .mFrame = context.GetAddress( mInfo.mFrame ) } );
                 context.Dispatch( kShadowPageLevels, 1, 1 );
@@ -391,8 +427,12 @@ namespace mikoto::renderer {
             .CopySource( mCounts )
             .CopyDestination( mCountsReadback )
             .KeepAlive()
-            .RunsWhen( isActive )
+            .RunsWhen( isPlanned )
             .Executes( [this]( TransferContext &context, Blackboard & ) {
+                if ( !IsActive() ) {
+                    return;
+                }
+
                 context.CopyBuffer( mCounts, mCountsReadback );
             } ) );
 
@@ -404,7 +444,7 @@ namespace mikoto::renderer {
     auto ShadowPages::RegisterCulling( FrameGraph &graph, const FGBufferHandle records ) -> void {
         const eastl::array<FGBufferHandle, 2> reads{ mInfo.mFrame, mDrawn };
 
-        mCasters.SetCondition( [this] { return IsActive(); } );
+        mCasters.SetCondition( [this] { return IsPlanned(); } );
         mCasters.SetReads( reads );
         mCasters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
             BuildViews( views );
@@ -412,7 +452,7 @@ namespace mikoto::renderer {
         mCasters.Register( graph, "ShadowPageCasters", kShadowPageLevels, GeometryDrawSet::eLight, mInfo.mFrame );
 
         if ( mVirtualGeometryEnabled ) {
-            mClusters.SetCondition( [this] { return IsActive(); } );
+            mClusters.SetCondition( [this] { return IsPlanned(); } );
             mClusters.SetReads( reads );
             mClusters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
                 BuildViews( views );
@@ -451,8 +491,12 @@ namespace mikoto::renderer {
             mClusters.Use( draw, FGPipelineStage::eMeshShader );
         }
 
-        graph.AddTask( draw.RunsWhen( [this] { return IsActive(); } )
+        graph.AddTask( draw.RunsWhen( [this] { return IsPlanned(); } )
             .Executes( [this, records]( RasterContext &context, Blackboard &blackboard ) {
+                if ( !IsActive() ) {
+                    return;
+                }
+
                 Draw( context, blackboard.Get<GeometrySceneInfo>(), records );
             } ) );
     }

@@ -25,6 +25,7 @@ struct Parameters {
     uint mWidth;
     uint mHeight;
     uint mMethod;
+    float mLightScale; // the filtered light's
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) textures;
@@ -51,8 +52,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         NrdFactors factors = GetNrdFactors( diffuseAlbedo, textures[parameters.mInputs.w].Load( texel ).rgb );
 
         // Metal has no diffuse light: what NRD brought over from its neighbors stays out.
-        color += any( diffuseAlbedo > 0.0 ) ? diffuse * factors.mDiffuse : float3( 0.0 );
-        color += specular * factors.mSpecular;
+        float3 filtered = any( diffuseAlbedo > 0.0 ) ? diffuse * factors.mDiffuse : float3( 0.0 );
+        filtered += specular * factors.mSpecular;
+        color += filtered / parameters.mLightScale;
     }
 
     images[parameters.mOutput][thread.xy] = float4( max( color, 0.0 ), 1.0 );

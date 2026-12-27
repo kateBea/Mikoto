@@ -15,6 +15,8 @@
 #ifndef MIKOTO_ASSETS_UTILITY_HH
 #define MIKOTO_ASSETS_UTILITY_HH
 
+#include <atomic>
+
 #include <EASTL/functional.h>
 #include <ankerl/unordered_dense.h>
 
@@ -32,24 +34,33 @@ namespace mikoto::asset {
      * Finds external files needed to import an asset, without creating runtime resources.
      * glTF uses fastgltf buffer/image URIs; Assimp models include opened sidecars and textures.
      * Embedded data and the source itself are excluded. Single-file assets return an empty list.
-     * @param path Asset source to inspect. Missing dependencies fail the query.
+     * @param path Asset source to inspect. Missing buffers fail the query; missing textures are left out, with a warning.
      * @return Unique absolute dependency paths, sorted for deterministic copying.
      */
     MKT_NODISCARD auto GetAssetDependencies( const filesystem::Path &path ) -> eastl::vector<filesystem::Path>;
 
+    /** How far MakeAssetProjectLocal has copied. Any thread. */
+    struct AssetCopyProgress {
+        std::atomic<core::u64> mTotal{}; /**< bytes; 0 until all files are known, and when there is nothing to copy */
+        std::atomic<core::u64> mCopied{};
+        std::atomic<bool> mIsCancelled{}; /**< set it to stop: the copy so far goes, and the call throws */
+    };
+
     /**
      * Copies a source and its dependency closure into a type-specific project asset folder.
      * Relative layout is preserved; absolute model references receive local remappings.
-     * Existing files are never overwritten. An already self-contained project asset is reused.
+     * Existing files are never overwritten. An already self-contained project asset is reused, and so is an
+     * earlier copy whose files haven't changed since.
      * Call from an import worker: discovery and copying perform blocking file IO.
      * @param path Source asset to copy.
      * @param assetsDirectory Project Assets directory.
      * @param type Destination category, such as Models, Animations, Audio or Textures.
      * @param name The new folder's name; the file's by default. A number follows a name that is taken.
+     * @param progress Told how far the copy is, if there is one.
      * @return Absolute path of the project-local source.
      */
     MKT_NODISCARD auto MakeAssetProjectLocal( const filesystem::Path &path,
-        const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name = {} ) -> filesystem::Path;
+        const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name = {}, AssetCopyProgress *progress = nullptr ) -> filesystem::Path;
 
     /** Resolves source references, including project-local remappings of authored absolute paths. */
     class AssetDependencyResolver final {
@@ -82,7 +93,8 @@ namespace mikoto::asset {
     MKT_NODISCARD auto GetImportWorkerCount() -> core::u32;
 
     /**
-     * Processes independent indexed results and joins before returning.
+     * Processes independent indexed results and joins before returning. The calling thread works along, so it never
+     * waits for workers that are busy with something else.
      * Nested work executes inline: texture jobs may compress blocks without spawning another
      * pool or blocking all workers waiting for their own children. The caller owns all inputs
      * and preallocates result slots; jobs must not append to shared containers.
@@ -90,6 +102,12 @@ namespace mikoto::asset {
      * @param job Callback for one index; inputs and result slots must remain valid until completion.
      */
     auto RunImportJobs( core::usize count, const eastl::function<void( core::usize )>& job ) -> void;
+
+    /**
+     * The same for jobs that take long or wait, such as cutting the meshes of a model: they get threads of their own,
+     * which end with them, and leave the shared workers to everything else.
+     */
+    auto RunLongImportJobs( core::usize count, const eastl::function<void( core::usize )>& job ) -> void;
 
     /** While one lives, its thread does import jobs itself instead of handing them to the workers. */
     class SerialImportScope final {

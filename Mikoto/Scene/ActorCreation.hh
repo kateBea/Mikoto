@@ -81,6 +81,13 @@ namespace mikoto::scene {
         asset::AssetState mState{ asset::AssetState::eUnloaded };
     };
 
+    /** A loaded model whose actors are being created. */
+    struct ModelExpansion {
+        eastl::string mName{};
+        core::usize mCreated{};
+        core::usize mTotal{};
+    };
+
     /**
      * Creates a world's actors from descriptions: at once, or queued. Queued creations and removals
      * run at the start of the world's update. A model becomes one actor per mesh under a root that
@@ -123,6 +130,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto Create( const ActorCreateInfo &info ) -> Actor *;
 
         MKT_NODISCARD auto HasPending() const -> bool;
+
+        /** The models whose actors are being created. */
+        MKT_NODISCARD auto GetExpansions() const -> eastl::vector<ModelExpansion>;
 
         /** How far the model under @p rootID is; none once it is complete. */
         MKT_NODISCARD auto GetProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;

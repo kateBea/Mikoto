@@ -58,10 +58,12 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterLightChangePass( FrameGraph &graph, const bool atmosphere ) -> void {
-        mLightChangePipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Denoiser_LightChangePipeline" )
+        FGPipelineDescription pipeline{};
+        pipeline.SetName( "Denoiser_LightChangePipeline" )
             .SetPipelineType( PipelineType::eCompute )
-            .PushShader( "DenoiserLightChange_Comp.slang", FGStageType::eCompute ) );
+            .PushShader( "DenoiserLightChange_Comp.slang", FGStageType::eCompute );
+        AddFeatureMacro( pipeline );
+        mLightChangePipeline = graph.Create( pipeline );
 
         auto task{ FGTask::Compute( "Denoiser_LightChange" ) };
         DeclareSceneReads( task, FGPipelineStage::eComputeShader, graph, atmosphere, mTracePassUsesPathTracing );

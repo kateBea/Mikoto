@@ -29,6 +29,7 @@
 
 #include <Assets/Utility.hh>
 #include <Core/Exception.hh>
+#include <Logging/Logger.hh>
 
 namespace mikoto::asset {
 
@@ -43,7 +44,8 @@ namespace mikoto::asset {
         : mSource{ source.ToAbsolute() } {
         const auto sidecar{ mSource.GetPathTyped<std::filesystem::path>().concat( ".mktdeps" ) };
         if ( std::ifstream stream{ sidecar }; stream ) {
-            const auto document{ nlohmann::json::parse( stream ) };
+            // Not in braces: GCC takes those for a list with the document in it.
+            const auto document = nlohmann::json::parse( stream );
             for ( const auto &[reference, local]: document.at( "Files" ).items() ) {
                 const auto relative{ std::filesystem::u8path( local.get<std::string>() ) };
                 mRemappedFiles.emplace( DependencyKey( std::filesystem::u8path( reference ) ),
@@ -116,6 +118,16 @@ namespace mikoto::asset {
         files.insert( std::filesystem::canonical( path.GetPathTyped<std::filesystem::path>() ) );
     }
 
+    // A model without one of its textures is still worth importing.
+    static auto AddTexture( std::set<std::filesystem::path> &files, const filesystem::Path &path ) -> void {
+        if ( !path.IsFile() ) {
+            MKT_CORE_LOGGER_WARN( "Texture is missing: {}", path.GetC_Str() );
+            return;
+        }
+
+        AddDependency( files, path );
+    }
+
     auto GetAssetDependencies( const filesystem::Path &path ) -> eastl::vector<filesystem::Path> {
         if ( !path.IsFile() ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Asset source is missing: {}", path.GetC_Str() ) );
@@ -136,19 +148,19 @@ namespace mikoto::asset {
             if ( document.error() != fastgltf::Error::None ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "glTF dependency scan: {}", fastgltf::getErrorMessage( document.error() ) ) );
             }
-            const auto collect{ [&]( const fastgltf::DataSource &source ) {
-                if ( const auto *uri{ std::get_if<fastgltf::sources::URI>( &source ) } ) {
-                    if ( !uri->uri->isLocalPath() ) {
-                        MKT_THROW_RUNTIME_ERROR( "Project-local imports require local glTF buffer and image URIs." );
-                    }
-                    AddDependency( files, resolver.GetPath( filesystem::Path{ uri->uri->fspath() } ) );
-                }
-            } };
             for ( const auto &buffer: document->buffers ) {
-                collect( buffer.data );
+                if ( const auto *source{ std::get_if<fastgltf::sources::URI>( &buffer.data ) } ) {
+                    if ( !source->uri->isLocalPath() ) {
+                        MKT_THROW_RUNTIME_ERROR( "The buffers of a glTF file have to be on this computer." );
+                    }
+
+                    AddDependency( files, resolver.GetPath( filesystem::Path{ source->uri->fspath() } ) );
+                }
             }
             for ( const auto &image: document->images ) {
-                collect( image.data );
+                if ( const auto *source{ std::get_if<fastgltf::sources::URI>( &image.data ) }; source && source->uri->isLocalPath() ) {
+                    AddTexture( files, resolver.GetPath( filesystem::Path{ source->uri->fspath() } ) );
+                }
             }
         }
         else if ( IsFileModel( path ) || extension == "dae" || extension == "bvh" ) {
@@ -168,7 +180,7 @@ namespace mikoto::asset {
                     for ( core::u32 index{}; index < source.GetTextureCount( textureType ); ++index ) {
                         aiString reference{};
                         if ( source.GetTexture( textureType, index, &reference ) == AI_SUCCESS && !scene->GetEmbeddedTexture( reference.C_Str() ) ) {
-                            AddDependency( files, resolver.GetPath( filesystem::Path{ reference.C_Str() } ) );
+                            AddTexture( files, resolver.GetPath( filesystem::Path{ reference.C_Str() } ) );
                         }
                     }
                 }
@@ -226,7 +238,7 @@ namespace mikoto::asset {
             }
         }
         const auto offset{ binary ? kGlbHeaderBytes + kGlbChunkHeaderBytes : 0 };
-        auto document{ nlohmann::json::parse( bytes.data() + offset, bytes.data() + ( binary ? offset + jsonLength : bytes.size() ) ) };
+        auto document = nlohmann::json::parse( bytes.data() + offset, bytes.data() + ( binary ? offset + jsonLength : bytes.size() ) );
         const AssetDependencyResolver resolver{ filesystem::Path{ source } };
         for ( const char *group: { "buffers", "images" } ) {
             if ( !document.contains( group ) ) {
@@ -240,7 +252,11 @@ namespace mikoto::asset {
                 if ( !uri.isLocalPath() ) {
                     continue;
                 }
-                const auto original{ std::filesystem::canonical( resolver.GetPath( filesystem::Path{ uri.fspath() } ).GetPathTyped<std::filesystem::path>() ) };
+                const auto referenced{ resolver.GetPath( filesystem::Path{ uri.fspath() } ) };
+                if ( !referenced.IsFile() ) {
+                    continue;
+                }
+                const auto original{ std::filesystem::canonical( referenced.GetPathTyped<std::filesystem::path>() ) };
                 const auto relative{ copies.at( original ).lexically_relative( destination.parent_path() ) };
                 const auto uriPath{ DependencyKey( relative ) };
                 entry["uri"] = fastgltf::encodePercents( std::string_view{ uriPath.data(), uriPath.size() } );
@@ -270,7 +286,54 @@ namespace mikoto::asset {
         }
     }
 
-    auto MakeAssetProjectLocal( const filesystem::Path &path, const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name ) -> filesystem::Path {
+    // Where the file goes inside the folder of its copy. Without a common root the files come from several drives.
+    static auto GetCopyPath( const std::vector<std::filesystem::path> &files, const core::usize index, const std::filesystem::path &root ) -> std::filesystem::path {
+        return root.empty() ? std::filesystem::path{ "Files" } / std::to_string( index ) / files[index].filename() : files[index].lexically_relative( root );
+    }
+
+    // Whether @p bundle holds a copy of @p files as they are now. Copies keep the time of their file; the first file's
+    // references may have been written anew, so its size says nothing.
+    static auto IsCopyCurrent( const std::vector<std::filesystem::path> &files, const std::filesystem::path &root, const std::filesystem::path &bundle ) -> bool {
+        for ( core::usize index{}; index < files.size(); ++index ) {
+            const auto copy{ bundle / GetCopyPath( files, index, root ) };
+            std::error_code error{};
+
+            if ( !std::filesystem::is_regular_file( copy, error ) ||
+                 std::filesystem::last_write_time( copy, error ) != std::filesystem::last_write_time( files[index], error ) ||
+                 ( index != 0 && std::filesystem::file_size( copy, error ) != std::filesystem::file_size( files[index], error ) ) || error ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // In blocks, so that a file of many gigabytes shows how far it is and can be stopped.
+    static auto CopyWithProgress( const std::filesystem::path &source, const std::filesystem::path &target, AssetCopyProgress &progress ) -> void {
+        static constexpr core::usize kBlockBytes{ 8 * 1024 * 1024 };
+
+        std::ifstream input{ source, std::ios::binary };
+        std::ofstream output{ target, std::ios::binary | std::ios::trunc };
+        std::vector<char> block( kBlockBytes );
+
+        while ( input && output ) {
+            if ( progress.mIsCancelled ) {
+                MKT_THROW_RUNTIME_ERROR( "The copy was cancelled." );
+            }
+
+            input.read( block.data(), static_cast<std::streamsize>( block.size() ) );
+            output.write( block.data(), input.gcount() );
+            progress.mCopied += static_cast<core::u64>( input.gcount() );
+        }
+
+        output.close();
+
+        if ( !input.eof() || !output ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot copy '{}' into the project.", filesystem::Path{ source }.GetC_Str() ) );
+        }
+    }
+
+    auto MakeAssetProjectLocal( const filesystem::Path &path, const filesystem::Path &assetsDirectory, AssetType type, eastl::string_view name, AssetCopyProgress *progress ) -> filesystem::Path {
         if ( assetsDirectory.IsEmpty() ) {
             MKT_THROW_INVALID_ARGUMENT( "Project-local imports require an Assets directory." );
         }
@@ -300,20 +363,32 @@ namespace mikoto::asset {
         const auto folder{ name.empty() ? source.stem() : filesystem::Path{ name }.GetPathTyped<std::filesystem::path>() };
         auto bundle{ category / folder };
         for ( core::u32 suffix{ 1 }; !std::filesystem::create_directory( bundle ); ++suffix ) {
+            if ( IsCopyCurrent( files, root, bundle ) ) {
+                return filesystem::Path{ bundle / GetCopyPath( files, 0, root ) };
+            }
             bundle = category / folder;
             bundle += "_" + std::to_string( suffix );
+        }
+        if ( progress != nullptr ) {
+            for ( const auto &file: files ) {
+                progress->mTotal += std::filesystem::file_size( file );
+            }
         }
         try {
             std::map<std::filesystem::path, std::filesystem::path> copies{};
             for ( core::usize index{}; index < files.size(); ++index ) {
-                const auto relative{ root.empty() ? std::filesystem::path{ "Files" } / std::to_string( index ) / files[index].filename() : files[index].lexically_relative( root ) };
-                const auto target{ bundle / relative };
+                const auto target{ bundle / GetCopyPath( files, index, root ) };
                 std::filesystem::create_directories( target.parent_path() );
-                std::filesystem::copy_file( files[index], target );
+                if ( progress != nullptr ) {
+                    CopyWithProgress( files[index], target, *progress );
+                }
+                else {
+                    std::filesystem::copy_file( files[index], target );
+                }
                 copies.emplace( files[index], target );
             }
             const auto destination{ copies.at( source ) };
-            if ( path.GetNormalizedExtension() == "gltf" || path.GetNormalizedExtension() == "glb" ) {
+            if ( files.size() > 1 && ( path.GetNormalizedExtension() == "gltf" || path.GetNormalizedExtension() == "glb" ) ) {
                 RewriteLocalGltfReferences( source, destination, copies );
             }
             if ( ( IsFileModel( path ) && path.GetNormalizedExtension() != "gltf" && path.GetNormalizedExtension() != "glb" ) ||
@@ -331,9 +406,13 @@ namespace mikoto::asset {
                 }
                 if ( std::ifstream previous{ std::filesystem::path{ source }.concat( ".mktdeps" ) }; previous ) {
                     const AssetDependencyResolver resolver{ path };
-                    const auto prior{ nlohmann::json::parse( previous ) };
+                    const auto prior = nlohmann::json::parse( previous );
                     for ( const auto &[reference, unused]: prior.at( "Files" ).items() ) {
-                        const auto resolved{ std::filesystem::canonical( resolver.GetPath( filesystem::Path{ reference.c_str() } ).GetPathTyped<std::filesystem::path>() ) };
+                        const auto referenced{ resolver.GetPath( filesystem::Path{ reference.c_str() } ) };
+                        if ( !referenced.IsFile() ) {
+                            continue;
+                        }
+                        const auto resolved{ std::filesystem::canonical( referenced.GetPathTyped<std::filesystem::path>() ) };
                         if ( const auto found{ copies.find( resolved ) }; found != copies.end() ) {
                             remappings["Files"][reference] = std::string{ DependencyKey( found->second.lexically_relative( destination.parent_path() ) ).c_str() };
                         }
@@ -344,6 +423,11 @@ namespace mikoto::asset {
                 if ( !sidecar ) {
                     MKT_THROW_RUNTIME_ERROR( "Cannot write project-local dependency mappings." );
                 }
+            }
+            for ( const auto &[original, copied]: copies ) {
+                // Without it the next import only makes another copy.
+                std::error_code error{};
+                std::filesystem::last_write_time( copied, std::filesystem::last_write_time( original ), error );
             }
             return filesystem::Path{ destination };
         } catch ( ... ) {

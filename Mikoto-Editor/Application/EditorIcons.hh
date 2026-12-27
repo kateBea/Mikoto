@@ -19,8 +19,10 @@
 
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
+#include <entt/entity/fwd.hpp>
 
 #include <Core/Core.hh>
 
@@ -31,6 +33,7 @@
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Actor.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::editor {
 
@@ -55,6 +58,9 @@ namespace mikoto::editor {
      * goes with a mesh ( a joint, a vehicle, a trigger ) has one only when the actor has no mesh.
      */
     MKT_NODISCARD auto GetActorIcon( const scene::Actor &actor ) -> eastl::string_view;
+
+    /** The actors that may have an icon: far fewer than there are in a scene of many meshes. */
+    MKT_NODISCARD auto GetIconActors( const scene::World &world ) -> eastl::vector<entt::entity>;
 
     /** A folder of icons. Each is loaded the first time it is asked for. */
     class IconSet final {

@@ -53,6 +53,8 @@
 #include "Tonemap_Helpers.slang"
 #include "FogShadow.slang"
 #include "../openpbr/OpenPbr_Raster.slang"
+#include "SpecularAntiAliasing.slang"
+#include "SpecularOcclusion.slang"
 
 // ---------------------------------------------------------------------------------------------
 // Constants
@@ -64,15 +66,18 @@ static const uint kInvalidTextureIndex = 0xFFFFFFFFu;
 // Bit on mSsaoTextureID: the AO texture also holds a world-space bent normal in yzw
 // ( CORTAO ). Matches kAoBentNormalBit in PostProcessModule.hh.
 static const uint kAoBentNormalBit = 1u << 30;
+// In the index of ray-traced direct light: it holds the lamps alone, and the suns take their shadows from their layers.
+static const uint kRayDirectWithoutSunsBit = 1u << 30;
 
 // The bent normal is used only where it is long enough to be trusted ( squared length ).
 static const float kMinBentNormalLengthSquared = 0.25;
 
 // DrawParams::mPrefilterMipLevelsAndSkybox ( GeometryShadingModule ): the prefiltered sky's mip
-// count in the low bits, then the pass flags. Bit 25 is kPbrAlphaToCoverageBit,
+// count in the low bits, then the pass flags. Bit 24 is kPbrSoftGlintsBit, bit 25 kPbrAlphaToCoverageBit,
 // bit 26 PBR_AFTER_DEPTH_OF_FIELD_PASS, bit 27
 // kPbrWaterRefractionPass and bit 28 PBR_TRANSPARENT_SURFACE_PASS ( their own headers ).
-static const uint kPbrPrefilterMipMask = 0x01FFFFFFu;
+static const uint kPbrPrefilterMipMask = 0x00FFFFFFu;
+static const uint kPbrSoftGlintsBit = 1u << 24;         // bumps smaller than a pixel count as roughness
 static const uint kPbrAlphaToCoverageBit = 1u << 25;    // multisampled: a cut-out edge covers part of the samples
 static const uint kPbrRaySpecularBit = 1u << 29;        // ray-traced reflections replace the environment's specular
 static const uint kPbrRayDiffuseBit = 1u << 30;         // ray-traced GI replaces the environment's diffuse
@@ -230,6 +235,7 @@ struct PbrLobeColors {
 struct PbrScreenOcclusion {
     float mOcclusion;
     float3 mDiffuseNormal;
+    bool mHasBentNormal;
 };
 
 // The environment's light on the surface, and its specular part on its own for SSR.
@@ -298,7 +304,7 @@ struct PbrShadowMaps : IShadowMaps {
     }
 };
 
-// A light's visibility at a surface: its shadow maps, and for the sun also hair and the contact shadow of grass.
+// A light's visibility at a surface: its shadow maps, and for the sun the layer worked out for the whole picture, and hair.
 float LightShadow( LightInfo light, uint64_t hairShadow, float3 world, float3 normal, float viewDepth, float3 screenPosition ) {
     PbrShadowMaps maps;
     ShadowMetadata record;
@@ -306,17 +312,15 @@ float LightShadow( LightInfo light, uint64_t hairShadow, float3 world, float3 no
         return 1.0;
     }
 
-    float visibility = SampleShadow( maps, light, record, world, normal, viewDepth );
-
-    // Only the camera's own passes have what follows.
+    // Only the camera's own passes have the layer and hair's shadow.
     if ( light.mActiveLightType != LIGHT_TYPE_DIRECTIONAL || ( parameters.mPrefilterMipLevelsAndSkybox & kPbrWaterRefractionPass ) != 0 ) {
-        return visibility;
+        return SampleShadow( maps, light, record, world, normal, viewDepth );
     }
 
-    // Use the stronger occlusion instead of counting the same canopy twice.
-    uint contact = record.TextureID( kGrassContactSlot );
-    if ( contact != kMissingShadowTexture ) {
-        visibility = min( visibility, GrassContactVisibility( maps.GetMap( contact ), screenPosition, false ) );
+    float visibility;
+    uint layer = record.TextureID( kSunLayerSlot );
+    if ( layer == kMissingShadowTexture || !LoadSunLayer( maps.GetMap( layer ), screenPosition, visibility ) ) {
+        visibility = SampleShadow( maps, light, record, world, normal, viewDepth );
     }
 
     return visibility * SampleHairShadow( maps, hairShadow, light, world, viewDepth );
@@ -568,10 +572,15 @@ float3 EvaluateShadingNormal( FSInput input, PbrSurfaceDerivatives derivatives, 
 }
 
 // The coat's own normal ( geometry_coat_normal ): its lobe and its image lighting. Without a coat
-// normal map the coat follows the shading normal.
+// normal map the coat follows the shading normal, but over an iris the mesh's: that's the cornea.
 float3 EvaluateCoatNormal( FSInput input, PbrSurfaceDerivatives derivatives, MaterialParameters material,
     RasterMaterialTextures maps, OpenPbrPoint surface, float3 n, bool frontFacing, SamplerState samplerBasic ) {
     int coatNormalTexture = GetMaterialTexture( material, MaterialMapCoatNormal );
+    if ( surface.mIrisWeight > 0.0 && coatNormalTexture < 0 ) {
+        float3 cornea = normalize( input.mNormal );
+        return frontFacing ? cornea : -cornea;
+    }
+
     if ( surface.mCoatWeight <= 0.0 || coatNormalTexture < 0 ) {
         return n;
     }
@@ -720,7 +729,8 @@ float3 EvaluateDirectLighting( PbrPixel pixel, CameraInfo camera, PbrSurfacePoin
         light = PrepareSurfaceLight( light, world, camera );
 
         // Hybrid direct lighting replaces punctual lights only; analytic raster area lights remain additive.
-        if ( useRayLighting && parameters.mRayDirect != kInvalidTextureIndex && light.mActiveLightType != LIGHT_TYPE_AREA ) {
+        bool isTraced = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? ( parameters.mRayDirect & kRayDirectWithoutSunsBit ) == 0 : light.mActiveLightType != LIGHT_TYPE_AREA;
+        if ( useRayLighting && parameters.mRayDirect != kInvalidTextureIndex && isTraced ) {
             continue;
         }
 
@@ -740,7 +750,7 @@ float3 EvaluateDirectLighting( PbrPixel pixel, CameraInfo camera, PbrSurfacePoin
     }
 
     if ( useRayLighting && parameters.mRayDirect != kInvalidTextureIndex ) {
-        lightContribution += textures2D[parameters.mRayDirect].Load( int3( int2( pixel.mScreenPosition.xy ), 0 ) ).rgb;
+        lightContribution += textures2D[parameters.mRayDirect & ~kRayDirectWithoutSunsBit].Load( int3( int2( pixel.mScreenPosition.xy ), 0 ) ).rgb;
     }
 
     return lightContribution;
@@ -767,6 +777,7 @@ PbrScreenOcclusion EvaluateScreenOcclusion( PbrPixel point, float3 n, bool envir
     PbrScreenOcclusion occlusion;
     occlusion.mOcclusion = 1.0;
     occlusion.mDiffuseNormal = n;
+    occlusion.mHasBentNormal = false;
 
     if ( !environmentLighting || parameters.mSsaoTextureID == kInvalidTextureIndex ) {
         return occlusion;
@@ -783,6 +794,7 @@ PbrScreenOcclusion EvaluateScreenOcclusion( PbrPixel point, float3 n, bool envir
 
     if ( ( parameters.mSsaoTextureID & kAoBentNormalBit ) != 0 && dot( ao.yzw, ao.yzw ) > kMinBentNormalLengthSquared ) {
         occlusion.mDiffuseNormal = normalize( ao.yzw );
+        occlusion.mHasBentNormal = true;
     }
     return occlusion;
 }
@@ -827,6 +839,7 @@ PbrImageLighting EvaluateImageLighting( PbrPixel pixel, CameraInfo camera, OpenP
     lighting.mLighting = ( rayDiffuse ? float3( 0.0 ) : diffuse ) + lighting.mEnvironmentSpecular;
 
     if ( stylized ) {
+        lighting.mEnvironmentSpecular = float3( 0.0 );
         lighting.mLighting = GetAmbientLight( camera.mAmbientLight, pixel.mWorldPosition, n,
                                  irradianceMap.SampleLevel( samplerCube, n, 0 ).rgb * parameters.mScaleIblAmbient ) * colors.mDiffuse;
     }
@@ -932,6 +945,8 @@ bool EvaluatePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, Camer
     RasterMaterialTextures maps = MakeRasterMaterialTextures( material, samplerBasic, input.mTexCoord0, input.mTexCoord1, derivatives.mUv0Dx, derivatives.mUv0Dy, derivatives.mUv1Dx, derivatives.mUv1Dy );
     point.mOpenPbr = ResolveRasterOpenPbr( material, maps, float4( input.mVertexColor ), input.mFragmentWorldPos, abs( derivatives.mWorldDx ) + abs( derivatives.mWorldDy ), flatNormal, graphResult );
 
+    point.mOpenPbr.mEmission *= GetEmissionScale( camera, material );
+
     if ( !EvaluateCoverage( material, point.mOpenPbr.mOpacity, transparentPass, alpha ) ) {
         return false;
     }
@@ -978,7 +993,7 @@ FSOutput LightPbrSurface( PbrPixel pixel, CameraInfo camera, PbrSurfacePoint poi
     FSOutput output = ( FSOutput )0;
 
     if ( point.mModel == SurfaceModelUnlit ) {
-        output.mColor = float4( point.mOpenPbr.mBaseColor + point.mEmission, alpha );
+        output.mColor = float4( point.mOpenPbr.mBaseColor * GetUnlitLight( camera ) + point.mEmission, alpha );
         return output;
     }
 
@@ -1010,7 +1025,15 @@ FSOutput LightPbrSurface( PbrPixel pixel, CameraInfo camera, PbrSurfacePoint poi
     float ambientOcclusion = screenOcclusion.mOcclusion * point.mOcclusion;
     float3 hairOcclusion = EvaluateHairOcclusion( camera, pixel.mWorldPosition, point.mNormal, environmentLighting );
 
-    float3 color = lightContribution + image.mLighting * ambientOcclusion * hairOcclusion;
+    // The coat and the glass behind it take the base's: their lobes point nearly the same way.
+    float roughness = point.mOpenPbr.mSpecularRoughness;
+    float specularOcclusion = screenOcclusion.mHasBentNormal
+        ? GetSpecularOcclusion( screenOcclusion.mDiffuseNormal, ambientOcclusion, view.mReflection, roughness )
+        : GetSpecularOcclusion( NdotV, ambientOcclusion, roughness );
+
+    float3 imageDiffuse = image.mLighting - image.mEnvironmentSpecular;
+    float3 imageLight = imageDiffuse * ambientOcclusion + image.mEnvironmentSpecular * specularOcclusion;
+    float3 color = lightContribution + imageLight * hairOcclusion;
     if ( useRayLighting && parameters.mRayIndirect != kInvalidTextureIndex ) {
         color += textures2D[parameters.mRayIndirect].Load( int3( int2( pixel.mScreenPosition.xy ), 0 ) ).rgb;
     }
@@ -1034,7 +1057,7 @@ FSOutput LightPbrSurface( PbrPixel pixel, CameraInfo camera, PbrSurfacePoint poi
     // lobe without duplicating its energy. The coat and the raster looks keep their environment.
     if ( !stylized && point.mOpenPbr.mCoatWeight <= 0.0 ) {
         output.mSurfaceResponse = float4( environment.mSpecular, point.mOpenPbr.mSpecularRoughness );
-        output.mEnvironmentSpecular = float4( image.mEnvironmentSpecular * ambientOcclusion, 1 );
+        output.mEnvironmentSpecular = float4( image.mEnvironmentSpecular * specularOcclusion, 1 );
     }
 #endif
     output.mColor = float4( color, alpha );
@@ -1052,6 +1075,12 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     if ( !EvaluatePbrSurface( input, derivatives, camera, point, alpha ) ) {
         return false;
     }
+
+#if !defined( MKT_PBR_COMPUTE )
+    if ( ( parameters.mPrefilterMipLevelsAndSkybox & kPbrSoftGlintsBit ) != 0 ) {
+        point.mOpenPbr.mSpecularRoughness = SoftenGlints( point.mOpenPbr.mSpecularRoughness, ddx( point.mNormal ), ddy( point.mNormal ) );
+    }
+#endif
 
     output = LightPbrSurface( MakePbrPixel( input ), camera, point, alpha );
     return true;

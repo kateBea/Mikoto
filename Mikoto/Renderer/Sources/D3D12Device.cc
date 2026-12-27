@@ -47,6 +47,7 @@
 #include <Platform/Windows/Windows.hh>
 
 #include <Renderer/Rhi/D3D12/D3D12Buffer.hh>
+#include <Renderer/Rhi/D3D12/D3D12Denoiser.hh>
 #include <Renderer/Rhi/D3D12/D3D12Device.hh>
 #include <Renderer/Rhi/D3D12/D3D12CrashData.hh>
 #include <Renderer/Rhi/D3D12/D3D12Shader.hh>
@@ -1867,13 +1868,62 @@ namespace mikoto::renderer::d3d12 {
 
     }
 
-    // SDK denoiser recording is unavailable on this backend.
-    auto CommandList::InitializeDenoiser( rhi::DenoiserBase* ) -> bool {
-        return false;
+    auto CommandList::InitializeDenoiser( rhi::DenoiserBase* denoiser ) -> bool {
+        CheckUse( denoiser );
+        return core::checked_cast<Denoiser*>( denoiser )->SubmitCreation( *core::checked_cast<Queue*>( mDevice->GetQueue( rhi::QueueType::eGraphics ) ) );
     }
 
-    auto CommandList::DispatchDenoiser( rhi::DenoiserBase*, const rhi::DenoiserDispatch& ) -> rhi::DenoiserResult {
-        return rhi::DenoiserResult::eUnavailable;
+    auto CommandList::DispatchDenoiser( rhi::DenoiserBase* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult {
+        CheckUse( denoiser );
+        CheckUse( dispatch.mOutput );
+
+        // The graph hands storage images; the SDK reads its inputs as shader resources.
+        const eastl::array<rhi::ITexture*, 8> inputs{
+            dispatch.mColor,
+            dispatch.mDiffuseAlbedo,
+            dispatch.mSpecularAlbedo,
+            dispatch.mNormalRoughness,
+            dispatch.mDepth,
+            dispatch.mMotion,
+            dispatch.mSpecularHitDistance,
+            dispatch.mExposure,
+        };
+
+        rhi::BarrierDescription toShader{};
+        rhi::BarrierDescription toStorage{};
+
+        for ( auto* input: inputs ) {
+            if ( !input ) {
+                continue;
+            }
+
+            auto& read{ toShader.mTextures.emplace_back() };
+            read.mTexture = input;
+            read.mStageBefore = rhi::PipelineStageFlagsBits::ComputeShader;
+            read.mAccessBefore = rhi::BarrierAccessFlagsBits::ShaderStorageRead;
+            read.mLayoutBefore = rhi::TextureLayoutBits::UnorderedAccess;
+            read.mStageAfter = rhi::PipelineStageFlagsBits::ComputeShader;
+            read.mAccessAfter = rhi::BarrierAccessFlagsBits::ShaderSampledRead;
+            read.mLayoutAfter = rhi::TextureLayoutBits::ShaderResource;
+
+            auto& back{ toStorage.mTextures.emplace_back( read ) };
+            eastl::swap( back.mAccessBefore, back.mAccessAfter );
+            eastl::swap( back.mLayoutBefore, back.mLayoutAfter );
+        }
+
+        SetBarrier( toShader );
+        const auto result{ core::checked_cast<Denoiser*>( denoiser )->RecordEvaluation( mCurrentRecordingContext->mCommandList.Get(), dispatch ) };
+        SetBarrier( toStorage );
+
+        // The SDK leaves its own pipeline and descriptor heaps behind.
+        mBoundRayTracingPipeline = nullptr;
+        mBoundShaderTable = nullptr;
+
+        if ( result == rhi::DenoiserResult::eSuccess ) {
+            ++mCurrentRecordingContext->mStatistics.mDispatchCallCount;
+        }
+
+        return result;
     }
 
 #if !defined( MIKOTO_ENABLE_TRACY )
@@ -3445,7 +3495,8 @@ namespace mikoto::renderer::d3d12 {
           mValidation{ createInfo.mValidation },
           mFramesInFlight{ createInfo.mFramesInFlight },
           mDeviceType{ createInfo.mDeviceType },
-          mRequestedFeatures{ createInfo.mFeatureSupportFlags } {
+          mRequestedFeatures{ createInfo.mFeatureSupportFlags },
+          mOptionalFeatures{ createInfo.mOptionalFeatures } {
     }
 
     auto Device::GetCrashDiagnostics() -> rhi::ICrashDiagnostics& {
@@ -3638,6 +3689,8 @@ namespace mikoto::renderer::d3d12 {
         mDeviceFeaturesSupported[DeviceFeatureSupport::eShaderModel6_9] = shaderModelData.HighestShaderModel >= D3D_SHADER_MODEL_6_9;
 
         QuerySupportedFeatures();
+        mRequestedFeatures &= mSupportedFeatures | ~mOptionalFeatures;
+
         if ( !IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::TaskShaders ) ) {
             // Task culling is an optional optimization, with a compute fallback.
             mRequestedFeatures &= ~rhi::GpuFeatureSupportFlagsBits::TaskShaders;
@@ -3654,7 +3707,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         // Only in a preview of the Agility SDK so far: scenes are built from ordinary structures.
-        mRequestedFeatures &= ~( rhi::GpuFeatureSupportFlagsBits::ClusterStructures | rhi::GpuFeatureSupportFlagsBits::PartitionedTopLevels );
+        mRequestedFeatures &= ~( rhi::GpuFeatureSupportFlagsBits::ClusterStructures | rhi::GpuFeatureSupportFlagsBits::PartitionedTopLevels | rhi::GpuFeatureSupportFlagsBits::RayTracingTubes );
 
         if ( !IsFeatureSupported( mRequestedFeatures ) ) {
             MKT_THROW_RUNTIME_ERROR( "The selected D3D12 device does not support all requested GPU features." );
@@ -3675,6 +3728,7 @@ namespace mikoto::renderer::d3d12 {
             ThrowIfFailed( mDevice->QueryInterface( IID_PPV_ARGS( &mDebugDevice ) ) );
         }
 
+        StartDlss( mDlssContext, mAdapter4.Get(), mDevice.Get() );
         mIsInitialized = true;
         mDescriptorHeap.Initialize();
     }
@@ -3689,6 +3743,8 @@ namespace mikoto::renderer::d3d12 {
         mUploadManager.reset();
         mDescriptorHeap.Shutdown();
         mLifetimes.Clear();
+        // Denoisers that are gone by now left their features to a worker, which needs the device.
+        mDlssContext.Shutdown();
         mIsInitialized = false;
 
         if ( mPipelineLibrary ) {
@@ -3972,7 +4028,8 @@ namespace mikoto::renderer::d3d12 {
 
         block->Initialize( this );
 
-        return block;
+        // Without room for all of them at once, each resource looks for its own place.
+        return core::checked_cast<MemoryBlock *>( block.GetPtr() )->GetAllocation() ? block : renderer::rhi::GpuMemoryBlockHandle::CreateEmpty();
     }
 
     auto Device::CreatePlacedTexture( const renderer::rhi::TextureCreateDescription& description,
@@ -4416,6 +4473,12 @@ namespace mikoto::renderer::d3d12 {
         return queryPool;
     }
 
+    auto Device::SavePipelines() -> void {
+        if ( mPipelineLibrary ) {
+            mPipelineLibrary->Save();
+        }
+    }
+
     auto Device::WaitIdle() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -4534,18 +4597,16 @@ namespace mikoto::renderer::d3d12 {
     }
 
     auto Device::GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes {
-        // No denoiser upscales here: inputs have the output's size.
-        return {
-            .mOptimal = description.mOutputSize,
-            .mMinimum = description.mOutputSize,
-            .mMaximum = description.mOutputSize,
-        };
+        return rhi::GetDenoiserInputSizes( mDlssContext, description );
+    }
+
+    auto Device::GetDlssContext() -> rhi::DlssContext& {
+        return mDlssContext;
     }
 
     auto Device::CreateDenoiser( const rhi::DenoiserDescription &description ) -> rhi::DenoiserHandle {
-        // Never ready; its error says the backend has no denoiser.
-        auto denoiser{ rhi::DenoiserHandle::New( description ) };
-        denoiser->Initialize( this );
+        auto denoiser{ core::Ref<Denoiser>::New( description ) };
+        denoiser->DeviceObject::Initialize( this );
 
         return denoiser;
     }

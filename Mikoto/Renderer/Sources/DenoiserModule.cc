@@ -21,6 +21,7 @@
 #include <Renderer/Denoising/NrdDenoiser.hh>
 #include <Renderer/Denoising/OidnDenoiser.hh>
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
 namespace mikoto::renderer {
     using namespace core;
@@ -187,7 +188,7 @@ namespace mikoto::renderer {
                 .SetName( "Denoiser_Output" )
                 .SetWidth( mFrame.mOutputSize.x )
                 .SetHeight( mFrame.mOutputSize.y )
-                .SetFormat( Format::eRGBA16_FLOAT )
+                .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
                 .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopySource ) );
         }
 

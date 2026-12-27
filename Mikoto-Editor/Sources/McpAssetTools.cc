@@ -478,7 +478,7 @@ namespace mikoto::editor::mcp {
 
     static auto ParseFields( const eastl::string& text ) -> nlohmann::json {
         try {
-            auto fields{ nlohmann::json::parse( text.c_str() ) };
+            auto fields = nlohmann::json::parse( text.c_str() );
             return fields.is_object() ? fields : nlohmann::json::object();
         } catch ( const nlohmann::json::parse_error& ) {
             return nlohmann::json::object();
@@ -751,7 +751,7 @@ namespace mikoto::editor::mcp {
                                 continue;
                             }
 
-                            auto fields{ nlohmann::json::parse( entry["Fields"].as<std::string>( "{}" ) ) };
+                            auto fields = nlohmann::json::parse( entry["Fields"].as<std::string>( "{}" ) );
                             fields.update( values );
                             entry["Fields"] = fields.dump();
                             return;

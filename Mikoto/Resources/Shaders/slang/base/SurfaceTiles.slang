@@ -50,9 +50,19 @@ void AddSurfaceTile( SurfaceTileLists lists, uint list, uint2 tile ) {
     InterlockedMaxBufferUint( lists.mArguments, arguments + sizeof( uint ), slot / kSurfaceTileRow + 1 );
 }
 
-// The first pixel of the tile a group works on; false for a group past the last row's end.
-bool GetSurfaceTilePixel( SurfaceTileLists lists, uint list, uint2 group, out uint2 pixel ) {
-    uint slot = group.y * kSurfaceTileRow + group.x;
+// For a list whose shader works on several tiles in each group.
+void AddSharedSurfaceTile( SurfaceTileLists lists, uint list, uint2 tile, uint tilesPerGroup ) {
+    uint slot = InterlockedAddBufferUint( lists.mTiles, list * sizeof( uint ), 1 );
+    StoreBufferValue<uint>( lists.mTiles, GetSurfaceTileOffset( lists, list, slot ), tile.x | ( tile.y << 16 ) );
+
+    uint group = slot / tilesPerGroup;
+    uint arguments = list * kSurfaceTileArgumentStride;
+    InterlockedMaxBufferUint( lists.mArguments, arguments, min( group + 1, kSurfaceTileRow ) );
+    InterlockedMaxBufferUint( lists.mArguments, arguments + sizeof( uint ), group / kSurfaceTileRow + 1 );
+}
+
+// The first pixel of a list's tile; false past its end.
+bool GetSurfaceTileAt( SurfaceTileLists lists, uint list, uint slot, out uint2 pixel ) {
     pixel = 0;
 
     if ( slot >= LoadBufferValue<uint>( lists.mTiles, list * sizeof( uint ) ) ) {
@@ -62,4 +72,9 @@ bool GetSurfaceTilePixel( SurfaceTileLists lists, uint list, uint2 group, out ui
     uint tile = LoadBufferValue<uint>( lists.mTiles, GetSurfaceTileOffset( lists, list, slot ) );
     pixel = uint2( tile & 0xFFFFu, tile >> 16 ) * kSurfaceTileSize;
     return true;
+}
+
+// The first pixel of the tile a group works on; false for a group past the last row's end.
+bool GetSurfaceTilePixel( SurfaceTileLists lists, uint list, uint2 group, out uint2 pixel ) {
+    return GetSurfaceTileAt( lists, list, group.y * kSurfaceTileRow + group.x, pixel );
 }

@@ -709,15 +709,15 @@ namespace mikoto::renderer {
         uint4 mDepth{};
     };
 
-    // The first directional light with a shadow record, or kMaxShadowLightsPerType.
+    // The first directional light with a shadow record, or kMaxShadowSuns.
     MKT_NODISCARD static auto GetHairShadowLight( const ShadowMapInfo &shadows ) -> u32 {
-        for ( u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
+        for ( u32 light{}; light < kMaxShadowSuns; ++light ) {
             if ( shadows.mDirectionalRecords[light] < shadows.mRecordCount ) {
                 return light;
             }
         }
 
-        return kMaxShadowLightsPerType;
+        return kMaxShadowSuns;
     }
 
     // Opacity shadow maps ( base/HairOpacityShadow_Helpers ) for the first shadowed sun: per cascade,
@@ -790,7 +790,7 @@ namespace mikoto::renderer {
                 const auto light{ GetHairShadowLight( shadows ) };
 
                 eastl::vector<HairDraw> draws{};
-                if ( mScene && light < kMaxShadowLightsPerType ) {
+                if ( mScene && light < kMaxShadowSuns ) {
                     [[maybe_unused]] const auto selected{ SelectDraws( draws, true ) };
                 }
 
@@ -836,7 +836,7 @@ namespace mikoto::renderer {
             const auto &info{ b.Get<HairOpacityInfo>() };
             const auto light{ GetHairShadowLight( shadows ) };
 
-            if ( mShadowDraws.empty() || !mScene || light >= kMaxShadowLightsPerType ) {
+            if ( mShadowDraws.empty() || !mScene || light >= kMaxShadowSuns ) {
                 return;
             }
 
@@ -885,7 +885,7 @@ namespace mikoto::renderer {
         } ) );
     }
 
-    // Point and spot lights hold hair as they hold meshes: the nearest thing per texel. A strand
+    // Lamps hold hair as they hold meshes: the nearest thing per texel. A strand
     // thinner than a texel covers its share of them ( HairLocalShadow_Frag ).
     auto HairModule::RegisterHairLocalShadows( FrameGraph &graph ) -> void {
         const auto pipeline{ graph.Create( FGPipelineDescription{}
@@ -908,19 +908,9 @@ namespace mikoto::renderer {
             task.Reads( FGPipelineStage::eVertexShader, buffer );
         }
 
-        for ( u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-            task.DepthAttachment( shadow.mSpot[light] );
+        task.DepthAttachment( shadow.mAtlas );
 
-            for ( const auto face: shadow.mPoint[light] ) {
-                task.DepthAttachment( face );
-            }
-        }
-
-        const auto hasLocalShadows{ [this] {
-            return HasHair() && ( HasShadowLight( mScene, LightType::ePoint ) || HasShadowLight( mScene, LightType::eSpot ) );
-        } };
-
-        graph.AddTask( task.RunsWhen( hasLocalShadows ).Executes( [this, pipeline]( RasterContext &ctx, Blackboard &b ) {
+        graph.AddTask( task.RunsWhen( [this] { return HasHair() && HasLampShadows( mScene ); } ).Executes( [this, pipeline]( RasterContext &ctx, Blackboard &b ) {
             const auto &hair{ b.Get<HairModuleInfo>() };
             const auto &shadows{ b.Get<ShadowMapInfo>() };
 
@@ -945,17 +935,21 @@ namespace mikoto::renderer {
                     continue;
                 }
 
-                const auto size{ as<i32>( view.mSize ) };
+                const glm::ivec2 first{ view.mTile.mPlace };
+                const auto last{ first + as<i32>( view.mTile.mSize ) };
+                const rhi::Rect area{ first.x, last.x, first.y, last.y };
                 ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ size, size } )
-                    .AddDepthTarget( view.mTarget, rhi::LoadOp::eLoad ) );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( as<f32>( size ), as<f32>( size ) ) ) );
+                    .SetRenderArea( area )
+                    .AddDepthTarget( shadows.mAtlas, rhi::LoadOp::eLoad ) );
+                ctx.SetViewport( rhi::ViewportState{}
+                    .AddViewport( rhi::Viewport( as<f32>( first.x ), as<f32>( last.x ), as<f32>( first.y ), as<f32>( last.y ), 0.0f, 1.0f ) )
+                    .AddScissorRect( area ) );
                 ctx.Bind( pipeline );
 
                 parameters.mLight = view.mPositionRange;
                 parameters.mRecord = view.mRecord;
                 parameters.mFace = view.mFace;
-                parameters.mMapSize = as<f32>( view.mSize );
+                parameters.mMapSize = as<f32>( view.mTile.mSize );
 
                 for ( const auto &draw: draws ) {
                     if ( !isReached( draw ) ) {

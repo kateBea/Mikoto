@@ -147,6 +147,18 @@ namespace mikoto::filesystem {
         return true;
     }
 
+    auto GetFreeDriveSpace( const Path &path ) -> core::u64 {
+        std::error_code error{};
+        auto folder{ std::filesystem::absolute( path.GetPathTyped<std::filesystem::path>(), error ) };
+
+        while ( !std::filesystem::exists( folder, error ) && folder.has_relative_path() ) {
+            folder = folder.parent_path();
+        }
+
+        const auto space{ std::filesystem::space( folder, error ) };
+        return error ? 0 : static_cast<core::u64>( space.available );
+    }
+
     auto ReplaceFileContents( const Path &path, const void *data, core::usize sizeBytes ) -> bool {
         MKT_BEGIN_PROFILER();
 

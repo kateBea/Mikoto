@@ -28,6 +28,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TemporalModule.hh>
@@ -41,8 +42,6 @@
 namespace mikoto::renderer {
 
     using namespace mikoto::core;
-
-    static constexpr rhi::Format kPictureFormat{ rhi::Format::eRGBA16_FLOAT };
 
     // What a frame record says about the view's images: a shader reads only what its task declared.
     static constexpr u32 kDepthImage{ 1u << 0 };
@@ -114,6 +113,7 @@ namespace mikoto::renderer {
         UserShaderRequirements requirements{
             .mDraws = world && world->HasDrawn(),
             .mPasses = world ? world->GetPassRevision() : 0,
+            .mNeedsRays = world && eastl::any_of( world->GetPasses().begin(), world->GetPasses().end(), []( const auto &pass ) { return pass->UsesScene(); } ),
         };
 
         for ( const auto [entity, component]: registry.view<scene::PostProcessMaterialComponent>().each() ) {
@@ -297,7 +297,7 @@ namespace mikoto::renderer {
             return;
         }
 
-        effect.mPipeline = shader->GetEffectPipeline( layout->mStruct, kPictureFormat );
+        effect.mPipeline = shader->GetEffectPipeline( layout->mStruct, mPictureFormat );
 
         if ( effect.mPipeline ) {
             effects.push_back( eastl::move( effect ) );
@@ -307,6 +307,7 @@ namespace mikoto::renderer {
     // [Parameters]
 
     auto UserShaderModule::RegisterUpload( FrameGraph &graph, const UserShaderRequirements &requirements ) -> void {
+        mPictureFormat = graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat;
         if ( !requirements.IsAny() ) {
             return;
         }
@@ -505,7 +506,7 @@ namespace mikoto::renderer {
             .SetWidth( mViewSize.x )
             .SetHeight( mViewSize.y )
             .SetDimensions( rhi::TextureDimension::eTexture2D )
-            .SetFormat( kPictureFormat )
+            .SetFormat( mPictureFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource ) ) };
 
         if ( mCopyPipeline.mHandle == 0 ) {
@@ -517,7 +518,7 @@ namespace mikoto::renderer {
                 .SetDepthTest( false )
                 .SetDepthWrite( false )
                 .SetBlendEnable( false )
-                .AddColorFormat( kPictureFormat )
+                .AddColorFormat( mPictureFormat )
                 .PushShader( "UserScreenEffect_Vert.slang", FGStageType::eVertex )
                 .PushShader( "UserScreenCopy_Frag.slang", FGStageType::ePixel ) );
         }
@@ -740,7 +741,7 @@ namespace mikoto::renderer {
     }
 
     auto UserShaderModule::GetTextureFormat( const PassInstance &pass, UserPassResource resource ) const -> rhi::Format {
-        return resource.mKind == UserPassResource::Kind::eTexture ? pass.mPass->mTextures[resource.mIndex].mFormat : kPictureFormat;
+        return resource.mKind == UserPassResource::Kind::eTexture ? pass.mPass->mTextures[resource.mIndex].mFormat : mPictureFormat;
     }
 
     auto UserShaderModule::PatchTask( TransferContext &context, const PassInstance &pass, usize task ) -> void {

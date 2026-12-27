@@ -1297,6 +1297,10 @@ namespace mikoto::scene {
         return mCreation.GetProgress( rootID );
     }
 
+    auto World::GetModelExpansions() const -> eastl::vector<ModelExpansion> {
+        return mCreation.GetExpansions();
+    }
+
     auto World::HasPendingActorCommands() const -> bool {
         return mCreation.HasPending();
     }

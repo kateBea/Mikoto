@@ -54,11 +54,9 @@ ImpostorPoint EvaluateImpostorPoint( ImpostorVertex input, CameraInfo camera ) {
         discard;
     }
 
-    GeometrySceneRecord scene = LoadGeometryScene( parameters.mScene );
-    GeometryInstanceRecord instance = LoadGeometryInstanceRecord( scene, input.mSlot );
-    GeometryImpostorPlacement placement = LoadImpostorPlacement( scene, instance );
-    ImpostorRecord record = LoadBufferValue<ImpostorRecord>( parameters.mRecords, placement.mImpostor * sizeof( ImpostorRecord ) );
-    ImpostorFrame frame = GetImpostorFrame( scene, instance, input.mSlot, placement );
+    ImpostorSubject subject = LoadImpostorSubject( input.mSlot );
+    ImpostorRecord record = subject.mRecord;
+    ImpostorFrame frame = subject.mFrame;
     ImpostorCamera card = MakeImpostorCamera( normalize( input.mToCamera ) );
 
     float texels = max( length( ddx( input.mPlace ) ), length( ddy( input.mPlace ) ) ) * 0.5 * float( record.mViewResolution );

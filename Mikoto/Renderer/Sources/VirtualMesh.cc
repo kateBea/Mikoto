@@ -27,22 +27,16 @@ namespace mikoto::renderer {
 
     using namespace core;
 
-    VirtualMesh::VirtualMesh( const VirtualMeshDescription &description, eastl::vector<VirtualGroup> groups, eastl::vector<VirtualNode> nodes, VirtualMeshLinks links,
-        eastl::vector<ubyte> pages )
+    VirtualMesh::VirtualMesh( const VirtualMeshDescription &description, VirtualMeshTables tables, eastl::vector<ubyte> pages )
         : mDescription{ description },
-          mGroups{ eastl::move( groups ) },
-          mNodes{ eastl::move( nodes ) },
-          mLinks{ eastl::move( links ) },
+          mTables{ eastl::move( tables ) },
           mPages{ eastl::move( pages ) },
           mSource{ .mBytes = mPages.size() } {
     }
 
-    VirtualMesh::VirtualMesh( const VirtualMeshDescription &description, eastl::vector<VirtualGroup> groups, eastl::vector<VirtualNode> nodes, VirtualMeshLinks links,
-        const VirtualMeshSource &source )
+    VirtualMesh::VirtualMesh( const VirtualMeshDescription &description, VirtualMeshTables tables, const VirtualMeshSource &source )
         : mDescription{ description },
-          mGroups{ eastl::move( groups ) },
-          mNodes{ eastl::move( nodes ) },
-          mLinks{ eastl::move( links ) },
+          mTables{ eastl::move( tables ) },
           mSource{ source } {
     }
 
@@ -53,41 +47,45 @@ namespace mikoto::renderer {
     }
 
     auto VirtualMesh::GetCoarser( const u32 group ) const -> eastl::span<const u32> {
-        const auto first{ mLinks.mFirst[group] };
-        return { mLinks.mCoarser.data() + first, mLinks.mFirst[group + 1] - first };
+        const auto first{ mTables.mLinks.mFirst[group] };
+        return { mTables.mLinks.mCoarser.data() + first, mTables.mLinks.mFirst[group + 1] - first };
     }
 
     auto VirtualMesh::GetPageBytes( const u32 group ) const -> u32 {
-        const u64 first{ u64{ mGroups[group].mPage } * kVirtualPageAlignment };
-        const u64 last{ group + 1 < mGroups.size() ? u64{ mGroups[group + 1].mPage } * kVirtualPageAlignment : mSource.mBytes };
+        const u64 first{ u64{ mTables.mGroups[group].mPage } * kVirtualPageAlignment };
+        const u64 last{ group + 1 < mTables.mGroups.size() ? u64{ mTables.mGroups[group + 1].mPage } * kVirtualPageAlignment : mSource.mBytes };
         return static_cast<u32>( last - first );
     }
 
-    auto VirtualMesh::ReadPage( const u32 group, const eastl::span<ubyte> target ) const -> bool {
+    auto VirtualPageReader::Read( const VirtualMesh &mesh, const u32 group, const eastl::span<ubyte> target ) -> bool {
         MKT_BEGIN_PROFILER();
 
-        const u64 offset{ u64{ mGroups[group].mPage } * kVirtualPageAlignment };
-        const auto bytes{ GetPageBytes( group ) };
+        const auto &source{ mesh.GetSource() };
+        const u64 offset{ u64{ mesh.GetGroups()[group].mPage } * kVirtualPageAlignment };
+        const auto bytes{ mesh.GetPageBytes( group ) };
 
-        if ( target.size() < bytes || offset + bytes > mSource.mBytes ) {
+        if ( target.size() < bytes || offset + bytes > source.mBytes ) {
             return false;
         }
 
-        if ( !mPages.empty() ) {
-            std::memcpy( target.data(), mPages.data() + offset, bytes );
+        if ( const auto pages{ mesh.GetPages() }; !pages.empty() ) {
+            std::memcpy( target.data(), pages.data() + offset, bytes );
             return true;
         }
 
-        std::ifstream file{ mSource.mFile.GetPathTyped<std::filesystem::path>(), std::ios::binary };
-        u64 stamp{};
-        file.read( reinterpret_cast<char *>( &stamp ), sizeof( stamp ) );
+        if ( !( mPath == source.mFile ) || !mFile ) {
+            mPath = source.mFile;
+            mStamp = 0;
+            mFile = std::ifstream{ source.mFile.GetPathTyped<std::filesystem::path>(), std::ios::binary };
+            mFile.read( reinterpret_cast<char *>( &mStamp ), sizeof( mStamp ) );
+        }
 
-        if ( !file || stamp != mSource.mStamp ) {
+        if ( !mFile || mStamp != source.mStamp ) {
             return false;
         }
 
-        file.seekg( static_cast<std::streamoff>( mSource.mOffset + offset ) );
-        file.read( reinterpret_cast<char *>( target.data() ), static_cast<std::streamsize>( bytes ) );
-        return static_cast<bool>( file );
+        mFile.seekg( static_cast<std::streamoff>( source.mOffset + offset ) );
+        mFile.read( reinterpret_cast<char *>( target.data() ), static_cast<std::streamsize>( bytes ) );
+        return static_cast<bool>( mFile );
     }
 }// namespace mikoto::renderer

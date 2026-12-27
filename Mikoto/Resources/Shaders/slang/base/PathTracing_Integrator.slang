@@ -262,7 +262,7 @@ SampledSpectrum TracePathWithHitDistance(
         SampledSpectrum mediumWeight;
         uint fogMedium = kInvalidVolumeIndex;
 
-        if ( media.mCount == 0 && HasSceneMedia() ) {
+        if ( kPathVolumes && media.mCount == 0 && HasSceneMedia() ) {
             // Delta tracking takes a varying number of steps: they draw from a generator seeded by
             // two fixed sampler dimensions ( PBRT VolPathIntegrator::Li ).
             PcgRng tracking = MakeSegmentRng( random.Get1D(), random.Get1D() );
@@ -281,7 +281,7 @@ SampledSpectrum TracePathWithHitDistance(
         }
 
         // Do not run the existing planetary-air integral through glass interiors.
-        if ( HasAtmosphere() && media.mCount == 0 && ( hasSurfaceIntersection || hasMediumScatteringEvent ) ) {
+        if ( kPathAtmosphere && HasAtmosphere() && media.mCount == 0 && ( hasSurfaceIntersection || hasMediumScatteringEvent ) ) {
             AtmosphereData atmosphere = Atmosphere();
             if ( atmosphere.mView.y > 0.5 ) {
                 float3 planetOrigin = GetAtmosphereWorldOrigin( atmosphere, origin );

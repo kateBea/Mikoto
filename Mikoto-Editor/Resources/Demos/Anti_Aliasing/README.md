@@ -1,6 +1,6 @@
 # Anti-aliasing
 
-Five things whose edges are hard to draw, and five ways to smooth them.
+Five things whose edges are hard to draw, and seven ways to smooth them.
 
 Press Play, walk with WASD and switch *Anti-aliasing* under *Try it*. Stand still first, then walk past: a method can look good in one and bad in the other.
 
@@ -32,6 +32,8 @@ Temporal has to know where each point was a frame ago. If it is wrong, a wheel l
 |---|---|---|
 | MSAA | the edges of meshes, also in a still picture | memory and time with every triangle; draws forward |
 | Temporal | everything | a fixed time; a little sharpness |
+| DLAA | everything, by NVIDIA's network; Temporal on other cards | more time than Temporal, less sharpness lost |
+| SMAA | the edges it sees in the finished picture | very little; wires and glints still flicker |
 
 *Project Settings > Renderer* has the choice for your game, and `GameSettings.AntiAliasing` gives it to players.
 

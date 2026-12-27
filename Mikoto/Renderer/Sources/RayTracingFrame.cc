@@ -56,6 +56,9 @@ namespace mikoto::renderer {
     using namespace rhi;
     using namespace scene;
 
+    // How far the exposure moves before path tracing starts over for unlit surfaces.
+    static constexpr f32 kUnlitToleranceStops{ 0.1f };
+
     auto RayTracingModule::AppendSceneBytes( eastl::vector<ubyte> &data, const void *source, usize size ) -> void {
         if ( size == 0 ) {
             return;
@@ -67,7 +70,7 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::IsOcclusionActive() const -> bool {
-        return ( !mTracePassUsesPathTracing && mConfiguration.mAmbientOcclusionEnabled ) || mAmbientOcclusionDebugEnabled;
+        return mTracePassTracesOcclusion && ( ( !mTracePassUsesPathTracing && mConfiguration.mAmbientOcclusionEnabled ) || mAmbientOcclusionDebugEnabled );
     }
 
     auto RayTracingModule::PrepareGeometryUpload( TransferContext &context ) -> void {
@@ -100,10 +103,22 @@ namespace mikoto::renderer {
         }
     }
 
-    auto RayTracingModule::PrepareFrameUpload( TransferContext &context ) -> void {
-        MKT_BEGIN_PROFILER();
+    auto RayTracingModule::PrepareSceneUpload( TransferContext &context ) -> void {
+        const auto &scene{ mSharedRay->mPackedScene };
+        eastl::vector<u32> textures{};
+        textures.reserve( scene.mTextures.size() );
 
-        auto data{ ResolveSceneTextures( context ) };
+        for ( const auto &texture: scene.mTextures ) {
+            textures.push_back( context.GetExternalSRV( texture ) );
+        }
+
+        // Graphs load textures of their own, which may arrive in any frame.
+        if ( !mSceneUpload.mIsPending && scene.mGraphPrograms.empty() && mSceneUpload.mGeometryRevision == mSharedRay->mGeometryRevision &&
+             mSceneUpload.mAddress == context.GetAddress( mSceneDataBuffer ) && mSceneUpload.mTextures == textures ) {
+            return;
+        }
+
+        auto data{ ResolveSceneTextures( textures ) };
         mGraphParameterBytes = data.size();
         mGraphPayload.Begin();
         eastl::vector<material::MaterialGraphBinding> bindings{};
@@ -135,6 +150,18 @@ namespace mikoto::renderer {
         }
 
         mFrameUploads.Upload( mSceneDataBuffer, 0, data.data(), data.size() );
+        mSceneUpload = SceneUpload{
+            .mGeometryRevision = mSharedRay->mGeometryRevision,
+            .mAddress = context.GetAddress( mSceneDataBuffer ),
+            .mTextures = eastl::move( textures ),
+            .mIsPending = true,
+        };
+    }
+
+    auto RayTracingModule::PrepareFrameUpload( TransferContext &context ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        PrepareSceneUpload( context );
         mFrameUploads.UploadValue( mViewEffectsBuffer, 0, mViewEffects );
         PrepareDenoiserUpload( context );
         PrepareRestirUpload( context );
@@ -231,27 +258,19 @@ namespace mikoto::renderer {
         mDenoiserData.mPreviousViewProjection = mHasLastFrame ? mLastViewProjection : mDenoiserData.mViewProjection;
         mDenoiserData.mPreviousViewDepth = mHasLastFrame ? mLastViewDepth : mDenoiserData.mViewDepth;
         mDenoiserData.mJitter = float4{ mTracePassUsesPathTracing ? GetFilmJitter() : float2{}, mHasLastFrame ? 1.0f : 0.0f, 0.0f };
-        mDenoiserData.mOptions = uint4{ mDenoiserSettings.mFollowsClearSurfaces ? 1u : 0u, 0u, 0u, 0u };
+        mDenoiserData.mOptions = uint4{ mDenoiserSettings.mFollowsClearSurfaces ? 1u : 0u, GetSparsePattern(), 0u, 0u };
         mDenoiserData.mLightProbes = mTracePassFindsLightChange ? context.GetAddress( mLightProbes ) : 0;
         mDenoiserData.mHasLightProbes = mHasLightProbes && mHasLastFrame ? 1u : 0u;
         mFrameUploads.UploadValue( mDenoiserDataBuffer, 0, mDenoiserData );
     }
 
-    auto RayTracingModule::ResolveSceneTextures( TransferContext &context ) -> eastl::vector<ubyte> {
-        // Keep local texture indices in the cached scene. Resolve graph descriptors each frame.
-        eastl::vector<u32> textureIndices{};
-        textureIndices.reserve( mSharedRay->mPackedScene.mTextures.size() );
-
-        for ( const auto &texture: mSharedRay->mPackedScene.mTextures ) {
-            textureIndices.push_back( context.GetExternalSRV( texture ) );
-        }
-
+    auto RayTracingModule::ResolveSceneTextures( const eastl::span<const u32> textures ) const -> eastl::vector<ubyte> {
         auto data{ mSharedRay->mPackedScene.mSceneData };
         SceneHeader header{};
         std::memcpy( &header, data.data(), sizeof( header ) );
 
         const auto resolve{ [&]( i32 index ) -> i32 {
-            return index < 0 ? kInvalidTextureIndex : as<i32>( textureIndices.at( as<usize>( index ) ) );
+            return index < 0 ? kInvalidTextureIndex : as<i32>( textures[as<usize>( index )] );
         } };
 
         header.mEnvironmentIndex = resolve( header.mEnvironmentIndex );
@@ -262,7 +281,7 @@ namespace mikoto::renderer {
             header.mFaceOffset = as<u32>( data.size() );
 
             for ( usize face{}; face < mEnvironmentFaces.size(); ++face ) {
-                const auto descriptor{ textureIndices.at( firstFace + face ) };
+                const auto descriptor{ textures[firstFace + face] };
                 AppendSceneBytes( data, &descriptor, sizeof( descriptor ) );
             }
         }
@@ -351,10 +370,11 @@ namespace mikoto::renderer {
         mFrameConstants.mSamplingImages = glm::uvec4{ adaptive ? context.GetUAV( mSampleStatistics ) : 0u, 0u, 0u, 0u };
         mFrameConstants.mShadowCatcher = glm::vec4{ mTracePassUsesPathTracing && mConfiguration.mShadowCatcherEnabled ? 1.0f : 0.0f,
             mConfiguration.mShadowCatcherHeight, 0.0f, 0.0f };
-        mFrameConstants.mOptions = glm::uvec4{ mTracePassWritesFrame ? 0u : mAccumulatedRadianceSamples, mConfiguration.mShadowsEnabled ? mConfiguration.mShadowSamplesPerFrame : 0u,
+        mFrameConstants.mOptions = glm::uvec4{ mTracePassWritesFrame ? 0u : mAccumulatedRadianceSamples, TracesDirectLight( mConfiguration ) && !SamplesLamps() ? mConfiguration.mShadowSamplesPerFrame : 0u,
             ( mConfiguration.mReflectionsEnabled ? kHybridReflectionsOption : 0u ) |
                 ( mConfiguration.TracesIndirectLight() ? kHybridGiOption : 0u ) |
-                ( mHybridShadowHistoryValid ? kHybridShadowHistoryOption : 0u ),
+                ( mHybridShadowHistoryValid ? kHybridShadowHistoryOption : 0u ) |
+                ( mSunShadowPipeline.mHandle != 0 ? kHybridWithoutSunsOption : 0u ),
             mTracePassUsesPathTracing ? mConfiguration.mPathMaxSamples : mConfiguration.mReflectionMaxBounces };
     }
 
@@ -389,6 +409,14 @@ namespace mikoto::renderer {
             };
         }
 
+        // Path tracing averages frames: what follows the exposure keeps its light until the exposure is visibly another one.
+        const f32 unlitLight{ 1.0f / mExposure };
+        const bool averages{ mConfiguration.mPathTracingEnabled && mGeometry && mGeometry->FollowsExposure() };
+
+        if ( !averages || std::abs( std::log2( unlitLight / mFrameConstants.mUnlitLight ) ) > kUnlitToleranceStops ) {
+            mFrameConstants.mUnlitLight = unlitLight;
+        }
+
         // Camera, lens and transport changes invalidate the radiance averaged into this view.
         u64 viewHash{ kRevisionHashSeed };
         Hash( viewHash, inverse );
@@ -396,6 +424,7 @@ namespace mikoto::renderer {
         Hash( viewHash, mConfiguration.mPathTracingEnabled );
         Hash( viewHash, mConfiguration.mSpectralRenderingEnabled );
         Hash( viewHash, mConfiguration.mShadowsEnabled );
+        Hash( viewHash, SamplesLamps() );
         Hash( viewHash, mConfiguration.mReflectionsEnabled );
         Hash( viewHash, mConfiguration.TracesIndirectLight() );
         Hash( viewHash, mConfiguration.mShadowSamplesPerFrame );
@@ -407,6 +436,10 @@ namespace mikoto::renderer {
         Hash( viewHash, mViewEffects.mLens );
         Hash( viewHash, mFrameConstants.mShutterInverseViewProjection );
         Hash( viewHash, mFrameConstants.mShutter );
+
+        if ( averages ) {
+            Hash( viewHash, mFrameConstants.mUnlitLight );
+        }
 
         // A denoiser with a memory gathers samples over frames: while the view moves, one per pixel is enough.
         const bool temporalDenoising{ mDenoiserSettings.HasMemory() };

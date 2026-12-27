@@ -67,6 +67,10 @@ namespace mikoto::scripting {
         eBouncedLight,
         eNoise,          /**< the traced picture before it is cleaned */
         eMotion,
+        eShadowTexels,   /**< how large a shadow map's texels look */
+        eKeptShadows,    /**< which shadow maps this frame drew and which it kept */
+        eLampShadows,    /**< the maps of all lamps */
+        eExposureColors, /**< a color per stop around middle grey */
     };
 
     /** How a running game draws its picture. */
@@ -79,6 +83,8 @@ namespace mikoto::scripting {
 
         // Light.
         bool mVirtualShadowMaps{};
+        bool mContactShadows{ true };
+        bool mSampledLamps{};
         bool mRayTracedReflections{};
         GameIndirectLight mIndirectLight{ GameIndirectLight::eEnvironment };
         GameFogQuality mFogQuality{ GameFogQuality::eMedium };
@@ -88,6 +94,7 @@ namespace mikoto::scripting {
         GameDenoiser mDenoiser{ GameDenoiser::eOff };
 
         GameTemporalQuality mTemporalQuality{ GameTemporalQuality::eHigh };
+        core::f32 mMotionBlur{}; /**< degrees of the shutter, 0 for none */
         GameRenderView mView{ GameRenderView::ePicture };
 
         auto operator==( const GameRenderingValues & ) const -> bool = default;

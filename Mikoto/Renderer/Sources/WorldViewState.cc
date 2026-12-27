@@ -36,7 +36,7 @@ namespace mikoto::renderer {
         if ( key.mPathTracing ) {
             mPathTracing = eastl::make_unique<PathTracingModule>( mTraceDimensions );
         }
-        else if ( key.mRayTracingPipelines ) {
+        else if ( key.mTracesRays ) {
             mRayTracingPass = eastl::make_unique<RayTracingModule>( mTargetResolution );
         }
     }

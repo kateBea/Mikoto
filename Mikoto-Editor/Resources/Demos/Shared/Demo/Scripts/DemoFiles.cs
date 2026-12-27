@@ -20,6 +20,8 @@ using Mikoto;
 internal static partial class DemoFiles
 {
     private const string Readme = "README.md";
+    private const string FlightMark = "/flight";
+    private const char LastAscii = '\x7F';
     private const int LongestLicense = 4000;
 
     private static readonly string[] ScriptExtensions = [".cs", ".lua", ".luau", ".cpp", ".hh"];
@@ -33,19 +35,44 @@ internal static partial class DemoFiles
 
     private static string FolderName => Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Application.ProjectPath)));
 
-    /// <summary>The README's first heading, or the folder's name.</summary>
+    private static string ReadmeFile => Path.Combine(Application.ProjectPath, Readme);
+
+    /// <summary>The README in the interface's language; it lies beside the English one, such as README.es.md.</summary>
+    private static string TranslationFile => Path.ChangeExtension(ReadmeFile, $".{Application.Language}.md");
+
+    /// <summary>The first heading of the guide that shows, or the folder's name.</summary>
     internal static string ReadTitle()
     {
-        string readme = Path.Combine(Application.ProjectPath, Readme);
-        string? heading = File.Exists(readme) ? File.ReadLines(readme).FirstOrDefault(line => line.StartsWith("# ", StringComparison.Ordinal)) : null;
-        return heading?[2..].Trim() ?? FolderName.Replace('_', ' ');
+        string shown = File.Exists(TranslationFile) ? TranslationFile : ReadmeFile;
+        return ReadHeadings(shown).FirstOrDefault() ?? FolderName.Replace('_', ' ');
     }
 
-    internal static bool WasGuideSeen() => File.Exists(MemoryFile) && File.ReadLines(MemoryFile).Contains(FolderName);
-
-    internal static void RememberGuide()
+    /// <summary>A heading of the English guide as the shown one has it: both have the same headings in the same order.</summary>
+    internal static string TranslateHeading(string heading)
     {
-        if (WasGuideSeen())
+        if (!File.Exists(TranslationFile))
+        {
+            return heading;
+        }
+
+        int index = ReadHeadings(ReadmeFile).IndexOf(heading);
+        List<string> translated = ReadHeadings(TranslationFile);
+        return index >= 0 && index < translated.Count ? translated[index] : heading;
+    }
+
+    internal static bool WasGuideSeen() => IsRemembered(FolderName);
+
+    internal static bool WasFlightSeen() => IsRemembered(FolderName + FlightMark);
+
+    internal static void RememberGuide() => Remember(FolderName);
+
+    internal static void RememberFlight() => Remember(FolderName + FlightMark);
+
+    private static bool IsRemembered(string mark) => File.Exists(MemoryFile) && File.ReadLines(MemoryFile).Contains(mark);
+
+    private static void Remember(string mark)
+    {
+        if (IsRemembered(mark))
         {
             return;
         }
@@ -53,12 +80,12 @@ internal static partial class DemoFiles
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(MemoryFile)!);
-            File.AppendAllText(MemoryFile, FolderName + Environment.NewLine);
+            File.AppendAllText(MemoryFile, mark + Environment.NewLine);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // Then the guide opens again next time.
-            Mikoto.Debug.LogWarning($"The demo can't remember its guide: {error.Message}");
+            // Then it shows again next time.
+            Mikoto.Debug.LogWarning($"The demo can't remember what was seen: {error.Message}");
         }
     }
 
@@ -95,8 +122,51 @@ internal static partial class DemoFiles
     /// <summary>Opens a file with the program that the system has for it.</summary>
     internal static void Open(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
-    /// <summary>The id a heading has in the guide: letters and digits in lower case, dashes between words.</summary>
-    internal static string GetHeadingId(string heading) => NoWord().Replace(heading.ToLowerInvariant(), "-").Trim('-');
+    /// <summary>The id a heading has in the guide: letters and digits in lower case, dashes between words. Letters of other
+    /// alphabets stay as they are.</summary>
+    internal static string GetHeadingId(string heading)
+    {
+        StringBuilder id = new();
+
+        foreach (char letter in heading)
+        {
+            if (letter > LastAscii)
+            {
+                id.Append(letter);
+            }
+            else if (char.IsAsciiLetterOrDigit(letter))
+            {
+                id.Append(char.ToLowerInvariant(letter));
+            }
+            else if (id.Length > 0 && id[^1] != '-')
+            {
+                id.Append('-');
+            }
+        }
+
+        return id.ToString().TrimEnd('-');
+    }
+
+    // Without what stands in code, where a # begins a comment.
+    private static List<string> ReadHeadings(string path)
+    {
+        List<string> headings = [];
+        bool isCode = false;
+
+        foreach (string line in File.Exists(path) ? File.ReadLines(path) : [])
+        {
+            if (line.StartsWith("```", StringComparison.Ordinal))
+            {
+                isCode = !isCode;
+            }
+            else if (!isCode && line.StartsWith('#') && line.TrimStart('#').StartsWith(' '))
+            {
+                headings.Add(line.TrimStart('#').Trim());
+            }
+        }
+
+        return headings;
+    }
 
     private static IEnumerable<string> Enumerate() => Enumerate(Application.ProjectPath).Order(StringComparer.OrdinalIgnoreCase);
 
@@ -138,8 +208,6 @@ internal static partial class DemoFiles
     // Its lines, up to the last one: "limitations under the License."
     private static bool IsLicense(string line) => line.Contains("icense") || line.Contains("Copyright") || line.Contains("WARRANTIES") || line.Contains("agreed to in writing") || line.Trim().Length == 0;
 
-    [GeneratedRegex(@"[^\p{L}\p{N}]+")]
-    private static partial Regex NoWord();
 
     [GeneratedRegex(@"<summary>(.*?)</summary>", RegexOptions.Singleline)]
     private static partial Regex Summary();

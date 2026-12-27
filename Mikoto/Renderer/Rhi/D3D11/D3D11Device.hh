@@ -448,6 +448,7 @@ namespace mikoto::renderer::d3d11 {
         auto RunGarbageCollection() -> void override;
 
         auto WaitIdle() -> void override;
+        auto SavePipelines() -> void override;
 
         auto DumpErrorMessages() -> void;
 

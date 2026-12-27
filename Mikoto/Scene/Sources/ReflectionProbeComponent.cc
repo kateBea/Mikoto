@@ -49,5 +49,6 @@ namespace mikoto::scene {
         mNearPlane = std::max( mNearPlane, kReflectionProbeMinSize );
         mFarPlane = std::max( mFarPlane, mNearPlane + kMinPlaneGap );
         mIntensity = std::max( mIntensity, 0.0f );
+        mSkyVisibility = std::clamp( mSkyVisibility, 0.0f, 1.0f );
     }
 }// namespace mikoto::scene

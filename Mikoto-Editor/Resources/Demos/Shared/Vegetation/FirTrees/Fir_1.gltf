@@ -1,0 +1,352 @@
+{
+ "asset": {
+  "extras": {
+   "author": "LOLIPOP (https://sketchfab.com/lolipop_1707)",
+   "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+   "source": "https://sketchfab.com/3d-models/realistic-fir-trees-pack-lods-gameready-f58e8b6d733e4b0586e5b7db847b89e7",
+   "title": "Realistic fir trees pack (LODS, gameready)"
+  },
+  "generator": "Sketchfab-0.13.0; one tree of scene.gltf",
+  "version": "2.0"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Fir 1 trunk",
+   "mesh": 0
+  },
+  {
+   "name": "Fir 1 needles",
+   "mesh": 1
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Fir 1 trunk",
+   "primitives": [
+    {
+     "attributes": {
+      "NORMAL": 0,
+      "POSITION": 1,
+      "TANGENT": 2,
+      "TEXCOORD_0": 3
+     },
+     "indices": 4,
+     "material": 0,
+     "mode": 4
+    }
+   ]
+  },
+  {
+   "name": "Fir 1 needles",
+   "primitives": [
+    {
+     "attributes": {
+      "NORMAL": 5,
+      "POSITION": 6,
+      "TANGENT": 7,
+      "TEXCOORD_0": 8
+     },
+     "indices": 9,
+     "material": 1,
+     "mode": 4
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "extensions": {
+    "KHR_materials_specular": {
+     "specularColorFactor": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "specularFactor": 0.14476234594238763
+    }
+   },
+   "name": "Bark_Mat",
+   "normalTexture": {
+    "index": 0
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 1
+    },
+    "metallicFactor": 0.027685976906980946,
+    "metallicRoughnessTexture": {
+     "index": 2
+    }
+   }
+  },
+  {
+   "alphaMode": "MASK",
+   "doubleSided": true,
+   "extensions": {
+    "KHR_materials_specular": {
+     "specularColorFactor": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "specularFactor": 0.09600029257232022
+    }
+   },
+   "name": "Brunches_Mat",
+   "normalTexture": {
+    "index": 3
+   },
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 4
+    },
+    "metallicFactor": 0.0,
+    "metallicRoughnessTexture": {
+     "index": 5
+    }
+   },
+   "alphaCutoff": 0.45
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 1864,
+   "type": "VEC3",
+   "min": [
+    -0.9989730401632246,
+    -0.9997442778352269,
+    -0.9999891897010578
+   ],
+   "max": [
+    0.9999544620406602,
+    0.9999904227872716,
+    0.9999931636660039
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 1864,
+   "type": "VEC3",
+   "min": [
+    -1.3210650387168288,
+    1.6292067552822276e-06,
+    3.6498601286026684
+   ],
+   "max": [
+    0.9300149471309416,
+    8.763107621029992,
+    6.369640069989281
+   ]
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 1864,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 3,
+   "byteOffset": 94192,
+   "componentType": 5126,
+   "count": 1864,
+   "max": [
+    3.2574799060821533,
+    27.292299270629883
+   ],
+   "min": [
+    -0.96219801902771,
+    -0.9815999865531921
+   ],
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 4,
+   "byteOffset": 155628,
+   "componentType": 5125,
+   "count": 7461,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 4150,
+   "type": "VEC3",
+   "min": [
+    -0.9991324851861175,
+    -0.9806904009071042,
+    -0.9999728120356656
+   ],
+   "max": [
+    0.9996766153452318,
+    0.9702438541277202,
+    0.999772123031483
+   ]
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 4150,
+   "type": "VEC3",
+   "min": [
+    -2.625225008460319,
+    0.09139134844043058,
+    2.482220230136205
+   ],
+   "max": [
+    2.625225008460319,
+    9.30864747130432,
+    7.517779546346249
+   ]
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5126,
+   "count": 4150,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 3,
+   "byteOffset": 109104,
+   "componentType": 5126,
+   "count": 4150,
+   "max": [
+    0.9938240051269531,
+    0.9910929799079895
+   ],
+   "min": [
+    0.01715420000255108,
+    0.0
+   ],
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 4,
+   "byteOffset": 185472,
+   "componentType": 5125,
+   "count": 12438,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 6275352,
+   "byteLength": 22368
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6252984,
+   "byteLength": 22368
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6297720,
+   "byteLength": 29824
+  },
+  {
+   "buffer": 0,
+   "byteLength": 820192,
+   "byteOffset": 1331832,
+   "byteStride": 8,
+   "name": "floatBufferViews",
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteLength": 1331832,
+   "name": "floatBufferViews",
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6377344,
+   "byteLength": 49800
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6327544,
+   "byteLength": 49800
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6427144,
+   "byteLength": 66400
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "scene.bin",
+   "byteLength": 8050664
+  }
+ ],
+ "extensionsUsed": [
+  "KHR_materials_specular"
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987,
+   "wrapS": 10497,
+   "wrapT": 10497
+  }
+ ],
+ "textures": [
+  {
+   "sampler": 0,
+   "source": 0
+  },
+  {
+   "sampler": 0,
+   "source": 1
+  },
+  {
+   "sampler": 0,
+   "source": 2
+  },
+  {
+   "sampler": 0,
+   "source": 3
+  },
+  {
+   "sampler": 0,
+   "source": 4
+  },
+  {
+   "sampler": 0,
+   "source": 5
+  }
+ ],
+ "images": [
+  {
+   "uri": "textures/Bark_Mat_normal.png"
+  },
+  {
+   "uri": "textures/Bark_Mat_baseColor.png"
+  },
+  {
+   "uri": "textures/Bark_Mat_metallicRoughness.png"
+  },
+  {
+   "uri": "textures/Brunches_Mat_normal.png"
+  },
+  {
+   "uri": "textures/Brunches_Mat_baseColor.png"
+  },
+  {
+   "uri": "textures/Brunches_Mat_metallicRoughness.png"
+  }
+ ]
+}

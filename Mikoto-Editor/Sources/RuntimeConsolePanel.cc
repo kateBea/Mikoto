@@ -44,6 +44,7 @@ namespace mikoto::editor {
 
     static constexpr core::usize kCommandHistoryCapacity{ 100 };
     static constexpr float kLogRowPadding{ 8.0f };
+    static constexpr float kToolbarIconsAfterSearch{ 4.0f };
     static constexpr float kCompactMetadataWidth{ 400.0f };
     static constexpr float kMinimalMetadataWidth{ 280.0f };
     static constexpr float kMessageDetailsWidth{ 680.0f };
@@ -422,7 +423,7 @@ namespace mikoto::editor {
         }
         if ( !narrow ) {
             ImGui::SameLine();
-            const float reserved{ 3.0f * ( ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x ) };
+            const float reserved{ kToolbarIconsAfterSearch * ( ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x ) };
             if ( mFocusSearch ) {
                 ImGui::SetKeyboardFocusHere();
                 mFocusSearch = false;
@@ -436,6 +437,10 @@ namespace mikoto::editor {
                  mPaused ? "runtime_console_resume_display" : "runtime_console_pause_display", mPaused ) ) {
             mPaused = !mPaused;
         }
+        ImGui::SameLine();
+        ImGui::BeginDisabled( mVisibleMessageCount == 0 );
+        mCopyVisibleRequested |= ConsoleIconButton( "ConsoleCopy", ICON_MD_CONTENT_COPY, "runtime_console_copy_visible" );
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if ( ConsoleIconButton( "ConsoleClear", ICON_MD_DELETE_SWEEP, "runtime_console_clear_shortcut" ) ) {
             ClearConsole();

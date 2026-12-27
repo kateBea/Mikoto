@@ -28,6 +28,7 @@
 #include "base/Material_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 #include "base/SurfaceGuides.slang"
+#include "base/SurfaceMotion.slang"
 #include "base/Temporal_Helpers.slang"
 #include "base/VisibilityBuffer_Helpers.slang"
 
@@ -45,69 +46,6 @@ MKT_DECLARE_PUSH_CONSTANT( MotionParameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) textures;
 MKT_DECLARE_TEXTURE_SRV( Texture2D<uint2> ) visibility;
 MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float4> ) images;
-
-// How far the picture's depth may be off a mesh's distance and still be that mesh: a share of the
-// distance, and steps of the depth buffer.
-static const float kMeshDistanceTolerance = 1e-3;
-static const float kDepthSteps = 4.0;
-static const float kDepthEpsilon = 5.97e-8;
-static const float kSmallestArea = 1e-20;
-
-float4x4 LoadPreviousTransform( TemporalFrame frame, uint slot ) {
-    uint64_t rows = frame.mPreviousTransforms + uint64_t( slot ) * 3 * sizeof( float4 );
-    return float4x4( LoadBufferValue<float4>( rows, 0 ), LoadBufferValue<float4>( rows, sizeof( float4 ) ),
-        LoadBufferValue<float4>( rows, 2 * sizeof( float4 ) ), float4( 0.0, 0.0, 0.0, 1.0 ) );
-}
-
-// Barycentrics of a point in a triangle's plane.
-float3 GetBarycentrics( float3 a, float3 b, float3 c, float3 p ) {
-    float3 normal = cross( b - a, c - a );
-    float area = dot( normal, normal );
-    if ( area < kSmallestArea ) {
-        return float3( 1.0, 0.0, 0.0 );
-    }
-
-    float v = dot( cross( p - a, c - a ), normal ) / area;
-    float w = dot( cross( b - a, p - a ), normal ) / area;
-    return float3( 1.0 - v - w, v, w );
-}
-
-// How far the mesh under the pixel moved this point since the last frame, less the move back.
-float3 GetMeshStep( TemporalFrame frame, VisibilitySample visible, float3 world ) {
-    GeometrySceneRecord scene = LoadGeometryScene( frame.mScene );
-    GeometryInstance current = LoadVisibleInstance( scene, visible.mSlot, visible.mTriangle );
-    GeometryInstance previous = current;
-    previous.mTransform = LoadPreviousTransform( frame, visible.mSlot );
-
-    GeometryInstanceRecord record = LoadGeometryInstanceRecord( scene, visible.mSlot );
-    bool isBending = current.mFoliageMotion.x > 0.0;
-    if ( isBending ) {
-        previous.mFoliageWind = LoadBufferValue<float4>( scene.mWind, ( frame.mWindCount + record.mWind - 1 ) * sizeof( float4 ) );
-    }
-
-    // The deformation cache keeps the last positions behind the positions and normals.
-    bool isDeformed = current.mSkinnedPositions != 0;
-    if ( isDeformed ) {
-        previous.mSkinnedPositions = current.mSkinnedPositions + uint64_t( current.mVertexCount ) * 2 * sizeof( float4 );
-    }
-
-    float4x4 step = previous.mTransform - current.mTransform;
-    bool isMoved = any( step[0] != 0.0 ) || any( step[1] != 0.0 ) || any( step[2] != 0.0 );
-    if ( !isMoved && !isBending && !isDeformed ) {
-        return float3( 0.0 );
-    }
-
-    uint3 corners = LoadGeometryTriangle( current, visible.mTriangle );
-    float3 now[3];
-    float3 before[3];
-    for ( uint corner = 0; corner < 3; ++corner ) {
-        now[corner] = ApplySkinningPosition( PullDepthVertex( current, corners[corner] ), current ).xyz;
-        before[corner] = ApplySkinningPosition( PullDepthVertex( previous, corners[corner] ), previous ).xyz;
-    }
-
-    float3 weights = GetBarycentrics( now[0], now[1], now[2], world );
-    return weights.x * ( before[0] - now[0] ) + weights.y * ( before[1] - now[1] ) + weights.z * ( before[2] - now[2] );
-}
 
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
@@ -135,12 +73,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         previous += frame.mCameraStep.xyz;
 
         float meshDistance = textures[parameters.mMeshDistance].Load( int3( pixel, 0 ) ).r;
-        float nearPlane = camera.mPlanes.x;
-        float farPlane = camera.mPlanes.y;
-        float tolerance = distance * kMeshDistanceTolerance +
-            distance * distance * ( farPlane - nearPlane ) / ( nearPlane * farPlane ) * kDepthEpsilon * kDepthSteps;
-
-        if ( parameters.mHasVisibility != 0 && meshDistance > 0.0 && abs( meshDistance - distance ) <= tolerance ) {
+        if ( parameters.mHasVisibility != 0 && IsMeshInFront( camera, distance, meshDistance ) ) {
             uint2 visible = visibility[parameters.mVisibility].Load( int3( pixel, 0 ) );
 
             // The ground and far cards are no meshes, and stand still.

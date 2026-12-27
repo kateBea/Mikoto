@@ -270,6 +270,12 @@ namespace mikoto::renderer {
         return *this;
     }
 
+    auto FGPipelineDescription::SetDepthClamp( bool value ) -> FGPipelineDescription & {
+        MKT_BEGIN_PROFILER();
+        mEnableDepthClamp = value;
+        return *this;
+    }
+
     auto FGPipelineDescription::SetDepthFormat( renderer::rhi::Format format ) -> FGPipelineDescription & {
         MKT_BEGIN_PROFILER();
         mDepthFormat = format;
@@ -357,7 +363,7 @@ namespace mikoto::renderer {
 
         // If you specify initial data it means you to copy it to this
         // resource which means it must support being a copy Dest resource
-        SetUsage( renderer::rhi::BufferUsageFlagsBits::CopyDest );
+        mBufferUsageFlags |= renderer::rhi::BufferUsageFlagsBits::CopyDest;
 
         return *this;
     }

@@ -173,6 +173,9 @@ namespace mikoto::renderer {
         auto SetLodSettings( const MeshLodSettings &settings ) -> void;
         auto SetVirtualMesh( core::Ref<VirtualMesh> mesh ) -> void;
 
+        /** Widens the bounds, for a mesh that stands in for a larger one. Before anyone draws it. */
+        auto EncloseBounds( const core::float3 &low, const core::float3 &high ) -> void;
+
         /** The mesh from one of its levels on, with only the vertices those draw. Bounds and clusters stay the full mesh's. */
         MKT_NODISCARD auto CreateFromLevel( core::usize level ) const -> core::RefConst<MeshRenderData>;
 
@@ -207,6 +210,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsSkinned() const -> bool;
         /** The same mesh as clusters, where the model asks for virtual geometry; else nothing. */
         MKT_NODISCARD auto GetVirtualMesh() const -> const core::Ref<VirtualMesh> &;
+        /** Whether this is only a coarse version of what its clusters show ( asset::StandInSettings ). */
+        MKT_NODISCARD auto IsStandIn() const -> bool;
 
         ~MeshRenderData() override = default;
 

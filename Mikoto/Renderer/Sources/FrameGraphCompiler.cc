@@ -23,7 +23,6 @@
 #include <Core/Exception.hh>
 
 #include <Memory/HeapAllocator.hh>
-#include <Memory/HeapAllocator.hh>
 
 #include <Threading/TaskService.hh>
 
@@ -34,21 +33,19 @@ namespace mikoto::renderer {
 
     FGCompiler::FGCompiler( rhi::IGpuDevice* device )
         : mDevice{ device } {
-        if ( !mDevice ) {
-            MKT_THROW_INVALID_ARGUMENT( "Frame graph compiler requires a GPU device." );
-        }
+        MKT_ASSERT( mDevice, "Frame graph compiler requires a GPU device." );
     }
 
     auto FGCompiler::Compile( FrameGraph& graph ) -> core::Ref<FGExecutionPlan> {
-
         MKT_BEGIN_PROFILER();
+
         const memory::AllocationScope allocations{ "Renderer/FrameGraph" };
 
         if ( !graph.mNodeControl ) {
             MKT_THROW_INVALID_ARGUMENT( "Frame graph compiler requires node control." );
         }
 
-        mGraph = &graph;
+        mGraph = MKT_ADDRESSOF( graph );
         mNodeControl = graph.mNodeControl.get();
         mResources = graph.mResourceManager.get();
         mExecutionPlan = core::Ref<FGExecutionPlan>::New();
@@ -203,8 +200,8 @@ namespace mikoto::renderer {
     }
 
     auto FGCompiler::BuildNodeEdges() -> void {
-
         MKT_BEGIN_PROFILER();
+
         // Compilation may be repeated after editing the graph.
         for ( auto& [name, pass]: mNodeControl->mNodes ) {
             pass.mSuccessors.clear();
@@ -234,9 +231,10 @@ namespace mikoto::renderer {
         auto& passesMap{ mNodeControl->mNodes };
         const auto& passOrder{ mNodeControl->mPassOrder };
 
+        eastl::vector<core::usize> ready{};
         ankerl::unordered_dense::map<eastl::string, core::u32> inDegrees{};
         ankerl::unordered_dense::map<eastl::string, core::usize> registration{};
-        eastl::vector<core::usize> ready{};
+
         const auto readyOrder{ []( core::usize left, core::usize right ) {
             return left > right;
         } };

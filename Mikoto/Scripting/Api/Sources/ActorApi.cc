@@ -310,7 +310,7 @@ namespace mikoto::scripting::api {
     static auto ReadBehaviourFields( scene::Actor &self, const eastl::string_view className, const eastl::string_view field ) -> nlohmann::json {
         const auto &slot{ RequireBehaviourSlot( self, className ) };
         const auto text{ RequireBehaviours().ReadFields( ScriptContext::GetActorId( self ), slot ) };
-        auto fields{ nlohmann::json::parse( text.c_str(), nullptr, false ) };
+        auto fields = nlohmann::json::parse( text.c_str(), nullptr, false );
 
         if ( !fields.is_object() || !fields.contains( std::string{ field.data(), field.size() } ) ) {
             ThrowScriptError( std::string{ "the behaviour '" } + std::string{ className.data(), className.size() } + "' has no saved field called '" + std::string{ field.data(), field.size() } + "'" );
@@ -321,7 +321,7 @@ namespace mikoto::scripting::api {
 
     template<typename Value>
     static auto ReadBehaviourField( scene::Actor &self, const eastl::string_view className, const eastl::string_view field, bool ( nlohmann::json::*isKind )() const noexcept ) -> Value {
-        const auto fields{ ReadBehaviourFields( self, className, field ) };
+        const auto fields = ReadBehaviourFields( self, className, field );
         const auto &value{ fields[std::string{ field.data(), field.size() }] };
 
         if ( !( value.*isKind )() ) {
@@ -333,7 +333,7 @@ namespace mikoto::scripting::api {
 
     template<typename Value>
     static auto WriteBehaviourField( scene::Actor &self, const eastl::string_view className, const eastl::string_view field, const Value &value ) -> void {
-        auto fields{ ReadBehaviourFields( self, className, field ) };
+        auto fields = ReadBehaviourFields( self, className, field );
         fields[std::string{ field.data(), field.size() }] = value;
 
         const auto slot{ RequireBehaviourSlot( self, className ).mId };

@@ -254,6 +254,16 @@ namespace mikoto::editor {
         }
     }
 
+    // It starts with the settings that every view starts with. The project's come afterwards, and what they need is
+    // built while the editor goes on: ray tracing can take long.
+    static auto PrepareRenderer( ISceneRenderer &renderer ) -> bool {
+        if ( !renderer.IsRenderAvailable() ) {
+            renderer.Initialize();
+        }
+
+        return renderer.IsRenderAvailable();
+    }
+
     auto EditorPlaySession::RenderGuests( renderer::SceneRenderSettings settings ) -> void {
         // The numbers over the picture are the first view's.
         settings.mView.mInfoOverlay = false;
@@ -264,16 +274,11 @@ namespace mikoto::editor {
                 continue;
             }
 
-            guest->mRenderer->ApplySettings( settings );
-
-            if ( !guest->mRenderer->IsRenderAvailable() ) {
-                guest->mRenderer->Initialize();
-
-                if ( !guest->mRenderer->IsRenderAvailable() ) {
-                    continue;
-                }
+            if ( !PrepareRenderer( *guest->mRenderer ) ) {
+                continue;
             }
 
+            guest->mRenderer->ApplySettings( settings );
             guest->mCamera.SetViewportSize( guest->mSize.x, guest->mSize.y );
             guest->mRenderer->PrepareView( { .mWorld = guest->mWorld.GetPtr(), .mCamera = &guest->mCamera, .mUiTarget = guest->mWorld->GetScreen() } );
             guest->mRenderer->Render();
@@ -298,13 +303,8 @@ namespace mikoto::editor {
 
         const auto settings{ GetGameViewSettings( mContext.mEditorRenderer->GetSettings(), *mContext.mEditorState ) };
 
-        if ( !mContext.mGameRenderer->IsRenderAvailable() ) {
-            mContext.mGameRenderer->ApplySettings( settings );
-            mContext.mGameRenderer->Initialize();
-
-            if ( !mContext.mGameRenderer->IsRenderAvailable() ) {
-                return;
-            }
+        if ( !PrepareRenderer( *mContext.mGameRenderer ) ) {
+            return;
         }
 
         // During Play the player's quality changes apply too ( GameSettings ).

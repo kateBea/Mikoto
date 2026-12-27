@@ -63,7 +63,7 @@ namespace mikoto::renderer {
             .SetHeapType( rhi::HeapType::eDeviceLocal )
             .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopyDest ) );
 
-        mWorldPipeline = graph.Create( CanvasStream::DescribePipeline( "Text_World", rhi::Format::eRGBA16_FLOAT )
+        mWorldPipeline = graph.Create( CanvasStream::DescribePipeline( "Text_World", graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .AddMacro( kGraphMacro )
             .AddMacro( kInSceneMacro )
             .SetDepthTest( true )

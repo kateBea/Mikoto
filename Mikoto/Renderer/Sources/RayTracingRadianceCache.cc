@@ -117,12 +117,14 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterRadianceCachePasses( FrameGraph &graph, const bool atmosphere ) -> void {
-        const auto createPipeline{ [&graph]( cstr name, cstr pass ) {
-            return graph.Create( FGPipelineDescription{}
-                .SetName( name )
+        const auto createPipeline{ [this, &graph]( cstr name, cstr pass ) {
+            FGPipelineDescription pipeline{};
+            pipeline.SetName( name )
                 .SetPipelineType( PipelineType::eCompute )
                 .PushShader( kRadianceCacheShader, FGStageType::eCompute )
-                .AddMacro( kRadianceCachePassMacro, pass ) );
+                .AddMacro( kRadianceCachePassMacro, pass );
+            AddFeatureMacro( pipeline );
+            return graph.Create( pipeline );
         } };
 
         mRadianceCacheUpdatePipeline = createPipeline( "RadianceCache_UpdatePipeline", kRadianceCacheUpdatePass );

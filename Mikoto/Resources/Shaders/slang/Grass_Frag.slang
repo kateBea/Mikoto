@@ -87,7 +87,7 @@ float4 main( float3 world : TEXCOORD0, float3 normal : TEXCOORD1,
         float exponent = exp2( lerp( 7, 2, roughness ) );
         float sheen = .035 * ( exponent + 2 ) / ( 2 * 3.14159265 ) * pow( saturate( dot( n, halfVector ) ), exponent ) * height;
         color += arriving.mIlluminance * ( albedo * ( diffuse + transmission ) / 3.14159265 + sheen ) * visibility *
-            GetLightShadow( surface.mShadowBuffer, uint( surface.mLighting.z ), light, world, receiverNormal, -viewPosition.z, position.xyz, GrassContact::eGrass );
+            GetLightShadow( surface.mShadowBuffer, uint( surface.mLighting.z ), light, world, receiverNormal, -viewPosition.z, position.xyz, SunLayer::eGrass );
     }
     if ( surface.mEnvironment.x != 0xffffffffu ) {
         float3 skyNormal = normalize( float3( n.x, abs( n.y ) + .35, n.z ) );

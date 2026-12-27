@@ -104,6 +104,14 @@ namespace mikoto::asset {
         MKT_NODISCARD auto operator==( const ImpostorSettings & ) const -> bool = default;
     };
 
+    /** What of a mesh stays in memory beside its clusters, for picking, physics, rays and all that doesn't draw clusters. */
+    struct StandInSettings {
+        bool mIsUsed{}; /**< else it is the full mesh */
+        core::u32 mTriangles{ 2'048 }; /**< for each mesh, at most */
+
+        MKT_NODISCARD auto operator==( const StandInSettings & ) const -> bool = default;
+    };
+
     /** What to take from a model file and how, saved beside the model. */
     struct ImportConfiguration {
         // Mesh options
@@ -115,6 +123,18 @@ namespace mikoto::asset {
 
         /** Dense meshes also as clusters of triangles, drawn at about one triangle a pixel ( renderer::VirtualMesh ). */
         bool mVirtualGeometry{ false };
+
+        /**
+         * One mesh per material as well, but what repeats in it is stored once: the branches of a tree, each a node that
+         * draws the same mesh ( renderer::VirtualPart ). Only with virtual geometry.
+         */
+        bool mBuildingBlocks{ false };
+
+        /** For meshes without normals of their own. */
+        MissingNormals mMissingNormals{};
+
+        /** For models too large to keep whole. Only with virtual geometry. */
+        StandInSettings mStandIn{};
 
         // Animations options
         bool mImportSkeletons{ true };
@@ -331,6 +351,10 @@ namespace mikoto::asset {
         /** The node whose actor brings the card for all of them: the first with a mesh. */
         MKT_NODISCARD auto GetImpostorCarrier() const -> core::usize;
 
+        /** Its import settings ask for pictures, and there are none or older ones. */
+        auto SetWantsImpostor( bool value ) -> void;
+        MKT_NODISCARD auto WantsImpostor() const -> bool;
+
         /** Stable model-local indices used by MeshSkinBinding::mRigIndex. */
         MKT_NODISCARD auto GetRigs() const -> const eastl::vector<ModelRig>&;
 
@@ -348,6 +372,7 @@ namespace mikoto::asset {
 
         ImpostorHandle mImpostor{};
         core::f32 mImpostorScreenHeight{};
+        bool mWantsImpostor{};
 
     private:
         // Only the factory can construct models

@@ -64,6 +64,8 @@ namespace mikoto::scene {
         clamp( settings.mLowPercentile, { 0.0f, 1.0f - kSmallestPercentileRange } );
         clamp( settings.mHighPercentile, { settings.mLowPercentile + kSmallestPercentileRange, 1.0f } );
         clamp( settings.mPerceivedLightness, { 0.0f, 1.0f } );
+        clamp( settings.mLocalShadows, { 0.0f, 1.0f } );
+        clamp( settings.mLocalHighlights, { 0.0f, 1.0f } );
     }
 
     auto SerializeExposure( const ExposureSettings &settings ) -> YAML::Node {
@@ -86,6 +88,8 @@ namespace mikoto::scene {
         node["HighPercentile"] = settings.mHighPercentile;
         node["PerceivedLightness"] = settings.mPerceivedLightness;
         node["CenterWeighted"] = settings.mCenterWeighted;
+        node["LocalShadows"] = settings.mLocalShadows;
+        node["LocalHighlights"] = settings.mLocalHighlights;
         node["Scope"] = static_cast<u32>( settings.mScope );
         node["VolumeEntityID"] = settings.mVolumeEntityID;
         return node;
@@ -122,6 +126,8 @@ namespace mikoto::scene {
         read( "HighPercentile", settings.mHighPercentile );
         read( "PerceivedLightness", settings.mPerceivedLightness );
         read( "CenterWeighted", settings.mCenterWeighted );
+        read( "LocalShadows", settings.mLocalShadows );
+        read( "LocalHighlights", settings.mLocalHighlights );
         settings.mScope = static_cast<ExposureScope>( node["Scope"].as<u32>( static_cast<u32>( settings.mScope ) ) );
         read( "VolumeEntityID", settings.mVolumeEntityID );
         SanitizeExposure( settings );
@@ -130,6 +136,17 @@ namespace mikoto::scene {
 
     auto GetCameraEv( const ExposureSettings &settings, const f32 aperture ) -> f32 {
         return std::log2( aperture * aperture / settings.mShutterSeconds * kIsoReference / settings.mIso );
+    }
+
+    auto GetDarkestEv( const ExposureSettings &settings, const f32 aperture ) -> f32 {
+        switch ( settings.mMode ) {
+            case ExposureMode::eManual:
+                return settings.mManualEv - settings.mCompensation;
+            case ExposureMode::eCamera:
+                return GetCameraEv( settings, aperture ) - settings.mCompensation;
+            default:
+                return settings.mMinimumEv - settings.mCompensation;
+        }
     }
 
     auto GetExposureScale( const f32 ev, const f32 compensation ) -> f32 {

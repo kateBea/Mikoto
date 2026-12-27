@@ -70,6 +70,8 @@ namespace mikoto::material::graph {
     inline constexpr eastl::string_view kOpenPbrTransmissionWeightPin{ "Transmission Weight" };
     inline constexpr eastl::string_view kOpenPbrSubsurfaceWeightPin{ "Subsurface Weight" };
     inline constexpr eastl::string_view kOpenPbrThinFilmWeightPin{ "Thin Film Weight" };
+    /** Mikoto's own: the base is an iris that faces along Geometry Normal, lit through the coat as its cornea. */
+    inline constexpr eastl::string_view kOpenPbrIrisWeightPin{ "Iris Weight" };
 
     /** Ties a pin of the OpenPBR Surface node to the output it sets. */
     struct OpenPbrSurfacePin {
@@ -81,7 +83,7 @@ namespace mikoto::material::graph {
     inline constexpr core::usize kOpenPbrSurfaceFixedPins{ 4 };
 
     /** The node's pins in order, with the graph output each drives. */
-    inline constexpr eastl::array<OpenPbrSurfacePin, 15> kOpenPbrSurfacePins{ {
+    inline constexpr eastl::array<OpenPbrSurfacePin, 16> kOpenPbrSurfacePins{ {
         { kOpenPbrBaseColorPin, MaterialGraphOutput::eColor },
         { kOpenPbrBaseMetalnessPin, MaterialGraphOutput::eMetallic },
         { kOpenPbrSpecularRoughnessPin, MaterialGraphOutput::eRoughness },
@@ -97,6 +99,7 @@ namespace mikoto::material::graph {
         { kOpenPbrTransmissionWeightPin, MaterialGraphOutput::eTransmissionWeight },
         { kOpenPbrSubsurfaceWeightPin, MaterialGraphOutput::eSubsurfaceWeight },
         { kOpenPbrThinFilmWeightPin, MaterialGraphOutput::eThinFilmWeight },
+        { kOpenPbrIrisWeightPin, MaterialGraphOutput::eDensity },
     } };
 
     using DomainMask = core::u32;
@@ -188,6 +191,8 @@ namespace mikoto::material::graph {
     /** An eyeball: the iris lies behind the cornea and moves against it as the view changes. */
     inline constexpr eastl::string_view kEyeNode{ "Procedural.Eye" };
     inline constexpr eastl::string_view kEyeColorPin{ "Color" };
+    inline constexpr eastl::string_view kEyeIrisPin{ "Iris" };
+    inline constexpr eastl::string_view kEyeNormalPin{ "Normal" };
 
     // Node types the compiler handles itself.
     inline constexpr eastl::string_view kFunctionCallNode{ "Function.Call" };

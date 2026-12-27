@@ -137,7 +137,7 @@ void ShadeSurfacePixel( uint2 pixel, CameraInfo camera, uint kind ) {
 
     images[surfaceParameters.mDistance][pixel] = float4( -reconstructed.mInput.mFragmentViewPos.z );
     images[surfaceParameters.mNormal][pixel] = EncodeGuideNormal( normalize( point.mNormal ) );
-    images[surfaceParameters.mColor][pixel] = float4( point.mOpenPbr.mBaseColor, 1.0 );
+    images[surfaceParameters.mColor][pixel] = EncodeGuideColor( point.mOpenPbr.mBaseColor, FollowsExposure( camera, point.mModel, material.mFlags.y, point.mOpenPbr.mEmission ) );
     images[surfaceParameters.mEmissive][pixel] = ( material.mFlags.y & MaterialBloomBit ) != 0 ? float4( point.mOpenPbr.mEmission, 1.0 ) : float4( 0.0 );
 
     // Only visible opaque toon and cell pixels take part in crease contours.

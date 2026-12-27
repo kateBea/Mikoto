@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -102,6 +103,7 @@
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 #include <Scene/TagsAndLayers.hh>
+#include <Scene/WorldTextWriter.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Behaviour/ExecutionOrder.hh>
@@ -118,6 +120,9 @@
 #include <Layers/EditorWidgets.hh>
 
 namespace mikoto::editor {
+
+    // How much of a frame saving a scene may take, so a large one leaves the editor alive.
+    static constexpr std::chrono::milliseconds kSaveFrameTime{ 25 };
 
     // Shows the world's sky when it has one, otherwise the clear colour.
     static auto GetCameralessLook( const scene::World &world ) -> scene::CameraLook {
@@ -837,17 +842,17 @@ namespace mikoto::editor {
 
         target = scene->GetSavePath( target ).ToAbsolute();
         const auto compression{ compressed ? filesystem::FileCompression::eZstd : filesystem::FileCompression::eNone };
-        auto contents{ std::make_shared<eastl::string>() };
+        const auto writer{ std::make_shared<scene::WorldTextWriter>( *scene, target ) };
         mContext.mWorkflowError.clear();
 
         return mContext.mWorkspaceOperation.Start(
             projectSave ? MKT_LOC( "editor_layer_saving_project" ).c_str() : MKT_LOC( "editor_layer_saving_scene" ).c_str(),
             target.GetC_Str(),
             {
-                { MKT_LOC( "editor_layer_serializing_scene_objects_and_asset_references" ).c_str(), [this, target, contents]() {
-                    *contents = mContext.mEditorState->mActiveScene->SerializeText( target );
+                { .mLabel = MKT_LOC( "editor_layer_serializing_scene_objects_and_asset_references" ).c_str(), .mAdvance = [writer]() {
+                    return writer->Write( kSaveFrameTime );
                 } },
-                { MKT_LOC( "editor_layer_writing_the_scene_file" ).c_str(), [target, contents, compression]() {
+                { MKT_LOC( "editor_layer_writing_the_scene_file" ).c_str(), [target, writer, compression]() {
                     filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( target ) };
 
                     if ( file.IsEmpty() ) {
@@ -855,7 +860,7 @@ namespace mikoto::editor {
                     }
 
                     // Encoding stays on the existing background disk-write step.
-                    file->Write( *contents, compression );
+                    file->Write( writer->GetText(), compression );
                 }, true },
                 { mContext.mProject ? MKT_LOC( "editor_layer_saving_project_and_renderer_settings" ).c_str() : MKT_LOC( "editor_layer_finishing_scene_save" ).c_str(), [this, target]() {
                     mContext.mEditorState->mActiveScenePath = target;

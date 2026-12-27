@@ -36,7 +36,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kVirtualMaxVertices{ 128 };
     inline constexpr core::u32 kVirtualMaxClusters{ 1u << kVirtualClusterBits }; /**< in a group */
     inline constexpr core::u32 kVirtualMaxGroups{ 1u << kVirtualGroupBits };     /**< in a mesh */
-    inline constexpr core::u32 kVirtualMaxWorldGroups{ 1u << 20 };               /**< in a world: views tell which they want with a bit each */
+    inline constexpr core::u32 kVirtualMaxWorldGroups{ 1u << 22 };               /**< in a world, enough for five billion triangles: views tell which they want with a bit each */
     inline constexpr core::u32 kVirtualNodeWidth{ 16 };                          /**< children of a node */
 
     /** Pages lie at multiples of this in a mesh and in the pool. */
@@ -51,9 +51,10 @@ namespace mikoto::renderer {
         return kVirtualTriangleFlag | ( ( ( group << kVirtualClusterBits ) | cluster ) << kVirtualTriangleBits );
     }
 
-    // VirtualMeshRecord::mFlags: what a vertex has besides position, normal and first texture coordinates.
+    // VirtualMeshRecord::mFlags: what a vertex has besides position and normal.
     inline constexpr core::u32 kVirtualUv1Bit{ 1u << 0 };
     inline constexpr core::u32 kVirtualColorBit{ 1u << 1 };
+    inline constexpr core::u32 kVirtualUv0Bit{ 1u << 2 };
 
     /**
      * Clusters that get simpler together. mError is what their simpler version is off by, so they are drawn where
@@ -69,7 +70,10 @@ namespace mikoto::renderer {
         core::u32 mLevel{};
     };
 
-    /** A node of the tree over a level's groups, with the largest sphere and error below it. */
+    /**
+     * A node of the tree over a level's groups, with the largest sphere and error below it. In a mesh with parts, one more
+     * tree stands over those: a node without children and without a group names the part mFirstChild.
+     */
     struct alignas( 16 ) VirtualNode {
         core::float3 mCenter{};
         core::f32 mRadius{};
@@ -81,18 +85,37 @@ namespace mikoto::renderer {
     };
 
     /**
+     * A part of a mesh made of building blocks: a block, and where it stands. Blocks have groups, nodes and pages in the
+     * tables of the mesh like its own, but once for all of their parts, and in a space of their own.
+     *
+     * The groups of a mesh that a triangle's identity can name are those of every part, one part after the other, and then
+     * the mesh's own. So parts share what is stored but not what they are called.
+     */
+    struct alignas( 16 ) VirtualPart {
+        core::float4 mRows[3]{}; /**< from the block's space to the mesh's */
+
+        core::u32 mFirstIdentity{}; /**< what its first group is called */
+        core::u32 mFirstGroup{};    /**< of its block, in the mesh's table */
+        core::u32 mFirstNode{};     /**< of its block; the roots come first */
+        core::u32 mRootCount{};
+    };
+
+    // VirtualCluster::mLayout: what the material cuts out doesn't count here, since the triangles leave it out already.
+    inline constexpr core::u32 kVirtualSolidBit{ 1u << 31 };
+
+    /**
      * A cluster at the start of its group's page. Its vertices follow in the page: normals, texture coordinates and
      * colors of each, then the positions as a stream of bits, then three bytes per triangle.
      */
     struct alignas( 16 ) VirtualCluster {
         core::float3 mCenter{};
-        core::u32 mFinerGroup{ kVirtualNoIndex }; /**< the group this is the simpler version of; none for the full mesh */
+        core::u32 mFinerGroup{ kVirtualNoIndex }; /**< what this is the simpler version of; none for the full mesh. A block counts from its own first group */
 
         core::float3 mExtent{};
         core::u32 mCone{}; /**< axis and cutoff of its normals, 8 bits each */
 
         core::uint2 mOrigin{};   /**< three numbers of 21 bits on the mesh's grid */
-        core::u32 mLayout{};     /**< vertices 8, triangles 8, bits of x, y and z 5 each */
+        core::u32 mLayout{};     /**< vertices 8, triangles 8, bits of x, y and z 5 each, kVirtualSolidBit */
         core::u32 mVertices{};   /**< bytes from the page's start */
 
         core::float4 mUv0{}; /**< smallest, then size */
@@ -105,9 +128,14 @@ namespace mikoto::renderer {
         core::f32 mGridStep{};
 
         core::u32 mFirstNode{};
-        core::u32 mRootCount{}; /**< nodes 0 to here: a tree per level */
+        core::u32 mRootCount{}; /**< nodes 0 to here: a tree per level, and one over the parts */
         core::u32 mFirstGroup{};
         core::u32 mFlags{};
+
+        core::u32 mFirstPart{};      /**< in the table of parts */
+        core::u32 mFirstOwner{};     /**< behind them, in rows of the same size: the part of each identity below mPartIdentities */
+        core::u32 mPartIdentities{}; /**< from here on, identities name the mesh's own groups */
+        core::u32 mBlockGroups{};    /**< rows before the mesh's own */
     };
 }// namespace mikoto::renderer
 

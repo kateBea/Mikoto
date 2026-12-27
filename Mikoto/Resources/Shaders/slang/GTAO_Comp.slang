@@ -25,6 +25,7 @@ struct Parameters {
     float mThinOccluderCompensation;
     float mDepthMipOffset;
     float mFinalValuePower;
+    uint mNoiseFrame;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
@@ -99,7 +100,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float3 center = GetGtaoViewPosition( uv, positiveDepth * kGtaoDepthBias, camera.mInverseProjection, isOrthographic );
     float3 viewDirection = isOrthographic ? float3( 0, 0, 1 ) : normalize( -center );
     float3 normal = normalize( mul( ( float3x3 )camera.mViewMatrix, LoadGuideNormal( gtaoSources[parameters.mNormals], int2( pixel ) ) ) );
-    float2 noise = GetGtaoSpatialNoise( pixel );
+    float2 noise = GetGtaoNoise( pixel, parameters.mNoiseFrame );
 
     float effectRadius = parameters.mRadius * parameters.mRadiusMultiplier;
     float3 nextPixel = GetGtaoViewPosition( uv + float2( reciprocalSize.x, 0 ), positiveDepth * kGtaoDepthBias,

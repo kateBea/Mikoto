@@ -92,6 +92,8 @@ namespace mikoto::renderer {
         /** The most groups that any index in the tables may name. */
         MKT_NODISCARD auto GetGroupCapacity() const -> core::u32;
         MKT_NODISCARD auto HasMeshes() const -> bool;
+        /** Of the deepest mesh ( VirtualMeshDescription ). */
+        MKT_NODISCARD auto GetDepth() const -> core::u32;
         MKT_NODISCARD auto GetErrorScale() const -> core::f32;
         MKT_NODISCARD auto GetStatistics() const -> VirtualGeometryStatistics;
 
@@ -111,6 +113,7 @@ namespace mikoto::renderer {
         eastl::shared_ptr<FGSharedBufferStorage> mNodeStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mGroupStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mPageStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mPartStorage{ eastl::make_shared<FGSharedBufferStorage>() };
 
     private:
         // [Internal types]
@@ -137,6 +140,7 @@ namespace mikoto::renderer {
             core::u32 mArenaSlot{};
             core::u32 mFirstNode{};
             core::u32 mFirstGroup{};
+            core::u32 mFirstPart{};
             core::u32 mMissingPins{};
             core::u64 mSerial{}; /**< tells late pages of an earlier mesh or pool apart */
             core::u64 mRevision{}; /**< GetMeshRevision */
@@ -186,6 +190,7 @@ namespace mikoto::renderer {
         eastl::vector<VirtualGroup> mGroupRows{};
         RangeAllocator mNodeRanges{};
         RangeAllocator mGroupRanges{};
+        RangeAllocator mPartRanges{}; /**< rows for parts, and for whom identities belong to */
 
         // Pages.
         eastl::vector<Group> mGroups{}; /**< beside mGroupRows */

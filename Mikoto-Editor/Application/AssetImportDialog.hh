@@ -22,6 +22,7 @@
 #include <EASTL/vector.h>
 
 #include <Assets/AssetModel.hh>
+#include <Assets/GLTFImporter.hh>
 #include <Core/Types.hh>
 #include <Filesystem/Path.hh>
 
@@ -33,6 +34,23 @@ namespace mikoto::editor {
         eastl::vector<filesystem::Path> mPaths{};
         eastl::string mError{};
         bool mReady{};
+        asset::AssetCopyProgress mCopy{};
+    };
+
+    /** What the glTF files in the dialog hold, found out by a worker. */
+    struct ModelInspection {
+        struct Entry {
+            filesystem::Path mModel{};
+            asset::ModelSize mSize{};
+            core::u64 mCopyBytes{};        /**< of all its files; 0 when it lies in the project's Assets */
+            core::u64 mFreeBytes{};        /**< on the drive its clusters go to when it stays where it is */
+            core::u64 mProjectFreeBytes{}; /**< on the project's drive */
+            bool mIsInsideProject{};       /**< else its clusters go to the user's folder, unless it is copied */
+        };
+
+        std::mutex mMutex{};
+        eastl::vector<Entry> mEntries{};
+        bool mIsReady{};
     };
 
     /** The state of the import dialog. */
@@ -40,12 +58,18 @@ namespace mikoto::editor {
         // Progress of the import and its dialog.
         bool mUploadOnGoing{};
         bool mPopupOpened{};
-        bool mMakeProjectLocal{};
+        bool mMakeProjectLocal{}; /**< on by default, as long as a project is open */
+        filesystem::Path mProjectAssets{}; /**< empty without a project */
 
         /** The model is read ahead on a worker, so the options can show what it holds. */
         bool mLocalPrepared{};
         eastl::shared_ptr<AssetImportPreparation> mPreparation{};
         asset::ImportConfiguration mSettings{};
+
+        /** Started when the dialog opens; the entries are the dialog's own copy once it is ready. */
+        eastl::shared_ptr<ModelInspection> mInspection{};
+        eastl::vector<ModelInspection::Entry> mModels{};
+        bool mIsAdjusted{}; /**< the settings were changed to fit a very large model */
 
         eastl::string mError{};
 
@@ -60,6 +84,9 @@ namespace mikoto::editor {
         eImport,
         eCancel,
     };
+
+    /** Starts looking into the models of the dialog. */
+    auto InspectModels( EditorUploadContext &upload ) -> void;
 
     /** Draws the shared Other options section, with a help tooltip and a right-aligned checkbox. */
     auto DrawProjectLocalImportOption( bool &enabled ) -> void;

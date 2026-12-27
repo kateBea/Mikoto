@@ -75,6 +75,7 @@ namespace mikoto::editor {
         auto RefreshLibrary() -> void;
         auto CountSceneUsers( core::f32 timeStep ) -> void;
 
+        auto UpdateShown() -> void;
         auto DrawGrid() -> void;
         auto DrawToolbar() -> void;
         auto DrawCard( const MaterialBrowserEntry &entry, core::f32 size ) -> void;
@@ -90,6 +91,11 @@ namespace mikoto::editor {
         eastl::shared_ptr<MaterialLibraryScan> mScan{};
         eastl::vector<MaterialBrowserEntry> mEntries{};
         eastl::hash_map<eastl::string, eastl::vector<core::u64>> mUsers{};// material file → actor GUIDs
+        eastl::hash_map<eastl::string, eastl::string> mKeys{};            // a material's path → how files are matched
+
+        // Which entries the filters let through, found again when one of them or the entries change.
+        eastl::vector<core::usize> mShown{};
+        bool mIsShownStale{ true };
 
         filesystem::Path mRoot{};
         filesystem::Path mSelected{};

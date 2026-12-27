@@ -16,7 +16,8 @@
 // a node of this step's list: culled nodes are dropped, nodes that still split push their four
 // children to the next list, and the rest become patches with their stitching edge mask.
 //
-// Counters: [ 0, kTerrainMaxLevels ] nodes per step, then one patch count per landscape.
+// Counters: [ 0, kTerrainMaxLevels ] nodes per step, then one patch count per landscape, then the same of all patches,
+// seen or not. Those go to a list of their own while a sun casts shadows ( TerrainShadowPatches_Comp ).
 
 #include "base/Geometry_Types.slang"
 #include "base/GeometryOcclusion_Helpers.slang"
@@ -32,9 +33,11 @@ struct Parameters {
     Pointer mPatches;   // uint2 per patch.
     Pointer mCamera;
     Pointer mHiZFrame;  // The view's Hi-Z record ( GeometryHiZFrame ), or 0 without occlusion.
+    Pointer mAllPatches;// uint2 per patch, or 0 without a sun that casts shadows.
     uint mStep;
     uint mNodeCapacity;
     float mTargetPixels;
+    uint mTerrainCount;
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
@@ -85,7 +88,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     uint4 entry = LoadBufferValue<uint4>( parameters.mInput, thread.x * sizeof( uint4 ) );
     uint terrain = entry.x;
-    uint level = entry.y;
+    uint level = entry.y & ~kTerrainHiddenNode;
     uint2 node = entry.zw;
 
     TerrainLodRecord record = LoadBufferValue<TerrainLodRecord>( parameters.mRecords, terrain * sizeof( TerrainLodRecord ) );
@@ -96,7 +99,9 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float3 upper;
     TerrainNodeBox( grid, parameters.mBounds, record, level, node, lower, upper );
 
-    if ( !TerrainBoxVisible( lower - record.mReach, upper + record.mReach, camera ) || TerrainNodeOccluded( lower - record.mReach, upper + record.mReach ) ) {
+    bool isHidden = ( entry.y & kTerrainHiddenNode ) != 0 || !TerrainBoxVisible( lower - record.mReach, upper + record.mReach, camera ) ||
+        TerrainNodeOccluded( lower - record.mReach, upper + record.mReach );
+    if ( isHidden && parameters.mAllPatches == 0 ) {
         return;
     }
 
@@ -113,7 +118,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             uint slot = InterlockedAddBufferUint( parameters.mCounters, ( parameters.mStep + 1 ) * sizeof( uint ), 1u );
 
             if ( slot < parameters.mNodeCapacity ) {
-                StoreBufferValue<uint4>( parameters.mOutput, slot * sizeof( uint4 ), uint4( terrain, level - 1, below ) );
+                StoreBufferValue<uint4>( parameters.mOutput, slot * sizeof( uint4 ), uint4( terrain, ( level - 1 ) | ( isHidden ? kTerrainHiddenNode : 0u ), below ) );
             }
         }
 
@@ -142,6 +147,16 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     if ( level + 1 == record.mLevels ) {
         edges |= kTerrainPatchTopLevel;
+    }
+
+    if ( parameters.mAllPatches != 0 ) {
+        uint place = InterlockedAddBufferUint( parameters.mCounters, ( kTerrainMaxLevels + 1 + parameters.mTerrainCount + terrain ) * sizeof( uint ), 1u );
+        if ( place < record.mPatchCapacity ) {
+            StoreBufferValue<uint2>( parameters.mAllPatches, ( record.mPatchOffset + place ) * sizeof( uint2 ), PackTerrainPatch( node, level, edges ) );
+        }
+    }
+    if ( isHidden ) {
+        return;
     }
 
     uint slot = InterlockedAddBufferUint( parameters.mCounters, ( kTerrainMaxLevels + 1 + terrain ) * sizeof( uint ), 1u );

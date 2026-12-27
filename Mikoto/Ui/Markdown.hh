@@ -16,6 +16,8 @@
 #ifndef MIKOTO_UI_MARKDOWN_HH
 #define MIKOTO_UI_MARKDOWN_HH
 
+#include <filesystem>
+
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
@@ -31,6 +33,9 @@ namespace mikoto::ui {
 
     /** The id of a heading: its letters and digits in lower case, with dashes between words. */
     MKT_NODISCARD auto GetMarkdownId( eastl::string_view heading ) -> eastl::string;
+
+    /** A file's translation beside it, such as README.es.md for README.md, or the file itself where there is none. */
+    MKT_NODISCARD auto FindTranslation( const std::filesystem::path &file ) -> std::filesystem::path;
 }// namespace mikoto::ui
 
 #endif// MIKOTO_UI_MARKDOWN_HH

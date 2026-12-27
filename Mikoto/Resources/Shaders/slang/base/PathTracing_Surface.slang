@@ -262,8 +262,21 @@ Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3
 
     // Terrain takes decals on its layers and channels, as raster terrain does.
     ApplyRayDecals( surface, GetTerrainDecalLayers( terrain ), GetTerrainDecalChannels( terrain ), toEye, worldDx, worldDy );
-    ApplyRayWeather( surface, kAutomaticPorosity );
+    if ( kPathWeather ) {
+        ApplyRayWeather( surface, kAutomaticPorosity );
+    }
+
     return surface;
+}
+
+// How wide a pixel is where the camera sees position.
+float GetPixelWidth( float3 position ) {
+    uint2 pixel = GetPathPixel();
+    RayDifferential camera;
+    GenerateCameraRay( pixel, kPixelCenter, camera.mOrigin, camera.mDirection );
+    GenerateCameraRay( pixel, kPixelCenter + float2( 1.0, 0.0 ), camera.mOriginX, camera.mDirectionX );
+    float reach = distance( position, camera.mOrigin );
+    return distance( camera.mOrigin + camera.mDirection * reach, camera.mOriginX + camera.mDirectionX * reach );
 }
 
 // A traced hair strip ( RaySurfaceKind::eHair, RayTracingHairSurface_Comp ): its normal rows hold the
@@ -272,10 +285,10 @@ Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3
 // The record's volume holds the fibre's optics ( RayTracingScene's hair records ): IOR, beta_m,
 // beta_n and the cuticle tilt in mTransmission, sigma_a in mTransmissionScatter.
 Surface EvaluateHairSurface( Surface surface, MaterialVolume optics, VertexRecord a, VertexRecord b, VertexRecord c,
-    float3 weights, float3 toEye ) {
+    float3 weights, float2 barycentrics, float3 toEye ) {
     float3 tangent = a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z;
     tangent = dot( tangent, tangent ) > kMinShadingVectorLengthSquared ? normalize( tangent ) : Tangent( surface.mGeometricNormal );
-    float across = a.mUV.x * weights.x + b.mUV.x * weights.y + c.mUV.x * weights.z;
+    float across = surface.mFibre.w > 0.0 ? barycentrics.y : a.mUV.x * weights.x + b.mUV.x * weights.y + c.mUV.x * weights.z;
 
     float3 eye = dot( toEye, toEye ) > 0.0 ? normalize( toEye ) : surface.mGeometricNormal;
     float3 normal = eye - tangent * dot( tangent, eye );
@@ -287,6 +300,7 @@ Surface EvaluateHairSurface( Surface surface, MaterialVolume optics, VertexRecor
     surface.mTangent = tangent;
     surface.mNormal = dot( normal, normal ) > kMinShadingVectorLengthSquared ? normalize( normal ) : Tangent( tangent );
     surface.mHair = float4( clamp( 2.0 * across - 1.0, -1.0, 1.0 ), optics.mTransmission.yzw );
+    surface.mHairOffsets = 2.0 * max( a.mPosition.w, b.mPosition.w ) < GetPixelWidth( surface.mPosition ) ? kHairFarOffsets : 1;
     surface.mIOR = optics.mTransmission.x;
     surface.mAbsorption = optics.mTransmissionScatter.xyz;
     surface.mIsDoubleSided = true;
@@ -305,6 +319,20 @@ Surface EvaluateHairSurface( Surface surface, MaterialVolume optics, VertexRecor
     surface.mOpenPbr.mSpecularRoughness = surface.mHair.y;
     surface.mOpenPbr.mSpecularIor = surface.mIOR;
     return surface;
+}
+
+// A tube's outward normal where the ray met it, from the hair frame's axes z ( towards the viewer ) and y, and h across:
+//
+//   n = h y + sqrt( 1 - h^2 ) z
+void SetFibre( inout Surface surface, float4 start, float4 end, float2 coordinates, float3 toEye ) {
+    float3 axis = end.xyz - start.xyz;
+    float3 direction = dot( axis, axis ) > 0.0 ? normalize( axis ) : float3( 0.0, 1.0, 0.0 );
+    float3 facing = toEye - direction * dot( direction, toEye );
+    facing = dot( facing, facing ) > kMinShadingVectorLengthSquared ? normalize( facing ) : Tangent( direction );
+
+    float beside = 2.0 * coordinates.y - 1.0;
+    surface.mFibre = float4( direction, lerp( start.w, end.w, coordinates.x ) );
+    surface.mGeometricNormal = normalize( cross( facing, direction ) * beside + facing * sqrt( max( 1.0 - beside * beside, 0.0 ) ) );
 }
 
 // A tangent-space normal map of one texture role over baseNormal, in the tangent frame of the role's
@@ -379,12 +407,13 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     if ( kPathMaterialGraph ) {
         graphBinding = LoadMaterialGraph( material );
     }
-    float3 weights = float3( 1.0 - barycentrics.x - barycentrics.y, barycentrics );
+    bool isTube = IsTubeInstance( placement );
+    float3 weights = GetHitWeights( placement, barycentrics );
 
     // Position, its rounding bound and the geometric normal come from the object-space triangle
     // ( closest hit only names it ); light samples get the same bounds.
     Surface surface = ( Surface )0;
-    ReconstructHit( a.mPosition.xyz, b.mPosition.xyz, c.mPosition.xyz, barycentrics, objectToWorld, worldToObject,
+    ReconstructHit( a.mPosition.xyz, b.mPosition.xyz, c.mPosition.xyz, weights.yz, objectToWorld, worldToObject,
         surface.mPosition, surface.mPositionError, surface.mGeometricNormal );
 
     // Everything below (footprints, tangents, interpolated normals) works in world space.
@@ -395,6 +424,10 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     b = TransformVertex( b, objectToWorld, worldToObject );
     c = TransformVertex( c, objectToWorld, worldToObject );
 
+    if ( isTube ) {
+        SetFibre( surface, a.mPosition, b.mPosition, barycentrics, toEye );
+    }
+
     // Solid transmission and subsurface are entered and left through either side.
     uint flags = material.mFlags.y;
     bool isSolidVolume = HasOpenPbrFeature( material, OpenPbrFeatureTransmission | OpenPbrFeatureSubsurface ) &&
@@ -402,6 +435,11 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     surface.mAlpha = 1.0;
     surface.mAlphaMode = material.mAlphaMode;
     surface.mCutoff = material.mAlphaCutoff;
+#if defined( MKT_CLUSTER_RAYS )
+    if ( IsClusterInstance( placement ) && surface.mAlphaMode == kAlphaModeMask && LoadRayCluster( placement, triangle ).mCluster.IsSolid() ) {
+        surface.mAlphaMode = kAlphaModeOpaque;
+    }
+#endif
     surface.mIsSolidVolume = isSolidVolume;
     surface.mIsDoubleSided = ( flags & MaterialDoubleSidedBit ) != 0 || isSolidVolume;
     surface.mModel = GetSurfaceModel( material );
@@ -440,7 +478,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     }
 
     // Nothing of the water shows in a boat's hull or another dry area.
-    if ( IsTracedWater( placement ) && IsWaterDry( LoadTracedWater( placement ), surface.mPosition ) ) {
+    if ( kPathWater && IsTracedWater( placement ) && IsWaterDry( LoadTracedWater( placement ), surface.mPosition ) ) {
         surface.mAlphaMode = kAlphaModeMask;
         surface.mCutoff = kTracedWaterCutoff;
         surface.mAlpha = 0.0;
@@ -459,7 +497,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     }
 
     if ( kPathHair && IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceHair && surface.mModel == MATERIAL_HAIR ) {
-        return EvaluateHairSurface( surface, LoadMaterialVolume( material ), a, b, c, weights, toEye );
+        return EvaluateHairSurface( surface, LoadMaterialVolume( material ), a, b, c, weights, barycentrics, toEye );
     }
 
     float4 uvA = a.mUV * material.mUvTransform.xyxy + material.mUvTransform.zwzw;
@@ -558,6 +596,9 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         p.mBaseColor *= lerp( float3( 1.0 ), EvaluateColorGradient( gradient, coordinate ).rgb, gradient.mRange.z );
     }
     ApplyOpenPbrGraph( p, graph );
+    if ( ( flags & MaterialEmissionFollowsExposureBit ) != 0 ) {
+        p.mEmission *= Parameters.mUnlitLight;
+    }
     surface.mAlpha = p.mOpacity;
 
     float3 normal = a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z;
@@ -592,6 +633,9 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         surface.mCoatNormal = ApplyRayNormalMap( material, textures, MaterialMapCoatNormal, LoadMaterialLayers( material ).mCoat.w,
                                                  interpolatedNormal, edge1, edge2, uvB - uvA, uvC - uvA, winding );
     }
+    else if ( p.mIrisWeight > 0.0 ) {
+        surface.mCoatNormal = interpolatedNormal;// the cornea's; the normal below is the iris's
+    }
 
     if ( ( graph.mMask & GraphNormal ) != 0 ) {
         surface.mNormal = normalize( graph.mNormal.xyz );
@@ -604,7 +648,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     surface.mIOR = p.mSpecularIor;
     surface.mEmission = p.mEmission;
 
-    if ( IsTracedWater( placement ) ) {
+    if ( kPathWater && IsTracedWater( placement ) ) {
         GetWorldFootprint( surface.mPosition, surface.mGeometricNormal, toEye, worldDx, worldDy );
         ApplyTracedWater( surface, LoadTracedWater( placement ), indices, weights, worldDx, worldDy );
     }
@@ -612,7 +656,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     uint refused = ( flags >> MaterialDecalRefusedShift ) & MaterialDecalRefusedMask;
     ApplyRayDecals( surface, placement.mDecalLayers, kDecalChannelAll & ~refused, toEye, worldDx, worldDy );
 
-    if ( !IsTracedWater( placement ) && surface.mModel != SurfaceModelUnlit ) {
+    if ( kPathWeather && !IsTracedWater( placement ) && surface.mModel != SurfaceModelUnlit ) {
         ApplyRayWeather( surface, material.mPorosity );
     }
 
@@ -632,7 +676,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
 
     // Unlit surfaces emit their colour and do not scatter.
     if ( surface.mModel == SurfaceModelUnlit ) {
-        surface.mEmission += surface.mOpenPbr.mBaseColor;
+        surface.mEmission += surface.mOpenPbr.mBaseColor * Parameters.mUnlitLight;
         surface.mIsEmissionOnly = true;
     }
     return surface;
@@ -641,7 +685,18 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
 // Offsets a new ray's origin along the geometric normal, to the side the ray
 // leaves through, by the position's error bound (PBRT OffsetRayOrigin), so it
 // cannot re-hit its own triangle. The shading normal is unaffected.
+//
+// Light leaves a tube of hair on any side, so a ray starts just outside it, on the side it leaves to.
+static const float kFibreClearance = 1.05;
+
 float3 GetOffsetRayOrigin( Surface surface, float3 direction ) {
+    if ( surface.mFibre.w > 0.0 ) {
+        float3 heading = normalize( direction );
+        float3 outward = heading - surface.mFibre.xyz * dot( surface.mFibre.xyz, heading );
+        outward = dot( outward, outward ) > kMinShadingVectorLengthSquared ? normalize( outward ) : surface.mGeometricNormal;
+        return OffsetRayOrigin( surface.mPosition + outward * ( surface.mFibre.w * kFibreClearance ), surface.mPositionError, outward, direction );
+    }
+
     return OffsetRayOrigin( surface.mPosition, surface.mPositionError, surface.mGeometricNormal, direction );
 }
 
@@ -696,6 +751,11 @@ void TraceSurfaceRay( RayDesc ray, uint instances, inout Hit hit ) {
 #endif
     hit.mTriangle = GetHitTriangle( record, hitObject.GetPrimitiveIndex(), 0 );
     hit.mInstance = instance;
+    if ( IsTubeInstance( record ) ) {
+        hit.mBarycentrics = GetTubeCoordinates( record, hit.mTriangle, ray.Origin, ray.Direction, hit.mDistance );
+        return;
+    }
+
     hit.mBarycentrics = hitObject.GetAttributes<BuiltInTriangleIntersectionAttributes>().barycentrics;
 #else
     TraceRay( OpenRayScene( Parameters.mScene ), kSurfaceRayFlags, instances, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
@@ -717,19 +777,26 @@ void TraceInlineRay( RayDesc ray, uint flags, uint instances, inout Hit hit ) {
         }
     }
 
-    if ( query.CommittedStatus() != COMMITTED_TRIANGLE_HIT ) {
+    if ( query.CommittedStatus() == COMMITTED_NOTHING ) {
         return;
     }
 
     // As PathTracing_ClosestHit names a hit: the instance's first global triangle plus the BLAS's.
     uint instance = query.CommittedInstanceIndex();
+    InstanceRecord record = LoadInstanceRecord( instance );
     hit.mDistance = query.CommittedRayT();
 #if defined( MKT_CLUSTER_RAYS )
-    hit.mTriangle = GetHitTriangle( LoadInstanceRecord( instance ), query.CommittedPrimitiveIndex(), query.CommittedClusterID() );
+    hit.mTriangle = GetHitTriangle( record, query.CommittedPrimitiveIndex(), query.CommittedClusterID() );
 #else
-    hit.mTriangle = GetHitTriangle( LoadInstanceRecord( instance ), query.CommittedPrimitiveIndex(), 0 );
+    hit.mTriangle = GetHitTriangle( record, query.CommittedPrimitiveIndex(), 0 );
 #endif
     hit.mInstance = instance;
+
+    if ( IsTubeInstance( record ) ) {
+        hit.mBarycentrics = GetTubeCoordinates( record, hit.mTriangle, ray.Origin, ray.Direction, hit.mDistance );
+        return;
+    }
+
     hit.mBarycentrics = query.CommittedTriangleBarycentrics();
 }
 #endif
@@ -821,12 +888,13 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout Pat
 struct RayObstacles {
     bool mIsBlocked;     // by a surface light does not pass
     bool mCrossesVolume; // a glass or skin body's boundary, which blocks unless its interior matches the outside
+    float mDistance;     // to one of them, not always the nearest
 };
 
 // Shadow rays need any obstacle, not the nearest: the search ends at the first solid triangle, and only
 // surfaces with holes, blending or an interior are looked at.
 RayObstacles FindObstacles( float3 origin, float3 direction, float maximum, inout PathSampler random ) {
-    RayObstacles obstacles = { false, false };
+    RayObstacles obstacles = { false, false, maximum };
 #if defined( MKT_INLINE_RAY_QUERIES )
     RayDesc ray = { origin, 0.0, direction, maximum };
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
@@ -850,13 +918,15 @@ RayObstacles FindObstacles( float3 origin, float3 direction, float maximum, inou
 
         if ( surface.mIsSolidVolume ) {
             obstacles.mCrossesVolume = true;
+            obstacles.mDistance = query.CandidateTriangleRayT();
         }
         else {
             query.CommitNonOpaqueTriangleHit();
         }
     }
 
-    obstacles.mIsBlocked = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+    obstacles.mIsBlocked = query.CommittedStatus() != COMMITTED_NOTHING;
+    obstacles.mDistance = obstacles.mIsBlocked ? query.CommittedRayT() : obstacles.mDistance;
 #else
     for ( uint crossing = 0; crossing < kPathBoundaryCrossingLimit; ++crossing ) {
         Surface surface;
@@ -864,6 +934,7 @@ RayObstacles FindObstacles( float3 origin, float3 direction, float maximum, inou
         if ( !IntersectSurface( origin, direction, maximum, random, surface, hit, false, true ) ) {
             break;
         }
+        obstacles.mDistance = hit.mDistance;
         if ( !surface.mIsSolidVolume ) {
             obstacles.mIsBlocked = true;
             break;

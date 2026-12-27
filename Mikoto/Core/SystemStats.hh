@@ -26,6 +26,16 @@
 
 namespace mikoto::core {
 
+    /** The computer's main memory, in bytes. */
+    struct MemoryState {
+        core::u64 mTotal{};
+        core::u64 mAvailable{}; /**< without pushing other programs out */
+        core::u64 mShared{};    /**< Windows doesn't say */
+    };
+
+    /** Asks the system right now. Any thread. */
+    MKT_NODISCARD auto GetMemoryState() -> MemoryState;
+
     /** Processor and memory use of the machine and of this process, sampled every so often. */
     class SystemStats final : public core::SubsystemBase, public core::Singleton<SystemStats> {
     public:

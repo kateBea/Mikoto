@@ -22,6 +22,7 @@
 #include <type_traits>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 #include <EASTL/optional.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
@@ -120,6 +121,7 @@ namespace mikoto::asset {
             sizeof( renderer::VirtualGroup ),
             sizeof( renderer::VirtualNode ),
             sizeof( renderer::VirtualCluster ),
+            sizeof( renderer::VirtualPart ),
             sizeof( material::CheckerboardSettings ),
             sizeof( material::FoliageWindSettings ),
             sizeof( material::SurfaceModel ),
@@ -664,77 +666,92 @@ namespace mikoto::asset {
     }
 
     static auto GetPagesPath( const filesystem::Path& cook ) -> std::filesystem::path {
-        return cook.GetPathTyped<std::filesystem::path>().replace_extension( kModelPagesExtension );
+        return cook.GetPathTyped<std::filesystem::path>().replace_extension( filesystem::CacheDirectories::kClustersExtension.data() );
     }
 
-    // The pages of every virtual mesh, one after the other behind the file's stamp. They aren't compressed: they are
-    // packed already, and are read one at a time while the game runs.
-    static auto WritePages( const filesystem::Path& cook, const CookedModel& model ) -> bool {
-        core::u64 stamp{ static_cast<core::u64>( std::chrono::system_clock::now().time_since_epoch().count() ) };
-        core::u64 offset{ renderer::kVirtualPageAlignment };
-        bool isEmpty{ true };
+    // The pages lie one mesh after the other behind the file's stamp. They aren't compressed: they are packed already, and
+    // are read one at a time while the game runs.
+    ModelPagesWriter::ModelPagesWriter( const filesystem::Path& cook )
+        : mPath{ GetPagesPath( cook ) },
+          mPartial{ mPath },
+          mStamp{ static_cast<core::u64>( std::chrono::system_clock::now().time_since_epoch().count() ) } {
+        // A name of its own: an import that was cancelled may still be busy with its last mesh.
+        mPartial += string::Format( ".{:x}.part", mStamp ).c_str();
+    }
 
-        for ( const auto& data: model.mRenderData ) {
-            if ( data && data->GetVirtualMesh() ) {
-                const auto pages{ data->GetVirtualMesh()->GetPages() };
-                stamp = HashBytes( stamp, pages.data(), glm::min<core::usize>( pages.size(), renderer::kVirtualPageAlignment ) );
-                isEmpty = false;
+    ModelPagesWriter::~ModelPagesWriter() {
+        if ( mBytes != 0 ) {
+            std::error_code error{};
+            mFile.close();
+            std::filesystem::remove( mPartial, error );
+        }
+    }
+
+    auto ModelPagesWriter::Append( renderer::VirtualMesh& mesh ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto pages{ mesh.GetPages() };
+        const core::u64 bytes{ pages.size() };
+        core::u64 offset{};
+
+        {
+            const std::lock_guard lock{ mMutex };
+
+            if ( mBytes == 0 ) {
+                constexpr core::ubyte padding[renderer::kVirtualPageAlignment - sizeof( mStamp )]{};
+                std::error_code error{};
+                std::filesystem::create_directories( mPartial.parent_path(), error );
+                mFile.open( mPartial, std::ios::binary | std::ios::trunc );
+                mFile.write( reinterpret_cast<const char*>( &mStamp ), sizeof( mStamp ) );
+                mFile.write( reinterpret_cast<const char*>( padding ), sizeof( padding ) );
+                mBytes = renderer::kVirtualPageAlignment;
+            }
+
+            offset = mBytes;
+            mFile.write( reinterpret_cast<const char*>( pages.data() ), static_cast<std::streamsize>( bytes ) );
+            mBytes += bytes;
+
+            if ( !mFile ) {
+                MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot write the clusters to {}: is the drive full?", filesystem::Path{ mPartial }.GetC_Str() ) );
             }
         }
 
-        const auto path{ GetPagesPath( cook ) };
+        mesh.MoveToFile( { .mFile = filesystem::Path{ mPath }, .mStamp = mStamp, .mOffset = offset, .mBytes = bytes } );
+    }
+
+    auto ModelPagesWriter::Finish() -> bool {
         std::error_code error{};
 
-        if ( isEmpty ) {
-            std::filesystem::remove( path, error );
+        if ( mBytes == 0 ) {
+            std::filesystem::remove( mPath, error );
             return true;
         }
 
-        auto partial{ path };
-        partial += ".part";
+        mFile.close();
 
-        {
-            std::ofstream file{ partial, std::ios::binary | std::ios::trunc };
-            constexpr core::ubyte padding[renderer::kVirtualPageAlignment - sizeof( stamp )]{};
-            file.write( reinterpret_cast<const char*>( &stamp ), sizeof( stamp ) );
-            file.write( reinterpret_cast<const char*>( padding ), sizeof( padding ) );
-
-            for ( const auto& data: model.mRenderData ) {
-                if ( data && data->GetVirtualMesh() ) {
-                    const auto pages{ data->GetVirtualMesh()->GetPages() };
-                    file.write( reinterpret_cast<const char*>( pages.data() ), static_cast<std::streamsize>( pages.size() ) );
-                }
-            }
-
-            if ( !file ) {
-                return false;
-            }
+        if ( !mFile ) {
+            return false;
         }
 
-        std::filesystem::rename( partial, path, error );
+        std::filesystem::rename( mPartial, mPath, error );
 
         if ( error ) {
             return false;
         }
 
-        for ( const auto& data: model.mRenderData ) {
-            if ( data && data->GetVirtualMesh() ) {
-                auto mesh{ data->GetVirtualMesh() };
-                const core::u64 bytes{ mesh->GetPages().size() };
-                mesh->MoveToFile( { .mFile = filesystem::Path{ path }, .mStamp = stamp, .mOffset = offset, .mBytes = bytes } );
-                offset += bytes;
-            }
-        }
-
+        mBytes = 0;
         return true;
     }
 
     static auto WriteVirtualMesh( CookWriter& writer, const renderer::VirtualMesh& mesh ) -> void {
+        const auto &tables{ mesh.GetTables() };
         writer( mesh.GetDescription() );
-        writer( mesh.GetGroups() );
-        writer( mesh.GetNodes() );
-        writer( mesh.GetLinks().mFirst );
-        writer( mesh.GetLinks().mCoarser );
+        writer( tables.mGroups );
+        writer( tables.mNodes );
+        writer( tables.mLinks.mFirst );
+        writer( tables.mLinks.mCoarser );
+        writer( tables.mParts );
+        writer( tables.mOwners );
         writer( mesh.GetSource().mStamp );
         writer( mesh.GetSource().mOffset );
         writer( mesh.GetSource().mBytes );
@@ -742,15 +759,15 @@ namespace mikoto::asset {
 
     static auto ReadVirtualMesh( CookReader& reader, const std::filesystem::path& pages ) -> core::Ref<renderer::VirtualMesh> {
         renderer::VirtualMeshDescription description{};
-        eastl::vector<renderer::VirtualGroup> groups{};
-        eastl::vector<renderer::VirtualNode> nodes{};
-        renderer::VirtualMeshLinks links{};
+        renderer::VirtualMeshTables tables{};
         renderer::VirtualMeshSource source{ .mFile = filesystem::Path{ pages } };
         reader( description );
-        reader( groups );
-        reader( nodes );
-        reader( links.mFirst );
-        reader( links.mCoarser );
+        reader( tables.mGroups );
+        reader( tables.mNodes );
+        reader( tables.mLinks.mFirst );
+        reader( tables.mLinks.mCoarser );
+        reader( tables.mParts );
+        reader( tables.mOwners );
         reader( source.mStamp );
         reader( source.mOffset );
         reader( source.mBytes );
@@ -762,12 +779,13 @@ namespace mikoto::asset {
         file.read( reinterpret_cast<char*>( &stamp ), sizeof( stamp ) );
         const bool isWhole{ file && stamp == source.mStamp && std::filesystem::file_size( pages, error ) >= source.mOffset + source.mBytes && !error };
 
-        if ( reader.IsFailed() || !isWhole || nodes.size() < description.mLevelCount || groups.empty() || links.mFirst.size() != groups.size() + 1 ) {
+        if ( reader.IsFailed() || !isWhole || tables.mNodes.size() < description.mRootCount || tables.mGroups.empty() ||
+             tables.mLinks.mFirst.size() != tables.mGroups.size() + 1 || tables.mOwners.size() != description.mPartIdentities ) {
             reader.Fail();
             return {};
         }
 
-        return core::Ref<renderer::VirtualMesh>::New( description, eastl::move( groups ), eastl::move( nodes ), eastl::move( links ), source );
+        return core::Ref<renderer::VirtualMesh>::New( description, eastl::move( tables ), source );
     }
 
     // Every file the import read, with the stamp it had when the model was cooked.
@@ -803,6 +821,8 @@ namespace mikoto::asset {
             settings.mImportCameras,
             settings.mCombineMeshes,
             settings.mVirtualGeometry,
+            settings.mVirtualGeometry && settings.mBuildingBlocks,
+            settings.mVirtualGeometry && settings.mStandIn.mIsUsed,
             settings.mImportSkeletons,
             settings.mImportAnimations,
             settings.mImportTranslation,
@@ -813,6 +833,9 @@ namespace mikoto::asset {
         };
         hash = HashBytes( hash, choices, sizeof( choices ) );
         hash = HashValue( hash, extractTextures );
+        hash = HashValue( hash, settings.mVirtualGeometry && settings.mStandIn.mIsUsed ? settings.mStandIn.mTriangles : 0u );
+        hash = HashValue( hash, settings.mMissingNormals.mMode );
+        hash = HashValue( hash, settings.mMissingNormals.mMode == NormalMode::eByAngle ? settings.mMissingNormals.mAngle : 0.0f );
 
         const auto key{ filesystem::CacheDirectories::GetKey( source ) };
         return HashBytes( hash, key.data(), key.size() );
@@ -830,6 +853,48 @@ namespace mikoto::asset {
         return ZSTD_compress2( context.get(), target.data(), target.size(), source.data(), source.size() );
     }
 
+    // What cooks didn't always hold stands at their end. One without it is made again, unless it has clusters: they take
+    // so long that it is used without.
+    // The order is the file's: new ones go last.
+    static constexpr eastl::array kAddedMaterialFlags{
+        &material::SurfaceMaterialDescription::mEmissionFollowsExposure,
+        &material::SurfaceMaterialDescription::mIsTransmissionTinted,
+    };
+
+    static auto WriteAdditions( CookWriter& writer, const ModelDataDescription& data ) -> void {
+        for ( const auto flag: kAddedMaterialFlags ) {
+            writer( core::u64{ data.mMaterials.size() } );
+
+            for ( const auto& material: data.mMaterials ) {
+                writer( material.*flag );
+            }
+        }
+    }
+
+    // @returns Whether the cook has all of them.
+    static auto ReadAdditions( CookReader& reader, ModelDataDescription& data ) -> bool {
+        for ( const auto flag: kAddedMaterialFlags ) {
+            if ( reader.GetRemaining() == 0 ) {
+                return false;
+            }
+
+            if ( reader.Count( sizeof( bool ) ) != data.mMaterials.size() ) {
+                reader.Fail();
+                return true;
+            }
+
+            for ( auto& material: data.mMaterials ) {
+                reader( material.*flag );
+            }
+        }
+
+        return true;
+    }
+
+    static auto HasClusters( const CookedModel& model ) -> bool {
+        return eastl::any_of( model.mRenderData.begin(), model.mRenderData.end(), []( const auto& mesh ) { return mesh && mesh->GetVirtualMesh(); } );
+    }
+
     auto WriteCookedModel( const filesystem::Path& path, const core::u64 key, const filesystem::Path& source, const CookedModel& model ) -> bool {
         MKT_BEGIN_PROFILER();
 
@@ -837,11 +902,6 @@ namespace mikoto::asset {
 
         if ( model.mRenderData.size() != data.mMeshNodes.size() ) {
             MKT_THROW_RUNTIME_ERROR( "Cooked model needs one render data entry per mesh node." );
-        }
-
-        if ( !WritePages( path, model ) ) {
-            MKT_CORE_LOGGER_WARN( "Cannot write the virtual geometry of {}", path.GetC_Str() );
-            return false;
         }
 
         CookWriter writer{};
@@ -882,6 +942,7 @@ namespace mikoto::asset {
 
         WriteSkeleton( writer, data.mSkeleton.get() );
         WriteAnimations( writer, data.mAnimations );
+        WriteAdditions( writer, data );
 
         const auto& payload{ writer.GetBytes() };
         const CookedModelHeader header{
@@ -1001,6 +1062,10 @@ namespace mikoto::asset {
 
         data.mSkeleton = ReadSkeleton( reader );
         data.mAnimations = ReadAnimations( reader );
+
+        if ( !ReadAdditions( reader, data ) && !HasClusters( model ) ) {
+            return eastl::nullopt;
+        }
 
         if ( !reader.IsComplete() ) {
             MKT_CORE_LOGGER_WARN( "Cooked model {} is damaged or lost its images; importing the source again.", path.GetC_Str() );

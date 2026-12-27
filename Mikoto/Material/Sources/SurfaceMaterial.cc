@@ -148,6 +148,8 @@ namespace mikoto::material {
           mIsWeatherReceiver{ other.mIsWeatherReceiver },
           mPorosity{ other.mPorosity },
           mBloom{ other.mBloom },
+          mEmissionFollowsExposure{ other.mEmissionFollowsExposure },
+          mIsTransmissionTinted{ other.mIsTransmissionTinted },
           mUvTransform{ other.mUvTransform },
           mTextureTransforms{ other.mTextureTransforms },
           mUvSets{ other.mUvSets },
@@ -165,6 +167,8 @@ namespace mikoto::material {
         mAlphaMode = description.mAlphaMode;
         mAlphaCutoff = description.mAlphaCutoff;
         mDoubleSided = description.mDoubleSided;
+        mEmissionFollowsExposure = description.mEmissionFollowsExposure;
+        mIsTransmissionTinted = description.mIsTransmissionTinted;
         mNormalScale = description.mNormalScale;
         mCoatNormalScale = description.mCoatNormalScale;
         mOcclusionStrength = description.mOcclusionStrength;
@@ -277,6 +281,7 @@ namespace mikoto::material {
 
     auto SurfaceMaterial::SetName( const eastl::string_view newName ) -> void {
         mName = newName;
+        mSaved = {};
     }
 
     auto SurfaceMaterial::GetSourcePath() const -> const filesystem::Path & {
@@ -474,6 +479,8 @@ namespace mikoto::material {
         const auto eye{ document.AddNode( graph::kEyeNode, kEyePosition ) };
         const auto surface{ document.AddNode( graph::kOpenPbrSurfaceNode, kSurfacePosition ) };
         document.Connect( eye, graph::kEyeColorPin, surface, graph::kOpenPbrBaseColorPin );
+        document.Connect( eye, graph::kEyeNormalPin, surface, graph::kOpenPbrGeometryNormalPin );
+        document.Connect( eye, graph::kEyeIrisPin, surface, graph::kOpenPbrIrisWeightPin );
         document.Connect( surface, graph::kOpenPbrSurfaceOutput, output, "Surface" );
         state.SetDocument( eastl::move( document ) );
         state.Apply();
@@ -653,6 +660,22 @@ namespace mikoto::material {
         return mBloom;
     }
 
+    auto SurfaceMaterial::SetEmissionFollowsExposure( const bool value ) -> void {
+        Assign( mEmissionFollowsExposure, value );
+    }
+
+    auto SurfaceMaterial::DoesEmissionFollowExposure() const -> bool {
+        return mEmissionFollowsExposure;
+    }
+
+    auto SurfaceMaterial::SetTransmissionTinted( const bool value ) -> void {
+        Assign( mIsTransmissionTinted, value );
+    }
+
+    auto SurfaceMaterial::IsTransmissionTinted() const -> bool {
+        return mIsTransmissionTinted;
+    }
+
     // ===============================
     // Textures
     // ===============================
@@ -774,6 +797,10 @@ namespace mikoto::material {
         }
     }
 
+    auto SurfaceMaterial::HasStreamedTextures() const -> bool {
+        return !mStreamedTextures.empty();
+    }
+
     auto SurfaceMaterial::GetTextureFadeSize( const MapType type ) const -> f32 {
         const auto found{ mStreamedTextures.find( type ) };
         const auto texture{ found != mStreamedTextures.end() ? found->second.mRequest.GetIfReady() : Ref<asset::Texture>{} };
@@ -859,14 +886,17 @@ namespace mikoto::material {
         return IsValidMap( type ) ? mTextureTransforms[GetMapIndex( type )] : identity;
     }
 
-    auto SurfaceMaterial::GetTextureTransformRows( const MapType type ) const -> eastl::array<float4, 2> {
-        const auto &transform{ GetTextureTransform( type ) };
+    auto GetTextureTransformRows( const TextureTransform &transform ) -> eastl::array<float4, 2> {
         const f32 cosine{ std::cos( transform.mRotation ) };
         const f32 sine{ std::sin( transform.mRotation ) };
         // glTF applies scale, then rotation about the origin, then translation.
         // Affine rows are shared by raster, ray gradients and thumbnails.
         return { float4{ cosine * transform.mScale.x, -sine * transform.mScale.y, transform.mOffset.x, 0.0f },
             float4{ sine * transform.mScale.x, cosine * transform.mScale.y, transform.mOffset.y, 0.0f } };
+    }
+
+    auto SurfaceMaterial::GetTextureTransformRows( const MapType type ) const -> eastl::array<float4, 2> {
+        return material::GetTextureTransformRows( GetTextureTransform( type ) );
     }
 
     auto SurfaceMaterial::GetFeatures() const -> u32 {
@@ -894,7 +924,7 @@ namespace mikoto::material {
             driven |= program.IsConnected( MaterialGraphOutput::eOpacity ) ? kOpenPbrFeatureCutout : 0u;
         }
 
-        return GetOpenPbrFeatures( mOpenPbr, driven );
+        return GetOpenPbrFeatures( mOpenPbr, driven ) | ( mIsTransmissionTinted ? kOpenPbrFeatureTintedTransmission : 0u );
     }
 
     // ===============================
@@ -942,6 +972,15 @@ namespace mikoto::material {
         surface["ReceivesWeather"] = mIsWeatherReceiver;
         surface["Porosity"] = mPorosity;
         surface["Bloom"] = mBloom;
+
+        if ( mEmissionFollowsExposure ) {
+            surface["EmissionFollowsExposure"] = true;
+        }
+
+        if ( mIsTransmissionTinted ) {
+            surface["TransmissionTinted"] = true;
+        }
+
         surface["HeightMapping"]["Mode"] = static_cast<u32>( mHeightMapping.mMode );
         surface["HeightMapping"]["Scale"] = mHeightMapping.mScale;
         surface["HeightMapping"]["Midlevel"] = mHeightMapping.mMidlevel;
@@ -1051,6 +1090,8 @@ namespace mikoto::material {
             SetIsWeatherReceiver( surface["ReceivesWeather"].as<bool>( mIsWeatherReceiver ) );
             SetPorosity( surface["Porosity"].as<f32>( mPorosity ) );
             EnableBloom( surface["Bloom"].as<bool>( mBloom ) );
+            SetEmissionFollowsExposure( surface["EmissionFollowsExposure"].as<bool>( false ) );
+            SetTransmissionTinted( surface["TransmissionTinted"].as<bool>( false ) );
 
             if ( const auto height{ surface["HeightMapping"] } ) {
                 HeightMappingSettings value{ mHeightMapping };
@@ -1157,7 +1198,22 @@ namespace mikoto::material {
         SetColorGradient( DeserializeColorGradient( node["ColorGradient"], mColorGradient ) );
     }
 
+    auto SurfaceMaterial::IsSaved( const filesystem::Path &filename ) const -> bool {
+        // Nodes of a graph can move without a new revision.
+        if ( !mSaved || mSaved->mRevision != GetRevision() || mGraph.IsAuthored() || mSourcePath != filename.ToAbsolute() ) {
+            return false;
+        }
+
+        std::error_code error{};
+        return std::filesystem::last_write_time( filename.GetPathTyped<std::filesystem::path>(), error ) == mSaved->mTime && !error;
+    }
+
     auto SurfaceMaterial::Serialize( const filesystem::Path &filename ) const -> void {
+        // A large scene has thousands of materials, and all of them are asked at each save.
+        if ( IsSaved( filename ) ) {
+            return;
+        }
+
         // File assets need persistent image paths; model-owned embedded images must be exported first.
         for ( usize index{}; index < kMapTypeCount; ++index ) {
             const auto type{ static_cast<MapType>( index ) };
@@ -1188,6 +1244,10 @@ namespace mikoto::material {
         // Unchanged materials are left alone, so their files keep their time.
         ( void )filesystem::WriteTextIfChanged( filename, emitter.c_str() );
         mSourcePath = filename.ToAbsolute();
+
+        std::error_code error{};
+        const auto time{ std::filesystem::last_write_time( filename.GetPathTyped<std::filesystem::path>(), error ) };
+        mSaved = error ? eastl::optional<SavedFile>{} : SavedFile{ .mTime = time, .mRevision = GetRevision() };
     }
 
     auto SurfaceMaterial::Serialize( filesystem::FileHandle file ) const -> void {
@@ -1255,6 +1315,8 @@ namespace mikoto::material {
         mIsWeatherReceiver = other.mIsWeatherReceiver;
         mPorosity = other.mPorosity;
         mBloom = other.mBloom;
+        mEmissionFollowsExposure = other.mEmissionFollowsExposure;
+        mIsTransmissionTinted = other.mIsTransmissionTinted;
         mUvTransform = other.mUvTransform;
         mTextureTransforms = other.mTextureTransforms;
         mUvSets = other.mUvSets;

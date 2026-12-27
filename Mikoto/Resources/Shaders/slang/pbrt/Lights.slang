@@ -131,6 +131,21 @@ SampledLight SampleLight( float3 p, float3 n, float u, bool shouldIncludeAnalyti
     return light;
 }
 
+/** A lamp from the light tree alone. What isn't one ( a glowing mesh ) counts as no light, and keeps its share. */
+SampledLight SampleLamp( float3 p, float3 n, float u ) {
+    SampledLight light = ( SampledLight )0;
+    float pmf = 1.0;
+    uint payload;
+
+    if ( SampleLightTree( Parameters.mLightTree, p, n, u, pmf, payload ) && ( payload & kLightTreeEmitterBit ) == 0 ) {
+        light.mKind = kSampledLightAnalytical;
+        light.mIndex = payload & kLightTreePayloadMask;
+        light.mPmf = pmf;
+    }
+
+    return light;
+}
+
 // Solid-angle pdf of reaching sky direction w by light sampling: P( sky ) times the density of
 // the sky's importance table ( InfiniteLights.slang ).
 float GetEnvironmentSamplingPDF( uint count, float3 w ) {
@@ -328,7 +343,7 @@ LightSample SampleAnalyticalLight( Surface surface, uint index, float2 sample, S
     }
 
     SampledSpectrum illumination = lambda.Illuminant( light.mColorIntensity.rgb * light.mColorIntensity.w );
-    if ( light.mPositionType.w == 0 && HasAtmosphere() ) {
+    if ( kPathAtmosphere && light.mPositionType.w == 0 && HasAtmosphere() ) {
         AtmosphereData atmosphere = Atmosphere();
         if ( dot( normalize( -light.mDirectionRadius.xyz ), atmosphere.mSunDirection.xyz ) > 0.9999 ) {
             // The explicit sun and atmospheric sky must use the same irradiance.
@@ -417,7 +432,12 @@ float3 EvaluateAnalyticalDirectLighting( Surface surface, float3 view, inout Pat
     // sizes introduce only the finite-source sampling needed for soft shadows;
     // zero-size lights keep their original deterministic directions. Raster lighting is RGB.
     SampledSpectrum result = SampledSpectrum( 0.0 );
+    bool isWithoutSuns = ( Parameters.mOptions.z & kHybridWithoutSunsOption ) != 0;
     for ( uint index = 0; index < GetSceneData().mLightCount; ++index ) {
+        if ( isWithoutSuns && LoadBufferValue<LightRecord>( Parameters.mData, GetSceneData().mLightOffset + index * sizeof( LightRecord ) ).mPositionType.w == 0.0 ) {
+            continue;
+        }
+
         LightSample light = SampleAnalyticalLight( surface, index, random.Get2D(), RgbWavelengths() );
 
         result += ConnectLightSample( surface, view, light, ALL_LOBES, areShadowsEnabled, ( MediumStack )0, random, RgbWavelengths() );

@@ -31,7 +31,8 @@ namespace mikoto::ui {
      *   <markdown src="../README.md"/>   beside the document
      *   <markdown src="/README.md"/>     in the project's folder
      *
-     * It shows the file again when that changes. A click on a link shows its address, another one opens the browser.
+     * README.es.md beside it stands in for it while the interface is Spanish, and so on ( FindTranslation ). It shows the
+     * file again when that changes. A click on a link shows its address, another one opens the browser.
      */
     class MarkdownElement final : public Rml::Element {
     public:

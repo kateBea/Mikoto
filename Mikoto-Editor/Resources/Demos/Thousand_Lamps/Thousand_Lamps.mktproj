@@ -15,6 +15,7 @@
     "AntiAliasing": 2,
     "PathTracing": false,
     "RayTracedAmbientOcclusion": false,
+    "SampledLamps": true,
     "SsaoEnabled": true,
     "ShadowDistance": 60,
     "BloomEnabled": true

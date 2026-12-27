@@ -52,6 +52,7 @@ namespace mikoto::renderer {
         bool mDraws{};
         bool mEffects{};
         core::u64 mPasses{}; /**< UserShaderWorld::GetPassRevision */
+        bool mNeedsRays{};   /**< a pass traces the scene */
 
         MKT_NODISCARD auto IsAny() const -> bool { return mDraws || mEffects || mPasses != 0; }
         MKT_NODISCARD auto operator==( const UserShaderRequirements & ) const -> bool = default;
@@ -157,6 +158,7 @@ namespace mikoto::renderer {
         FGBufferHandle mParameters{};
         UserSamplers mSamplers{};
         FGPipelineHandle mCopyPipeline{};
+        rhi::Format mPictureFormat{ rhi::Format::eRGBA16_FLOAT };
         eastl::vector<PassInstance> mPasses{};
         eastl::vector<eastl::string> mReported{};// problems, once each
         eastl::hash_map<eastl::string, asset::AssetHandle<asset::Texture>> mTextures{};// that effects use, by file

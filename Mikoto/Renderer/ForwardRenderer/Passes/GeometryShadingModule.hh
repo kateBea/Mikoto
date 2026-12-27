@@ -70,6 +70,8 @@ namespace mikoto::renderer {
 
         // IBL environment textures
         FGTextureHandle mRasterColorImage{};
+        /** One texel for each tile of the deferred path: whether it shares light in x, whether it is lit whole in y. */
+        FGTextureHandle mShadingRates{};
         FGTextureHandle mRasterDepthImage{};
 
         // Environment: the skybox's maps and the atmosphere's.
@@ -105,6 +107,9 @@ namespace mikoto::renderer {
         FGBufferHandle mBoxIndexBuffer{};
         FGBufferHandle mBoxVertexBuffer{};
         FGBufferHandle mSkyboxGraph{};
+
+        /** Of the pictures that hold light until tone mapping: whole floats where very dark views need them. */
+        rhi::Format mLightFormat{ rhi::Format::eRGBA16_FLOAT };
     };
 
     /** Shades opaque geometry and prepares light from the sky. */
@@ -147,6 +152,17 @@ namespace mikoto::renderer {
         auto SetMultisampling( rhi::Multisampling samples ) -> void;
         /** Compute passes after shading write the scene's color ( TemporalModule ); before registering. */
         auto SetColorStorageRequired( bool required ) -> void;
+        /** Bumps smaller than a pixel count as roughness, or glossy surfaces sparkle ( base/SpecularAntiAliasing.slang ). */
+        auto SetGlintsSoftened( bool enabled ) -> void;
+
+        /**
+         * Lights one pixel of four where the light hardly changes ( base/ShadingRate.slang ). Only in the deferred path.
+         * @param isAveraged Whether something averages frames, so that all four get their turn.
+         */
+        auto SetSharesLight( bool enabled, bool isAveraged ) -> void;
+
+        /** Another scene or a cut: the last frame says nothing about this one. */
+        auto ResetHistory() -> void;
 
         /** Not Opaque Passes */
         auto RegisterTransparentPass( FrameGraph& graph ) -> void;
@@ -250,6 +266,7 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto RegisterShadingPass( FrameGraph &graph, const ShadingPass &pass ) -> void;
         auto RegisterDeferredLighting( FrameGraph &graph, bool captureReflections ) -> void;
+        auto RegisterRateMeasure( FrameGraph &graph ) -> void;
         auto RegisterLightingFrame( FrameGraph &graph ) -> void;
         auto RegisterLightingStage( FrameGraph &graph, core::cstr name, core::cstr shader, core::u32 list, bool captureReflections ) -> void;
 
@@ -269,6 +286,7 @@ namespace mikoto::renderer {
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
         bool mColorStorageRequired{};
+        bool mAreGlintsSoftened{};
         SceneBackgroundType mBackgroundType{ SceneBackgroundType::eSkybox };
 
         // SSAO
@@ -295,6 +313,14 @@ namespace mikoto::renderer {
         // Deferred lighting
         SurfaceTiles mLightingTiles{};
         FGBufferHandle mLightingFrame{};
+
+        // One light for four pixels
+        FGTextureHandle mRateChange{};
+        core::float4x4 mLastViewProjection{ 1.0f };
+        core::u32 mRateOffset{};
+        bool mSharesLight{};
+        bool mIsRateAveraged{};
+        bool mHasLastRates{};
     };
 }// namespace mikoto::renderer
 

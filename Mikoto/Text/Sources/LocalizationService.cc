@@ -33,6 +33,36 @@ namespace mikoto::text {
 
     using namespace mikoto::filesystem;
 
+    // Noto Sans JP lacks many characters of simplified Chinese.
+    static constexpr eastl::string_view kChinese{ "zh" };
+    static constexpr core::cstr kChineseFonts[]{
+        "C:/Windows/Fonts/msyh.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+    };
+
+    auto GetCurrentLanguageCode() -> eastl::string_view {
+        const auto *service{ LocalizationService::GetPtr() };
+        return GetLanguageCode( service ? service->GetCurrentLanguage() : ISOLanguage::EN_US );
+    }
+
+    auto FindSystemFont() -> filesystem::Path {
+        if ( GetCurrentLanguageCode() != kChinese ) {
+            return {};
+        }
+
+        std::error_code error{};
+
+        for ( const auto *path: kChineseFonts ) {
+            if ( std::filesystem::is_regular_file( path, error ) ) {
+                return filesystem::Path{ path };
+            }
+        }
+
+        return {};
+    }
+
     LocalizationService::LocalizationService( const LocalizationServiceCreateInfo &createInfo )
         : m_DefaultLanguage{ createInfo.mDefaultLanguage },
           mCurrentLanguage{ m_DefaultLanguage },
@@ -156,7 +186,7 @@ namespace mikoto::text {
             return;
         }
 
-        nlohmann::json data{ nlohmann::json::parse( file->GetContentsString().c_str() ) };
+        nlohmann::json data = nlohmann::json::parse( file->GetContentsString().c_str() );
 
         const ISOLanguage language{ InferIso( path.GetFilename() ) };
 

@@ -48,6 +48,7 @@
 #include <Application/StarterWorld.hh>
 
 #include <Assets/AssetRegistryService.hh>
+#include <Assets/MeshFactory.hh>
 #include <Assets/ImageProcessing.hh>
 #include <Assets/Utility.hh>
 
@@ -395,6 +396,8 @@ namespace mikoto::editor {
             asset::AssetRegistryService::Get()->SetResidencySettings( residency );
         }
 
+        asset::MeshFactory::Get()->SetImportMemory( core::u64{ mContext.mEditorState->mImportMemoryGigabytes } << 30 );
+
         if ( mContext.mProject && asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() != mContext.mProject->GetCompressTextures() ) {
             mContext.mWorkspace->ApplyTextureCompression( mContext.mProject->GetCompressTextures() );
         }
@@ -421,8 +424,19 @@ namespace mikoto::editor {
 
         queue.erase( eastl::remove_if( queue.begin(), queue.end(), isOver ), queue.end() );
 
+        auto *assets{ asset::AssetRegistryService::GetPtr() };
+
+        for ( const auto &path: assets->TakeModelsWithoutPictures() ) {
+            queue.push_back( assets->Load<asset::Model>( asset::AssetRef<asset::Model>{ path } ) );
+        }
+
+        mContext.mEditorState->mGrovePictures.Update( mContext.mEditorState->mActiveScene, *mContext.mImpostorBaker );
+
         for ( const auto &path: mContext.mImpostorBaker->Update() ) {
-            asset::AssetRegistryService::Get()->ReloadModel( asset::AssetRef<asset::Model>{ path } );
+            // A grove's pictures have no model of their own.
+            if ( asset::IsFileModel( path ) ) {
+                assets->ReloadModel( asset::AssetRef<asset::Model>{ path } );
+            }
         }
     }
 
@@ -539,6 +553,11 @@ namespace mikoto::editor {
             case EventType::MOUSE_BUTTON_RELEASED_EVENT:
                 HandleCameraButton( core::checked_cast<const MouseButtonReleasedEvent *>( MKT_ADDRESSOF( event ) )->GetMouseButton(), false );
                 break;
+            case EventType::GAMEPAD_AXIS_EVENT:
+            case EventType::INPUT_DEVICE_CONNECTION_EVENT:
+            case EventType::GAMEPAD_BUTTON_PRESSED_EVENT:
+                HandleControllerInputEvents( event );
+                break;
 
             default:
                 break;
@@ -637,6 +656,26 @@ namespace mikoto::editor {
         }
     }
 
+    auto EditorLayer::HandleControllerInputEvents( platform::Event &event ) -> void {
+        switch ( event.GetType() ) {
+            case EventType::GAMEPAD_AXIS_EVENT: {
+                auto* e{ core::checked_cast<GamepadAxisEvent*>( MKT_ADDRESSOF( event ) ) };
+                MKT_CORE_LOGGER_INFO( "You have moved controller axis. {}", e->DisplayData() );
+                break;
+            }
+            case EventType::GAMEPAD_BUTTON_PRESSED_EVENT: {
+                auto *e{ core::checked_cast<GamepadButtonPressedEvent *>( MKT_ADDRESSOF( event ) ) };
+                MKT_CORE_LOGGER_INFO( "You have pressed a controller button. {}", e->DisplayData() );
+                break;
+            }
+            case EventType::INPUT_DEVICE_CONNECTION_EVENT: {
+                auto *e{ core::checked_cast<GamepadButtonPressedEvent *>( MKT_ADDRESSOF( event ) ) };
+                MKT_CORE_LOGGER_INFO( "You have plugged in a controller device" );
+                break;
+            }
+        }
+    }
+
     auto EditorLayer::SetCameraCapture( bool enabled ) -> void {
         if ( enabled != mContext.mWindow->IsCursorMode( platform::CursorMode::eDisabled ) ) {
             mContext.mWindow->SetCursorMode( enabled ? platform::CursorMode::eDisabled : platform::CursorMode::eNormal );
@@ -663,7 +702,7 @@ namespace mikoto::editor {
         } };
 
         // Inside the prefab folder.
-        static constexpr eastl::array<eastl::pair<PrefabModelType, const char *>, 10> kPrefabs{ {
+        static constexpr eastl::array<eastl::pair<PrefabModelType, const char *>, 11> kPrefabs{ {
             { PrefabModelType::eBunny, "bunny/bunny.obj" },
             { PrefabModelType::eMitsuba, "mitsuba/mitsuba.obj" },
             { PrefabModelType::eTeapot, "teapot/teapot.obj" },
@@ -674,6 +713,7 @@ namespace mikoto::editor {
             { PrefabModelType::eTree04, "tree_animate/scene.gltf" },
             { PrefabModelType::eMedievalDoor, "medieval_door/scene.gltf" },
             { PrefabModelType::eSponza, "sponza/Sponza.gltf" },
+            { PrefabModelType::eColorChart, "color_chart/scene.gltf" },
         } };
 
         auto &prefabs{ mContext.mEditorState->mPrefabs };

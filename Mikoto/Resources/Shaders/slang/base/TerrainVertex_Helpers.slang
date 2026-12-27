@@ -254,11 +254,15 @@ TerrainVaryings GetTerrainVertex( uint vertexID, uint instanceID ) {
 }
 
 // Position only, for depth passes, and the UV their holes are looked up at.
-float4 GetTerrainClipPosition( uint vertexID, uint instanceID, out float2 uv ) {
+float3 GetTerrainWorldPosition( uint vertexID, uint instanceID, out float2 uv ) {
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
     TerrainGrid terrain = GetDrawnTerrain();
     TerrainPatchPoint point = GetTerrainPatchPoint( terrain, vertexID, instanceID );
     uv = float2( point.mFine ) / float( 1u << kTerrainDetailLevels ) / float2( GetTerrainLastPoint( terrain ) );
+    return LoadMorphedTerrainVertex( terrain, point, camera ).xyz;
+}
 
-    return CameraClipPosition( float4( LoadMorphedTerrainVertex( terrain, point, camera ).xyz, 1 ), camera );
+float4 GetTerrainClipPosition( uint vertexID, uint instanceID, out float2 uv ) {
+    CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
+    return CameraClipPosition( float4( GetTerrainWorldPosition( vertexID, instanceID, uv ), 1 ), camera );
 }

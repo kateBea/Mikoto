@@ -24,6 +24,8 @@
 #include <Core/String.hh>
 #include <Core/Types.hh>
 
+#include <Core/SystemStats.hh>
+
 #include <Filesystem/CacheCleaner.hh>
 #include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileSystem.hh>
@@ -45,6 +47,7 @@ namespace mikoto::editor {
 
     static constexpr core::i32 kMaxLimitGigabytes{ 200 };
     static constexpr core::f64 kBytesPerMegabyte{ 1024.0 * 1024.0 };
+    static constexpr core::u64 kBytesPerGigabyte{ core::u64{ 1 } << 30 };
 
     // The sizes are measured again after this long while the page is shown.
     static constexpr std::chrono::seconds kRefreshInterval{ 30 };
@@ -193,7 +196,7 @@ namespace mikoto::editor {
         } );
     }
 
-    auto CacheSettings::Draw( core::u32 &limitGigabytes ) -> bool {
+    auto CacheSettings::Draw( core::u32 &limitGigabytes, core::u32 &memoryGigabytes ) -> bool {
         if ( !mReport || std::chrono::steady_clock::now() - mMeasured > kRefreshInterval ) {
             Refresh();
         }
@@ -222,10 +225,17 @@ namespace mikoto::editor {
         }
 
         auto limit{ static_cast<core::i32>( limitGigabytes ) };
-        const bool changed{ ImGui::SliderInt( PropertyLabel( imgui::widget::LocalizedLabel( "cache_limit" ) ).c_str(), &limit, 0, kMaxLimitGigabytes,
+        bool changed{ ImGui::SliderInt( PropertyLabel( imgui::widget::LocalizedLabel( "cache_limit" ) ).c_str(), &limit, 0, kMaxLimitGigabytes,
             limit == 0 ? MKT_LOC( "cache_no_limit" ).c_str() : "%d GB", ImGuiSliderFlags_AlwaysClamp ) };
         limitGigabytes = static_cast<core::u32>( limit );
         ImGui::TextWrapped( "%s", MKT_LOC( "cache_limit_help" ).c_str() );
+
+        auto memory{ static_cast<core::i32>( memoryGigabytes ) };
+        const auto mostMemory{ static_cast<core::i32>( core::GetMemoryState().mTotal / kBytesPerGigabyte ) };
+        changed |= ImGui::SliderInt( PropertyLabel( imgui::widget::LocalizedLabel( "cache_import_memory" ) ).c_str(), &memory, 0, glm::max( mostMemory, 1 ),
+            memory == 0 ? MKT_LOC( "cache_import_memory_automatic" ).c_str() : "%d GB", ImGuiSliderFlags_AlwaysClamp );
+        memoryGigabytes = static_cast<core::u32>( memory );
+        ImGui::TextWrapped( "%s", MKT_LOC( "cache_import_memory_help" ).c_str() );
 
         ImGui::SeparatorText( MKT_LOC( "cache_user" ).c_str() );
 

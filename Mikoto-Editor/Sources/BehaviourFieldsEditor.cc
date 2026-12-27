@@ -441,7 +441,7 @@ namespace mikoto::editor {
     }
 
     auto BehaviourFieldsEditor::Draw( const scripting::BehaviourSchema &schema, eastl::string_view fields, const scene::World *world ) -> eastl::optional<eastl::string> {
-        auto values{ nlohmann::json::parse( fields.begin(), fields.end(), nullptr, false ) };
+        auto values = nlohmann::json::parse( fields.begin(), fields.end(), nullptr, false );
 
         if ( !values.is_object() ) {
             values = nlohmann::json::object();
@@ -459,7 +459,7 @@ namespace mikoto::editor {
             }
 
             const std::string name{ field.mName.c_str() };
-            auto value{ values.contains( name ) ? values[name] : nlohmann::json::parse( field.mDefault.c_str(), nullptr, false ) };
+            auto value = values.contains( name ) ? values[name] : nlohmann::json::parse( field.mDefault.c_str(), nullptr, false );
             auto label{ MakeLabel( field.mName ) };
 
             // It travels: what the server has, everybody has.

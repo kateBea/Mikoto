@@ -24,6 +24,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/common.hpp>
 
+#include <Application/LightSourceWidgets.hh>
 #include <Application/MaterialProperties.hh>
 #include <Application/OpenPbrProperties.hh>
 #include <Application/ParticleProperties.hh>
@@ -1363,12 +1364,7 @@ namespace mikoto::editor {
                 changed = true;
             }
 
-            auto ambient{ sky->GetAmbientScale() };
-
-            if ( imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_ambient_scale", "Ambient scale" ) ).c_str(), &ambient, 0.0f, 10.0f, "%.2f" ) ) {
-                sky->SetAmbientScale( ambient );
-                changed = true;
-            }
+            changed |= DrawSkyIlluminance( *sky );
 
             const auto choose{ [&]( core::cstr label, core::i32 face ) {
                 if ( ImGui::Button( label ) ) {

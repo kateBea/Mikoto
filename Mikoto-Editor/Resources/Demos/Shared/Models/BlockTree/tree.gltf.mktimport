@@ -1,0 +1,12 @@
+Mesh: true
+Cameras: true
+CombineMeshes: false
+VirtualGeometry: true
+BuildingBlocks: true
+Skeletons: true
+Animations: true
+Translation: true
+Rotation: true
+Scale: true
+Textures: true
+Materials: true

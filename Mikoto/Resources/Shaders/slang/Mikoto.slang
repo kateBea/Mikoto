@@ -370,7 +370,7 @@ struct RayScene {
         query.TraceRayInline( MktOpen(), RAY_FLAG_FORCE_OPAQUE, 0xFF, ray );
         query.Proceed();
 
-        if ( query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ) {
+        if ( query.CommittedStatus() != COMMITTED_NOTHING ) {
             result.hit = true;
             result.distance = query.CommittedRayT();
             result.position = origin + direction * result.distance;

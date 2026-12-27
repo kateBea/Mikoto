@@ -120,19 +120,19 @@ namespace mikoto::renderer {
     }
 
     // Every image is written by compute; sprites and what stays sharp are also drawn onto some.
-    static auto GetTargetDescription( const cstr name, const uint2 size, const bool drawn = false ) -> FGTextureDescription {
+    static auto GetTargetDescription( const FrameGraph &graph, const cstr name, const uint2 size, const bool drawn = false ) -> FGTextureDescription {
         return FGTextureDescription{}
             .SetName( name )
             .SetWidth( size.x )
             .SetHeight( size.y )
-            .SetFormat( Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetData<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess |
                        ( drawn ? TextureUsageFlagsBits::RenderTarget : TextureUsageFlagsBits::None ) );
     }
 
     // Blurred layers and tiles live for one frame and alias other per-frame memory.
     static auto CreateTarget( FrameGraph &graph, const cstr name, const uint2 size, const bool drawn = false ) -> FGTextureHandle {
-        return graph.CreateTransient( GetTargetDescription( name, size, drawn ) );
+        return graph.CreateTransient( GetTargetDescription( graph, name, size, drawn ) );
     }
 
     static auto CreatePipeline( FrameGraph &graph, const FGTask &task, const cstr shader ) -> FGPipelineHandle {
@@ -265,7 +265,7 @@ namespace mikoto::renderer {
         resources.mHoleFill = CreateTarget( graph, "DepthOfField_HoleFill", mHalfSize );
 
         // Later effects and presentation read the result, and blended surfaces can be drawn over it.
-        resources.mResult = graph.Create( GetTargetDescription( "DepthOfField_Color", mSize, true ) );
+        resources.mResult = graph.Create( GetTargetDescription( graph, "DepthOfField_Color", mSize, true ) );
     }
 
     // This frame's lens and settings, the kernel derived from them, and empty sprite lists.
@@ -592,7 +592,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetBlendEnable( true )
             .SetAlphaBlendState( add )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "DepthOfFieldSprite_Vert.slang", FGStageType::eVertex )
             .PushShader( "DepthOfFieldSprite_Frag.slang", FGStageType::ePixel ) ) };
 

@@ -275,7 +275,7 @@ void main( uint lane : SV_GroupIndex, uint3 group : SV_GroupID ) {
             return;
         }
 
-        if ( !IsInsideView( record, view ) ) {
+        if ( !IsInsideView( record, view ) || IsCasterLeftOut( scene, view, record ) ) {
             return;
         }
 

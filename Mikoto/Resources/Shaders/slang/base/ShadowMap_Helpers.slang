@@ -17,11 +17,22 @@
 
 #pragma once
 
-// CPU ShadowRecord has six slots; directional lights use four for cascades and one for the grass contact.
+// CPU ShadowRecord has six slots. The sun uses four for its cascades and two for its layers ( SunShadow_Finish_Comp ).
 static const uint kShadowFaceCapacity = 6;
-static const uint kGrassContactSlot = 5;
+static const uint kGrassLayerSlot = 4;
+static const uint kSunLayerSlot = 5;
 // Texture ID of a slot the frame did not fill.
 static const uint kMissingShadowTexture = 0xffffffffu;
+
+// ShadowRecord.mFlags.
+static const uint kShadowSoftBit = 1u << 0;    // the filter is as wide as the light's size makes the edge
+static const uint kShadowKeptShift = 8;        // a bit for each face that this frame didn't draw
+static const uint kShadowNoiseShift = 16;      // changes the filter's pattern where frames are averaged
+
+// Lamps have a tile of one texture for each face, named by where it starts and how large it is ( LampShadows.cc ).
+static const uint kShadowTileStep = 64;
+static const uint kShadowTilePlaceBits = 10;
+static const uint kShadowTilePlaceMask = ( 1u << kShadowTilePlaceBits ) - 1;
 
 // The filter spans one texel on either side of the center.
 static const int kShadowPcfRadius = 1;
@@ -30,13 +41,15 @@ struct ShadowRecord {
     float4x4 mViewProjection[kShadowFaceCapacity];
     float4 mCascadeSplits;
     float4 mPositionRange;
-    uint mTextureIDs[kShadowFaceCapacity]; // Directional: cascades 0..3, grass contact (opaque depth in R) 5.
+    uint mTextureIDs[kShadowFaceCapacity]; // The sun: cascades 0..3, then its layers for grass and for everything else. Lamps: tiles of mAtlas.
     uint mFaceCount;
     int mLightType;
-    // xy: constant/slope bias; directional meters, local normalized radius.
+    // xy: constant/slope bias; directional meters, local normalized radius. z: the light's size, a tangent for the sun and
+    // meters for lamps. w: how far a lamp's shadow has faded in.
     float4 mBias;
     uint64_t mPages;// ShadowPagesFrame of the sun, whose maps then hold only what isn't a mesh ( ShadowPages.slang ); 0 without
-    uint64_t mPadding;
+    uint mAtlas;
+    uint mFlags;
 };
 
 // The 96-byte tail of ShadowRecord. Load this first, then fetch only the
@@ -49,10 +62,10 @@ struct ShadowMetadata {
     uint2 mTextureIDs1;
     uint mFaceCount;
     int mLightType;
-    // xy: constant/slope bias; directional meters, local normalized radius.
     float4 mBias;
     uint64_t mPages;
-    uint64_t mPadding;
+    uint mAtlas;
+    uint mFlags;
 
     uint TextureID( uint face ) {
         // Scalar selection also avoids materializing a dynamically indexed
@@ -192,20 +205,15 @@ uint PointShadowFace( float3 direction ) {
     return direction.z >= 0 ? 4 : 5;
 }
 
-
-// Screen-space grass contact visibility, kept apart from filtered map visibility. It
-// applies only when the stored device depth matches this receiver exactly, so a
-// transparent layer or a hidden blade does not inherit the nearest surface's contact
-// shadow; unmatched receivers get neutral visibility (1).
-float GrassContactVisibility( Texture2D<float4> receivers, float3 screenPosition, bool grassReceiver ) {
+/** The sun's finished visibility at a pixel ( SunShadow_Finish_Comp ): R the depth it was worked out for, G the visibility.
+ * False for whatever lies elsewhere, such as glass in front of it or another sample of the pixel, which has to look for itself. */
+bool LoadSunLayer( Texture2D<float4> layer, float3 screenPosition, out float visibility ) {
+    static const float kSameDepth = 2e-6;
     uint width;
     uint height;
-    receivers.GetDimensions( width, height );
+    layer.GetDimensions( width, height );
     int2 pixel = clamp( int2( screenPosition.xy ), 0, int2( width, height ) - 1 );
-    float4 data = receivers.Load( int3( pixel, 0 ) );
-    float receiverDepth = grassReceiver ? data.a : data.r;
-    if ( abs( receiverDepth - screenPosition.z ) > 2e-6 ) {
-        return 1;
-    }
-    return grassReceiver ? data.b : data.g;
+    float2 data = layer.Load( int3( pixel, 0 ) ).rg;
+    visibility = data.g;
+    return abs( data.r - screenPosition.z ) <= kSameDepth;
 }

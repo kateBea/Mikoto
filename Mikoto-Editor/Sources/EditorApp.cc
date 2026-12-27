@@ -309,5 +309,11 @@ namespace mikoto::editor {
                 mLayers.OnEvent( event );
                 return event.IsHandled();
             } );
+
+        AddHandler<platform::InputDeviceConnectionEvent>(
+            [this]( platform::Event &event ) -> bool {
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
     }
 }// namespace Mikoto

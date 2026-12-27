@@ -70,8 +70,9 @@ public sealed class RenderingControls : Behaviour
 
         if (AntiAliasing)
         {
-            panel.Choice("Anti-aliasing", ["Off", "MSAA 2x", "MSAA 4x", "MSAA 8x", "Temporal"], () => (int)GameSettings.AntiAliasing, choice => GameSettings.AntiAliasing = (AntiAliasing)choice);
+            panel.Choice("Anti-aliasing", ["Off", "MSAA 2x", "MSAA 4x", "MSAA 8x", "Temporal", "DLAA", "SMAA"], () => (int)GameSettings.AntiAliasing, choice => GameSettings.AntiAliasing = (AntiAliasing)choice);
             panel.Choice("Temporal quality", () => Rendering.TemporalQuality, quality => Rendering.TemporalQuality = quality);
+            panel.Slider("Motion blur", 0, 360, "°", () => Rendering.MotionBlur, shutter => Rendering.MotionBlur = shutter, 15);
         }
 
         if (Geometry)
@@ -117,6 +118,8 @@ public sealed class RenderingControls : Behaviour
             GameSettings.RayTracedShadows = kind == 2;
             Rendering.VirtualShadowMaps = kind == 1;
         });
+        panel.Choice("Shadow quality", () => GameSettings.ShadowQuality, quality => GameSettings.ShadowQuality = quality);
+        panel.Switch("Contact shadows", () => Rendering.ContactShadows, on => Rendering.ContactShadows = on);
     }
 
     private static void BuildBouncedLight(DemoPanel panel, bool traces)

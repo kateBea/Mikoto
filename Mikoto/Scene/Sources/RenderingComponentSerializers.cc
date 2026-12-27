@@ -402,6 +402,7 @@ namespace mikoto::scene {
         emitter << YAML::Key << "FarPlane" << YAML::Value << probe.mFarPlane;
         emitter << YAML::Key << "Resolution" << YAML::Value << static_cast<core::u32>( probe.mResolution );
         emitter << YAML::Key << "Intensity" << YAML::Value << probe.mIntensity;
+        emitter << YAML::Key << "SkyVisibility" << YAML::Value << probe.mSkyVisibility;
         emitter << YAML::Key << "Priority" << YAML::Value << probe.mPriority;
         emitter << YAML::Key << "BoxProjection" << YAML::Value << probe.mBoxProjection;
         emitter << YAML::Key << "Mode" << YAML::Value << static_cast<core::u32>( probe.mMode );
@@ -424,6 +425,7 @@ namespace mikoto::scene {
         probe.mFarPlane = node["FarPlane"].as<core::f32>( probe.mFarPlane );
         probe.mResolution = static_cast<ReflectionProbeResolution>( node["Resolution"].as<core::u32>( static_cast<core::u32>( probe.mResolution ) ) );
         probe.mIntensity = node["Intensity"].as<core::f32>( probe.mIntensity );
+        probe.mSkyVisibility = node["SkyVisibility"].as<core::f32>( probe.mSkyVisibility );
         probe.mPriority = node["Priority"].as<core::i32>( probe.mPriority );
         probe.mBoxProjection = node["BoxProjection"].as<bool>( probe.mBoxProjection );
         probe.mMode = static_cast<ReflectionProbeMode>( node["Mode"].as<core::u32>( 0 ) );
@@ -601,6 +603,7 @@ namespace mikoto::scene {
         emitter << YAML::Key << "Enabled" << YAML::Value << outline.mEnabled;
         emitter << YAML::Key << "Color" << YAML::Value << outline.mColor;
         emitter << YAML::Key << "Width" << YAML::Value << outline.mWidth;
+        emitter << YAML::Key << "Fade" << YAML::Value << outline.mFade;
         emitter << YAML::Key << "BehindObjects" << YAML::Value << outline.mBehindObjects;
         emitter << YAML::Key << "Group" << YAML::Value << outline.mGroup;
         emitter << YAML::EndMap;
@@ -611,6 +614,7 @@ namespace mikoto::scene {
         outline.mEnabled = node["Enabled"].as<bool>( outline.mEnabled );
         outline.mColor = node["Color"].as<core::float4>( outline.mColor );
         outline.mWidth = node["Width"].as<core::f32>( outline.mWidth );
+        outline.mFade = node["Fade"].as<core::f32>( outline.mFade );
         outline.mBehindObjects = node["BehindObjects"].as<core::f32>( outline.mBehindObjects );
         outline.mGroup = node["Group"].as<core::u32>( outline.mGroup );
         outline.Sanitize();

@@ -412,7 +412,8 @@ namespace mikoto::scene {
 
     auto MeshComponent::IsSkinned() const -> bool {
         MKT_BEGIN_PROFILER();
-        return mModel && mModel->IsSkinned();
+        const auto* mesh{ GetMesh() };
+        return mesh && !mesh->GetSkinBinding().mJoints.empty();
     }
 
     auto MeshComponent::HasArmature() const -> bool {

@@ -61,6 +61,9 @@ namespace mikoto::editor {
         eastl::vector<asset::TextureCompressionProgress> mStatusCompressionProgress{};
         asset::AssetLoadingProgress mStatusLoadingProgress{};
         eastl::vector<BackgroundTaskStatus> mStatusTasks{};
+        eastl::vector<asset::ModelImportStatus> mStatusImports{};
+        eastl::vector<scene::ModelExpansion> mStatusExpansions{};
+        core::f64 mStatusShaderStart{ -1.0 }; // ImGui time; negative while no shaders that trace are being built
         // Poll worker snapshots at a bounded rate; rendering the footer never waits for jobs.
         core::f64 mStatusWorkRefresh{};
         eastl::string mTitleBarText{};

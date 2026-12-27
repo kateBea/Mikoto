@@ -66,11 +66,12 @@ static const float kRestirNormalThreshold = 0.9;
 
 // One candidate: a light from the light tree and a point on it, streamed with its target and the
 // inverse of its density in the light's measure ( see Restir_Bridge ).
-void StreamRestirCandidate( RAB_Surface surface, inout RTXDI_DIReservoir reservoir, inout RAB_LightSample selected, inout RTXDI_RandomSamplerState rng ) {
+void StreamRestirCandidate( RAB_Surface surface, bool isLampsOnly, inout RTXDI_DIReservoir reservoir, inout RAB_LightSample selected, inout RTXDI_RandomSamplerState rng ) {
     float lightChoice = RTXDI_GetNextRandom( rng );
     float sampleChoice = RTXDI_GetNextRandom( rng );
     float2 u = float2( RTXDI_GetNextRandom( rng ), RTXDI_GetNextRandom( rng ) );
-    SampledLight picked = SampleLight( RAB_GetSurfaceWorldPos( surface ), RAB_GetSurfaceNormal( surface ), lightChoice, true );
+    SampledLight picked = isLampsOnly ? SampleLamp( RAB_GetSurfaceWorldPos( surface ), RAB_GetSurfaceNormal( surface ), lightChoice )
+                                      : SampleLight( RAB_GetSurfaceWorldPos( surface ), RAB_GetSurfaceNormal( surface ), lightChoice, true );
 
     if ( picked.mKind == kSampledLightNone || picked.mPmf <= 0.0 ) {
         return;
@@ -127,7 +128,7 @@ void GenerateRestirCandidates( uint2 pixel, RestirFrame frame, RAB_Surface surfa
     uint candidates = max( frame.mLightCandidates, 1u );
 
     for ( uint candidate = 0; candidate < candidates; ++candidate ) {
-        StreamRestirCandidate( surface, reservoir, selected, rng );
+        StreamRestirCandidate( surface, ( frame.mFlags & kRestirLamps ) != 0, reservoir, selected, rng );
     }
 
     RTXDI_FinalizeResampling( reservoir, 1.0, float( candidates ) );

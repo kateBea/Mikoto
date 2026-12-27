@@ -85,7 +85,9 @@ float3 GetVirtualColor( GeometrySceneRecord scene, VisibilitySample visible, flo
     uint group = GetVirtualTriangleGroup( visible.mTriangle );
     if ( parameters.mView == kViewLevels ) {
         GeometryMeshRecord mesh = LoadGeometryMeshRecord( scene, LoadGeometryInstanceRecord( scene, visible.mSlot ).mMesh );
-        return GetLodColor( LoadVirtualGroup( scene, LoadVirtualMesh( scene, mesh.mVirtualMesh - 1 ), group ).mLevel ) * shade;
+        VirtualMeshRecord clusters = LoadVirtualMesh( scene, mesh.mVirtualMesh - 1 );
+        VirtualPart part = LoadVirtualPart( scene, clusters, FindVirtualPart( scene, clusters, group ) );
+        return GetLodColor( LoadVirtualGroup( scene, clusters, part.GetRow( group ) ).mLevel ) * shade;
     }
 
     uint id = parameters.mView == kViewGroups ? group : ( visible.mTriangle & ~kVirtualTriangleFlag ) >> kVirtualTriangleBits;

@@ -16,11 +16,13 @@
 #define MIKOTO_MATERIAL_SURFACE_MATERIAL_HH
 
 #include <chrono>
+#include <filesystem>
 #include <mutex>
 
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/array.h>
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unordered_map.h>
@@ -61,9 +63,11 @@ namespace mikoto::material {
      * What a texture supplies to an OpenPBR surface. Each multiplies its parameter; channel
      * conventions follow glTF's extensions so imported textures bind as they are:
      * - eBaseColor, eSpecularColor, eFuzzColor and eEmission: sRGB colour; base colour's alpha is opacity.
-     * - eMetalnessRoughness: green is specular_roughness, blue base_metalness ( glTF's packing ).
+     * - eMetalnessRoughness: green is specular_roughness, blue base_metalness ( glTF's packing ); red and green in
+     *   a texture of two channels.
      * - eMetalness and eRoughness: red, for the separate maps FBX and OBJ assets carry.
-     * - eSpecularWeight and eFuzzRoughness: alpha ( KHR_materials_specular, KHR_materials_sheen ).
+     * - eSpecularWeight and eFuzzRoughness: alpha ( KHR_materials_specular, KHR_materials_sheen ); the first one is
+     *   in red in a texture without alpha.
      * - eCoatWeight and eTransmissionWeight: red; eCoatRoughness: green ( KHR_materials_clearcoat ).
      * - eThinFilmThickness: green scales thin_film_thickness ( KHR_materials_iridescence's ).
      * - eOcclusion: red; raster ambient occlusion only, not part of OpenPBR.
@@ -115,7 +119,7 @@ namespace mikoto::material {
         eToon, /**< soft two-tone threshold */
         eFlat, /**< faceted normals */
         eCell, /**< discrete light bands */
-        eUnlit, /**< base colour as emitted light, no lighting ( KHR_materials_unlit ) */
+        eUnlit, /**< the picture shows the base color as it is, whatever the light and the exposure ( KHR_materials_unlit ) */
 
         eCount,
     };
@@ -212,6 +216,9 @@ namespace mikoto::material {
         core::f32 mRotation{};
     };
 
+    /** The two rows that turn ( u, v, 1 ) into where the texture is read ( KHR_texture_transform ). */
+    MKT_NODISCARD auto GetTextureTransformRows( const TextureTransform &transform ) -> eastl::array<core::float4, 2>;
+
     /** A texture of a surface material and how it lies on the surface. */
     struct PBRMap {
         renderer::rhi::TextureHandle mTexture{};
@@ -232,6 +239,8 @@ namespace mikoto::material {
         AlphaMode mAlphaMode{ AlphaMode::eOpaque };
         core::f32 mAlphaCutoff{ 0.5f };
         bool mDoubleSided{};
+        bool mEmissionFollowsExposure{}; /**< SurfaceMaterial::SetEmissionFollowsExposure */
+        bool mIsTransmissionTinted{}; /**< SurfaceMaterial::SetTransmissionTinted */
 
         core::f32 mNormalScale{ 1.0f };
         core::f32 mCoatNormalScale{ 1.0f };
@@ -337,6 +346,19 @@ namespace mikoto::material {
 
         auto EnableBloom( bool enable ) -> void;
 
+        /**
+         * Whether emission looks the same by day and by night, as unlit colors do, and is left out when the exposure is
+         * metered. A radiance of 1 is the white of the picture then, instead of 10,000 nits.
+         */
+        auto SetEmissionFollowsExposure( bool value ) -> void;
+
+        /**
+         * Whether the base color, with its texture, tints the light that passes through, as glTF's transmission does.
+         * OpenPBR keeps the two apart. It counts at a transmission depth of zero: with a depth, the color belongs to the
+         * inside, which no texture reaches.
+         */
+        auto SetTransmissionTinted( bool value ) -> void;
+
         // ===============================
         // Textures
         // ===============================
@@ -416,8 +438,13 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetPorosity() const -> core::f32;
 
         MKT_NODISCARD auto IsBloomy() const -> bool;
+        MKT_NODISCARD auto DoesEmissionFollowExposure() const -> bool;
+        MKT_NODISCARD auto IsTransmissionTinted() const -> bool;
 
         MKT_NODISCARD auto HasTexture( MapType type ) const -> bool;
+
+        /** Whether some of its textures come and go, or change their size while it is in use. */
+        MKT_NODISCARD auto HasStreamedTextures() const -> bool;
 
         /** The size a texture that just grew may show for a moment ( asset::Texture::GetFadeSize ). */
         MKT_NODISCARD auto GetTextureFadeSize( MapType type ) const -> core::f32;
@@ -455,6 +482,12 @@ namespace mikoto::material {
             asset::AssetHandle<asset::Texture> mRequest{};
         };
 
+        // The file as it was when the material was last written to it.
+        struct SavedFile {
+            std::filesystem::file_time_type mTime{};
+            Revision mRevision{};
+        };
+
     private:
         // [Internal usage]
         auto AssignFrom( SurfaceMaterial &&other ) -> void;
@@ -469,11 +502,15 @@ namespace mikoto::material {
             }
         }
 
+        /** Whether the file holds the material as it is now, and nobody else has written it since. */
+        MKT_NODISCARD auto IsSaved( const filesystem::Path &filename ) const -> bool;
+
         // YAML is an implementation detail of the ISerializable entry points.
         MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
 
     private:
         mutable filesystem::Path mSourcePath{};
+        mutable eastl::optional<SavedFile> mSaved{};
 
         eastl::string mName{};
         graph::MaterialGraphState mGraph{ graph::MaterialDomain::eSurface };
@@ -504,6 +541,8 @@ namespace mikoto::material {
         bool mIsWeatherReceiver{ true };
         core::f32 mPorosity{ kAutomaticPorosity };
         bool mBloom{};
+        bool mEmissionFollowsExposure{};
+        bool mIsTransmissionTinted{};
 
         mutable std::mutex mHeightImageMutex{};
         mutable filesystem::Path mHeightImagePath{};

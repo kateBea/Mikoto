@@ -488,6 +488,10 @@ RestirPtShift ShiftRestirPtPath( RestirPtReservoir reservoir, RAB_Surface destin
 // Pairwise resampling
 // ---------------------------------------------------------------------------------------------
 
+// Two pixels that pick each other need each path moved once instead of twice ( reciprocal neighbors: Lin, Kettunen
+// and Wyman, "ReSTIR PT Enhanced", 2026,
+// https://research.nvidia.com/labs/rtr/publication/lin2026restirptenhanced/ ). So the moves may be made elsewhere.
+//
 // Combines the canonical reservoir ( this pixel's ) with one other ( last frame's, or a neighbour's ),
 // with the generalized balance heuristic over the two domains ( GRIS, section 7 ):
 //
@@ -497,7 +501,7 @@ RestirPtShift ShiftRestirPtPath( RestirPtReservoir reservoir, RAB_Surface destin
 // weights w = m · p̂_c( y ) · W · |J| for y the sample moved here, one chosen in proportion, and
 // W = Σ w / p̂_c( chosen ). Each sample is shifted into the other's domain once, so both weights
 // are exact. M is capped at maxHistory.
-RestirPtReservoir CombineRestirPtReservoirs( RestirPtReservoir canonical, RAB_Surface canonicalSurface, RestirPtReservoir other, RAB_Surface otherSurface,
+RestirPtReservoir CombineRestirPtReservoirs( RestirPtReservoir canonical, RestirPtShift toOther, RestirPtReservoir other, RestirPtShift toCanonical,
     float maxHistory, inout RTXDI_RandomSamplerState rng ) {
     if ( !IsRestirPtValid( other ) ) {
         return canonical;
@@ -506,9 +510,6 @@ RestirPtReservoir CombineRestirPtReservoirs( RestirPtReservoir canonical, RAB_Su
     other.mM = min( other.mM, maxHistory );
     float targetCanonical = GetLuminance( canonical.mTarget );
     float targetOther = GetLuminance( other.mTarget );
-
-    RestirPtShift toOther = IsRestirPtValid( canonical ) ? ShiftRestirPtPath( canonical, otherSurface ) : ( RestirPtShift )0;
-    RestirPtShift toCanonical = ShiftRestirPtPath( other, canonicalSurface );
 
     float canonicalThere = GetLuminance( toOther.mTarget ) * toOther.mJacobian;
     float otherHere = GetLuminance( toCanonical.mTarget );

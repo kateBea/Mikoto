@@ -43,7 +43,8 @@ namespace mikoto::renderer {
         core::float4 mColor{ 1.0f };
         core::f32 mWidth{ kMinOutlineWidth };
         core::f32 mBehindObjects{ 1.0f }; /**< how much of the line's opacity stays where something is in front */
-        core::f32 mPadding[2]{};
+        core::f32 mFade{};                /**< how much of its opacity is gone where the line ends */
+        core::f32 mPadding{};
 
         auto operator==( const OutlineStyle &other ) const -> bool = default;
     };

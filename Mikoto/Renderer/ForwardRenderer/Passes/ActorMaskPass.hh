@@ -28,6 +28,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
+#include <Renderer/ForwardRenderer/Passes/VirtualCulling.hh>
 
 namespace mikoto::scene {
     class Camera;
@@ -39,6 +40,8 @@ namespace mikoto::renderer {
     /**
      * Draws chosen actors into an integer target, whatever they are made of: meshes by instance,
      * sprites, tile maps, text and world UI as quads, and the rest through the actor drawers.
+     * Meshes that the picture shows as clusters can be drawn as such here, too: those that only
+     * stand in for them have another shape.
      * The pick IDs and both outlines are such masks.
      */
     class ActorMaskPass final {
@@ -64,6 +67,9 @@ namespace mikoto::renderer {
         auto SetScene( const scene::World *world ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
         auto SetGeometryManager( GeometryModule &geometry ) -> void;
+
+        /** Whether meshes are drawn from their clusters where they have some; before Register. */
+        auto SetClustersEnabled( bool enabled ) -> void;
 
         /** The drawers of terrain, water and hair; they must outlive the graph. */
         auto SetDrawers( eastl::vector<const IActorDrawer *> drawers ) -> void;
@@ -94,8 +100,11 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto GatherMeshes( const GeometrySceneInfo &scene ) -> void;
         auto GatherQuads( TransferContext &context ) -> void;
+        auto UploadMarks( TransferContext &context ) -> void;
+        auto RegisterClusterCulling( FrameGraph &graph ) -> void;
 
         auto DrawMeshes( RasterContext &context, const core::Blackboard &blackboard, FGPipelineHandle pipeline ) const -> void;
+        auto DrawClusters( RasterContext &context, const core::Blackboard &blackboard, FGPipelineHandle pipeline, bool hasDepth ) const -> void;
         auto DrawQuads( RasterContext &context, const core::Blackboard &blackboard, FGPipelineHandle pipeline ) const -> void;
 
         MKT_NODISCARD auto GetName( eastl::string_view name ) const -> eastl::string;
@@ -120,10 +129,18 @@ namespace mikoto::renderer {
         eastl::vector<DrawIndexedIndirectCommand> mDraws{};
         eastl::vector<ActorQuad> mQuads{};
 
+        // Meshes that are drawn from their clusters.
+        VirtualCulling mClusters{};
+        bool mClustersEnabled{};
+        eastl::vector<core::u32> mMarks{};         /**< how many slots follow, then the value of each */
+        eastl::vector<core::u32> mUploadedMarks{};
+        eastl::vector<core::u32> mClusterValues{}; /**< the different values in it, ascending */
+
         // Graph resources.
         FGBufferHandle mDrawBuffer{};
         FGBufferHandle mInstanceBuffer{};
         FGBufferHandle mQuadBuffer{};
+        FGBufferHandle mMarkBuffer{};
     };
 }// namespace mikoto::renderer
 

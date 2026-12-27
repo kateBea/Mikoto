@@ -19,12 +19,26 @@
 
 namespace mikoto::asset {
 
+    /** What a model file holds, without reading its vertices. */
+    struct ModelSize {
+        core::usize mMeshes{};
+        core::usize mInstances{}; /**< how often they are placed, together */
+        core::u64 mTriangles{};   /**< of all meshes, each counted once */
+
+        // Estimates, in bytes.
+        core::u64 mClusterBytes{}; /**< on disk, with virtual geometry */
+        core::u64 mWholeBytes{};   /**< in main memory while it is imported and kept whole */
+    };
+
+    /** Looks into a glTF or GLB file. Reads and parses it, so call it from a worker. */
+    MKT_NODISCARD auto GetGltfSize( const filesystem::Path& path ) -> ModelSize;
+
     /** Reads glTF and GLB files. */
     class GLTFImporter final : public ModelImporter {
     public:
         explicit GLTFImporter( renderer::rhi::IGpuDevice* device );
 
-        auto Import( const ModelLoadDescription& description, ModelDataDescription& out ) -> void override;
+        auto Import( const ModelLoadDescription& description, ImportedModel& out ) -> void override;
     };
 }// namespace mikoto::asset
 

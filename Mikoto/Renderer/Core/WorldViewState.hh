@@ -43,6 +43,8 @@
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/FocusMeterModule.hh>
+#include <Renderer/ForwardRenderer/Passes/LightMeterModule.hh>
+#include <Renderer/ForwardRenderer/Passes/LocalExposureModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TextureRequestModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
@@ -63,10 +65,13 @@
 #include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShaderToyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SunShadowModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SurfaceModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
+#include <Renderer/ForwardRenderer/Passes/MotionBlurModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SmaaModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TemporalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
@@ -96,15 +101,22 @@ namespace mikoto::renderer {
         core::uint2 mTraceDimensions{};
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
 
-        bool mTemporal{}; /**< temporal anti-aliasing ( TemporalModule ) */
+        bool mTemporal{}; /**< pictures are averaged over time ( TemporalModule ), by us or by NVIDIA's network */
         TemporalQuality mTemporalQuality{};
+        bool mDlaa{};
+        bool mSmaa{};
+        bool mMotionBlur{};
 
         ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
         bool mCascadedShadows{ true };
         ShadowMethod mShadowMethod{};
+        bool mSunRays{}; /**< the suns' shadows are traced ( SunShadowModule ) */
 
-        /** Device capability: ray-traced lighting passes in raster mode. */
-        bool mRayTracingPipelines{};
+        // Rays.
+        bool mRayTracingPipelines{};  /**< the device can trace them */
+        bool mTracesRays{};           /**< raster lighting does ( RayTracingModule ) */
+        bool mTracedOcclusion{};      /**< ambient occlusion is traced, for the picture or to be looked at */
+        core::u32 mPathFeatures{};    /**< kPathFeature* the shaders that trace are compiled with */
 
         /** Ray-traced indirect light covers a quarter of the pixels ( raster views ). */
         bool mHalfResolutionIndirect{};
@@ -124,12 +136,14 @@ namespace mikoto::renderer {
         bool mPathGuiding{};     /**< reference paths learn and use a guide ( PathGuiding_Comp ) */
 
         DisplayEncoding mDisplayEncoding{}; /**< the tone-mapped target's format follows it */
+        bool mFullFloatLight{}; /**< light is kept in whole floats until tone mapping ( GeomShadingModuleInfo::mLightFormat ) */
 
         // Raster.
         bool mOcclusionCulling{ true };
         bool mVirtualGeometry{}; /**< meshes that have clusters are drawn from them ( VirtualCulling ) */
         bool mPlantClusters{};   /**< those that sway in the wind, too */
         bool mComputeClusters{}; /**< a compute shader draws the small ones */
+        bool mMaskClusters{};    /**< outlines are drawn from clusters, since the picture shows them */
         ShadingPath mShadingPath{ ShadingPath::eDeferred };
         bool mDepthOfField{ true }; /**< any quality but Off: the levels share their passes */
         AmbientOcclusionMethod mAmbientOcclusion{};
@@ -190,6 +204,9 @@ namespace mikoto::renderer {
         /** The project's own shaders ( UserShaderModule ). */
         UserShaderRequirements mUserShaders{};
 
+        /** Whether the graph has the large shaders that trace: building them can take minutes. */
+        MKT_NODISCARD auto UsesRays() const -> bool { return mPathTracing || mTracesRays; }
+
         MKT_NODISCARD auto operator==( const RenderGraphKey & ) const -> bool = default;
     };
 
@@ -237,6 +254,7 @@ namespace mikoto::renderer {
 
         /** Shadows. */
         ShadowMappingModule mShadowMapping{};
+        SunShadowModule mSunShadows{ rhi::GetRenderDimensions( mTargetResolution ) };
 
         // What the scene is made of.
         TerrainModule mTerrainModule{ mTargetResolution };
@@ -300,8 +318,12 @@ namespace mikoto::renderer {
         ShaderToyModule mShaderToyModule{ mTargetResolution };
 
         DisplayEffectsModule mDisplayEffectsModule{ mTargetResolution };
-        TemporalModule mTemporal{ mTargetResolution, mKey.mTemporalQuality };
+        TemporalModule mTemporal{ mTargetResolution, mKey.mTemporalQuality, mKey.mDlaa };
+        SmaaModule mSmaa{ mTargetResolution };
+        MotionBlurModule mMotionBlur{ mTargetResolution };
         FocusMeterModule mFocusMeter{};
+        LightMeterModule mLightMeter{};
+        LocalExposureModule mLocalExposure{};
         TextureRequestModule mTextureRequests{};
         DepthOfFieldModule mDepthOfFieldModule{ mTargetResolution };
 

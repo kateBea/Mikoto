@@ -78,7 +78,8 @@ namespace mikoto::ui {
         mLastLook = now;
         std::error_code error{};
 
-        if ( const auto time{ std::filesystem::last_write_time( mFile, error ) }; !error && time != mWriteTime ) {
+        // Another language may have another file.
+        if ( const auto time{ std::filesystem::last_write_time( mFile, error ) }; ( !error && time != mWriteTime ) || FindFile() != mFile ) {
             Load();
         }
     }
@@ -92,13 +93,13 @@ namespace mikoto::ui {
 
         if ( source.front() == '/' ) {
             const auto path{ scripting::ProjectScripts::Resolve( eastl::string_view{ source.data() + 1, source.size() - 1 } ) };
-            return path.GetPathTyped<std::filesystem::path>();
+            return FindTranslation( path.GetPathTyped<std::filesystem::path>() );
         }
 
         const auto *document{ GetOwnerDocument() };
         Rml::String path{};
         Rml::GetSystemInterface()->JoinPath( path, document ? Rml::StringUtilities::Replace( document->GetSourceURL(), '|', ':' ) : Rml::String{}, source );
-        return std::filesystem::path{ RmlFileInterface::Resolve( path ) };
+        return FindTranslation( std::filesystem::path{ RmlFileInterface::Resolve( path ) } );
     }
 
     auto MarkdownElement::Load() -> void {

@@ -52,6 +52,17 @@ struct ProbeVolumeRecord {
     uint2 mPadding;
 };
 
+/** A place that the sky reaches less than the open: a room. CPU layout: SkyShelter in AmbientLightModule.hh. */
+struct SkyShelter {
+    float4 mToLocal[3];  // rows, from the world to a box or ball whose sides are one away from its middle
+    float3 mHalfExtents; // in metres
+    float mFade;         // metres over which it begins
+    float mReach;        // metres it reaches past its sides
+    float mVisibility;   // the part of the sky's light that comes in
+    uint mIsBall;
+    uint mPadding;
+};
+
 /** CPU layout: AmbientLightFrame in AmbientLightModule.hh. */
 struct AmbientLightFrame {
     AmbientCascade mCascades[kAmbientCascadeCount];
@@ -62,6 +73,9 @@ struct AmbientLightFrame {
     uint mAtlasSampler;
     uint mUpdatedCascade;
     uint mFrameIndex;
+    uint64_t mShelters;
+    uint mShelterCount;
+    uint mPadding;
 };
 
 MKT_DECLARE_TEXTURE_SRV( Texture3D<float4> ) ambientVolumes;
@@ -120,6 +134,25 @@ struct BindlessProbeTextures : IProbeVolumeTextures {
     }
 };
 
+/** The part of the open sky's light that reaches a point: less than one in the rooms somebody marked. */
+float GetSkyVisibility( AmbientLightFrame frame, float3 position ) {
+    float visibility = 1.0;
+
+    for ( uint index = 0; index < frame.mShelterCount; ++index ) {
+        SkyShelter shelter = LoadBufferValue<SkyShelter>( frame.mShelters, index * sizeof( SkyShelter ) );
+        float4 point = float4( position, 1.0 );
+        float3 local = float3( dot( shelter.mToLocal[0], point ), dot( shelter.mToLocal[1], point ), dot( shelter.mToLocal[2], point ) );
+
+        // Metres to the nearest side, positive inside.
+        float3 toSides = ( 1.0 - abs( local ) ) * shelter.mHalfExtents;
+        float inside = shelter.mIsBall != 0 ? ( 1.0 - length( local ) ) * shelter.mHalfExtents.x : min( toSides.x, min( toSides.y, toSides.z ) );
+        float weight = saturate( ( inside + shelter.mReach ) / shelter.mFade );
+        visibility = min( visibility, lerp( 1.0, shelter.mVisibility, weight ) );
+    }
+
+    return visibility;
+}
+
 /** The light a surface receives from around it, divided by pi, or a point in the air with a normal of zero.
  *  @p sky is what it would receive under an open sky. */
 float3 GetAmbientLight( uint64_t frameAddress, float3 position, float3 normal, float3 sky ) {
@@ -145,7 +178,7 @@ float3 GetAmbientLight( uint64_t frameAddress, float3 position, float3 normal, f
         remaining *= 1.0 - found.w;
     }
 
-    return light + sky * remaining;
+    return remaining > kAmbientMinWeight ? light + sky * remaining * GetSkyVisibility( frame, position ) : light;
 }
 
 /** How much of the sky's reflection to believe where the light around a point is @p ambient instead of @p sky:

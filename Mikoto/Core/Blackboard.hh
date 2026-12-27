@@ -36,7 +36,10 @@
 
 namespace mikoto::core {
 
-    /** Holds at most one value of each type, for code that shares data without knowing each other. Not synchronized. */
+    /**
+     * Holds at most one value of each type, for code that shares data without knowing each other. A reference to a value
+     * stays good while others are added. Not synchronized.
+     */
     class Blackboard final {
     public:
         explicit Blackboard() = default;
@@ -101,7 +104,8 @@ namespace mikoto::core {
         ~Blackboard() = default;
 
     private:
-        ankerl::unordered_dense::map<std::type_index, eastl::any> mStorage{};
+        // Segmented, so that adding never moves a value: any keeps small ones in itself.
+        ankerl::unordered_dense::segmented_map<std::type_index, eastl::any> mStorage{};
     };
 }
 

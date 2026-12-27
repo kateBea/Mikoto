@@ -14,10 +14,14 @@
 
 #include <mutex>
 #include <atomic>
+#include <condition_variable>
+#include <exception>
 #include <thread>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/shared_ptr.h>
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <taskflow/taskflow.hpp>
 
@@ -25,6 +29,7 @@
 #include <Core/Exception.hh>
 
 #include <Assets/Utility.hh>
+#include <Threading/ThreadPriority.hh>
 
 namespace mikoto::asset {
 
@@ -77,16 +82,86 @@ namespace mikoto::asset {
         return workers.mCount;
     }
 
+    /** Jobs handed out one by one to whoever asks. */
+    class ImportJobs final {
+    public:
+        ImportJobs( core::usize count, const eastl::function<void( core::usize )>& job );
+
+        /** Does jobs until none is left to begin. */
+        auto Work() -> void;
+
+        /** Waits for the jobs that others have begun, and passes on the first exception of any. */
+        auto Finish() -> void;
+
+    private:
+        auto Complete( core::usize jobs, std::exception_ptr error ) -> void;
+
+    private:
+        const core::usize mCount{};
+        const eastl::function<void( core::usize )>& mJob; /**< only called while Finish() has not returned */
+
+        std::atomic<core::usize> mNext{};
+
+        std::mutex mMutex{};
+        std::condition_variable mCompleted{};
+        core::usize mDone{};
+        std::exception_ptr mError{};
+    };
+
+    ImportJobs::ImportJobs( const core::usize count, const eastl::function<void( core::usize )>& job )
+        : mCount{ count },
+          mJob{ job } {
+    }
+
+    auto ImportJobs::Work() -> void {
+        const SerialImportScope scope{};
+
+        for ( auto index{ mNext.fetch_add( 1 ) }; index < mCount; index = mNext.fetch_add( 1 ) ) {
+            try {
+                mJob( index );
+                Complete( 1, {} );
+            }
+            catch ( ... ) {
+                // Nobody begins the rest any more.
+                const auto left{ mNext.exchange( mCount ) };
+                Complete( 1 + ( left < mCount ? mCount - left : 0 ), std::current_exception() );
+            }
+        }
+    }
+
+    auto ImportJobs::Complete( const core::usize jobs, std::exception_ptr error ) -> void {
+        const std::lock_guard lock{ mMutex };
+        mDone += jobs;
+        mError = mError ? mError : error;
+
+        if ( mDone == mCount ) {
+            mCompleted.notify_all();
+        }
+    }
+
+    auto ImportJobs::Finish() -> void {
+        std::unique_lock lock{ mMutex };
+        mCompleted.wait( lock, [this] { return mDone == mCount; } );
+
+        if ( mError ) {
+            std::rethrow_exception( mError );
+        }
+    }
+
+    static auto RunInside( const core::usize count, const eastl::function<void( core::usize )>& job ) -> void {
+        for ( core::usize index{}; index < count; ++index ) {
+            job( index );
+        }
+    }
+
     auto RunImportJobs( core::usize count, const eastl::function<void( core::usize )>& job ) -> void {
-        if ( !count ) {
+        if ( gInsideImportJob || count == 1 ) {
+            const SerialImportScope scope{};
+            RunInside( count, job );
             return;
         }
 
-        if ( gInsideImportJob ) {
-            for ( core::usize index{}; index < count; ++index ) {
-                job( index );
-            }
-
+        if ( count == 0 ) {
             return;
         }
 
@@ -103,30 +178,41 @@ namespace mikoto::asset {
             executor = workers.mExecutor.get();
         }
 
-        tf::Taskflow tasks{};
-        std::atomic<core::usize> next{};
+        // Shared with the workers: one that only gets to it after everything is done finds nothing to begin.
+        const auto jobs{ eastl::make_shared<ImportJobs>( count, job ) };
 
-        // Construct tasks
-        for ( core::usize worker{}; worker < eastl::min( count, executor->num_workers() ); ++worker ) {
-            tasks.emplace( [&] {
-                const SerialImportScope scope{};
-
-                for ( ;; ) {
-                    const auto index{ next.fetch_add( 1, std::memory_order_relaxed ) };
-
-                    if ( index >= count ) {
-                        break;
-                    }
-
-                    job( index );
-                }
-            } );
+        for ( core::usize worker{}; worker < eastl::min( count - 1, executor->num_workers() ); ++worker ) {
+            executor->silent_async( [jobs] { jobs->Work(); } );
         }
 
-        // Drain queue
-        executor->run( tasks ).get();
+        jobs->Work();
+        jobs->Finish();
     }
 
+    auto RunLongImportJobs( const core::usize count, const eastl::function<void( core::usize )>& job ) -> void {
+        if ( gInsideImportJob ) {
+            RunInside( count, job );
+            return;
+        }
+
+        if ( count == 0 ) {
+            return;
+        }
+
+        ImportJobs jobs{ count, job };
+        {
+            eastl::vector<std::jthread> threads{};
+
+            for ( core::usize thread{}; thread < eastl::min<core::usize>( count, GetImportWorkerCount() ); ++thread ) {
+                threads.emplace_back( [&jobs] {
+                    threading::RunInBackground();
+                    jobs.Work();
+                } );
+            }
+        }
+
+        jobs.Finish();
+    }
 
     auto IsFileImage( const filesystem::Path& path ) -> bool {
         MKT_BEGIN_PROFILER();

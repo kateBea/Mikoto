@@ -20,6 +20,7 @@
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <string_view>
 
 #include <ankerl/unordered_dense.h>
 
@@ -72,6 +73,10 @@ namespace mikoto::renderer {
     // indirect light over raster shading.
     static constexpr eastl::string_view kPathRayGenShader{ "PathTracing_RayGen.slang" };
     static constexpr eastl::string_view kPathOutputMacro{ "MKT_PATH_OUTPUT" };
+    static constexpr eastl::string_view kPathCameraMacro{ "MKT_PATH_CAMERA" };
+    static constexpr eastl::string_view kPathOcclusionMacro{ "MKT_PATH_OCCLUSION" };
+    static constexpr eastl::string_view kPathAovsMacro{ "MKT_PATH_AOVS" };
+    static constexpr eastl::string_view kPathFeaturesMacro{ "MKT_PATH_FEATURES" };
     static constexpr eastl::string_view kPathOutputBeauty{ "0" };
     static constexpr eastl::string_view kPathOutputFrame{ "1" };
     static constexpr eastl::string_view kPathOutputHybrid{ "2" };
@@ -94,11 +99,9 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::HashBytes( core::u64 &hash, const void *data, core::usize bytes ) -> void {
-        const auto *values{ static_cast<const core::ubyte *>( data ) };
-
-        for ( core::usize i{}; i < bytes; ++i ) {
-            hash = ( hash ^ values[i] ) * kRevisionHashPrime;
-        }
+        // FNV-1a's step, over one fast hash of all bytes instead of over each of them.
+        const auto value{ ankerl::unordered_dense::hash<std::string_view>{}( std::string_view{ static_cast<const char *>( data ), bytes } ) };
+        hash = ( hash ^ value ) * kRevisionHashPrime;
     }
 
     static constexpr u32 kUpscaleGroupSize{ 8 }; // RayTracingUpscale_Comp.slang
@@ -473,7 +476,7 @@ namespace mikoto::renderer {
     }
 
     // The world's record of the groom an entity owns, if its strands still have the packed shape:
-    // 2 ( P - 1 ) + 1 strip vertices and two strips per traced strand.
+    // 2 ( P - 1 ) + 1 strip vertices and two strips per traced strand, or its P points and one row as tubes.
     static auto FindHairRecord( const HairModule &module, const WorldRayTracingData::SurfaceShape &shape ) -> u32 {
         const auto *world{ module.GetWorld() };
 
@@ -490,9 +493,9 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            const bool sameStrips{ groom.mPointsPerStrand >= 2 && 2 * ( groom.mPointsPerStrand - 1 ) + 1 == shape.mColumns &&
-                                   shape.mRows % 2 == 0 && shape.mRows / 2 <= groom.mStrandCount };
-            return sameStrips ? record : kNoSurfaceRecord;
+            const bool sameTubes{ groom.mPointsPerStrand == shape.mColumns && shape.mRows <= groom.mStrandCount };
+            const bool sameStrips{ 2 * ( groom.mPointsPerStrand - 1 ) + 1 == shape.mColumns && shape.mRows % 2 == 0 && shape.mRows / 2 <= groom.mStrandCount };
+            return groom.mPointsPerStrand >= 2 && ( shape.mIsTubes ? sameTubes : sameStrips ) ? record : kNoSurfaceRecord;
         }
 
         return kNoSurfaceRecord;
@@ -546,7 +549,7 @@ namespace mikoto::renderer {
             u64 mPrevious{};
             u64 mLooks{};
             u32 mIsReset{};
-            u32 mPadding{};
+            u32 mIsTubes{};
         };
 
         // Matches RayTracingWaterSurface_Comp.slang.
@@ -656,7 +659,7 @@ namespace mikoto::renderer {
             }
             else if ( shape.mKind == RaySurfaceKind::eHair ) {
                 const auto &groom{ mHair->GetWorld()->GetGrooms()[record] };
-                const u32 traced{ shape.mRows / 2 };
+                const u32 traced{ shape.mIsTubes ? shape.mRows : shape.mRows / 2 };
                 bind( mHairSurfacePipeline );
                 context.SetParameters( HairParameters{
                     .mPositions = sources.mHairPositions,
@@ -672,6 +675,7 @@ namespace mikoto::renderer {
                     .mPrevious = sources.mHairPrevious,
                     .mLooks = groom.mHasMaterial ? sources.mHairLooks : 0,
                     .mIsReset = groom.mIsReset ? 1u : 0u,
+                    .mIsTubes = shape.mIsTubes ? 1u : 0u,
                 } );
             }
             else if ( shape.mKind == RaySurfaceKind::eGrass ) {
@@ -748,8 +752,13 @@ namespace mikoto::renderer {
                 const bool isBuildDue{ UpdateClusterInstances() || mAccelerationBuildPending || hasPartitions != mSharedRay->mHasPartitions ||
                                        mSharedRay->mAcceleration->HasCompactedSizes() };
 
-                // Another view of this world may have put them in: accumulation follows them.
-                if ( mSeenClusterChanges != mSharedRay->mClusterChanges ) {
+                // Another view of this world may have put them in: accumulation follows them. While finer clusters keep
+                // arriving it starts over only now and then, or the picture would never get beyond its first samples.
+                constexpr u32 kSamplesPerRefinement{ 64 };
+                const auto *clusters{ mGeometry ? mGeometry->GetRayClusters() : nullptr };
+                const bool isSettled{ !clusters || !clusters->IsRefining() || mAccumulatedRadianceSamples >= kSamplesPerRefinement };
+
+                if ( mSeenClusterChanges != mSharedRay->mClusterChanges && isSettled ) {
                     mSeenClusterChanges = mSharedRay->mClusterChanges;
                     ResetAccumulation();
                 }
@@ -845,7 +854,7 @@ namespace mikoto::renderer {
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-        for ( const auto handle: { scene.mSceneBuffer, scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer } ) {
+        for ( const auto handle: { scene.mSceneBuffer, scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer, scene.mVirtualPartBuffer } ) {
             task.Reads( stage, handle );
         }
     }
@@ -919,6 +928,10 @@ namespace mikoto::renderer {
 
             if ( mRestirFlags & kRestirIndirect ) {
                 task.CopySource( mRestirGiSamples ).CopySource( mRestirGiReservoirs );
+            }
+
+            if ( mRestirFlags & kRestirPath ) {
+                task.CopySource( mRestirPtReservoirs ).CopySource( mRestirPtShifts );
             }
         }
 
@@ -1010,6 +1023,7 @@ namespace mikoto::renderer {
             mFrameConstants.mTextureRequests = context.GetAddress( mTextureRequests.GetBuffer() );
             mFrameConstants.mGeometry = context.GetAddress( mGeometrySceneBuffer );
             mFrameConstants.mAmbientLight = mTracePassFillsAmbientVolume ? context.GetAddress( b.Get<AmbientLightInfo>().mFrame ) : 0;
+            mFrameConstants.mSunShadow = mSunShadowFrame.mHandle != 0 ? context.GetAddress( mSunShadowFrame ) : 0;
             mFrameConstants.mDecals = b.Contains<DecalModuleInfo>() ? context.GetAddress( b.Get<DecalModuleInfo>().mFrame ) : 0;
 
             const auto *weather{ b.TryGet<WeatherInfo>() };
@@ -1050,6 +1064,7 @@ namespace mikoto::renderer {
 
             mFrameUploads.Submit( context );
             mGraphPayload.Upload( context, mSceneDataBuffer, mGraphParameterBytes );
+            mSceneUpload.mIsPending = false;
             // Preparation only stages bytes. Keep them dirty if preparation or
             // transfer fails, and acknowledge residency after recording the copies.
             mPreviousPositions.mUploadPending = false;
@@ -1059,7 +1074,9 @@ namespace mikoto::renderer {
     template<typename TraceFunction>
     auto RayTracingModule::RecordTrace( core::Blackboard &blackboard, TraceFunction &&trace ) -> void {
         auto &info{ blackboard.Get<RayTracingInfo>() };
-        info.mShadowsEnabled = mConfiguration.mShadowsEnabled;
+        info.mShadowsEnabled = TracesDirectLight( mConfiguration );
+        info.mIsDirectWithoutSuns = mSunShadowPipeline.mHandle != 0;
+        info.mAreLampsSampled = SamplesLamps();
         info.mReflectionsEnabled = mConfiguration.mReflectionsEnabled;
         info.mGlobalIlluminationEnabled = mConfiguration.TracesIndirectLight();
         info.mAmbientOcclusionEnabled = !mTracePassUsesPathTracing && mConfiguration.mAmbientOcclusionEnabled;
@@ -1165,6 +1182,8 @@ namespace mikoto::renderer {
         mTracePassUsesCompute = rayQueryCompute;
         mTracePassUsesOracle = options.mOpenPbrOracle;
         mTracePassUsesAovs = options.mAovs;
+        mTracePassTracesOcclusion = options.mOcclusion;
+        mTracePassFeatures = options.mFeatures;
         mRasterDistances = options.mPathTracing ? FGTextureHandle{} : graph.GetData<PrepassModuleInfo>().mGBufferDistanceTarget;
         mTracePassUsesAdaptiveSampling = options.mPathTracing && options.mAdaptiveSampling;
         mTracePassWritesFrame = mDenoiserDataBuffer.mHandle != FGResourceManager::kInvalidResourceHandle;
@@ -1259,6 +1278,10 @@ namespace mikoto::renderer {
             RegisterLightChangePass( graph, atmosphere );
         }
 
+        if ( mTracePassUsesPathTracing && mTracePassWritesFrame ) {
+            RegisterSparsePathsPass( graph );
+        }
+
         // ReSTIR resamples the frame's light before a denoiser sees it.
         if ( mTracePassUsesRestir ) {
             RegisterRestirPasses( graph, atmosphere );
@@ -1290,6 +1313,7 @@ namespace mikoto::renderer {
             .PushShader( "PathTracing_Environment_RayGen.slang", FGStageType::eRayGen )
             .PushShader( "PathTracing_Miss.slang", FGStageType::eMiss )
             .PushShader( "PathTracing_ClosestHit.slang", FGStageType::eClosestHit );
+        AddFeatureMacro( pipeline );
         pipeline.mRayPayloadBytes = kRayHitPayloadBytes;
         mEnvironmentPipeline = graph.Create( pipeline );
         mEnvironmentShaderTable = graph.CreateShaderTable( mEnvironmentPipeline );
@@ -1357,9 +1381,23 @@ namespace mikoto::renderer {
         mTracePassUsesHalfResolution = enabled;
     }
 
+    // Suns may have a pass of their own, so that only lamps are left. Before the first scene, there may be some.
+    auto RayTracingModule::TracesDirectLight( const RayTracingConfiguration &settings ) const -> bool {
+        const bool hasLamps{ !mSharedRay || mSharedRay->mPackedScene.mHasLamps };
+        return settings.mShadowsEnabled && ( mSunShadowPipeline.mHandle == 0 || hasLamps );
+    }
+
+    auto RayTracingModule::SamplesLamps() const -> bool {
+        return !mTracePassUsesPathTracing && ( mRestirFlags & kRestirDirect ) != 0 && TracesDirectLight( mConfiguration );
+    }
+
     auto RayTracingModule::TracesPixels( const RayTracingConfiguration &settings ) const -> bool {
-        return mTracePassUsesPathTracing || settings.mShadowsEnabled || settings.mReflectionsEnabled || settings.TracesIndirectLight() ||
+        return mTracePassUsesPathTracing || TracesDirectLight( settings ) || settings.mReflectionsEnabled || settings.TracesIndirectLight() ||
                settings.mAmbientOcclusionEnabled || mAmbientOcclusionDebugEnabled;
+    }
+
+    auto RayTracingModule::SamplesEmitters( const RayTracingConfiguration &settings ) const -> bool {
+        return mTracePassUsesPathTracing || settings.mReflectionsEnabled || settings.TracesIndirectLight() || mTracePassFillsAmbientVolume || mTracePassBakesProbes;
     }
 
     auto RayTracingModule::GetFrameDimensions() const -> core::uint2 {
@@ -1386,7 +1424,7 @@ namespace mikoto::renderer {
         mLightChange = {};
 
         if ( mTracePassWritesFrame ) {
-            mSignals.mColor = texture( "Denoiser_NoisyColor", indirect, Format::eRGBA16_FLOAT );
+            mSignals.mColor = texture( "Denoiser_NoisyColor", indirect, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat );
             mGuides = DenoiserGuides{
                 .mDiffuseAlbedo = texture( "Denoiser_DiffuseAlbedo", indirect, Format::eRGBA16_FLOAT ),
                 .mSpecularAlbedo = texture( "Denoiser_SpecularAlbedo", indirect, Format::eRGBA16_FLOAT ),
@@ -1398,9 +1436,9 @@ namespace mikoto::renderer {
 
             // NRD alone filters the light in parts.
             if ( mDenoiserSettings.Uses( DenoiserBackend::eNrd ) ) {
-                mSignals.mDiffuse = texture( "Denoiser_NoisyDiffuse", indirect, Format::eRGBA16_FLOAT );
-                mSignals.mSpecular = texture( "Denoiser_NoisySpecular", indirect, Format::eRGBA16_FLOAT );
-                mSignals.mBase = texture( "Denoiser_Base", indirect, Format::eRGBA16_FLOAT );
+                mSignals.mDiffuse = texture( "Denoiser_NoisyDiffuse", indirect, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat );
+                mSignals.mSpecular = texture( "Denoiser_NoisySpecular", indirect, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat );
+                mSignals.mBase = texture( "Denoiser_Base", indirect, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat );
             }
         }
 
@@ -1415,7 +1453,7 @@ namespace mikoto::renderer {
             mLightingHistory = {};
         }
         else {
-            const auto format{ mTracePassUsesPathTracing ? Format::eRGBA32_FLOAT : Format::eRGBA16_FLOAT };
+            const auto format{ mTracePassUsesPathTracing ? Format::eRGBA32_FLOAT : graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat };
             mRadianceOutput = texture( "RayTracing_Output", mDimensions, format );
             mAccumulatedLightingOutput = texture( "RayTracing_Accumulation", indirect, format );
             mLightingHistory = mTracePassWritesFrame ? FGTextureHandle{} : texture( "RayTracing_History", indirect, format );
@@ -1431,7 +1469,7 @@ namespace mikoto::renderer {
         if ( mTracePassUsesHalfResolution ) {
             mUpscaleAlbedos = texture( "RayTracing_UpscaleAlbedos", mDimensions, Format::eR11G11B10_FLOAT );
             mUpscaleNormals = texture( "RayTracing_UpscaleNormals", mDimensions, Format::eRGBA16_SNORM );
-            mUpscaledIndirect = texture( "RayTracing_Indirect", mDimensions, Format::eRGBA16_FLOAT );
+            mUpscaledIndirect = texture( "RayTracing_Indirect", mDimensions, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat );
         }
 
         mOcclusionOutput = texture( "RayTracing_AmbientOcclusion", mDimensions, Format::eRGBA16_FLOAT );
@@ -1486,12 +1524,21 @@ namespace mikoto::renderer {
         pipeline.mRayPayloadBytes = kRayHitPayloadBytes;
         mTracePipeline = graph.Create( pipeline );
         mTraceShaderTable = graph.CreateShaderTable( mTracePipeline );
-        mShaderSpecialization.Attach( graph, eastl::fixed_vector<FGPipelineHandle, PathShaderSpecialization::kMaxPipelines>{ mTracePipeline } );
     }
 
     auto RayTracingModule::AddTraceMacros( FGPipelineDescription &pipeline ) const -> void {
         const auto output{ !mTracePassWritesFrame ? kPathOutputBeauty : mTracePassUsesPathTracing ? kPathOutputFrame : kPathOutputHybrid };
         pipeline.AddMacro( kPathOutputMacro, output );
+        pipeline.AddMacro( kPathCameraMacro, mTracePassUsesPathTracing ? "1" : "0" );
+        AddFeatureMacro( pipeline );
+
+        if ( mTracePassTracesOcclusion ) {
+            pipeline.AddMacro( kPathOcclusionMacro );
+        }
+
+        if ( mTracePassUsesAovs ) {
+            pipeline.AddMacro( kPathAovsMacro );
+        }
 
         if ( mTracePassUsesOracle ) {
             pipeline.AddMacro( kOpenPbrOracleMacro );
@@ -1519,7 +1566,10 @@ namespace mikoto::renderer {
 
         mTracePipeline = graph.Create( pipeline );
         mTraceShaderTable = {};
-        mShaderSpecialization.Attach( graph, eastl::fixed_vector<FGPipelineHandle, PathShaderSpecialization::kMaxPipelines>{ mTracePipeline } );
+    }
+
+    auto RayTracingModule::AddFeatureMacro( FGPipelineDescription &pipeline ) const -> void {
+        pipeline.AddMacro( kPathFeaturesMacro, eastl::string{ string::Format( "{}u", mTracePassFeatures ).c_str() } );
     }
 
     auto RayTracingModule::GetPathFeatures() const -> u32 {
@@ -1573,7 +1623,7 @@ namespace mikoto::renderer {
             .Reads( mRasterDistances )
             .Writes( mUpscaledIndirect )
             .Executes( [this, camera, pipeline]( ComputeContext &context, core::Blackboard & ) {
-                if ( !mCanTraceFrame || !( mConfiguration.mReflectionsEnabled || mConfiguration.TracesIndirectLight() ) ) {
+                if ( !mCanTraceFrame || !( mConfiguration.mReflectionsEnabled || mConfiguration.TracesIndirectLight() || SamplesLamps() ) ) {
                     return;
                 }
 
@@ -1642,7 +1692,7 @@ namespace mikoto::renderer {
                 mAccumulatedRadianceSamples = eastl::min( mConfiguration.mPathMaxSamples, mAccumulatedRadianceSamples + mActivePathSamples );
             }
         }
-        else if ( mConfiguration.TracesIndirectLight() || mConfiguration.mReflectionsEnabled ) {
+        else if ( mConfiguration.TracesIndirectLight() || mConfiguration.mReflectionsEnabled || SamplesLamps() ) {
             const auto samples{ mConfiguration.mRayGiSamplesPerFrame };
             mAccumulatedRadianceSamples = eastl::min( kHybridHistoryLimit, mAccumulatedRadianceSamples + samples );
         }
@@ -1700,6 +1750,10 @@ namespace mikoto::renderer {
         return mIndirectLighting == IndirectLighting::eRayTraced && mIndirectQuality != IndirectLightingQuality::eFast;
     }
 
+    auto RayTracingConfiguration::SamplesLamps() const -> bool {
+        return mShadowsEnabled && mSampledLampsEnabled;
+    }
+
     auto RayTracingConfiguration::Sanitize() -> void {
         mShadowSamplesPerFrame = glm::clamp( mShadowSamplesPerFrame, 1u, kMaxShadowSamplesPerFrame );
         mReflectionMaxBounces = glm::clamp( mReflectionMaxBounces, 1u, 8u );
@@ -1743,10 +1797,12 @@ namespace mikoto::renderer {
 
         mConfiguration = settings;
 
-        const bool hasRayWork{ mIsSceneRequired || TracesPixels( settings ) || mTracePassFillsAmbientVolume || mTracePassBakesProbes };
+        // The suns' own pass needs the scene as well.
+        const bool hasRayWork{ mIsSceneRequired || settings.mShadowsEnabled || TracesPixels( settings ) || mTracePassFillsAmbientVolume || mTracePassBakesProbes };
 
         if ( !camera || !hasRayWork ) {
             ResetAccumulation();
+            mTracedMeshes = {};
             return;
         }
 
@@ -1758,6 +1814,8 @@ namespace mikoto::renderer {
                 mWorldState = eastl::move( state );
                 mSharedRay = &mWorldState->GetRayTracing();
                 mPreviousPositions = {};
+                mTracedMeshes = {};
+                mSceneUpload = {};
                 mHasLastFrame = false;
                 mGeometryRevision = 0;
                 ++mTopologyRevision;
@@ -1768,10 +1826,6 @@ namespace mikoto::renderer {
             // Current geometry is shared; previous rendered positions stay per view.
             PrepareScene( scene, environment );
             RequestClusters();
-
-            // Swaps in the path tracer specialized for this frame's features, or the universal one
-            // when they grew past it. Both draw the same image: the accumulation carries on.
-            mShaderSpecialization.Update( GetPathFeatures(), settings.mShaderSpecializationEnabled );
 
             mGeometryUploadPending = mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision;
             mAccelerationBuildPending = mSharedRay->mBuiltRevision != mSharedRay->mGeometryRevision;
@@ -1819,6 +1873,10 @@ namespace mikoto::renderer {
 
     auto RayTracingModule::SetFocusDistance( const f32 meters ) -> void {
         mFocusDistance = meters;
+    }
+
+    auto RayTracingModule::SetExposure( const f32 exposure ) -> void {
+        mExposure = exposure;
     }
 
     auto RayTracingModule::ForgetLastFrame() -> void {
@@ -1934,6 +1992,11 @@ namespace mikoto::renderer {
 
     auto RayTracingModule::SetGrass( const GrassModule *grass ) -> void {
         mGrass = grass;
+    }
+
+    auto RayTracingModule::CanTraceTubes() -> bool {
+        const auto *device{ RenderSystem::Get()->GetGpuDevice() };
+        return device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingTubes ) && device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingTubes );
     }
 
     auto RayTracingModule::SetHair( const HairModule *hair ) -> void {

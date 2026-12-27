@@ -18,6 +18,7 @@
 
 #include <glm/glm.hpp>
 
+#include <Application/LightSourceWidgets.hh>
 #include <Application/OpenPbrProperties.hh>
 #include <Application/PropertyWidgets.hh>
 
@@ -46,6 +47,10 @@ namespace mikoto::editor {
     static constexpr float2 kAbbeRange{ 9.0f, 91.0f };
     static constexpr float2 kFilmThicknessRange{ 0.0f, 2.0f };
     static constexpr float2 kLuminanceRange{ 0.0f, 100000.0f };
+    static constexpr float2 kBrightnessRange{ 0.0f, 10.0f };
+
+    // What emission starts with, in nits, when it no longer follows the exposure: a screen's white.
+    static constexpr f32 kScreenLuminance{ 100.0f };
     static constexpr float2 kNormalScaleRange{ 0.0f, 10.0f };
     static constexpr float2 kSpecularWeightRange{ 0.0f, 2.0f };
     static constexpr float2 kContourWidthRange{ 0.0f, 12.0f };
@@ -186,7 +191,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    static auto DrawTransmission( OpenPbrParameters &p, const MaterialTextureSlot &slot ) -> bool {
+    static auto DrawTransmission( SurfaceMaterial &material, OpenPbrParameters &p, const MaterialTextureSlot &slot ) -> bool {
         bool changed{};
 
         if ( !BeginGroup( "openpbr_transmission", p.mTransmission.mWeight > 0.0f ) ) {
@@ -197,6 +202,18 @@ namespace mikoto::editor {
         changed |= DrawFloatProperty( Label( "openpbr_weight" ), &p.mTransmission.mWeight, kUnit, "%.3f", true );
         DrawTexture( slot, MapType::eTransmissionWeight, "openpbr_map_weight" );
         changed |= DrawColorProperty( Label( "openpbr_color" ), &p.mTransmission.mColor.x );
+
+        ImGui::BeginDisabled( p.mTransmission.mDepth > 0.0f );
+        bool isTinted{ material.IsTransmissionTinted() };
+
+        if ( DrawSwitchProperty( Label( "openpbr_transmission_tinted" ), isTinted ) ) {
+            material.SetTransmissionTinted( isTinted );
+            changed = true;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "openpbr_transmission_tinted_help" ).c_str() );
+        ImGui::EndDisabled();
+
         changed |= DrawFloatProperty( Label( "openpbr_depth" ), &p.mTransmission.mDepth, kDepthRange, "%.3f", false );
         changed |= DrawColorProperty( Label( "openpbr_scatter" ), &p.mTransmission.mScatter.x );
         changed |= DrawFloatProperty( Label( "openpbr_scatter_anisotropy" ), &p.mTransmission.mScatterAnisotropy, kSignedUnit, "%.3f", true );
@@ -304,8 +321,32 @@ namespace mikoto::editor {
         }
 
         ImGui::PushID( "Emission" );
-        changed |= DrawFloatProperty( Label( "openpbr_luminance" ), &p.mEmission.mLuminance, kLuminanceRange, "%.1f", false );
+        bool followsExposure{ material.DoesEmissionFollowExposure() };
+
+        if ( DrawSwitchProperty( Label( "openpbr_follows_exposure" ), followsExposure ) ) {
+            material.SetEmissionFollowsExposure( followsExposure );
+            p.mEmission.mLuminance = followsExposure ? renderer::ShaderToLuminance( 1.0f ) : kScreenLuminance;
+            changed = true;
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "openpbr_follows_exposure_help" ).c_str() );
+
+        if ( followsExposure ) {
+            auto brightness{ renderer::LuminanceToShader( p.mEmission.mLuminance ) };
+
+            if ( DrawFloatProperty( Label( "openpbr_brightness" ), &brightness, kBrightnessRange, "%.2f", false ) ) {
+                p.mEmission.mLuminance = renderer::ShaderToLuminance( brightness );
+                changed = true;
+            }
+        }
+        else {
+            changed |= DrawFloatProperty( Label( "openpbr_luminance" ), &p.mEmission.mLuminance, kLuminanceRange, "%.1f", false );
+            ( void )PropertyLabel( Label( "light_presets" ) );
+            changed |= DrawLuminancePresets( "EmissionPresets", p.mEmission.mLuminance );
+        }
+
         changed |= DrawColorProperty( Label( "openpbr_color" ), &p.mEmission.mColor.x );
+        changed |= DrawColorTemperature( PropertyLabel( Label( "openpbr_color_temperature" ) ).c_str(), p.mEmission.mColor );
         DrawTexture( slot, MapType::eEmission, "openpbr_map_color" );
 
         bool bloom{ material.IsBloomy() };
@@ -402,7 +443,7 @@ namespace mikoto::editor {
         // Each group edits the copy; settings outside OpenPBR's parameters apply as they change.
         bool edited{ DrawBase( material, parameters, textureSlot ) };
         edited |= DrawSpecular( material, parameters, textureSlot );
-        edited |= DrawTransmission( parameters, textureSlot );
+        edited |= DrawTransmission( material, parameters, textureSlot );
         edited |= DrawSubsurface( material, parameters );
         edited |= DrawCoat( material, parameters, textureSlot );
         edited |= DrawFuzz( parameters, textureSlot );

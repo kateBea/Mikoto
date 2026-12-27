@@ -91,6 +91,9 @@ namespace mikoto::scene {
 
         core::f32 mIntensity{ 1.0f };
 
+        /** The part of the sky's light that reaches the influence volume, where nothing measures it: a room lets in little. */
+        core::f32 mSkyVisibility{ 1.0f };
+
         /** Higher priority wins where probes overlap; equal priorities favour the smaller volume. */
         core::i32 mPriority{};
 

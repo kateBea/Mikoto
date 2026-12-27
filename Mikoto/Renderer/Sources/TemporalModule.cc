@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Core/TimeService.hh>
+
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
@@ -97,9 +99,10 @@ namespace mikoto::renderer {
         context.Dispatch( groups.x, groups.y, 1 );
     }
 
-    TemporalModule::TemporalModule( rhi::RenderResolution resolution, TemporalQuality quality )
+    TemporalModule::TemporalModule( const rhi::RenderResolution resolution, const TemporalQuality quality, const bool usesNetwork )
         : mSize{ rhi::GetRenderDimensions( resolution ) },
-          mQuality{ quality } {
+          mQuality{ quality },
+          mUsesNetwork{ usesNetwork } {
     }
 
     auto TemporalModule::SetSharpness( const f32 sharpness ) -> void {
@@ -132,11 +135,16 @@ namespace mikoto::renderer {
 
     auto TemporalModule::ResetHistory() -> void {
         mHasHistory = false;
+        mHasNetworkHistory = false;
     }
 
     auto TemporalModule::RegisterOpaqueCopy( FrameGraph &graph ) -> void {
+        if ( mUsesNetwork ) {
+            return;
+        }
+
         auto &info{ graph.GetOrCreate<TemporalModuleInfo>() };
-        info.mOpaqueColor = graph.CreateTransient( GetImageDescription( "Temporal_OpaqueColor", mSize, rhi::Format::eRGBA16_FLOAT )
+        info.mOpaqueColor = graph.CreateTransient( GetImageDescription( "Temporal_OpaqueColor", mSize, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest ) );
 
         graph.AddTask( FGTask::Transfer( "Temporal_OpaqueCopy" )
@@ -154,13 +162,16 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    auto TemporalModule::RegisterMotionPasses( FrameGraph &graph ) -> void {
-        RegisterFrameUpload( graph );
-        RegisterMotion( graph );
-    }
-
     auto TemporalModule::RegisterPasses( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( mUsesNetwork ) {
+            RegisterNetworkInputs( graph );
+            RegisterNetwork( graph );
+            RegisterNetworkOutput( graph );
+            return;
+        }
+
         RegisterResolve( graph );
         RegisterOutput( graph );
     }
@@ -209,7 +220,7 @@ namespace mikoto::renderer {
             } ) );
     }
 
-    auto TemporalModule::RegisterMotion( FrameGraph &graph ) -> void {
+    auto TemporalModule::RegisterMotionPasses( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<TemporalModuleInfo>() };
         info.mMotion = graph.Create( GetImageDescription( "Temporal_Motion", mSize, rhi::Format::eRGBA16_FLOAT )
             .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess | rhi::TextureUsageFlagsBits::RenderTarget ) );
@@ -271,8 +282,8 @@ namespace mikoto::renderer {
 
     auto TemporalModule::RegisterResolve( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<TemporalModuleInfo>() };
-        info.mResolved = graph.Create( GetImageDescription( "Temporal_Resolved", GetHistorySize(), rhi::Format::eRGBA16_FLOAT ) );
-        info.mHistory = graph.Create( GetImageDescription( "Temporal_History", GetHistorySize(), rhi::Format::eRGBA16_FLOAT ) );
+        info.mResolved = graph.Create( GetImageDescription( "Temporal_Resolved", GetHistorySize(), graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) );
+        info.mHistory = graph.Create( GetImageDescription( "Temporal_History", GetHistorySize(), graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) );
 
         const auto pipeline{ CreateComputePipeline( graph, "Temporal_ResolvePipeline", "TemporalResolve_Comp.slang" ) };
         const auto sampler{ CreateLinearSampler( graph ) };
@@ -351,6 +362,143 @@ namespace mikoto::renderer {
             } ) );
 
         graph.SwapTexturesAfterPass( "Temporal_Output", info.mResolved, info.mHistory );
+    }
+
+    auto TemporalModule::RegisterNetworkInputs( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<TemporalModuleInfo>() };
+        info.mNetworkDepth = graph.CreateTransient( GetImageDescription( "Dlaa_Depth", mSize, rhi::Format::eR32_FLOAT ) );
+        info.mNetworkMotion = graph.CreateTransient( GetImageDescription( "Dlaa_Motion", mSize, rhi::Format::eRG16_FLOAT ) );
+        info.mNetworkExposure = graph.CreateTransient( GetImageDescription( "Dlaa_Exposure", uint2{ 1u }, rhi::Format::eR32_FLOAT ) );
+
+        const auto pipeline{ CreateComputePipeline( graph, "Dlaa_InputPipeline", "DlaaInputs_Comp.slang" ) };
+        const auto depth{ graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget };
+
+        graph.AddTask( FGTask::Compute( "Dlaa_Inputs" )
+            .Reads( info.mFrame )
+            .Reads( info.mMotion )
+            .Reads( depth )
+            .Writes( info.mNetworkDepth )
+            .Writes( info.mNetworkMotion )
+            .Writes( info.mNetworkExposure )
+            .RunsWhen( [this] { return mCamera != nullptr; } )
+            .Executes( [this, pipeline, depth]( ComputeContext &context, Blackboard &blackboard ) {
+                const auto &info{ blackboard.Get<TemporalModuleInfo>() };
+
+                // Matches DlaaInputParameters in DlaaInputs_Comp.slang.
+                struct Parameters {
+                    u64 mFrame{};
+                    u32 mDepth{};
+                    u32 mMotion{};
+                    u32 mOutputDepth{};
+                    u32 mOutputMotion{};
+                    u32 mOutputExposure{};
+                };
+
+                context.Bind( pipeline );
+                context.SetParameters( Parameters{
+                    .mFrame = context.GetAddress( info.mFrame ),
+                    .mDepth = context.GetSRV( depth ),
+                    .mMotion = context.GetSRV( info.mMotion ),
+                    .mOutputDepth = context.GetUAV( info.mNetworkDepth ),
+                    .mOutputMotion = context.GetUAV( info.mNetworkMotion ),
+                    .mOutputExposure = context.GetUAV( info.mNetworkExposure ),
+                } );
+                DispatchOver( context, mSize );
+            } ) );
+    }
+
+    auto TemporalModule::RegisterNetwork( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<TemporalModuleInfo>() };
+        info.mNetworkColor = graph.Create( GetImageDescription( "Dlaa_Color", mSize, graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
+            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess | rhi::TextureUsageFlagsBits::CopySource ) );
+
+        mNetwork = graph.Create( FGDenoiserDescription{}
+            .SetName( "Dlaa_Network" )
+            .SetType( rhi::ImageDenoiserType::eDlssAntiAliasing )
+            .SetInputSize( mSize )
+            .SetOutputSize( mSize ) );
+
+        // Starting writes the network's weights, every evaluation its history: the graph orders them.
+        graph.AddTask( FGTask::Compute( "Dlaa_Initialize" )
+            .Uses( FGPipelineStage::eCopy, mNetwork, FGResourceAccess::eWrite )
+            .Uses( FGPipelineStage::eComputeShader, mNetwork, FGResourceAccess::eWrite )
+            .Executes( [this]( ComputeContext &context, Blackboard & ) {
+                mIsNetworkReady = context.InitializeDenoiser( mNetwork );
+                mHasNetworkHistory = false;
+                mNetworkError = mIsNetworkReady ? eastl::string{} : context.GetDenoiserError( mNetwork );
+            } ) );
+        graph.SetExecutionPolicy( "Dlaa_Initialize", FGExecutionPolicy::eOnce );
+
+        const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
+
+        graph.AddTask( FGTask::Compute( "Dlaa_Evaluate" )
+            .Uses( FGPipelineStage::eComputeShader, mNetwork, FGResourceAccess::eWrite )
+            .ReadsStorage( color )
+            .ReadsStorage( info.mNetworkDepth )
+            .ReadsStorage( info.mNetworkMotion )
+            .ReadsStorage( info.mNetworkExposure )
+            .Writes( info.mNetworkColor )
+            .RunsWhen( [this] { return mCamera != nullptr; } )
+            .Executes( [this, color]( ComputeContext &context, Blackboard &blackboard ) {
+                EvaluateNetwork( context, color, blackboard.Get<TemporalModuleInfo>() );
+            } ) );
+    }
+
+    auto TemporalModule::EvaluateNetwork( ComputeContext &context, const FGTextureHandle color, const TemporalModuleInfo &info ) -> void {
+        mHasNetworkColor = false;
+
+        if ( !mIsNetworkReady ) {
+            return;
+        }
+
+        const auto result{ context.DispatchDenoiser( mNetwork, FGDenoiserDispatch{
+            .mColor = color,
+            .mDepth = info.mNetworkDepth,
+            .mMotion = info.mNetworkMotion,
+            .mExposure = info.mNetworkExposure,
+            .mOutput = info.mNetworkColor,
+            .mFrame = {
+                // The picture moved by the shift, so a pixel shows what lies as far the other way.
+                .mJitter = -mFilmShift,
+                .mFrameTimeMilliseconds = as<f32>( TimeService::Get()->GetTimeStep( TimeUnit::eMilliseconds ) ),
+                .mReset = !mHasNetworkHistory,
+            },
+        } ) };
+
+        // Busy means that another view's network is being made: this frame stays as it was drawn.
+        mHasNetworkColor = result == rhi::DenoiserResult::eSuccess;
+        mHasNetworkHistory = mHasNetworkColor;
+
+        if ( result == rhi::DenoiserResult::eFailed ) {
+            mNetworkError = context.GetDenoiserError( mNetwork );
+            mIsNetworkReady = false;
+        }
+    }
+
+    auto TemporalModule::RegisterNetworkOutput( FrameGraph &graph ) -> void {
+        const auto source{ graph.GetData<TemporalModuleInfo>().mNetworkColor };
+        const auto target{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
+
+        graph.AddTask( FGTask::Transfer( "Dlaa_Output" )
+            .CopySource( source )
+            .CopyDestination( target )
+            .RunsWhen( [this] { return mCamera != nullptr; } )
+            .Executes( [this, source, target]( TransferContext &context, Blackboard & ) {
+                if ( !mHasNetworkColor ) {
+                    return;
+                }
+
+                const rhi::TextureSlice slice{
+                    .mWidth = mSize.x,
+                    .mHeight = mSize.y,
+                    .mDepth = 1,
+                };
+                context.CopyTexture( source, slice, target, slice );
+            } ) );
+    }
+
+    auto TemporalModule::GetNetworkError() const -> const eastl::string & {
+        return mNetworkError;
     }
 
     auto TemporalModule::GetFilmShift() const -> float2 {

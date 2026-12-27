@@ -61,6 +61,16 @@ namespace mikoto::scripting::api {
         outline.Sanitize();
     }
 
+    auto Outline::GetFade( scene::Actor &self ) -> core::f32 {
+        return RequireOutline( self ).mFade;
+    }
+
+    auto Outline::SetFade( scene::Actor &self, core::f32 value ) -> void {
+        auto &outline{ RequireOutline( self ) };
+        outline.mFade = value;
+        outline.Sanitize();
+    }
+
     auto Outline::GetBehindObjects( scene::Actor &self ) -> core::f32 {
         return RequireOutline( self ).mBehindObjects;
     }

@@ -81,6 +81,9 @@ namespace mikoto::renderer {
     // DOTS: two crossed strips per traced strand.
     static constexpr u32 kRayHairStripsPerStrand{ 2 };
 
+    // Tubes hold a point where strips need four vertices, so as much memory traces four times the strands.
+    static constexpr u32 kRayHairTubeBudget{ 4 * kRayHairStrandBudget };
+
     // Hair traced outside path tracing ( hybrid reflections ) is a rough surface of its colour.
     static constexpr f32 kRayHairHybridRoughness{ 0.5f };
 
@@ -111,19 +114,25 @@ namespace mikoto::renderer {
             .SetHeapType( HeapType::eDeviceLocal );
     }
 
-    // The path tracer features ( kPathFeature* ) a scene's materials and surfaces use, which pick its
-    // specialized path tracer. Each test covers its gate in the shaders: a material a gate would
-    // skip always sets the gate's feature here.
+    // Each test covers its gate in the shaders: a material a gate would skip always sets the gate's feature here.
+    // Emission has no gate, so nothing has to be compiled for it.
+    auto RayTracingModule::GetMaterialFeatures( const MeshMaterialInfo &material ) -> u32 {
+        static constexpr u32 kLobes{ ( kPathFeatureCutout | ( kPathFeatureCutout - 1u ) ) & ~kPathFeatureEmission };
+
+        u32 features{ material.mFlags.w & kLobes };
+        features |= material.mFlags.x == kHairMaterialModel ? kPathFeatureHair : 0u;
+        features |= material.mGraph.mProgram != 0 ? kPathFeatureMaterialGraph : 0u;
+        features |= material.mSurface.w > 0.0f ? kPathFeatureDiffuseRoughness : 0u;
+        features |= material.mConductorEta.w != 0.0f ? kPathFeatureMeasuredConductor : 0u;
+        return features;
+    }
+
+    // What a scene's materials and surfaces need ( kPathFeature* ).
     static auto GetScenePathFeatures( eastl::span<const Material> materials, eastl::span<const SurfaceInstance> surfaces ) -> u32 {
         u32 features{};
 
-        // A material's OpenPBR lobes ( textures and graph included ) are the path tracer's low bits.
         for ( const auto &material: materials ) {
-            features |= material.mFlags.w & ( kPathFeatureCutout | ( kPathFeatureCutout - 1u ) );
-            features |= material.mFlags.x == kHairMaterialModel ? kPathFeatureHair : 0u;
-            features |= material.mGraph.mProgram != 0 ? kPathFeatureMaterialGraph : 0u;
-            features |= material.mSurface.w > 0.0f ? kPathFeatureDiffuseRoughness : 0u;
-            features |= material.mConductorEta.w != 0.0f ? kPathFeatureMeasuredConductor : 0u;
+            features |= RayTracingModule::GetMaterialFeatures( material );
         }
 
         for ( const auto &surface: surfaces ) {
@@ -177,25 +186,6 @@ namespace mikoto::renderer {
         light.mProfileTangent = float4{ tangent, std::bit_cast<f32>( as<u32>( profiles.size() ) ) };
     }
 
-    static auto FindMeshAreaLight( const World &scene, entt::entity entity ) -> const AreaLight * {
-        const auto &registry{ scene.GetRegistry() };
-
-        while ( entity != entt::null ) {
-            if ( const auto *component{ registry.try_get<LightComponent>( entity ) };
-                component && component->IsTypeActive( LightType::eAreaLight ) ) {
-                const auto &light{ component->Get<AreaLight>() };
-                const auto *tag{ registry.try_get<TagComponent>( entity ) };
-                return tag && tag->IsActive() && light.GetShape() == AreaLightShape::eMesh ? &light : nullptr;
-            }
-
-            const auto *relation{ registry.try_get<RelationComponent>( entity ) };
-            const auto *parent{ relation && relation->HasParent() ? scene.FindByID( *relation->GetParent() ) : nullptr };
-            entity = parent ? parent->Get() : entt::null;
-        }
-
-        return nullptr;
-    }
-
     // PBRT DiffuseAreaLight: constant emitted radiance on a finite shape.
     // Use a local XY rectangle facing +Z; two triangles share the existing emitter sampler.
     // https://pbr-book.org/4ed/Light_Sources/Area_Lights
@@ -237,13 +227,25 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::PrepareScene( const scene::World *scene, const TextureHandle &environment ) -> void {
+        const bool hasMeshes{ scene != nullptr && mMeshesVisible };
         SceneInputs inputs{};
+
+        if ( hasMeshes ) {
+            CollectMeshes( *scene );
+            inputs = mTracedMeshes.mTables;
+            Hash( inputs.mHash, mTracedMeshes.mSceneHash );
+            Hash( inputs.mTopologyHash, mTracedMeshes.mTopologyHash );
+            Hash( inputs.mLightingHash, mTracedMeshes.mLightingHash );
+        }
+
         CollectEnvironment( environment, inputs );
 
         // Camera changes reset accumulation independently of the packed scene.
         Hash( inputs.mHash, scene );
         Hash( inputs.mHash, mMeshesVisible );
         Hash( inputs.mHash, mConfiguration.mPathTracingEnabled );
+        mSharedRay->mAreEmittersSampled |= SamplesEmitters( mConfiguration );
+        Hash( inputs.mHash, mSharedRay->mAreEmittersSampled );
         Hash( inputs.mHash, inputs.mEnvironmentIndex );
         Hash( inputs.mHash, inputs.mCubeEnvironment );
         Hash( inputs.mHash, mViewEffects.mControl.x );
@@ -253,7 +255,6 @@ namespace mikoto::renderer {
         }
 
         if ( scene ) {
-            CollectMeshes( *scene, inputs );
             CollectSurfaces( *scene, inputs );
             CollectLights( *scene, inputs );
         }
@@ -273,10 +274,6 @@ namespace mikoto::renderer {
         for ( const auto &light: inputs.mLights ) {
             Hash( inputs.mLightingHash, light );
         }
-        for ( const auto &mesh: inputs.mMeshes ) {
-            Hash( inputs.mLightingHash, GetMaterialEmission( mesh.mMaterial ) );
-            Hash( inputs.mLightingHash, mesh.mMaterial.mFlags.y );
-        }
         if ( mLightingRevision != inputs.mLightingHash ) {
             ResetAccumulation();
             mLightingRevision = inputs.mLightingHash;
@@ -289,6 +286,16 @@ namespace mikoto::renderer {
         TakeOpacityMicromaps();
 
         if ( mSharedRay->mPackedScene.mInstances.empty() || inputs.mHash != mSharedRay->mPackedSceneHash ) {
+            if ( hasMeshes ) {
+                inputs.mMeshes.reserve( mTracedMeshes.mOrder.size() );
+
+                for ( const auto place: mTracedMeshes.mOrder ) {
+                    if ( !mTracedMeshes.mEntries[place].mIsEmpty ) {
+                        inputs.mMeshes.push_back( MKT_ADDRESSOF( mTracedMeshes.mInstances[place] ) );
+                    }
+                }
+            }
+
             auto next{ PackScene( inputs ) };
 
             // Shapes are object-space and packed in instance order, so moving objects
@@ -400,225 +407,6 @@ namespace mikoto::renderer {
         }
     }
 
-    auto RayTracingModule::CollectMeshes( const scene::World &scene, SceneInputs &inputs ) const -> void {
-        if ( !mMeshesVisible ) {
-            return;
-        }
-
-        const auto &registry{ scene.GetRegistry() };
-        const auto &windField{ scene.GetWindField() };
-        const bool tracksGeometryHistory{ mDenoiserDataBuffer.mHandle != FGResourceManager::kInvalidResourceHandle };
-
-        // Many instances share a material.
-        ankerl::unordered_dense::map<const material::SurfaceMaterial *, Material> packed{};
-
-        for ( const auto [entity, tag, transform, mesh, material]:
-            registry.view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent, scene::MaterialComponent>().each() ) {
-            if ( !tag.IsActive() || !mesh.HasMesh() || mesh.IsReplaced() || !material.HasMaterial() ) {
-                continue;
-            }
-
-            auto authored{ material.GetMaterialReference() };
-            auto *physical{ dynamic_cast<material::SurfaceMaterial *>( authored.GetPtr() ) };
-
-            if ( !physical ) {
-                continue;
-            }
-
-            // DBuffer mesh decals change only the raster DBuffer; traced, they would be a surface of their own.
-            if ( mesh.GetDecalMeshMode() == scene::MeshComponent::DecalMeshMode::eBuffer ) {
-                continue;
-            }
-
-            MeshInstance item{};
-            const auto *node{ mesh.GetMesh() };
-            // Simulated surfaces ( soft bodies, cloth ) only exist in the raster deformation cache.
-            const auto *surface{ registry.try_get<scene::DeformedMeshComponent>( entity ) };
-            const bool simulated{ surface && surface->mRevision != 0 };
-            const auto &fullMesh{ node->GetRenderData() };
-            // Rays meet the same version of a mesh that raster draws where it doesn't draw clusters.
-            item.mMesh = mGeometry ? mGeometry->GetResidentMesh( fullMesh ) : fullMesh;
-            item.mShadowOnly = mesh.IsShadowOnly();
-
-            if ( !item.mMesh || item.mMesh->GetIndices().empty() ) {
-                continue;
-            }
-
-            item.mTransform = transform.GetWorldTransform();
-
-            // The same decal layers raster gives the instance ( GeometryWorld ): automatic means the
-            // default layer for still meshes and none for skinned ones; mesh decals take none. A mesh
-            // decal is traced as the surface its material makes it, without raster's depth pull.
-            const auto decalLayers{ mesh.GetDecalLayers() };
-            item.mDecalLayers = decalLayers == scene::MeshComponent::kDecalLayersAutomatic ? ( mesh.IsSkinned() ? 0u : scene::kDecalLayerDefault )
-                                                                                           : decalLayers & scene::kDecalLayersAll;
-            item.mDecalLayers = mesh.IsDecalMesh() ? 0u : item.mDecalLayers;
-
-            // Instances the raster scene holds are posed on the GPU from the same data its
-            // geometry passes read ( RayTracing_Deform ), so skinning, displacement and wind
-            // agree exactly and cost no CPU work. Anything else is posed here.
-            const auto slot{ mGeometry ? mGeometry->FindInstanceSlot( entity ) : kGeometryInvalidIndex };
-            const bool gpuCandidate{ slot != kGeometryInvalidIndex && mGeometry->FindMeshAllocation( item.mMesh.GetPtr() ) };
-
-            const auto *skin{ registry.try_get<scene::SkinnedMeshRenderer>( entity ) };
-            const bool skinned{ skin && item.mMesh->IsSkinned() };
-
-            // Skinning yields posed mesh-local positions for the BLAS. The palette holds the
-            // skin's joints only; the animator's pose revision identifies it.
-            u64 poseRevision{};
-
-            if ( skinned && !gpuCandidate ) {
-                const auto *animator{ scene.GetAnimation().Find( skin->GetAnimatorID() ) };
-                const auto &binding{ node->GetSkinBinding() };
-
-                if ( animator ) {
-                    const auto &pose{ animator->GetJointModelMatrices( binding.mRigIndex ) };
-                    item.mPalette.resize( binding.mJoints.size() );
-                    poseRevision = animator->GetPoseRevision( binding.mRigIndex );
-
-                    if ( !animation::BuildSkinningPalette( binding, { pose.data(), pose.size() },
-                             { item.mPalette.data(), item.mPalette.size() } ) ) {
-                        item.mPalette.clear();
-                    }
-                }
-            }
-
-            // GPU-deformed instances take the raster transform below instead.
-            if ( item.mPalette.empty() ) {
-                item.mTransform *= node->GetSkinBinding().mBindPoseTransform;
-            }
-
-            item.mMaterialSource = material::SurfaceMaterialHandle{ physical };
-            auto found{ packed.find( physical ) };
-
-            if ( found == packed.end() ) {
-                found = packed.emplace( physical, PackMaterial( *physical, inputs ) ).first;
-            }
-
-            item.mMaterial = found->second;
-            auto &materialRecord{ item.mMaterial };
-
-            // A screen's picture goes on top of its surface material.
-            if ( const auto screen{ scene::FindScreenContent( registry, entity ) }; screen && screen->mPicture ) {
-                const auto picture{ screen->mPicture->HasPicture() ? screen->mPicture->GetTexture() : rhi::TextureHandle{} };
-
-                ApplyVideoMaterial( materialRecord, VideoMaterialPacking{
-                    .mMaterial = screen->mMaterial,
-                    .mTexture = inputs.AddTexture( picture ),
-                    .mSize = picture ? uint2{ picture->GetWidth(), picture->GetHeight() } : uint2{},
-                    .mFade = screen->mFade,
-                } );
-                FinishMaterialInfo( materialRecord );
-            }
-
-            if ( const auto *area{ mConfiguration.mPathTracingEnabled ? FindMeshAreaLight( scene, entity ) : nullptr } ) {
-                // Reuse the mesh's actual posed triangles and texture UVs. The light supplies
-                // radiance; the material still supplies scattering, alpha and the emission map.
-                materialRecord.mEmission = float4{ glm::max( area->GetColor() * GetShaderIntensity( *area ), float3{ 0 } ), materialRecord.mEmission.w };
-                materialRecord.mFlags.y |= kMaterialAreaEmitterBit | ( area->IsTwoSided() ? kMaterialTwoSidedEmissionBit : 0u );
-                materialRecord.mFlags.w |= material::kOpenPbrFeatureEmission;
-                item.mMeshEmitter = true;
-            }
-
-            // Use the same scene time, root and controls as raster foliage. Baking
-            // the displaced vertices also gives shadows/reflections the moving surface.
-            const auto &foliage{ physical->GetFoliageWind() };
-            if ( foliage.mEnabled && !item.mMesh->IsSkinned() ) {
-                const auto root{ float3{ item.mTransform * float4{ 0, foliage.mRootHeight, 0, 1 } } };
-                const auto velocity{ windField.Sample( root ) };
-                // A calm field keeps the ordinary static BLAS cached.
-                if ( velocity != float3{} ) {
-                    item.mFoliageMotion = { glm::clamp( foliage.mHeight, .01f, 100.0f ), glm::clamp( foliage.mTrunkBend, 0.0f, .25f ),
-                        glm::clamp( foliage.mBranchMotion, 0.0f, 2.0f ), glm::clamp( foliage.mLeafFlutter, 0.0f, .5f ) };
-                    item.mFoliageShape = { foliage.mRootHeight, glm::clamp( foliage.mFrequency, 0.0f, 10.0f ), 0.0f, 0.0f };
-                    item.mFoliageWind = { velocity, windField.GetTime() };
-                    item.mFoliage = true;
-                }
-            }
-
-            const auto &height{ physical->GetHeightMapping() };
-            const bool displaced{ height.mMode == material::HeightMappingMode::eDisplacement && physical->IsTextureUsed( material::MapType::eHeight ) };
-
-            item.mDeformed = ( gpuCandidate ? skinned || simulated : !item.mPalette.empty() ) || item.mFoliage || displaced;
-            item.mGpuDeformed = item.mDeformed && gpuCandidate;
-
-            // Only what never moves its vertices, lets no ray through and gives no light: clusters come and go, while
-            // coverage is baked per mesh, and lights are chosen by their triangles.
-            const auto emission{ GetMaterialEmission( materialRecord ) };
-            const bool canBeClusters{ UsesClusters() && !item.mDeformed && !item.mMeshEmitter && emission.x <= 0.0f && emission.y <= 0.0f && emission.z <= 0.0f &&
-                                      materialRecord.mAlphaMode == as<u32>( material::AlphaMode::eOpaque ) };
-
-            if ( const auto clusters{ canBeClusters ? mGeometry->FindRayClusters( fullMesh.GetPtr() ) : eastl::nullopt } ) {
-                item.mMesh = fullMesh;
-                item.mVirtualMesh = clusters->mVirtualMesh;
-                item.mVirtualSerial = clusters->mSerial;
-            }
-
-            // Local shape identity excludes shading and rigid motion for static meshes.
-            item.mShapeRevision = kRevisionHashSeed;
-            Hash( item.mShapeRevision, item.mVirtualMesh );
-            Hash( item.mShapeRevision, item.mVirtualSerial );
-            Hash( item.mShapeRevision, item.mMesh.GetPtr() );
-            Hash( item.mShapeRevision, item.mMesh->GetRevision() );
-            Hash( item.mShapeRevision, item.mMesh->GetTopologyHash() );
-
-            if ( item.mGpuDeformed ) {
-                // One region per instance, rewritten in place: pose, wind and displacement change
-                // its contents, not the packed scene. Geometry passes place it with the raster
-                // transform, so the trace must too.
-                item.mSlot = slot;
-                item.mTransform = mGeometry->GetInstanceTransform( slot );
-                Hash( item.mShapeRevision, slot );
-                Hash( item.mShapeRevision, item.mFoliage );
-            }
-            else {
-                // Wind depends on world placement, so a CPU-posed BLAS includes that state.
-                if ( !item.mPalette.empty() ) {
-                    Hash( item.mShapeRevision, skin->GetAnimatorID() );
-                    Hash( item.mShapeRevision, poseRevision );
-                }
-
-                if ( item.mFoliage ) {
-                    Hash( item.mShapeRevision, item.mFoliageMotion );
-                    Hash( item.mShapeRevision, item.mFoliageShape );
-                    Hash( item.mShapeRevision, item.mFoliageWind );
-                    Hash( item.mShapeRevision, item.mTransform );
-                }
-
-                if ( displaced ) {
-                    Hash( item.mShapeRevision, materialRecord.mHeightMapping );
-                    Hash( item.mShapeRevision, materialRecord.mUvTransform );
-                    Hash( item.mShapeRevision, materialRecord.mUvSets );
-                    Hash( item.mShapeRevision, physical->GetHeightImage().GetPtr() );
-                }
-            }
-
-            // Keep radiance accumulation sensitive to pose, placement and material edits.
-            Hash( inputs.mHash, item.mShapeRevision );
-            Hash( inputs.mHash, item.mTransform );
-            Hash( inputs.mHash, item.mShadowOnly );
-            Hash( inputs.mHash, materialRecord );
-
-            // RR and NRD both interpolate previous vertices using current triangle
-            // indices. Deformation/rigid movement preserve this mapping; swaps do not.
-            // A rigid mesh carries its triangles along, so another version of it is no swap.
-            if ( tracksGeometryHistory ) {
-                const auto &mesh{ item.mDeformed ? item.mMesh : fullMesh };
-                Hash( inputs.mTopologyHash, entity );
-                Hash( inputs.mTopologyHash, mesh.GetPtr() );
-                Hash( inputs.mTopologyHash, item.mDeformed );
-                Hash( inputs.mTopologyHash, item.mGpuDeformed );
-                Hash( inputs.mTopologyHash, mesh->GetVertexCount() );
-                Hash( inputs.mTopologyHash, mesh->GetIndices().size() );
-                // Index streams are immutable and fingerprinted at import. Hashing
-                // their bytes here used to rescan each dragon for every instance,
-                // every view, before even reaching the unchanged-scene cache.
-                Hash( inputs.mTopologyHash, mesh->GetTopologyHash() );
-            }
-            inputs.mMeshes.push_back( eastl::move( item ) );
-        }
-    }
-
     auto RayTracingModule::GetTracedWaterMaterial( u32 entity, const scene::WaterRenderComponent &water,
         const material::SurfaceMaterial &source ) -> material::SurfaceMaterial & {
         u64 revision{ kRevisionHashSeed };
@@ -712,12 +500,14 @@ namespace mikoto::renderer {
             Hash( inputs.mHash, surface.mTransform );
             Hash( inputs.mHash, surface.mMaterial );
             Hash( inputs.mHash, surface.mHasHoles );
+            Hash( inputs.mHash, surface.mIsTubes );
 
             if ( tracksGeometryHistory ) {
                 Hash( inputs.mTopologyHash, surface.mKind );
                 Hash( inputs.mTopologyHash, surface.mEntity );
                 Hash( inputs.mTopologyHash, surface.mColumns );
                 Hash( inputs.mTopologyHash, surface.mRows );
+                Hash( inputs.mTopologyHash, surface.mIsTubes );
             }
 
             inputs.mSurfaces.push_back( surface );
@@ -890,7 +680,8 @@ namespace mikoto::renderer {
                     material.mFeatures |= kMaterialFeatureVolume;
                 }
 
-                const u32 traced{ glm::min( groom->GetStrandCount(), kRayHairStrandBudget ) };
+                const bool tubes{ mConfiguration.mHairTubesEnabled && CanTraceTubes() };
+                const u32 traced{ glm::min( groom->GetStrandCount(), tubes ? kRayHairTubeBudget : kRayHairStrandBudget ) };
 
                 add( SurfaceInstance{
                     .mMaterial = material,
@@ -898,9 +689,10 @@ namespace mikoto::renderer {
                     .mMinimum = minimum - reach,
                     .mMaximum = maximum + reach,
                     .mEntity = id,
-                    .mColumns = 2 * ( groom->mPointsPerStrand - 1 ) + 1,
-                    .mRows = kRayHairStripsPerStrand * traced,
+                    .mColumns = tubes ? groom->mPointsPerStrand : 2 * ( groom->mPointsPerStrand - 1 ) + 1,
+                    .mRows = tubes ? traced : kRayHairStripsPerStrand * traced,
                     .mKind = RaySurfaceKind::eHair,
+                    .mIsTubes = tubes,
                 } );
             }
         }
@@ -998,6 +790,38 @@ namespace mikoto::renderer {
         return shape;
     }
 
+    auto RayTracingModule::AppendTubes( GeometryData &next, const u32 pointsPerStrand, const u32 strands ) -> ShapeRange {
+        const u32 vertices{ pointsPerStrand * strands };
+        const usize base{ ( next.mAttributes.size() + 15 ) & ~usize{ 15 } };
+        next.mAttributes.resize( base + usize{ vertices } * sizeof( float2 ) );
+
+        for ( u32 vertex{}; vertex < vertices; ++vertex ) {
+            const float2 uv{ 0.5f, as<f32>( vertex % pointsPerStrand ) / as<f32>( pointsPerStrand - 1 ) };
+            std::memcpy( next.mAttributes.data() + base + usize{ vertex } * sizeof( float2 ), &uv, sizeof( uv ) );
+        }
+
+        ShapeRange shape{
+            .mFirstIndex = as<u32>( next.mIndices.size() ),
+            .mIndexCount = strands * ( pointsPerStrand - 1 ) * kTriangleIndexCount,
+            .mVertexCount = vertices,
+        };
+
+        shape.mStreams[as<usize>( MeshStream::UV0 )] = as<u32>( base );
+        shape.mStreams[as<usize>( MeshStream::UV1 )] = as<u32>( base );
+
+        // Three indices each, as a triangle has: a hit reads them the same way.
+        next.mIndices.reserve( next.mIndices.size() + shape.mIndexCount );
+
+        for ( u32 strand{}; strand < strands; ++strand ) {
+            for ( u32 segment{}; segment + 1 < pointsPerStrand; ++segment ) {
+                const u32 start{ strand * pointsPerStrand + segment };
+                next.mIndices.insert( next.mIndices.end(), { start, start + 1, start + 1 } );
+            }
+        }
+
+        return shape;
+    }
+
     auto RayTracingModule::PackSceneSurfaces( GeometryData &next, eastl::span<const SurfaceInstance> surfaces,
         eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void {
         // One static grid ( UVs and indices ) per size, shared by every surface of that size.
@@ -1012,13 +836,14 @@ namespace mikoto::renderer {
             // Grass and hair share the strip topology.
             const bool strips{ surface.mKind == RaySurfaceKind::eGrass || surface.mKind == RaySurfaceKind::eHair };
             Hash( gridKey, strips );
+            Hash( gridKey, surface.mIsTubes );
             Hash( gridKey, columns );
             Hash( gridKey, rows );
 
             auto grid{ grids.find( gridKey ) };
 
             if ( grid == grids.end() && strips ) {
-                grid = grids.emplace( gridKey, AppendBladeStrips( next, columns, rows ) ).first;
+                grid = grids.emplace( gridKey, surface.mIsTubes ? AppendTubes( next, columns, rows ) : AppendBladeStrips( next, columns, rows ) ).first;
             }
 
             if ( grid == grids.end() ) {
@@ -1062,7 +887,7 @@ namespace mikoto::renderer {
 
             ShapeRange shape{ grid->second };
             shape.mHistoryVertex = region + 2 * vertices;
-            shape.mFlags = kRayInstanceDeformedBit | kRayInstanceSurfaceBit;
+            shape.mFlags = kRayInstanceDeformedBit | kRayInstanceSurfaceBit | ( surface.mIsTubes ? kRayInstanceTubeBit : 0u );
             shape.mSurface = ( as<u32>( surface.mKind ) << kRaySurfaceKindShift ) | ( surface.mRecord & kRaySurfaceRecordMask );
             shape.mMinimum = surface.mMinimum;
             shape.mMaximum = surface.mMaximum;
@@ -1075,6 +900,7 @@ namespace mikoto::renderer {
             if ( surface.mKind != RaySurfaceKind::eTerrain ) {
                 shape.mShape = shape.mRevision;
                 Hash( shape.mShape, surface.mKind );
+                Hash( shape.mShape, surface.mIsTubes );
                 shape.mUpdate = surface.mKind == RaySurfaceKind::eGrass ? rhi::AccelStructureUpdate::eNever : rhi::AccelStructureUpdate::eRefit;
             }
 
@@ -1091,6 +917,7 @@ namespace mikoto::renderer {
                 .mRows = rows,
                 .mMesh = as<u32>( next.mMeshes.size() ),
                 .mKind = surface.mKind,
+                .mIsTubes = surface.mIsTubes,
                 .mRevision = shape.mRevision,
             } );
 
@@ -1255,13 +1082,58 @@ namespace mikoto::renderer {
             return light.mPositionType.w == as<f32>( LightType::eDirectional );
         } );
 
-        eastl::vector<LightBounds> emitterBounds{};
-        auto emitters{ CollectTriangleEmitters( next, materials, sources, triangleCount, emitterBounds ) };
-        const auto tree{ BuildSceneLightTree( inputs.mLights, emitters, emitterBounds ) };
-        PackSceneData( next, inputs, materials, emitters );
-        AppendLightTree( next, tree );
+        auto &light{ mSharedRay->mLightSources };
+
+        // The exposure only weighs what follows it against real lamps: that may be from an earlier frame.
+        auto hash{ HashLightSources( next, inputs, materials ) };
+        Hash( hash, mSharedRay->mAreEmittersSampled );
+
+        if ( light.mHash != hash ) {
+            eastl::vector<LightBounds> bounds{};
+            light = {};
+            light.mEmitters = mSharedRay->mAreEmittersSampled ? CollectTriangleEmitters( next, materials, sources, triangleCount, 1.0f / mExposure, bounds )
+                                                             : eastl::vector<Emitter>{};
+            light.mTree = BuildSceneLightTree( inputs.mLights, light.mEmitters, bounds );
+            light.mHash = hash;
+        }
+
+        next.mSceneData.reserve( mSharedRay->mPackedScene.mSceneData.size() );
+        PackSceneData( next, inputs, materials, light.mEmitters );
+        AppendLightTree( next, light.mTree );
 
         return next;
+    }
+
+    auto RayTracingModule::HashLightSources( const GeometryData &next, const SceneInputs &inputs, const eastl::span<const Material> materials ) -> u64 {
+        u64 hash{ kRevisionHashSeed };
+
+        for ( const auto &light: inputs.mLights ) {
+            Hash( hash, light );
+        }
+
+        // Their corners are in no revision.
+        for ( const auto &shape: inputs.mRectangleEmitters ) {
+            HashBytes( hash, shape.mCorners.data(), sizeof( shape.mCorners ) );
+        }
+
+        for ( u32 index{}; index < next.mInstances.size(); ++index ) {
+            const auto &instance{ next.mInstances[index] };
+            const auto &material{ materials[instance.mMaterial] };
+            const auto emission{ GetMaterialEmission( material ) };
+
+            if ( glm::max( emission.x, glm::max( emission.y, emission.z ) ) <= 0.0f ) {
+                continue;
+            }
+
+            Hash( hash, index );
+            Hash( hash, instance.mTriangleOffset );
+            Hash( hash, instance.mObjectToWorld );
+            Hash( hash, next.mMeshes[index].mRevision );
+            Hash( hash, emission );
+            Hash( hash, material.mFlags.y );
+        }
+
+        return hash;
     }
 
     auto RayTracingModule::AppendRectangleEmitters( GeometryData &next, const SceneInputs &inputs,
@@ -1297,7 +1169,7 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::CollectTriangleEmitters( const GeometryData &next, eastl::span<const Material> materials,
-        eastl::span<const MeshRenderData *const> sources, u32 triangleCount, eastl::vector<LightBounds> &bounds ) -> eastl::vector<Emitter> {
+        eastl::span<const MeshRenderData *const> sources, u32 triangleCount, const f32 unlitLight, eastl::vector<LightBounds> &bounds ) -> eastl::vector<Emitter> {
         // Every emissive triangle is a DiffuseAreaLight ( PBRT v4 12.5.1 ). Its bounds for the light
         // tree ( DiffuseAreaLight::Bounds ) are the triangle's box, power
         //   phi = max( L_e ) A pi ( x2 when two-sided ),
@@ -1311,7 +1183,8 @@ namespace mikoto::renderer {
             const auto &instance{ next.mInstances[instanceIndex] };
             const auto &material{ materials[instance.mMaterial] };
             const auto emission{ GetMaterialEmission( material ) };
-            const f32 radiance{ glm::max( emission.x, glm::max( emission.y, emission.z ) ) };
+            const f32 scale{ ( material.mFlags.y & kMaterialEmissionFollowsExposureBit ) != 0 ? unlitLight : 1.0f };
+            const f32 radiance{ glm::max( emission.x, glm::max( emission.y, emission.z ) ) * scale };
             const bool twoSided{ IsEmissionTwoSided( material ) };
 
             if ( radiance <= 0.0f ) {
@@ -1509,6 +1382,8 @@ namespace mikoto::renderer {
 
         next.mLightCount = header.mLightCount;
         next.mPathFeatures = GetScenePathFeatures( materials, inputs.mSurfaces );
+        next.mHasLamps = eastl::any_of( inputs.mLights.begin(), inputs.mLights.end(),
+            []( const auto &light ) { return light.mPositionType.w != static_cast<f32>( LightType::eDirectional ); } );
 
         AppendSceneBytes( next.mSceneData, &header, sizeof( header ) );
         AppendSceneBytes( next.mSceneData, materials.data(), materials.size_bytes() );

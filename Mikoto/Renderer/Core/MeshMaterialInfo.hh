@@ -45,6 +45,12 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialPureEmitterBit{ 1u << 3 };
     inline constexpr core::u32 kMaterialBloomBit{ 1u << 4 };
     inline constexpr core::u32 kMaterialAfterDepthOfFieldBit{ 1u << 5 };
+    /** The map of metalness and roughness has two channels: roughness is in red, metalness in green. */
+    inline constexpr core::u32 kMaterialRoughnessInRedBit{ 1u << 6 };
+    /** The map of specular_weight has no alpha: it is in red. */
+    inline constexpr core::u32 kMaterialSpecularInRedBit{ 1u << 7 };
+    /** Emission is a part of the picture's white ( SurfaceMaterial::SetEmissionFollowsExposure ). */
+    inline constexpr core::u32 kMaterialEmissionFollowsExposureBit{ 1u << 14 };
     /**
      * The decal channels the material refuses ( material::kDecalChannelsAll minus the ones it takes ),
      * so the default, every channel taken, packs as zero.
@@ -182,6 +188,9 @@ namespace mikoto::renderer {
     /** Whether a texture's colors come out of the sampler as linear light: sRGB formats and HDR. */
     MKT_NODISCARD auto IsLinearLight( const rhi::TextureHandle &texture ) -> bool;
 
+    /** Which of the material's textures have their values in other channels than MapType says; kMaterial*InRedBit. */
+    MKT_NODISCARD auto GetTextureChannelBits( const material::SurfaceMaterial &source ) -> core::u32;
+
     /** The texture index of a map in a packed record. */
     MKT_NODISCARD inline auto GetMaterialTexture( MeshMaterialInfo &info, const material::MapType type ) -> core::i32 & {
         return info.mTextures[static_cast<core::usize>( type )];
@@ -234,6 +243,7 @@ namespace mikoto::renderer {
     template<typename Resolve>
     auto PackMaterialTextures( const material::SurfaceMaterial &source, MeshMaterialInfo &info, Resolve &&resolve ) -> void {
         info.mLinearMaps = 0;
+        info.mFlags.y = ( info.mFlags.y & ~( kMaterialRoughnessInRedBit | kMaterialSpecularInRedBit ) ) | GetTextureChannelBits( source );
 
         VisitMaterialTextures( info, [&]( material::MapType type, core::i32 &index ) {
             index = source.IsTextureUsed( type ) ? resolve( type ) : kInvalidTextureID;

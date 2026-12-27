@@ -16,6 +16,7 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_HH
 
+#include <chrono>
 #include <future>
 
 #include <EASTL/array.h>
@@ -107,6 +108,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
         MKT_NODISCARD auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> override;
         MKT_NODISCARD auto GetMeteredEv() const -> eastl::optional<core::f32> override;
+        MKT_NODISCARD auto GetLightMeterReading() const -> eastl::optional<LightMeterReading> override;
 
         /** IGraphInspection */
         MKT_NODISCARD auto GetGpuView() const -> core::u32 override;
@@ -133,14 +135,24 @@ namespace mikoto::renderer {
             bool mTerrainVirtualTexture{};
             bool mProbeBake{}; // a probe volume is being baked
 
+            bool mDarkView{}; // darker than half floats have steps for
             bool mGameUiLayers{};
             UserShaderRequirements mUserShaders{};
+            core::u32 mPathFeatures{}; // kPathFeature*, as far as the scene tells before it is traced
         };
 
         /** A graph compiling on a worker thread. */
-        struct PendingRenderState {
+        struct RenderStateBuild {
             eastl::shared_ptr<WorldViewState> mState{};
             std::future<void> mCompilation{};
+            std::chrono::steady_clock::time_point mStart{};
+            eastl::optional<RenderGraphKey> mFailedKey{}; /**< not tried again until the key changes */
+        };
+
+        /** What the materials of a scene need. */
+        struct MaterialRequirements {
+            bool mSubsurface{};
+            core::u32 mPathFeatures{};
         };
 
         struct MaterialRequirementBinding {
@@ -153,6 +165,7 @@ namespace mikoto::renderer {
             core::RevisionTracked::Revision mRevision{};
             core::usize mBindings{};
             bool mNeedsSubsurface{};
+            core::u32 mPathFeatures{};
         };
 
     private:
@@ -179,21 +192,36 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto CanDrawClusters() const -> bool;
         MKT_NODISCARD auto CanComputeClusters() const -> bool;
         MKT_NODISCARD auto GetRequestedTraceDimensions() const -> eastl::optional<core::uint2>;
-        MKT_NODISCARD auto UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool;
+
+        /** Makes ready what this frame is drawn with; false while there is nothing. */
+        MKT_NODISCARD auto PrepareRenderState( const scene::World *scene ) -> bool;
+
+        /** Whether the state of @p key is in use; else it gets built. */
+        MKT_NODISCARD auto UpdateRenderState( const RenderGraphKey &key, RenderStateBuild &build ) -> bool;
+
+        /** The features to compile for a scene that needs @p needed; none while they still change. */
+        MKT_NODISCARD auto ChoosePathFeatures( core::u32 needed ) -> eastl::optional<core::u32>;
+        MKT_NODISCARD auto FindGraphKey( const scene::World *scene ) -> eastl::optional<RenderGraphKey>;
         MKT_NODISCARD auto CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState>;
         MKT_NODISCARD auto MakeGraphKey( const SceneRequirements &requirements, core::uint2 traceDimensions ) const -> RenderGraphKey;
 
-        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
+        MKT_NODISCARD auto GetMaterialRequirements( const scene::World *scene ) -> MaterialRequirements;
         MKT_NODISCARD auto GetSceneRequirements( const scene::World *scene ) -> SceneRequirements;
 
         MKT_NODISCARD auto GetEnvironmentScale() const -> core::f32;
+
+        /** What the picture is multiplied by before tone mapping, given what its camera's settings say. */
+        MKT_NODISCARD auto GetSeenExposure( core::f32 configured ) const -> core::f32;
+        MKT_NODISCARD auto GetFrameRayTracing() const -> RayTracingConfiguration;
         MKT_NODISCARD auto GetFrameDenoiserSettings() const -> DenoiserSettings;
         MKT_NODISCARD auto GetEnvironmentFaces() const -> eastl::array<rhi::TextureHandle, 6>;
 
     private:
         rhi::IGpuDevice *mDevice{};
         core::u32 mGpuView{};
-        SceneRenderSettings mSettings{};
+        SceneRenderSettings mRequested{}; // what ApplySettings was given
+        SceneRenderSettings mSettings{};  // what the frame is drawn with: without rays while their shaders are built
+        bool mHasDlaaFailed{};
 
         // A requested capture, armed on the next rendered frame.
         filesystem::Path mCaptureFile{};
@@ -202,14 +230,19 @@ namespace mikoto::renderer {
         ViewInputs mInputs{};
         SceneEnvironment mEnvironment{};
         CameraFocusTracker mFocus{};
+        core::f32 mExposure{}; // the picture's, as far as it is known; 0 before the first frame
         const scene::World *mLastRenderedScene{};
 
         eastl::shared_ptr<WorldViewState> mState{};
-        eastl::unique_ptr<PendingRenderState> mPendingRenderState{};
+        RenderStateBuild mBuild{};
+        eastl::string mRenderStateError{};// Why the last one failed.
 
-        // A key whose graph failed to build is not tried again until the key changes.
-        eastl::optional<RenderGraphKey> mFailedKey{};
-        eastl::string mRenderStateError{};// Why mFailedKey failed.
+        // Until shaders that trace are built, the scene is drawn without rays.
+        RenderStateBuild mStandInBuild{};
+        bool mIsStandingIn{};
+
+        core::u32 mNeededFeatures{}; // the scene's, and for how many frames they have been these
+        core::u32 mSettledFrames{};
 
         // TODO: Remove this and rearchitect video rendering in world
         core::u64 mVideoRevision{};

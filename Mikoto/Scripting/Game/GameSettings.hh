@@ -57,6 +57,7 @@ namespace mikoto::scripting {
         eLow,
         eMedium,
         eHigh,
+        eUltra,
     };
 
     /** How edges are smoothed. Saved by number: new ones go at the end. */
@@ -66,6 +67,8 @@ namespace mikoto::scripting {
         eMsaa4x,
         eMsaa8x,
         eTemporal,
+        eDlaa, /**< eTemporal on graphics cards that can't */
+        eSmaa,
     };
 
     /** The size the game is drawn at, before it is scaled to the window. */

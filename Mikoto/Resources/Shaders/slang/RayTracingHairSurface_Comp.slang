@@ -28,6 +28,8 @@
 // fixed per strand from its root, so the strips do not twist with the camera. The normal rows hold
 // T: the hair BSDF works in the fibre's frame ( EvaluateHairSurface ), and the strip's UV across it
 // gives h.
+//
+// As tubes ( kRayInstanceTubeBit ) a strand is a row of its points alone, each with its radius r w.
 
 #include "base/Hair_Types.slang"
 #include "base/Memory_Helpers.slang"
@@ -49,7 +51,7 @@ struct HairSurfaceParameters {
     uint64_t mPrevious; // HairStorage::ePreviousFrame
     uint64_t mLooks;    // HairStorage::eLooks, or 0 without a material of its own
     uint mIsReset;      // it starts anew, so it has no motion
-    uint mPadding;
+    uint mIsTubes;      // P points per row and a row per traced strand
 };
 MKT_DECLARE_PUSH_CONSTANT( HairSurfaceParameters, parameters );
 
@@ -75,7 +77,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     uint strip = vertex / parameters.mColumns;
     uint stripVertex = vertex % parameters.mColumns;
-    uint slot = strip / kStripsPerStrand;
+    bool isTubes = parameters.mIsTubes != 0;
+    uint slot = isTubes ? strip : strip / kStripsPerStrand;
     uint crossed = strip % kStripsPerStrand;
 
     uint strand = uint( ( uint64_t( slot ) * parameters.mStride ) % uint64_t( parameters.mStrandCount ) );
@@ -84,8 +87,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     uint pairs = ( parameters.mColumns - 1 ) / 2;
     bool tip = stripVertex == pairs * 2;
-    uint point = tip ? points - 1 : stripVertex / 2;
-    float side = tip ? 0.0 : ( ( stripVertex & 1 ) != 0 ? 1.0 : -1.0 );
+    uint point = isTubes ? stripVertex : tip ? points - 1 : stripVertex / 2;
+    float side = tip || isTubes ? 0.0 : ( ( stripVertex & 1 ) != 0 ? 1.0 : -1.0 );
 
     float4 centre = LoadBufferValue<float4>( parameters.mPositions, ( first + point ) * sizeof( float4 ) );
     float3 before = LoadPoint( first, point > 0 ? point - 1 : 0 );
@@ -104,9 +107,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         across = normalize( cross( tangent, across ) );
     }
 
-    float3 position = centre.xyz + across * ( side * centre.w * parameters.mWidthScale );
+    float radius = centre.w * parameters.mWidthScale;
+    float3 position = centre.xyz + across * ( side * radius );
 
-    rows[current] = float4( position, 0.0 );
+    rows[current] = float4( position, radius );
     // Moved with its point; a turn of the strip is too small to matter.
     float3 step = parameters.mIsReset != 0 ? float3( 0.0 ) : LoadBufferValue<float4>( parameters.mPrevious, ( first + point ) * sizeof( float4 ) ).xyz - centre.xyz;
     rows[previous] = float4( position + step, 0.0 );

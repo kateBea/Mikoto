@@ -23,11 +23,12 @@
 
 #pragma once
 
+#include "ActorMask_Helpers.slang"
 #include "GeometryCulling.slang"
 #include "Geometry_Helpers.slang"
 #include "Memory_Helpers.slang"
 
-static const uint kVirtualRounds = 6;// deep enough for 16^5 groups of a level, and one more for those tested again
+static const uint kVirtualRounds = 10;// deep enough for the trees over 16^4 parts and 16^4 groups of a block, and one more for those tested again
 static const uint kVirtualGroupRow = 128;
 static const uint kVirtualMeshRow = 256;
 
@@ -55,6 +56,10 @@ static const uint kVirtualSlotMask = ( 1u << kVirtualViewShift ) - 1;
 
 // In a node entry: the node itself is to be tested, not its children.
 static const uint kVirtualRetestBit = 1u << 31;
+
+// And then: the node is one of a part's block, with the part above the block's node.
+static const uint kVirtualPartNodeBit = 1u << 30;
+static const uint kVirtualPartNodeShift = 14;
 
 struct VirtualCullView {
     GeometryCullView mView;
@@ -86,7 +91,7 @@ struct VirtualCullFrame {
     float mSmallSize;// pixels across below which an opaque cluster is small; 0 for none
     uint mPadding1;
     uint64_t mPartitions;// those of the instances that some view may see
-    uint64_t mPadding2;
+    uint64_t mMarks;// a number per instance slot ( LoadActorMark ): only those above 0 are drawn, whatever their card or visibility; 0 for all
 };
 
 struct VirtualCullParameters {
@@ -194,6 +199,8 @@ struct VirtualInstance {
     float mSway;// how far wind moves its vertices at most
     uint mFlags;
     VirtualMeshRecord mMesh;
+    VirtualPart mPart;
+    uint mPartIndex;// kVirtualNoIndex: the mesh's own groups
 };
 
 VirtualInstance LoadCulledInstance( GeometrySceneRecord scene, uint slot ) {
@@ -204,12 +211,36 @@ VirtualInstance LoadCulledInstance( GeometrySceneRecord scene, uint slot ) {
     instance.mSway = GetGeometrySway( scene, record );
     instance.mFlags = record.mFlags;
     instance.mMesh = LoadVirtualMesh( scene, LoadGeometryMeshRecord( scene, record.mMesh ).mVirtualMesh - 1 );
+    instance.mPartIndex = kVirtualNoIndex;
+    instance.mPart = LoadVirtualPart( scene, instance.mMesh, kVirtualNoIndex );
     return instance;
+}
+
+/** An instance as one of its parts sees it: spheres, boxes and errors are those of the part's block. */
+VirtualInstance EnterVirtualPart( GeometrySceneRecord scene, VirtualInstance instance, uint part ) {
+    if ( part == kVirtualNoIndex ) {
+        return instance;
+    }
+
+    VirtualInstance entered = instance;
+    entered.mPartIndex = part;
+    entered.mPart = LoadVirtualPart( scene, instance.mMesh, part );
+    entered.mTransform = mul( instance.mTransform, entered.mPart.GetTransform() );
+    entered.mScale = instance.mScale * entered.mPart.GetScale();
+    return entered;
+}
+
+VirtualNode LoadVirtualNode( GeometrySceneRecord scene, VirtualInstance instance, uint node ) {
+    return LoadVirtualNode( scene, instance.mMesh, instance.mPart.mFirstNode + node );
+}
+
+uint PackVirtualNode( VirtualInstance instance, uint node ) {
+    return instance.mPartIndex == kVirtualNoIndex ? node : kVirtualPartNodeBit | ( instance.mPartIndex << kVirtualPartNodeShift ) | node;
 }
 
 /** Tests a node: its children come next, or its group, unless a simpler version will do or nobody sees it. */
 void VisitVirtualNode( VirtualCullFrame frame, GeometrySceneRecord scene, VirtualCullView view, VirtualInstance instance, uint owner, uint index, uint phase, uint round ) {
-    VirtualNode node = LoadVirtualNode( scene, instance.mMesh, index );
+    VirtualNode node = LoadVirtualNode( scene, instance, index );
     if ( GetVirtualError( view, instance.mTransform, instance.mScale, node.mCenter, node.mRadius, node.mError ) <= view.mView.mLodError * kVirtualNodeMargin ) {
         return;
     }
@@ -222,7 +253,7 @@ void VisitVirtualNode( VirtualCullFrame frame, GeometrySceneRecord scene, Virtua
 
     if ( IsVirtualBoxHidden( GetVirtualHiZ( view, phase ), center, extent ) ) {
         if ( phase == 0 && frame.mPhases > 1 ) {
-            PushVirtualNode( frame, 1, 0, uint2( owner, index | kVirtualRetestBit ) );
+            PushVirtualNode( frame, 1, 0, uint2( owner, PackVirtualNode( instance, index ) | kVirtualRetestBit ) );
         }
 
         return;
@@ -230,15 +261,17 @@ void VisitVirtualNode( VirtualCullFrame frame, GeometrySceneRecord scene, Virtua
 
     if ( node.mGroup == kVirtualNoIndex ) {
         if ( round < kVirtualRounds ) {
-            PushVirtualNode( frame, phase, round, uint2( owner, index ) );
+            PushVirtualNode( frame, phase, round, uint2( owner, PackVirtualNode( instance, index ) ) );
         }
 
         return;
     }
 
-    WantVirtualGroup( frame, instance.mMesh.mFirstGroup + node.mGroup );
-    if ( LoadVirtualGroup( scene, instance.mMesh, node.mGroup ).mPage != kVirtualNoIndex ) {
-        PushVirtualGroup( frame, phase, uint2( owner, node.mGroup ) );
+    // Leaves count groups as their tree does.
+    uint row = instance.mPart.mFirstGroup + node.mGroup;
+    WantVirtualGroup( frame, instance.mMesh.mFirstGroup + row );
+    if ( LoadVirtualGroup( scene, instance.mMesh, row ).mPage != kVirtualNoIndex ) {
+        PushVirtualGroup( frame, phase, uint2( owner, instance.mPart.mFirstIdentity + node.mGroup ) );
     }
 }
 
@@ -291,7 +324,7 @@ void VisitVirtualCluster( VirtualCullFrame frame, VirtualCullView view, VirtualI
         return;
     }
 
-    uint geometryClass = min( GetGeometryAlphaMode( instance.mFlags ), kGeometryClassMask );
+    uint geometryClass = cluster.IsSolid() ? kGeometryClassOpaque : min( GetGeometryAlphaMode( instance.mFlags ), kGeometryClassMask );
     if ( geometryClass == kGeometryClassOpaque && IsVirtualClusterSmall( frame, view, center, extent ) ) {
         geometryClass = kVirtualClassSmall;
     }

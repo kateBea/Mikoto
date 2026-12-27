@@ -61,7 +61,7 @@ namespace mikoto::renderer {
             .SetWidth( width )
             .SetHeight( height )
             .SetDimensions( dimension )
-            .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
     }
 
@@ -221,7 +221,7 @@ namespace mikoto::renderer {
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthTest( false )
             .SetDepthWrite( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "Atmosphere_Lut_Frag.slang", FGStageType::ePixel ) };
         info.mLutPipeline = graph.Create( pipeline );
@@ -295,7 +295,7 @@ namespace mikoto::renderer {
             .SetHeight( kHazeSize )
             .SetDepth( kHazeSize )
             .SetDimensions( rhi::TextureDimension::eTexture3D )
-            .SetFormat( rhi::Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) };
 
         auto& info{ graph.GetOrCreate<AtmosphereModuleInfo>() };
@@ -372,7 +372,7 @@ namespace mikoto::renderer {
             .SetName( "Atmosphere_SceneCopyHDR" )
             .SetWidth( width )
             .SetHeight( height )
-            .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource ) );
 
         info.mCompositePipeline = graph.Create( FGPipelineDescription{}
@@ -382,7 +382,7 @@ namespace mikoto::renderer {
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .SetDepthTest( false )
             .SetDepthWrite( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "Atmosphere_Composite_Frag.slang", FGStageType::ePixel ) );
 
@@ -403,7 +403,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .SetBlendEnable( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "Atmosphere_Sun_Vert.slang", FGStageType::eVertex )
             .PushShader( "Atmosphere_Composite_Frag.slang", FGStageType::ePixel ) );
         RegisterCompositePass( graph, 7 );

@@ -25,6 +25,8 @@
 
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
+#include <Renderer/ForwardRenderer/Passes/KeptCascade.hh>
+#include <Renderer/ForwardRenderer/Passes/LampShadows.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowPages.hh>
 
 #include <Scene/World.hh>
@@ -32,24 +34,33 @@
 
 namespace mikoto::renderer {
 
-    /** Shared light budgets used when assigning shadow records and graph resources. */
-    constexpr core::u32 kMaxShadowLightsPerType{ 5 };
+    struct LightParameters;
+    struct PrepassModuleInfo;
+
+    /** Suns that cast shadows, in the order the scene stores them. */
+    constexpr core::u32 kMaxShadowSuns{ 5 };
     constexpr core::u32 kDirectionalCascades{ 4 };
-    constexpr core::u32 kMaxShadowRecords{ kMaxShadowLightsPerType * 3 };
+    /** A record for each sun, then one for each lamp. */
+    constexpr core::u32 kMaxShadowRecords{ kMaxShadowSuns + kMaxShadowLamps };
     /** Matrices that a record has room for. The levels of the sun's virtual shadow map take records behind those of the lights. */
     constexpr core::u32 kShadowRecordFaces{ 6 };
     constexpr core::u32 kShadowPageRecords{ ( kShadowPageLevels + kShadowRecordFaces - 1 ) / kShadowRecordFaces };
-    constexpr core::usize kMaxShadowViews{ kMaxShadowLightsPerType * ( kDirectionalCascades + 6 + 1 ) };
 
-    /**
-     * Near cascades are redrawn every frame. Farther cascades alternate frames
-     * and keep their previous projection, so receivers sample a matching map.
-     */
-    constexpr core::u32 kAlwaysRefreshedCascades{ 2 };
+    /** The first sun keeps what stands still in all of its cascades ( KeptCascade ). */
+    constexpr core::u32 kKeptCascades{ kDirectionalCascades };
 
-    /** Whether a light of this type has the shadow slot this frame. Known before the graph runs
+    /** Maps and parts of maps that a frame draws at most. */
+    constexpr core::usize kMaxShadowViews{ kMaxShadowSuns * kDirectionalCascades + kKeptCascades * KeptCascade::kMostAreas + kMostLampFaces };
+
+    /** Suns whose visibility is worked out for the whole picture before it is shaded ( SunShadowModule ). */
+    constexpr core::u32 kSunLayers{ 2 };
+
+    /** Whether more than @p slot lights of this type may cast shadows. Known before the graph runs
      * ( PrepassModule::PrepareWorld ), so passes can ask it in FGTask::RunsWhen. */
     MKT_NODISCARD auto HasShadowLight( const scene::World *world, LightType type, core::u32 slot = 0 ) -> bool;
+
+    /** Whether a point, spot or area light may. */
+    MKT_NODISCARD auto HasLampShadows( const scene::World *world ) -> bool;
 
     /** Matches ShadowDrawParams ( base/ShadowMap_Helpers.slang ): every shadow-caster shader's push constants. */
     struct ShadowDrawParameters {
@@ -100,12 +111,17 @@ namespace mikoto::renderer {
     inline constexpr core::f32 kMinimumShadowDistance{ 20.0f };
     inline constexpr core::f32 kMaximumShadowDistance{ 1000.0f };
 
-    /** How large shadow maps are. */
+    /** How large shadow maps are, and from High on whether shadows get softer the farther they fall. */
     enum class ShadowMapQuality {
         eLow,
         eMedium,
         eHigh,
+        eUltra,
+        eCount,
     };
+
+    /** Whether the filter is as wide as a light's size makes the edge. */
+    MKT_NODISCARD auto HasSoftShadows( ShadowMapQuality quality ) -> bool;
 
     /** Where the sun's shadows of meshes come from. */
     enum class ShadowMethod : core::u32 {
@@ -114,24 +130,25 @@ namespace mikoto::renderer {
         eCount,
     };
 
-    /** How many shadow maps a view drew, and how many it could reuse. */
+    /** How many shadow maps a view drew, and how many it could keep. By type of light: suns, points, spots, areas. */
     struct ShadowDiagnostics {
-        std::array<core::u32, 3> mActiveLights{};
-        std::array<core::u32, 3> mMappedLights{};
+        std::array<core::u32, 4> mActiveLights{};
+        std::array<core::u32, 4> mMappedLights{};
         core::u32 mSubmittedMaps{};
         core::u32 mCasterBatches{};
         core::u32 mSubmittedBatches{};
-        core::u32 mReusedCascades{};
+        core::u32 mKeptMaps{}; /**< faces of lamps and cascades that hold what they held before */
         ShadowPagesStatistics mPages{};
+
+        eastl::array<core::f32, kDirectionalCascades> mCascadeEnds{};   /**< meters from the camera; 0 without a sun */
+        eastl::array<core::f32, kDirectionalCascades> mCascadeTexels{}; /**< how large a texel is there, in meters */
     };
 
-    /** A point or spot light's map drawn this frame, for passes that add casters to it. */
+    /** A lamp's face that is drawn this frame, for passes that add casters to it. */
     struct LocalShadowView {
-        FGTextureHandle mTarget{};
-
+        ShadowTile mTile{};
         core::u32 mRecord{};
         core::u32 mFace{};
-        core::u32 mSize{};
 
         core::float4x4 mViewProjection{};
         core::float4 mPositionRange{};
@@ -142,28 +159,28 @@ namespace mikoto::renderer {
         core::u32 mRecordCount{};
         core::u32 mDirectionalSize{};
         core::u32 mDirectionalCascadeCount{};
-        eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mGrassReceiverData{};
         FGBufferHandle mRecordsBuffer{};
+
+        /** The suns' visibility at every pixel, and what blades of grass add to it; written by SunShadowModule. */
+        eastl::array<FGTextureHandle, kSunLayers> mSunLayers{};
+        eastl::array<FGTextureHandle, kSunLayers> mGrassLayers{};
+
         /** Every map is a view of this batch: casters are culled per map on the GPU. */
         const GeometryViewBatch *mViews{};
         ShadowCasterPipelines mPipelines{};
         ShadowClusterPipelines mClusterPipelines{};
-        eastl::array<FGTextureHandle, kMaxShadowLightsPerType> mSpot{};
 
-        eastl::fixed_vector<FGTextureHandle, kMaxShadowViews, false> mMaps{};
+        /** Everything receivers look up: the suns' cascades and the lamps' atlas. */
+        eastl::fixed_vector<FGTextureHandle, kMaxShadowSuns * kDirectionalCascades + 1, false> mMaps{};
+        eastl::array<eastl::array<FGTextureHandle, kDirectionalCascades>, kMaxShadowSuns> mDirectional{};
+        FGTextureHandle mAtlas{};
+        eastl::array<FGTextureHandle, kKeptCascades> mKept{}; /**< what stands still in the first sun's cascades */
 
-        eastl::array<eastl::array<FGTextureHandle, 6>, kMaxShadowLightsPerType> mPoint{};
-        eastl::array<eastl::array<FGTextureHandle, kDirectionalCascades>, kMaxShadowLightsPerType> mDirectional{};
+        eastl::array<core::u32, kMaxShadowSuns> mDirectionalRecords{};
+        eastl::array<core::float3, kMaxShadowSuns> mDirectionalToLight{};
+        eastl::array<core::f32, kMaxShadowSuns> mDirectionalTangents{}; /**< of half the angle that the sun takes in the sky */
 
-        eastl::array<core::u32, kMaxShadowLightsPerType> mDirectionalRecords{};
-        /**
-         * Bit N set: cascade N of that directional slot is redrawn this frame.
-         * Passes that add casters into cascades (grass) must skip reused ones.
-         */
-        eastl::array<core::u32, kMaxShadowLightsPerType> mDirectionalRefreshMasks{};
-        eastl::array<core::float3, kMaxShadowLightsPerType> mDirectionalToLight{};
-
-        /** This frame's point and spot maps. */
+        /** This frame's faces of lamps. */
         eastl::vector<LocalShadowView> mLocalViews{};
 
         ShadowPagesInfo mPages{}; /**< empty without a virtual shadow map */
@@ -172,6 +189,8 @@ namespace mikoto::renderer {
 
     /** For a task that looks up shadows. */
     auto ReadShadowMaps( FGTask &task, const ShadowMapInfo &shadows ) -> void;
+    /** The same for one that shades what the picture shows, and may take the suns' layers. */
+    auto ReadSunLayers( FGTask &task, const ShadowMapInfo &shadows ) -> void;
 
     /** Draws shadow maps for the lights of a view. */
     class ShadowMappingModule final {
@@ -180,6 +199,8 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
+        /** Hair casts into the maps of lamps, which have to follow it. */
+        auto SetHair( const HairWorld *hair ) -> void;
 
         auto SetShadowMappDistance( core::f32 distance ) -> void;
         /** Sets the maximum rigid-caster simplification error in shadow texels.
@@ -204,51 +225,44 @@ namespace mikoto::renderer {
         /** Whether something averages the picture over frames, which then hides noise. */
         auto SetAveraged( bool enabled ) -> void;
 
-        /** Alternates the far directional cascades between frames.
-         * @param enabled When false, every cascade is redrawn every frame.
-         */
-        auto SetCascadeRotationEnabled( bool enabled ) -> void;
-
         /** Gets the shadow-space simplification budget.
          * @return Maximum projected position error in texels.
          */
         MKT_NODISCARD auto GetShadowLodMaxError() const -> core::f32;
 
         MKT_NODISCARD auto GetDiagnostics() const -> const ShadowDiagnostics&;
+        MKT_NODISCARD auto GetCascadeCount() const -> core::u32;
 
     private:
         // [Internal types]
 
-        // One map; its index is its view in the caster batch.
+        // One map or a part of one; its index is its view in the caster batch.
         struct View {
             FGTextureHandle mTarget{};
-
             core::u32 mRecord{};
             core::u32 mFace{};
-            core::u32 mSize{};
+
+            core::u32 mSize{}; /**< texels across the light's whole view */
+            KeptCascade::Pieces mPieces{}; /**< where they lie in the target */
+            core::float4x4 mArea{ 1.0f };  /**< what of it is drawn, for culling */
+
+            core::u32 mCasters{}; /**< kGeometryCullStillBit or kGeometryCullMovingBit, or everything */
+            core::u32 mLeftOutObject{};
+            core::u32 mKept{ ~core::u32{} }; /**< the kept map that this one starts from */
+            bool mIsSun{};
             bool mHasMeshes{ true }; /**< the sun's meshes may be in its pages instead */
         };
 
         struct DirectionalCascadeData {
             eastl::array<core::float4x4, kDirectionalCascades> matrices{};
+            eastl::array<CascadeFit, kDirectionalCascades> fits{};
             core::float4 splits{};
-        };
-
-        // Projection each directional cascade map was last rendered with.
-        struct DirectionalCascadeCache {
-            eastl::array<core::float4x4, kDirectionalCascades> mMatrices{};
-            core::float3 mDirection{};
-            core::f32 mDistance{};
-            core::u32 mRecord{};
-            bool mIsValid{};
         };
 
     private:
         // [Internal usage]
         auto SafeLightDirection( core::float3 direction ) -> core::float3;
         auto LightView( core::float3 position, core::float3 direction ) -> core::float4x4;
-        auto PointShadowMatrices( core::float3 position, core::f32 radius, core::u32 size ) -> eastl::array<core::float4x4, 6>;
-        auto SpotShadowMatrix( core::float3 position, core::float3 direction, core::f32 outerCosine, core::f32 radius ) -> core::float4x4;
 
         // Tardif: sphere-fit each frustum slice, keep a square orthographic footprint,
         // and snap its light-space center to the final projection's texel grid.
@@ -262,13 +276,19 @@ namespace mikoto::renderer {
             core::float3 direction, core::u32 resolution,
             core::f32 distance ) -> DirectionalCascadeData;
 
-        auto RenderShadowMaps( RasterContext& ctx, core::Blackboard& b ) -> void;
+        /** Draws the views into kept maps, or all others. */
+        auto RenderShadowMaps( RasterContext& ctx, core::Blackboard& b, bool isKept ) -> void;
+        auto AddSun( TransferContext &context, ShadowMapInfo &shadows, const LightParameters &light ) -> void;
+        auto AddLamps( TransferContext &context, ShadowMapInfo &shadows, const PrepassModuleInfo &lights ) -> void;
+        MKT_NODISCARD auto KeepsCascades() const -> bool;
+        auto ForgetMaps() -> void;
         MKT_NODISCARD auto HasShadows() const -> bool;
 
         auto UploadShadowMaps( TransferContext& ctx, core::Blackboard& b ) -> void;
         auto BuildCasterViews( eastl::vector<GeometryCullView> &views ) const -> void;
 
     private:
+        // Matches ShadowRecord in base/ShadowMap_Helpers.slang.
         struct alignas( 16 ) ShadowMapParameters {
             core::float4x4 mViewProjection[kShadowRecordFaces]{};
             core::float4 mCascadeSplits{};
@@ -279,10 +299,12 @@ namespace mikoto::renderer {
 
             // Constant/slope offsets: meters for directional lights, normalized
             // radial distance for local lights. The shader converts per cascade.
+            // Then the light's size, and how far a lamp's shadow has faded in.
             core::float4 mBias{};
 
             core::u64 mPages{}; /**< ShadowPagesFrame of the sun; 0 without */
-            core::u64 mPadding{};
+            core::u32 mAtlas{};
+            core::u32 mFlags{};
         };
 
         const scene::World* mScene{};
@@ -299,17 +321,19 @@ namespace mikoto::renderer {
         eastl::array<ShadowMapParameters, kMaxShadowRecords + kShadowPageRecords> mRecords{};
 
         core::uint2 mResolution{};
+        ShadowMapQuality mQuality{ ShadowMapQuality::eMedium };
         core::u32 mDirectionalSize{ 2048 };
-        core::u32 mDirectionalCascadeCount{ kDirectionalCascades };
-        core::u32 mSpotSize{ 1024 };
-        core::u32 mPointSize{ 512 };
+        bool mAreCascadesEnabled{ true };
         core::f32 mCascadesDistance{ 120 };
         core::f32 mShadowLodMaxError{ .5f };
 
-        eastl::array<DirectionalCascadeCache, kMaxShadowLightsPerType> mCascadeCache{};
-        core::u64 mFrameIndex{};
+        eastl::array<KeptCascade, kKeptCascades> mKeptCascades{};
+        LampShadows mLamps{};
+        FGPipelineHandle mCopyPipeline{};
+        core::u32 mFrameIndex{};
 
-        bool mCascadeRotationEnabled{ true };
+        bool mIsAveraged{};
+        bool mAreMeshesVisible{ true };
         bool mRegistered{};
         ShadowDiagnostics mDiagnostics{};
     };

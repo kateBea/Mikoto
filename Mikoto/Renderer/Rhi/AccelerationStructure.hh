@@ -171,6 +171,12 @@ namespace mikoto::renderer::rhi {
         core::u32 mVertexStride{ 12 };
         core::u32 mIndexCount{};
 
+        /**
+         * Tubes instead of triangles, for hair ( GpuFeatureSupportFlagsBits::RayTracingTubes ). A vertex has a fourth number, its
+         * radius. Of each three indices the first counts: the tube goes from that vertex to the one after it.
+         */
+        bool mIsTubes{};
+
         core::usize mVertexOffset{}; /**< Byte offset of this mesh's first position in the vertex buffer. */
         core::usize mIndexOffset{}; // Byte offset of this mesh in the index buffer.
         /**

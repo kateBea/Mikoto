@@ -30,6 +30,7 @@ namespace mikoto::scene {
         settings.mHalfExtent = glm::max( settings.mHalfExtent, core::float3{ 0.001f } );
         settings.mBlendDistance = std::max( settings.mBlendDistance, 0.0f );
         settings.mBlendWeight = std::clamp( settings.mBlendWeight, 0.0f, 1.0f );
+        settings.mSkyVisibility = std::clamp( settings.mSkyVisibility, 0.0f, 1.0f );
         SanitizeExposure( settings.mExposure );
     }
 
@@ -40,6 +41,7 @@ namespace mikoto::scene {
         node["Priority"] = settings.mPriority;
         node["BlendDistance"] = settings.mBlendDistance;
         node["BlendWeight"] = settings.mBlendWeight;
+        node["SkyVisibility"] = settings.mSkyVisibility;
         node["OverrideExposure"] = settings.mOverrideExposure;
         node["Exposure"] = SerializeExposure( settings.mExposure );
         for ( core::u32 axis{}; axis < 3; ++axis ) {
@@ -58,6 +60,7 @@ namespace mikoto::scene {
         settings.mPriority = node["Priority"].as<core::i32>( 0 );
         settings.mBlendDistance = node["BlendDistance"].as<core::f32>( 0.0f );
         settings.mBlendWeight = node["BlendWeight"].as<core::f32>( 1.0f );
+        settings.mSkyVisibility = node["SkyVisibility"].as<core::f32>( 1.0f );
         settings.mOverrideExposure = node["OverrideExposure"].as<bool>( false );
         if ( node["Exposure"] ) {
             settings.mExposure = DeserializeExposure( node["Exposure"] );

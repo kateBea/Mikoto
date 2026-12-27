@@ -258,10 +258,16 @@ namespace mikoto::project {
         out << YAML::Key << "AntiAliasing" << YAML::Value << static_cast<unsigned>( settings.mAntiAliasing );
         out << YAML::Key << "TemporalQuality" << YAML::Value << static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality );
         out << YAML::Key << "TemporalSharpness" << YAML::Value << settings.mTemporalAntiAliasing.mSharpness;
+        out << YAML::Key << "MotionBlur" << YAML::Value << settings.mMotionBlur.mEnabled;
+        out << YAML::Key << "MotionBlurShutter" << YAML::Value << settings.mMotionBlur.mShutterAngle;
+        out << YAML::Key << "GlintsSoftened" << YAML::Value << settings.mGlintsSoftened;
+        out << YAML::Key << "SharedLight" << YAML::Value << settings.mSharedLightEnabled;
         out << YAML::Key << "Samples" << YAML::Value << ( 1u << static_cast<unsigned>( settings.mMultisampling ) );
         out << YAML::Key << "ShadowQuality" << YAML::Value << static_cast<unsigned>( settings.mShadowQuality );
         out << YAML::Key << "ShadowMethod" << YAML::Value << static_cast<unsigned>( settings.mShadowMethod );
         out << YAML::Key << "ShadowDistance" << YAML::Value << settings.mShadowDistance;
+        out << YAML::Key << "ContactShadows" << YAML::Value << settings.mContactShadowsEnabled;
+        out << YAML::Key << "ContactShadowLength" << YAML::Value << settings.mContactShadowLength;
         out << YAML::Key << "LodError" << YAML::Value << settings.mLodError;
         out << YAML::Key << "VirtualGeometry" << YAML::Value << settings.mVirtualGeometryEnabled;
         out << YAML::Key << "PlantClusters" << YAML::Value << settings.mPlantClustersEnabled;
@@ -279,11 +285,13 @@ namespace mikoto::project {
         out << YAML::Key << "AoSamplesPerFrame" << YAML::Value << settings.mRayTracing.mAoSamplesPerFrame;
         out << YAML::Key << "AoMaxDistance" << YAML::Value << settings.mRayTracing.mAoMaxDistance;
         out << YAML::Key << "ShadowSamplesPerFrame" << YAML::Value << settings.mRayTracing.mShadowSamplesPerFrame;
+        out << YAML::Key << "SampledLamps" << YAML::Value << settings.mRayTracing.mSampledLampsEnabled;
         out << YAML::Key << "ReflectionMaxBounces" << YAML::Value << settings.mRayTracing.mReflectionMaxBounces;
         out << YAML::Key << "RayGiSamplesPerFrame" << YAML::Value << settings.mRayTracing.mRayGiSamplesPerFrame;
         out << YAML::Key << "RayGiMaxBounces" << YAML::Value << settings.mRayTracing.mRayGiMaxBounces;
         out << YAML::Key << "PathSamplesPerFrame" << YAML::Value << settings.mRayTracing.mPathSamplesPerFrame;
         out << YAML::Key << "PathSampleBudget" << YAML::Value << static_cast<unsigned>( settings.mRayTracing.mPathSampleBudget );
+        out << YAML::Key << "PathDensity" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mPathDensity );
         out << YAML::Key << "PathMaxBounces" << YAML::Value << settings.mRayTracing.mPathMaxBounces;
         out << YAML::Key << "PathMaxSamples" << YAML::Value << settings.mRayTracing.mPathMaxSamples;
         out << YAML::Key << "SpectralRendering" << YAML::Value << settings.mRayTracing.mSpectralRenderingEnabled;
@@ -291,6 +299,7 @@ namespace mikoto::project {
         out << YAML::Key << "RayQueryCompute" << YAML::Value << settings.mRayTracing.mRayQueryComputeEnabled;
         out << YAML::Key << "RayClusters" << YAML::Value << settings.mRayTracing.mClustersEnabled;
         out << YAML::Key << "RayPartitions" << YAML::Value << settings.mRayTracing.mPartitionsEnabled;
+        out << YAML::Key << "RayHairTubes" << YAML::Value << settings.mRayTracing.mHairTubesEnabled;
         out << YAML::Key << "FireflyClamp" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mFireflyClamp );
         out << YAML::Key << "FireflyClampNits" << YAML::Value << settings.mRayTracing.mFireflyClampNits;
         out << YAML::Key << "Caustics" << YAML::Value << settings.mRayTracing.mCausticsEnabled;
@@ -394,7 +403,9 @@ namespace mikoto::project {
         out << YAML::Key << "FogQuality" << YAML::Value << static_cast<unsigned>( settings.mFogQuality );
         out << YAML::Key << "DepthOfFieldQuality" << YAML::Value << static_cast<unsigned>( settings.mDepthOfFieldQuality );
         out << YAML::Key << "BloomEnabled" << YAML::Value << settings.mBloom.mEnabled;
-        out << YAML::Key << "BloomThreshold" << YAML::Value << settings.mBloom.mThreshold;
+        out << YAML::Key << "BloomMethod" << YAML::Value << core::as<core::u32>( settings.mBloom.mMethod );
+        out << YAML::Key << "BloomSpread" << YAML::Value << settings.mBloom.mSpread;
+        out << YAML::Key << "BloomStopsOverWhite" << YAML::Value << settings.mBloom.mThreshold;
         out << YAML::Key << "BloomIntensity" << YAML::Value << settings.mBloom.mIntensity;
         out << YAML::Key << "BloomScatter" << YAML::Value << settings.mBloom.mScatter;
         out << YAML::Key << "BloomRadius" << YAML::Value << settings.mBloom.mRadius;
@@ -404,6 +415,7 @@ namespace mikoto::project {
 
         out << YAML::Key << "VisualizeCascades" << YAML::Value << settings.mVisualizeCascades;
         out << YAML::Key << "SelectionOutlineWidth" << YAML::Value << settings.mSelectionOutlineWidth;
+        out << YAML::Key << "SelectionOutlineFade" << YAML::Value << settings.mSelectionOutlineFade;
         out << YAML::Key << "SelectionOutlineColor" << YAML::Value << YAML::Flow << YAML::BeginSeq
             << settings.mSelectionOutlineColor.x << settings.mSelectionOutlineColor.y
             << settings.mSelectionOutlineColor.z << settings.mSelectionOutlineColor.w << YAML::EndSeq;
@@ -423,6 +435,8 @@ namespace mikoto::project {
         settings.mShadowQuality = static_cast<renderer::ShadowMapQuality>( node["ShadowQuality"].as<unsigned>( static_cast<unsigned>( settings.mShadowQuality ) ) );
         settings.mShadowMethod = static_cast<renderer::ShadowMethod>( node["ShadowMethod"].as<unsigned>( static_cast<unsigned>( settings.mShadowMethod ) ) );
         settings.mShadowDistance = node["ShadowDistance"].as<float>( settings.mShadowDistance );
+        settings.mContactShadowsEnabled = node["ContactShadows"].as<bool>( settings.mContactShadowsEnabled );
+        settings.mContactShadowLength = node["ContactShadowLength"].as<float>( settings.mContactShadowLength );
         settings.mLodError = node["LodError"].as<float>( settings.mLodError );
         settings.mVirtualGeometryEnabled = node["VirtualGeometry"].as<bool>( settings.mVirtualGeometryEnabled );
         settings.mPlantClustersEnabled = node["PlantClusters"].as<bool>( settings.mPlantClustersEnabled );
@@ -444,6 +458,10 @@ namespace mikoto::project {
         settings.mTemporalAntiAliasing.mQuality = static_cast<renderer::TemporalQuality>(
             node["TemporalQuality"].as<unsigned>( static_cast<unsigned>( settings.mTemporalAntiAliasing.mQuality ) ) );
         settings.mTemporalAntiAliasing.mSharpness = node["TemporalSharpness"].as<core::f32>( settings.mTemporalAntiAliasing.mSharpness );
+        settings.mMotionBlur.mEnabled = node["MotionBlur"].as<bool>( settings.mMotionBlur.mEnabled );
+        settings.mMotionBlur.mShutterAngle = node["MotionBlurShutter"].as<core::f32>( settings.mMotionBlur.mShutterAngle );
+        settings.mGlintsSoftened = node["GlintsSoftened"].as<bool>( settings.mGlintsSoftened );
+        settings.mSharedLightEnabled = node["SharedLight"].as<bool>( settings.mSharedLightEnabled );
 
         // Missing keys retain current defaults so older projects keep valid tracing budgets.
         settings.mRayTracing.mPathTracingEnabled = node["PathTracing"].as<bool>( settings.mRayTracing.mPathTracingEnabled );
@@ -466,8 +484,11 @@ namespace mikoto::project {
         settings.mRayTracing.mPathSampleBudget = static_cast<renderer::PathSampleBudget>( glm::min(
             node["PathSampleBudget"].as<unsigned>( static_cast<unsigned>( settings.mRayTracing.mPathSampleBudget ) ),
             static_cast<unsigned>( renderer::PathSampleBudget::eMaxQuality ) ) );
+        settings.mRayTracing.mPathDensity = static_cast<renderer::PathDensity>(
+            glm::min( node["PathDensity"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::PathDensity::eHalf ) ) );
         settings.mRayTracing.mPathMaxBounces = node["PathMaxBounces"].as<unsigned>( settings.mRayTracing.mPathMaxBounces );
         settings.mRayTracing.mShadowSamplesPerFrame = node["ShadowSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mShadowSamplesPerFrame );
+        settings.mRayTracing.mSampledLampsEnabled = node["SampledLamps"].as<bool>( settings.mRayTracing.mSampledLampsEnabled );
         // Older projects used the path-tracing depth for reflections, capped at four.
         settings.mRayTracing.mReflectionMaxBounces = node["ReflectionMaxBounces"].as<unsigned>( glm::min( settings.mRayTracing.mPathMaxBounces, 4u ) );
         settings.mRayTracing.mPathMaxSamples = node["PathMaxSamples"].as<unsigned>( settings.mRayTracing.mPathMaxSamples );
@@ -476,6 +497,7 @@ namespace mikoto::project {
         settings.mRayTracing.mRayQueryComputeEnabled = node["RayQueryCompute"].as<bool>( settings.mRayTracing.mRayQueryComputeEnabled );
         settings.mRayTracing.mClustersEnabled = node["RayClusters"].as<bool>( settings.mRayTracing.mClustersEnabled );
         settings.mRayTracing.mPartitionsEnabled = node["RayPartitions"].as<bool>( settings.mRayTracing.mPartitionsEnabled );
+        settings.mRayTracing.mHairTubesEnabled = node["RayHairTubes"].as<bool>( settings.mRayTracing.mHairTubesEnabled );
         settings.mRayTracing.mFireflyClamp = static_cast<renderer::PathFireflyClamp>(
             glm::min( node["FireflyClamp"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::PathFireflyClamp::eAuto ) ) );
         settings.mRayTracing.mFireflyClampNits = node["FireflyClampNits"].as<core::f32>( settings.mRayTracing.mFireflyClampNits );
@@ -594,7 +616,10 @@ namespace mikoto::project {
         settings.mFogQuality = static_cast<renderer::FogQuality>( node["FogQuality"].as<unsigned>( static_cast<unsigned>( settings.mFogQuality ) ) );
         settings.mDepthOfFieldQuality = static_cast<renderer::DepthOfFieldQuality>( node["DepthOfFieldQuality"].as<unsigned>( static_cast<unsigned>( settings.mDepthOfFieldQuality ) ) );
         settings.mBloom.mEnabled = node["BloomEnabled"].as<bool>( settings.mBloom.mEnabled );
-        settings.mBloom.mThreshold = node["BloomThreshold"].as<float>( settings.mBloom.mThreshold );
+        settings.mBloom.mMethod = static_cast<renderer::BloomMethod>(
+            glm::min( node["BloomMethod"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::BloomMethod::eGlow ) ) );
+        settings.mBloom.mSpread = node["BloomSpread"].as<float>( settings.mBloom.mSpread );
+        settings.mBloom.mThreshold = node["BloomStopsOverWhite"].as<float>( settings.mBloom.mThreshold );
         settings.mBloom.mIntensity = node["BloomIntensity"].as<float>( settings.mBloom.mIntensity );
         settings.mBloom.mScatter = node["BloomScatter"].as<float>( settings.mBloom.mScatter );
         settings.mBloom.mRadius = node["BloomRadius"].as<float>( settings.mBloom.mRadius );
@@ -604,6 +629,7 @@ namespace mikoto::project {
 
         settings.mVisualizeCascades = node["VisualizeCascades"].as<bool>( settings.mVisualizeCascades );
         settings.mSelectionOutlineWidth = node["SelectionOutlineWidth"].as<float>( settings.mSelectionOutlineWidth );
+        settings.mSelectionOutlineFade = node["SelectionOutlineFade"].as<float>( settings.mSelectionOutlineFade );
 
         if ( node["SelectionOutlineColor"] ) {
             const auto color{ node["SelectionOutlineColor"] };
@@ -1176,8 +1202,8 @@ namespace mikoto::project {
         // Compare the fields written by WriteRendererSettings, excluding transient
         // renderer diagnostics. Reapplying unchanged settings must not dirty a project.
         const auto persistentFields{ []( const renderer::SceneRenderSettings &value ) {
-            return std::tie( value.mResolution, value.mShadingPath, value.mAntiAliasing, value.mTemporalAntiAliasing, value.mMultisampling, value.mShadowQuality,
-                value.mShadowMethod, value.mShadowDistance, value.mLodError, value.mVirtualGeometryEnabled, value.mPlantClustersEnabled, value.mComputeClustersEnabled, value.mClusterMemoryShare, value.mCascadedShadowsEnabled, value.mRayTracing.mPathTracingEnabled,
+            return std::tie( value.mResolution, value.mShadingPath, value.mAntiAliasing, value.mTemporalAntiAliasing, value.mMotionBlur, value.mGlintsSoftened, value.mSharedLightEnabled, value.mMultisampling, value.mShadowQuality,
+                value.mShadowMethod, value.mShadowDistance, value.mContactShadowsEnabled, value.mContactShadowLength, value.mLodError, value.mVirtualGeometryEnabled, value.mPlantClustersEnabled, value.mComputeClustersEnabled, value.mClusterMemoryShare, value.mCascadedShadowsEnabled, value.mRayTracing.mPathTracingEnabled,
                 value.mRayTracing.mShadowsEnabled, value.mRayTracing.mReflectionsEnabled,
                 value.mRayTracing.mIndirectLighting, value.mRayTracing.mIndirectQuality, value.mRayTracing.mAmbientOcclusionEnabled,
                 value.mRayTracing.mUseCosineWeightedAoSampling, value.mRayTracing.mAoSamplesPerFrame, value.mRayTracing.mAoMaxDistance,
@@ -1186,18 +1212,18 @@ namespace mikoto::project {
                 value.mRayTracing.mRayGiMaxBounces, value.mRayTracing.mPathSamplesPerFrame, value.mRayTracing.mPathSampleBudget,
                 value.mRayTracing.mPathMaxBounces, value.mRayTracing.mPathMaxSamples, value.mRayTracing.mSpectralRenderingEnabled,
                 value.mRayTracing.mShaderSpecializationEnabled, value.mRayTracing.mRayQueryComputeEnabled,
-                value.mRayTracing.mClustersEnabled, value.mRayTracing.mPartitionsEnabled,
+                value.mRayTracing.mClustersEnabled, value.mRayTracing.mPartitionsEnabled, value.mRayTracing.mHairTubesEnabled,
                 value.mRayTracing.mFireflyClamp, value.mRayTracing.mFireflyClampNits, value.mRayTracing.mCausticsEnabled,
                 value.mRayTracing.mAdaptiveSamplingEnabled, value.mRayTracing.mAdaptiveSamplingThreshold,
                 value.mRayTracing.mShadowCatcherEnabled, value.mRayTracing.mShadowCatcherHeight, value.mRayTracing.mRestirDirectEnabled,
-                value.mRayTracing.mRestirIndirectMode, value.mRayTracing.mRadianceCacheEnabled,
+                value.mRayTracing.mRestirIndirectMode, value.mRayTracing.mPathDensity, value.mRayTracing.mSampledLampsEnabled, value.mRayTracing.mRadianceCacheEnabled,
                 value.mRayTracing.mPathGuidingEnabled,
                 value.mDisplay.mEncoding, value.mDisplay.mPaperWhite, value.mDisplay.mPeak,
                 value.mAmbientOcclusion, value.mFogQuality, value.mDepthOfFieldQuality,
-                value.mBloom.mEnabled, value.mBloom.mThreshold, value.mBloom.mIntensity,
+                value.mBloom.mEnabled, value.mBloom.mMethod, value.mBloom.mSpread, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,
                 value.mChromaticAberration.mIntensity, value.mChromaticAberration.mStartOffset,
-                value.mVisualizeCascades, value.mSelectionOutlineWidth, value.mSelectionOutlineColor,
+                value.mVisualizeCascades, value.mSelectionOutlineWidth, value.mSelectionOutlineFade, value.mSelectionOutlineColor,
                 value.mVisualizeFrustum, value.mScreenSpaceReflections, value.mClouds, value.mInfiniteGrid,
                 value.mTransparency.mMethod, value.mTransparency.mCellSize, value.mTransparency.mSlices,
                 value.mTransparency.mMaxDistance, value.mTransparency.mColored,

@@ -15,6 +15,8 @@
 #ifndef MIKOTO_SCENE_ACTOR_MATERIAL_FILES_HH
 #define MIKOTO_SCENE_ACTOR_MATERIAL_FILES_HH
 
+#include <string_view>
+
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/string.h>
@@ -37,6 +39,9 @@ namespace mikoto::scene {
      */
     class ActorMaterialFiles {
     public:
+        /** Starts the "path" of a material that is kept in memory with a prefab, not in a file. */
+        static constexpr std::string_view kRetainedPrefix{ "@material:" };
+
         explicit ActorMaterialFiles( const filesystem::Path &sceneFile, bool copyMaterials = false );
 
         explicit ActorMaterialFiles( eastl::vector<material::MaterialHandle> &materials );

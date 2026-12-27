@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <fstream>
+#include <iostream>
+
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
 
@@ -20,6 +23,9 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Exception.hh>
+
+#include <Assets/TextureCook.hh>
+#include <Assets/Utility.hh>
 
 #include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
@@ -186,6 +192,69 @@ namespace mikoto::runtime {
         }
     }
 
+    /** A picture of the project and what the game uses it as. */
+    struct PackagedTexture {
+        fs::path mFile{};// from the project's folder
+        asset::TextureKind mKind{};
+    };
+
+    // Nothing says what a picture is for but the materials and models that use it. The editor has cached each as what
+    // it was loaded as, so its cache is the list.
+    MKT_NODISCARD static auto CollectTextures( const PackagePaths& paths, const eastl::vector<fs::path>& files ) -> eastl::vector<PackagedTexture> {
+        filesystem::CacheDirectories::SetProject( filesystem::Path{ paths.mSource }, filesystem::Path{ paths.mCache } );
+        eastl::vector<PackagedTexture> textures{};
+        core::usize unknown{};
+
+        for ( const auto& file: files ) {
+            const filesystem::Path path{ file };
+
+            if ( !asset::IsFileImage( filesystem::InferFileTypeFromPath( path ) ) || file.extension() == ".ktx2" ) {
+                continue;
+            }
+
+            const auto known{ textures.size() };
+
+            for ( core::u32 kind{}; kind < core::as<core::u32>( asset::TextureKind::eData ); ++kind ) {
+                if ( asset::IsTextureCooked( path, core::as<asset::TextureKind>( kind ) ) ) {
+                    textures.push_back( { .mFile = fs::relative( file, paths.mSource ), .mKind = core::as<asset::TextureKind>( kind ) } );
+                }
+            }
+
+            unknown += textures.size() == known ? 1 : 0;
+        }
+
+        if ( unknown > 0 ) {
+            std::cout << unknown << " pictures were never loaded in the editor on this computer. The game prepares them when it first needs them.\n";
+        }
+
+        return textures;
+    }
+
+    // The best quality takes a while and is worth it once: players get the result, not the work.
+    static auto CookTextures( const PackagePaths& paths, const eastl::vector<PackagedTexture>& textures, const fs::path& projectFile ) -> void {
+        project::Project packaged{ "Game" };
+        packaged.Deserialize( filesystem::Path{ projectFile } );
+        const auto cache{ packaged.GetCacheDirectory().GetPathTyped<fs::path>() };
+        const auto seal{ filesystem::CacheDirectories::kSealFile };
+
+        fs::create_directories( cache );
+        std::ofstream{ cache / std::string{ seal.data(), seal.size() } } << "Made for the files of this game.\n";
+        filesystem::CacheDirectories::SetProject( filesystem::Path{ projectFile.parent_path() }, filesystem::Path{ cache } );
+
+        for ( core::usize index{}; index < textures.size(); ++index ) {
+            const auto& [file, kind]{ textures[index] };
+            std::cout << "\rTextures: " << index + 1 << " of " << textures.size() << std::flush;
+
+            try {
+                asset::RefineTextureImage( filesystem::Path{ paths.mOutput / "Game" / file }, kind, asset::EncodeQuality::eBest );
+            } catch ( const std::exception& error ) {
+                std::cout << "\n" << Utf8( file ).c_str() << ": " << error.what() << '\n';
+            }
+        }
+
+        std::cout << ( textures.empty() ? "" : "\n" );
+    }
+
     static auto StageRuntime( const fs::path& executable, const PackagePaths& paths ) -> void {
         fs::copy_file( executable, paths.mOutput / executable.filename() );
 
@@ -261,6 +330,10 @@ namespace mikoto::runtime {
         }
 
         WriteYaml( paths.mOutput / "Game" / projectFile.filename(), document );
+
+        if ( project.GetCompressTextures() ) {
+            CookTextures( paths, CollectTextures( paths, files ), paths.mOutput / "Game" / projectFile.filename() );
+        }
 
         YAML::Node manifest{};
         manifest["Project"] = Utf8( fs::path{ "Game" } / projectFile.filename() ).c_str();

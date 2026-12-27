@@ -208,6 +208,9 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto IsTextureCompressionEnabled() const -> bool;
 
+        /** The models loaded since the last call that want pictures and have none ( Model::WantsImpostor ). */
+        MKT_NODISCARD auto TakeModelsWithoutPictures() -> eastl::vector<filesystem::Path>;
+
         /** Whether TextureLoadDescription::mIsStreamed does anything: it takes cooked files, Vulkan or D3D12. */
         MKT_NODISCARD auto CanStreamTextures() const -> bool;
 
@@ -444,6 +447,9 @@ namespace mikoto::asset {
 
         // Place holder texture
         renderer::rhi::TextureHandle mFallbackTexture{};
+
+        std::mutex mWithoutPicturesMutex{};
+        eastl::vector<filesystem::Path> mWithoutPictures{};
 
         // Asset metadata
         mutable std::mutex mMetadataMutex{};

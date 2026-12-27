@@ -1,4 +1,4 @@
-# Four hundred dragons of 871,000 triangles each: 348 million, and the picture has two.
+# Four hundred dragons of 871,000 triangles each, and a grove with every leaf modeled: half a billion triangles, and the picture has a few million.
 {
   "Version": 5,
   "RelativeAssetPaths": true,
@@ -8,7 +8,7 @@
   "Objects": [
     {
       "Type": 0,
-      "ID": 829,
+      "ID": 1022,
       "TagComponent": {
         "Name": "Demo",
         "Visibility": true
@@ -191,9 +191,9 @@
       },
       "TransformComponent": {
         "Position": [
-          0.0,
+          60.0,
           -0.1,
-          -40.0
+          -60.0
         ],
         "Rotation": [
           0.0,
@@ -201,9 +201,9 @@
           0.0
         ],
         "Scale": [
-          60.0,
+          165.0,
           0.1,
-          60.0
+          95.0
         ],
         "Uniform Scale": false
       },
@@ -28122,8 +28122,6180 @@
       ]
     },
     {
-      "Type": 6,
+      "Type": 0,
       "ID": 828,
+      "TagComponent": {
+        "Name": "Grove",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "Scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 829,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              54.6275,
+              0.0,
+              -14.0635
+            ],
+            "Rotation": [
+              0.0,
+              142.581,
+              0.0
+            ],
+            "Scale": [
+              0.862,
+              0.862,
+              0.862
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 830,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 831,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 832,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              66.9883,
+              0.0,
+              -9.8266
+            ],
+            "Rotation": [
+              0.0,
+              288.1628,
+              0.0
+            ],
+            "Scale": [
+              1.1061,
+              1.1061,
+              1.1061
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 833,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 834,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 835,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              79.1907,
+              0.0,
+              -13.1613
+            ],
+            "Rotation": [
+              0.0,
+              62.1592,
+              0.0
+            ],
+            "Scale": [
+              0.8425,
+              0.8425,
+              0.8425
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 836,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 837,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 838,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              92.7229,
+              0.0,
+              -10.2896
+            ],
+            "Rotation": [
+              0.0,
+              290.3948,
+              0.0
+            ],
+            "Scale": [
+              1.1202,
+              1.1202,
+              1.1202
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 839,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 840,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 841,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              101.0112,
+              0.0,
+              -11.3397
+            ],
+            "Rotation": [
+              0.0,
+              263.4821,
+              0.0
+            ],
+            "Scale": [
+              1.1419,
+              1.1419,
+              1.1419
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 842,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 843,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 844,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              111.3509,
+              0.0,
+              -11.4496
+            ],
+            "Rotation": [
+              0.0,
+              241.8125,
+              0.0
+            ],
+            "Scale": [
+              1.0024,
+              1.0024,
+              1.0024
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 845,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 846,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 847,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              124.8627,
+              0.0,
+              -14.1354
+            ],
+            "Rotation": [
+              0.0,
+              336.4518,
+              0.0
+            ],
+            "Scale": [
+              1.1462,
+              1.1462,
+              1.1462
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 848,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 849,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 850,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              135.4613,
+              0.0,
+              -9.8739
+            ],
+            "Rotation": [
+              0.0,
+              206.052,
+              0.0
+            ],
+            "Scale": [
+              1.1529,
+              1.1529,
+              1.1529
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 851,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 852,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 853,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              56.0435,
+              0.0,
+              -23.9475
+            ],
+            "Rotation": [
+              0.0,
+              215.6085,
+              0.0
+            ],
+            "Scale": [
+              0.9724,
+              0.9724,
+              0.9724
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 854,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 855,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 856,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              66.4866,
+              0.0,
+              -21.8745
+            ],
+            "Rotation": [
+              0.0,
+              15.5658,
+              0.0
+            ],
+            "Scale": [
+              0.8185,
+              0.8185,
+              0.8185
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 857,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 858,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 859,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              77.8583,
+              0.0,
+              -23.32
+            ],
+            "Rotation": [
+              0.0,
+              169.6464,
+              0.0
+            ],
+            "Scale": [
+              0.9371,
+              0.9371,
+              0.9371
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 860,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 861,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 862,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              88.917,
+              0.0,
+              -23.9535
+            ],
+            "Rotation": [
+              0.0,
+              72.9614,
+              0.0
+            ],
+            "Scale": [
+              1.0531,
+              1.0531,
+              1.0531
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 863,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 864,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 865,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              101.2503,
+              0.0,
+              -22.2159
+            ],
+            "Rotation": [
+              0.0,
+              115.4408,
+              0.0
+            ],
+            "Scale": [
+              1.0234,
+              1.0234,
+              1.0234
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 866,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 867,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 868,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              111.4251,
+              0.0,
+              -25.7796
+            ],
+            "Rotation": [
+              0.0,
+              82.393,
+              0.0
+            ],
+            "Scale": [
+              1.1061,
+              1.1061,
+              1.1061
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 869,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 870,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 871,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              123.6346,
+              0.0,
+              -24.3785
+            ],
+            "Rotation": [
+              0.0,
+              63.9143,
+              0.0
+            ],
+            "Scale": [
+              0.9836,
+              0.9836,
+              0.9836
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 872,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 873,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 874,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              137.5259,
+              0.0,
+              -21.4412
+            ],
+            "Rotation": [
+              0.0,
+              343.7055,
+              0.0
+            ],
+            "Scale": [
+              1.094,
+              1.094,
+              1.094
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 875,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 876,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 877,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              53.4946,
+              0.0,
+              -36.0972
+            ],
+            "Rotation": [
+              0.0,
+              347.7624,
+              0.0
+            ],
+            "Scale": [
+              1.1101,
+              1.1101,
+              1.1101
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 878,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 879,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 880,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              69.8052,
+              0.0,
+              -34.3733
+            ],
+            "Rotation": [
+              0.0,
+              294.454,
+              0.0
+            ],
+            "Scale": [
+              0.9174,
+              0.9174,
+              0.9174
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 881,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 882,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 883,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              78.7095,
+              0.0,
+              -36.8905
+            ],
+            "Rotation": [
+              0.0,
+              137.3885,
+              0.0
+            ],
+            "Scale": [
+              1.1847,
+              1.1847,
+              1.1847
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 884,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 885,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 886,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              87.9489,
+              0.0,
+              -37.3671
+            ],
+            "Rotation": [
+              0.0,
+              61.0441,
+              0.0
+            ],
+            "Scale": [
+              1.1135,
+              1.1135,
+              1.1135
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 887,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 888,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 889,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              100.9097,
+              0.0,
+              -37.0951
+            ],
+            "Rotation": [
+              0.0,
+              353.4295,
+              0.0
+            ],
+            "Scale": [
+              0.9696,
+              0.9696,
+              0.9696
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 890,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 891,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 892,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              111.2086,
+              0.0,
+              -37.3126
+            ],
+            "Rotation": [
+              0.0,
+              60.7213,
+              0.0
+            ],
+            "Scale": [
+              1.0707,
+              1.0707,
+              1.0707
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 893,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 894,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 895,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              122.6126,
+              0.0,
+              -35.0485
+            ],
+            "Rotation": [
+              0.0,
+              89.6611,
+              0.0
+            ],
+            "Scale": [
+              1.1991,
+              1.1991,
+              1.1991
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 896,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 897,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 898,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              136.6521,
+              0.0,
+              -33.5763
+            ],
+            "Rotation": [
+              0.0,
+              147.3556,
+              0.0
+            ],
+            "Scale": [
+              1.1951,
+              1.1951,
+              1.1951
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 899,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 900,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 901,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              54.6577,
+              0.0,
+              -46.9648
+            ],
+            "Rotation": [
+              0.0,
+              13.2729,
+              0.0
+            ],
+            "Scale": [
+              0.9685,
+              0.9685,
+              0.9685
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 902,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 903,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 904,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              69.5244,
+              0.0,
+              -44.7786
+            ],
+            "Rotation": [
+              0.0,
+              179.4887,
+              0.0
+            ],
+            "Scale": [
+              0.8127,
+              0.8127,
+              0.8127
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 905,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 906,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 907,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              77.6604,
+              0.0,
+              -48.0181
+            ],
+            "Rotation": [
+              0.0,
+              83.328,
+              0.0
+            ],
+            "Scale": [
+              1.1479,
+              1.1479,
+              1.1479
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 908,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 909,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 910,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              88.1666,
+              0.0,
+              -44.2742
+            ],
+            "Rotation": [
+              0.0,
+              203.5239,
+              0.0
+            ],
+            "Scale": [
+              1.1962,
+              1.1962,
+              1.1962
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 911,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 912,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 913,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              104.085,
+              0.0,
+              -45.6993
+            ],
+            "Rotation": [
+              0.0,
+              284.7088,
+              0.0
+            ],
+            "Scale": [
+              1.0979,
+              1.0979,
+              1.0979
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 914,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 915,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 916,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              111.3831,
+              0.0,
+              -48.0032
+            ],
+            "Rotation": [
+              0.0,
+              314.5702,
+              0.0
+            ],
+            "Scale": [
+              1.1599,
+              1.1599,
+              1.1599
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 917,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 918,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 919,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              124.1503,
+              0.0,
+              -45.6841
+            ],
+            "Rotation": [
+              0.0,
+              287.8217,
+              0.0
+            ],
+            "Scale": [
+              1.057,
+              1.057,
+              1.057
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 920,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 921,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 922,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              136.6457,
+              0.0,
+              -45.6954
+            ],
+            "Rotation": [
+              0.0,
+              246.9455,
+              0.0
+            ],
+            "Scale": [
+              0.9073,
+              0.9073,
+              0.9073
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 923,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 924,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 925,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              58.3727,
+              0.0,
+              -60.2132
+            ],
+            "Rotation": [
+              0.0,
+              349.5918,
+              0.0
+            ],
+            "Scale": [
+              1.1847,
+              1.1847,
+              1.1847
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 926,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 927,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 928,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              65.1316,
+              0.0,
+              -55.9254
+            ],
+            "Rotation": [
+              0.0,
+              45.9478,
+              0.0
+            ],
+            "Scale": [
+              1.1874,
+              1.1874,
+              1.1874
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 929,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 930,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 931,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              76.7145,
+              0.0,
+              -59.7302
+            ],
+            "Rotation": [
+              0.0,
+              228.6683,
+              0.0
+            ],
+            "Scale": [
+              1.0277,
+              1.0277,
+              1.0277
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 932,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 933,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 934,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              92.7229,
+              0.0,
+              -59.4636
+            ],
+            "Rotation": [
+              0.0,
+              1.1783,
+              0.0
+            ],
+            "Scale": [
+              1.1689,
+              1.1689,
+              1.1689
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 935,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 936,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 937,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              103.9574,
+              0.0,
+              -59.9974
+            ],
+            "Rotation": [
+              0.0,
+              291.554,
+              0.0
+            ],
+            "Scale": [
+              1.1132,
+              1.1132,
+              1.1132
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 938,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 939,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 940,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              113.7632,
+              0.0,
+              -56.0307
+            ],
+            "Rotation": [
+              0.0,
+              72.601,
+              0.0
+            ],
+            "Scale": [
+              1.0686,
+              1.0686,
+              1.0686
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 941,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 942,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 943,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              127.0371,
+              0.0,
+              -56.5774
+            ],
+            "Rotation": [
+              0.0,
+              169.7436,
+              0.0
+            ],
+            "Scale": [
+              1.0106,
+              1.0106,
+              1.0106
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 944,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 945,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 946,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              134.0778,
+              0.0,
+              -57.5087
+            ],
+            "Rotation": [
+              0.0,
+              175.9792,
+              0.0
+            ],
+            "Scale": [
+              1.1459,
+              1.1459,
+              1.1459
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 947,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 948,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 949,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              54.1216,
+              0.0,
+              -70.2146
+            ],
+            "Rotation": [
+              0.0,
+              276.3286,
+              0.0
+            ],
+            "Scale": [
+              1.0092,
+              1.0092,
+              1.0092
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 950,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 951,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 952,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              69.256,
+              0.0,
+              -67.7967
+            ],
+            "Rotation": [
+              0.0,
+              30.6508,
+              0.0
+            ],
+            "Scale": [
+              1.0174,
+              1.0174,
+              1.0174
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 953,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 954,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 955,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              80.4944,
+              0.0,
+              -70.4819
+            ],
+            "Rotation": [
+              0.0,
+              84.1322,
+              0.0
+            ],
+            "Scale": [
+              0.9947,
+              0.9947,
+              0.9947
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 956,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 957,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 958,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              88.3946,
+              0.0,
+              -71.5049
+            ],
+            "Rotation": [
+              0.0,
+              223.5462,
+              0.0
+            ],
+            "Scale": [
+              1.1541,
+              1.1541,
+              1.1541
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 959,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 960,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 961,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              101.6566,
+              0.0,
+              -67.6392
+            ],
+            "Rotation": [
+              0.0,
+              279.571,
+              0.0
+            ],
+            "Scale": [
+              0.8268,
+              0.8268,
+              0.8268
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 962,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 963,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 964,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              111.9184,
+              0.0,
+              -70.528
+            ],
+            "Rotation": [
+              0.0,
+              301.1191,
+              0.0
+            ],
+            "Scale": [
+              0.969,
+              0.969,
+              0.969
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 965,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 966,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 967,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              123.2704,
+              0.0,
+              -67.5537
+            ],
+            "Rotation": [
+              0.0,
+              63.4863,
+              0.0
+            ],
+            "Scale": [
+              0.8597,
+              0.8597,
+              0.8597
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 968,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 969,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 970,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              135.6606,
+              0.0,
+              -69.2823
+            ],
+            "Rotation": [
+              0.0,
+              325.466,
+              0.0
+            ],
+            "Scale": [
+              1.0842,
+              1.0842,
+              1.0842
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 971,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 972,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 973,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              55.0214,
+              0.0,
+              -80.7663
+            ],
+            "Rotation": [
+              0.0,
+              175.1424,
+              0.0
+            ],
+            "Scale": [
+              1.0862,
+              1.0862,
+              1.0862
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 974,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 975,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 976,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              65.2936,
+              0.0,
+              -82.3237
+            ],
+            "Rotation": [
+              0.0,
+              305.1252,
+              0.0
+            ],
+            "Scale": [
+              0.9427,
+              0.9427,
+              0.9427
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 977,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 978,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 979,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              81.5262,
+              0.0,
+              -80.3412
+            ],
+            "Rotation": [
+              0.0,
+              243.624,
+              0.0
+            ],
+            "Scale": [
+              1.0438,
+              1.0438,
+              1.0438
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 980,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 981,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 982,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              92.6465,
+              0.0,
+              -81.1714
+            ],
+            "Rotation": [
+              0.0,
+              328.1069,
+              0.0
+            ],
+            "Scale": [
+              0.9223,
+              0.9223,
+              0.9223
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 983,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 984,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 985,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              103.4916,
+              0.0,
+              -80.4124
+            ],
+            "Rotation": [
+              0.0,
+              159.1436,
+              0.0
+            ],
+            "Scale": [
+              0.8563,
+              0.8563,
+              0.8563
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 986,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 987,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 988,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              112.7833,
+              0.0,
+              -80.1571
+            ],
+            "Rotation": [
+              0.0,
+              47.9717,
+              0.0
+            ],
+            "Scale": [
+              0.833,
+              0.833,
+              0.833
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 989,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 990,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 991,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              126.6069,
+              0.0,
+              -82.6761
+            ],
+            "Rotation": [
+              0.0,
+              324.6888,
+              0.0
+            ],
+            "Scale": [
+              0.9488,
+              0.9488,
+              0.9488
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 992,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 993,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 994,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              135.7223,
+              0.0,
+              -80.3717
+            ],
+            "Rotation": [
+              0.0,
+              33.6482,
+              0.0
+            ],
+            "Scale": [
+              0.961,
+              0.961,
+              0.961
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 995,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 996,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 997,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              54.3343,
+              0.0,
+              -91.6979
+            ],
+            "Rotation": [
+              0.0,
+              117.6021,
+              0.0
+            ],
+            "Scale": [
+              0.9202,
+              0.9202,
+              0.9202
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 998,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 999,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 8
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1000,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              65.0045,
+              0.0,
+              -90.1632
+            ],
+            "Rotation": [
+              0.0,
+              298.7186,
+              0.0
+            ],
+            "Scale": [
+              1.1204,
+              1.1204,
+              1.1204
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 1001,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 1002,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1003,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              81.3573,
+              0.0,
+              -94.276
+            ],
+            "Rotation": [
+              0.0,
+              210.3008,
+              0.0
+            ],
+            "Scale": [
+              0.9981,
+              0.9981,
+              0.9981
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 1004,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 1005,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1006,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              92.7771,
+              0.0,
+              -91.1467
+            ],
+            "Rotation": [
+              0.0,
+              348.6504,
+              0.0
+            ],
+            "Scale": [
+              0.8467,
+              0.8467,
+              0.8467
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 1007,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 1008,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1009,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              102.9121,
+              0.0,
+              -91.225
+            ],
+            "Rotation": [
+              0.0,
+              222.4321,
+              0.0
+            ],
+            "Scale": [
+              1.1325,
+              1.1325,
+              1.1325
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 1010,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 1011,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1012,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              115.7247,
+              0.0,
+              -92.9882
+            ],
+            "Rotation": [
+              0.0,
+              215.6523,
+              0.0
+            ],
+            "Scale": [
+              1.1587,
+              1.1587,
+              1.1587
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 1013,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 1014,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1015,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              124.0103,
+              0.0,
+              -93.9021
+            ],
+            "Rotation": [
+              0.0,
+              117.5823,
+              0.0
+            ],
+            "Scale": [
+              1.0507,
+              1.0507,
+              1.0507
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 1016,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 1017,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1018,
+          "TagComponent": {
+            "Name": "Tree",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              138.5749,
+              0.0,
+              -93.0189
+            ],
+            "Rotation": [
+              0.0,
+              144.2376,
+              0.0
+            ],
+            "Scale": [
+              1.127,
+              1.127,
+              1.127
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 1019,
+              "TagComponent": {
+                "Name": "Wood",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 6
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 1020,
+              "TagComponent": {
+                "Name": "Leaves",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Position": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Rotation": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "Scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Shared/Models/BlockTree/tree.gltf"
+              },
+              "MaterialComponent": {
+                "Reference": 7
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 1021,
       "TagComponent": {
         "Name": "Camera",
         "Visibility": true
@@ -28187,7 +34359,7 @@
     },
     {
       "Type": 0,
-      "ID": 830,
+      "ID": 1023,
       "TagComponent": {
         "Name": "Stations",
         "Visibility": true
@@ -28213,7 +34385,7 @@
       "Children": [
         {
           "Type": 0,
-          "ID": 831,
+          "ID": 1024,
           "TagComponent": {
             "Name": "Station / One dragon",
             "Visibility": true
@@ -28250,7 +34422,7 @@
         },
         {
           "Type": 0,
-          "ID": 832,
+          "ID": 1025,
           "TagComponent": {
             "Name": "Station / The army",
             "Visibility": true
@@ -28287,7 +34459,7 @@
         },
         {
           "Type": 0,
-          "ID": 833,
+          "ID": 1026,
           "TagComponent": {
             "Name": "Station / Between the rows",
             "Visibility": true
@@ -28324,7 +34496,7 @@
         },
         {
           "Type": 0,
-          "ID": 834,
+          "ID": 1027,
           "TagComponent": {
             "Name": "Station / What is drawn",
             "Visibility": true
@@ -28358,6 +34530,80 @@
               "Fields": "{\"Heading\":\"What is drawn\",\"Order\":4,\"Size\":[24.0,16.0,14.0],\"Stand\":[-2.0,9.0,-2.0],\"Target\":[-12.0,0.5,-26.0]}"
             }
           ]
+        },
+        {
+          "Type": 0,
+          "ID": 1028,
+          "TagComponent": {
+            "Name": "Station / The grove",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              47.0,
+              0.0,
+              -2.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"The grove\",\"Order\":5,\"Size\":[22.0,12.0,18.0],\"Stand\":[0.0,2.2,0.0],\"Target\":[15.0,4.6,-20.0]}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 1029,
+          "TagComponent": {
+            "Name": "Station / Far crowns",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              30.0,
+              0.0,
+              34.0
+            ],
+            "Rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "DemoStation",
+              "Enabled": true,
+              "Fields": "{\"Heading\":\"Far crowns\",\"Order\":6,\"Size\":[26.0,30.0,20.0],\"Stand\":[0.0,17.0,0.0],\"Target\":[62.0,4.0,-82.0]}"
+            }
+          ]
         }
       ]
     }
@@ -28380,6 +34626,15 @@
     },
     {
       "MaterialPath": "../../Shared/Materials/Checker Ground.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Bark.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Leaf_green.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Leaf_yellow.mktmtl"
     }
   ],
   "Atmosphere": {

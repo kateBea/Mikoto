@@ -174,6 +174,27 @@ namespace mikoto::renderer::vulkan {
 
             mBuildRangeInfo.primitiveCount = static_cast<core::u32>( instanceDescriptions.size() );
         }
+        else if ( mCreationDescription.mIsTubes ) {
+            const auto vertices{ mCreationDescription.mVertices->GetGpuDeviceAddress() + mCreationDescription.mVertexOffset };
+
+            // Each index names the first of two vertices in a row. A tube whose index follows the last one's shares that end with it.
+            mTubes = VkAccelerationStructureGeometryLinearSweptSpheresDataNV{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_LINEAR_SWEPT_SPHERES_DATA_NV };
+            mTubes.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+            mTubes.vertexData.deviceAddress = vertices;
+            mTubes.vertexStride = mCreationDescription.mVertexStride;
+            mTubes.radiusFormat = VK_FORMAT_R32_SFLOAT;
+            mTubes.radiusData.deviceAddress = vertices + 3 * sizeof( core::f32 );
+            mTubes.radiusStride = mCreationDescription.mVertexStride;
+            mTubes.indexType = VK_INDEX_TYPE_UINT32;
+            mTubes.indexData.deviceAddress = mCreationDescription.mIndices->GetGpuDeviceAddress() + mCreationDescription.mIndexOffset;
+            mTubes.indexStride = 3 * sizeof( core::u32 );
+            mTubes.indexingMode = VK_RAY_TRACING_LSS_INDEXING_MODE_SUCCESSIVE_NV;
+            mTubes.endCapsMode = VK_RAY_TRACING_LSS_PRIMITIVE_END_CAPS_MODE_CHAINED_NV;
+
+            mGeometryDescription.geometryType = VK_GEOMETRY_TYPE_LINEAR_SWEPT_SPHERES_NV;
+            mGeometryDescription.pNext = &mTubes;
+            mBuildRangeInfo.primitiveCount = mCreationDescription.mIndexCount / 3;
+        }
         else {
             auto &triangleGeometry{ mGeometryDescription.geometry.triangles };
 

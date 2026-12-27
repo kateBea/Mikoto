@@ -583,7 +583,7 @@ namespace mikoto::renderer {
         // World text is drawn into the copy ( TextRenderModule::RegisterTextBehindWater ).
         info.mSceneColor = graph.Create( snapshot
             .SetName( "Water_SceneColor" )
-            .SetFormat( rhi::Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::CopyDest | rhi::TextureUsageFlagsBits::RenderTarget ) );
 
         info.mSampler = graph.Create( FGSamplerDescription{}
@@ -625,7 +625,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthFormat( rhi::Format::eD32 )
             .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "WaterPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterPlane_Frag.slang", FGStageType::ePixel ) );
 
@@ -814,7 +814,7 @@ namespace mikoto::renderer {
             .SetTopology( rhi::PrimitiveTopology::eTriangleList )
             .SetDepthTest( false )
             .SetDepthWrite( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterMedium_Frag.slang", FGStageType::ePixel ) ) };
 
@@ -1619,7 +1619,7 @@ namespace mikoto::renderer {
         const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
         for ( const auto buffer: { water.mVertices, water.mIndices, water.mWaves, water.mSurfaces, water.mPatches, water.mFftDisplacement,
-                  water.mCoast, water.mWake, water.mRivers, terrain.mGrids, terrain.mHeights, terrain.mHoles, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+                  water.mFftGradients, water.mCoast, water.mWake, water.mRivers, terrain.mGrids, terrain.mHeights, terrain.mHoles, graph.GetData<CameraModuleInfo>().mCameraData } ) {
             task.Reads( FGPipelineStage::eVertexShader, buffer );
         }
     }

@@ -24,6 +24,7 @@
 #include <Renderer/CompatibilityRenderer/CompatibilityRenderer.hh>
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/ForwardRenderer/ForwardRenderer.hh>
+#include <Renderer/ForwardRenderer/Passes/SunShadowModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
@@ -158,6 +159,10 @@ namespace mikoto::renderer {
         return settings.mAntiAliasing == AntiAliasing::eMsaa ? settings.mMultisampling : rhi::Multisampling::eMsaaX1;
     }
 
+    auto GetDlaaSupport( rhi::IGpuDevice &device ) -> rhi::DenoiserSupport {
+        return device.GetDenoiserInputSizes( rhi::DenoiserDescription{ .mType = rhi::ImageDenoiserType::eDlssAntiAliasing } ).mSupport;
+    }
+
     auto GetShadingPath( const SceneRenderSettings &settings ) -> ShadingPath {
         return GetSceneMultisampling( settings ) == rhi::Multisampling::eMsaaX1 ? settings.mShadingPath : ShadingPath::eForward;
     }
@@ -172,6 +177,7 @@ namespace mikoto::renderer {
         }
 
         mTemporalAntiAliasing.mSharpness = glm::clamp( mTemporalAntiAliasing.mSharpness, 0.0f, 1.0f );
+        mMotionBlur.mShutterAngle = glm::clamp( mMotionBlur.mShutterAngle, 0.0f, kFullShutterAngle );
 
         if ( static_cast<unsigned>( mDepthOfFieldQuality ) > static_cast<unsigned>( DepthOfFieldQuality::eCinematic ) ) {
             mDepthOfFieldQuality = DepthOfFieldQuality::eHigh;
@@ -181,7 +187,7 @@ namespace mikoto::renderer {
             mFogQuality = FogQuality::eMedium;
         }
 
-        if ( static_cast<unsigned>( mShadowQuality ) > static_cast<unsigned>( ShadowMapQuality::eHigh ) ) {
+        if ( static_cast<unsigned>( mShadowQuality ) > static_cast<unsigned>( ShadowMapQuality::eUltra ) ) {
             mShadowQuality = ShadowMapQuality::eMedium;
         }
 
@@ -237,9 +243,11 @@ namespace mikoto::renderer {
         SanitizeAmbientOcclusion( mAmbientOcclusion );
 
         mShadowDistance = glm::clamp( mShadowDistance, kMinimumShadowDistance, kMaximumShadowDistance );
+        mContactShadowLength = glm::clamp( mContactShadowLength, 0.0f, kMaximumContactShadow );
         mLodError = glm::clamp( mLodError, 0.0f, kMaximumLodError );
         mClusterMemoryShare = glm::clamp( mClusterMemoryShare, kSmallestClusterMemoryShare, kLargestClusterMemoryShare );
         mChromaticAberration = mChromaticAberration.Clamped();
+        mSelectionOutlineFade = glm::clamp( mSelectionOutlineFade, 0.0f, 1.0f );
         mSelectionOutlineWidth = glm::clamp( mSelectionOutlineWidth, kMinOutlineWidth, kMaxOutlineWidth );
 
         for ( int axis{}; axis < 4; ++axis ) {

@@ -50,12 +50,12 @@ namespace mikoto::editor {
      * state. Steps execute sequentially, never concurrently with one another.
      *
      * For example, saving a scene serializes live entities on the main thread,
-     * writes the resulting text snapshot on a worker, then updates project and
+     * a piece each frame, writes the resulting text on a worker, then updates project and
      * editor settings on the main thread. A success callback can defer an action
      * such as opening another scene until the save popup has been dismissed.
      *
      * @note This is not a fully asynchronous loader: a long main-thread step
-     * still blocks UI updates. Progress labels identify stages, not a measured
+     * without mAdvance still blocks UI updates. Progress labels identify stages, not a measured
      * completion percentage. There is no cancellation or automatic rollback of
      * changes made by completed or partially executed steps.
      */
@@ -81,6 +81,13 @@ namespace mikoto::editor {
              * their input snapshots and must not capture live editor state.
              */
             bool mBackground{};
+
+            /**
+             * Runs instead of mExecute, once each frame until it returns true:
+             * long work that has to stay on the main thread, in short pieces.
+             * Scene updates and workspace interaction stay off in between.
+             */
+            eastl::function<bool()> mAdvance{};
         };
 
         /**

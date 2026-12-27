@@ -24,7 +24,6 @@
 #ifndef MIKOTO_RENDERER_CORE_FRAME_GRAPH_HH
 #define MIKOTO_RENDERER_CORE_FRAME_GRAPH_HH
 
-#include <future>
 #include <source_location>
 
 #include <ankerl/unordered_dense.h>
@@ -257,10 +256,6 @@ namespace mikoto::renderer {
     using FGResourcePreparationCallback = eastl::function<void( FGResourcePreparationContext &, core::Blackboard & )>;
 
     
-    // TODO: Explore multilayered textures, this could be interesting for bloom which
-    // due to resource usage limitations it implies multiple passes on same resources but different usages.
-    // For instance within the same pass a resource can be used as render target but another mip maybe as shader read.
-    // https://godotengine.org/article/rendering-acyclic-graph/
     /**
      * The passes of a frame and the resources between them. It orders the passes, places barriers, shares memory
      * between resources that don't live at the same time, and spreads work over the queues.
@@ -316,8 +311,6 @@ namespace mikoto::renderer {
         auto SetPassQueue( eastl::string_view passName, rhi::QueueType queue ) -> void;
         auto SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
 
-        auto BindPipelineVariant( FGPipelineHandle pipeline, const rhi::PipelineHandle &variant ) -> void;
-
         auto SwapTexturesAfterPass( eastl::string_view passName, FGTextureHandle first, FGTextureHandle second ) -> void;
 
         /** Calls back once the graphics card finished this frame, a few frames later. */
@@ -349,6 +342,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetCulledPassCount() const -> core::u32;
 
         MKT_NODISCARD auto GetNodeControl() -> FGNodeControl &;
+
         /** The graph's view in GPU profiles ( GpuView::mID ). */
         MKT_NODISCARD auto GetGpuView() const -> core::u32;
         MKT_NODISCARD auto GetGpuProfiler() const -> GpuProfiler *;
@@ -386,14 +380,6 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto CreateTransient( const FGTextureDescription &desc ) -> FGTextureHandle;
 
         MKT_NODISCARD auto GetTransientStatistics() const -> const FGTransientStatistics &;
-
-        /** Builds a variant of a graph pipeline on a worker thread: its stages compiled again with
-         * @p macros added, e.g. the path tracer specialized for a scene ( vk_gltf_renderer's
-         * "Optimize Shader" ). The graph keeps binding what it binds meanwhile, and waits for the
-         * worker when it is destroyed. A failed build's future holds the exception.
-         * https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/docs/user-guide.md
-         */
-        MKT_NODISCARD auto BuildPipelineVariant( FGPipelineHandle pipeline, eastl::span<const shaders::ShaderMacro> macros ) -> std::shared_future<rhi::PipelineHandle>;
 
         template<typename T, typename... Args>
         MKT_NODISCARD auto GetOrCreate( Args &&...args ) -> T & {
@@ -501,6 +487,9 @@ namespace mikoto::renderer {
         auto ApplyTextureSwaps() -> void;
         auto ProcessReadbackTasks( core::u64 submissionFenceValue ) -> void;
 
+        /** Asks this frame's passes whether they have work ( FGTask::RunsWhen ). */
+        auto FindIdlePasses() -> void;
+
         // The compiler schedules these factories; creation stays with the graph.
         MKT_NODISCARD auto CreateResource( FGResourceType type, const FGNodeResource &node, rhi::PipelineHandle pipeline = {} ) -> core::Ref<core::Resource>;
         MKT_NODISCARD auto CreatePipeline( const FGPipelineDescription &description ) -> rhi::PipelineHandle;
@@ -516,8 +505,7 @@ namespace mikoto::renderer {
 
         // Planning: what the batch planner sees of each frame-order pass.
         MKT_NODISCARD auto GetPlanPasses() const -> eastl::vector<FGPlanPass>;
-        /** Asks this frame's passes whether they have work ( FGTask::RunsWhen ). */
-        auto FindIdlePasses() -> void;
+
         MKT_NODISCARD auto IsPassExecutable( const FrameGraphPass &pass ) const -> bool;
 
         // Async compute is enabled and the device has a compute queue apart from graphics.
@@ -615,11 +603,6 @@ namespace mikoto::renderer {
         bool mFineGrainedBarriers{};
         eastl::vector<BarrierGroup> mBarrierGroups{};
         ankerl::unordered_dense::map<const FGBarrierHistory *, FGBarrierHistory> mBarrierGroupUses{};
-
-        // Pipeline variants: the graph's own pipeline behind each swapped one, and the builds the
-        // destructor waits for.
-        ankerl::unordered_dense::map<FGResourceHandle, rhi::PipelineHandle> mBasePipelines{};
-        eastl::vector<std::shared_future<rhi::PipelineHandle>> mPipelineBuilds{};
     };
 }// namespace mikoto::renderer
 

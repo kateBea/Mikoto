@@ -108,7 +108,7 @@ namespace mikoto::renderer {
         auto& info{ graph.GetOrCreate<IndirectLightingModuleInfo>() };
         // Deferred lighting writes these from a compute shader ( GeometryShadingModule::RegisterDeferredLighting ).
         const bool isDeferred{ IsDeferred( graph ) };
-        const auto target{ [&]( core::cstr name, rhi::Multisampling count ) {
+        const auto target{ [&]( core::cstr name, rhi::Format format, rhi::Multisampling count ) {
             rhi::TextureUsageFlags usage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
                                           rhi::TextureUsageFlagsBits::CopySource | rhi::TextureUsageFlagsBits::CopyDest };
 
@@ -118,18 +118,18 @@ namespace mikoto::renderer {
 
             return graph.Create( FGTextureDescription{}
                 .SetName( name ).SetWidth( width ).SetHeight( height )
-                .SetFormat( rhi::Format::eRGBA16_FLOAT ).SetMultisampling( count )
+                .SetFormat( format ).SetMultisampling( count )
                 .SetUsage( usage ) );
         } };
 
-        info.mSurfaceResponse = target( "SSR_SurfaceResponse", rhi::Multisampling::eMsaaX1 );
-        info.mEnvironmentSpecular = target( "SSR_EnvironmentSpecular", rhi::Multisampling::eMsaaX1 );
+        info.mSurfaceResponse = target( "SSR_SurfaceResponse", rhi::Format::eRGBA16_FLOAT, rhi::Multisampling::eMsaaX1 );
+        info.mEnvironmentSpecular = target( "SSR_EnvironmentSpecular", graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat, rhi::Multisampling::eMsaaX1 );
         info.mRasterSurfaceResponse = info.mSurfaceResponse;
         info.mRasterEnvironmentSpecular = info.mEnvironmentSpecular;
 
         if ( samples != rhi::Multisampling::eMsaaX1 ) {
-            info.mRasterSurfaceResponse = target( "SSR_SurfaceResponse_MSAA", samples );
-            info.mRasterEnvironmentSpecular = target( "SSR_EnvironmentSpecular_MSAA", samples );
+            info.mRasterSurfaceResponse = target( "SSR_SurfaceResponse_MSAA", rhi::Format::eRGBA16_FLOAT, samples );
+            info.mRasterEnvironmentSpecular = target( "SSR_EnvironmentSpecular_MSAA", graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat, samples );
         }
     }
 
@@ -147,6 +147,7 @@ namespace mikoto::renderer {
         const auto sceneColor{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
 
+        const auto light{ graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat };
         const auto description{ []( core::cstr name, core::u32 x, core::u32 y, rhi::Format format ) {
             return FGTextureDescription{}
                 .SetName( name )
@@ -159,10 +160,10 @@ namespace mikoto::renderer {
 
         // Pyramids, trace results and the composite are rebuilt every frame and
         // alias other per-frame memory; only the temporal pair persists.
-        const auto texture{ [&]( core::cstr name, core::u32 x, core::u32 y, rhi::Format format = rhi::Format::eRGBA16_FLOAT ) {
+        const auto texture{ [&]( core::cstr name, core::u32 x, core::u32 y, rhi::Format format ) {
             return graph.CreateTransient( description( name, x, y, format ) );
         } };
-        const auto persistentTexture{ [&]( core::cstr name, core::u32 x, core::u32 y, rhi::Format format = rhi::Format::eRGBA16_FLOAT ) {
+        const auto persistentTexture{ [&]( core::cstr name, core::u32 x, core::u32 y, rhi::Format format ) {
             return graph.Create( description( name, x, y, format ) );
         } };
         const auto pipeline{ [&]( core::cstr name, core::cstr shader ) {
@@ -270,7 +271,7 @@ namespace mikoto::renderer {
             }
             else {
                 const auto colorName{ string::Format( "SSR_Color_{}", mipCount ) };
-                colors[mipCount] = texture( colorName.c_str(), mipWidth, mipHeight );
+                colors[mipCount] = texture( colorName.c_str(), mipWidth, mipHeight, light );
                 reduce( colorName.c_str(), colors[mipCount - 1], colors[mipCount], mipWidth, mipHeight, 2, colorPipeline );
             }
             ++mipCount;
@@ -283,13 +284,13 @@ namespace mikoto::renderer {
 
         const auto hitPoints{ texture( "SSR_HitPoints", traceWidth, traceHeight, rhi::Format::eRGBA32_FLOAT ) };
         const auto directions{ texture( "SSR_DirectionPdf", traceWidth, traceHeight, rhi::Format::eRGBA32_FLOAT ) };
-        const auto resolved{ texture( "SSR_SpatialResolve", width, height ) };
-        const auto reflectionDistance{ texture( "SSR_ReflectionDistance", width, height ) };
-        const auto filtered{ persistentTexture( "SSR_TemporalResolve", width, height ) };
+        const auto resolved{ texture( "SSR_SpatialResolve", width, height, light ) };
+        const auto reflectionDistance{ texture( "SSR_ReflectionDistance", width, height, rhi::Format::eRGBA16_FLOAT ) };
+        const auto filtered{ persistentTexture( "SSR_TemporalResolve", width, height, light ) };
         const auto metadata{ persistentTexture( "SSR_CurrentMetadata", width, height, rhi::Format::eRGBA32_FLOAT ) };
-        const auto history{ persistentTexture( "SSR_ReflectionHistory", width, height ) };
+        const auto history{ persistentTexture( "SSR_ReflectionHistory", width, height, light ) };
         const auto historyMetadata{ persistentTexture( "SSR_MetadataHistory", width, height, rhi::Format::eRGBA32_FLOAT ) };
-        const auto composite{ texture( "SSR_Composite", width, height ) };
+        const auto composite{ texture( "SSR_Composite", width, height, light ) };
         const auto tracePipeline{ pipeline( "SSR_Trace", "SSR_Trace_Comp.slang" ) };
         const auto resolvePipeline{ pipeline( "SSR_Resolve", "SSR_Resolve_Comp.slang" ) };
         const auto temporalPipeline{ pipeline( "SSR_Temporal", "SSR_Temporal_Comp.slang" ) };

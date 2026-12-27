@@ -32,7 +32,7 @@
 namespace mikoto::asset {
 
     struct ModelLoadDescription;
-    struct ModelDataDescription;
+    struct ImportedModel;
 
     /** Aligned to make it easy to use in shaders */
     struct alignas( 16 ) VertexDescription_Std430Alignment {
@@ -82,6 +82,21 @@ namespace mikoto::asset {
 
         core::uint4 mJoints1{};
         core::float4 mWeights1{};
+    };
+
+    /** Which normals a mesh gets that comes without any. */
+    enum class NormalMode : core::u8 {
+        eSmooth,  /**< over all edges */
+        eByAngle, /**< but for edges sharper than an angle */
+        eHard,    /**< every triangle is flat */
+        eCount,
+    };
+
+    struct MissingNormals {
+        NormalMode mMode{ NormalMode::eSmooth };
+        core::f32 mAngle{ 45.0f }; /**< in degrees, for eByAngle */
+
+        MKT_NODISCARD auto operator==( const MissingNormals & ) const -> bool = default;
     };
 
     /** Imported lens data, independent of scene components. Node transforms supply the pose. */
@@ -144,7 +159,7 @@ namespace mikoto::asset {
     public:
         explicit ModelImporter( renderer::rhi::IGpuDevice* device );
 
-        virtual auto Import( const ModelLoadDescription& description, ModelDataDescription& out ) -> void = 0;
+        virtual auto Import( const ModelLoadDescription& description, ImportedModel& out ) -> void = 0;
 
         virtual ~ModelImporter() = default;
 

@@ -263,16 +263,14 @@ namespace mikoto::editor {
         }
 
         // The editor's view settings ( spectral rendering, bounces, environment ) with the path
-        // tracer on and nothing after the accumulation that would change it: no denoiser. The
-        // universal path tracer traces throughout, rather than switching to a specialized one
-        // part-way through the samples once it has compiled. Compare raster keeps the editor's
-        // raster settings instead: what it measures is the view as users see it.
+        // tracer on and nothing after the accumulation that would change it: no denoiser.
+        // Compare raster keeps the editor's raster settings instead: what it measures is the
+        // view as users see it.
         auto settings{ mState->mEditorRenderer ? mState->mEditorRenderer->GetSettings() : renderer::SceneRenderSettings{} };
         settings.mResolution = resolution;
         settings.mRayTracing.mPathTracingEnabled = mode == RenderMode::ePathTraced;
         settings.mRayTracing.mPathMaxSamples = static_cast<u32>( mTargetSamples );
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );
-        settings.mRayTracing.mShaderSpecializationEnabled = false;
         settings.mRayTracing.mClustersEnabled = false;// every triangle counts here
         settings.mRayTracing.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
         settings.mRayTracing.mPathAovsEnabled = true;// saved beside the beauty ( SaveGolden )
@@ -349,7 +347,9 @@ namespace mikoto::editor {
 
         // Raster settles for a fixed number of frames ( its temporal filters ), then is read once.
         if ( mMode == RenderMode::eRaster ) {
-            const bool settled{ mCapture == CaptureKind::eNone && ++mRasterFrames >= kRasterSettleFrames };
+            // Until its shaders are built, the view may be drawn without rays.
+            mRasterFrames = mRenderer->IsPreparing() ? 0 : mRasterFrames + 1;
+            const bool settled{ mCapture == CaptureKind::eNone && mRasterFrames >= kRasterSettleFrames };
             const bool requested{ settled && capture->RequestReferenceCapture() };
 
             if ( requested ) {

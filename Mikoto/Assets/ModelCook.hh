@@ -16,6 +16,10 @@
 #ifndef MIKOTO_ASSETS_MODEL_COOK_HH
 #define MIKOTO_ASSETS_MODEL_COOK_HH
 
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+
 #include <EASTL/optional.h>
 #include <EASTL/vector.h>
 
@@ -36,13 +40,10 @@ namespace mikoto::asset {
      * Bump it whenever an importer, the mesh optimizer, MeshRenderData's build or
      * the order of the cooked fields changes, so old cooks are imported again.
      */
-    inline constexpr core::u32 kModelCookVersion{ 8 };
+    inline constexpr core::u32 kModelCookVersion{ 10 };
 
     /** Extension of a cooked model file. */
     inline constexpr core::cstr kModelCookExtension{ ".mkmodel" };
-
-    /** Beside it: the pages of its virtual meshes, which are read one by one. */
-    inline constexpr core::cstr kModelPagesExtension{ ".mkpages" };
 
     /** A model after import, import settings and mesh optimization: everything MeshFactory needs. */
     struct CookedModel {
@@ -50,6 +51,36 @@ namespace mikoto::asset {
 
         /** One entry per mesh node; set for nodes that own their geometry, empty for aliases and lights. */
         eastl::vector<core::Ref<renderer::MeshRenderData>> mRenderData{};
+    };
+
+    /**
+     * The file with the pages of a cook's virtual meshes, while it is written: each mesh leaves its pages there and frees
+     * them. Any thread may append.
+     */
+    class ModelPagesWriter final {
+    public:
+        /** @param cook Path from GetModelCookPath. */
+        explicit ModelPagesWriter( const filesystem::Path& cook );
+
+        ModelPagesWriter( const ModelPagesWriter& ) = delete;
+        auto operator=( const ModelPagesWriter& ) -> ModelPagesWriter& = delete;
+
+        /** Moves the mesh's pages to the file. Fails when the drive is full. */
+        auto Append( renderer::VirtualMesh& mesh ) -> void;
+
+        /** The file takes the place of an earlier one; without any mesh there is none. Without this call nothing is left behind. */
+        MKT_NODISCARD auto Finish() -> bool;
+
+        ~ModelPagesWriter();
+
+    private:
+        std::filesystem::path mPath{};
+        std::filesystem::path mPartial{};
+
+        std::mutex mMutex{};
+        std::ofstream mFile{};
+        core::u64 mStamp{};
+        core::u64 mBytes{};
     };
 
     /**
@@ -75,8 +106,8 @@ namespace mikoto::asset {
     /**
      * Writes a cooked model, recording the size and modification time of the source
      * and of every file it references. The file is replaced in one step, so readers
-     * never see half of it. Pages of virtual meshes go into a file of their own and
-     * leave memory.
+     * never see half of it. Pages of virtual meshes have to be in their file by then
+     * ( ModelPagesWriter ).
      *
      * @param path Path from GetModelCookPath.
      * @param key Key from GetModelCookKey.

@@ -20,6 +20,7 @@
 #include <EASTL/array.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
+#include <EASTL/vector.h>
 #include <EASTL/optional.h>
 #include <EASTL/unique_ptr.h>
 #include <EASTL/string_view.h>
@@ -124,6 +125,9 @@ namespace mikoto::imgui {
         auto InitializePlatform() -> void;
         auto ApplyInterfaceFont() -> void;
 
+        /** Gives every font the characters that only a font of the system has, if the language needs them. */
+        auto AddLanguageFont() -> void;
+
         auto AddFont( const filesystem::Path& path ) -> void;
         auto AddIconFont( const filesystem::Path& path, eastl::span<const ImWchar> iconRanges, ImFont* target ) -> void;
 
@@ -147,6 +151,10 @@ namespace mikoto::imgui {
         ImFont *mConsoleFont{};
         core::f32 mConsoleFontScale{ 0.95f };
         ImFont *mCodeFont{};
+
+        // The system's font for the language, one copy for all fonts, and the language it was looked up for.
+        eastl::vector<char> mLanguageFont{};
+        eastl::string_view mFontLanguage{};
 
         // Fonts loaded so far, by file.
         ankerl::unordered_dense::map<filesystem::Path, ImFont*> mImGuiFonts{};

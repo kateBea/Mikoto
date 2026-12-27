@@ -53,7 +53,11 @@ public sealed class Lanterns : Behaviour
 
         if (GameSettings.IsRayTracingSupported)
         {
-            panel.Switch("Ray-traced shadows", () => GameSettings.RayTracedShadows, on => GameSettings.RayTracedShadows = on);
+            panel.Choice("Their shadows", ["Shadow maps", "One sampled ray", "A ray for each"], () => !GameSettings.RayTracedShadows ? 0 : Rendering.SampledLamps ? 1 : 2, kind =>
+            {
+                GameSettings.RayTracedShadows = kind != 0;
+                Rendering.SampledLamps = kind != 2;
+            });
         }
     }
 

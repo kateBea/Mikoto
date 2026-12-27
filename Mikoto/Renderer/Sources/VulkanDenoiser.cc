@@ -12,9 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <algorithm>
-#include <chrono>
-#include <thread>
 #include <vector>
 
 #if MIKOTO_ENABLE_OIDN
@@ -149,29 +146,22 @@ namespace mikoto::renderer::vulkan {
 #if MIKOTO_ENABLE_DLSS
         auto *device{ core::checked_cast<vulkan::Device *>( GetOwningDevice() ) };
         auto &context{ device->GetDlssContext() };
-        auto support{ context.GetCapabilities() };
-        while ( support.mSupport == vulkan::DlssSupport::ePreparing ) {
-            // Only the graph compilation worker waits for device prewarm.
-            std::this_thread::sleep_for( std::chrono::milliseconds{ 1 } );
-            support = context.GetCapabilities();
-        }
-        if ( support.mSupport != vulkan::DlssSupport::eAvailable ) {
-            mError = support.mMessage.c_str();
+        const auto description{ GetDlssDescription( mDescription ) };
+
+        if ( const auto capabilities{ WaitForDlss( context, description.mKind ) }; capabilities.mSupport != DlssSupport::eAvailable ) {
+            mError = capabilities.mMessage.c_str();
             return;
         }
 
         BeginCreation();
-        const vulkan::DlssFeatureDescription description{
-            .mPreset = core::as<core::u32>( mDescription.mPreset ),
-            .mInputSize = { mDescription.mInputSize.x, mDescription.mInputSize.y },
-            .mOutputSize = { mDescription.mOutputSize.x, mDescription.mOutputSize.y },
-        };
-        const bool created{ mState->mDlss.Initialize( context, mState->mDevice, mState->mCreationCommands, description ) };
+        const bool created{ CreateDlssFeature( mState->mDlss, context, mState->mDevice, mState->mCreationCommands, description ) };
         MKT_VK_CHECK( vkEndCommandBuffer( mState->mCreationCommands ) );
+
         if ( !created ) {
             mError = mState->mDlss.GetError().c_str();
             return;
         }
+
         mState->mCreationPending = true;
         mReady = true;
         mIsAllocated = true;
@@ -217,48 +207,14 @@ namespace mikoto::renderer::vulkan {
         }
 #endif
 #if MIKOTO_ENABLE_DLSS
-        DlssEvaluation evaluation{};
-        const eastl::array<ITexture *, kDlssInputCount> inputs{
-            dispatch.mColor,
-            dispatch.mDiffuseAlbedo,
-            dispatch.mSpecularAlbedo,
-            dispatch.mNormalRoughness,
-            dispatch.mDepth,
-            dispatch.mMotion,
-            dispatch.mSpecularHitDistance,
-        };
-        for ( core::usize index{}; index < inputs.size(); ++index ) {
-            auto *texture{ inputs[index] };
-            evaluation.mInputs[index] = {
-                .mImage = texture->GetNativeHandle( ObjectType::Vk_Image ),
-                .mView = texture->GetNativeHandle( ObjectType::Vk_ImageView ),
-                .mFormat = GetFormat( texture->GetFormat() ),
-                .mLayout = VK_IMAGE_LAYOUT_GENERAL,
-            };
+        const auto result{ GetDenoiserResult( EvaluateDlss( mState->mDlss, commands, dispatch ) ) };
+
+        if ( result == DenoiserResult::eFailed ) {
+            mError = mState->mDlss.GetError().c_str();
+            mReady = false;
         }
-        evaluation.mOutput = {
-            .mImage = dispatch.mOutput->GetNativeHandle( ObjectType::Vk_Image ),
-            .mView = dispatch.mOutput->GetNativeHandle( ObjectType::Vk_ImageView ),
-            .mFormat = GetFormat( dispatch.mOutput->GetFormat() ),
-            .mLayout = VK_IMAGE_LAYOUT_GENERAL,
-        };
-        std::copy( dispatch.mFrame.mWorldToView.begin(), dispatch.mFrame.mWorldToView.end(), evaluation.mWorldToView.begin() );
-        std::copy( dispatch.mFrame.mViewToClip.begin(), dispatch.mFrame.mViewToClip.end(), evaluation.mViewToClip.begin() );
-        evaluation.mJitterX = dispatch.mFrame.mJitter.x;
-        evaluation.mJitterY = dispatch.mFrame.mJitter.y;
-        evaluation.mFrameTimeMilliseconds = dispatch.mFrame.mFrameTimeMilliseconds;
-        evaluation.mExposure = dispatch.mFrame.mExposure;
-        evaluation.mReset = dispatch.mFrame.mReset;
-        const auto result{ mState->mDlss.Evaluate( commands, evaluation ) };
-        if ( result == DlssEvaluationResult::eSuccess ) {
-            return DenoiserResult::eSuccess;
-        }
-        if ( result == DlssEvaluationResult::eBusy ) {
-            return DenoiserResult::eBusy;
-        }
-        mError = mState->mDlss.GetError().c_str();
-        mReady = false;
-        return DenoiserResult::eFailed;
+
+        return result;
 #else
         return DenoiserResult::eUnavailable;
 #endif

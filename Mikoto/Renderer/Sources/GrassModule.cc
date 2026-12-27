@@ -585,7 +585,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthFormat( rhi::Format::eD32 )
             .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "Grass_Vert.slang", FGStageType::eVertex )
             .PushShader( "Grass_Frag.slang", FGStageType::ePixel ) );
         info.mGrassMeshPipeline = graph.Create( FGPipelineDescription{}
@@ -597,7 +597,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( true )
             .SetDepthFormat( rhi::Format::eD32 )
             .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "Grass_Vert.slang", FGStageType::eVertex )
             .PushShader( "Grass_Frag.slang", FGStageType::ePixel ) );
 
@@ -739,6 +739,7 @@ namespace mikoto::renderer {
         // image plus a coverage mask, so contact rays can identify real blades.
         // Both are rebuilt every frame (copied / cleared) before the contact rays
         // read them, so they alias other per-frame memory.
+        info.mModule = this;
         info.mGrassContactDepth = graph.CreateTransient( FGTextureDescription{}
             .SetName( "Grass_ContactDepth" )
             .SetWidth( viewportWidth )
@@ -823,17 +824,12 @@ namespace mikoto::renderer {
                 ctx.EndRender();
             } ) );
         }
-        auto &shadows{ graph.GetOrCreate<ShadowMapInfo>() };
-        for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-            // R/A retain full precision depth for opaque/grass receiver matching;
-            // G/B carry their separate contact visibilities. No shadow ABI change.
-            shadows.mGrassReceiverData[light] = graph.Create( FGTextureDescription{}
-                .SetName( string::Format( "Grass_ReceiverData_{}", light ) )
-                .SetWidth( viewportWidth )
-                .SetHeight( viewportHeight )
-                .SetFormat( rhi::Format::eRGBA32_FLOAT )
-                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
-        }
+    }
+
+    auto GrassModule::HasContactShadows() const -> bool {
+        return HasGrass() && eastl::any_of( mGrassDraws.begin(), mGrassDraws.end(), []( const GrassDraw &draw ) {
+            return draw.mCastShadows && draw.mContactShadows;
+        } );
     }
 
     auto GrassModule::RegisterGrassShadows( FrameGraph &graph ) -> void {
@@ -890,7 +886,7 @@ namespace mikoto::renderer {
                 .mRecords = ctx.GetAddress( shadow.mRecordsBuffer ),
                 .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
             };
-            for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
+            for ( core::u32 light{}; light < kMaxShadowSuns; ++light ) {
                 const auto record{ shadow.mDirectionalRecords[light] };
                 if ( record >= shadow.mRecordCount ) {
                     continue;
@@ -899,12 +895,6 @@ namespace mikoto::renderer {
                 parameters.mToLight = shadow.mDirectionalToLight[light];
                 const auto size{ shadow.mDirectionalSize };
                 for ( core::u32 face{}; face < shadow.mDirectionalCascadeCount; ++face ) {
-                    // A reused cascade already holds last frame's grass. Drawing
-                    // into it again would accumulate every past wind pose.
-                    if ( ( shadow.mDirectionalRefreshMasks[light] & ( 1u << face ) ) == 0 ) {
-                        continue;
-                    }
-
                     parameters.mFace = face;
                     ctx.BeginRender( RenderBeginDescription{}
                             .SetRenderArea( rhi::Rect{ core::as<core::i32>( size ), core::as<core::i32>( size ) } )
@@ -925,56 +915,7 @@ namespace mikoto::renderer {
             }
         } ) );
 
-        info.mGrassContactPipeline = graph.Create( FGPipelineDescription{}
-            .SetName( "Grass_ContactShadows" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "GrassContact_Comp.slang", FGStageType::eCompute ) );
-        for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-            // Receiver data has its own dependencies; the bounded mMaps arena
-            // continues to contain depth maps only.
-            graph.AddTask( FGTask::Compute( string::Format( "Grass_ContactShadows_{}", light ) )
-                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                .Reads( info.mGrassContactDepth )
-                .Reads( info.mGrassContactMask )
-                .Reads( info.mGrassDescriptions )
-                .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
-                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                .Writes( graph.GetData<ShadowMapInfo>().mGrassReceiverData[light] )
-                .RunsWhen( [this, light] { return HasShadowLight( mScene, LightType::eDirectional, light ); } )
-                .Executes( [this, light]( ComputeContext &ctx, core::Blackboard &b ) {
-                    const auto &data{ b.Get<GrassModuleInfo>() };
-                    const auto &shadow{ b.Get<ShadowMapInfo>() };
-                    if ( shadow.mDirectionalRecords[light] >= shadow.mRecordCount ) {
-                        return;
-                    }
-                    const bool active{ eastl::any_of( mGrassDraws.begin(), mGrassDraws.end(), []( const GrassDraw &draw ) {
-                        return draw.mCastShadows && draw.mContactShadows;
-                    } ) };
-                    struct Parameters {
-                        SPointer mCamera{};
-                        core::u32 mSceneDepth{};
-                        core::u32 mGrassDepth{};
-                        core::u32 mCoverage{};
-                        core::u32 mOutput{};
-                        core::u32 mActive{};
-                        core::float3 mToLight{};
-                    } parameters{
-                        .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                        .mSceneDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
-                        .mGrassDepth = ctx.GetSRV( data.mGrassContactDepth ),
-                        .mCoverage = ctx.GetSRV( data.mGrassContactMask ),
-                        .mOutput = ctx.GetUAV( shadow.mGrassReceiverData[light] ),
-                        .mActive = active ? 1u : 0u,
-                        .mToLight = shadow.mDirectionalToLight[light],
-                    };
-                    const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-                    ctx.Bind( data.mGrassContactPipeline );
-                    ctx.SetParameters( parameters );
-                    ctx.Dispatch( ( core::as<core::u32>( width ) + 7 ) / 8, ( core::as<core::u32>( height ) + 7 ) / 8, 1 );
-                } ) );
-        }
     }
-
 
     auto GrassModule::RegisterGrass( FrameGraph &graph ) -> void {
         const auto &data{ graph.GetData<GrassModuleInfo>() };
@@ -996,11 +937,7 @@ namespace mikoto::renderer {
         const auto &shadows{ graph.GetData<ShadowMapInfo>() };
         ReadShadowMaps( task, shadows );
 
-        for ( const auto receiver: shadows.mGrassReceiverData ) {
-            if ( receiver.mHandle ) {
-                task.Reads( receiver );
-            }
-        }
+        ReadSunLayers( task, shadows );
 
         ReadAirShadow( task, graph );
         ReadWeather( task, graph );

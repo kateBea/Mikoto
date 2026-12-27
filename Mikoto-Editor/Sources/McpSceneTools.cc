@@ -441,12 +441,12 @@ namespace mikoto::editor::mcp {
             },
         } );
 
-        nlohmann::json pose{ SchemaBuilder{}
+        nlohmann::json pose = SchemaBuilder{}
                 .Property( "actor", ActorReferenceSchema( "The actor." ), true )
                 .Vector3( "position", "Position relative to the parent, metres." )
                 .Vector3( "rotation", "Euler angles, degrees ( applied Y, X, Z )." )
                 .Vector3( "scale", "Scale." )
-                .Build() };
+                .Build();
 
         catalog.Register( Tool{
             .mName = "set_transforms",
@@ -669,11 +669,11 @@ namespace mikoto::editor::mcp {
             },
         } );
 
-        nlohmann::json fieldEdit{ SchemaBuilder{}
+        nlohmann::json fieldEdit = SchemaBuilder{}
                 .Property( "actor", ActorReferenceSchema( "The actor." ), true )
                 .String( "component", "The component's scene-file key ( TagComponent to rename: Name ).", true )
                 .Object( "fields", "New values by key, as get_actor shows them; vectors are arrays of numbers, nested maps merge.", true )
-                .Build() };
+                .Build();
 
         catalog.Register( Tool{
             .mName = "set_component_fields",

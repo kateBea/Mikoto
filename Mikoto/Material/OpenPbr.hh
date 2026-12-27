@@ -165,6 +165,7 @@ namespace mikoto::material {
     inline constexpr core::u32 kOpenPbrFeatureThinWalled{ 1u << 9 };
     inline constexpr core::u32 kOpenPbrFeatureCutout{ 1u << 10 };// opacity below one
     inline constexpr core::u32 kOpenPbrFeatureTexturedSubsurface{ 1u << 11 };// Subsurface::mIsTextured
+    inline constexpr core::u32 kOpenPbrFeatureTintedTransmission{ 1u << 12 };// SurfaceMaterial::SetTransmissionTinted
 
     /**
      * The layers @p parameters can show: a layer counts once its weight is above zero, or
@@ -238,6 +239,12 @@ namespace mikoto::material {
      * @param emissionNitsPerUnit Nits of one glTF emissive unit at strength one.
      */
     MKT_NODISCARD auto MapGltfToOpenPbr( const GltfPbrInputs &gltf, core::f32 emissionNitsPerUnit ) -> OpenPbrParameters;
+
+    /**
+     * Whether a surface glows without the file saying how brightly: at strength 1, emission is a color from 0 to 1 like
+     * any other, often with the light painted in ( SurfaceMaterial::SetEmissionFollowsExposure ).
+     */
+    MKT_NODISCARD auto IsPaintedEmission( const GltfPbrInputs &gltf ) -> bool;
 
     /**
      * Emission as the radiance the shaders see: colour × luminance × kPhotometricScale ( LightUnits.hh ),

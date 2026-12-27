@@ -784,6 +784,7 @@ namespace mikoto::renderer::vulkan {
         auto Initialize() -> void override;
 
         auto WaitIdle() -> void override;
+        auto SavePipelines() -> void override;
 
         auto UnMap( rhi::IBuffer* buffer ) -> void override;
         
@@ -824,6 +825,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetRayTracingLimits() const -> rhi::RayTracingLimits override;
         /** Whether bottom levels may be made of clusters, which pipelines have to be told. */
         MKT_NODISCARD auto AreClusterStructuresEnabled() const -> bool;
+        MKT_NODISCARD auto AreRayTracingTubesEnabled() const -> bool;
         MKT_NODISCARD auto GetClusterProperties() const -> const VkPhysicalDeviceClusterAccelerationStructurePropertiesNV&;
         MKT_NODISCARD auto CreateOpacityMicromap( const rhi::OpacityMicromapCreateDescription& description ) -> rhi::OpacityMicromapHandle override;
 
@@ -916,7 +918,7 @@ namespace mikoto::renderer::vulkan {
 
         MKT_NODISCARD auto GetDevice() -> VkDevice;
         MKT_NODISCARD auto SupportsOidn() const -> bool;
-        MKT_NODISCARD auto GetDlssContext() -> DlssContext &;
+        MKT_NODISCARD auto GetDlssContext() -> rhi::DlssContext &;
         MKT_NODISCARD auto GetAllocator() -> GpuMemoryAllocator*;
         MKT_NODISCARD auto GetPhysicalDevice() const -> const PhysicalDevice*;
         MKT_NODISCARD auto GetEnabledExtensions() const -> eastl::span<const eastl::string>;
@@ -957,7 +959,6 @@ namespace mikoto::renderer::vulkan {
         auto InitDummyResources() -> void;
         auto DestroyDummyResources() -> void;
 
-        auto SerializePipelineCache() -> void;
 
         auto CollectCrash( eastl::string_view stem, rhi::CrashLog::ReportInfo& info ) -> void;
 
@@ -981,6 +982,7 @@ namespace mikoto::renderer::vulkan {
 
         // Requests constrain selection; support describes the selected GPU independently.
         rhi::GpuFeatureSupportFlags mRequestedFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
+        rhi::GpuFeatureSupportFlags mOptionalFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
         rhi::GpuFeatureSupportFlags mSupportedFeatures{ rhi::GpuFeatureSupportFlagsBits::None };
 
         // One queue per family index
@@ -1010,7 +1012,7 @@ namespace mikoto::renderer::vulkan {
 
         bool mOidnSupported{};
         bool mDlssExtensionsReady{};
-        DlssContext mDlssContext{};
+        rhi::DlssContext mDlssContext{};
         rhi::CrashReporter mCrashReporter;
 
         VkPhysicalDeviceFeatures mEnabledFeatures{};

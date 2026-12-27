@@ -138,7 +138,7 @@ bool NeedsSurfaceLayers( PbrSurfacePoint point ) {
 
     return SurfaceStylized( point.mModel ) || any( p.mSpecularColor != 1.0 ) || p.mSpecularWeight > 1.0 || p.mSpecularIor < 1.0 ||
         p.mSpecularIor > kSurfaceMostIor || p.mDiffuseRoughness > 0.0 || p.mBaseWeight != 1.0 || p.mCoatWeight > 0.0 || p.mFuzzWeight > 0.0 ||
-        p.mThinFilmWeight > 0.0 || p.mSpecularAnisotropy > 0.0 || p.mTransmissionWeight > 0.0 || p.mSubsurfaceWeight > 0.0 || p.mThinWalled;
+        p.mThinFilmWeight > 0.0 || p.mSpecularAnisotropy > 0.0 || p.mTransmissionWeight > 0.0 || p.mSubsurfaceWeight > 0.0 || p.mIrisWeight > 0.0 || p.mThinWalled;
 }
 
 // last is w: the emission, or the layers' place with layers.
@@ -170,7 +170,7 @@ PackedSurfaceLayers PackSurfaceLayers( PbrSurfacePoint point ) {
     layers.mWords[2] = uint4( PackSurfaceColor( p.mFuzzColor, p.mFuzzWeight ),
         PackSurfaceWeights( float4( p.mFuzzRoughness, p.mThinFilmWeight, p.mTransmissionWeight, p.mSubsurfaceWeight ) ),
         PackSurfaceColor( p.mTransmissionColor, p.mThinWalled ? 1.0 : 0.0 ),
-        PackSurfaceColor( p.mSubsurfaceColor, 0.0 ) );
+        PackSurfaceColor( p.mSubsurfaceColor, p.mIrisWeight ) );
     layers.mWords[3] = uint4( PackSurfaceEmission( point.mEmission ),
         PackSurfaceHalves( point.mStylized.xy ),
         PackSurfaceHalves( point.mStylized.zw ),
@@ -274,4 +274,5 @@ void UnpackSurfaceLayers( PackedSurfaceLayers layers, inout PbrSurfacePoint poin
     point.mOpenPbr.mThinWalled = ( body.z >> 24 ) != 0;
     point.mOpenPbr.mSubsurfaceWeight = weights.w;
     point.mOpenPbr.mSubsurfaceColor = UnpackSurfaceColor( body.w );
+    point.mOpenPbr.mIrisWeight = UnpackUnorm( body.w, 24, 8 );
 }

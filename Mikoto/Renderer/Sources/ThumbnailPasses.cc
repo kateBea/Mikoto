@@ -566,6 +566,14 @@ namespace mikoto::renderer {
         return mImpostor.mDescription.mGrid * mImpostor.mDescription.mViewResolution * kImpostorScale;
     }
 
+    auto ThumbnailPasses::SetMaterials( const eastl::span<const core::Ref<material::SurfaceMaterial>> materials ) -> void {
+        for ( auto& mesh: mMeshes ) {
+            if ( const auto index{ mesh.mMesh->GetMeshIndex() }; index < materials.size() && materials[index] ) {
+                mesh.mMaterial = materials[index];
+            }
+        }
+    }
+
     auto ThumbnailPasses::RegisterImpostor( FrameGraph& graph, const asset::ImpostorDescription& description ) -> void {
         mImpostor.mDescription = description;
         const auto side{ GetImpostorSide() };
@@ -802,7 +810,7 @@ namespace mikoto::renderer {
         mSceneData.mSettings = { static_cast<core::f32>( mWidth ), static_cast<core::f32>( mHeight ), settings.mEnvironmentIntensity, settings.mBackgroundBlur };
 
         const auto& bloom{ settings.mBloom };
-        mSceneData.mBloom = { bloom.mThreshold, bloom.mEnabled ? bloom.mIntensity : 0.0f, bloom.mScatter, bloom.mRadius };
+        mSceneData.mBloom = { GetBloomThreshold( bloom, 1.0f ), GetBloomStrength( bloom ), bloom.mScatter, bloom.mRadius };
     }
 
     auto ThumbnailPasses::Upload( TransferContext& context ) -> void {

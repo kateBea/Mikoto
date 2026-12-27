@@ -34,6 +34,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
+#include <Renderer/ForwardRenderer/Passes/LocalExposureModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
@@ -50,6 +51,9 @@ namespace mikoto::renderer {
 
     // A LUT index that names no texture, as kInvalidToneMapLut in Tonemap_Helpers.slang.
     static constexpr u32 kInvalidToneMapLut{ 0xffffffffu };
+
+    // kNoLocalGrid in Tonemap_Frag.slang.
+    static constexpr u32 kNoLocalGrid{ 0xffffffffu };
 
     TonemapModule::TonemapModule( renderer::rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -253,9 +257,16 @@ namespace mikoto::renderer {
             }
         }
 
+        if ( const auto *local{ graph.TryGetData<LocalExposureModuleInfo>() } ) {
+            task.Samples( local->mGrid );
+        }
+
         task.ColorAttachment( geometryData.mTonemapColor );
 
-        graph.AddTask( task.Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
+        // Kept: anti-aliasing may put another picture in its place.
+        const auto target{ geometryData.mTonemapColor };
+
+        graph.AddTask( task.Executes( [this, sampler, target]( RasterContext& ctx, core::Blackboard& blackboard ) {
             const auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
             const auto& postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
 
@@ -267,8 +278,8 @@ namespace mikoto::renderer {
                 core::i32 mToneMapType{};
                 core::u32 mBloomImageID{};
                 core::u32 mBloomSamplerID{};
-                core::f32 mBloomIntensity{};
-                core::u32 mBloomEnabled{};
+                core::f32 mBloomStrength{};
+                core::f32 mBloomRemainder{};
                 core::u32 mVisualizeDepthOfField{};
                 core::u64 mExposureHistory{};
                 core::u32 mAutoExposureEnabled{};
@@ -285,6 +296,10 @@ namespace mikoto::renderer {
                 core::f32 mLutLogMax{};
                 core::f32 mAberrationWidth{};
                 core::f32 mAberrationStart{};
+                core::float2 mLocalTiles{};
+                core::float2 mLocalStrength{};
+                core::u32 mLocalGrid{ kNoLocalGrid };
+                core::u32 mLocalSampler{};
             } params{
                 .mFinalImageID = ctx.GetSRV( postProcessData.mBeforeToneMapping.mColorImage ),
                 .mBasicSamplerID = ctx.GetSampler( sampler ),
@@ -292,8 +307,8 @@ namespace mikoto::renderer {
                 .mToneMapType = core::as<core::i32>( mToneMapType ),
                 .mBloomImageID = ctx.GetSRV( postProcessData.mBloomResult ),
                 .mBloomSamplerID = ctx.GetSampler( postProcessData.mBloomSampler ),
-                .mBloomIntensity = postProcessData.mBloomSettings.mIntensity,
-                .mBloomEnabled = postProcessData.mBloomSettings.mEnabled && postProcessData.mBloomSettings.mIntensity > 0.0f ? 1u : 0u,
+                .mBloomStrength = GetBloomStrength( postProcessData.mBloomSettings ),
+                .mBloomRemainder = GetBloomRemainder( postProcessData.mBloomSettings ),
                 .mVisualizeDepthOfField = blackboard.Get<DepthOfFieldModuleInfo>().mVisualized ? 1u : 0u,
                 .mExposureHistory = postProcessData.mExposureHistory.mHandle
                     ? ctx.GetAddress( postProcessData.mExposureHistory ) : 0u,
@@ -311,12 +326,22 @@ namespace mikoto::renderer {
                 .mAberrationStart = mChromaticAberration.mStartOffset,
             };
 
+            const auto *local{ blackboard.TryGet<LocalExposureModuleInfo>() };
+            const auto &exposure{ postProcessData.mExposureSettings };
+
+            if ( local && ( exposure.mLocalShadows > 0.0f || exposure.mLocalHighlights > 0.0f ) ) {
+                params.mLocalTiles = local->mTiles;
+                params.mLocalStrength = { exposure.mLocalShadows, exposure.mLocalHighlights };
+                params.mLocalGrid = ctx.GetSRV( local->mGrid );
+                params.mLocalSampler = ctx.GetSampler( local->mSampler );
+            }
+
             ctx.SetParameters( params );
 
             const auto dimensions{ InferDimensions( mResolution ) };
             const auto graphicsState{ RenderBeginDescription{}
                 .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                .AddRenderTarget( geometryData.mTonemapColor, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
+                .AddRenderTarget( target, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
             ctx.BeginRender( graphicsState );
 
             ctx.SetViewport( renderer::rhi::ViewportState{}
@@ -343,7 +368,7 @@ namespace mikoto::renderer {
             .SetHeight( core::as<core::i32>( dimensions.second ) )
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eRGBA16_FLOAT ) };
+            .SetFormat( info.mLightFormat ) };
         info.mColorGradientRenderTarget = graph.Create( colorImage );
 
         auto pipelineBuilder{ FGPipelineDescription{}
@@ -351,7 +376,7 @@ namespace mikoto::renderer {
             .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
             .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
             .SetBlendEnable( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( info.mLightFormat )
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .PushShader( "ColorGradient_Vert.slang", FGStageType::eVertex )
             .PushShader( "ColorGradient_Frag.slang", FGStageType::ePixel ) };

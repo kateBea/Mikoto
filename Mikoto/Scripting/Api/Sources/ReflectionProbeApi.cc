@@ -105,6 +105,14 @@ namespace mikoto::scripting::api {
         Modify( self, [value]( scene::ReflectionProbeComponent &probe ) { probe.mIntensity = value; } );
     }
 
+    auto ReflectionProbe::GetSkyVisibility( scene::Actor &self ) -> core::f32 {
+        return RequireProbe( self ).mSkyVisibility;
+    }
+
+    auto ReflectionProbe::SetSkyVisibility( scene::Actor &self, core::f32 value ) -> void {
+        Modify( self, [value]( scene::ReflectionProbeComponent &probe ) { probe.mSkyVisibility = value; } );
+    }
+
     auto ReflectionProbe::GetImportance( scene::Actor &self ) -> core::i32 {
         return RequireProbe( self ).mPriority;
     }

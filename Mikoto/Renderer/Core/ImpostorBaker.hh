@@ -28,11 +28,22 @@
 #include <Assets/AssetTexture.hh>
 #include <Assets/Impostor.hh>
 
+#include <Material/SurfaceMaterial.hh>
+
 #include <Renderer/Core/FrameGraph.hh>
 
 namespace mikoto::renderer {
 
     class ThumbnailPasses;
+
+    /** What is photographed: a model from a file, or several meshes put together as one. */
+    struct ImpostorSubject {
+        asset::ModelHandle mModel{};
+        /** For each mesh by its index; empty takes the model's own. */
+        eastl::vector<core::Ref<material::SurfaceMaterial>> mMaterials{};
+        /** The pictures are saved beside it ( asset::Impostor::GetPath ). */
+        filesystem::Path mPath{};
+    };
 
     /**
      * Photographs models from all around and saves the pictures beside them ( asset::Impostor ).
@@ -44,11 +55,16 @@ namespace mikoto::renderer {
 
         /** Queues a model that came from a file; one that waits already is not queued again. */
         auto Bake( asset::ModelHandle model, const asset::ImpostorDescription &description = {} ) -> void;
+        auto Bake( ImpostorSubject subject, const asset::ImpostorDescription &description ) -> void;
 
-        /** Once a frame. @returns The models whose pictures were saved since the last call. */
+        /** Forgets what waits under the folder @p directory. */
+        auto Cancel( const filesystem::Path &directory ) -> void;
+
+        /** Once a frame. @returns The paths of what was saved since the last call. */
         MKT_NODISCARD auto Update() -> eastl::vector<filesystem::Path>;
 
-        MKT_NODISCARD auto IsBaking( const filesystem::Path &model ) const -> bool;
+        MKT_NODISCARD auto IsBaking( const filesystem::Path &path ) const -> bool;
+        MKT_NODISCARD auto IsIdle() const -> bool;
         /** What went wrong with the last model; empty if nothing did. */
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
@@ -63,7 +79,7 @@ namespace mikoto::renderer {
         struct Cooking;
 
         struct Job {
-            asset::ModelHandle mModel{};
+            ImpostorSubject mSubject{};
             asset::ImpostorDescription mDescription{};
             eastl::vector<asset::AssetHandle<asset::Texture>> mTextures{};
 

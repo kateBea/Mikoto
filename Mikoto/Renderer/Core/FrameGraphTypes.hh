@@ -285,6 +285,7 @@ namespace mikoto::renderer {
         FGTextureHandle mDepth{};
         FGTextureHandle mMotion{};
         FGTextureHandle mSpecularHitDistance{};
+        FGTextureHandle mExposure{}; /**< one pixel, in place of the frame's own */
 
         FGTextureHandle mOutput{};
         rhi::DenoiserFrameParameters mFrame{};
@@ -351,6 +352,7 @@ namespace mikoto::renderer {
 
         bool mEnableDepthTest{ true };
         bool mEnableDepthWrite{ true };
+        bool mEnableDepthClamp{}; /**< nothing is cut off at the near and far planes ( rhi::GraphicsPipelineDescription ) */
         rhi::BlendState mAlphaBlendState{};
 
         /**
@@ -370,6 +372,7 @@ namespace mikoto::renderer {
 
         auto SetDepthTest( bool value ) -> FGPipelineDescription &;
         auto SetDepthWrite( bool value ) -> FGPipelineDescription &;
+        auto SetDepthClamp( bool value ) -> FGPipelineDescription &;
         auto SetDepthFormat( renderer::rhi::Format format ) -> FGPipelineDescription &;
 
         auto SetAlphaBlendState( const rhi::BlendState &state ) -> FGPipelineDescription &;
@@ -440,6 +443,7 @@ namespace mikoto::renderer {
         core::u32 mVertexOffset{};
         core::u32 mVertexCount{};
         core::u32 mVertexStride{ 12 };
+        bool mIsTubes{}; /**< rhi::AccelStructureCreateDescription::mIsTubes */
 
         // Instance.
         eastl::array<float, 12> mTransform{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };

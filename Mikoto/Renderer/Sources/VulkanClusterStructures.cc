@@ -91,13 +91,21 @@ namespace mikoto::renderer::vulkan {
         };
     }
 
-    auto Device::AreClusterStructuresEnabled() const -> bool {
-        const auto isUsed{ [this]( const rhi::GpuFeatureSupportFlags feature ) {
-            return IsFeatureRequested( feature ) && IsFeatureSupported( feature );
+    // What rays meet has to be asked for, be there, and have rays to meet it.
+    static auto IsUsedByRays( const Device &device, const rhi::GpuFeatureSupportFlags feature ) -> bool {
+        const auto isUsed{ [&device]( const rhi::GpuFeatureSupportFlags asked ) {
+            return device.IsFeatureRequested( asked ) && device.IsFeatureSupported( asked );
         } };
 
-        return isUsed( rhi::GpuFeatureSupportFlagsBits::ClusterStructures ) &&
-               ( isUsed( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) || isUsed( rhi::GpuFeatureSupportFlagsBits::RayQueries ) );
+        return isUsed( feature ) && ( isUsed( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) || isUsed( rhi::GpuFeatureSupportFlagsBits::RayQueries ) );
+    }
+
+    auto Device::AreClusterStructuresEnabled() const -> bool {
+        return IsUsedByRays( *this, rhi::GpuFeatureSupportFlagsBits::ClusterStructures );
+    }
+
+    auto Device::AreRayTracingTubesEnabled() const -> bool {
+        return IsUsedByRays( *this, rhi::GpuFeatureSupportFlagsBits::RayTracingTubes );
     }
 
     auto Device::GetClusterProperties() const -> const VkPhysicalDeviceClusterAccelerationStructurePropertiesNV & {
@@ -144,13 +152,14 @@ namespace mikoto::renderer::vulkan {
     // ------------------------------------------------------------------------------------
 
     auto CommandList::StageBuildInput( const eastl::string_view name, const eastl::span<const ubyte> bytes ) -> rhi::DeviceAddress {
-        // The last handle goes here; the memory stays until the recording is done with it.
+        // The last handle goes here; the memory stays until the recording is done with it. Lists of targets have to be
+        // storage buffers as well.
         auto buffer{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
             .SetName( name )
             .SetByteSize( bytes.size() )
             .SetHeapType( rhi::HeapType::eUpload )
             .SetResourceType( rhi::ResourceType::eRawBuffer_SRV )
-            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureBuildInput ) ) };
+            .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureBuildInput | rhi::BufferUsageFlagsBits::Structured ) ) };
         CheckUse( buffer.GetPtr() );
         Write( buffer.GetPtr(), 0, bytes.data(), bytes.size() );
         return buffer->GetGpuDeviceAddress();

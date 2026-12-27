@@ -30,6 +30,14 @@ A panel, a tube and a ball that shine from their whole surface. Look at the blac
 
 In here a white wall gets 100 lux; outside it gets 100,000. Walk out through the gap on the left: for a moment you see only white, then the camera's exposure settles, as eyes do. Going back in takes longer.
 
+## Measure it
+
+In the editor:
+
+- **Light meter** ( the viewport's view settings ): the brightness under the mouse in nits, and the light that falls on it in lux.
+- **Exposure in false colors** ( render output ): one color for each stop. Middle grey is green, what is about to burn out is orange or red.
+- **Hold back highlights** and **Lift shadows** ( the camera's exposure ): stand in the hall and look out through the gap. With *Hold back highlights* at 0.5 the hall and the yard both show.
+
 ## Units
 
 | | Unit | For |

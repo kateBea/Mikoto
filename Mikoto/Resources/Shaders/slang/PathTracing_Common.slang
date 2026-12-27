@@ -69,7 +69,7 @@ struct FrameParameters {
     uint64_t mEnvironmentDistribution;// the sky's importance table ( pbrt/InfiniteLights.slang ), or zero
     uint64_t mRgbToSpectrumTable;// the RGB-to-spectrum table ( pbrt/Spectrum.slang ), or zero
     uint mSpectral;// nonzero: path tracing carries sampled wavelengths instead of RGB
-    uint mFramePadding;
+    float mUnlitLight;// the light of an unlit surface's white ( GetUnlitLight )
     uint64_t mDecals;// the view's DecalFrame ( base/Decal_Helpers ), or zero
     uint2 mDispatchSize;// the traced image, in pixels: the compute dispatch rounds up to whole groups
     uint4 mAovImages;// reference AOVs ( RenderPathAovs ): albedo + depth, normal + coverage, specular albedo; w nonzero when written
@@ -90,6 +90,8 @@ struct FrameParameters {
     uint64_t mWeather;// rain, wet ground and snow ( WeatherFrame ), or zero
     uint64_t mGeometry;// the view's GeometrySceneRecord, for hits on clusters, or zero
     float4 mClusterDetail;// what clusters may be off by: x times the distance from the camera, plus y
+    uint64_t mSunShadow;// SunShadowRayFrame, or zero
+    uint64_t mEndPadding;
 };
 
 struct PushParameters {
@@ -210,6 +212,8 @@ static const uint InstanceSurfaceBit = 1u << 2;
 // Made of clusters: mFirstIndex is the virtual mesh, and a hit's triangle the identity that raster gives a cluster's
 // triangle ( PackVirtualTriangle ), which has its highest bit set and so never meets another instance's.
 static const uint InstanceClusterBit = 1u << 3;
+// Hair as tubes: a triangle is a tube from its first vertex to the second, and a position's w the radius.
+static const uint InstanceTubeBit = 1u << 4;
 
 // Object-space shading vertex gathered from a shape's streams.
 struct VertexRecord {
@@ -271,6 +275,14 @@ bool IsSurfaceInstance( InstanceRecord instance ) {
     return ( instance.mFlags & InstanceSurfaceBit ) != 0;
 }
 
+bool IsTubeInstance( InstanceRecord instance ) {
+#if defined( MKT_SUPPORT_VULKAN )
+    return ( instance.mFlags & InstanceTubeBit ) != 0;
+#else
+    return false;
+#endif
+}
+
 bool IsClusterInstance( InstanceRecord instance ) {
 #if defined( MKT_CLUSTER_RAYS )
     return ( instance.mFlags & InstanceClusterBit ) != 0;
@@ -309,6 +321,10 @@ VirtualClusterView LoadRayCluster( InstanceRecord instance, uint identity ) {
     view.mMesh = LoadVirtualMesh( scene, instance.mFirstIndex );
     view.mPage = 0;
     view.mCluster = ( VirtualCluster )0;
+
+    // Rays meet the ordinary version of meshes with parts ( VirtualRayGeometry ).
+    view.mPartIndex = kVirtualNoIndex;
+    view.mPart = LoadVirtualPart( scene, view.mMesh, kVirtualNoIndex );
 
     // What was hit a frame ago ( ReSTIR ) may have left memory since.
     VirtualGroup group = LoadVirtualGroup( scene, view.mMesh, GetVirtualTriangleGroup( identity ) );
@@ -382,6 +398,39 @@ float3 LoadInstancePosition( InstanceRecord instance, uint vertex ) {
     return LoadBufferFloat3( GetInstanceAttributes( instance ) + instance.mPositionOffset, vertex * sizeof( float3 ) );
 }
 
+// A surface's position. Hair keeps its radius in w.
+float4 LoadSurfacePoint( InstanceRecord instance, uint vertex ) {
+    return LoadBufferValue<float4>( Parameters.mDeformed + instance.mPositionOffset, vertex * sizeof( float4 ) );
+}
+
+// What a hit gives its triangle's vertices. A tube's coordinates are its own ( GetTubeCoordinates ).
+float3 GetHitWeights( InstanceRecord instance, float2 barycentrics ) {
+    return IsTubeInstance( instance ) ? float3( 1.0 - barycentrics.x, barycentrics.x, 0.0 ) : float3( 1.0 - barycentrics.x - barycentrics.y, barycentrics );
+}
+
+// Where a ray met a tube with ends A and B: how far along its middle, and how far beside it, 0 to 1 across
+// the width. T is the tube's direction and y the one across that hair's frame has ( ToHairLocal ):
+//
+//   u = saturate( ( P - A ) . ( B - A ) / |B - A|^2 ),   y = normalize( T x d ),   h = ( O - A ) . y / r
+//
+// The ray's origin O does for h, since y is at a right angle to the ray.
+float2 GetTubeCoordinates( InstanceRecord instance, uint triangle, float3 origin, float3 direction, float distance ) {
+    uint first = LoadInstanceTriangle( instance, triangle ).x;
+    float3x4 objectToWorld = GetObjectToWorld( instance );
+    float4 start = LoadSurfacePoint( instance, first );
+    float4 end = LoadSurfacePoint( instance, first + 1 );
+    float3 from = mul( objectToWorld, float4( start.xyz, 1.0 ) );
+    float3 axis = mul( objectToWorld, float4( end.xyz, 1.0 ) ) - from;
+
+    const float kShortest = 1e-20;
+    float along = saturate( dot( origin + direction * distance - from, axis ) / max( dot( axis, axis ), kShortest ) );
+    float3 across = cross( axis, direction );
+    float size = sqrt( dot( across, across ) );
+    float radius = lerp( start.w, end.w, along );
+    float beside = size > 0.0 && radius > 0.0 ? clamp( dot( origin - from, across ) / ( size * radius ), -1.0, 1.0 ) : 0.0;
+    return float2( along, 0.5 * beside + 0.5 );
+}
+
 float3 LoadInstanceNormal( InstanceRecord instance, uint vertex ) {
     if ( IsDeformedInstance( instance ) ) {
         return LoadBufferValue<float4>( Parameters.mDeformed + instance.mNormalOffset, vertex * sizeof( float4 ) ).xyz;
@@ -400,7 +449,7 @@ VertexRecord LoadInstanceVertex( InstanceRecord instance, uint vertex ) {
     uint64_t attributes = GetInstanceAttributes( instance );
 
     VertexRecord record;
-    record.mPosition = float4( LoadInstancePosition( instance, vertex ), 0.0 );
+    record.mPosition = IsSurfaceInstance( instance ) ? LoadSurfacePoint( instance, vertex ) : float4( LoadInstancePosition( instance, vertex ), 0.0 );
     record.mNormal = float4( LoadInstanceNormal( instance, vertex ), 0.0 );
     record.mColor = IsSurfaceInstance( instance ) ?
         LoadBufferValue<float4>( Parameters.mDeformed + instance.mColorOffset, vertex * sizeof( float4 ) ) :
@@ -469,7 +518,7 @@ void ReconstructHit( float3 a, float3 b, float3 c, float2 barycentrics,
 float3 GetPreviousHitPosition( uint64_t history, uint instance, uint triangle, float2 barycentrics ) {
     InstanceRecord record = LoadInstanceRecord( instance );
     uint3 indices = LoadInstanceTriangle( record, triangle );
-    float3 weights = float3( 1.0 - barycentrics.x - barycentrics.y, barycentrics );
+    float3 weights = GetHitWeights( record, barycentrics );
 
     uint64_t rows = history + instance * 3 * sizeof( float4 );
     uint64_t positions = history + ( GetSceneData().mInstanceCount * 3 + record.mHistoryVertex ) * sizeof( float4 );

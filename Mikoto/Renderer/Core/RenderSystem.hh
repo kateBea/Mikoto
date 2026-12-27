@@ -31,6 +31,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/FrameDebugger.hh>
+#include <Renderer/Core/MemoryShares.hh>
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
 #include <Renderer/UserShaders/UserShader.hh>
@@ -85,6 +86,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGpuDevice() -> renderer::rhi::IGpuDevice*;
         MKT_NODISCARD auto GetGpuDevice() const -> const renderer::rhi::IGpuDevice*;
 
+        /** How much of the graphics memory those may take who fill whatever they get. */
+        MKT_NODISCARD auto GetMemoryShares() -> MemoryShares&;
+
         /** RenderDoc, PIX or Nsight, when one of them watches this program. */
         MKT_NODISCARD auto GetFrameDebugger() -> FrameDebugger&;
 
@@ -117,6 +121,15 @@ namespace mikoto::renderer {
         ~RenderSystem() override;
 
     private:
+        // [Internal types]
+
+        /** What the device is asked for, and which of it the graphics card may lack. */
+        struct RequestedFeatures {
+            rhi::GpuFeatureSupportFlags mFlags{ rhi::GpuFeatureSupportFlagsBits::None };
+            rhi::GpuFeatureSupportFlags mOptional{ rhi::GpuFeatureSupportFlagsBits::None };
+        };
+
+    private:
         // [Internal usage]
         auto InitContext() -> void;
 
@@ -125,9 +138,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ReadDeviceType() const -> rhi::GpuDeviceType;
         MKT_NODISCARD auto ReadCrashDiagnostics() const -> rhi::CrashDiagnosticsLevel;
         MKT_NODISCARD auto ReadValidationLevel() const -> rhi::ValidationLevel;
-        MKT_NODISCARD auto ReadRequestedFeatures() const -> rhi::GpuFeatureSupportFlags;
+        MKT_NODISCARD auto ReadRequestedFeatures() const -> RequestedFeatures;
 
         auto UpdateCompiledMaterials() -> void;
+        auto UpdateMemoryShares() -> void;
 
     private:
         platform::IWindow* mWindow{ nullptr };
@@ -136,6 +150,7 @@ namespace mikoto::renderer {
 
         eastl::unique_ptr<FrameDebugger> mFrameDebugger{}; /**< Before the device, and until the program ends. */
         eastl::unique_ptr<RenderContext> mContext{};
+        MemoryShares mMemoryShares{};
         mediaplayer::VideoBitstreamCache mVideoBitstreams{};
 
         eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};

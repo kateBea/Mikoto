@@ -100,6 +100,7 @@ namespace mikoto::renderer {
         struct GraphKey {
             core::uint2 mSize{};
             core::u32 mShadowResolution{};
+            bool mSmaa{};
             bool mAberration{};
 
             auto operator==( const GraphKey & ) const -> bool = default;

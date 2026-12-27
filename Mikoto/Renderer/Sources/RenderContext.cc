@@ -163,6 +163,7 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
             .mApi = mCreateInfo.mApi,
             .mDeviceType = mCreateInfo.mDeviceType,
             .mFeatureSupportFlags = mCreateInfo.mFeatures,
+            .mOptionalFeatures = mCreateInfo.mOptionalFeatures,
             .mValidation = mCreateInfo.mValidation,
             .mCrashDiagnostics = mCreateInfo.mCrashDiagnostics,
             .mGeneralTextureLayout = mCreateInfo.mGeneralTextureLayout,

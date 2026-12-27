@@ -37,14 +37,19 @@ void main( uint lane : SV_GroupIndex, uint3 group : SV_GroupID ) {
         return;
     }
 
+    bool isMarked = frame.mMarks != 0;
+    if ( isMarked && LoadActorMark( frame.mMarks, slot ) == 0 ) {
+        return;
+    }
+
     bool isLeftOut = ( view.mView.mFlags & kGeometryCullStaticActorsBit ) != 0 && ( record.mFlags & kGeometryActorStaticBit ) == 0;
-    bool isOnlyShadow = ( record.mFlags & kGeometryShadowOnlyBit ) != 0 && ( frame.mFlags & kVirtualCullLightBit ) == 0;
-    if ( isLeftOut || isOnlyShadow || !IsInsideVirtualView( view, record.mCenter, record.mExtent ) ) {
+    bool isOnlyShadow = !isMarked && ( record.mFlags & kGeometryShadowOnlyBit ) != 0 && ( frame.mFlags & kVirtualCullLightBit ) == 0;
+    if ( isLeftOut || isOnlyShadow || !IsInsideVirtualView( view, record.mCenter, record.mExtent ) || IsCasterLeftOut( scene, view.mView, record ) ) {
         return;
     }
 
     // Far away there is only the model's card.
-    if ( GetImpostorState( scene, record, slot, view.mView ).mShare >= 1.0 ) {
+    if ( !isMarked && GetImpostorState( scene, record, slot, view.mView ).mShare >= 1.0 ) {
         return;
     }
 

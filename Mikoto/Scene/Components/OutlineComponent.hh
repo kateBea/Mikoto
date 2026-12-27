@@ -32,13 +32,14 @@ namespace mikoto::scene {
 
         core::float4 mColor{ 1.0f, 0.85f, 0.2f, 1.0f };
         core::f32 mWidth{ 4.0f }; /**< pixels of the rendered image */
+        core::f32 mFade{};        /**< how much of the opacity is gone where the line ends: 0 keeps it sharp */
         core::f32 mBehindObjects{ 1.0f }; /**< opacity where something is in front: 0 hides the line there */
         core::u32 mGroup{};
         bool mEnabled{ true };
 
         auto operator==( const OutlineComponent &other ) const -> bool = default;
 
-        /** Keeps the colour and the opacity within 0 to 1 and the width within its range. */
+        /** Keeps the colour, the fade and the opacity within 0 to 1 and the width within its range. */
         auto Sanitize() -> void;
     };
 }// namespace mikoto::scene

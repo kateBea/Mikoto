@@ -65,6 +65,9 @@ namespace mikoto::animation {
         /** Reads and fingerprints common inputs once, before building individual rigs. */
         MKT_NODISCARD static auto ReadSource( const filesystem::Path& path, core::u64 fingerprint = 0 ) -> SkinningImportSource;
 
+        /** Whether a skeleton can have that many joints. If not, the log says that the model comes in without its animation. */
+        MKT_NODISCARD static auto CanBuild( const filesystem::Path& path, core::usize joints ) -> bool;
+
     private:
         filesystem::Path mFilename{};
         ozz::animation::offline::OzzImporter* mImporter{};

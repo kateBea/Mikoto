@@ -218,21 +218,24 @@ namespace mikoto::renderer {
                 .SetDimensions( TextureDimension::eTexture3D )
                 .SetFormat( Format::eRGBA16_FLOAT )
                 .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) };
-            info.mLighting = graph.Create( cells.SetName( "Fog_Lighting" ) );
+            auto light{ cells };
+            light.SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat );
+
+            info.mLighting = graph.Create( light.SetName( "Fog_Lighting" ) );
             info.mExtinction = graph.Create( cells.SetName( "Fog_Extinction" ) );
-            info.mLightingHistory = graph.Create( cells.SetName( "Fog_LightingHistory" ) );
+            info.mLightingHistory = graph.Create( light.SetName( "Fog_LightingHistory" ) );
             info.mExtinctionHistory = graph.Create( cells.SetName( "Fog_ExtinctionHistory" ) );
-            info.mRadiance = graph.Create( cells.SetName( "Fog_Radiance" ) );
+            info.mRadiance = graph.Create( light.SetName( "Fog_Radiance" ) );
             info.mTransmittance = graph.Create( cells.SetName( "Fog_Transmittance" ) );
 
             if ( HasSharpShafts() ) {
-                info.mSun = graph.Create( cells.SetName( "Fog_Sun" ) );
-                info.mSunHistory = graph.Create( cells.SetName( "Fog_SunHistory" ) );
+                info.mSun = graph.Create( light.SetName( "Fog_Sun" ) );
+                info.mSunHistory = graph.Create( light.SetName( "Fog_SunHistory" ) );
                 info.mShafts = graph.Create( FGTextureDescription{}
                     .SetName( "Fog_Shafts" )
                     .SetWidth( GetGroups( static_cast<u32>( width ), 2 ) )
                     .SetHeight( GetGroups( static_cast<u32>( height ), 2 ) )
-                    .SetFormat( Format::eRGBA16_FLOAT )
+                    .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
                     .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
             }
 
@@ -243,7 +246,7 @@ namespace mikoto::renderer {
                 .SetWidth( GetGroups( static_cast<u32>( width ), 2 ) )
                 .SetHeight( GetGroups( static_cast<u32>( height ), 2 ) )
                 .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) };
-            info.mSmoke = graph.Create( image.SetName( "Smoke_Light" ).SetFormat( Format::eRGBA16_FLOAT ) );
+            info.mSmoke = graph.Create( image.SetName( "Smoke_Light" ).SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) );
             info.mSmokeRange = graph.Create( image.SetName( "Smoke_Range" ).SetFormat( Format::eRG16_FLOAT ) );
         }
 
@@ -638,14 +641,14 @@ namespace mikoto::renderer {
         u32 mCopies{};
     };
 
-    static auto GetCompositePipeline( cstr name ) -> FGPipelineDescription {
+    static auto GetCompositePipeline( const FrameGraph &graph, cstr name ) -> FGPipelineDescription {
         return FGPipelineDescription{}
             .SetName( name )
             .SetPipelineType( PipelineType::eGraphics )
             .SetTopology( PrimitiveTopology::eTriangleList )
             .SetDepthTest( false )
             .SetDepthWrite( false )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetData<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "FogComposite_Frag.slang", FGStageType::ePixel );
     }
@@ -664,14 +667,14 @@ namespace mikoto::renderer {
 
     auto AirModule::RegisterComposite( FrameGraph &graph ) -> void {
         const auto [width, height]{ InferDimensions( mResolution ) };
-        const auto pipeline{ graph.Create( GetCompositePipeline( "Fog_Composite" ) ) };
+        const auto pipeline{ graph.Create( GetCompositePipeline( graph, "Fog_Composite" ) ) };
 
         auto &info{ graph.GetOrCreate<AirInfo>() };
         info.mSceneCopy = graph.CreateTransient( FGTextureDescription{}
             .SetName( "Fog_SceneCopy" )
             .SetWidth( static_cast<u32>( width ) )
             .SetHeight( static_cast<u32>( height ) )
-            .SetFormat( Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopyDest ) );
 
         const auto color{ graph.GetData<GeomShadingModuleInfo>().mColorImage };
@@ -708,7 +711,7 @@ namespace mikoto::renderer {
     }
 
     auto AirModule::RegisterMultisample( FrameGraph &graph, const Multisampling samples ) -> void {
-        const auto pipeline{ graph.Create( GetCompositePipeline( "Air_Multisample" ).SetMultisampling( samples ) ) };
+        const auto pipeline{ graph.Create( GetCompositePipeline( graph, "Air_Multisample" ).SetMultisampling( samples ) ) };
         const auto &shading{ graph.GetData<GeomShadingModuleInfo>() };
 
         graph.AddTask( FGTask::Raster( "Air_Multisample" )

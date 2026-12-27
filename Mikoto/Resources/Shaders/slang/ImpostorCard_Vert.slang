@@ -43,11 +43,9 @@ ImpostorVertex main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceI
 
     uint entry = LoadBufferValue<uint>( parameters.mEntries, kGeometryImpostorHeaderBytes + instanceID * sizeof( uint ) );
     uint slot = entry & kGeometryDrawSlotMask;
-    GeometrySceneRecord scene = LoadGeometryScene( parameters.mScene );
-    GeometryInstanceRecord instance = LoadGeometryInstanceRecord( scene, slot );
-    GeometryImpostorPlacement placement = LoadImpostorPlacement( scene, instance );
-    ImpostorRecord record = LoadBufferValue<ImpostorRecord>( parameters.mRecords, placement.mImpostor * sizeof( ImpostorRecord ) );
-    ImpostorFrame frame = GetImpostorFrame( scene, instance, slot, placement );
+    ImpostorSubject subject = LoadImpostorSubject( slot );
+    ImpostorRecord record = subject.mRecord;
+    ImpostorFrame frame = subject.mFrame;
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
 
     bool isOrthographic = camera.mProjection[3][3] != 0.0;

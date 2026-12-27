@@ -37,12 +37,14 @@ struct RestirFrame {
     uint64_t mPtReservoirs;// RTXDI's packed PT reservoirs, three arrays
     uint mDiffuseImage; // the same light in parts, or zero ( PathTracing_DenoiserOutput )
     uint mSpecularImage;
+    uint64_t mPtShifts;    // RestirPtShift, a row-major array: each pixel's path moved to its partner
 };
 
 static const uint kRestirDirect = 1u;  // ReSTIR DI owns the first surface's direct light
 static const uint kRestirIndirect = 2u;// ReSTIR GI owns its first bounce's indirect light
 static const uint kRestirPath = 4u;    // ReSTIR PT owns all the light after the first surface's bounce
 static const uint kRestirDiffuse = 8u; // only what the first surface scatters diffusely ( raster's indirect light )
+static const uint kRestirLamps = 16u;  // direct light comes from lamps alone: raster has the suns, the sky and glowing meshes
 
 // Where the first surface's BSDF bounce arrived, and the light that came back from there ( ReSTIR GI's
 // initial sample ). The pdf is zero where the bounce is not reused: a mirror, a transmission, a
@@ -57,7 +59,7 @@ struct RestirSurface {
     float4 mPositionDepth;  // world position, distance along the camera ray
     float4 mNormalRoughness;// shading normal, specular alpha ( perceptual roughness squared )
     float4 mViewValid;      // towards the camera; w one where the pixel holds a surface
-    float4 mDiffuse;        // the denoiser guides' diffuse albedo ( GetSurfaceGuideAlbedos )
+    float4 mDiffuse;        // the denoiser guides' diffuse albedo ( GetSurfaceGuideAlbedos ); w one without a path of its own
     float4 mSpecular;       // their specular albedo
     uint4 mHit;             // instance, triangle and barycentrics, to evaluate the exact surface again
 };
@@ -101,6 +103,31 @@ RestirSurface MakeRestirSurfaceRecord( Surface surface, Hit hit, float3 view ) {
 void StoreRestirSurface( uint2 pixel, Surface surface, Hit hit, float3 view ) {
     RestirFrame frame = LoadRestirFrame();
     StoreBufferValue( frame.mSurfaces, GetRestirSurfaceIndex( frame, pixel ) * sizeof( RestirSurface ), MakeRestirSurfaceRecord( surface, hit, view ) );
+}
+
+// Limits of what counts as the same surface in the last frame.
+static const float kRestirHistoryNormalCosine = 0.6;
+static const float kRestirHistoryDepthChange = 0.1;
+
+/** Whether the last frame has light for a surface that was motion pixels away. */
+bool HasRestirHistory( RestirFrame frame, uint2 pixel, float2 motion, Surface surface, Hit hit ) {
+    float2 place = float2( pixel ) + 0.5 + motion;
+
+    if ( frame.mHistoryValid == 0 || any( place < 0.0 ) || any( place >= float2( frame.mDimensions ) ) ) {
+        return false;
+    }
+
+    RestirSurface last = LoadBufferValue<RestirSurface>( frame.mPreviousSurfaces, GetRestirSurfaceIndex( frame, uint2( place ) ) * sizeof( RestirSurface ) );
+    return last.mViewValid.w > 0.0 && dot( last.mNormalRoughness.xyz, surface.mNormal ) >= kRestirHistoryNormalCosine &&
+           abs( last.mPositionDepth.w - hit.mDistance ) <= kRestirHistoryDepthChange * hit.mDistance;
+}
+
+/** The surface of a pixel that goes without a path in this frame ( base/SparsePaths.slang ): it lives on reused ones. */
+void StoreRestirSurfaceWithoutPath( uint2 pixel, Surface surface, Hit hit, float3 view ) {
+    RestirFrame frame = LoadRestirFrame();
+    RestirSurface record = MakeRestirSurfaceRecord( surface, hit, view );
+    record.mDiffuse.w = 1.0;
+    StoreBufferValue( frame.mSurfaces, GetRestirSurfaceIndex( frame, pixel ) * sizeof( RestirSurface ), record );
 }
 
 // A pixel the path tracer leaves without a surface ( sky, media, the shadow catcher ) stays invalid.

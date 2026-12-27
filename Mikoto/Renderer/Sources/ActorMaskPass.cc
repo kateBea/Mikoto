@@ -17,6 +17,7 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/ActorMaskPass.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/Rhi/Utility.hh>
@@ -29,12 +30,21 @@ namespace mikoto::renderer {
     static constexpr core::usize kInitialItems{ 16 };
     static constexpr core::u32 kQuadVertices{ 6 };
 
+    // Without depth, clusters are drawn value by value, so that higher ones cover lower ones. More than these aren't
+    // worth it: then all are drawn at once.
+    static constexpr core::usize kMostClusterValues{ 16 };
+
     ActorMaskPass::ActorMaskPass( eastl::string_view name, rhi::RenderResolution resolution )
         : mName{ name }, mResolution{ resolution } {
     }
 
     auto ActorMaskPass::SetScene( const scene::World *world ) -> void {
         mWorld = world;
+        mClusters.SetWorld( world ? &world->GetRenderState()->GetGeometry() : nullptr );
+    }
+
+    auto ActorMaskPass::SetClustersEnabled( const bool enabled ) -> void {
+        mClustersEnabled = enabled;
     }
 
     auto ActorMaskPass::SetCamera( const scene::Camera *camera ) -> void {
@@ -64,12 +74,15 @@ namespace mikoto::renderer {
         mDrawBuffer = createBuffer( "Draws", rhi::BufferUsageFlagsBits::IndirectDraw, sizeof( DrawIndexedIndirectCommand ) );
         mInstanceBuffer = createBuffer( "Instances", rhi::BufferUsageFlagsBits::Structured, sizeof( Instance ) );
         mQuadBuffer = createBuffer( "Quads", rhi::BufferUsageFlagsBits::Structured, sizeof( ActorQuad ) );
+        mMarkBuffer = createBuffer( "Marks", rhi::BufferUsageFlagsBits::Structured, sizeof( core::u32 ) );
+        mUploadedMarks.clear();
 
         // Two passes: growing a buffer replaces it, so the copies are recorded after.
         graph.AddTask( FGTask::Transfer( GetName( "Prepare" ) )
             .CopyDestination( mDrawBuffer )
             .CopyDestination( mInstanceBuffer )
             .CopyDestination( mQuadBuffer )
+            .CopyDestination( mMarkBuffer )
             .RunsWhen( mIsNeeded )
             .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
                 mUploads.Clear();
@@ -88,15 +101,38 @@ namespace mikoto::renderer {
                 upload( mDrawBuffer, mDraws );
                 upload( mInstanceBuffer, mInstances );
                 upload( mQuadBuffer, mQuads );
+                UploadMarks( context );
             } ) );
         graph.AddTask( FGTask::Transfer( GetName( "Upload" ) )
             .CopyDestination( mDrawBuffer )
             .CopyDestination( mInstanceBuffer )
             .CopyDestination( mQuadBuffer )
+            .CopyDestination( mMarkBuffer )
             .RunsWhen( mIsNeeded )
             .Executes( [this]( TransferContext &context ) {
                 mUploads.Submit( context );
             } ) );
+
+        if ( mClustersEnabled ) {
+            RegisterClusterCulling( graph );
+        }
+    }
+
+    // The view culls these instances once more: here also those that something hides are drawn.
+    auto ActorMaskPass::RegisterClusterCulling( FrameGraph &graph ) -> void {
+        mClusters.SetCondition( mIsNeeded );
+        mClusters.SetMarks( mMarkBuffer );
+        mClusters.SetSkipsTurned( false );
+        mClusters.SetViewSource( [this]( eastl::vector<GeometryCullView> &views ) {
+            if ( !mClusterValues.empty() ) {
+                views.push_back( mGeometry->GetCameraView() );
+            }
+        } );
+
+        const auto name{ GetName( "Clusters" ) };
+        mClusters.Register( graph, VirtualCullingDescription{ .mName = name, .mAfter = mMarkBuffer } );
+        mClusters.RegisterPhase( graph, VirtualPhase::eFirst );
+        mClusters.RegisterReadback( graph );
     }
 
     auto ActorMaskPass::RegisterDraw( FrameGraph &graph, const Description &description ) -> void {
@@ -109,6 +145,14 @@ namespace mikoto::renderer {
             .PushShader( "ActorQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "ActorQuad_Frag.slang", FGStageType::ePixel ) ) };
 
+        auto clusterPipeline{ FGPipelineHandle{} };
+
+        if ( mClustersEnabled ) {
+            clusterPipeline = graph.Create( GetPipeline( "Clusters", description )
+                .PushShader( "ActorClusters_Mesh.slang", FGStageType::eMesh )
+                .PushShader( "ActorMesh_Frag.slang", FGStageType::ePixel ) );
+        }
+
         // Mesh and quad draws.
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         auto task{ FGTask::Raster( GetName( description.mName ) ) };
@@ -120,6 +164,13 @@ namespace mikoto::renderer {
             .Reads( FGPipelineStage::eVertexShader, mQuadBuffer )
             .Reads( mQuadBuffer )
             .IndirectArguments( mDrawBuffer );
+
+        if ( mClustersEnabled ) {
+            task.Reads( FGPipelineStage::eMeshShader, graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( FGPipelineStage::eMeshShader, mMarkBuffer );
+            UseGeometryScene( task, scene, FGPipelineStage::eMeshShader );
+            mClusters.Use( task, FGPipelineStage::eMeshShader );
+        }
 
         // Terrain, water and hair, where this view has them.
         eastl::vector<DrawerPipeline> drawers{};
@@ -142,7 +193,7 @@ namespace mikoto::renderer {
         graph.AddTask( task
             .ColorAttachment( description.mTarget )
             .RunsWhen( [this, isNeeded = description.mIsNeeded] { return mIsNeeded() && ( !isNeeded || isNeeded() ); } )
-            .Executes( [this, description, meshPipeline, quadPipeline, drawers]( RasterContext &context, core::Blackboard &blackboard ) {
+            .Executes( [this, description, meshPipeline, quadPipeline, clusterPipeline, drawers]( RasterContext &context, core::Blackboard &blackboard ) {
                 const auto [width, height]{ rhi::InferDimensions( mResolution ) };
                 const auto getLoad{ []( const bool clear ) { return clear ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad; } };
                 auto render{ RenderBeginDescription{}
@@ -164,6 +215,7 @@ namespace mikoto::renderer {
                 }
 
                 DrawQuads( context, blackboard, quadPipeline );
+                DrawClusters( context, blackboard, clusterPipeline, description.mDepth.mHandle != 0 );
                 DrawMeshes( context, blackboard, meshPipeline );
                 context.EndRender();
             } ) );
@@ -172,6 +224,8 @@ namespace mikoto::renderer {
     auto ActorMaskPass::GatherMeshes( const GeometrySceneInfo &scene ) -> void {
         mInstances.clear();
         mDraws.clear();
+        mMarks.assign( 1, 0u );
+        mClusterValues.clear();
 
         if ( mMask.IsEmpty() || !mGeometry || !scene.mMeshesVisible ) {
             return;
@@ -181,10 +235,23 @@ namespace mikoto::renderer {
             const auto slot{ mGeometry->FindInstanceSlot( entity ) };
             const auto value{ slot == kGeometryInvalidIndex ? 0u : mMask.mGetValue( entity ) };
 
-            if ( value != 0 ) {
+            if ( value == 0 ) {
+                continue;
+            }
+
+            if ( mClustersEnabled && mGeometry->HasMaskClusters( slot ) ) {
+                mMarks.resize( eastl::max<core::usize>( mMarks.size(), slot + 2 ), 0u );
+                mMarks[slot + 1] = value;
+                mClusterValues.push_back( value );
+            }
+            else {
                 mInstances.push_back( { .mSlot = slot, .mValue = value } );
             }
         }
+
+        mMarks[0] = core::as<core::u32>( mMarks.size() - 1 );
+        eastl::sort( mClusterValues.begin(), mClusterValues.end() );
+        mClusterValues.erase( eastl::unique( mClusterValues.begin(), mClusterValues.end() ), mClusterValues.end() );
 
         // Without depth the last draw wins: higher numbers cover lower ones.
         eastl::sort( mInstances.begin(), mInstances.end(), []( const Instance &first, const Instance &second ) {
@@ -206,6 +273,59 @@ namespace mikoto::renderer {
         GatherActorQuads( *mWorld, *mCamera, mMask.mGetValue, [&context]( const rhi::TextureHandle &texture ) {
             return context.GetExternalSRV( texture );
         }, mQuads );
+    }
+
+    // What is outlined rarely changes, but in a large world the list is long.
+    auto ActorMaskPass::UploadMarks( TransferContext &context ) -> void {
+        const auto bytes{ mMarks.size() * sizeof( core::u32 ) };
+
+        if ( context.EnsureBufferCapacity( mMarkBuffer, bytes ) || mMarks != mUploadedMarks ) {
+            mUploads.Upload( mMarkBuffer, 0, mMarks.data(), bytes );
+            mUploadedMarks = mMarks;
+        }
+    }
+
+    auto ActorMaskPass::DrawClusters( RasterContext &context, const core::Blackboard &blackboard, const FGPipelineHandle pipeline, const bool hasDepth ) const -> void {
+        if ( mClusterValues.empty() || !mClusters.IsActive() ) {
+            return;
+        }
+
+        const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+
+        // Matches ActorClusterParameters ( ActorClusters_Mesh.slang ).
+        struct Parameters {
+            core::u64 mScene{};
+            core::u64 mClusters{};
+            core::u64 mCamera{};
+            core::u64 mMaterials{};
+            core::u32 mSampler{};
+            core::u32 mCapacity{};
+            core::u64 mHead{};
+            core::u64 mMarks{};
+            core::u32 mOnlyValue{};
+            core::u32 mPadding{};
+        } parameters{
+            .mScene = context.GetAddress( scene.mSceneBuffer ),
+            .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+            .mMaterials = context.GetAddress( scene.mMaterialBuffer ),
+            .mSampler = context.GetSampler( scene.mMaterialSampler ),
+            .mCapacity = mClusters.GetCapacity(),
+            .mMarks = context.GetAddress( mMarkBuffer ),
+        };
+        context.Bind( pipeline );
+
+        const bool isInOrder{ !hasDepth && mClusterValues.size() > 1 && mClusterValues.size() <= kMostClusterValues };
+
+        for ( core::usize pass{}; pass < ( isInOrder ? mClusterValues.size() : 1 ); ++pass ) {
+            parameters.mOnlyValue = isInOrder ? mClusterValues[pass] : 0u;
+
+            for ( const auto list: { VirtualList::eOpaque, VirtualList::eMask } ) {
+                parameters.mClusters = mClusters.GetClusters( context, VirtualPhase::eFirst, 0, list );
+                parameters.mHead = mClusters.GetHead( context, VirtualPhase::eFirst, 0, list );
+                context.SetParameters( parameters );
+                mClusters.Draw( context, VirtualPhase::eFirst, 0, list );
+            }
+        }
     }
 
     auto ActorMaskPass::DrawMeshes( RasterContext &context, const core::Blackboard &blackboard, const FGPipelineHandle pipeline ) const -> void {

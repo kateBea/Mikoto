@@ -105,11 +105,14 @@ namespace mikoto::asset {
      */
     MKT_NODISCARD auto OpenTextureFile( const filesystem::Path &source, TextureKind kind ) -> eastl::optional<CookedTextureFile>;
 
+    /** Whether the cache has a texture as @p kind, even of an older version of its file: something uses it so. */
+    MKT_NODISCARD auto IsTextureCooked( const filesystem::Path &source, TextureKind kind ) -> bool;
+
     /**
-     * Cooks a texture at balanced quality and caches it, for the next time it is loaded.
+     * Cooks a texture and caches it, for the next time it is loaded.
      * Does nothing when the cache has it already.
      */
-    auto RefineTextureImage( const filesystem::Path &source, TextureKind kind ) -> void;
+    auto RefineTextureImage( const filesystem::Path &source, TextureKind kind, EncodeQuality quality = EncodeQuality::eBalanced ) -> void;
 }
 
 #endif// MIKOTO_ASSETS_TEXTURE_COOK_HH

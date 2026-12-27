@@ -21,6 +21,7 @@ namespace mikoto::scene {
     auto OutlineComponent::Sanitize() -> void {
         mColor = glm::clamp( mColor, core::float4{ 0.0f }, core::float4{ 1.0f } );
         mWidth = glm::clamp( mWidth, kMinWidth, kMaxWidth );
+        mFade = glm::clamp( mFade, 0.0f, 1.0f );
         mBehindObjects = glm::clamp( mBehindObjects, 0.0f, 1.0f );
     }
 }// namespace mikoto::scene

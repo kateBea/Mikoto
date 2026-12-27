@@ -31,7 +31,8 @@ namespace mikoto::renderer {
 
     static_assert( sizeof( AmbientCascade ) == 64 );
     static_assert( sizeof( ProbeVolumeRecord ) == 128 );
-    static_assert( sizeof( AmbientLightFrame ) == kAmbientCascadeCount * sizeof( AmbientCascade ) + 32 );
+    static_assert( sizeof( SkyShelter ) == 80 );
+    static_assert( sizeof( AmbientLightFrame ) == kAmbientCascadeCount * sizeof( AmbientCascade ) + 48 );
 
     auto ReadAmbientLight( FGTask &task, const FrameGraph &graph ) -> FGTask & {
         const auto *info{ graph.TryGetData<AmbientLightInfo>() };
@@ -40,7 +41,7 @@ namespace mikoto::renderer {
             return task;
         }
 
-        task.Reads( info->mFrame ).Reads( info->mVolumes );
+        task.Reads( info->mFrame ).Reads( info->mVolumes ).Reads( info->mShelters );
 
         for ( const auto texture: info->mTextures ) {
             if ( texture.mHandle ) {
@@ -74,6 +75,7 @@ namespace mikoto::renderer {
 
         info.mFrame = buffer( "AmbientLight_Frame", sizeof( AmbientLightFrame ) );
         info.mVolumes = buffer( "AmbientLight_ProbeVolumes", sizeof( ProbeVolumeRecord ) );
+        info.mShelters = buffer( "AmbientLight_Shelters", sizeof( SkyShelter ) );
 
         const auto sampler{ [&graph]( cstr name, const SamplerWrapMode wrap ) {
             return graph.Create( FGSamplerDescription{}
@@ -86,7 +88,7 @@ namespace mikoto::renderer {
         mAtlasSampler = sampler( "AmbientLight_AtlasSampler", SamplerWrapMode::eClampToEdge );
 
         auto task{ FGTask::Transfer( "AmbientLight_Upload" ) };
-        task.CopyDestination( info.mFrame ).CopyDestination( info.mVolumes );
+        task.CopyDestination( info.mFrame ).CopyDestination( info.mVolumes ).CopyDestination( info.mShelters );
 
         if ( isLive ) {
             static constexpr eastl::array<cstr, kAmbientTextureCount> kNames{ "AmbientLight_Red", "AmbientLight_Green", "AmbientLight_Blue", "AmbientLight_Validity" };
@@ -141,7 +143,83 @@ namespace mikoto::renderer {
         }
 
         UploadProbeVolumes( context, info );
+        UploadShelters( context, info );
         context.UploadValue( info.mFrame, 0, mFrame );
+    }
+
+    // A box or ball in an actor's space, with half its size there; without a size it is everywhere.
+    static auto MakeSkyShelter( const core::float4x4 &world, const core::float3 &halfSize, const f32 visibility ) -> eastl::optional<SkyShelter> {
+        static constexpr f32 kSmallestVolume{ 1.0e-8f };
+
+        const auto toWorld{ glm::scale( world, halfSize ) };
+        const core::float3 halfExtents{ glm::length( core::float3{ toWorld[0] } ), glm::length( core::float3{ toWorld[1] } ), glm::length( core::float3{ toWorld[2] } ) };
+
+        if ( halfExtents.x * halfExtents.y * halfExtents.z < kSmallestVolume ) {
+            return eastl::nullopt;
+        }
+
+        // The columns of the transposed matrix are the rows.
+        const auto toLocal{ glm::transpose( glm::inverse( toWorld ) ) };
+        return SkyShelter{
+            .mToLocal = { toLocal[0], toLocal[1], toLocal[2] },
+            .mHalfExtents = halfExtents,
+            .mVisibility = visibility,
+        };
+    }
+
+    // The rooms of the world: post-process volumes and reflection probes that let less of the sky in.
+    static auto FindSkyShelters( const scene::World &world ) -> eastl::vector<SkyShelter> {
+        // A border this wide still has no visible step.
+        static constexpr f32 kSmallestFade{ 0.01f };
+        const auto &registry{ world.GetRegistry() };
+        eastl::vector<SkyShelter> shelters{};
+
+        for ( const auto [entity, volume, transform, tag]: registry.view<scene::PostProcessVolumeComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            const auto &settings{ volume.GetSettings() };
+
+            if ( !tag.IsActive() || !settings.mEnabled || settings.mSkyVisibility >= 1.0f ) {
+                continue;
+            }
+
+            const auto visibility{ glm::mix( 1.0f, settings.mSkyVisibility, settings.mBlendWeight ) };
+
+            if ( settings.mUnbound ) {
+                shelters.push_back( SkyShelter{ .mFade = kSmallestFade, .mVisibility = visibility } );
+            } else if ( auto shelter{ MakeSkyShelter( transform.GetWorldTransform(), settings.mHalfExtent, visibility ) } ) {
+                shelter->mReach = settings.mBlendDistance;
+                shelter->mFade = glm::max( settings.mBlendDistance, kSmallestFade );
+                shelters.push_back( *shelter );
+            }
+        }
+
+        for ( const auto [entity, probe, transform, tag]: registry.view<scene::ReflectionProbeComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            if ( !tag.IsActive() || probe.mSkyVisibility >= 1.0f ) {
+                continue;
+            }
+
+            const bool isBall{ probe.mShape == scene::ReflectionProbeShape::eSphere };
+            const auto halfSize{ isBall ? core::float3{ probe.mInfluenceRadius } : probe.mInfluenceSize * 0.5f };
+
+            if ( auto shelter{ MakeSkyShelter( transform.GetWorldTransform(), halfSize, probe.mSkyVisibility ) } ) {
+                shelter->mFade = glm::max( probe.mBlendDistance, kSmallestFade );
+                shelter->mIsBall = isBall ? 1u : 0u;
+                shelters.push_back( *shelter );
+            }
+        }
+
+        return shelters;
+    }
+
+    auto AmbientLightModule::UploadShelters( TransferContext &context, const AmbientLightInfo &info ) -> void {
+        const auto shelters{ mWorld ? FindSkyShelters( *mWorld ) : eastl::vector<SkyShelter>{} };
+        mFrame.mShelterCount = static_cast<u32>( shelters.size() );
+
+        if ( !shelters.empty() ) {
+            ( void )context.EnsureBufferCapacity( info.mShelters, shelters.size() * sizeof( SkyShelter ) );
+            context.UploadArray( info.mShelters, 0, shelters );
+        }
+
+        mFrame.mShelters = context.GetAddress( info.mShelters );
     }
 
     auto AmbientLightModule::UploadProbeVolumes( TransferContext &context, const AmbientLightInfo &info ) -> void {

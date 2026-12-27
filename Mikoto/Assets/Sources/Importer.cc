@@ -37,6 +37,19 @@ namespace mikoto::asset {
         settings.mImportCameras = node["Cameras"].as<bool>( true );
         settings.mCombineMeshes = node["CombineMeshes"].as<bool>( false );
         settings.mVirtualGeometry = node["VirtualGeometry"].as<bool>( false );
+        settings.mBuildingBlocks = node["BuildingBlocks"].as<bool>( false );
+
+        if ( const auto normals{ node["MissingNormals"] } ) {
+            const auto mode{ normals["Mode"].as<core::u32>( 0 ) };
+            settings.mMissingNormals.mMode = mode < static_cast<core::u32>( NormalMode::eCount ) ? static_cast<NormalMode>( mode ) : NormalMode::eSmooth;
+            settings.mMissingNormals.mAngle = glm::clamp( normals["Angle"].as<core::f32>( settings.mMissingNormals.mAngle ), 0.0f, 180.0f );
+        }
+
+        if ( const auto standIn{ node["StandIn"] } ) {
+            settings.mStandIn.mIsUsed = standIn["Used"].as<bool>( settings.mStandIn.mIsUsed );
+            settings.mStandIn.mTriangles = eastl::max( standIn["Triangles"].as<core::u32>( settings.mStandIn.mTriangles ), 1u );
+        }
+
         settings.mImportSkeletons = node["Skeletons"].as<bool>( true );
         settings.mImportAnimations = node["Animations"].as<bool>( true );
         settings.mImportTranslation = node["Translation"].as<bool>( true );
@@ -70,6 +83,7 @@ namespace mikoto::asset {
         node["Cameras"] = mImportCameras;
         node["CombineMeshes"] = mCombineMeshes;
         node["VirtualGeometry"] = mVirtualGeometry;
+        node["BuildingBlocks"] = mBuildingBlocks;
         node["Skeletons"] = mImportSkeletons;
         node["Animations"] = mImportAnimations;
         node["Translation"] = mImportTranslation;
@@ -86,6 +100,18 @@ namespace mikoto::asset {
             for ( const auto height: mLods.mScreenHeights ) {
                 lods["ScreenHeights"].push_back( height );
             }
+        }
+
+        if ( mMissingNormals != MissingNormals{} ) {
+            auto normals{ node["MissingNormals"] };
+            normals["Mode"] = static_cast<core::u32>( mMissingNormals.mMode );
+            normals["Angle"] = mMissingNormals.mAngle;
+        }
+
+        if ( mStandIn != StandInSettings{} ) {
+            auto standIn{ node["StandIn"] };
+            standIn["Used"] = mStandIn.mIsUsed;
+            standIn["Triangles"] = mStandIn.mTriangles;
         }
 
         if ( mImpostor != ImpostorSettings{} ) {

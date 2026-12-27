@@ -547,8 +547,22 @@ namespace mikoto::renderer {
         mVirtualMesh = eastl::move( mesh );
     }
 
+    auto MeshRenderData::EncloseBounds( const core::float3 &low, const core::float3 &high ) -> void {
+        const auto least{ glm::min( mSortCenter - mBoundsExtent, low ) };
+        const auto most{ glm::max( mSortCenter + mBoundsExtent, high ) };
+        mSortCenter = least * 0.5f + most * 0.5f;
+        mBoundsExtent = most * 0.5f - least * 0.5f;
+    }
+
     auto MeshRenderData::GetVirtualMesh() const -> const core::Ref<VirtualMesh> & {
         return mVirtualMesh;
+    }
+
+    auto MeshRenderData::IsStandIn() const -> bool {
+        // Cleaning up a full mesh drops a few triangles; a stand-in has a fraction of them.
+        constexpr core::usize kLeastRatio{ 2 };
+        return mVirtualMesh && !mVirtualMesh->HasParts() &&
+               core::usize{ mVirtualMesh->GetDescription().mTriangleCount } >= kLeastRatio * ( mIndices.size() / kTriangleCorners );
     }
 
     auto MeshRenderData::CreateFromLevel( const core::usize level ) const -> core::RefConst<MeshRenderData> {

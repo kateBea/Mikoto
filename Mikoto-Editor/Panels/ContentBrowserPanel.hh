@@ -137,6 +137,8 @@ namespace mikoto::editor {
         /** Finds the selected models, and those in selected folders, for the menu about to open. */
         auto CollectSelectedModels() -> void;
         auto DrawVirtualGeometryMenuItem() -> void;
+        auto DrawKeepFullMeshMenuItem() -> void;
+        auto ChangeMenuModels( const eastl::function<void( asset::ImportConfiguration &, const filesystem::Path & )> &change ) -> void;
 
         /** The materials imported from a MaterialX document: "<document>_*.mktmtl" beside it. */
         MKT_NODISCARD auto GetImportedMaterials( const filesystem::Path& document ) -> eastl::vector<filesystem::Path>;
@@ -195,6 +197,7 @@ namespace mikoto::editor {
         // For the context menu, from the moment it opened.
         eastl::vector<filesystem::Path> mMenuModels{};
         bool mMenuModelsAreVirtual{};
+        bool mMenuModelsAreWhole{};
 
         filesystem::Path mOperationTarget{};
         eastl::array<char, 256> mNameBuffer{};

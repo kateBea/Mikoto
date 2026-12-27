@@ -31,6 +31,8 @@ static const uint MAX_OCCLUSION_HISTORY_SAMPLES = 4096u;
 static const uint kHybridReflectionsOption = 1u << 0;
 static const uint kHybridGiOption = 1u << 1;
 static const uint kHybridShadowHistoryOption = 1u << 2;
+// The suns' direct light is raster's; only their shadows are traced ( SunShadowRays_Comp ).
+static const uint kHybridWithoutSunsOption = 1u << 3;
 static const uint kHybridShadowHistoryLimit = 256u;
 static const uint kMaxHybridShadowSamplesPerFrame = 16u;
 
@@ -93,7 +95,10 @@ static const uint kPathFeatureAtmosphere = 1u << 20;       // the planetary atmo
 static const uint kPathFeatureDiffuseRoughness = 1u << 21; // EON diffuse ( base_diffuse_roughness )
 static const uint kPathFeatureMeasuredConductor = 1u << 22;// a measured metal's exact conductor Fresnel
 static const uint kPathFeatureWater = 1u << 23;            // traced water: its waves, foam and dry areas
+static const uint kPathFeatureWeather = 1u << 24;          // rain and snow on surfaces
 
+// Test these where code is skipped, not inside a function that answers for them: Slang leaves the code of a call
+// behind that returns a constant, and the driver's compiler has to work through it.
 static const bool kPathMetal = ( kPathFeatures & kPathFeatureMetal ) != 0;
 static const bool kPathTransmission = ( kPathFeatures & kPathFeatureTransmission ) != 0;
 static const bool kPathSubsurface = ( kPathFeatures & kPathFeatureSubsurface ) != 0;
@@ -107,6 +112,7 @@ static const bool kPathCutout = ( kPathFeatures & kPathFeatureCutout ) != 0;
 static const bool kPathHair = ( kPathFeatures & kPathFeatureHair ) != 0;
 static const bool kPathTerrain = ( kPathFeatures & kPathFeatureTerrain ) != 0;
 static const bool kPathWater = ( kPathFeatures & kPathFeatureWater ) != 0;
+static const bool kPathWeather = ( kPathFeatures & kPathFeatureWeather ) != 0;
 static const bool kPathMaterialGraph = ( kPathFeatures & kPathFeatureMaterialGraph ) != 0;
 static const bool kPathVolumes = ( kPathFeatures & kPathFeatureVolumes ) != 0;
 static const bool kPathAtmosphere = ( kPathFeatures & kPathFeatureAtmosphere ) != 0;
@@ -124,6 +130,7 @@ static const float kMaxDenoiserHitDistance = 60000.0;
 static const float kMaxEnvironmentRadiance = 60000.0;
 static const uint kInvalidVolumeIndex = 0xffffffffu;
 static const float2 kPixelCenter = float2( 0.5 );
+static const uint kHairFarOffsets = 4;// offsets averaged across a fibre thinner than a pixel ( GetHairOffset )
 static const uint kHybridLobeCount = 2u;
 static const uint kHybridDiffuseLobeIndex = 0u;
 // All ray stages use one triangle hit group and one miss record in the SBT.

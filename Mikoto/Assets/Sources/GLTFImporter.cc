@@ -30,8 +30,6 @@
 #include <EASTL/fixed_vector.h>
 
 #include <fastgltf/core.hpp>
-#include <fastgltf/tools.hpp>
-#include <fastgltf/glm_element_traits.hpp>
 
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/compatibility.hpp>
@@ -62,7 +60,11 @@
 #include <Filesystem/FileService.hh>
 
 #include <Assets/Utility.hh>
+#include <Assets/GltfDocument.hh>
 #include <Assets/GLTFImporter.hh>
+#include <Assets/ImportedModel.hh>
+#include <Assets/MeshCook.hh>
+#include <Assets/MeshGeometry.hh>
 #include <Assets/AssetRegistryService.hh>
 
 #include <Material/SurfaceMaterial.hh>
@@ -95,95 +97,6 @@ namespace mikoto::asset {
     using namespace mikoto::renderer;
     using namespace mikoto::material;
     using namespace mikoto::renderer::rhi;
-
-    MKT_NODISCARD static auto LoadGltfDocument( const filesystem::Path& path ) -> fastgltf::Asset {
-        // Required texture transforms occur in SheenChair and ClearCoatCarPaint.
-        // Enable parsing only together with the per-map UV handling below.
-        fastgltf::Parser parser{ fastgltf::Extensions::KHR_texture_transform |
-                                 fastgltf::Extensions::KHR_lights_punctual |
-                                 fastgltf::Extensions::KHR_materials_unlit |
-                                 fastgltf::Extensions::KHR_materials_clearcoat |
-                                 fastgltf::Extensions::KHR_materials_iridescence | fastgltf::Extensions::KHR_materials_sheen |
-                                 fastgltf::Extensions::KHR_materials_specular |
-                                 fastgltf::Extensions::KHR_materials_ior |
-                                 fastgltf::Extensions::KHR_materials_transmission |
-                                 fastgltf::Extensions::KHR_materials_volume |
-                                 fastgltf::Extensions::KHR_materials_dispersion |
-                                 fastgltf::Extensions::KHR_materials_diffuse_transmission |
-                                 fastgltf::Extensions::KHR_materials_anisotropy |
-                                 fastgltf::Extensions::KHR_materials_emissive_strength |
-                                 fastgltf::Extensions::KHR_mesh_quantization |
-                                 fastgltf::Extensions::KHR_materials_pbrSpecularGlossiness };
-        auto data{ fastgltf::GltfDataBuffer::FromPath( path.GetPathTyped<std::filesystem::path>() ) };
-
-        if ( data.error() != fastgltf::Error::None ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot read glTF document: {}", fastgltf::getErrorMessage( data.error() ) ) );
-        }
-
-        auto parsed{ parser.loadGltf( data.get(), path.GetDirectory().GetPathTyped<std::filesystem::path>(),
-            fastgltf::Options::LoadExternalBuffers ) };
-
-        if ( parsed.error() != fastgltf::Error::None ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "fastgltf: {}", fastgltf::getErrorMessage( parsed.error() ) ) );
-        }
-
-        return eastl::move( parsed.get() );
-    }
-
-    MKT_NODISCARD static auto GetLoadedBytes( const fastgltf::DataSource &source ) -> std::span<const std::byte> {
-        return std::visit( []( const auto& data ) -> std::span<const std::byte> {
-            if constexpr ( requires { data.bytes; } ) {
-                return { data.bytes.data(), data.bytes.size() };
-            }
-
-            return {};
-        }, source );
-    }
-
-    MKT_NODISCARD static auto GetBufferViewBytes( const fastgltf::Asset &model, core::usize index ) -> std::span<const std::byte> {
-        const auto& view{ model.bufferViews.at( index ) };
-        const auto bytes{ GetLoadedBytes( model.buffers.at( view.bufferIndex ).data ) };
-
-        if ( view.byteOffset > bytes.size() || view.byteLength > bytes.size() - view.byteOffset ) {
-            MKT_THROW_RUNTIME_ERROR( "glTF buffer view exceeds its loaded buffer." );
-        }
-
-        return bytes.subspan( view.byteOffset, view.byteLength );
-    }
-
-    MKT_NODISCARD static auto IsIndexComponentType( fastgltf::ComponentType type ) -> bool {
-        return type == fastgltf::ComponentType::UnsignedByte ||
-               type == fastgltf::ComponentType::UnsignedShort ||
-               type == fastgltf::ComponentType::UnsignedInt;
-    }
-
-    // Use fastgltf's accessor readers for strides, normalization and sparse overrides.
-    // https://github.com/spnda/fastgltf/blob/v1.0.0/include/fastgltf/tools.hpp
-    static auto ValidateAccessor( const fastgltf::Asset& model, const fastgltf::Accessor& accessor,
-        fastgltf::AccessorType type ) -> void {
-        if ( accessor.type != type || fastgltf::validateAccessorBounds( model, accessor ) != fastgltf::Error::None ) {
-            MKT_THROW_RUNTIME_ERROR( "Invalid glTF accessor type or bounds." );
-        }
-
-        if ( accessor.bufferViewIndex ) {
-            // The upstream validator also accepts buffers whose bytes are not loaded.
-            static_cast<void>( GetBufferViewBytes( model, *accessor.bufferViewIndex ) );
-        }
-
-        if ( const auto& sparse{ accessor.sparse } ) {
-            // The upstream bounds check covers the base accessor. Check both sparse ranges.
-            const auto fits{ [&]( core::usize view, core::usize offset, core::usize stride ) {
-                const auto bytes{ GetBufferViewBytes( model, view ) };
-                return stride != 0 && offset <= bytes.size() && sparse->count <= ( bytes.size() - offset ) / stride;
-            } };
-
-            if ( sparse->count > accessor.count || !IsIndexComponentType( sparse->indexComponentType ) ||
-                 !fits( sparse->indicesBufferView, sparse->indicesByteOffset, fastgltf::getComponentByteSize( sparse->indexComponentType ) ) ||
-                 !fits( sparse->valuesBufferView, sparse->valuesByteOffset, fastgltf::getElementByteSize( type, accessor.componentType ) ) ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid glTF sparse accessor bounds." );
-            }
-        }
-    }
 
     MKT_NODISCARD static auto GetLocalTransform( const fastgltf::Node &node ) -> core::float4x4 {
         if ( const auto* matrix{ std::get_if<fastgltf::math::nmat4x4>( &node.transform ) } ) {
@@ -252,17 +165,15 @@ namespace mikoto::asset {
     }
 
     template<typename T>
-    static auto ReadAnimationValues( const fastgltf::Asset& model, const fastgltf::Accessor& accessor ) -> eastl::vector<T> {
+    static auto ReadAnimationValues( const GltfReader& reader, const fastgltf::Accessor& accessor ) -> eastl::vector<T> {
         using Element = 
             std::conditional_t<std::is_same_v<T, ozz::math::Quaternion>, fastgltf::math::fvec4,
             std::conditional_t<std::is_same_v<T, ozz::math::Float3>, fastgltf::math::fvec3, core::f32>>;
 
-        ValidateAccessor( model, accessor, fastgltf::ElementTraits<Element>::type );
-
         eastl::vector<T> values{};
         values.reserve( accessor.count );
 
-        fastgltf::iterateAccessor<Element>( model, accessor, [&]( const Element& value ) {
+        reader.Read<Element>( accessor, [&]( const Element& value, core::usize ) {
             if constexpr ( std::is_same_v<T, ozz::math::Quaternion> ) {
                 values.emplace_back( value[0], value[1], value[2], value[3] );
             }
@@ -281,7 +192,7 @@ namespace mikoto::asset {
     // There is an exact mapping between gltf and ozz keyframes so we just copy
     // everything over.
     template<typename _KeyframesType>
-    MKT_NODISCARD static auto SampleLinearChannel( const fastgltf::Asset &_model,
+    MKT_NODISCARD static auto SampleLinearChannel( const GltfReader &_reader,
         const fastgltf::Accessor& _output,
         const ozz::span<const float>& _timestamps,
         _KeyframesType* _keyframes ) -> bool {
@@ -294,7 +205,7 @@ namespace mikoto::asset {
         }
 
         typedef typename _KeyframesType::value_type::Value ValueType;
-        const auto values{ ReadAnimationValues<ValueType>( _model, _output ) };
+        const auto values{ ReadAnimationValues<ValueType>( _reader, _output ) };
 
         if ( _timestamps.size() != gltf_keys_count ) {
             ozz::log::Err() << "gltf format error, inconsistent number of keys."
@@ -315,7 +226,7 @@ namespace mikoto::asset {
     // Samples a step animation channel
     // There are twice-1 as many ozz keyframes as gltf keyframes
     template<typename _KeyframesType>
-    MKT_NODISCARD static auto SampleStepChannel( const fastgltf::Asset &_model,
+    MKT_NODISCARD static auto SampleStepChannel( const GltfReader &_reader,
         const fastgltf::Accessor& _output,
         const ozz::span<const float>& _timestamps,
         _KeyframesType* _keyframes ) {
@@ -328,7 +239,7 @@ namespace mikoto::asset {
         }
 
         typedef typename _KeyframesType::value_type::Value ValueType;
-        const auto values{ ReadAnimationValues<ValueType>( _model, _output ) };
+        const auto values{ ReadAnimationValues<ValueType>( _reader, _output ) };
 
         if ( _timestamps.size() != gltf_keys_count ) {
             ozz::log::Err() << "gltf format error, inconsistent number of keys."
@@ -390,7 +301,7 @@ namespace mikoto::asset {
     // the number of keyframes is determined from the animation duration and given
     // sample rate
     template<typename _KeyframesType>
-    MKT_NODISCARD static auto SampleCubicSplineChannel( const fastgltf::Asset &_model,
+    MKT_NODISCARD static auto SampleCubicSplineChannel( const GltfReader &_reader,
         const fastgltf::Accessor& _output,
         const ozz::span<const float>& _timestamps,
         float _sampling_rate, float _duration,
@@ -406,7 +317,7 @@ namespace mikoto::asset {
         }
 
         typedef typename _KeyframesType::value_type::Value ValueType;
-        const auto values{ ReadAnimationValues<ValueType>( _model, _output ) };
+        const auto values{ ReadAnimationValues<ValueType>( _reader, _output ) };
 
         if ( _output.count % 3 != 0 ||
              _timestamps.size() != gltf_keys_count ) {
@@ -460,7 +371,7 @@ namespace mikoto::asset {
     }
 
     template<typename _KeyframesType>
-    MKT_NODISCARD static auto SampleChannel( const fastgltf::Asset &_model,
+    MKT_NODISCARD static auto SampleChannel( const GltfReader &_reader,
         fastgltf::AnimationInterpolation _interpolation,
         const fastgltf::Accessor& _output,
         const ozz::span<const float>& _timestamps,
@@ -470,13 +381,13 @@ namespace mikoto::asset {
         bool valid = false;
 
         if ( _interpolation == fastgltf::AnimationInterpolation::Linear ) {
-            valid = SampleLinearChannel( _model, _output, _timestamps, _keyframes );
+            valid = SampleLinearChannel( _reader, _output, _timestamps, _keyframes );
         }
         else if ( _interpolation == fastgltf::AnimationInterpolation::Step ) {
-            valid = SampleStepChannel( _model, _output, _timestamps, _keyframes );
+            valid = SampleStepChannel( _reader, _output, _timestamps, _keyframes );
         }
         else if ( _interpolation == fastgltf::AnimationInterpolation::CubicSpline ) {
-            valid = SampleCubicSplineChannel( _model, _output, _timestamps,
+            valid = SampleCubicSplineChannel( _reader, _output, _timestamps,
                 _sampling_rate, _duration, _keyframes );
         }
         else {
@@ -694,8 +605,8 @@ namespace mikoto::asset {
 
     class GltfAnimImporter : public ozz::animation::offline::OzzImporter {
     public:
-        explicit GltfAnimImporter( const fastgltf::Asset& model, const eastl::vector<core::ubyte>& nodes, GltfAnimationIndex& index )
-            : m_model{ model }, mIncludedNodes{ nodes }, mIndex{ index } {
+        explicit GltfAnimImporter( const GltfDocument& document, const eastl::vector<core::ubyte>& nodes, GltfAnimationIndex& index )
+            : mDocument{ document }, m_model{ document.GetAsset() }, mIncludedNodes{ nodes }, mIndex{ index } {
         }
 
     private:
@@ -855,7 +766,7 @@ namespace mikoto::asset {
                 for ( auto& channel: channels ) {
                     auto& sampler = gltf_animation->samplers[channel->samplerIndex];
 
-                    if ( !SampleAnimationChannel( m_model, sampler, channel->path,
+                    if ( !SampleAnimationChannel( sampler, channel->path,
                              _sampling_rate, &_animation->duration,
                              &track ) ) {
                         return false;
@@ -895,16 +806,17 @@ namespace mikoto::asset {
         }
 
         bool SampleAnimationChannel(
-            const fastgltf::Asset& _model, const fastgltf::AnimationSampler& _sampler,
+            const fastgltf::AnimationSampler& _sampler,
             fastgltf::AnimationPath _target_path, float _sampling_rate, float* _duration,
             ozz::animation::offline::RawAnimation::JointTrack* _track ) {
             MKT_BEGIN_PROFILER();
-            const auto& input{ _model.accessors.at( _sampler.inputAccessor ) };
-            const auto& output{ _model.accessors.at( _sampler.outputAccessor ) };
+            const auto& input{ m_model.accessors.at( _sampler.inputAccessor ) };
+            const auto& output{ m_model.accessors.at( _sampler.outputAccessor ) };
             const auto duration{ GetAnimationDuration( input ) };
             *_duration = eastl::max( *_duration, duration );
 
-            const auto values{ ReadAnimationValues<core::f32>( _model, input ) };
+            const GltfReader reader{ mDocument };
+            const auto values{ ReadAnimationValues<core::f32>( reader, input ) };
             const ozz::span<const core::f32> timestamps{ values.data(), values.size() };
 
             if ( timestamps.empty() ) {
@@ -916,12 +828,12 @@ namespace mikoto::asset {
 
             if ( _target_path == fastgltf::AnimationPath::Translation ) {
                 valid =
-                    SampleChannel( _model, _sampler.interpolation, output, timestamps,
+                    SampleChannel( reader, _sampler.interpolation, output, timestamps,
                         _sampling_rate, duration, &_track->translations );
             }
             else if ( _target_path == fastgltf::AnimationPath::Rotation ) {
                 valid =
-                    SampleChannel( _model, _sampler.interpolation, output, timestamps,
+                    SampleChannel( reader, _sampler.interpolation, output, timestamps,
                         _sampling_rate, duration, &_track->rotations );
 
                 if ( valid ) {
@@ -933,7 +845,7 @@ namespace mikoto::asset {
             }
             else if ( _target_path == fastgltf::AnimationPath::Scale ) {
                 valid =
-                    SampleChannel( _model, _sampler.interpolation, output, timestamps,
+                    SampleChannel( reader, _sampler.interpolation, output, timestamps,
                         _sampling_rate, duration, &_track->scales );
             }
             else {
@@ -974,34 +886,127 @@ namespace mikoto::asset {
         }
 
     private:
+        const GltfDocument& mDocument;
         const fastgltf::Asset& m_model;
         const eastl::vector<core::ubyte>& mIncludedNodes;
         GltfAnimationIndex& mIndex;
         eastl::vector<core::usize> mJointNodes{};
     };
 
-    template<typename TVec>
-    static auto LoadVertexAttribute( const fastgltf::Asset& model, const fastgltf::Accessor& accessor,
-        eastl::vector<VertexDescription_Std430Alignment>& vertices,
-        TVec VertexDescription_Std430Alignment::* member ) -> void {
-        if ( accessor.count != vertices.size() ) {
-            MKT_THROW_RUNTIME_ERROR( "Mismatched glTF vertex attribute size." );
+    /** Reads the primitives of a glTF file when they are asked for. */
+    class GltfGeometrySource final : public IMeshGeometrySource {
+    public:
+        /** @param primitives What each mesh node draws; none for nodes that draw what another one has. */
+        GltfGeometrySource( eastl::shared_ptr<const GltfDocument> document, eastl::vector<const fastgltf::Primitive*> primitives, const MissingNormals& missingNormals );
+
+        MKT_NODISCARD auto GetSize( core::usize node ) const -> MeshGeometrySize override;
+        MKT_NODISCARD auto Read( core::usize node ) const -> MeshGeometry override;
+
+    private:
+        eastl::shared_ptr<const GltfDocument> mDocument{};
+        eastl::vector<const fastgltf::Primitive*> mPrimitives{};
+        MissingNormals mMissingNormals{};
+    };
+
+    GltfGeometrySource::GltfGeometrySource( eastl::shared_ptr<const GltfDocument> document, eastl::vector<const fastgltf::Primitive*> primitives, const MissingNormals& missingNormals )
+        : mDocument{ eastl::move( document ) },
+          mPrimitives{ eastl::move( primitives ) },
+          mMissingNormals{ missingNormals } {
+    }
+
+    MKT_NODISCARD static auto GetPositions( const fastgltf::Asset& model, const fastgltf::Primitive& primitive ) -> const fastgltf::Accessor& {
+        const auto position{ primitive.findAttribute( "POSITION" ) };
+
+        if ( position == primitive.attributes.end() ) {
+            MKT_THROW_RUNTIME_ERROR( "glTF primitive is missing POSITION." );
         }
 
-        if constexpr ( std::is_same_v<TVec, core::float4> ) {
-            if ( member == &VertexDescription_Std430Alignment::mColors && accessor.type == fastgltf::AccessorType::Vec3 ) {
-                ValidateAccessor( model, accessor, fastgltf::AccessorType::Vec3 );
-                fastgltf::iterateAccessorWithIndex<core::float3>( model, accessor, [&]( const core::float3& color, core::usize index ) {
-                    vertices[index].*member = core::float4{ color, 1.0f };
-                } );
+        return model.accessors.at( position->accessorIndex );
+    }
+
+    auto GltfGeometrySource::GetSize( const core::usize node ) const -> MeshGeometrySize {
+        static constexpr core::usize kCorners{ 3 };
+
+        if ( node >= mPrimitives.size() || mPrimitives[node] == nullptr ) {
+            return {};
+        }
+
+        const auto& model{ mDocument->GetAsset() };
+        const auto& primitive{ *mPrimitives[node] };
+        const auto vertices{ GetPositions( model, primitive ).count };
+        const auto corners{ primitive.indicesAccessor ? model.accessors.at( *primitive.indicesAccessor ).count : vertices };
+        return { .mVertices = vertices, .mTriangles = corners / kCorners, .mHasUv = primitive.findAttribute( "TEXCOORD_0" ) != primitive.attributes.end() };
+    }
+
+    auto GltfGeometrySource::Read( const core::usize node ) const -> MeshGeometry {
+        MKT_BEGIN_PROFILER();
+
+        if ( node >= mPrimitives.size() || mPrimitives[node] == nullptr ) {
+            return {};
+        }
+
+        const auto& model{ mDocument->GetAsset() };
+        const auto& primitive{ *mPrimitives[node] };
+        const GltfReader reader{ *mDocument };
+        MeshGeometry geometry{ .mPositions = reader.ReadAll<core::float3>( GetPositions( model, primitive ) ) };
+        const auto vertexCount{ geometry.mPositions.size() };
+
+        const auto load{ [&]<typename Value>( const std::string_view name, eastl::vector<Value>& values ) {
+            const auto attribute{ primitive.findAttribute( name ) };
+
+            if ( attribute == primitive.attributes.end() ) {
                 return;
+            }
+
+            const auto& accessor{ model.accessors.at( attribute->accessorIndex ) };
+
+            if ( accessor.count != vertexCount ) {
+                MKT_THROW_RUNTIME_ERROR( "Mismatched glTF vertex attribute size." );
+            }
+
+            // Colors may come without alpha.
+            if constexpr ( std::is_same_v<Value, core::float4> ) {
+                if ( accessor.type == fastgltf::AccessorType::Vec3 ) {
+                    values.resize( vertexCount );
+                    reader.Read<core::float3>( accessor, [&values]( const core::float3& value, const core::usize index ) { values[index] = core::float4{ value, 1.0f }; } );
+                    return;
+                }
+            }
+
+            values = reader.ReadAll<Value>( accessor );
+        } };
+
+        load( "NORMAL", geometry.mNormals );
+        load( "COLOR_0", geometry.mColors );
+        load( "TEXCOORD_0", geometry.mUv0 );
+        load( "TEXCOORD_1", geometry.mUv1 );
+        load( "JOINTS_0", geometry.mJoints0 );
+        load( "JOINTS_1", geometry.mJoints1 );
+        load( "WEIGHTS_0", geometry.mWeights0 );
+        load( "WEIGHTS_1", geometry.mWeights1 );
+
+        if ( primitive.indicesAccessor ) {
+            const auto& accessor{ model.accessors.at( *primitive.indicesAccessor ) };
+
+            if ( !IsIndexComponentType( accessor.componentType ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Invalid glTF index component type." );
+            }
+
+            geometry.mIndices = reader.ReadAll<core::u32>( accessor );
+        }
+        else {
+            geometry.mIndices.resize( vertexCount );
+
+            for ( core::usize index{}; index < vertexCount; ++index ) {
+                geometry.mIndices[index] = core::as<core::u32>( index );
             }
         }
 
-        ValidateAccessor( model, accessor, fastgltf::ElementTraits<TVec>::type );
-        fastgltf::iterateAccessorWithIndex<TVec>( model, accessor, [&]( const TVec& value, core::usize index ) {
-            vertices[index].*member = value;
-        } );
+        if ( geometry.mNormals.empty() ) {
+            CalculateNormals( geometry, mMissingNormals );
+        }
+
+        return geometry;
     }
 
     MKT_NODISCARD static auto GetReachableGltfNodes( const fastgltf::Asset& model ) -> eastl::vector<core::ubyte> {
@@ -1113,18 +1118,59 @@ namespace mikoto::asset {
         }
     }
 
-    static auto LoadPrimitives( const fastgltf::Asset& model, ModelDataDescription& modelData ) -> void {
+    // Where EXT_mesh_gpu_instancing puts copies of a node's mesh, in the node's space; one place without the extension.
+    // https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Vendor/EXT_mesh_gpu_instancing/README.md
+    MKT_NODISCARD static auto GetInstances( const GltfDocument& document, const fastgltf::Node& node ) -> eastl::vector<core::float4x4> {
+        if ( node.instancingAttributes.empty() ) {
+            return eastl::vector<core::float4x4>( 1, core::float4x4{ 1.0f } );
+        }
+
+        const auto& model{ document.GetAsset() };
+        const GltfReader reader{ document };
+        const auto count{ model.accessors.at( node.instancingAttributes.front().accessorIndex ).count };
+        eastl::vector<core::float3> translations( count, core::float3{} );
+        eastl::vector<core::float4> rotations( count, core::float4{ 0.0f, 0.0f, 0.0f, 1.0f } );
+        eastl::vector<core::float3> scales( count, core::float3{ 1.0f } );
+
+        const auto load{ [&]<typename Value>( const std::string_view name, eastl::vector<Value>& values ) {
+            const auto attribute{ node.findInstancingAttribute( name ) };
+
+            if ( attribute == node.instancingAttributes.end() ) {
+                return;
+            }
+
+            values = reader.ReadAll<Value>( model.accessors.at( attribute->accessorIndex ) );
+
+            if ( values.size() != count ) {
+                MKT_THROW_RUNTIME_ERROR( "Mismatched glTF instance attribute size." );
+            }
+        } };
+
+        load( "TRANSLATION", translations );
+        load( "ROTATION", rotations );
+        load( "SCALE", scales );
+
+        eastl::vector<core::float4x4> places( count );
+
+        for ( core::usize index{}; index < count; ++index ) {
+            const auto& turn{ rotations[index] };
+            places[index] = glm::translate( core::float4x4{ 1.0f }, translations[index] ) *
+                            glm::mat4_cast( glm::normalize( core::quat{ turn.w, turn.x, turn.y, turn.z } ) ) *
+                            glm::scale( core::float4x4{ 1.0f }, scales[index] );
+        }
+
+        return places;
+    }
+
+    /** Adds a node for every primitive that is drawn. @return What each of them draws, for those that own their mesh. */
+    MKT_NODISCARD static auto ListPrimitives( const GltfDocument& document, ModelDataDescription& modelData ) -> eastl::vector<const fastgltf::Primitive*> {
         MKT_BEGIN_PROFILER();
+        const auto& model{ document.GetAsset() };
         const auto reachable{ GetReachableGltfNodes( model ) };
 
-        struct PrimitiveJob {
-            const fastgltf::Primitive* mPrimitive{};
-            core::usize mOutput{};
-        };
-
-        eastl::vector<PrimitiveJob> jobs;
+        eastl::vector<const fastgltf::Primitive*> primitives{};
         eastl::vector<eastl::vector<eastl::pair<fastgltf::optional<core::usize>, core::usize>>> canonical( model.meshes.size() );
-        
+
         // Mesh+primitive+skin determines vertex data. Node transforms and joint palettes remain per instance.
         for ( core::usize nodeIndex{}; nodeIndex < model.nodes.size(); ++nodeIndex ) {
             const auto& sourceNode{ model.nodes[nodeIndex] };
@@ -1135,85 +1181,37 @@ namespace mikoto::asset {
 
             const auto& mesh{ model.meshes.at( *sourceNode.meshIndex ) };
             auto& variants{ canonical[*sourceNode.meshIndex] };
-            auto found{ eastl::find_if( variants.begin(), variants.end(), [&]( const auto& entry ) {
-                return entry.first == sourceNode.skinIndex;
-            } ) };
 
-            const bool first{ found == variants.end() };
-            const core::usize base{ first ? modelData.mMeshNodes.size() : found->second };
+            for ( const auto& place: GetInstances( document, sourceNode ) ) {
+                const auto found{ eastl::find_if( variants.begin(), variants.end(), [&]( const auto& entry ) {
+                    return entry.first == sourceNode.skinIndex;
+                } ) };
 
-            if ( first ) {
-                variants.emplace_back( sourceNode.skinIndex, base );
-            }
-
-            for ( core::usize primitiveIndex{}; primitiveIndex < mesh.primitives.size(); ++primitiveIndex ) {
-                const auto& primitive{ mesh.primitives[primitiveIndex] };
-                const core::usize output{ modelData.mMeshNodes.size() };
-                auto& node{ modelData.mMeshNodes.emplace_back() };
-                node.mName = mesh.name.c_str();
-                node.mSourceNodeIndex = core::as<core::i32>( nodeIndex );
-                node.mGeometrySourceIndex = core::as<core::i32>( base + primitiveIndex );
-                node.MaterialIndex = core::as<core::u32>( primitive.materialIndex.value_or( model.materials.size() ) );
+                const bool first{ found == variants.end() };
+                const core::usize base{ first ? modelData.mMeshNodes.size() : found->second };
 
                 if ( first ) {
-                    jobs.push_back( { &primitive, output } );
+                    variants.emplace_back( sourceNode.skinIndex, base );
+                }
+
+                for ( core::usize primitiveIndex{}; primitiveIndex < mesh.primitives.size(); ++primitiveIndex ) {
+                    const auto& primitive{ mesh.primitives[primitiveIndex] };
+                    auto& node{ modelData.mMeshNodes.emplace_back() };
+                    node.mName = mesh.name.c_str();
+                    node.mSourceNodeIndex = core::as<core::i32>( nodeIndex );
+                    node.mGeometrySourceIndex = core::as<core::i32>( base + primitiveIndex );
+                    node.MaterialIndex = core::as<core::u32>( primitive.materialIndex.value_or( model.materials.size() ) );
+                    node.mTransform = place;
+                    primitives.push_back( first ? &primitive : nullptr );
                 }
             }
         }
 
-        RunImportJobs( jobs.size(), [&]( core::usize jobIndex ) {
-            const auto& primitive{ *jobs[jobIndex].mPrimitive };
-            auto& node{ modelData.mMeshNodes[jobs[jobIndex].mOutput] };
-            const auto position{ primitive.findAttribute( "POSITION" ) };
-
-            if ( position == primitive.attributes.end() ) {
-                MKT_THROW_RUNTIME_ERROR( "glTF primitive is missing POSITION." );
-            }
-
-            const auto& posAccessor{ model.accessors.at( position->accessorIndex ) };
-            const core::usize vertexCount{ posAccessor.count };
-            node.mVertices.resize( vertexCount );
-            LoadVertexAttribute( model, posAccessor, node.mVertices, &VertexDescription_Std430Alignment::mPosition );
-
-            const auto load{ [&]( std::string_view name, auto member ) {
-                const auto attribute{ primitive.findAttribute( name ) };
-
-                if ( attribute != primitive.attributes.end() ) {
-                    LoadVertexAttribute( model, model.accessors.at( attribute->accessorIndex ), node.mVertices, member );
-                }
-            } };
-
-            load( "NORMAL", &VertexDescription_Std430Alignment::mNormals );
-            load( "COLOR_0", &VertexDescription_Std430Alignment::mColors );
-            load( "TEXCOORD_0", &VertexDescription_Std430Alignment::mUv0 );
-            load( "TEXCOORD_1", &VertexDescription_Std430Alignment::mUv1 );
-            load( "JOINTS_0", &VertexDescription_Std430Alignment::mJoints0 );
-            load( "JOINTS_1", &VertexDescription_Std430Alignment::mJoints1 );
-            load( "WEIGHTS_0", &VertexDescription_Std430Alignment::mWeights0 );
-            load( "WEIGHTS_1", &VertexDescription_Std430Alignment::mWeights1 );
-
-            if ( primitive.indicesAccessor ) {
-                const auto& accessor{ model.accessors.at( *primitive.indicesAccessor ) };
-                ValidateAccessor( model, accessor, fastgltf::AccessorType::Scalar );
-
-                if ( !IsIndexComponentType( accessor.componentType ) ) {
-                    MKT_THROW_RUNTIME_ERROR( "Invalid glTF index component type." );
-                }
-
-                node.mIndices.resize( accessor.count );
-                fastgltf::copyFromAccessor<core::u32>( model, accessor, node.mIndices.data() );
-            }
-            else {
-                node.mIndices.resize( vertexCount );
-
-                for ( core::usize i = 0; i < vertexCount; ++i ) {
-                    node.mIndices[i] = core::as<core::u32>( i );
-                }
-            }
-        } );
+        return primitives;
     }
 
-    static auto ResolveImagePaths( const fastgltf::Asset& model, const filesystem::Path& source, bool extractTextures ) -> eastl::vector<filesystem::Path> {
+    static auto ResolveImagePaths( const GltfDocument& document, const filesystem::Path& source, bool extractTextures ) -> eastl::vector<filesystem::Path> {
+        const auto& model{ document.GetAsset() };
         eastl::vector<filesystem::Path> paths( model.images.size() );
 
         for ( core::usize i{}; i < model.images.size(); ++i ) {
@@ -1228,11 +1226,13 @@ namespace mikoto::asset {
                 continue;
             }
 
-            auto bytes{ GetLoadedBytes( image.data ) };
+            GltfDocument::View data{ .mBytes = GltfDocument::GetBytes( image.data ) };
 
             if ( const auto* view{ std::get_if<fastgltf::sources::BufferView>( &image.data ) } ) {
-                bytes = GetBufferViewBytes( model, view->bufferViewIndex );
+                data = document.GetView( view->bufferViewIndex );
             }
+
+            const auto bytes{ data.mBytes };
 
             if ( bytes.empty() ) {
                 continue;
@@ -1400,6 +1400,8 @@ namespace mikoto::asset {
             }
 
             props.mOpenPbr = material::MapGltfToOpenPbr( inputs, kGltfEmissionNitsPerUnit );
+            props.mEmissionFollowsExposure = material::IsPaintedEmission( inputs );
+            props.mIsTransmissionTinted = inputs.mTransmission > 0.0f;
             props.mModel = gltfMaterial.unlit ? material::SurfaceModel::eUnlit : material::SurfaceModel::eOpenPbr;
 
             if ( gltfMaterial.alphaMode == fastgltf::AlphaMode::Blend ) {
@@ -1414,7 +1416,7 @@ namespace mikoto::asset {
         }
     }
 
-    static auto LoadInverseBindMatrices( const fastgltf::Asset& model, const fastgltf::Skin& skin ) -> eastl::vector<core::float4x4> {
+    static auto LoadInverseBindMatrices( const GltfDocument& document, const fastgltf::Skin& skin ) -> eastl::vector<core::float4x4> {
         MKT_BEGIN_PROFILER();
         eastl::vector<core::float4x4> inverseBindMats( skin.joints.size(), core::float4x4{ 1.0f } );
 
@@ -1422,14 +1424,13 @@ namespace mikoto::asset {
             return inverseBindMats;
         }
 
-        const auto& accessor{ model.accessors.at( *skin.inverseBindMatrices ) };
-        ValidateAccessor( model, accessor, fastgltf::AccessorType::Mat4 );
+        const auto& accessor{ document.GetAsset().accessors.at( *skin.inverseBindMatrices ) };
 
         if ( accessor.componentType != fastgltf::ComponentType::Float || accessor.count < skin.joints.size() ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid glTF inverse bind matrix accessor." );
         }
 
-        fastgltf::iterateAccessorWithIndex<core::float4x4>( model, accessor, [&]( const core::float4x4& matrix, core::usize index ) {
+        GltfReader{ document }.Read<core::float4x4>( accessor, [&]( const core::float4x4& matrix, core::usize index ) {
             if ( index < inverseBindMats.size() ) {
                 inverseBindMats[index] = matrix;
             }
@@ -1442,6 +1443,37 @@ namespace mikoto::asset {
         eastl::vector<core::u32> mRoots{};
         eastl::vector<eastl::vector<core::ubyte>> mIncludedNodes{};
     };
+
+    /** By node: whether an animation moves it or one of its ancestors. */
+    MKT_NODISCARD static auto FindMovingNodes( const fastgltf::Asset& model ) -> eastl::vector<core::ubyte> {
+        eastl::vector<core::ubyte> moving( model.nodes.size() );
+        eastl::vector<core::usize> open{};
+        const auto add{ [&]( const core::usize node ) {
+            if ( moving.at( node ) == 0 ) {
+                moving[node] = 1;
+                open.push_back( node );
+            }
+        } };
+
+        for ( const auto& animation: model.animations ) {
+            for ( const auto& channel: animation.channels ) {
+                if ( channel.nodeIndex && channel.path != fastgltf::AnimationPath::Weights ) {
+                    add( *channel.nodeIndex );
+                }
+            }
+        }
+
+        while ( !open.empty() ) {
+            const auto node{ open.back() };
+            open.pop_back();
+
+            for ( const auto child: model.nodes[node].children ) {
+                add( child );
+            }
+        }
+
+        return moving;
+    }
 
     static auto PartitionGltfRigs( const fastgltf::Asset& model, ModelDataDescription& out ) -> GltfRigPartition {
         GltfRigPartition result{};
@@ -1546,12 +1578,15 @@ namespace mikoto::asset {
             }
         }
 
+        const auto moving{ FindMovingNodes( model ) };
+
         for ( auto& mesh: out.mMeshNodes ) {
             if ( !mesh.mHasGeometry ) {
                 continue;
             }
 
             const auto& node{ model.nodes.at( mesh.mSourceNodeIndex ) };
+            bool isMoved{ node.skinIndex || moving[mesh.mSourceNodeIndex] != 0 };
             core::u32 rig{};
 
             if ( node.skinIndex ) {
@@ -1568,38 +1603,48 @@ namespace mikoto::asset {
 
                     if ( jointOwner.at( ancestor ) >= 0 ) {
                         rig = skinRigs[jointOwner[ancestor]];
+                        isMoved = true;
                         break;
                     }
                 }
             }
 
-            mesh.mSkinBinding.mRigIndex = rig;
-            includeAncestors( rig, mesh.mSourceNodeIndex );
+            // What stands still needs no joint: a street with one swinging sign has thousands of such meshes.
+            if ( isMoved ) {
+                mesh.mSkinBinding.mRigIndex = rig;
+                includeAncestors( rig, mesh.mSourceNodeIndex );
+            }
         }
 
         if ( model.skins.empty() ) {
-            // Preserve rigid-only animation and existing single-scene behavior.
-            eastl::fill( included[0].begin(), included[0].end(), 1 );
+            // Moving nodes without a mesh are joints as well, so that things can be attached to them.
+            for ( core::usize node{}; node < moving.size(); ++node ) {
+                if ( moving[node] != 0 ) {
+                    includeAncestors( 0, core::as<core::i32>( node ) );
+                }
+            }
         }
 
         return result;
     }
 
-    static auto LoadSkeletonAndAnimations( const fastgltf::Asset& model, const ModelLoadDescription& description, ModelDataDescription& out ) -> void {
+    static auto LoadSkeletonAndAnimations( const GltfDocument& document, const ModelLoadDescription& description, ModelDataDescription& out ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto& model{ document.GetAsset() };
+
         // A skin can be posed without any authored animation clips. Import its
         // skeleton so rest-pose matrices, inverse binds and IK remain available.
         if ( model.animations.empty() && model.skins.empty() ) {
             return;
         }
 
-        // Buffers are already loaded for geometry. Hash their contents so edits
-        // to external .bin files invalidate animation caches without reparsing.
+        // Hash the buffers' contents so edits to external .bin files invalidate
+        // animation caches without reparsing.
         // Version the cache because accessor decoding now uses fastgltf directly.
         core::u64 animationFingerprint{ 2 };
 
         for ( const auto& buffer: model.buffers ) {
-            const auto bytes{ GetLoadedBytes( buffer.data ) };
+            const auto bytes{ GltfDocument::GetBytes( buffer.data ) };
             animationFingerprint = animation::HashAnimationData( animationFingerprint, bytes.data(), bytes.size() );
         }
 
@@ -1610,8 +1655,16 @@ namespace mikoto::asset {
         const auto& roots{ partition.mRoots };
         const core::u32 rigCount{ static_cast<core::u32>( included.size() ) };
 
+        for ( const auto& nodes: included ) {
+            const auto joints{ core::as<core::usize>( eastl::count( nodes.begin(), nodes.end(), core::ubyte{ 1 } ) ) };
+
+            if ( joints == 0 || !animation::SkinningBuilder::CanBuild( description.mFile->GetPath(), joints ) ) {
+                return;
+            }
+        }
+
         for ( core::u32 rig{}; rig < rigCount; ++rig ) {
-            GltfAnimImporter importer{ model, included[rig], animationIndex };
+            GltfAnimImporter importer{ document, included[rig], animationIndex };
             // Membership is part of the cache identity: distinct rigs must never
             // reuse an archive just because they originate in the same file.
             core::u64 fingerprint{ animation::HashAnimationData( 0, included[rig].data(), included[rig].size() ) };
@@ -1624,7 +1677,10 @@ namespace mikoto::asset {
                 .Build() };
 
             if ( !skinningData->mSkeleton || !skinningData->mSkeleton->IsArmaturePresent() ) {
-                MKT_THROW_RUNTIME_ERROR( string::Format( "glTF skeleton import failed for rig {}", rig ) );
+                // The meshes are still worth having. They stay in the pose of the file.
+                MKT_CORE_LOGGER_ERROR( "The skeleton of rig {} in '{}' could not be imported. The model is loaded without its animation.", rig, description.mFile->GetPath().GetC_Str() );
+                out.mRigs.clear();
+                return;
             }
 
             eastl::string name{ string::Format( "Rig {}", rig + 1 ) };
@@ -1667,12 +1723,13 @@ namespace mikoto::asset {
         }
 
         for ( auto& mesh: out.mMeshNodes ) {
-            mesh.mTransform = transforms.at( mesh.mSourceNodeIndex );
+            mesh.mTransform = transforms.at( mesh.mSourceNodeIndex ) * mesh.mTransform;
         }
     }
 
-    static auto LoadMeshSkinBindings( const fastgltf::Asset& model, ModelDataDescription& out ) -> void {
+    static auto LoadMeshSkinBindings( const GltfDocument& document, ModelDataDescription& out ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto& model{ document.GetAsset() };
 
         if ( out.mRigs.empty() ) {
             return;
@@ -1695,6 +1752,11 @@ namespace mikoto::asset {
 
             const auto& node{ model.nodes.at( mesh.mSourceNodeIndex ) };
             auto& binding{ mesh.mSkinBinding };
+
+            if ( !node.skinIndex && !jointIndices.at( binding.mRigIndex ).contains( node.name ) ) {
+                continue;// it stands still
+            }
+
             const auto findJoint{ [&]( core::usize nodeIndex ) {
                 const auto& name{ model.nodes.at( nodeIndex ).name };
                 const auto& indices{ jointIndices.at( binding.mRigIndex ) };
@@ -1716,39 +1778,56 @@ namespace mikoto::asset {
                     MKT_THROW_RUNTIME_ERROR( string::Format( "Mesh skin exceeds the supported {} joints", asset::kMaxBonesPerMesh ) );
                 }
 
-                const auto inverseBinds{ LoadInverseBindMatrices( model, skin ) };
+                const auto inverseBinds{ LoadInverseBindMatrices( document, skin ) };
 
                 for ( core::usize i = 0; i < skin.joints.size(); ++i ) {
                     binding.mJoints.push_back( { findJoint( skin.joints[i] ), inverseBinds[i] } );
-                }
-
-                for ( auto& vertex: mesh.mVertices ) {
-                    NormalizeSkinWeights( vertex.mJoints0, vertex.mWeights0, vertex.mJoints1, vertex.mWeights1, skin.joints.size() );
                 }
             }
             else {
                 // Rigid attachments still follow animation channels on their node or ancestors.
                 binding.mJoints.push_back( { findJoint( mesh.mSourceNodeIndex ), core::float4x4{ 1.0f } } );
-
-                for ( auto& vertex: mesh.mVertices ) {
-                    vertex.mJoints0 = vertex.mJoints1 = core::uint4{};
-                    vertex.mWeights0 = { 1, 0, 0, 0 };
-                    vertex.mWeights1 = {};
-                }
             }
         }
     }
 
+
+    auto GetGltfSize( const filesystem::Path& path ) -> ModelSize {
+        MKT_BEGIN_PROFILER();
+        const auto document{ eastl::make_shared<GltfDocument>( path ) };
+        ModelSize size{};
+
+        if ( document->GetAsset().scenes.empty() ) {
+            return size;
+        }
+
+        ModelDataDescription data{};
+        const GltfGeometrySource geometry{ document, ListPrimitives( *document, data ), {} };
+        size.mInstances = data.mMeshNodes.size();
+
+        for ( core::usize node{}; node < data.mMeshNodes.size(); ++node ) {
+            const auto mesh{ geometry.GetSize( node ) };
+            size.mMeshes += mesh.mTriangles != 0 ? 1 : 0;
+            size.mTriangles += mesh.mTriangles;
+            size.mClusterBytes += EstimateClusterBytes( mesh );
+            size.mWholeBytes += EstimateWholeBytes( mesh );
+        }
+
+        return size;
+    }
 
     GLTFImporter::GLTFImporter( renderer::rhi::IGpuDevice* device )
         : ModelImporter{ device } {
     }
 
 
-    auto GLTFImporter::Import( const ModelLoadDescription& description, ModelDataDescription& out ) -> void {
+    auto GLTFImporter::Import( const ModelLoadDescription& description, ImportedModel& out ) -> void {
         MKT_BEGIN_PROFILER();
         const memory::AllocationScope allocations{ "Assets/glTF" };
-        auto model{ LoadGltfDocument( description.mFile->GetPath() ) };
+        const auto& path{ description.mFile->GetPath() };
+        const auto document{ eastl::make_shared<GltfDocument>( path ) };
+        auto& model{ document->GetAsset() };
+        auto& data{ out.mData };
 
         const auto sceneIndex{ model.defaultScene.value_or( 0 ) };
 
@@ -1759,16 +1838,16 @@ namespace mikoto::asset {
         FixupNames( model.scenes, "Scene", "scene_" );
         FixupNames( model.animations, "Animation", "animation_" );
         FixupNames( model.nodes, "Node", "node_" );// Must match the Ozz importer's name normalization.
-        out.mName = model.scenes[sceneIndex].name.empty() ? description.mFile->GetName().data() : model.scenes[sceneIndex].name.c_str();
+        data.mName = model.scenes[sceneIndex].name.empty() ? description.mFile->GetName().data() : model.scenes[sceneIndex].name.c_str();
 
-        LoadPrimitives( model, out );
-        LoadMaterials( model, ResolveImagePaths( model, description.mFile->GetPath(), description.mExtractTextures ), out );
-        out.mMaterials.emplace_back();// glTF permits primitives without an explicit material.
+        out.mGeometry = eastl::make_unique<GltfGeometrySource>( document, ListPrimitives( *document, data ), description.mImportConfig.mMissingNormals );
+        LoadMaterials( model, ResolveImagePaths( *document, path, description.mExtractTextures ), data );
+        data.mMaterials.emplace_back();// glTF permits primitives without an explicit material.
 
-        LoadPunctualLights( model, out );
-        LoadCameras( model, out );
-        LoadHierarchyTransform( model, out );
-        LoadSkeletonAndAnimations( model, description, out );
-        LoadMeshSkinBindings( model, out );
+        LoadPunctualLights( model, data );
+        LoadCameras( model, data );
+        LoadHierarchyTransform( model, data );
+        LoadSkeletonAndAnimations( *document, description, data );
+        LoadMeshSkinBindings( *document, data );
     }
 }// namespace mikoto::asset

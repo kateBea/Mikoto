@@ -100,7 +100,7 @@ namespace mikoto::editor::acp {
         std::filesystem::path mFolder{};
 
         /** The MCP servers handed to the session: the editor's, when the agent speaks HTTP. */
-        nlohmann::json mHttpServers{ nlohmann::json::array() };
+        nlohmann::json mHttpServers = nlohmann::json::array();
     };
 
     /** One hosted agent: its process, its session and the conversation so far.

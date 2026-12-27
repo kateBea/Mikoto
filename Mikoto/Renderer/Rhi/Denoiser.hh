@@ -26,6 +26,7 @@ namespace mikoto::renderer::rhi {
     enum class ImageDenoiserType {
         eOidn,
         eDlssRayReconstruction,
+        eDlssAntiAliasing, /**< no denoiser: smooths the edges of a clean picture, in its own size */
     };
 
     /** How long a denoiser may take. */
@@ -77,8 +78,9 @@ namespace mikoto::renderer::rhi {
     };
 
     /**
-     * Matrices are row-major. Motion is in input pixels, depth in meters along the view axis,
-     * and normal/roughness contains world-space XYZ plus perceptual roughness.
+     * Matrices are row-major. Motion is in input pixels, depth in meters along the view axis ( for
+     * anti-aliasing: what the depth buffer holds ), and normal/roughness contains world-space XYZ plus
+     * perceptual roughness. The jitter is where in its pixel a sample lies, from the pixel's middle.
      */
     struct DenoiserFrameParameters {
         eastl::array<float, 16> mWorldToView{};
@@ -98,13 +100,14 @@ namespace mikoto::renderer::rhi {
         /** Noisy colour. */
         ITexture *mColor{};
 
-        // Guides.
+        // Guides. Anti-aliasing takes depth, motion and the exposure alone.
         ITexture *mDiffuseAlbedo{};
         ITexture *mSpecularAlbedo{};
         ITexture *mNormalRoughness{};
         ITexture *mDepth{};
         ITexture *mMotion{};
         ITexture *mSpecularHitDistance{};
+        ITexture *mExposure{}; /**< one pixel, in place of DenoiserFrameParameters::mExposure */
 
         ITexture *mOutput{};
         DenoiserFrameParameters mFrame{};

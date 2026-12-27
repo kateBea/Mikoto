@@ -120,7 +120,7 @@ namespace mikoto::scripting {
     }
 
     auto BehaviourSchema::GetDefaults() const -> eastl::string {
-        auto defaults{ nlohmann::json::object() };
+        auto defaults = nlohmann::json::object();
 
         for ( const auto &field: mFields ) {
             defaults[field.mName.c_str()] = nlohmann::json::parse( field.mDefault.c_str(), nullptr, false );
@@ -234,7 +234,7 @@ namespace mikoto::scripting {
 
     auto BehaviourSchema::ParseList( eastl::string_view json ) -> eastl::vector<BehaviourSchema> {
         eastl::vector<BehaviourSchema> classes{};
-        const auto document{ nlohmann::json::parse( json.begin(), json.end(), nullptr, false ) };
+        const auto document = nlohmann::json::parse( json.begin(), json.end(), nullptr, false );
 
         if ( !document.is_array() ) {
             return classes;

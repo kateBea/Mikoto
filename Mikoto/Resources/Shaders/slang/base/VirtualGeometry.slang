@@ -24,6 +24,10 @@
 // exactly one level is drawn everywhere, without the clusters knowing of each other.
 // Karis and others, "Nanite: A Deep Dive", 2021.
 // https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf
+//
+// A mesh may be made of parts: blocks, such as the branch of a tree, that stand in it many times but are stored once. What
+// identities call a group is its place among those of all parts, and behind them the mesh's own; a part says which row of
+// the table that is, and how its block's space lies in the mesh's.
 
 #pragma once
 
@@ -42,6 +46,7 @@ static const uint kVirtualNoIndex = 0xFFFFFFFFu;
 // VirtualMeshRecord::mFlags
 static const uint kVirtualUv1Bit = 1u << 0;
 static const uint kVirtualColorBit = 1u << 1;
+static const uint kVirtualUv0Bit = 1u << 2;
 
 // In a visibility identity's triangle: it names a cluster's, not one of the mesh's index buffer.
 static const uint kVirtualTriangleFlag = 1u << 31;
@@ -62,6 +67,37 @@ struct VirtualNode {
     uint mFirstChild;
     uint mChildCount;
     uint mGroup;// a leaf's
+
+    // It leads to the trees of a part's block, not to a group or nodes: mFirstChild names the part.
+    bool IsPart() {
+        return mGroup == kVirtualNoIndex && mChildCount == 0;
+    }
+};
+
+struct VirtualPart {
+    float4 mRows[3];// from the block's space to the mesh's
+    uint mFirstIdentity;
+    uint mFirstGroup;
+    uint mFirstNode;
+    uint mRootCount;
+
+    /** The row of a group in the mesh's table. */
+    uint GetRow( uint identity ) {
+        return mFirstGroup + identity - mFirstIdentity;
+    }
+
+    float4x4 GetTransform() {
+        return float4x4( mRows[0], mRows[1], mRows[2], float4( 0.0, 0.0, 0.0, 1.0 ) );
+    }
+
+    float GetScale() {
+        float3 squares = mRows[0].xyz * mRows[0].xyz + mRows[1].xyz * mRows[1].xyz + mRows[2].xyz * mRows[2].xyz;
+        return sqrt( max( squares.x, max( squares.y, squares.z ) ) );
+    }
+
+    bool IsMirrored() {
+        return dot( mRows[0].xyz, cross( mRows[1].xyz, mRows[2].xyz ) ) < 0.0;
+    }
 };
 
 struct VirtualCluster {
@@ -87,6 +123,11 @@ struct VirtualCluster {
         return ( uint3( mLayout ) >> uint3( 16, 21, 26 ) ) & 31u;
     }
 
+    // Its triangles leave out already what the material cuts away.
+    bool IsSolid() {
+        return ( mLayout >> 31 ) != 0;
+    }
+
     // Three numbers of 21 bits.
     uint3 GetOrigin() {
         const uint mask = ( 1u << 21 ) - 1;
@@ -101,10 +142,14 @@ struct VirtualMeshRecord {
     uint mRootCount;
     uint mFirstGroup;
     uint mFlags;
+    uint mFirstPart;
+    uint mFirstOwner;    // in rows of the table of parts
+    uint mPartIdentities;// identities of groups from here on are the mesh's own
+    uint mBlockGroups;   // rows before the mesh's own groups
 
     // Normal and first texture coordinates always, four bytes each.
     uint GetVertexStride() {
-        return 8 + ( ( mFlags & kVirtualUv1Bit ) != 0 ? 4 : 0 ) + ( ( mFlags & kVirtualColorBit ) != 0 ? 4 : 0 );
+        return 4 + ( ( mFlags & kVirtualUv0Bit ) != 0 ? 4 : 0 ) + ( ( mFlags & kVirtualUv1Bit ) != 0 ? 4 : 0 ) + ( ( mFlags & kVirtualColorBit ) != 0 ? 4 : 0 );
     }
 };
 
@@ -112,8 +157,40 @@ VirtualMeshRecord LoadVirtualMesh( GeometrySceneRecord scene, uint index ) {
     return LoadBufferValue<VirtualMeshRecord>( scene.mVirtualMeshes, index * sizeof( VirtualMeshRecord ) );
 }
 
-VirtualGroup LoadVirtualGroup( GeometrySceneRecord scene, VirtualMeshRecord mesh, uint group ) {
-    return LoadBufferValue<VirtualGroup>( scene.mVirtualGroups, ( mesh.mFirstGroup + group ) * sizeof( VirtualGroup ) );
+/** Which part a group belongs to; kVirtualNoIndex for the mesh's own. */
+uint FindVirtualPart( GeometrySceneRecord scene, VirtualMeshRecord mesh, uint identity ) {
+    if ( identity >= mesh.mPartIdentities ) {
+        return kVirtualNoIndex;
+    }
+
+    return LoadBufferValue<uint>( scene.mVirtualParts, mesh.mFirstOwner * sizeof( VirtualPart ) + identity * sizeof( uint ) );
+}
+
+/** A part, or the mesh itself, which is like a part that stands at its origin. */
+VirtualPart LoadVirtualPart( GeometrySceneRecord scene, VirtualMeshRecord mesh, uint part ) {
+    if ( part != kVirtualNoIndex ) {
+        return LoadBufferValue<VirtualPart>( scene.mVirtualParts, ( mesh.mFirstPart + part ) * sizeof( VirtualPart ) );
+    }
+
+    VirtualPart own;
+    own.mRows[0] = float4( 1.0, 0.0, 0.0, 0.0 );
+    own.mRows[1] = float4( 0.0, 1.0, 0.0, 0.0 );
+    own.mRows[2] = float4( 0.0, 0.0, 1.0, 0.0 );
+    own.mFirstIdentity = mesh.mPartIdentities;
+    own.mFirstGroup = mesh.mBlockGroups;
+    own.mFirstNode = 0;
+    own.mRootCount = mesh.mRootCount;
+    return own;
+}
+
+/** @param row In the mesh's table ( VirtualPart::GetRow ). */
+VirtualGroup LoadVirtualGroup( GeometrySceneRecord scene, VirtualMeshRecord mesh, uint row ) {
+    return LoadBufferValue<VirtualGroup>( scene.mVirtualGroups, ( mesh.mFirstGroup + row ) * sizeof( VirtualGroup ) );
+}
+
+/** The identity of the group that a cluster was made from: blocks count from their own first one. */
+uint GetVirtualFinerGroup( VirtualCluster cluster, VirtualPart part, uint partIndex ) {
+    return partIndex == kVirtualNoIndex ? cluster.mFinerGroup : part.mFirstIdentity + cluster.mFinerGroup;
 }
 
 VirtualNode LoadVirtualNode( GeometrySceneRecord scene, VirtualMeshRecord mesh, uint node ) {
@@ -150,19 +227,33 @@ struct VirtualClusterView {
     uint64_t mPage;// 0: none
     VirtualCluster mCluster;
     VirtualMeshRecord mMesh;
+    VirtualPart mPart;
+    uint mPartIndex;// kVirtualNoIndex: the mesh's own
 };
 
 VirtualClusterView LoadVirtualClusterView( GeometrySceneRecord scene, uint virtualMesh, uint group, uint cluster ) {
     VirtualClusterView view;
     view.mMesh = LoadVirtualMesh( scene, virtualMesh );
-    view.mPage = GetVirtualPage( scene, LoadVirtualGroup( scene, view.mMesh, group ) );
+    view.mPartIndex = FindVirtualPart( scene, view.mMesh, group );
+    view.mPart = LoadVirtualPart( scene, view.mMesh, view.mPartIndex );
+    view.mPage = GetVirtualPage( scene, LoadVirtualGroup( scene, view.mMesh, view.mPart.GetRow( group ) ) );
     view.mCluster = LoadVirtualCluster( view.mPage, cluster );
     return view;
 }
 
 /** What a cluster may be off by, in the mesh's space: nothing at the finest level. */
 float LoadVirtualClusterError( GeometrySceneRecord scene, VirtualClusterView view ) {
-    return view.mCluster.mFinerGroup == kVirtualNoIndex ? 0.0 : LoadVirtualGroup( scene, view.mMesh, view.mCluster.mFinerGroup ).mError;
+    if ( view.mCluster.mFinerGroup == kVirtualNoIndex ) {
+        return 0.0;
+    }
+
+    uint finer = GetVirtualFinerGroup( view.mCluster, view.mPart, view.mPartIndex );
+    VirtualPart part = view.mPart;
+    if ( finer < view.mMesh.mPartIdentities && view.mPartIndex == kVirtualNoIndex ) {
+        part = LoadVirtualPart( scene, view.mMesh, FindVirtualPart( scene, view.mMesh, finer ) );
+    }
+
+    return LoadVirtualGroup( scene, view.mMesh, part.GetRow( finer ) ).mError * part.GetScale();
 }
 
 float3 LoadVirtualPosition( VirtualClusterView view, uint vertex ) {
@@ -179,7 +270,8 @@ float3 LoadVirtualPosition( VirtualClusterView view, uint vertex ) {
     }
 
     uint3 offset = uint3( uint( number ), uint( number >> bits.x ), uint( number >> ( bits.x + bits.y ) ) ) & ( ( uint3( 1 ) << bits ) - 1 );
-    return view.mMesh.mGridOrigin + float3( view.mCluster.GetOrigin() + offset ) * view.mMesh.mGridStep;
+    float3 position = view.mMesh.mGridOrigin + float3( view.mCluster.GetOrigin() + offset ) * view.mMesh.mGridStep;
+    return view.mPartIndex == kVirtualNoIndex ? position : mul( view.mPart.GetTransform(), float4( position, 1.0 ) ).xyz;
 }
 
 // Three bytes that need not start at a word.
@@ -195,7 +287,8 @@ uint3 LoadVirtualTriangle( VirtualClusterView view, uint triangle ) {
         corners |= words.y << ( 32 - shift );
     }
 
-    return uint3( corners, corners >> 8, corners >> 16 ) & 0xFFu;
+    uint3 found = uint3( corners, corners >> 8, corners >> 16 ) & 0xFFu;
+    return view.mPartIndex != kVirtualNoIndex && view.mPart.IsMirrored() ? found.xzy : found;
 }
 
 // Out of the octahedron: Meyer and others, "On Floating-Point Normal Vectors", 2010.
@@ -218,12 +311,28 @@ struct VirtualAttributes {
 
 VirtualAttributes LoadVirtualAttributes( VirtualClusterView view, uint vertex ) {
     uint place = view.mCluster.mVertices + vertex * view.mMesh.GetVertexStride();
-    uint2 first = LoadBufferValue<uint2>( view.mPage, place );
-    place += 8;
+    uint normal = LoadBufferValue<uint>( view.mPage, place );
+    place += 4;
 
     VirtualAttributes attributes;
-    attributes.mNormal = UnpackVirtualNormal( first.x );
-    attributes.mUv0 = view.mCluster.mUv0.xy + float2( first.y & 0xFFFFu, first.y >> 16 ) / 65535.0 * view.mCluster.mUv0.zw;
+    attributes.mNormal = UnpackVirtualNormal( normal );
+    if ( view.mPartIndex != kVirtualNoIndex ) {
+        // The inverse transpose, but for its length.
+        float3 x = view.mPart.mRows[0].xyz;
+        float3 y = view.mPart.mRows[1].xyz;
+        float3 z = view.mPart.mRows[2].xyz;
+        float3 turned = float3( dot( cross( y, z ), attributes.mNormal ), dot( cross( z, x ), attributes.mNormal ), dot( cross( x, y ), attributes.mNormal ) );
+        attributes.mNormal = normalize( view.mPart.IsMirrored() ? -turned : turned );
+    }
+
+    attributes.mUv0 = float2( 0.0 );
+
+    if ( ( view.mMesh.mFlags & kVirtualUv0Bit ) != 0 ) {
+        uint packed = LoadBufferValue<uint>( view.mPage, place );
+        attributes.mUv0 = view.mCluster.mUv0.xy + float2( packed & 0xFFFFu, packed >> 16 ) / 65535.0 * view.mCluster.mUv0.zw;
+        place += 4;
+    }
+
     attributes.mUv1 = attributes.mUv0;
     attributes.mColor = float4( 1.0 );
 

@@ -1170,6 +1170,7 @@ namespace mikoto::renderer {
 
     auto FrameGraph::CullUnusedPasses() -> void {
         MKT_BEGIN_PROFILER();
+
         const auto &order{ mNodeControl->mPassOrder };
         const core::u32 previousCulled{ mCulledPassCount };
 

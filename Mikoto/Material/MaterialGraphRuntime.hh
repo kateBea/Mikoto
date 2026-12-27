@@ -73,7 +73,7 @@ namespace mikoto::material {
         eEmissionColor,
         eOpacity,
         eNormal,
-        eDensity,
+        eDensity, /**< in a volume; in a surface, how much of it is an iris under the coat */
         eCoatWeight,
         eFuzzWeight,
         eTransmissionWeight,

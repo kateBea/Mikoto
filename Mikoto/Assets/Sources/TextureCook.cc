@@ -576,7 +576,7 @@ namespace mikoto::asset {
 
     static auto GetCachedTexture( const filesystem::Path &source, const TextureKind kind ) -> CachedTexture {
         const auto native{ source.GetPathTyped<fs::path>() };
-        const auto modified{ fs::last_write_time( native ).time_since_epoch().count() };
+        const auto modified{ filesystem::CacheDirectories::GetRoots().mIsSealed ? 0 : fs::last_write_time( native ).time_since_epoch().count() };
         const auto file{ [&]( const eastl::string_view quality ) {
             return filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eTextures, source,
                 string::Format( ".{}{}.ktx2", GetKindName( kind ), quality ) );
@@ -671,7 +671,12 @@ namespace mikoto::asset {
         return image;
     }
 
-    auto RefineTextureImage( const filesystem::Path &source, const TextureKind kind ) -> void {
+    auto IsTextureCooked( const filesystem::Path &source, const TextureKind kind ) -> bool {
+        const auto cached{ GetCachedTexture( source, kind ) };
+        return cached.mFinal.Exists() || cached.mPreview.Exists();
+    }
+
+    auto RefineTextureImage( const filesystem::Path &source, const TextureKind kind, const EncodeQuality quality ) -> void {
         MKT_BEGIN_PROFILER();
         const auto cached{ GetCachedTexture( source, kind ) };
 
@@ -682,6 +687,7 @@ namespace mikoto::asset {
         WriteCachedTexture( cached.mFinal, CookTexture( {
             .mSource = DecodeSource( source, kind ),
             .mKind = kind,
+            .mQuality = quality,
         } ), cached.mStamp );
 
         std::error_code ignored{};

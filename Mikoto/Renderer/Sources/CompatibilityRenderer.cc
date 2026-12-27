@@ -93,6 +93,8 @@ namespace mikoto::renderer {
         return GraphKey{
             .mSize = { width, height },
             .mShadowResolution = CompatibilityShadowModule::GetResolution( mSettings.mShadowQuality ),
+            // The only smoothing there is here, so it stands in for all the others.
+            .mSmaa = mSettings.mAntiAliasing != AntiAliasing::eNone,
             .mAberration = mSettings.mChromaticAberration.IsActive(),
         };
     }
@@ -115,6 +117,7 @@ namespace mikoto::renderer {
         mTargets = CompatibilityTargets{
             .mSize = { .mWidth = key.mSize.x, .mHeight = key.mSize.y },
             .mShadowResolution = key.mShadowResolution,
+            .mSmaaEnabled = key.mSmaa,
             .mAberrationEnabled = key.mAberration,
         };
 
@@ -230,7 +233,7 @@ namespace mikoto::renderer {
             scene->UpdateStreamingView( this, *camera, false );
             auto &selection{ passes.mSelection.GetSelection() };
             auto &outlines{ passes.mSelection.GetSceneOutlines() };
-            selection.SetSelection( scene, view.mSelection, { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth } );
+            selection.SetSelection( scene, view.mSelection, { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth, .mFade = mSettings.mSelectionOutlineFade } );
             outlines.SetComponents( scene );
             passes.mGeometry.SetLevelsOfDetail( mSettings.mLodError, { mTargets.mSize.mWidth, mTargets.mSize.mHeight } );
             passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, selection, outlines, passes.mMeshes );

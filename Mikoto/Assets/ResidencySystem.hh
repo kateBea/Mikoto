@@ -28,6 +28,7 @@
 #include <Assets/AssetTexture.hh>
 #include <Assets/AssetLoadRegistry.hh>
 
+#include <Renderer/Core/MemoryShares.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
 namespace mikoto::asset {
@@ -58,8 +59,8 @@ namespace mikoto::asset {
      * Decides what is in graphics memory. Streamed textures start small, grow when a view asks for
      * more ( Texture::Request ) and stay large until the memory is needed.
      *
-     * The budget is what the graphics card has free, less a reserve. When the picture asks for more,
-     * the largest textures give up their first level, then the next largest, until it fits.
+     * The budget is what the MemoryShares give. When the picture asks for more, the largest textures
+     * give up their first level, then the next largest, until it fits.
      */
     class ResidencySystem final {
     public:
@@ -67,7 +68,7 @@ namespace mikoto::asset {
         static constexpr core::u32 kFirstSize{ 256 };
 
     public:
-        explicit ResidencySystem( renderer::rhi::IGpuDevice &device );
+        ResidencySystem( renderer::rhi::IGpuDevice &device, renderer::MemoryShares &shares );
 
         /** Waits for the loads that already run. */
         auto Shutdown() -> void;
@@ -82,9 +83,6 @@ namespace mikoto::asset {
 
         /** Whether a texture is as large as it may get for a size, or can't be read any larger. */
         MKT_NODISCARD auto IsSettled( const Texture &texture, core::u32 size ) const -> bool;
-
-        /** Whether what is free no longer covers the reserve. */
-        MKT_NODISCARD auto IsMemoryShort() const -> bool;
 
         /** Whether textures can be streamed on this device at all. */
         MKT_NODISCARD auto CanStream() const -> bool;
@@ -104,6 +102,12 @@ namespace mikoto::asset {
             core::u32 mFirstLevel{};
         };
 
+        /** A texture that will start at another level. Its load keeps it alive. */
+        struct Pending {
+            const Texture *mTexture{};
+            core::u32 mFirstLevel{};
+        };
+
         /** A texture whose load failed, left alone for a while. */
         struct Failure {
             const Texture *mTexture{};
@@ -119,32 +123,40 @@ namespace mikoto::asset {
 
     private:
         // [Internal usage]
+        /** @return Whether something new came from the workers, so that there is room for the next one. */
         auto TakeArrivals() -> bool;
-        auto MeasureMemory() -> void;
+
+        /** Many at once: every material that has a new texture is packed again, and path tracing starts over. */
+        auto ApplyArrivals() -> void;
         auto LimitSizes( const eastl::vector<core::Ref<Texture>> &textures ) -> void;
         auto Plan( const eastl::vector<core::Ref<Texture>> &textures ) -> void;
         auto Load( const Change &change ) -> void;
 
         MKT_NODISCARD auto HasFailed( const Texture &texture ) const -> bool;
-        MKT_NODISCARD auto CanLoad( const Texture &texture ) const -> bool;
+        MKT_NODISCARD auto IsLoading( const Texture &texture ) const -> bool;
+
+        /** What the textures take, those that are about to be replaced among them. */
+        MKT_NODISCARD auto GetHeldBytes() const -> core::usize;
+
+        /** What the textures will take once all loads are applied. */
+        MKT_NODISCARD auto GetComingBytes() const -> core::usize;
         MKT_NODISCARD auto IsWithinBudget( core::usize bytes ) const -> bool;
         MKT_NODISCARD auto GetWantedLevel( const Texture &texture, core::u32 largestSize ) const -> core::u32;
         MKT_NODISCARD auto GetWantedBytes( const eastl::vector<core::Ref<Texture>> &textures, core::u32 largestSize ) const -> core::usize;
 
     private:
         renderer::rhi::IGpuDevice *mDevice{};
+        renderer::MemoryShares *mShares{};
         ResidencySettings mSettings{};
         ResidencyStatistics mStatistics{};
 
-        core::usize mFreeBytes{};
-        core::usize mReserveBytes{};
-
+        Clock::time_point mLastApplied{};
         Clock::time_point mLastPlan{};
         Clock::time_point mLastAging{};
 
-        // Only compared with textures that exist.
-        eastl::vector<const Texture *> mLoading{};
-        eastl::vector<Failure> mFailures{};
+        eastl::vector<Pending> mLoading{}; /**< until they are applied */
+        eastl::vector<Failure> mFailures{}; /**< only compared with textures that exist */
+        eastl::vector<Arrival> mReady{}; /**< to be applied */
 
         // What workers hand back.
         std::mutex mMutex{};

@@ -264,6 +264,7 @@ namespace mikoto::renderer::rhi {
     struct GraphicsPipelineDescription {
         bool mEnableDepthTest{ true };
         bool mEnableDepthWrite{ true };
+        bool mEnableDepthClamp{ false }; /**< nothing is cut off at the near and far planes ( SetDepthClamp ) */
         bool mEnableStencilTest{ false };
 
         BlendState mAlphaBlendState{};
@@ -324,6 +325,9 @@ namespace mikoto::renderer::rhi {
         auto SetDepthTest( bool value ) -> GraphicsPipelineDescription&;
 
         auto SetDepthWrite( bool value ) -> GraphicsPipelineDescription&;
+
+        /** Draws what lies in front of the near plane or behind the far one at that plane's depth, instead of cutting it off. */
+        auto SetDepthClamp( bool value ) -> GraphicsPipelineDescription&;
 
         auto SetDepthFormat( Format format ) -> GraphicsPipelineDescription&;
 

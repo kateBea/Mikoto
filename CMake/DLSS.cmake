@@ -1,5 +1,6 @@
 # NVIDIA NGX / DLSS SDK, pinned independently of the reference renderer.
-# Download only the Vulkan headers, static CRT libraries and RR runtime for x64.
+# Download only the headers, the static CRT libraries and the x64 runtimes of Ray
+# Reconstruction ( nvngx_dlssd ) and DLAA ( nvngx_dlss ).
 include("${CMAKE_CURRENT_LIST_DIR}/Download.cmake")
 
 set(MIKOTO_DLSS_SDK_ROOT "" CACHE PATH "Use an existing NVIDIA DLSS SDK instead of downloading it")
@@ -39,6 +40,7 @@ if(MIKOTO_ENABLE_DLSS AND WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
         mikoto_download_dlss_file("lib/Windows_x86_64/x64/nvsdk_ngx_s.lib" "7b9a5239c1145af5f645ab472aa066f9ea79db36ac819562312aae69d65f3765")
         mikoto_download_dlss_file("lib/Windows_x86_64/x64/nvsdk_ngx_s_dbg.lib" "d4beb60cfd83468ea1f58ac885c3e826011a1199e358ba159e7fa0604ace290e")
         mikoto_download_dlss_file("lib/Windows_x86_64/rel/nvngx_dlssd.dll" "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee")
+        mikoto_download_dlss_file("lib/Windows_x86_64/rel/nvngx_dlss.dll" "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e")
     endif()
     add_library(mikoto-dlss INTERFACE)
     target_include_directories(mikoto-dlss INTERFACE "${MIKOTO_DLSS_SDK_ROOT}/include")
@@ -49,7 +51,8 @@ if(MIKOTO_ENABLE_DLSS AND WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
     target_link_libraries(Mikoto PRIVATE mikoto-dlss)
     target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_DLSS=1)
     set_property(TARGET Mikoto PROPERTY MIKOTO_DLSS_RUNTIME
-        "${MIKOTO_DLSS_SDK_ROOT}/lib/Windows_x86_64/rel/nvngx_dlssd.dll")
+        "${MIKOTO_DLSS_SDK_ROOT}/lib/Windows_x86_64/rel/nvngx_dlssd.dll"
+        "${MIKOTO_DLSS_SDK_ROOT}/lib/Windows_x86_64/rel/nvngx_dlss.dll")
     set_property(TARGET Mikoto PROPERTY MIKOTO_DLSS_LICENSE "${MIKOTO_DLSS_SDK_ROOT}/LICENSE.txt")
 else()
     target_compile_definitions(Mikoto PUBLIC MIKOTO_ENABLE_DLSS=0)

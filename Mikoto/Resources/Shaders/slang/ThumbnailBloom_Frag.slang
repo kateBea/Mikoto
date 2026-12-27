@@ -15,6 +15,9 @@
 #include "base/Thumbnail_Helpers.slang"
 #include "base/Bloom_Helpers.slang"
 
+// Previews show their lamps as bright as they are.
+static const float kBrightestThumbnail = 65504.0;
+
 [shader( "fragment" )]
 float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     PreviewScene scene = ( ( BufferReference<PreviewScene> )preview.mScene )[0];
@@ -24,7 +27,7 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     float3 color;
     if ( preview.mMode == 4 ) {
         color = BloomDownsample( previewTextures[preview.mColor], previewSamplers[preview.mClampSampler], uv,
-                                 scene.mBloom.x, preview.mDrawIndex == 0 );
+                                 scene.mBloom.x, kBrightestThumbnail, preview.mDrawIndex == 0 );
     } else {
         color = BloomUpsample( previewTextures[preview.mColor], previewTextures[preview.mBloom],
                                previewSamplers[preview.mClampSampler], uv, scene.mBloom.z, scene.mBloom.w );

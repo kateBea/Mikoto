@@ -45,6 +45,7 @@
 
 #include <Panels/LightingPanel.hh>
 
+#include <Application/LightSourceWidgets.hh>
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
@@ -252,12 +253,7 @@ namespace mikoto::editor {
 
         if ( environment ) {
             ImGui::BeginDisabled( source != static_cast<core::i32>( scene::EnvironmentLightingSource::eEnvironmentMap ) );
-            core::f32 strength{ environment->GetAmbientScale() };
-
-            if ( ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_ibl_strength", "IBL strength" ) ).c_str(), &strength, 0.0f, 10.0f, "%.2f" ) ) {
-                environment->SetAmbientScale( strength );
-            }
-
+            ( void )DrawSkyIlluminance( *environment );
             ImGui::EndDisabled();
         }
 

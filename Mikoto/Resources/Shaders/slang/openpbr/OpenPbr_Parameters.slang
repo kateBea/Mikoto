@@ -68,6 +68,8 @@ struct OpenPbrPoint {
     float3 mFuzzColor;
     float mFuzzRoughness;
 
+    float mIrisWeight;// not OpenPBR's: an iris under the coat ( GetIrisLight )
+
     float mThinFilmWeight;
     float mThinFilmThickness;// micrometres
     float mThinFilmIor;
@@ -104,12 +106,14 @@ OpenPbrPoint ResolveOpenPbrPoint<T : IMaterialTextures>( MaterialParameters mate
     float4 packed = textures.Sample( MaterialMapMetalnessRoughness, GetMaterialTexture( material, MaterialMapMetalnessRoughness ) );
     float metalness = textures.Sample( MaterialMapMetalness, GetMaterialTexture( material, MaterialMapMetalness ) ).r;
     float roughness = textures.Sample( MaterialMapRoughness, GetMaterialTexture( material, MaterialMapRoughness ) ).r;
-    p.mMetalness = saturate( material.mSurface.x * packed.b * metalness );
-    p.mSpecularRoughness = saturate( material.mSurface.y * packed.g * roughness );
+    float2 roughnessMetalness = ( material.mFlags.y & MaterialRoughnessInRedBit ) != 0 ? packed.rg : packed.gb;
+    p.mMetalness = saturate( material.mSurface.x * roughnessMetalness.y * metalness );
+    p.mSpecularRoughness = saturate( material.mSurface.y * roughnessMetalness.x * roughness );
     p.mSpecularIor = material.mSurface.z;
     p.mDiffuseRoughness = saturate( material.mSurface.w );
 
-    p.mSpecularWeight = max( material.mSpecularColorWeight.w * textures.Sample( MaterialMapSpecularWeight, GetMaterialTexture( material, MaterialMapSpecularWeight ) ).a, 0.0 );
+    float4 specular = textures.Sample( MaterialMapSpecularWeight, GetMaterialTexture( material, MaterialMapSpecularWeight ) );
+    p.mSpecularWeight = max( material.mSpecularColorWeight.w * ( ( material.mFlags.y & MaterialSpecularInRedBit ) != 0 ? specular.r : specular.a ), 0.0 );
     p.mSpecularColor = material.mSpecularColorWeight.rgb *
                        GetMaterialMapColor( material, MaterialMapSpecularColor, textures.Sample( MaterialMapSpecularColor, GetMaterialTexture( material, MaterialMapSpecularColor ) ).rgb );
     p.mSpecularAnisotropy = layers.mAnisotropy.x;
@@ -129,6 +133,7 @@ OpenPbrPoint ResolveOpenPbrPoint<T : IMaterialTextures>( MaterialParameters mate
     p.mFuzzColor = layers.mFuzzColorWeight.rgb * GetMaterialMapColor( material, MaterialMapFuzzColor, textures.Sample( MaterialMapFuzzColor, GetMaterialTexture( material, MaterialMapFuzzColor ) ).rgb );
     p.mFuzzRoughness = saturate( layers.mFuzzFilm.x * textures.Sample( MaterialMapFuzzRoughness, GetMaterialTexture( material, MaterialMapFuzzRoughness ) ).a );
 
+    p.mIrisWeight = 0.0;
     p.mThinFilmWeight = layers.mFuzzFilm.y;
     p.mThinFilmThickness = layers.mFuzzFilm.z * textures.Sample( MaterialMapThinFilmThickness, GetMaterialTexture( material, MaterialMapThinFilmThickness ) ).g;
     p.mThinFilmIor = layers.mFuzzFilm.w;
@@ -137,6 +142,10 @@ OpenPbrPoint ResolveOpenPbrPoint<T : IMaterialTextures>( MaterialParameters mate
                                       textures.Sample( MaterialMapTransmissionWeight, GetMaterialTexture( material, MaterialMapTransmissionWeight ) ).r );
     p.mTransmissionColor = volume.mTransmissionColorWeight.rgb;
     p.mTransmissionDepth = volume.mTransmission.x;
+    // With a depth, the color is the inside's, which no texture reaches.
+    if ( HasOpenPbrFeature( material, OpenPbrFeatureTintedTransmission ) && p.mTransmissionDepth <= 0.0 ) {
+        p.mTransmissionColor *= p.mBaseColor;
+    }
     p.mTransmissionScatterAnisotropy = volume.mTransmission.y;
     p.mDispersionScale = volume.mTransmission.z;
     p.mAbbeNumber = volume.mTransmission.w;
@@ -194,6 +203,9 @@ void ApplyOpenPbrGraph( inout OpenPbrPoint p, MaterialGraphResult graph ) {
     }
     if ( ( graph.mMask & GraphSubsurfaceWeight ) != 0 ) {
         p.mSubsurfaceWeight = saturate( graph.mLobes.z );
+    }
+    if ( ( graph.mMask & GraphIrisWeight ) != 0 ) {
+        p.mIrisWeight = saturate( graph.mSurface.w );
     }
     if ( ( graph.mMask & GraphFuzzColor ) != 0 ) {
         p.mFuzzColor = saturate( graph.mFuzzColor.rgb );

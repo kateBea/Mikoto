@@ -601,7 +601,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetBlendEnable( true )
             .SetAlphaBlendState( blend )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "CloudsLightning_Vert.slang", FGStageType::eVertex )
             .PushShader( "CloudsLightning_Frag.slang", FGStageType::ePixel ) ) };
 

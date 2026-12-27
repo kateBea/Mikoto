@@ -40,6 +40,8 @@
 
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
+#include <Text/LocalizationService.hh>
+
 #include <Ui/MarkdownElement.hh>
 #include <Ui/RmlUiService.hh>
 #include <Ui/UiDocumentSystem.hh>
@@ -435,6 +437,8 @@ namespace mikoto::ui {
         Rml::Shutdown();
         mRenderInterface->Clear();
 
+        mFontLanguage = {};
+        mHasLanguageFont = false;
         mDebuggerReady = false;
         mIsInitialized = false;
     }
@@ -710,6 +714,28 @@ namespace mikoto::ui {
         return type == "text" || type == "password";
     }
 
+    auto RmlUiService::LoadLanguageFont() -> void {
+        const auto language{ text::GetCurrentLanguageCode() };
+
+        if ( language == mFontLanguage ) {
+            return;
+        }
+
+        mFontLanguage = language;
+
+        const auto path{ text::FindSystemFont() };
+
+        if ( mHasLanguageFont || path.IsEmpty() ) {
+            return;
+        }
+
+        mHasLanguageFont = Rml::LoadFontFace( path.GetC_Str(), true );
+
+        if ( !mHasLanguageFont ) {
+            MKT_CORE_LOGGER_WARN( "UI: could not load the font '{}'.", path.GetC_Str() );
+        }
+    }
+
     auto RmlUiService::UpdateInterfaces() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -721,6 +747,7 @@ namespace mikoto::ui {
 
         mUpdatedFrame = frameIndex;
         mRenderInterface->CollectReleased( frameIndex );
+        LoadLanguageFont();
 
         if ( mHotReload ) {
             ReloadChangedDocuments();

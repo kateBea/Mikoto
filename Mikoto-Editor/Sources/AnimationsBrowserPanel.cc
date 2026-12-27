@@ -176,11 +176,11 @@ namespace mikoto::editor {
             mImportTargetAnimator = GetActorAnimatorID( *mImportTargetWorld, targetActor );
         }
         mExistingAsset = existing;
+        mMakeProjectLocal = existing.IsEmpty();
         if ( existing.IsEmpty() ) {
             const auto skeletonModel{ mImport.mSkeletonModel };
             const auto rigIndex{ mImport.mRigIndex };
             mImport = {};
-            mMakeProjectLocal = false;
             mImport.mSource = source;
             mImport.mSkeletonModel = skeletonModel;
             mImport.mRigIndex = rigIndex;

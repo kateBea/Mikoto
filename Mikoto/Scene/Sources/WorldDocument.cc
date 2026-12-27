@@ -15,6 +15,7 @@
 // World's documents: writing scenes, prefabs and streamed cells, loading them, and duplicating
 // actors. Components come from ComponentSerializers; this file keeps the hierarchy and the settings.
 
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -52,6 +53,7 @@
 #include <Scene/ComponentSerializer.hh>
 #include <Scene/SceneSettingsSerializer.hh>
 #include <Scene/World.hh>
+#include <Scene/WorldTextWriter.hh>
 #include <Scene/YamlTypes.hh>
 
 namespace mikoto::scene {
@@ -91,10 +93,10 @@ namespace mikoto::scene {
         "VideoMaterialPath",
     };
 
-    // A material kept in memory with a prefab, not a file.
-    static constexpr std::string_view kRetainedMaterialPrefix{ "@material:" };
+    // How long a scene is written at a time when nothing waits for it.
+    static constexpr std::chrono::milliseconds kSceneWriteSlice{ 1'000 };
 
-    // One actor's record: its type, id and components, then its children's records.
+    // An actor's record with all those below it.
     static auto SerializeActor( YAML::Emitter &emitter, const Actor *root, const World &world, ActorMaterialTable &materials, ActorMaterialFiles &materialFiles ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -102,30 +104,14 @@ namespace mikoto::scene {
             return;
         }
 
-        emitter << YAML::BeginMap;
-        emitter << YAML::Key << "Type" << YAML::Value << static_cast<int>( root->GetType() );
-
-        // Document references are remapped to fresh runtime GUIDs on load.
-        emitter << YAML::Key << "ID" << YAML::Value << root->GetComponent<TagComponent>().GetGuid();
-
         ComponentWriter writer{ .mWorld = world, .mActor = *root, .mOutput = emitter, .mMaterialFiles = materialFiles, .mMaterials = materials };
-
-        for ( const auto &serializer: ComponentSerializers::Get().GetFileOrder() ) {
-            if ( serializer.mHas && serializer.mHas( world, *root ) ) {
-                emitter << YAML::Key << serializer.mKey.data() << YAML::Value;
-                serializer.mWrite( writer );
-            }
-        }
-
-        // The hierarchy is stored by nesting, not as a component.
-        emitter << YAML::Key << "Children" << YAML::Value << YAML::BeginSeq;
+        OpenActorRecord( writer );
 
         for ( const auto childID: root->GetComponent<RelationComponent>().GetChildren() ) {
             SerializeActor( emitter, world.FindByID( childID ), world, materials, materialFiles );
         }
 
-        emitter << YAML::EndSeq;
-        emitter << YAML::EndMap;
+        CloseActorRecord( emitter );
     }
 
     auto World::ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void {
@@ -154,7 +140,7 @@ namespace mikoto::scene {
                     if ( IsAssetPathKey( key.c_str() ) ) {
                         const auto text{ entry.second.as<std::string>( "" ) };
 
-                        if ( text.empty() || text.starts_with( kRetainedMaterialPrefix ) ) {
+                        if ( text.empty() || text.starts_with( ActorMaterialFiles::kRetainedPrefix ) ) {
                             continue;
                         }
 
@@ -207,12 +193,14 @@ namespace mikoto::scene {
 
     auto World::SerializeText( const filesystem::Path &filename, bool copyMaterials ) const -> eastl::string {
         MKT_BEGIN_PROFILER();
-        const WorldPreviewPause pause{ *this };
-        YAML::Emitter emitter{};
-        ActorMaterialFiles materialFiles{ filename, copyMaterials };
-        ActorMaterialTable materials{};
+        WorldTextWriter writer{ *this, filename, copyMaterials };
 
-        emitter << YAML::BeginMap;
+        while ( !writer.Write( kSceneWriteSlice ) ) {}
+
+        return writer.GetText();
+    }
+
+    auto World::SerializeSettings( YAML::Emitter &emitter ) const -> void {
         emitter << YAML::Key << "Version" << YAML::Value << kSceneDocumentVersion;
 
         emitter << YAML::Key << "Scene" << YAML::Value << GetName().data();
@@ -225,24 +213,6 @@ namespace mikoto::scene {
         emitter << YAML::Key << "Physics" << YAML::Value;
         SerializePhysicsSettings( emitter, mPhysicsSettings );
         SerializeGameRules( emitter, mGameRules );
-        emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
-
-        for ( const auto &root: mRootEntities ) {
-            if ( !root->HasComponent<TemporaryComponent>() ) {
-                SerializeActor( emitter, root, *this, materials, materialFiles );
-            }
-        }
-
-        emitter << YAML::EndSeq;
-        emitter << YAML::Key << "Materials" << YAML::Value << materials.mReferences;
-        emitter << YAML::EndMap;
-
-        auto document{ YAML::Load( emitter.c_str() ) };
-        ConvertSceneAssetPaths( document, filename, true );
-        document["RelativeAssetPaths"] = true;
-        YAML::Emitter output;
-        output << document;
-        return eastl::string{ output.c_str() };
     }
 
     auto World::Serialize( filesystem::FileHandle file ) const -> void {
@@ -1011,8 +981,8 @@ namespace mikoto::scene {
                     if ( key == "MaterialPath" ) {
                         const auto text{ entry.second.as<std::string>() };
 
-                        if ( text.starts_with( kRetainedMaterialPrefix ) ) {
-                            const auto index{ std::stoull( text.substr( kRetainedMaterialPrefix.size() ) ) };
+                        if ( text.starts_with( ActorMaterialFiles::kRetainedPrefix ) ) {
+                            const auto index{ std::stoull( text.substr( ActorMaterialFiles::kRetainedPrefix.size() ) ) };
 
                             if ( index >= mMaterials.size() ) {
                                 MKT_THROW_RUNTIME_ERROR( "Missing retained prefab material." );

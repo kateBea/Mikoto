@@ -71,6 +71,7 @@ namespace mikoto::renderer {
 
         info.mFlags.x = core::as<core::u32>( source.GetModel() );
         info.mFlags.y = ( source.IsDoubleSided() ? kMaterialDoubleSidedBit : 0u ) | ( source.IsBloomy() ? kMaterialBloomBit : 0u ) |
+                        ( source.DoesEmissionFollowExposure() ? kMaterialEmissionFollowsExposureBit : 0u ) |
                         ( source.IsTransparent() && source.IsDrawnAfterDepthOfField() ? kMaterialAfterDepthOfFieldBit : 0u ) |
                         ( material::kDecalChannelsAll & ~source.GetDecalChannels() ) << kMaterialDecalRefusedShift;
         info.mFlags.w = source.GetFeatures();
@@ -173,6 +174,23 @@ namespace mikoto::renderer {
         return format.mIsSRGB || format.mKind == rhi::FormatKind::Float;
     }
 
+    // Compressed with one or two channels, a texture can't keep glTF's layout, so its values come first.
+    auto GetTextureChannelBits( const material::SurfaceMaterial &source ) -> core::u32 {
+        const auto &roughness{ source.GetTexture( material::MapType::eMetalnessRoughness ) };
+        const auto &specular{ source.GetTexture( material::MapType::eSpecularWeight ) };
+        core::u32 bits{};
+
+        if ( roughness && !rhi::GetFormatInfo( roughness->GetFormat() ).mHasBlue ) {
+            bits |= kMaterialRoughnessInRedBit;
+        }
+
+        if ( specular && !rhi::GetFormatInfo( specular->GetFormat() ).mHasAlpha ) {
+            bits |= kMaterialSpecularInRedBit;
+        }
+
+        return bits;
+    }
+
     auto ApplyVideoMaterial( MeshMaterialInfo &info, const VideoMaterialPacking &video ) -> void {
         using material::MapType;
         using material::VideoDisplayLook;
@@ -199,7 +217,7 @@ namespace mikoto::renderer {
 
             replaceMap( MapType::eEmission );
             info.mEmission = { color * LuminanceToShader( glm::max( material.mLuminance, 0.0f ) ) * ( frame ? video.mFade : 1.0f ), info.mEmission.w };
-            info.mFlags.y |= kMaterialBloomBit;
+            info.mFlags.y = ( info.mFlags.y | kMaterialBloomBit ) & ~kMaterialEmissionFollowsExposureBit;
             info.mFlags.w |= material::kOpenPbrFeatureEmission;
         }
 

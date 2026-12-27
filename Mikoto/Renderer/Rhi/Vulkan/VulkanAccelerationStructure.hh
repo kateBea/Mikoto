@@ -92,6 +92,7 @@ namespace mikoto::renderer::vulkan {
         // Build description consumed when the command list records Build().
         VkAccelerationStructureGeometryKHR mGeometryDescription{};
         VkAccelerationStructureTrianglesOpacityMicromapEXT mOpacityMicromapLink{};
+        VkAccelerationStructureGeometryLinearSweptSpheresDataNV mTubes{};
         VkAccelerationStructureBuildGeometryInfoKHR mBuildGeometryInfo{};
         VkAccelerationStructureBuildRangeInfoKHR mBuildRangeInfo{};
 

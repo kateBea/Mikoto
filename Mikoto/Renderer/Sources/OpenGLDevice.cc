@@ -842,6 +842,10 @@ namespace mikoto::renderer::opengl {
         }
     }
 
+    auto Device::SavePipelines() -> void {
+        // The driver keeps its own.
+    }
+
     auto Device::WaitIdle() -> void {
         MakeCurrent();
         mState->RequireOwner();

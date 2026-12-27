@@ -17,6 +17,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Denoising/DlssDenoiser.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 
 #include <Scene/Camera.hh>
@@ -125,7 +126,7 @@ namespace mikoto::renderer {
             .SetName( "DLSS_Output" )
             .SetWidth( frame.mOutputSize.x )
             .SetHeight( frame.mOutputSize.y )
-            .SetFormat( Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
 
         state.mDenoiser = graph.Create( FGDenoiserDescription{}

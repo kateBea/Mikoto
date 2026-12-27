@@ -153,7 +153,7 @@ namespace mikoto::renderer::vulkan {
         // Discover optional NGX instance extensions before vkCreateInstance.
         // Unsupported installations retain the ordinary Vulkan rendering path.
         core::u32 availableCount{};
-        const auto dlss{ DlssContext::GetRequiredInstanceExtensions() };
+        const auto dlss{ GetDlssInstanceExtensions() };
         MKT_VK_CHECK( vkEnumerateInstanceExtensionProperties( nullptr, &availableCount, nullptr ) );
 
         eastl::vector<VkExtensionProperties> available( availableCount );
@@ -384,6 +384,12 @@ namespace mikoto::renderer::vulkan {
             supported |= GpuFeatureSupportFlagsBits::PartitionedTopLevels;
         }
 
+        // Pipelines say that they trace tubes with a flag that needs the second extension.
+        if ( accelerationStructures && IsExtensionAvailable( VK_NV_RAY_TRACING_LINEAR_SWEPT_SPHERES_EXTENSION_NAME ) && mTubeFeatures.linearSweptSpheres &&
+             IsExtensionAvailable( VK_KHR_MAINTENANCE_5_EXTENSION_NAME ) && mMaintenance5Features.maintenance5 ) {
+            supported |= GpuFeatureSupportFlagsBits::RayTracingTubes;
+        }
+
         if ( IsExtensionAvailable( VK_EXT_MESH_SHADER_EXTENSION_NAME ) && mMeshFeatures.meshShader ) {
             supported |= GpuFeatureSupportFlagsBits::MeshShaders;
             if ( mMeshFeatures.taskShader ) {
@@ -509,6 +515,16 @@ namespace mikoto::renderer::vulkan {
                 physicalDevice.mFeatures13.pNext = &physicalDevice.mPartitionFeatures;
             }
 
+            if ( physicalDevice.IsExtensionAvailable( VK_NV_RAY_TRACING_LINEAR_SWEPT_SPHERES_EXTENSION_NAME ) ) {
+                physicalDevice.mTubeFeatures.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = &physicalDevice.mTubeFeatures;
+            }
+
+            if ( physicalDevice.IsExtensionAvailable( VK_KHR_MAINTENANCE_5_EXTENSION_NAME ) ) {
+                physicalDevice.mMaintenance5Features.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = &physicalDevice.mMaintenance5Features;
+            }
+
             vkGetPhysicalDeviceFeatures2( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mFeatures2 ) );
             physicalDevice.mFeatures = physicalDevice.mFeatures2.features;
 
@@ -526,6 +542,8 @@ namespace mikoto::renderer::vulkan {
             physicalDevice.mMicromapFeatures.pNext = nullptr;
             physicalDevice.mClusterFeatures.pNext = nullptr;
             physicalDevice.mPartitionFeatures.pNext = nullptr;
+            physicalDevice.mTubeFeatures.pNext = nullptr;
+            physicalDevice.mMaintenance5Features.pNext = nullptr;
 
             // Adapter identity, limits and memory heaps are also independent of requests.
             vkGetPhysicalDeviceProperties( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mProperties ) );

@@ -80,7 +80,7 @@ namespace mikoto::renderer::vulkan {
 
         // [Raster]
         mRasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-        mRasterizationInfo.depthClampEnable = VK_FALSE;
+        mRasterizationInfo.depthClampEnable = mDesc.mEnableDepthClamp ? VK_TRUE : VK_FALSE;
         mRasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
         mRasterizationInfo.polygonMode = vulkan::GetPolygonMode( mDesc.mPolygonMode );
         mRasterizationInfo.cullMode = vulkan::GetCullMode( mDesc.mCullMode );
@@ -485,6 +485,17 @@ namespace mikoto::renderer::vulkan {
 
         if ( device->AreClusterStructuresEnabled() ) {
             pipelineInfo.pNext = &clusterInfo;
+        }
+
+        // Its flag lies past the first 32, so all of them go into the wider structure.
+        VkPipelineCreateFlags2CreateInfoKHR flags{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR,
+            .pNext = pipelineInfo.pNext,
+            .flags = pipelineInfo.flags | VK_PIPELINE_CREATE_2_RAY_TRACING_ALLOW_SPHERES_AND_LINEAR_SWEPT_SPHERES_BIT_NV,
+        };
+
+        if ( device->AreRayTracingTubesEnabled() ) {
+            pipelineInfo.pNext = &flags;
         }
 
         const auto result{ vkCreateRayTracingPipelinesKHR( device->GetDevice(), VK_NULL_HANDLE, mPipelineCache, 1, &pipelineInfo, nullptr, &mPipeline ) };

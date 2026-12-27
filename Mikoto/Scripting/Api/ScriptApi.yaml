@@ -178,13 +178,13 @@ types:
 
   - name: ShadowQuality
     kind: enum
-    doc: The shadow maps' size.
-    values: [ Low, Medium, High ]
+    doc: "The shadow maps' size. From High on, shadows get softer the farther they fall."
+    values: [ Low, Medium, High, Ultra ]
 
   - name: AntiAliasing
     kind: enum
-    doc: "How jagged edges are smoothed: several samples on the edges of meshes, or Temporal, which blends each picture with the last ones and covers everything."
-    values: [ Off, Msaa2x, Msaa4x, Msaa8x, Temporal ]
+    doc: "How jagged edges are smoothed: several samples on the edges of meshes, Temporal, which blends each picture with the last ones and covers everything, Dlaa, the same by NVIDIA's network on RTX cards ( Temporal elsewhere ), or Smaa, which is cheap and works from one picture."
+    values: [ Off, Msaa2x, Msaa4x, Msaa8x, Temporal, Dlaa, Smaa ]
 
   - name: RenderResolution
     kind: enum
@@ -215,7 +215,7 @@ types:
   - name: RenderView
     kind: enum
     doc: The picture, or one of the views that show how it is made.
-    values: [ Picture, Triangles, LevelsOfDetail, Clusters, ClusterLevels, TriangleSize, ShadowPages, Lights, BouncedLight, Noise, Motion ]
+    values: [ Picture, Triangles, LevelsOfDetail, Clusters, ClusterLevels, TriangleSize, ShadowPages, Lights, BouncedLight, Noise, Motion, ShadowTexels, KeptShadows, LampShadows, ExposureColors ]
   - name: ForceMode
     kind: enum
     doc: How AddForce applies ( Unity's ForceMode ). Force and Acceleration act over a physics step, Impulse and VelocityChange at once; Acceleration and VelocityChange ignore mass.
@@ -290,6 +290,9 @@ types:
         type: bool
         readonly: true
         doc: Whether the game runs in the editor rather than as a built game.
+      - property: Language
+        type: string
+        doc: The language of the interface, two letters such as "en", "es", "ja" or "zh". Guides and other Markdown files show their translation in it. Setting it lasts until the program ends.
       - method: Quit
         doc: Closes the built game after this frame; Play in the editor logs it and keeps running, as in Unity.
 
@@ -544,6 +547,12 @@ types:
       - property: VirtualShadowMaps
         type: bool
         doc: Whether the sun's shadow map is made of pages as detailed as the picture, instead of a few maps over the view.
+      - property: ContactShadows
+        type: bool
+        doc: Whether the sun's smallest shadows, which a shadow map is too coarse for, are found in the picture itself.
+      - property: SampledLamps
+        type: bool
+        doc: Whether ray-traced shadows send one ray to a lamp picked by chance instead of one to each lamp; only where GameSettings.IsRayTracingSupported.
       - property: RayTracedReflections
         type: bool
         doc: Whether reflections are ray traced; only where GameSettings.IsRayTracingSupported.
@@ -562,6 +571,9 @@ types:
       - property: TemporalQuality
         type: TemporalQuality
         doc: How much temporal anti-aliasing spends, while GameSettings.AntiAliasing is Temporal.
+      - property: MotionBlur
+        type: f32
+        doc: "How long the shutter stays open, in degrees of a frame: 0 for no motion blur, 180 like films, 360 for the whole frame."
       - property: View
         type: RenderView
         doc: The picture, or one of the views that show how it is made.
@@ -2007,6 +2019,9 @@ types:
       - property: Intensity
         type: f32
         doc: Multiplies the reflection's brightness.
+      - property: SkyVisibility
+        type: f32
+        doc: The part of the sky's light that reaches the influence volume, 0 to 1. A room lets in little.
       - property: Importance
         type: i32
         doc: Where probes overlap, higher importance is used first ( the editor's Priority ).
@@ -2251,6 +2266,9 @@ types:
       - property: Width
         type: f32
         doc: The line's width in pixels of the rendered image, 1 to 64.
+      - property: Fade
+        type: f32
+        doc: How much the line fades from the actor outwards, from 0 ( sharp ) to 1 ( gone where it ends ). A wide line that fades looks like a glow.
       - property: BehindObjects
         type: f32
         doc: How strongly the line shows where something stands in front, from 0 ( hidden ) to 1 ( as in the open ).

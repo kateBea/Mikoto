@@ -13,14 +13,25 @@
 // limitations under the License.
 
 #include <algorithm>
+#include <filesystem>
 
 #include <imgui.h>
 
 #include <Application/AssetImportDialog.hh>
+#include <Application/EditorFolders.hh>
 
+#include <EASTL/algorithm.h>
+
+#include <Assets/GLTFImporter.hh>
+#include <Assets/MeshCook.hh>
+#include <Assets/ModelCook.hh>
 #include <Assets/Utility.hh>
 #include <Text/LocalizationService.hh>
 #include <Core/String.hh>
+#include <Filesystem/CacheDirectories.hh>
+#include <Filesystem/FileSystem.hh>
+#include <Logging/Logger.hh>
+#include <Threading/TaskService.hh>
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiWidget.hh>
 
@@ -110,7 +121,193 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
-    static auto DrawModelImportOptions( asset::ImportConfiguration &settings ) -> void {
+    /** Starts a row whose control fills the value column. */
+    static auto BeginImportValue( const char *key ) -> void {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextWrapped( "%s", MKT_LOC( key ).c_str() );
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth( -FLT_MIN );
+    }
+
+    // What doesn't fit next to the switches: numbers and choices.
+    static auto DrawModelImportValues( asset::ImportConfiguration &settings ) -> void {
+        static constexpr float kValueWidth{ 9.0f };// in font sizes
+        static constexpr float kMostAngle{ 175.0f };
+        static constexpr core::u32 kFewestTriangles{ 128 };
+        static constexpr core::u32 kMostTriangles{ 1'000'000 };
+        static constexpr float kTriangleSpeed{ 16.0f };
+
+        if ( !ImGui::BeginTable( "##ModelValues", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
+            return;
+        }
+
+        ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
+        ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * kValueWidth );
+
+        if ( settings.mVirtualGeometry && settings.mStandIn.mIsUsed ) {
+            BeginImportValue( "asset_import_stand_in_triangles" );
+            ImGui::DragScalar( "##StandInTriangles", ImGuiDataType_U32, &settings.mStandIn.mTriangles, kTriangleSpeed, &kFewestTriangles, &kMostTriangles, "%u", ImGuiSliderFlags_AlwaysClamp );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_stand_in_triangles_help" ).c_str() );
+        }
+
+        auto &normals{ settings.mMissingNormals };
+        auto mode{ static_cast<int>( normals.mMode ) };
+        BeginImportValue( "asset_import_missing_normals" );
+
+        if ( ImGui::Combo( "##MissingNormals", &mode, MKT_LOC( "asset_import_missing_normals_modes" ).c_str() ) ) {
+            normals.mMode = static_cast<asset::NormalMode>( mode );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_missing_normals_help" ).c_str() );
+
+        if ( normals.mMode == asset::NormalMode::eByAngle ) {
+            BeginImportValue( "asset_import_normal_angle" );
+            ImGui::SliderFloat( "##NormalAngle", &normals.mAngle, 0.0f, kMostAngle, "%.0f°", ImGuiSliderFlags_AlwaysClamp );
+        }
+
+        ImGui::EndTable();
+    }
+
+    static constexpr double kGigabyte{ 1024.0 * 1024.0 * 1024.0 };
+    static constexpr double kMillion{ 1'000'000.0 };
+
+    // The model with all files it needs.
+    static auto GetSourceBytes( const filesystem::Path &model ) -> core::u64 {
+        core::u64 bytes{ std::filesystem::file_size( model.GetPathTyped<std::filesystem::path>() ) };
+
+        for ( const auto &file: asset::GetAssetDependencies( model ) ) {
+            bytes += std::filesystem::file_size( file.GetPathTyped<std::filesystem::path>() );
+        }
+
+        return bytes;
+    }
+
+    auto InspectModels( EditorUploadContext &upload ) -> void {
+        upload.mModels.clear();
+        upload.mIsAdjusted = false;
+        upload.mInspection = eastl::make_shared<ModelInspection>();
+
+        threading::TaskService::Get()->ExecuteWorkerTask( [inspection = upload.mInspection, paths = upload.mDroppedPaths, assets = upload.mProjectAssets] {
+            const auto project{ filesystem::CacheDirectories::GetRoots().mCache };
+            eastl::vector<ModelInspection::Entry> entries{};
+
+            for ( const auto &path: paths ) {
+                if ( !path.IsExtension( { "gltf", "glb" } ) ) {
+                    continue;
+                }
+
+                // A file that can't be read reports that when it is imported.
+                try {
+                    const auto cook{ asset::GetModelCookPath( path ) };
+                    const bool isInAssets{ !assets.IsEmpty() && IsInsideFolder( path.GetPathTyped<std::filesystem::path>(), assets.GetPathTyped<std::filesystem::path>() ) };
+                    entries.push_back( ModelInspection::Entry{
+                        .mModel = path,
+                        .mSize = asset::GetGltfSize( path ),
+                        .mCopyBytes = isInAssets ? 0 : GetSourceBytes( path ),
+                        .mFreeBytes = filesystem::GetFreeDriveSpace( cook ),
+                        .mProjectFreeBytes = assets.IsEmpty() ? 0 : filesystem::GetFreeDriveSpace( assets ),
+                        .mIsInsideProject = !project.IsEmpty() && cook.StartsWith( project.GetPath() ),
+                    } );
+                } catch ( const std::exception &error ) {
+                    MKT_CORE_LOGGER_WARN( "Cannot look into {}: {}", path.GetC_Str(), error.what() );
+                }
+            }
+
+            const std::lock_guard lock{ inspection->mMutex };
+            inspection->mEntries = eastl::move( entries );
+            inspection->mIsReady = true;
+        } );
+    }
+
+    // Takes over what the worker found. Very large models can't be kept whole, so the settings for them are suggested.
+    static auto TakeInspection( EditorUploadContext &upload ) -> void {
+        if ( !upload.mInspection ) {
+            return;
+        }
+
+        {
+            const std::lock_guard lock{ upload.mInspection->mMutex };
+
+            if ( !upload.mInspection->mIsReady ) {
+                return;
+            }
+
+            upload.mModels = eastl::move( upload.mInspection->mEntries );
+        }
+
+        upload.mInspection.reset();
+        const bool isLarge{ eastl::any_of( upload.mModels.begin(), upload.mModels.end(), []( const auto &model ) { return model.mSize.mTriangles > asset::kLargeModelTriangles; } ) };
+
+        if ( isLarge && !( upload.mSettings.mVirtualGeometry && upload.mSettings.mStandIn.mIsUsed ) ) {
+            upload.mSettings.mVirtualGeometry = true;
+            upload.mSettings.mStandIn.mIsUsed = true;
+            upload.mIsAdjusted = true;
+        }
+    }
+
+    MKT_NODISCARD static auto IsCopied( const EditorUploadContext &upload, const ModelInspection::Entry &model ) -> bool {
+        return upload.mMakeProjectLocal && model.mCopyBytes != 0;
+    }
+
+    // What is free where the clusters go, and the copy with them; zero when it isn't known.
+    MKT_NODISCARD static auto GetFreeBytes( const EditorUploadContext &upload, const ModelInspection::Entry &model ) -> core::u64 {
+        return IsCopied( upload, model ) ? model.mProjectFreeBytes : model.mFreeBytes;
+    }
+
+    // How much more an import needs than its drive has; zero when it fits.
+    static auto GetMissingBytes( const EditorUploadContext &upload ) -> core::u64 {
+        core::u64 missing{};
+
+        for ( const auto &model: upload.mModels ) {
+            const bool hasClusters{ upload.mSettings.mImportMesh && upload.mSettings.mVirtualGeometry };
+            const core::u64 needed{ ( hasClusters ? model.mSize.mClusterBytes : 0 ) + ( IsCopied( upload, model ) ? model.mCopyBytes : 0 ) };
+            const auto free{ GetFreeBytes( upload, model ) };
+
+            if ( free != 0 && needed > free ) {
+                missing = std::max( missing, needed - free );
+            }
+        }
+
+        return missing;
+    }
+
+    static auto DrawModelSize( const EditorUploadContext &upload ) -> void {
+        if ( upload.mSelectedPath >= upload.mDroppedPaths.size() ) {
+            return;
+        }
+
+        const auto &path{ upload.mDroppedPaths[upload.mSelectedPath] };
+        const auto model{ eastl::find_if( upload.mModels.begin(), upload.mModels.end(), [&path]( const auto &entry ) { return entry.mModel == path; } ) };
+
+        if ( model == upload.mModels.end() ) {
+            return;
+        }
+
+        const auto &size{ model->mSize };
+        ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "asset_import_size" ).c_str() ), static_cast<double>( size.mTriangles ) / kMillion, size.mMeshes, size.mInstances ).c_str() );
+
+        if ( upload.mSettings.mVirtualGeometry && size.mClusterBytes != 0 ) {
+            ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "asset_import_cluster_size" ).c_str() ), static_cast<double>( size.mClusterBytes ) / kGigabyte, static_cast<double>( GetFreeBytes( upload, *model ) ) / kGigabyte ).c_str() );
+
+            if ( !IsCopied( upload, *model ) && !model->mIsInsideProject ) {
+                ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_outside_project" ).c_str() );
+            }
+        }
+
+        if ( IsCopied( upload, *model ) ) {
+            ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "asset_import_copy_size" ).c_str() ), static_cast<double>( model->mCopyBytes ) / kGigabyte ).c_str() );
+        }
+
+        if ( upload.mIsAdjusted && size.mTriangles > asset::kLargeModelTriangles ) {
+            ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "asset_import_large_model" ).c_str() ), static_cast<double>( size.mWholeBytes ) / kGigabyte ).c_str() );
+        }
+    }
+
+    static auto DrawModelImportOptions( EditorUploadContext &upload ) -> void {
+        auto &settings{ upload.mSettings };
+
         // Keep the Stats row styling, with a stretching label column so both
         // groups pin their checkboxes to the settings pane's right edge.
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, { ImGui::GetFontSize() * .4f, ImGui::GetFontSize() * .1f } );
@@ -129,6 +326,18 @@ namespace mikoto::editor {
 
             DrawImportOption( "asset_import_virtual_geometry", settings.mVirtualGeometry );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_virtual_geometry_help" ).c_str() );
+
+            ImGui::BeginDisabled( !settings.mVirtualGeometry );
+
+            bool keepsFullMesh{ !settings.mStandIn.mIsUsed };
+            DrawImportOption( "asset_import_keep_full_mesh", keepsFullMesh );
+            settings.mStandIn.mIsUsed = !keepsFullMesh;
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_keep_full_mesh_help" ).c_str() );
+
+            DrawImportOption( "asset_import_building_blocks", settings.mBuildingBlocks );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_building_blocks_help" ).c_str() );
+
+            ImGui::EndDisabled();
 
             DrawImportOption( "asset_import_impostor", settings.mImpostor.mBakesOnImport );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_impostor_help" ).c_str() );
@@ -152,6 +361,11 @@ namespace mikoto::editor {
             ImGui::EndDisabled();
             ImGui::EndTable();
         }
+
+        ImGui::BeginDisabled( !settings.mImportMesh );
+        DrawModelImportValues( settings );
+        ImGui::EndDisabled();
+        DrawModelSize( upload );
 
         ImGui::SeparatorText( MKT_LOC( "asset_import_transforms" ).c_str() );
 
@@ -201,6 +415,9 @@ namespace mikoto::editor {
     }
 
     auto DrawAssetImportContents( EditorUploadContext &upload, bool hasScene ) -> AssetImportDialogAction {
+        TakeInspection( upload );
+
+        const auto missingBytes{ GetMissingBytes( upload ) };
         core::usize modelCount{};
         core::usize textureCount{};
         bool hasUnsupportedSources{};
@@ -234,7 +451,7 @@ namespace mikoto::editor {
         const float optionsWidth{ removeWidth + ( modelCount > 0 ? resetWidth + ImGui::GetStyle().ItemSpacing.x : 0.0f ) };
         const bool wrapFooterButtons{ optionsWidth + cancelWidth + importWidth + ImGui::GetStyle().ItemSpacing.x * 2.0f > ImGui::GetContentRegionAvail().x };
         const float footerButtonsHeight{ buttonHeight + ( wrapFooterButtons ? buttonHeight + ImGui::GetStyle().ItemSpacing.y : 0.0f ) };
-        const bool hasMessage{ !upload.mError.empty() || upload.mDroppedPaths.empty() || !hasScene || hasUnsupportedSources ||
+        const bool hasMessage{ !upload.mError.empty() || upload.mDroppedPaths.empty() || !hasScene || hasUnsupportedSources || missingBytes != 0 ||
             ( modelCount > 0 && !upload.mSettings.mImportMesh && !upload.mSettings.mImportSkeletons && !upload.mSettings.mImportCameras ) };
         const float messageHeight{ hasMessage ? ImGui::GetTextLineHeightWithSpacing() * 2.0f : 0.0f };
         
@@ -268,14 +485,16 @@ namespace mikoto::editor {
 
             if ( modelCount > 0 ) {
                 ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_batch_settings" ).c_str() );
-                DrawModelImportOptions( upload.mSettings );
+                DrawModelImportOptions( upload );
             }
 
             if ( textureCount > 0 ) {
                 ImGui::TextWrapped( "%s", MKT_LOC( "asset_import_texture_help" ).c_str() );
             }
 
+            ImGui::BeginDisabled( upload.mProjectAssets.IsEmpty() );
             DrawProjectLocalImportOption( upload.mMakeProjectLocal );
+            ImGui::EndDisabled();
 
             ImGui::EndChild();
             ImGui::EndTable();
@@ -307,6 +526,9 @@ namespace mikoto::editor {
             else if ( validation ) {
                 ImGui::TextWrapped( "%s", MKT_LOC( validation ).c_str() );
             }
+            else if ( missingBytes != 0 ) {
+                ImGui::TextWrapped( "%s", string::Format( fmt::runtime( MKT_LOC( "asset_import_no_space" ).c_str() ), static_cast<double>( missingBytes ) / kGigabyte ).c_str() );
+            }
 
             ImGui::EndChild();
         }
@@ -314,7 +536,7 @@ namespace mikoto::editor {
         if ( hasModels ) {
             if ( ImGui::Button( resetLabel.c_str(), { resetWidth, buttonHeight } ) ) {
                 upload.mSettings = {};
-                upload.mMakeProjectLocal = false;
+                upload.mMakeProjectLocal = !upload.mProjectAssets.IsEmpty();
             }
 
             ImGui::SameLine();
@@ -339,7 +561,7 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine();
-        ImGui::BeginDisabled( validation != nullptr );
+        ImGui::BeginDisabled( validation != nullptr || missingBytes != 0 );
 
         if ( imgui::widget::AccentButton( importLabel.c_str(), { importWidth, buttonHeight } ) ) {
             action = AssetImportDialogAction::eImport;

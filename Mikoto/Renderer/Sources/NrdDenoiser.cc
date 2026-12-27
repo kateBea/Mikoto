@@ -21,6 +21,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Denoising/NrdDenoiser.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 
 #include <Scene/Camera.hh>
@@ -136,7 +137,9 @@ namespace mikoto::renderer {
         u32 mConstantSlot{};
         u32 mSamplerSlot{};
 
-        // The frame in NRD's packing.
+        // The frame in NRD's packing. Its images are always half floats: a dark view's light is brought up to
+        // where they have enough steps, and back down afterwards.
+        f32 mLightScale{ 1.0f };
         FGTextureHandle mPackedDiffuse{};
         FGTextureHandle mPackedSpecular{};
         FGTextureHandle mPackedNormal{};
@@ -248,6 +251,9 @@ namespace mikoto::renderer {
                 .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess |
                            TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::CopyDest ) );
         } };
+
+        static constexpr f32 kDarkViewScale{ 1024.0f };
+        state.mLightScale = graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat == Format::eRGBA32_FLOAT ? kDarkViewScale : 1.0f;
 
         state.mPackedDiffuse = create( "NRD_PackedDiffuse", Format::eRGBA16_FLOAT );
         state.mPackedSpecular = create( "NRD_PackedSpecular", Format::eRGBA16_FLOAT );
@@ -397,6 +403,7 @@ namespace mikoto::renderer {
                 u32 mMethod{};
                 u32 mWidth{};
                 u32 mHeight{};
+                f32 mLightScale{};
             };
 
             const auto &signals{ state.mFrame.mSignals };
@@ -413,6 +420,7 @@ namespace mikoto::renderer {
                 .mMethod = as<u32>( mSettings.mType ),
                 .mWidth = state.mFrame.mInputSize.x,
                 .mHeight = state.mFrame.mInputSize.y,
+                .mLightScale = state.mLightScale,
             } );
             context.Dispatch( GetGroupCount( state.mFrame.mInputSize.x ), GetGroupCount( state.mFrame.mInputSize.y ), 1 );
         } ) );
@@ -553,7 +561,8 @@ namespace mikoto::renderer {
                     u32 mWidth{};
                     u32 mHeight{};
                     u32 mMethod{};
-                    uint3 mPadding{};
+                    f32 mLightScale{};
+                    uint2 mPadding{};
                 };
 
                 const auto &guides{ state.mFrame.mGuides };
@@ -566,6 +575,7 @@ namespace mikoto::renderer {
                     .mWidth = state.mFrame.mInputSize.x,
                     .mHeight = state.mFrame.mInputSize.y,
                     .mMethod = as<u32>( mSettings.mType ),
+                    .mLightScale = state.mLightScale,
                 } );
                 context.Dispatch( GetGroupCount( state.mFrame.mInputSize.x ), GetGroupCount( state.mFrame.mInputSize.y ), 1 );
             } ) );

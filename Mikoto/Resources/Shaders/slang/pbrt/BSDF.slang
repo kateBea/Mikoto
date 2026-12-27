@@ -124,6 +124,7 @@ OpenPbrSurfaceInputs MakeSurfaceOpenPbrInputs( Surface surface, SampledWavelengt
         inputs.mCoatNormal = coatNormal.z < 0.0 ? -coatNormal : coatNormal;
     }
 
+    inputs.mIrisWeight = kPathCoat ? p.mIrisWeight : 0.0;
     inputs.mFuzzWeight = kPathFuzz ? p.mFuzzWeight : 0.0;
     inputs.mFuzzColor = lambda.Albedo( p.mFuzzColor );
     inputs.mFuzzRoughness = p.mFuzzRoughness;
@@ -141,6 +142,44 @@ OpenPbrSurfaceInputs MakeSurfaceOpenPbrInputs( Surface surface, SampledWavelengt
 // tested against the strip's sides. Its frame: x along the fibre, z the shading normal.
 HairBSDF MakeSurfaceHairBSDF( Surface surface, SampledWavelengths lambda ) {
     return MakeHairBSDF( surface.mHair.x, surface.mIOR, lambda.Unbounded( surface.mAbsorption ), surface.mHair.y, surface.mHair.z, surface.mHair.w );
+}
+
+// Offset i of N across the fibre. A fibre thinner than a pixel is met anywhere across its width, so its far look
+// is the mean over h ( the far-field curve scattering function of Marschner et al. 2003 ):
+//
+//   f_far = 1/2 integral of f( h ) dh over [ -1, 1 ]  ~  1/N sum of f( h_i )
+//   u_0 = ( h + 1 ) / 2,   u_i = frac( u_0 + i / N ),   h_i = 2 u_i - 1
+//
+// A ray's own h is even over the width and so is each h_i: the mean stays right, with less noise.
+// https://graphics.stanford.edu/papers/hair/
+float GetHairOffset( Surface surface, uint index ) {
+    float place = frac( 0.5 * surface.mHair.x + 0.5 + float( index ) / float( surface.mHairOffsets ) );
+    return surface.mHairOffsets > 1 ? 2.0 * place - 1.0 : surface.mHair.x;
+}
+
+SampledSpectrum EvaluateHair( Surface surface, float3 wo, float3 wi, SampledWavelengths lambda, out float pdf ) {
+    HairBSDF hair = MakeSurfaceHairBSDF( surface, lambda );
+    SampledSpectrum value = SampledSpectrum( 0.0 );
+    pdf = 0.0;
+
+    for ( uint index = 0; index < surface.mHairOffsets; ++index ) {
+        hair.mH = GetHairOffset( surface, index );
+        value += hair.F( wo, wi );
+        pdf += hair.Pdf( wo, wi, lambda );
+    }
+
+    float share = 1.0 / float( max( surface.mHairOffsets, 1u ) );
+    pdf *= share;
+    return value * share;
+}
+
+// A direction from one of the offsets, chosen with select, whose rest chooses the lobe.
+float3 SampleHair( Surface surface, float3 wo, float select, float2 u, SampledWavelengths lambda ) {
+    float choice = select * float( surface.mHairOffsets );
+    uint index = min( uint( choice ), surface.mHairOffsets - 1 );
+    HairBSDF hair = MakeSurfaceHairBSDF( surface, lambda );
+    hair.mH = GetHairOffset( surface, index );
+    return hair.Sample( wo, choice - float( index ), u, lambda );
 }
 
 float3 ToHairLocal( Surface surface, float3 direction ) {
@@ -238,11 +277,7 @@ SampledSpectrum EvaluateBSDF( Surface surface, float3 view, float3 light, Sample
             return SampledSpectrum( 0.0 );
         }
 
-        HairBSDF hair = MakeSurfaceHairBSDF( surface, lambda );
-        float3 wo = ToHairLocal( surface, view );
-        float3 wi = ToHairLocal( surface, light );
-        pdf = hair.Pdf( wo, wi, lambda );
-        return hair.F( wo, wi );
+        return EvaluateHair( surface, ToHairLocal( surface, view ), ToHairLocal( surface, light ), lambda, pdf );
     }
 
     if ( !IsGeometrySideConsistent( surface, view, light ) ) {
@@ -299,10 +334,10 @@ BSDFSample SampleBSDF( Surface surface, float3 view, inout PathSampler random, S
             return result;
         }
 
-        HairBSDF hair = MakeSurfaceHairBSDF( surface, lambda );
         float3 wo = ToHairLocal( surface, view );
-        float3 wi = hair.Sample( wo, select, u, lambda );
-        float pdf = hair.Pdf( wo, wi, lambda );
+        float3 wi = SampleHair( surface, wo, select, u, lambda );
+        float pdf;
+        SampledSpectrum value = EvaluateHair( surface, wo, wi, lambda, pdf );
 
         if ( pdf <= 0.0 ) {
             return result;
@@ -310,7 +345,7 @@ BSDFSample SampleBSDF( Surface surface, float3 view, inout PathSampler random, S
 
         result.mDirection = ToHairWorld( surface, wi );
         result.mPDF = pdf;
-        result.mValue = hair.F( wo, wi );
+        result.mValue = value;
         return result;
     }
 

@@ -75,6 +75,11 @@ namespace mikoto::renderer {
         eTriangleSize,            /**< pixels per triangle: red is one or less, blue many */
 
         eShadowPages,             /**< the pages of the sun's virtual shadow map: a color per level, red where drawn this frame */
+        eShadowTexels,            /**< how large a shadow map's texels look: green is a pixel or less, red four or more */
+        eShadowKept,              /**< orange where a shadow map was drawn this frame, blue where it was kept */
+        eShadowTiles,             /**< the maps of all lamps, in the texture that they share */
+        eShadingRate,             /**< green where one pixel of four was lit, red where each was */
+        eExposureColors,          /**< a color per stop around middle grey, as film monitors have */
         eCount,
     };
 

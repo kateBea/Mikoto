@@ -65,10 +65,12 @@ namespace mikoto::renderer {
         auto BuildExecutionContext() -> void;
 
     private:
+        FrameGraph *mGraph{ nullptr  };
+        FGNodeControl *mNodeControl{ nullptr };
+        FGResourceManager *mResources{ nullptr  };
+
         rhi::IGpuDevice* mDevice{ nullptr };
-        FGNodeControl* mNodeControl{};
-        FGResourceManager* mResources{};
-        FrameGraph* mGraph{};
+
         core::Ref<FGExecutionPlan> mExecutionPlan{};
     };
 

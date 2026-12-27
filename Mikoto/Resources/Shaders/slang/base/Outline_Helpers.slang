@@ -22,8 +22,15 @@ struct OutlineStyle {
     float4 mColor;
     float mWidth; // pixels
     float mBehindObjects; // share of the opacity left where something is in front
-    float mPadding[2];
+    float mFade; // share of the opacity that is gone where the line ends
+    float mPadding;
 };
+
+// What is left of a line's opacity at a distance from its edge. The curve is flat at both ends, so that neither
+// where it starts nor where it stops shows as an edge.
+float GetOutlineFade( float fade, float width, float distance ) {
+    return 1.0f - fade * smoothstep( 0.0f, 1.0f, saturate( distance / width ) );
+}
 
 // What the silhouette holds for a pixel. Groups count from 1, higher ones draw over lower ones;
 // 0 is the background.

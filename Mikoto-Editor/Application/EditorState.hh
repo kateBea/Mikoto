@@ -28,6 +28,7 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/CameraPilot.hh>
+#include <Application/GrovePictures.hh>
 #include <Application/PictureGuides.hh>
 #include <Application/PlayGuest.hh>
 #include <Application/SequenceKeys.hh>
@@ -104,6 +105,7 @@ namespace mikoto::editor {
         eTree04,
         eMedievalDoor,
         eSponza,
+        eColorChart,
     };
 
     /** What fills the window: the panels, or one view alone. */
@@ -262,6 +264,9 @@ namespace mikoto::editor {
             bool mFixedExposure{};
             core::f32 mFixedEv{ 15.0f };
 
+            /** Reads the light under the mouse. */
+            bool mLightMeter{};
+
             /** Over what a camera shows, in the Game panel and while the viewport looks through one. */
             PictureGuides mGuides{};
 
@@ -309,6 +314,9 @@ namespace mikoto::editor {
         /** How large each project's cache may get; zero for no limit ( Preferences > Cache ). */
         static constexpr core::u32 kDefaultCacheLimitGigabytes{ 20 };
         core::u32 mCacheLimitGigabytes{ kDefaultCacheLimitGigabytes };
+
+        /** What making clusters may take of the main memory; zero for a share of what is free ( Preferences > Cache ). */
+        core::u32 mImportMemoryGigabytes{};
 
         /** What textures may take in graphics memory ( Preferences > Project assets ). */
         asset::ResidencySettings mTextureResidency{};
@@ -428,6 +436,7 @@ namespace mikoto::editor {
         renderer::ImpostorBaker *mImpostorBaker{};
         /** Imported plants that wait for their pictures ( asset::ImpostorSettings::mBakesOnImport ). */
         eastl::vector<asset::AssetHandle<asset::Model>> mImpostorQueue{};
+        GrovePictures mGrovePictures{};
         /** Changes when import settings of models were saved for several at once. */
         core::u64 mImportSettingsRevision{};
         renderer::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};

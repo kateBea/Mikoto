@@ -27,6 +27,7 @@ struct Parameters {
     uint mMethod;
     uint mWidth;
     uint mHeight;
+    float mLightScale;
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) textures;
@@ -55,8 +56,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     // NRD's motion ends in the change of view z.
     float3 motion = textures[parameters.mGuides.w].Load( texel ).xyz;
 
-    float3 diffuseLight = diffuse.rgb / factors.mDiffuse;
-    float3 specularLight = specular.rgb / factors.mSpecular;
+    float3 diffuseLight = diffuse.rgb / factors.mDiffuse * parameters.mLightScale;
+    float3 specularLight = specular.rgb / factors.mSpecular * parameters.mLightScale;
     float4 packedDiffuse;
     float4 packedSpecular;
 

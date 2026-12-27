@@ -60,6 +60,18 @@ namespace mikoto::renderer {
         core::uint2 mPadding{};
     };
 
+    /** A place that the sky reaches less than the open. */
+    struct SkyShelter {
+        eastl::array<core::float4, 3> mToLocal{}; /**< rows, from the world to a box or ball whose sides are one away from its middle */
+
+        core::float3 mHalfExtents{ 1.0f }; /**< meters */
+        core::f32 mFade{};                 /**< meters over which it begins */
+        core::f32 mReach{};                /**< meters it reaches past its sides */
+        core::f32 mVisibility{ 1.0f };     /**< the part of the sky's light that comes in */
+        core::u32 mIsBall{};
+        core::u32 mPadding{};
+    };
+
     /** The light around every point of a view, as shaders read it. */
     struct AmbientLightFrame {
         eastl::array<AmbientCascade, kAmbientCascadeCount> mCascades{};
@@ -72,6 +84,10 @@ namespace mikoto::renderer {
         core::u32 mAtlasSampler{};
         core::u32 mUpdatedCascade{};
         core::u32 mFrameIndex{};
+
+        core::u64 mShelters{};
+        core::u32 mShelterCount{};
+        core::u32 mPadding{};
     };
 
     class AmbientLightModule;
@@ -82,6 +98,7 @@ namespace mikoto::renderer {
 
         FGBufferHandle mFrame{};  /**< AmbientLightFrame; CameraData::mAmbientLight points at it */
         FGBufferHandle mVolumes{}; /**< ProbeVolumeRecord per volume */
+        FGBufferHandle mShelters{}; /**< SkyShelter per room */
 
         /** By cascade, then kAmbientTextureCount each. Invalid without a live volume. */
         eastl::array<FGTextureHandle, kAmbientCascadeCount * kAmbientTextureCount> mTextures{};
@@ -114,6 +131,7 @@ namespace mikoto::renderer {
 
     private:
         auto Upload( TransferContext &context, const AmbientLightInfo &info ) -> void;
+        auto UploadShelters( TransferContext &context, const AmbientLightInfo &info ) -> void;
         auto UploadProbeVolumes( TransferContext &context, const AmbientLightInfo &info ) -> void;
         auto MoveCascade( core::float3 eye ) -> void;
 

@@ -28,6 +28,7 @@
 
 #include "Memory_Helpers.slang"
 #include "Srgb_Helpers.slang"
+#include "Tonemap_GranTurismo.slang"
 
 const static int kToneMapAces = 0;
 const static int kToneMapLinear = 1;
@@ -35,6 +36,7 @@ const static int kToneMapReinhard = 2;
 const static int kToneMapUncharted2 = 3;
 const static int kToneMapKhronosNeutral = 4;
 const static int kToneMapAgX = 5;
+const static int kToneMapGranTurismo = 6;
 
 // DisplayOutput.mEncoding, mirroring renderer::DisplayEncoding.
 static const uint kDisplayEncodingSrgb = 0;
@@ -91,6 +93,11 @@ static const float3x3 kRec709ToRec2020 = float3x3(
     0.6274040, 0.3292820, 0.0433136,
     0.0690970, 0.9195400, 0.0113612,
     0.0163916, 0.0880132, 0.8955950 );
+
+static const float3x3 kRec2020ToRec709 = float3x3(
+    1.6604910, -0.5876411, -0.0728499,
+    -0.1245505, 1.1328999, -0.0083494,
+    -0.0181508, -0.1005789, 1.1187297 );
 
 // Display-linear Rec.709 in [ 0, 1 ] to the output's signal.
 float3 EncodeDisplay( float3 display, DisplayOutput output ) {
@@ -221,6 +228,19 @@ float3 Tonemap_Aces2( float3 color, uint lut, DisplayOutput output ) {
 }
 #endif
 
+// The output's signal: on an HDR screen this operator uses all of its brightness. White paper stands where
+// the operator has it on an SDR screen of 250 nits, moved to the output's paper white.
+float3 Tonemap_GranTurismo( float3 color, DisplayOutput output ) {
+    float3 wide = max( mul( kRec709ToRec2020, color ), 0.0 ) * kGt7GreyScale;
+
+    if ( output.mEncoding == kDisplayEncodingPq ) {
+        float nitsPerUnit = output.mPaperWhite / kGt7SdrPeak;
+        return EncodePq( ApplyGranTurismoCurve( wide, max( output.mPeak / nitsPerUnit, kGt7SdrPeak ) ) * nitsPerUnit );
+    }
+
+    return EncodeSrgb( saturate( mul( kRec2020ToRec709, ApplyGranTurismoCurve( wide, kGt7SdrPeak ) / kGt7SdrPeak ) ) );
+}
+
 float4 ApplyToneMapping( float4 color, int type, float exposure, DisplayOutput output ) {
     float3 exposed = max( color.rgb, 0.0 ) * max( exposure, 0.0 );
 
@@ -232,6 +252,10 @@ float4 ApplyToneMapping( float4 color, int type, float exposure, DisplayOutput o
         }
 #endif
         type = kToneMapAgX;
+    }
+
+    if ( type == kToneMapGranTurismo ) {
+        return float4( Tonemap_GranTurismo( exposed, output ), color.a );
     }
 
     float3 display;

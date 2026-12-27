@@ -17,6 +17,9 @@
 
 #include <limits>
 
+#include <ankerl/unordered_dense.h>
+#include <entt/entity/entity.hpp>
+
 #include <EASTL/array.h>
 #include <EASTL/hash_map.h>
 #include <EASTL/span.h>
@@ -41,7 +44,6 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/RayTracing/LightTree.hh>
 #include <Renderer/RayTracing/OpacityMicromapQueue.hh>
-#include <Renderer/RayTracing/PathShaderSpecialization.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Camera.hh>
@@ -77,6 +79,8 @@ namespace mikoto::renderer {
         // Which effects run.
         bool mAmbientOcclusionEnabled{};
         bool mShadowsEnabled{};
+        bool mIsDirectWithoutSuns{}; /**< mDirect holds lamps alone; the suns' shadows are traced apart ( SunShadowModule ) */
+        bool mAreLampsSampled{};      /**< the light of lamps is part of mIndirect, and direct light is empty */
         bool mReflectionsEnabled{};
         bool mGlobalIlluminationEnabled{};
         bool mTraceOutputsReady{};
@@ -96,6 +100,7 @@ namespace mikoto::renderer {
     class HairModule;
     class WorldRenderState;
     struct ProbeVolumeBake;
+    struct SunShadowInfo;
 
     /** Current world tracing geometry. Previous rendered poses and camera-dependent
      * histories remain in RayTracingModule, so skipped views retain their own history.
@@ -199,6 +204,7 @@ namespace mikoto::renderer {
             core::u32 mMesh{};  /**< index into GeometryData::mMeshes ( its BLAS ) */
 
             RaySurfaceKind mKind{};
+            bool mIsTubes{}; /**< hair: a row per strand and a column per point, with its radius */
 
             core::u64 mRevision{}; /**< BLAS identity of the current contents */
             core::u64 mInputs{};  /**< source revision last written */
@@ -207,7 +213,7 @@ namespace mikoto::renderer {
 
             MKT_NODISCARD auto SameRegion( const SurfaceShape &other ) const -> bool {
                 return mEntity == other.mEntity && mRecord == other.mRecord && mKind == other.mKind && mRegion == other.mRegion &&
-                       mColumns == other.mColumns && mRows == other.mRows;
+                       mColumns == other.mColumns && mRows == other.mRows && mIsTubes == other.mIsTubes;
             }
 
             MKT_NODISCARD auto GetVertexCount() const -> core::u32 {
@@ -257,10 +263,32 @@ namespace mikoto::renderer {
             core::u32 mLightTree{}; /**< byte offset of the LightTreeHeader in mSceneData; zero without bounded lights */
             core::u32 mLightCount{};
             core::u32 mPathFeatures{}; /**< kPathFeature* its materials and surfaces use */
+            bool mHasLamps{};          /**< point or spot lights */
+        };
+
+        // Mirrors EmitterRecord; padded to 32 bytes to keep the following records aligned.
+        struct Emitter {
+            core::u32 mTriangle{};// global triangle id (instance triangle offset + primitive)
+            core::f32 mArea{};
+            core::u32 mInstance{};
+            core::u32 mBitTrail{};// the emitter's path through the light tree
+            core::u32 mPadding[4]{};
+        };
+
+        /** Lamps, and the triangles that give light, as a path picks from them. */
+        struct LightSources {
+            core::u64 mHash{};
+            eastl::vector<Emitter> mEmitters{};
+            LightTree mTree{};
         };
 
         GeometryData mPackedScene{};
         eastl::hash_map<core::u64, CachedMeshGeometry> mPackedMeshCache{};
+
+        // Sorting a glowing character's triangles takes longer than a frame, so they stay while other things move.
+        LightSources mLightSources{};
+        bool mAreEmittersSampled{}; /**< a view's rays pick glowing triangles; kept once needed */
+
         /**
          * Alpha-tested instances' micromaps by GetOpacityMicromapKey; an empty handle while the bake
          * runs, and where it found nothing to drop, so it is not baked again.
@@ -306,6 +334,8 @@ namespace mikoto::renderer {
         bool mOpenPbrOracle{};  /**< Adobe's BSDF in place of Mikoto's ( pbrt/OpenPbrOracle.slang ) */
         bool mAovs{};           /**< writes each pixel's first surface, for reference renders ( RenderPathAovs ) */
         bool mAdaptiveSampling{}; /**< path tracing keeps per-pixel statistics and stops converged pixels */
+        bool mOcclusion{};        /**< ambient occlusion is traced beside the light */
+        core::u32 mFeatures{ kPathFeaturesAll }; /**< kPathFeature* that are compiled */
     };
 
     /** How many samples per pixel a picture that builds up over frames has. */
@@ -346,6 +376,9 @@ namespace mikoto::renderer {
         auto SetWater( const WaterSimulationModule *water ) -> void;
         /** Near grass blades are traced from the blades this module generates each frame. */
         auto SetGrass( const GrassModule *grass ) -> void;
+        /** Whether hair can be made of tubes on this device. */
+        MKT_NODISCARD static auto CanTraceTubes() -> bool;
+
         /** Strand hair is traced from the world's simulated strands ( HairWorld ). */
         auto SetHair( const HairModule *hair ) -> void;
         auto SetAmbientOcclusionDebug( bool enabled ) -> void;
@@ -386,6 +419,9 @@ namespace mikoto::renderer {
         /** The distance in focus this frame ( CameraFocusTracker ), for the path tracer's lens. */
         auto SetFocusDistance( core::f32 meters ) -> void;
 
+        /** What the picture is multiplied by before tone mapping: unlit surfaces follow it. */
+        auto SetExposure( core::f32 exposure ) -> void;
+
         /** Where the raster surfaces that rays start from lie on the film ( TemporalModule::GetFilmShiftMatrix ). */
         auto SetFilmShift( const core::float4x4 &shift ) -> void;
 
@@ -394,6 +430,14 @@ namespace mikoto::renderer {
         auto SetMeasuredFrameTime( core::f64 milliseconds, core::u64 submission ) -> void;
 
         auto ResetAccumulation() -> void;
+
+        /** Whether this frame's rays are traced: not once the picture has all its samples. */
+        MKT_NODISCARD auto IsTracing() const -> bool;
+        MKT_NODISCARD auto GetShadowSamples() const -> core::u32;
+
+        /** Traces the suns' shadows into the images of @p info while @p condition holds; the lighting pass then leaves the suns out.
+         * After the frame pass. */
+        auto RegisterSunShadowPass( FrameGraph &graph, const SunShadowInfo &info, core::uint2 size, eastl::function<bool()> condition ) -> void;
         /** Use on scene replacement or camera cuts: nothing of the last frame is where it was. */
         auto ForgetLastFrame() -> void;
         auto SetDenoiserSettings( const DenoiserSettings &settings ) -> void;
@@ -438,10 +482,11 @@ namespace mikoto::renderer {
         /** Latest ray tracing exception message, cleared by successful frame preparation. */
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
-        /** Whether the path tracer specialized for the scene traces ( PathShaderSpecialization ). */
-        MKT_NODISCARD auto GetShaderState() const -> PathShaderState {
-            return mShaderSpecialization.GetState();
-        }
+        /** The kPathFeature* that the scene prepared last needs, but for the weather's. */
+        MKT_NODISCARD auto GetPathFeatures() const -> core::u32;
+
+        /** The kPathFeature* a material needs. */
+        MKT_NODISCARD static auto GetMaterialFeatures( const MeshMaterialInfo &material ) -> core::u32;
 
         ~RayTracingModule();
 
@@ -502,7 +547,7 @@ namespace mikoto::renderer {
             core::u64 mRgbToSpectrumTable{};     // SpectrumModule's table
             core::u32 mSpectral{};               // nonzero: spectral path tracing
 
-            core::u32 mFramePadding{};
+            core::f32 mUnlitLight{ 1.0f };       // the light of an unlit surface's white
 
             core::u64 mDecals{};                 // the view's decal frame ( DecalModule ), or zero
 
@@ -531,6 +576,8 @@ namespace mikoto::renderer {
             core::u64 mWeather{};                // rain, wet ground and snow ( WeatherModule ), or zero
             core::u64 mGeometry{};               // the view's GeometrySceneRecord, or zero without clusters
             core::float4 mClusterDetail{};       // GeometryModule::GetAllowedError
+            core::u64 mSunShadow{};              // SunShadowRayFrame ( SunShadowModule ), or zero
+            core::u64 mEndPadding{};
         };
 
         // Mirrors SceneRecord; 16-byte multiple so the records that follow stay aligned.
@@ -553,14 +600,7 @@ namespace mikoto::renderer {
             core::u32 mPadding{};
         };
 
-        // Mirrors EmitterRecord; padded to 32 bytes to keep the following records aligned.
-        struct Emitter {
-            core::u32 mTriangle{};// global triangle id (instance triangle offset + primitive)
-            core::f32 mArea{};
-            core::u32 mInstance{};
-            core::u32 mBitTrail{};// the emitter's path through the light tree
-            core::u32 mPadding[4]{};
-        };
+        using Emitter = WorldRayTracingData::Emitter;
 
         // Mirrors ThinLens ( base/PathTracing_Camera.slang ).
         struct Lens {
@@ -610,6 +650,70 @@ namespace mikoto::renderer {
 
         using GeometryData = WorldRayTracingData::GeometryData;
 
+        // The world's meshes as rays see them, kept from frame to frame ( RayTracingMeshes.cc ).
+        struct TracedMeshes {
+            // What is kept beside a mesh's instance.
+            struct Entry {
+                entt::entity mEntity{ entt::null };
+                const material::SurfaceMaterial *mMaterial{}; // in mMaterials
+                MeshRenderDataHandle mFullMesh{};
+
+                // Its part of the sums below.
+                core::u64 mSceneHash{};
+                core::u64 mTopologyHash{};
+                core::u64 mLightingHash{};
+
+                bool mIsDue{};         // to be described this frame
+                bool mIsEmpty{};       // nothing to trace yet
+                bool mIsRestless{};    // changes without saying so: described every frame
+                bool mIsScreen{};
+                bool mCanBeClusters{};
+            };
+
+            struct MaterialRecord {
+                material::SurfaceMaterialHandle mSource{};
+                Material mRecord{};
+                core::u64 mRevision{};
+                core::u64 mGraphRevision{};
+                core::u32 mUsers{};
+                bool mIsChanged{};
+            };
+
+            // What all of it was described for.
+            core::u64 mSetup{};
+            core::u64 mClusterRevision{}; // VirtualRayGeometry::GetMeshRevision
+            core::RevisionTracked::Revision mCursor{};
+            bool mHasMeshLights{};
+
+            eastl::vector<MeshInstance> mInstances{};
+            eastl::vector<Entry> mEntries{};      // beside mInstances
+            eastl::vector<core::u32> mPlaces{};   // by the actor's number
+            eastl::vector<core::u32> mOrder{};    // places, by actor
+            eastl::vector<entt::entity> mAgain{}; // changed last frame, before the raster scene took it in
+            eastl::vector<entt::entity> mRestless{};
+
+            ankerl::unordered_dense::map<const material::SurfaceMaterial *, MaterialRecord> mMaterials{};
+            SceneInputs mTables{}; // the materials' textures and graphs
+
+            // Of all, in their order.
+            core::u64 mSceneHash{ kRevisionHashSeed };
+            core::u64 mTopologyHash{ kRevisionHashSeed };
+            core::u64 mLightingHash{ kRevisionHashSeed };
+
+            bool mIsReordered{};
+            bool mIsChanged{ true };
+            bool mAreMaterialsStale{};
+            bool mHasScreens{};
+        };
+
+        // What the scene data buffer holds.
+        struct SceneUpload {
+            core::u64 mGeometryRevision{};
+            core::u64 mAddress{};
+            eastl::vector<core::u32> mTextures{}; // descriptors, in the packed scene's order
+            bool mIsPending{};
+        };
+
         // Device addresses of the surfaces' sources; zero where this graph has none.
         struct SurfaceSources {
             core::u64 mTerrainGrids{};
@@ -639,6 +743,7 @@ namespace mikoto::renderer {
         static constexpr core::u32 kRestirIndirect{ 1u << 1 };
         static constexpr core::u32 kRestirPath{ 1u << 2 };
         static constexpr core::u32 kRestirDiffuse{ 1u << 3 };
+        static constexpr core::u32 kRestirLamps{ 1u << 4 };
 
         // Mirrors RestirFrame ( base/Restir_Surface.slang ).
         struct RestirFrame {
@@ -665,6 +770,9 @@ namespace mikoto::renderer {
             // The picture's light in parts, or zero.
             core::u32 mDiffuseImage{};
             core::u32 mSpecularImage{};
+
+            // Address of the paths moved to their partners.
+            core::u64 mPtShifts{};
         };
 
         // Mirrors RadianceCacheFrame ( base/RadianceCache.slang ).
@@ -722,7 +830,18 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto FindOpacityMicromap( const MeshInstance &instance, eastl::hash_map<core::u64, rhi::OpacityMicromapHandle> &used ) -> eastl::pair<core::u64, rhi::OpacityMicromapHandle>;
 
-        auto CollectMeshes( const scene::World &scene, SceneInputs &inputs ) const -> void;
+        /** Brings mTracedMeshes up to date with the world. */
+        auto CollectMeshes( const scene::World &scene ) -> void;
+        auto FindChangedMeshes( const scene::World &scene ) -> eastl::vector<entt::entity>;
+        auto FollowMesh( const scene::World &scene, entt::entity entity ) -> void;
+        auto FollowMeshClusters() -> void;
+        auto PackMeshMaterials() -> void;
+        auto DescribeMesh( const scene::World &scene, core::u32 place ) -> void;
+        auto ForgetMesh( core::u32 place ) -> void;
+        auto SumUpMeshes() -> void;
+        MKT_NODISCARD auto FindMeshPlace( entt::entity entity ) const -> core::u32;
+        MKT_NODISCARD auto HashMeshLights( const scene::World &scene ) const -> core::u64;
+
         // Not const: packing the module's own terrain material may resolve its textures.
         auto CollectSurfaces( const scene::World &scene, SceneInputs &inputs ) -> void;
         auto CollectLights( const scene::World &scene, SceneInputs &inputs ) const -> void;
@@ -733,6 +852,8 @@ namespace mikoto::renderer {
         auto CreateTracePipeline( FrameGraph &graph ) -> void;
         auto CreateComputeTracePipeline( FrameGraph &graph ) -> void;
         // The trace pipelines' macros beyond their output and dispatch ( the oracle ).
+        // Every pipeline that traces is compiled with the features of the graph.
+        auto AddFeatureMacro( FGPipelineDescription &pipeline ) const -> void;
         auto AddTraceMacros( FGPipelineDescription &pipeline ) const -> void;
 
         // The trace work both kinds of pass share. dispatch( frame address ) binds the pipeline and launches it.
@@ -756,6 +877,12 @@ namespace mikoto::renderer {
         auto CreateRestirResources( FrameGraph &graph ) -> void;
         auto PrepareRestirUpload( TransferContext &context ) -> void;
         auto RegisterRestirPasses( FrameGraph &graph, bool atmosphere ) -> void;
+
+        /** Fills the pixels that had no path in this frame, before anything reads the noisy picture. */
+        auto RegisterSparsePathsPass( FrameGraph &graph ) -> void;
+
+        /** The pattern of pixels without a path ( base/SparsePaths.slang ), zero for none. */
+        MKT_NODISCARD auto GetSparsePattern() const -> core::u32;
         /** The ReSTIR buffers a pass touches: the surface records always, each mode's own when it runs. */
         auto DeclareRestirBuffers( FGTask &task, FGPipelineStage stage, bool tracePass ) -> void;
 
@@ -813,6 +940,8 @@ namespace mikoto::renderer {
         auto DeclareClusterReads( FGTask &task, FGPipelineStage stage, FrameGraph &graph ) const -> void;
 
         auto PrepareFrameUpload( TransferContext &context ) -> void;
+        /** Materials, lights and instances, when they or their textures' descriptors are others than last time. */
+        auto PrepareSceneUpload( TransferContext &context ) -> void;
         auto PrepareGeometryUpload( TransferContext &context ) -> void;
         auto CapturePositionHistory( PositionHistory &history ) -> void;
         auto PrepareDenoiserUpload( TransferContext &context ) -> void;
@@ -825,14 +954,10 @@ namespace mikoto::renderer {
 
         auto RecordTraceError( const char *message ) -> void;
 
-        auto PackSceneMeshes( GeometryData &next, eastl::span<const MeshInstance> instances,
+        auto PackSceneMeshes( GeometryData &next, eastl::span<const MeshInstance *const> instances,
             eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
         auto PackSceneSurfaces( GeometryData &next, eastl::span<const SurfaceInstance> surfaces,
             eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
-
-        // The kPathFeature* this frame needs: the scene's materials and surfaces, and the view's
-        // atmosphere and volumes.
-        MKT_NODISCARD auto GetPathFeatures() const -> core::u32;
 
         /** The material a terrain's grass is traced with: double-sided, the grass roughness; the
          * blades' colours arrive as the surface colour ( RayTracingGrassSurface_Comp ). */
@@ -852,13 +977,20 @@ namespace mikoto::renderer {
         /** The size of the denoisers' frame: hybrid lighting may gather indirect light in fewer pixels. */
         MKT_NODISCARD auto GetFrameDimensions() const -> core::uint2;
 
+        /** Whether each pixel's direct light is traced. */
+        MKT_NODISCARD auto TracesDirectLight( const RayTracingConfiguration &settings ) const -> bool;
+
+        /** Whether the light of lamps is sampled with the indirect light instead ( RayTracingConfiguration::mSampledLampsEnabled ). */
+        MKT_NODISCARD auto SamplesLamps() const -> bool;
+
         /** Whether anything needs a ray for each pixel. */
         MKT_NODISCARD auto TracesPixels( const RayTracingConfiguration &settings ) const -> bool;
 
-        /** Whether this frame's rays are traced: not once the picture has all its samples. */
-        MKT_NODISCARD auto IsTracing() const -> bool;
+        /** Whether glowing triangles are picked as lights. Shadows and occlusion only follow rays to a lamp, or nowhere. */
+        MKT_NODISCARD auto SamplesEmitters( const RayTracingConfiguration &settings ) const -> bool;
         MKT_NODISCARD auto PackScene( SceneInputs &inputs ) -> GeometryData;
-        MKT_NODISCARD auto ResolveSceneTextures( TransferContext &context ) -> eastl::vector<core::ubyte>;
+        /** The packed scene with descriptors in place of its textures' numbers. */
+        MKT_NODISCARD auto ResolveSceneTextures( eastl::span<const core::u32> textures ) const -> eastl::vector<core::ubyte>;
         MKT_NODISCARD auto PackMaterial( material::SurfaceMaterial &source,
             SceneInputs &inputs ) const -> Material;
 
@@ -887,7 +1019,7 @@ namespace mikoto::renderer {
         static auto CollectTriangleEmitters( const GeometryData &next,
             eastl::span<const Material> materials,
             eastl::span<const MeshRenderData *const> sources,
-            core::u32 triangleCount,
+            core::u32 triangleCount, core::f32 unlitLight,
             eastl::vector<LightBounds> &bounds ) -> eastl::vector<Emitter>;
 
         /** The light tree over point and spot lights and emissive triangles ( directional lights
@@ -895,6 +1027,9 @@ namespace mikoto::renderer {
         static auto BuildSceneLightTree( eastl::span<const Light> lights,
             eastl::span<Emitter> emitters,
             eastl::span<const LightBounds> emitterBounds ) -> LightTree;
+
+        /** What the lamps and glowing triangles depend on. */
+        MKT_NODISCARD static auto HashLightSources( const GeometryData &next, const SceneInputs &inputs, eastl::span<const Material> materials ) -> core::u64;
 
         static auto PackSceneData( GeometryData &next,
             const SceneInputs &inputs,
@@ -908,6 +1043,9 @@ namespace mikoto::renderer {
 
         /** Static UVs and indices for blades triangle strips of bladeVertices each ( grass surfaces ). */
         MKT_NODISCARD static auto AppendBladeStrips( GeometryData &next, core::u32 bladeVertices, core::u32 blades ) -> ShapeRange;
+
+        /** Static UVs and indices for strands of hair as tubes, one from each point of a strand to the next. */
+        MKT_NODISCARD static auto AppendTubes( GeometryData &next, core::u32 pointsPerStrand, core::u32 strands ) -> ShapeRange;
 
     private:
         // Frame graph resources for mesh data, frame constants, dispatch and history.
@@ -1029,8 +1167,6 @@ namespace mikoto::renderer {
         FGPipelineHandle mEnvironmentPipeline{};
         FGShaderTableHandle mEnvironmentShaderTable{};
 
-        PathShaderSpecialization mShaderSpecialization{};
-
         core::u32 mVolumeCount{};
         FGBufferHandle mEnvironmentDistributionBuffer{};
 
@@ -1045,6 +1181,8 @@ namespace mikoto::renderer {
         // CPU scene snapshot, retained across frames until its inputs change.
         core::Ref<WorldRenderState> mWorldState{};
         WorldRayTracingData *mSharedRay{};
+        TracedMeshes mTracedMeshes{};
+        SceneUpload mSceneUpload{};
 
         FrameConstants mFrameConstants{};
         ViewEffects mViewEffects{};
@@ -1087,6 +1225,8 @@ namespace mikoto::renderer {
         bool mTracePassUsesCompute{};
         bool mTracePassUsesOracle{};
         bool mTracePassUsesAovs{};
+        bool mTracePassTracesOcclusion{};
+        core::u32 mTracePassFeatures{ kPathFeaturesAll };
         bool mTracePassUsesHalfResolution{};
         bool mTracePassUsesAdaptiveSampling{};
         bool mTracePassWritesFrame{};     /**< the denoisers' frame instead of the running picture */
@@ -1100,10 +1240,15 @@ namespace mikoto::renderer {
         FGBufferHandle mRestirGiSamples{};
         FGBufferHandle mRestirGiReservoirs{};
         FGBufferHandle mRestirPtReservoirs{};
+        FGBufferHandle mRestirPtShifts{};
 
         // The light around the camera.
         bool mTracePassFillsAmbientVolume{};
         FGPipelineHandle mAmbientVolumePipeline{};
+
+        // Rays to the suns, apart from everything else.
+        FGPipelineHandle mSunShadowPipeline{};
+        FGBufferHandle mSunShadowFrame{};
 
         // Baked probes.
         bool mTracePassBakesProbes{};
@@ -1153,13 +1298,14 @@ namespace mikoto::renderer {
         core::float4x4 mShutterViewProjection{ 1.0f };
         core::float3 mShutterPosition{};
         core::f32 mFocusDistance{ scene::DepthOfFieldSettings{}.mFocusDistance };
+        core::f32 mExposure{ 1.0f };
         core::float4x4 mFilmShift{ 1.0f };
 
         // ReSTIR.
         FGBufferHandle mRestirFrameBuffer{};
         FGPipelineHandle mRestirCandidatesPipeline{};
         FGPipelineHandle mRestirShadingPipeline{};
-        eastl::array<FGPipelineHandle, 4> mRestirPtPipelines{};// initial, temporal, spatial, shading
+        eastl::array<FGPipelineHandle, 5> mRestirPtPipelines{};// initial, temporal, shift, spatial, shading
         core::u32 mRestirFrameCount{};
         core::u64 mRestirTopologyRevision{};
         core::u32 mRestirLightCount{};

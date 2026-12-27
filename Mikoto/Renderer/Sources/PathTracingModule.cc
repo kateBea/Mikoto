@@ -15,6 +15,7 @@
 #include <Core/Profiler.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PathTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 
@@ -59,7 +60,7 @@ namespace mikoto::renderer {
             .SetName( "PathTracing_SceneColor" )
             .SetWidth( width )
             .SetHeight( height )
-            .SetFormat( rhi::Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
                            rhi::TextureUsageFlagsBits::CopySource ) );
         info.mSceneSampler = graph.Create( FGSamplerDescription{}
@@ -74,7 +75,7 @@ namespace mikoto::renderer {
             .SetDepthTest( false )
             .SetDepthWrite( false )
             .SetBlendEnable( false )
-            .AddColorFormat( rhi::Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "FullQuad_Frag.slang", FGStageType::ePixel ) );
 

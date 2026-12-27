@@ -88,6 +88,7 @@ static const uint GraphEmissionColor = 1u << 4;
 static const uint GraphOpacity = 1u << 5;
 static const uint GraphNormal = 1u << 6;
 static const uint GraphDensity = 1u << 7;
+static const uint GraphIrisWeight = GraphDensity;// in a surface
 static const uint GraphCoatWeight = 1u << 8;
 static const uint GraphFuzzWeight = 1u << 9;
 static const uint GraphTransmissionWeight = 1u << 10;

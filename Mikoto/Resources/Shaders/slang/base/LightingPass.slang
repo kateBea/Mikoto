@@ -23,13 +23,18 @@
 
 #include "DeferredSurface.slang"
 #include "PbrShading.slang"
+#include "ShadingRate.slang"
 #include "SurfaceTiles.slang"
 
 // LightingKind: the lists of the tiles. A tile with layers is lit whole by that shader.
 static const uint kLightingBase = 0;
 static const uint kLightingLayered = 1;
 static const uint kLightingStylized = 2;
-static const uint kLightingKindCount = 3;
+static const uint kLightingShared = 3;// everyday surfaces that take a neighbor's light ( base/ShadingRate.slang )
+static const uint kLightingKindCount = 4;
+
+// Neighbors this much nearer or farther, as a share of the distance, are another surface.
+static const float kSameSurfaceTolerance = 0.02;
 
 // What lighting needs besides descriptors ( LightingFrame in GeometryShadingModule.cc ).
 struct LightingFrame {
@@ -41,7 +46,10 @@ struct LightingFrame {
     float mScaleIblAmbient;
     uint mShadowRecordCount;
     uint mClearBackground;
-    uint mPadding[3];
+
+    uint mRateFlags;// kRate...Bit
+    uint mPadding[2];
+    float4x4 mPreviousViewProjection;
 };
 
 struct LightingParameters {
@@ -64,6 +72,8 @@ struct LightingParameters {
     uint mSamplerCubeID;
     uint mSamplerBasicID;
     uint mShadowInfoBufferID;
+    uint mRateChange;// the last frame's ( ShadingRate_Comp ), read while sorting
+    uint mRates;     // what sorting chose, for the debug view
 };
 
 MKT_DECLARE_PUSH_CONSTANT( LightingParameters, lightingParameters );
@@ -91,6 +101,20 @@ DrawParams MakeDrawParameters( LightingFrame frame ) {
     return result;
 }
 
+// How the normal changes from a pixel to the one beside it, on the side that is more likely the same
+// surface. Nothing across an edge.
+float3 GetNormalChange( int2 pixel, int2 step, float3 normal, float distance ) {
+    float before = guides[lightingParameters.mDistance].Load( int3( pixel - step, 0 ) ).r;
+    float after = guides[lightingParameters.mDistance].Load( int3( pixel + step, 0 ) ).r;
+    bool isBefore = abs( before - distance ) < abs( after - distance );
+
+    if ( abs( ( isBefore ? before : after ) - distance ) > kSameSurfaceTolerance * distance ) {
+        return float3( 0.0 );
+    }
+
+    return LoadGuideNormal( guides[lightingParameters.mNormal], isBefore ? pixel - step : pixel + step ) - normal;
+}
+
 // Whether the shader of a list lights a pixel of a tile in it.
 bool IsLitBy( uint4 surface, uint kind ) {
     if ( !HasSurface( surface ) ) {
@@ -98,6 +122,35 @@ bool IsLitBy( uint4 surface, uint kind ) {
     }
 
     return SurfaceStylized( GetPackedSurfaceModel( surface ) ) == ( kind == kLightingStylized );
+}
+
+FSOutput LightSurfacePixel( LightingFrame frame, CameraInfo camera, uint2 pixel, uint4 surface, uint kind ) {
+    PbrSurfacePoint point = UnpackSurface( surface, LoadGuideNormal( guides[lightingParameters.mNormal], int2( pixel ) ) );
+    if ( kind != kLightingBase && kind != kLightingShared && HasSurfaceLayers( surface ) ) {
+        UnpackSurfaceLayers( LoadBufferValue<PackedSurfaceLayers>( lightingParameters.mLayers, surface.w * sizeof( PackedSurfaceLayers ) ), point );
+    }
+
+    PbrPixel place;
+    place.mViewPosition = LoadGuidePosition( guides[lightingParameters.mDistance], int2( pixel ), camera ).xyz;
+    place.mWorldPosition = CameraWorldFromView( camera, place.mViewPosition );
+    place.mScreenPosition = float4( float2( pixel ) + 0.5, guides[lightingParameters.mDepth].Load( int3( pixel, 0 ) ).r, 1.0 );
+
+    if ( ( frame.mPrefilterMipLevelsAndSkybox & kPbrSoftGlintsBit ) != 0 ) {
+        float distance = guides[lightingParameters.mDistance].Load( int3( pixel, 0 ) ).r;
+        point.mOpenPbr.mSpecularRoughness = SoftenGlints( point.mOpenPbr.mSpecularRoughness,
+            GetNormalChange( int2( pixel ), int2( 1, 0 ), point.mNormal, distance ), GetNormalChange( int2( pixel ), int2( 0, 1 ), point.mNormal, distance ) );
+    }
+
+    return LightPbrSurface( place, camera, point, 1.0 );
+}
+
+void WriteLitPixel( uint2 pixel, float4 color, FSOutput output ) {
+    images[lightingParameters.mColor][pixel] = color;
+
+    if ( lightingParameters.mSurfaceResponse != kInvalidTextureIndex ) {
+        images[lightingParameters.mSurfaceResponse][pixel] = output.mSurfaceResponse;
+        images[lightingParameters.mEnvironmentSpecular][pixel] = output.mEnvironmentSpecular;
+    }
 }
 
 void LightSurfaceTile( uint2 group, uint2 lane, uint kind ) {
@@ -119,22 +172,31 @@ void LightSurfaceTile( uint2 group, uint2 lane, uint kind ) {
     }
 
     parameters = MakeDrawParameters( frame );
+    FSOutput output = LightSurfacePixel( frame, camera, pixel, surface, kind );
+    WriteLitPixel( pixel, output.mColor, output );
+}
 
-    PbrSurfacePoint point = UnpackSurface( surface, LoadGuideNormal( guides[lightingParameters.mNormal], int2( pixel ) ) );
-    if ( kind != kLightingBase && HasSurfaceLayers( surface ) ) {
-        UnpackSurfaceLayers( LoadBufferValue<PackedSurfaceLayers>( lightingParameters.mLayers, surface.w * sizeof( PackedSurfaceLayers ) ), point );
+/** Lights one pixel of a tile's four by four quads, and gives its light to the other three. */
+void LightSurfaceQuad( uint2 group, uint lane ) {
+    uint slot = ( group.y * kSurfaceTileRow + group.x ) * kRateTilesPerGroup + lane / kRateQuads;
+    uint2 origin;
+    if ( !GetSurfaceTileAt( lightingParameters.mLists, kLightingShared, slot, origin ) ) {
+        return;
     }
 
-    PbrPixel place;
-    place.mViewPosition = LoadGuidePosition( guides[lightingParameters.mDistance], int2( pixel ), camera ).xyz;
-    place.mWorldPosition = CameraWorldFromView( camera, place.mViewPosition );
-    place.mScreenPosition = float4( float2( pixel ) + 0.5, guides[lightingParameters.mDepth].Load( int3( pixel, 0 ) ).r, 1.0 );
+    LightingFrame frame = LoadBufferValue<LightingFrame>( lightingParameters.mFrame, 0 );
+    CameraInfo camera = LoadBufferValue<CameraInfo>( frame.mCamera, 0 );
+    uint quad = lane % kRateQuads;
+    origin += uint2( quad % kRateQuadsAcross, quad / kRateQuadsAcross ) * kRateQuadSide;
 
-    FSOutput output = LightPbrSurface( place, camera, point, 1.0 );
-    images[lightingParameters.mColor][pixel] = output.mColor;
+    uint2 chosen = origin + GetRateOffset( frame.mRateFlags );
+    uint4 surface = surfaces[lightingParameters.mSurface].Load( int3( chosen, 0 ) );
+    parameters = MakeDrawParameters( frame );
+    FSOutput output = LightSurfacePixel( frame, camera, chosen, surface, kLightingShared );
+    float3 light = output.mColor.rgb / GetSurfaceReflectance( surface );
 
-    if ( lightingParameters.mSurfaceResponse != kInvalidTextureIndex ) {
-        images[lightingParameters.mSurfaceResponse][pixel] = output.mSurfaceResponse;
-        images[lightingParameters.mEnvironmentSpecular][pixel] = output.mEnvironmentSpecular;
+    for ( uint index = 0; index < kRateQuadSide * kRateQuadSide; ++index ) {
+        uint2 pixel = origin + uint2( index % kRateQuadSide, index / kRateQuadSide );
+        WriteLitPixel( pixel, float4( light * GetSurfaceReflectance( surfaces[lightingParameters.mSurface].Load( int3( pixel, 0 ) ) ), output.mColor.a ), output );
     }
 }

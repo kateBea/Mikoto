@@ -128,7 +128,7 @@ namespace mikoto::renderer::rhi {
             std::vector<char> text( size );
 
             if ( GFSDK_Aftermath_GpuCrashDump_GetJSON( decoder, size, text.data() ) == kSuccess ) {
-                const auto document{ nlohmann::json::parse( text.data(), text.data() + size - 1, nullptr, false ) };
+                const auto document = nlohmann::json::parse( text.data(), text.data() + size - 1, nullptr, false );
 
                 if ( !document.is_discarded() ) {
                     if ( auto line{ FindSourceLine( document ) }; !line.empty() ) {

@@ -74,7 +74,7 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
     // it must not load the raster renderer's absent lighting buffers.
     float3 color = ( surface.mLighting.w > .5 ? albedo : 0 ) + point.mEmission;
     float3 receiverNormal = GetReceiverNormal( world, n );
-    GrassContact contact = waterRefraction ? GrassContact::eNone : GrassContact::eGround;
+    SunLayer contact = waterRefraction ? SunLayer::eNone : SunLayer::eGround;
     LightIterator lights = ( LightIterator )0;
     if ( surface.mLighting.w < .5 ) {
         // The capture under water sees hidden ground and more than the view, which the grid doesn't cover.

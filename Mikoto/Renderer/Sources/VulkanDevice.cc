@@ -183,7 +183,7 @@ namespace mikoto::renderer::vulkan {
     };
 
     // Readable names of the optional features a context can request ( renderer.device_feature_* ).
-    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 21> kFeatureNames{ {
+    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 22> kFeatureNames{ {
         { GpuFeatureSupportFlagsBits::AnisotropicFiltering, "anisotropic filtering" },
         { GpuFeatureSupportFlagsBits::HardwareWireframe, "hardware wireframe" },
         { GpuFeatureSupportFlagsBits::WindowPresentation, "window presentation" },
@@ -205,11 +205,13 @@ namespace mikoto::renderer::vulkan {
         { GpuFeatureSupportFlagsBits::BufferInt64Atomics, "64-bit atomics in buffers" },
         { GpuFeatureSupportFlagsBits::ClusterStructures, "ray-tracing structures made of clusters" },
         { GpuFeatureSupportFlagsBits::PartitionedTopLevels, "partitioned ray-tracing scenes" },
+        { GpuFeatureSupportFlagsBits::RayTracingTubes, "tubes for rays" },
     } };
 
     // Requests a device may lack: they are enabled where supported and skipped otherwise.
     static constexpr GpuFeatureSupportFlags kOptionalFeatures{ GpuFeatureSupportFlagsBits::MeshShaderQueries | GpuFeatureSupportFlagsBits::OpacityMicromaps |
-                                                              GpuFeatureSupportFlagsBits::ClusterStructures | GpuFeatureSupportFlagsBits::PartitionedTopLevels };
+                                                              GpuFeatureSupportFlagsBits::ClusterStructures | GpuFeatureSupportFlagsBits::PartitionedTopLevels |
+                                                              GpuFeatureSupportFlagsBits::RayTracingTubes };
 
     static auto GetMissingFeaturesDescription( GpuFeatureSupportFlags requested, GpuFeatureSupportFlags supported ) -> eastl::string {
         eastl::string missing{};
@@ -230,6 +232,7 @@ namespace mikoto::renderer::vulkan {
           mGeneralTextureLayout{ createInfo.mGeneralTextureLayout },
           mDeviceType{ createInfo.mDeviceType },
           mRequestedFeatures{ createInfo.mFeatureSupportFlags },
+          mOptionalFeatures{ createInfo.mOptionalFeatures },
           mCrashReporter{ createInfo.mApi, createInfo.mCrashDiagnostics } {
     }
 
@@ -306,8 +309,10 @@ namespace mikoto::renderer::vulkan {
     auto Device::Initialize() -> void {
         MKT_CORE_LOGGER_INFO( "VulkanDevice::Init - Initializing Vulkan Device." );
 
+        // TODO: This is fine for now as there's only once device,
+        // might consider making this static in case multiple devices are to be used, there is no 
+        // need for more than one instance per APP, or at least I cannot think of one for my use case.
         InitInstance();
-        Instance& instanceInfo{ *mInstance };
 
         // Request for support for WSI
         if ( IsFeatureRequested( renderer::rhi::GpuFeatureSupportFlagsBits::WindowPresentation ) ) {
@@ -316,22 +321,26 @@ namespace mikoto::renderer::vulkan {
 
         // Choose primary physical device
         const auto findDevice{ [&]( rhi::GpuDeviceType type ) {
-            return std::ranges::find_if( instanceInfo.mPhysicalDevices, [&]( const PhysicalDevice &candidate ) {
-                return ( type == rhi::GpuDeviceType::eInvalid || GetGpuDeviceType( type ) == candidate.mProperties.deviceType ) && IsDeviceSuitable( candidate );
+            return std::ranges::find_if( mInstance->mPhysicalDevices, [&]( const PhysicalDevice &candidate ) {
+                return ( 
+                    type == rhi::GpuDeviceType::eInvalid || 
+                    GetGpuDeviceType( type ) == candidate.mProperties.deviceType ) && 
+                    IsDeviceSuitable( candidate );
             } );
         } };
 
         const bool hasPreference{ mDeviceType != rhi::GpuDeviceType::eInvalid };
         auto pdIt{ findDevice( hasPreference ? mDeviceType : rhi::GpuDeviceType::eDiscrete ) };
 
-        if ( !hasPreference && pdIt == instanceInfo.mPhysicalDevices.end() ) {
+        if ( !hasPreference && pdIt == mInstance->mPhysicalDevices.end() ) {
             pdIt = findDevice( rhi::GpuDeviceType::eInvalid );
         }
 
-        if ( pdIt != instanceInfo.mPhysicalDevices.end() ) {
+        if ( pdIt != mInstance->mPhysicalDevices.end() ) {
             // Once initialized the instance, the physical devices list never mutates
             mPhysicalDevice = MKT_ADDRESSOF( *pdIt );
             mSupportedFeatures = mPhysicalDevice->GetSupportedFeatures();
+            mRequestedFeatures &= mSupportedFeatures | ~mOptionalFeatures;
 
             mDeviceName = mPhysicalDevice->mProperties.deviceName;
             mVendorID = string::Format( "{}", mPhysicalDevice->mProperties.vendorID );
@@ -362,7 +371,7 @@ namespace mikoto::renderer::vulkan {
         InitPipelineCache();
         InitDummyResources();
 
-        mDlssContext.Initialize( instanceInfo.mInstance, mPhysicalDevice->mPhysicalDevice, mLogicalDevice, mDlssExtensionsReady );
+        StartDlss( mDlssContext, mInstance->mInstance, mPhysicalDevice->mPhysicalDevice, mLogicalDevice, mDlssExtensionsReady );
         mIsInitialized = true;
         mDescriptorHeap.Initialize();
     }
@@ -422,11 +431,11 @@ namespace mikoto::renderer::vulkan {
 
         // Avoid further driver queries/cache writes against the lost device.
         if ( !IsDeviceLost() ) {
-            SerializePipelineCache();
-        } else {
-            vkDestroyPipelineCache( mLogicalDevice, mPipelineCache, nullptr );
-            mPipelineCache = VK_NULL_HANDLE;
+            SavePipelines();
         }
+
+        vkDestroyPipelineCache( mLogicalDevice, mPipelineCache, nullptr );
+        mPipelineCache = VK_NULL_HANDLE;
 
         // Clear descriptor manager
         mDescriptorAllocatorPool.reset();
@@ -506,7 +515,8 @@ namespace mikoto::renderer::vulkan {
 
         block->Initialize( this );
 
-        return block;
+        // Without room for all of them at once, each resource looks for its own place.
+        return core::checked_cast<MemoryBlock *>( block.GetPtr() )->GetAllocation() ? block : renderer::rhi::GpuMemoryBlockHandle::CreateEmpty();
     }
 
     auto Device::CreatePlacedTexture( const renderer::rhi::TextureCreateDescription &description,
@@ -1341,6 +1351,8 @@ namespace mikoto::renderer::vulkan {
         mEnabled13Features.synchronization2 = VK_TRUE;
         mEnabled13Features.dynamicRendering = VK_TRUE;
         mEnabled13Features.shaderDemoteToHelperInvocation = VK_TRUE;
+        // Every Vulkan 1.3 device has it, and compilers use it for sums of integer products.
+        mEnabled13Features.shaderIntegerDotProduct = VK_TRUE;
 
         // Enable optional extensions only when requested and supported.
         // Capability discovery still reports unrequested features in mSupportedFeatures.
@@ -1353,6 +1365,8 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceOpacityMicromapFeaturesEXT micromapFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT };
         VkPhysicalDeviceClusterAccelerationStructureFeaturesNV clusterFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CLUSTER_ACCELERATION_STRUCTURE_FEATURES_NV };
         VkPhysicalDevicePartitionedAccelerationStructureFeaturesNV partitionFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PARTITIONED_ACCELERATION_STRUCTURE_FEATURES_NV };
+        VkPhysicalDeviceRayTracingLinearSweptSpheresFeaturesNV tubeFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_LINEAR_SWEPT_SPHERES_FEATURES_NV };
+        VkPhysicalDeviceMaintenance5FeaturesKHR maintenance5Features{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR };
 
         // What a crash report asks for has to be on before the crash.
         // https://docs.vulkan.org/samples/latest/samples/extensions/device_fault/README.html
@@ -1477,6 +1491,17 @@ namespace mikoto::renderer::vulkan {
             mEnabled13Features.pNext = MKT_ADDRESSOF( partitionFeatures );
         }
 
+        if ( isEnabled( GpuFeatureSupportFlagsBits::RayTracingTubes ) ) {
+            mExtensions.emplace_back( VK_NV_RAY_TRACING_LINEAR_SWEPT_SPHERES_EXTENSION_NAME );
+            tubeFeatures.linearSweptSpheres = VK_TRUE;
+            tubeFeatures.pNext = mEnabled13Features.pNext;
+
+            mExtensions.emplace_back( VK_KHR_MAINTENANCE_5_EXTENSION_NAME );
+            maintenance5Features.maintenance5 = VK_TRUE;
+            maintenance5Features.pNext = MKT_ADDRESSOF( tubeFeatures );
+            mEnabled13Features.pNext = MKT_ADDRESSOF( maintenance5Features );
+        }
+
         QueryRayTracingLimits();
 
         if ( rayQueries ) {
@@ -1569,6 +1594,7 @@ namespace mikoto::renderer::vulkan {
         mEnabledFeatures.drawIndirectFirstInstance = VK_TRUE;
         mEnabledFeatures.fillModeNonSolid = mPhysicalDevice->mFeatures.fillModeNonSolid;
         mEnabledFeatures.wideLines = mPhysicalDevice->mFeatures.wideLines;
+        mEnabledFeatures.depthClamp = VK_TRUE;
         mEnabledFeatures.samplerAnisotropy = mPhysicalDevice->mFeatures.samplerAnisotropy;
         mEnabledFeatures.textureCompressionBC = mPhysicalDevice->mFeatures.textureCompressionBC;
         mEnabledFeatures.shaderInt64 = VK_TRUE;
@@ -1646,7 +1672,7 @@ namespace mikoto::renderer::vulkan {
 
         // These extensions must be enabled at device creation. Feature startup
         // itself is deferred to the device-owned NGX worker, shared by all views.
-        const auto dlss{ DlssContext::GetRequiredDeviceExtensions( mInstance->mInstance, mPhysicalDevice->mPhysicalDevice ) };
+        const auto dlss{ GetDlssDeviceExtensions( mInstance->mInstance, mPhysicalDevice->mPhysicalDevice ) };
         mDlssExtensionsReady = mInstance->mDlssExtensionsReady && dlss.mAvailable &&
             std::ranges::all_of( dlss.mNames, [this]( const auto &extension ) {
                 return mPhysicalDevice->IsExtensionAvailable( extension.c_str() );
@@ -1877,28 +1903,31 @@ namespace mikoto::renderer::vulkan {
         mEmptyPipelineLayout.Reset();
     }
 
-    auto Device::SerializePipelineCache() -> void {
+    auto Device::SavePipelines() -> void {
         MKT_BEGIN_PROFILER();
 
         // Without a file service there is no cache.
-        if ( mPipelineCache == VK_NULL_HANDLE ) {
+        if ( mPipelineCache == VK_NULL_HANDLE || mPipelineCachePath.IsEmpty() ) {
             return;
         }
 
         core::usize dataSize{};
-        vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), nullptr );
+        eastl::vector<core::u8> data{};
+        VkResult result{ VK_INCOMPLETE };
 
-        if ( dataSize > 0 ) {
-            eastl::vector<core::u8> data( dataSize );
+        // Other threads may add pipelines between asking for the size and for the data.
+        while ( result == VK_INCOMPLETE ) {
+            result = vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), nullptr );
 
-            MKT_VK_CHECK( vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), data.data() ) );
-
-            if ( !mPipelineCachePath.IsEmpty() && !filesystem::ReplaceFileContents( mPipelineCachePath, data.data(), data.size() ) ) {
-                MKT_CORE_LOGGER_WARN( "Cannot store the pipeline cache '{}'.", mPipelineCachePath.GetC_Str() );
+            if ( result == VK_SUCCESS && dataSize > 0 ) {
+                data.resize( dataSize );
+                result = vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), data.data() );
             }
         }
 
-        vkDestroyPipelineCache( mLogicalDevice, mPipelineCache, nullptr );
+        if ( result != VK_SUCCESS || ( dataSize > 0 && !filesystem::ReplaceFileContents( mPipelineCachePath, data.data(), dataSize ) ) ) {
+            MKT_CORE_LOGGER_WARN( "Cannot store the pipeline cache '{}'.", mPipelineCachePath.GetC_Str() );
+        }
     }
 
     auto Device::IsDeviceSuitable( const PhysicalDevice &device ) -> bool {
@@ -1910,7 +1939,7 @@ namespace mikoto::renderer::vulkan {
         }
 
         const auto supported{ device.GetSupportedFeatures() };
-        const auto required{ mRequestedFeatures & ~kOptionalFeatures };
+        const auto required{ mRequestedFeatures & ~( kOptionalFeatures | mOptionalFeatures ) };
         if ( ( supported & required ) != required ) {
             MKT_CORE_LOGGER_INFO( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.", device.mProperties.deviceName, GetMissingFeaturesDescription( required, supported ).c_str() );
 
@@ -2450,23 +2479,7 @@ namespace mikoto::renderer::vulkan {
 
     // https://docs.vulkan.org/guide/latest/synchronization_examples.html
     auto Device::GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes {
-        if ( description.mType != ImageDenoiserType::eDlssRayReconstruction ) {
-            // Only DLSS upscales: every other denoiser takes inputs of the output's size.
-            return {
-                .mOptimal = description.mOutputSize,
-                .mMinimum = description.mOutputSize,
-                .mMaximum = description.mOutputSize,
-            };
-        }
-
-        const auto sizes{ GetDlssContext().GetInputSizes( { description.mOutputSize.x, description.mOutputSize.y } ) };
-        return {
-            .mOptimal = { sizes.mOptimal.width, sizes.mOptimal.height },
-            .mMinimum = { sizes.mMinimum.width, sizes.mMinimum.height },
-            .mMaximum = { sizes.mMaximum.width, sizes.mMaximum.height },
-            .mSupport = sizes.mSupport == DlssSupport::ePreparing ? DenoiserSupport::ePreparing :
-                sizes.mSupport == DlssSupport::eAvailable ? DenoiserSupport::eAvailable : DenoiserSupport::eUnavailable,
-        };
+        return rhi::GetDenoiserInputSizes( mDlssContext, description );
     }
 
     auto Device::CreateDenoiser( const DenoiserDescription &description ) -> DenoiserHandle {
@@ -2482,13 +2495,15 @@ namespace mikoto::renderer::vulkan {
 
     auto CommandList::DispatchDenoiser( DenoiserBase *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult {
         CheckUse( denoiser );
-        const eastl::array<ITexture *, 7> textures{
+        const eastl::array<ITexture *, 9> textures{
             dispatch.mColor,
             dispatch.mDiffuseAlbedo,
             dispatch.mSpecularAlbedo,
             dispatch.mNormalRoughness,
             dispatch.mDepth,
             dispatch.mMotion,
+            dispatch.mSpecularHitDistance,
+            dispatch.mExposure,
             dispatch.mOutput,
         };
         for ( auto *texture: textures ) {
@@ -3797,8 +3812,10 @@ namespace mikoto::renderer::vulkan {
         vkCmdDrawMeshTasksIndirectEXT( mCurrentCommandBuffer, *native, offset, 1, sizeof( VkDrawMeshTasksIndirectCommandEXT ) );
     }
 
+    // http://meshshading.vzout.com/mesh_shading.pdf
     auto CommandList::DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void {
         MKT_BEGIN_PROFILER();
+
         MKT_ASSERT( mIsRenderScopeActive, "Mesh dispatch requires an active rendering scope." );
         ++mRecordingContext[mRecordingContextIndex].mStatistics.mDrawCallCount;
         vkCmdDrawMeshTasksEXT( mCurrentCommandBuffer, groupsX, groupsY, groupsZ );
@@ -4771,6 +4788,12 @@ namespace mikoto::renderer::vulkan {
         : mDevice{ device } {
     }
 
+    // Uploads share buffers of this size; a larger upload gets one of its own.
+    static constexpr core::usize kUploadBufferBytes{ MKT_MEGABYTES( 64 ) };
+
+    // Empty ones stay for the next frames, since making one takes milliseconds.
+    static constexpr core::usize kSpareUploadBuffers{ 2 };
+
     auto GpuUploadManager::SubAllocate( core::usize byteSize, core::usize alignment ) -> GpuUploadAllocation * {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mMutex };
@@ -4780,7 +4803,7 @@ namespace mikoto::renderer::vulkan {
 
         // Find the first allocation I can suballocate from and lock it
         if ( mBuffers.empty() ) {
-            stagingAlloc = CreateBuffer( eastl::max<core::usize>( MKT_MEGABYTES( 64 ), byteSize + alignment ) );
+            stagingAlloc = CreateBuffer( eastl::max<core::usize>( kUploadBufferBytes, byteSize + alignment ) );
             subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
 
             if ( !subAllocProperties.has_value() ) {
@@ -4800,7 +4823,7 @@ namespace mikoto::renderer::vulkan {
 
             // If none does allocate a new staging for uploads
             if ( !subAllocProperties.has_value() ) {
-                stagingAlloc = CreateBuffer( eastl::max<core::usize>( MKT_MEGABYTES( 64 ), byteSize + alignment ) );
+                stagingAlloc = CreateBuffer( eastl::max<core::usize>( kUploadBufferBytes, byteSize + alignment ) );
                 subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
             }
         }
@@ -4823,6 +4846,9 @@ namespace mikoto::renderer::vulkan {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mMutex };
 
+        // Buffers without an entry are spare already.
+        auto spare{ mBuffers.size() - mSubAllocations.size() };
+
         // Check fence, I'm not sure maybe timeline semaphores can be used instead
         auto it{ mSubAllocations.begin() };
 
@@ -4840,8 +4866,14 @@ namespace mikoto::renderer::vulkan {
             }
 
             if ( subAllocations.empty() ) {
-                subAllocations.clear();
-                mBuffers.erase( it->first );
+                if ( spare < kSpareUploadBuffers && buffer->GetSizeBytes() <= kUploadBufferBytes ) {
+                    ++spare;
+                    mBuffers[buffer]->mMemoryArena->Reset();
+                }
+                else {
+                    mBuffers.erase( it->first );
+                }
+
                 it = mSubAllocations.erase( it );
             }
             else {

@@ -52,6 +52,9 @@ static const uint MaterialTwoSidedEmissionBit = 1u << 2;
 static const uint MaterialPureEmitterBit = 1u << 3;
 static const uint MaterialBloomBit = 1u << 4;
 static const uint MaterialAfterDepthOfFieldBit = 1u << 5;
+static const uint MaterialRoughnessInRedBit = 1u << 6;// and metalness in green: a map of two channels
+static const uint MaterialSpecularInRedBit = 1u << 7;// specular_weight from a map without alpha
+static const uint MaterialEmissionFollowsExposureBit = 1u << 14;// 1 is the picture's white ( GetUnlitLight )
 // The decal channels the material refuses ( kDecalChannel* bits ), from this bit up; 0 takes them all.
 static const uint MaterialDecalRefusedShift = 8;
 static const uint MaterialDecalRefusedMask = 0x3Fu;
@@ -70,6 +73,7 @@ static const uint OpenPbrFeatureDispersion = 1u << 8;
 static const uint OpenPbrFeatureThinWalled = 1u << 9;
 static const uint OpenPbrFeatureCutout = 1u << 10;
 static const uint OpenPbrFeatureTexturedSubsurface = 1u << 11;
+static const uint OpenPbrFeatureTintedTransmission = 1u << 12;// by the base color, as glTF's
 
 // The decal channels a material takes ( kDecalChannelAll minus those it refuses ).
 uint GetMaterialDecalChannels( uint flags ) {

@@ -34,6 +34,7 @@ struct DrawParams {
     uint mTargetImageID;
 
     float mThreshold;
+    float mLimit;
     uint mPrefilter;
 };
 
@@ -51,7 +52,7 @@ FSOutput main( FSInput input ) {
 
     float3 color = BloomDownsample(
         srcTexture, sampler, input.mUV,
-        parameters.mThreshold, parameters.mPrefilter != 0 );
+        parameters.mThreshold, parameters.mLimit, parameters.mPrefilter != 0 );
 
     output.mColor = float4( color, 1.0 );
 

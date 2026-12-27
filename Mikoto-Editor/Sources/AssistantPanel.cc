@@ -1001,7 +1001,7 @@ namespace mikoto::editor {
             std::ifstream stream{ file.path(), std::ios::binary };
 
             try {
-                const auto chat{ nlohmann::json::parse( stream ) };
+                const auto chat = nlohmann::json::parse( stream );
                 mChats.push_back( { .mPath = file.path(), .mTitle = mcp::GetMember<std::string>( chat, "title", file.path().stem().string() ) } );
             } catch ( const nlohmann::json::exception & ) {
             }
@@ -1049,7 +1049,7 @@ namespace mikoto::editor {
         eastl::vector<acp::ChatEntry> entries{};
 
         try {
-            const auto document{ nlohmann::json::parse( stream ) };
+            const auto document = nlohmann::json::parse( stream );
 
             for ( const auto &entry: mcp::GetMember<nlohmann::json>( document, "entries", nlohmann::json::array() ) ) {
                 entries.push_back( FromJson( entry ) );

@@ -49,6 +49,9 @@ namespace mikoto::renderer::null {
     auto Device::RunGarbageCollection() -> void {
     }
 
+    auto Device::SavePipelines() -> void {
+    }
+
     auto Device::WaitIdle() -> void {
     }
 

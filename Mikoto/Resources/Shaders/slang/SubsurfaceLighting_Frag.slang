@@ -110,6 +110,7 @@ MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
 #include "base/ReflectionProbe_Helpers.slang"
 #include "base/Video_Helpers.slang"
+#include "base/SpecularOcclusion.slang"
 
 struct FSInput {
     float3 mFragmentViewPos : TEXCOORD0;
@@ -148,7 +149,7 @@ struct SubsurfaceShadowMaps : IShadowMaps {
     }
 };
 
-// A light's visibility at a surface: its shadow maps, and for the sun also hair and the contact shadow of grass.
+// A light's visibility at a surface: its shadow maps, and for the sun the layer worked out for the whole picture, and hair.
 float LightShadow( LightInfo light, uint64_t hairShadow, float3 world, float3 normal, float viewDepth, float3 screenPosition ) {
     SubsurfaceShadowMaps maps;
     ShadowMetadata record;
@@ -156,12 +157,10 @@ float LightShadow( LightInfo light, uint64_t hairShadow, float3 world, float3 no
         return 1.0;
     }
 
-    float visibility = SampleShadow( maps, light, record, world, normal, viewDepth );
-    uint contact = record.TextureID( kGrassContactSlot );
-
-    // Use the stronger occlusion instead of counting the same canopy twice.
-    if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL && contact != kMissingShadowTexture ) {
-        visibility = min( visibility, GrassContactVisibility( maps.GetMap( contact ), screenPosition, false ) );
+    float visibility;
+    uint layer = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? record.TextureID( kSunLayerSlot ) : kMissingShadowTexture;
+    if ( layer == kMissingShadowTexture || !LoadSunLayer( maps.GetMap( layer ), screenPosition, visibility ) ) {
+        visibility = SampleShadow( maps, light, record, world, normal, viewDepth );
     }
 
     return visibility * SampleHairShadow( maps, hairShadow, light, world, viewDepth );
@@ -390,11 +389,12 @@ FSOutput main( FSInput input ) {
 
     // Image lighting stays sharp, as in the forward pass ( GetOpenPbrEnvironmentWeights ).
     float NdotV = clamp( dot( n, v ), 0.001, 1.0 );
-    float3 iblLighting = float3( 0.0 );
+    float3 iblDiffuse = float3( 0.0 );
+    float3 iblSpecular = float3( 0.0 );
     bool environmentLighting = ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u;
 
     if ( environmentLighting ) {
-        float maxLod = max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x01ffffffu ) - 1, 0 );
+        float maxLod = max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x00ffffffu ) - 1, 0 );
         float2 integratedBrdf = brdfLUT.SampleLevel( samplerCube, float2( NdotV, 1 - surface.mSpecularRoughness ), 0 ).rg;
         OpenPbrEnvironmentWeights environment = GetOpenPbrEnvironmentWeights( shading, tables, integratedBrdf, v );
         float3 sky = irradianceMap.SampleLevel( samplerCube, n, 0 ).rgb * parameters.mScaleIblAmbient;
@@ -410,7 +410,8 @@ FSOutput main( FSInput input ) {
         }
         bool rayDiffuse = useRayLighting && ( parameters.mPrefilterMipLevelsAndSkybox & 0x40000000u ) != 0;
         bool raySpecular = useRayLighting && ( parameters.mPrefilterMipLevelsAndSkybox & 0x20000000u ) != 0;
-        iblLighting = ( rayDiffuse ? float3( 0.0 ) : diffuse ) + ( raySpecular ? float3( 0.0 ) : specular * parameters.mScaleIblAmbient );
+        iblDiffuse = rayDiffuse ? float3( 0.0 ) : diffuse;
+        iblSpecular = raySpecular ? float3( 0.0 ) : specular * parameters.mScaleIblAmbient;
     }
 
     // Screen-space and material occlusion affect ambient illumination only.
@@ -430,6 +431,9 @@ FSOutput main( FSInput input ) {
         }
     }
 
+    float specularOcclusion = GetSpecularOcclusion( NdotV, ambientOcclusion, surface.mSpecularRoughness );
+    float3 iblLighting = iblDiffuse * ambientOcclusion + iblSpecular * specularOcclusion;
+
     // Emission, with a video screen's pixel grid and viewing angle ( Video_Helpers ).
     bool emissionUv0 = GetMaterialUvSet( material, MaterialMapEmission ) == 0;
     float3 emission = ApplyVideoDisplay( material, emissionUv0 ? input.mTexCoord0 : input.mTexCoord1,
@@ -440,7 +444,7 @@ FSOutput main( FSInput input ) {
     float3 color = max( diffuseAlbedo, kDarkestAlbedo );
     output.mColor = float4( lightContribution / color + lightThrough, float( input.mMaterialIndex + 1u ) );
     output.mSpecular = float4( sharpSpecular, color.b );
-    output.mAmbient = float4( iblLighting * ambientOcclusion + emission, 0 );
+    output.mAmbient = float4( iblLighting + emission, 0 );
     output.mIdentityDepth = float4( -input.mFragmentViewPos.z, color.rg, float( input.mDrawIdentity ) );
     return output;
 }

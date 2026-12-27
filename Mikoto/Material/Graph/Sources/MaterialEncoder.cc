@@ -14,6 +14,8 @@
 #include <EASTL/algorithm.h>
 #include <EASTL/bitset.h>
 #include <EASTL/optional.h>
+#include <EASTL/sort.h>
+#include <EASTL/vector.h>
 
 #include <Core/Profiler.hh>
 
@@ -67,7 +69,10 @@ namespace mikoto::material::graph {
         eastl::vector<IRValue> remap( count, kInvalidIRValue );
         eastl::vector<eastl::optional<Fields>> closures( count );
 
-        const auto defaults{ [&builder]() {
+        // A volume's density, or a surface's iris.
+        const auto density{ builder.Constant( Value::Float( domain == MaterialDomain::eVolume ? 1.0f : 0.0f ) ) };
+
+        const auto defaults{ [&builder, density]() {
             Fields fields{};
             fields[Field( Output::eColor )] = builder.Constant( Value::Color( kDefaultColor ) );
             fields[Field( Output::eMetallic )] = builder.Constant( Value::Float( 0.0f ) );
@@ -76,7 +81,7 @@ namespace mikoto::material::graph {
             fields[Field( Output::eEmissionColor )] = builder.Constant( Value::Color( kBlack ) );
             fields[Field( Output::eOpacity )] = builder.Constant( Value::Float( 1.0f ) );
             fields[Field( Output::eNormal )] = builder.Input( MaterialInput::eWorldNormal );
-            fields[Field( Output::eDensity )] = builder.Constant( Value::Float( 1.0f ) );
+            fields[Field( Output::eDensity )] = density;
             fields[Field( Output::eCoatWeight )] = builder.Constant( Value::Float( 0.0f ) );
             fields[Field( Output::eFuzzWeight )] = builder.Constant( Value::Float( 0.0f ) );
             fields[Field( Output::eTransmissionWeight )] = builder.Constant( Value::Float( 0.0f ) );
@@ -208,7 +213,10 @@ namespace mikoto::material::graph {
         }
         else if ( const auto *surface{ closureOutput( "Surface" ) } ) {
             fields = *surface;
-            fields[Field( Output::eDensity )] = kInvalidIRValue;
+
+            if ( fields[Field( Output::eDensity )] == density ) {
+                fields[Field( Output::eDensity )] = kInvalidIRValue;
+            }
         }
 
         for ( core::usize field{}; field < kMaterialGraphOutputCount; ++field ) {
@@ -281,6 +289,91 @@ namespace mikoto::material::graph {
         return GetComponentCount( value.mType ) == 1 ? core::float4{ number.x } : number;
     }
 
+    // A value that an output keeps.
+    struct ProgramStore {
+        core::usize mField{};
+        IRValue mValue{};
+    };
+
+    struct ProgramSchedule {
+        eastl::vector<IRInstruction> mCode{};
+        eastl::vector<ProgramStore> mStores{};
+    };
+
+    // Values nothing has to be worked out for: made again beside each use, they hold no register in between.
+    MKT_NODISCARD static auto IsLeaf( const IRInstruction &instruction ) -> bool {
+        return instruction.mArguments.empty();
+    }
+
+    // The same instructions in an order that keeps few values at once: what needs the most room comes first
+    // ( Sethi and Ullman, "The Generation of Optimal Code for Arithmetic Expressions", 1970 ), and each output is
+    // finished before the next begins.
+    class ProgramScheduler {
+    public:
+        explicit ProgramScheduler( const eastl::vector<IRInstruction> &code )
+            : mSource{ code },
+              mRoom( code.size(), 0 ),
+              mPlaces( code.size(), kInvalidIRValue ) {
+            for ( core::usize i{}; i < code.size(); ++i ) {
+                auto rooms{ GetSortedArguments( code[i] ) };
+                mRoom[i] = 1;
+
+                for ( core::usize argument{}; argument < rooms.size(); ++argument ) {
+                    mRoom[i] = eastl::max( mRoom[i], mRoom[rooms[argument]] + core::as<core::u32>( argument ) );
+                }
+            }
+        }
+
+        MKT_NODISCARD auto Run( const eastl::vector<ProgramStore> &stores ) -> ProgramSchedule {
+            for ( const auto &store: stores ) {
+                mResult.mStores.push_back( { store.mField, Place( store.mValue ) } );
+            }
+
+            return eastl::move( mResult );
+        }
+
+    private:
+        using Arguments = eastl::fixed_vector<IRValue, kMaxIRArguments, false>;
+
+        // An instruction's arguments come before it, so their room is known.
+        MKT_NODISCARD auto GetSortedArguments( const IRInstruction &instruction ) const -> Arguments {
+            Arguments arguments{ instruction.mArguments.begin(), instruction.mArguments.end() };
+            eastl::stable_sort( arguments.begin(), arguments.end(), [this]( const IRValue a, const IRValue b ) { return mRoom[a] > mRoom[b]; } );
+            return arguments;
+        }
+
+        auto Place( const IRValue value ) -> IRValue {
+            const auto &source{ mSource[value] };
+
+            if ( !IsLeaf( source ) && mPlaces[value] != kInvalidIRValue ) {
+                return mPlaces[value];
+            }
+
+            // What takes room first, then the leaves.
+            for ( const auto argument: GetSortedArguments( source ) ) {
+                if ( !IsLeaf( mSource[argument] ) ) {
+                    ( void )Place( argument );
+                }
+            }
+
+            auto instruction{ source };
+
+            for ( auto &argument: instruction.mArguments ) {
+                argument = Place( argument );
+            }
+
+            mResult.mCode.push_back( eastl::move( instruction ) );
+            mPlaces[value] = core::as<IRValue>( mResult.mCode.size() - 1 );
+            return mPlaces[value];
+        }
+
+    private:
+        const eastl::vector<IRInstruction> &mSource;
+        eastl::vector<core::u32> mRoom{};
+        eastl::vector<IRValue> mPlaces{};
+        ProgramSchedule mResult{};
+    };
+
     auto EncodeProgram( const MaterialIR &ir, MaterialDomain domain, const EncodeOptions &options ) -> EncodeResult {
         MKT_BEGIN_PROFILER();
 
@@ -305,7 +398,6 @@ namespace mikoto::material::graph {
 
             return parameter.mDefault;
         } };
-        const auto &code{ lowered.mIR.mInstructions };
         auto &program{ result.mProgram };
         auto &header{ program.mHeader.mOptions };
 
@@ -316,18 +408,13 @@ namespace mikoto::material::graph {
         } };
 
         const auto isIdentityColor{ [&]( IRValue value ) {
-            const auto &instruction{ code[value] };
+            const auto &instruction{ lowered.mIR.mInstructions[value] };
             const auto input{ static_cast<MaterialInput>( instruction.mImmediate ) };
             return instruction.mOp == IROp::eInput && ( input == MaterialInput::eSceneColor || input == MaterialInput::eParticleColor );
         } };
 
         // Which outputs need code; constants go to the header.
-        struct Store {
-            core::usize mField{};
-            IRValue mValue{};
-        };
-
-        eastl::vector<Store> stores{};
+        eastl::vector<ProgramStore> stores{};
 
         for ( core::usize field{}; field < kMaterialGraphOutputCount; ++field ) {
             const auto value{ lowered.mFields[field] };
@@ -350,171 +437,211 @@ namespace mikoto::material::graph {
             // A linked constant normal still overrides shading, so it runs as code.
             if ( lowered.mIR.IsConstant( value ) && field != Field( Output::eNormal ) ) {
                 header.z |= bit;
-                program.mHeader.mValues[field] = ToRegisterValue( code[value].mConstant );
+                program.mHeader.mValues[field] = ToRegisterValue( lowered.mIR.mInstructions[value].mConstant );
                 continue;
             }
 
             stores.push_back( { field, value } );
         }
 
-        // Each instruction is tagged with the outputs it feeds.
-        eastl::vector<core::u32> outputMasks( code.size(), 0 );
-        eastl::vector<core::usize> lastUse( code.size(), 0 );
+        NodeID crowded{ kInvalidNodeID };
 
-        for ( const auto &store: stores ) {
-            outputMasks[store.mValue] |= Bit( store.mField );
-            lastUse[store.mValue] = code.size();
-        }
-
-        for ( core::usize i{ code.size() }; i-- > 0; ) {
-            for ( const auto argument: code[i].mArguments ) {
-                outputMasks[argument] |= outputMasks[i];
-
-                if ( outputMasks[i] ) {
-                    lastUse[argument] = eastl::max( lastUse[argument], i );
-                }
-            }
-        }
-
-        // Samples feeding a normal map read data, not color: no sRGB decode.
-        eastl::vector<bool> dataSamples( code.size(), false );
-
-        for ( const auto &instruction: code ) {
-            if ( instruction.mOp != IROp::eNormalMap ) {
-                continue;
-            }
-
-            auto source{ instruction.mArguments[0] };
-
-            while ( code[source].mOp == IROp::eConvert || code[source].mOp == IROp::eSwizzle || code[source].mOp == IROp::eComponent ) {
-                source = code[source].mArguments[0];
-            }
-
-            dataSamples[source] = true;
-        }
-
-        eastl::vector<core::u32> registers( code.size(), kMaterialGraphNoRegister );
-        eastl::bitset<kMaterialGraphRegisterCount> allocated{};
-
-        const auto pack{ []( core::u32 value, core::u32 shift ) { return ( value & kMaterialGraphFieldMask ) << shift; } };
-
-        for ( core::usize i{}; i < code.size(); ++i ) {
-            const auto &instruction{ code[i] };
-
-            if ( !outputMasks[i] || instruction.mOp == IROp::eTexture ) {
-                continue;
-            }
-
-            const auto operation{ GetOperation( instruction.mOp ) };
-
-            if ( !operation ) {
-                fail( instruction.mSource, eastl::string{ GetOpName( instruction.mOp ) } + " is not supported by the material interpreter yet." );
-                continue;
-            }
-
-            MaterialGraphInstruction encoded{};
-            eastl::fixed_vector<core::u32, kMaxIRArguments, false> sources{};
-            const bool sample{ instruction.mOp == IROp::eSample2D || instruction.mOp == IROp::eSampleCube };
-
-            for ( core::usize a{ sample ? 1u : 0u }; a < instruction.mArguments.size(); ++a ) {
-                sources.push_back( registers[instruction.mArguments[a]] );
-            }
-
-            while ( sources.size() < kMaxIRArguments ) {
-                sources.push_back( kMaterialGraphNoRegister );
-            }
-
-            // Sources are read before the destination is written, so dying sources free first.
-            for ( const auto argument: instruction.mArguments ) {
-                const auto r{ registers[argument] };
-
-                if ( lastUse[argument] == i && r != kMaterialGraphNoRegister && allocated.test( r ) ) {
-                    allocated.reset( r );
-                }
-            }
-
-            core::u32 destination{ kMaterialGraphNoRegister };
-
-            for ( core::u32 r{}; r < kMaterialGraphRegisterCount; ++r ) {
-                if ( !allocated.test( r ) ) {
-                    destination = r;
-                    allocated.set( r );
-                    break;
-                }
-            }
-
-            if ( destination == kMaterialGraphNoRegister ) {
-                fail( instruction.mSource, "The material is too complex for the interpreter: it needs more than 12 values at once." );
-                return result;
-            }
-
-            registers[i] = destination;
-
-            const auto argumentWidth{ [&]( core::usize index ) {
-                return GetComponentCount( code[instruction.mArguments[index]].mType );
+        // Writes the instructions; false where they need more registers than there are.
+        const auto encode{ [&]( const eastl::vector<IRInstruction> &code, const eastl::vector<ProgramStore> &stores, const bool storesEarly ) -> bool {
+            const auto pushStore{ [&program]( const ProgramStore &store, const core::u32 source ) {
+                program.mInstructions.push_back( MaterialGraphInstruction{
+                    .mOperation = core::uint4{
+                        static_cast<core::u32>( Operation::eStore ) | ( Bit( store.mField ) << kMaterialGraphOutputMaskShift ),
+                        ( kMaterialGraphNoRegister & kMaterialGraphFieldMask ) << kMaterialGraphDestinationShift | ( source & kMaterialGraphFieldMask ) << kMaterialGraphSource0Shift,
+                        0,
+                        static_cast<core::u32>( store.mField ),
+                    },
+                } );
             } };
 
-            core::u32 immediate{ instruction.mImmediate };
+            program.mInstructions.clear();
+            result.mDiagnostics = lowered.mDiagnostics;
 
-            switch ( instruction.mOp ) {
-                case IROp::eConstant:
-                    encoded.mValue = ToRegisterValue( instruction.mConstant );
-                    break;
-                case IROp::eParameter: {
-                    encoded.mValue = ToRegisterValue( parameterValue( lowered.mIR.mParameters[instruction.mImmediate] ) );
-                    break;
-                }
-                case IROp::eDot:
-                case IROp::eNormalize:
-                case IROp::eLength:
-                    immediate = argumentWidth( 0 );
-                    break;
-                case IROp::eAppend:
-                    if ( instruction.mArguments.size() != 2 ) {
-                        fail( instruction.mSource, "The interpreter appends two values at a time." );
-                    }
+            // Each instruction is tagged with the outputs it feeds.
+            eastl::vector<core::u32> outputMasks( code.size(), 0 );
+            eastl::vector<core::usize> lastUse( code.size(), 0 );
 
-                    immediate = argumentWidth( 0 ) | ( argumentWidth( 1 ) << kAppendSecondShift );
-                    break;
-                case IROp::eConvert:
-                    immediate = argumentWidth( 0 ) | ( GetComponentCount( instruction.mType ) << kConvertToShift ) |
-                                ( instruction.mType == ValueType::eColor ? 1u << kConvertColorShift : 0u );
-                    break;
-                case IROp::eTransform:
-                    if ( ( immediate & kTransformSpaceMask ) == static_cast<core::u32>( MaterialSpace::eView ) ||
-                         ( immediate >> kTransformFromShift ) == static_cast<core::u32>( MaterialSpace::eView ) ) {
-                        fail( instruction.mSource, "The interpreter has no view space yet; transform between tangent and world space." );
-                    }
-
-                    break;
-                case IROp::eSample2D:
-                case IROp::eSampleCube:
-                    immediate = ( dataSamples[i] || ( instruction.mImmediate & kSampleLinearData ) != 0 ? 0u : kMaterialGraphColorTextureBit ) |
-                                ( instruction.mImmediate & kSampleAddressing );
-                    break;
-                default:
-                    break;
+            for ( const auto &store: stores ) {
+                outputMasks[store.mValue] |= Bit( store.mField );
             }
 
-            encoded.mOperation = core::uint4{
-                static_cast<core::u32>( *operation ) | ( outputMasks[i] << kMaterialGraphOutputMaskShift ),
-                pack( destination, kMaterialGraphDestinationShift ) | pack( sources[0], kMaterialGraphSource0Shift ) | pack( sources[1], kMaterialGraphSource1Shift ),
-                sample ? code[instruction.mArguments[0]].mImmediate : pack( sources[2], kMaterialGraphSource2Shift ) | pack( sources[3], kMaterialGraphSource3Shift ),
-                immediate,
-            };
+            for ( core::usize i{ code.size() }; i-- > 0; ) {
+                for ( const auto argument: code[i].mArguments ) {
+                    outputMasks[argument] |= outputMasks[i];
 
-            program.mInstructions.push_back( encoded );
-        }
+                    if ( outputMasks[i] ) {
+                        lastUse[argument] = eastl::max( lastUse[argument], i );
+                    }
+                }
+            }
 
-        for ( const auto &store: stores ) {
-            program.mInstructions.push_back( MaterialGraphInstruction{
-                .mOperation = core::uint4{
-                    static_cast<core::u32>( Operation::eStore ) | ( Bit( store.mField ) << kMaterialGraphOutputMaskShift ),
-                    pack( kMaterialGraphNoRegister, kMaterialGraphDestinationShift ) | pack( registers[store.mValue], kMaterialGraphSource0Shift ),
-                    0,
-                    static_cast<core::u32>( store.mField ),
-                },
-            } );
+            // Samples feeding a normal map read data, not color: no sRGB decode.
+            eastl::vector<bool> dataSamples( code.size(), false );
+
+            for ( const auto &instruction: code ) {
+                if ( instruction.mOp != IROp::eNormalMap ) {
+                    continue;
+                }
+
+                auto source{ instruction.mArguments[0] };
+
+                while ( code[source].mOp == IROp::eConvert || code[source].mOp == IROp::eSwizzle || code[source].mOp == IROp::eComponent ) {
+                    source = code[source].mArguments[0];
+                }
+
+                dataSamples[source] = true;
+            }
+
+            // Early, an output is stored as soon as it is known, and gives its register back.
+            for ( const auto &store: stores ) {
+                lastUse[store.mValue] = storesEarly ? eastl::max( lastUse[store.mValue], core::usize{ store.mValue } ) : code.size();
+            }
+
+            eastl::vector<core::u32> registers( code.size(), kMaterialGraphNoRegister );
+            eastl::bitset<kMaterialGraphRegisterCount> allocated{};
+
+            const auto pack{ []( core::u32 value, core::u32 shift ) { return ( value & kMaterialGraphFieldMask ) << shift; } };
+
+            for ( core::usize i{}; i < code.size(); ++i ) {
+                const auto &instruction{ code[i] };
+
+                if ( !outputMasks[i] || instruction.mOp == IROp::eTexture ) {
+                    continue;
+                }
+
+                const auto operation{ GetOperation( instruction.mOp ) };
+
+                if ( !operation ) {
+                    fail( instruction.mSource, eastl::string{ GetOpName( instruction.mOp ) } + " is not supported by the material interpreter yet." );
+                    continue;
+                }
+
+                MaterialGraphInstruction encoded{};
+                eastl::fixed_vector<core::u32, kMaxIRArguments, false> sources{};
+                const bool sample{ instruction.mOp == IROp::eSample2D || instruction.mOp == IROp::eSampleCube };
+
+                for ( core::usize a{ sample ? 1u : 0u }; a < instruction.mArguments.size(); ++a ) {
+                    sources.push_back( registers[instruction.mArguments[a]] );
+                }
+
+                while ( sources.size() < kMaxIRArguments ) {
+                    sources.push_back( kMaterialGraphNoRegister );
+                }
+
+                // Sources are read before the destination is written, so dying sources free first.
+                for ( const auto argument: instruction.mArguments ) {
+                    const auto r{ registers[argument] };
+
+                    if ( lastUse[argument] == i && r != kMaterialGraphNoRegister && allocated.test( r ) ) {
+                        allocated.reset( r );
+                    }
+                }
+
+                core::u32 destination{ kMaterialGraphNoRegister };
+
+                for ( core::u32 r{}; r < kMaterialGraphRegisterCount; ++r ) {
+                    if ( !allocated.test( r ) ) {
+                        destination = r;
+                        allocated.set( r );
+                        break;
+                    }
+                }
+
+                if ( destination == kMaterialGraphNoRegister ) {
+                    crowded = instruction.mSource;
+                    return false;
+                }
+
+                registers[i] = destination;
+
+                const auto argumentWidth{ [&]( core::usize index ) {
+                    return GetComponentCount( code[instruction.mArguments[index]].mType );
+                } };
+
+                core::u32 immediate{ instruction.mImmediate };
+
+                switch ( instruction.mOp ) {
+                    case IROp::eConstant:
+                        encoded.mValue = ToRegisterValue( instruction.mConstant );
+                        break;
+                    case IROp::eParameter: {
+                        encoded.mValue = ToRegisterValue( parameterValue( lowered.mIR.mParameters[instruction.mImmediate] ) );
+                        break;
+                    }
+                    case IROp::eDot:
+                    case IROp::eNormalize:
+                    case IROp::eLength:
+                        immediate = argumentWidth( 0 );
+                        break;
+                    case IROp::eAppend:
+                        if ( instruction.mArguments.size() != 2 ) {
+                            fail( instruction.mSource, "The interpreter appends two values at a time." );
+                        }
+
+                        immediate = argumentWidth( 0 ) | ( argumentWidth( 1 ) << kAppendSecondShift );
+                        break;
+                    case IROp::eConvert:
+                        immediate = argumentWidth( 0 ) | ( GetComponentCount( instruction.mType ) << kConvertToShift ) |
+                                    ( instruction.mType == ValueType::eColor ? 1u << kConvertColorShift : 0u );
+                        break;
+                    case IROp::eTransform:
+                        if ( ( immediate & kTransformSpaceMask ) == static_cast<core::u32>( MaterialSpace::eView ) ||
+                             ( immediate >> kTransformFromShift ) == static_cast<core::u32>( MaterialSpace::eView ) ) {
+                            fail( instruction.mSource, "The interpreter has no view space yet; transform between tangent and world space." );
+                        }
+
+                        break;
+                    case IROp::eSample2D:
+                    case IROp::eSampleCube:
+                        immediate = ( dataSamples[i] || ( instruction.mImmediate & kSampleLinearData ) != 0 ? 0u : kMaterialGraphColorTextureBit ) |
+                                    ( instruction.mImmediate & kSampleAddressing );
+                        break;
+                    default:
+                        break;
+                }
+
+                encoded.mOperation = core::uint4{
+                    static_cast<core::u32>( *operation ) | ( outputMasks[i] << kMaterialGraphOutputMaskShift ),
+                    pack( destination, kMaterialGraphDestinationShift ) | pack( sources[0], kMaterialGraphSource0Shift ) | pack( sources[1], kMaterialGraphSource1Shift ),
+                    sample ? code[instruction.mArguments[0]].mImmediate : pack( sources[2], kMaterialGraphSource2Shift ) | pack( sources[3], kMaterialGraphSource3Shift ),
+                    immediate,
+                };
+
+                program.mInstructions.push_back( encoded );
+
+                for ( const auto &store: stores ) {
+                    if ( storesEarly && store.mValue == i ) {
+                        pushStore( store, destination );
+                    }
+                }
+
+                if ( storesEarly && lastUse[i] <= i ) {
+                    allocated.reset( destination );
+                }
+            }
+
+            for ( const auto &store: stores ) {
+                if ( !storesEarly ) {
+                    pushStore( store, registers[store.mValue] );
+                }
+            }
+
+            return true;
+        } };
+
+        // As written first: graphs that fit keep their program, and with it the shader made for it.
+        if ( !encode( lowered.mIR.mInstructions, stores, false ) ) {
+            const auto schedule{ ProgramScheduler{ lowered.mIR.mInstructions }.Run( stores ) };
+
+            if ( !encode( schedule.mCode, schedule.mStores, true ) ) {
+                fail( crowded, "The material is too complex for the interpreter: it needs more than 12 values at once." );
+                return result;
+            }
         }
 
         if ( program.mInstructions.size() > kMaterialGraphMaxInstructions ) {

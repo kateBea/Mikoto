@@ -43,7 +43,7 @@ namespace mikoto::editor::mcp {
 
     /** The content a tool call returns: text and images, with optional structured data. */
     struct ToolResult {
-        nlohmann::json mContent{ nlohmann::json::array() };
+        nlohmann::json mContent = nlohmann::json::array();
         nlohmann::json mStructured{};
         bool mIsError{};
 
@@ -162,8 +162,8 @@ namespace mikoto::editor::mcp {
         MKT_NODISCARD auto Build() const -> nlohmann::json;
 
     private:
-        nlohmann::json mProperties{ nlohmann::json::object() };
-        nlohmann::json mRequired{ nlohmann::json::array() };
+        nlohmann::json mProperties = nlohmann::json::object();
+        nlohmann::json mRequired = nlohmann::json::array();
     };
 
     /** The tools and resources the editor offers to agents, in registration order. */

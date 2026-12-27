@@ -212,7 +212,7 @@ namespace mikoto::asset {
             mStreamingSystem->Initialize();
         }
 
-        mResidencySystem = eastl::make_unique<ResidencySystem>( *mGpuDevice );
+        mResidencySystem = eastl::make_unique<ResidencySystem>( *mGpuDevice, renderer::RenderSystem::Get()->GetMemoryShares() );
         mTextureRefiner.Initialize();
 
         // Material graph compiler
@@ -294,6 +294,8 @@ namespace mikoto::asset {
     }
 
     auto AssetRegistryService::ReloadModel( const AssetRef<Model>& reference ) -> void {
+        // One that is still being imported would finish for nothing, and may take an hour.
+        MeshFactory::Get()->CancelImport( filesystem::Path{ reference.GetPath().GetAbsolute() } );
         mStreamingSystem->GetRegistry<Model>().Invalidate( reference.GetPath() );
     }
 
@@ -303,7 +305,7 @@ namespace mikoto::asset {
             // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-wglmakecurrent
             mStreamingSystem->Update( mGpuDevice->IsGraphicsApi( renderer::rhi::GraphicsAPI::eOpenGL ) );
             mResidencySystem->Update( mStreamingSystem->GetRegistry<Texture>() );
-            mStreamingSystem->SetGpuMemoryShort( mResidencySystem->IsMemoryShort() );
+            mStreamingSystem->SetGpuMemoryShort( renderer::RenderSystem::Get()->GetMemoryShares().IsShort() );
         }
     }
 
@@ -752,7 +754,17 @@ namespace mikoto::asset {
 
         RecordModelMetadata( model );
 
+        if ( model && model->WantsImpostor() ) {
+            const std::lock_guard lock{ mWithoutPicturesMutex };
+            mWithoutPictures.push_back( model->GetPath() );
+        }
+
         return model;
+    }
+
+    auto AssetRegistryService::TakeModelsWithoutPictures() -> eastl::vector<filesystem::Path> {
+        const std::lock_guard lock{ mWithoutPicturesMutex };
+        return eastl::exchange( mWithoutPictures, {} );
     }
 
     auto AssetRegistryService::GetRegisteredScripts() const -> eastl::vector<AssetMetadata> {

@@ -117,7 +117,7 @@ namespace mikoto::renderer {
             const auto rank{ eastl::lower_bound( mGroups.begin(), mGroups.end(), outline.mGroup ) - mGroups.begin() };
             const Item item{
                 .mGroup = glm::min( core::as<core::u32>( rank ) + 1, kMaxOutlineGroups ),
-                .mStyle = AddStyle( { .mColor = outline.mColor, .mWidth = outline.mWidth, .mBehindObjects = outline.mBehindObjects } ),
+                .mStyle = AddStyle( { .mColor = outline.mColor, .mWidth = outline.mWidth, .mBehindObjects = outline.mBehindObjects, .mFade = outline.mFade } ),
             };
             mPending.assign( 1, tag.GetGuid() );
 
@@ -181,6 +181,7 @@ namespace mikoto::renderer {
             .mColor = glm::clamp( style.mColor, core::float4{ 0.0f }, core::float4{ 1.0f } ),
             .mWidth = glm::clamp( style.mWidth, kMinOutlineWidth, kMaxOutlineWidth ),
             .mBehindObjects = glm::clamp( style.mBehindObjects, 0.0f, 1.0f ),
+            .mFade = glm::clamp( style.mFade, 0.0f, 1.0f ),
         } };
         const auto found{ eastl::find( mStyles.begin(), mStyles.end(), sanitized ) };
         const auto index{ core::as<core::u32>( found - mStyles.begin() ) };

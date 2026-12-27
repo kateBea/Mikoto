@@ -392,6 +392,7 @@ namespace mikoto::editor {
 
         const auto cacheLimit{ table["cache"]["limit_gigabytes"].value_or( static_cast<i32>( EditorState::kDefaultCacheLimitGigabytes ) ) };
         mState->mCacheLimitGigabytes = static_cast<u32>( glm::max( cacheLimit, 0 ) );
+        mState->mImportMemoryGigabytes = static_cast<u32>( glm::max( table["cache"]["import_memory_gigabytes"].value_or( 0 ), 0 ) );
 
         const auto textures{ table["textures"] };
         mState->mTextureResidency = {
@@ -478,7 +479,8 @@ namespace mikoto::editor {
                                    { "text_scale", scriptEditor.mTextScale },
                                    { "palette", as<i32>( scriptEditor.mPalette ) } } },
             { "mcp", CaptureMcpSettings( mState->mMcpSettings ) },
-            { "cache", toml::table{ { "limit_gigabytes", static_cast<i32>( mState->mCacheLimitGigabytes ) } } },
+            { "cache", toml::table{ { "limit_gigabytes", static_cast<i32>( mState->mCacheLimitGigabytes ) },
+                                    { "import_memory_gigabytes", static_cast<i32>( mState->mImportMemoryGigabytes ) } } },
             { "textures", toml::table{
                               { "stream", mState->mTextureResidency.mStreamTextures },
                               { "limit_megabytes", static_cast<i32>( mState->mTextureResidency.mTextureLimitBytes / kBytesPerMegabyte ) } } }
@@ -1103,7 +1105,7 @@ namespace mikoto::editor {
             }
 
             if ( section( kCacheCategory, MKT_LOC( "preferences_cache_search" ).c_str() ) ) {
-                changed |= mCache.Draw( mState->mCacheLimitGigabytes );
+                changed |= mCache.Draw( mState->mCacheLimitGigabytes, mState->mImportMemoryGigabytes );
             }
 
             mPending |= changed;
@@ -1138,6 +1140,7 @@ namespace mikoto::editor {
                 mState->mExternalEditor = filesystem::Path{};
                 mState->mMcpSettings = {};
                 mState->mCacheLimitGigabytes = EditorState::kDefaultCacheLimitGigabytes;
+                mState->mImportMemoryGigabytes = 0;
                 mState->mTextureResidency = {};
                 mPending = mDirty = true;
             }

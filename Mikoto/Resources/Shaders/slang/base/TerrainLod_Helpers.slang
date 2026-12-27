@@ -50,6 +50,9 @@ static const uint kTerrainEdgeFront = 1u << 3; // +z
 // Set on patches of a landscape's top level: nothing coarser follows, so they never morph.
 static const uint kTerrainPatchTopLevel = 1u << 4;
 
+// In a node's level: the camera doesn't see it, but it may cast a shadow into the picture.
+static const uint kTerrainHiddenNode = 1u << 31;
+
 struct TerrainLodRecord {
     uint mGrid;         // The landscape's number in the terrain grids.
     uint mLevels;

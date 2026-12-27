@@ -25,6 +25,8 @@
 
 #include <Logging/Logger.hh>
 
+#include <Text/LocalizationService.hh>
+
 #include <Ui/Markdown.hh>
 
 namespace mikoto::ui {
@@ -276,5 +278,17 @@ namespace mikoto::ui {
         }
 
         return eastl::move( writer.GetRml() );
+    }
+
+    auto FindTranslation( const std::filesystem::path &file ) -> std::filesystem::path {
+        const auto language{ text::GetCurrentLanguageCode() };
+        auto name{ file.stem() };
+        name += ".";
+        name += std::string_view{ language.data(), language.size() };
+        name += file.extension();
+
+        std::error_code error{};
+        auto translation{ file.parent_path() / name };
+        return std::filesystem::is_regular_file( translation, error ) ? translation : file;
     }
 }// namespace mikoto::ui

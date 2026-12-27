@@ -249,6 +249,9 @@ namespace mikoto::material::graph {
     // The drawn iris is this much brighter at the pupil, and darker by the same at its edge.
     static constexpr core::f32 kEyeIrisGradient{ 0.35f };
 
+    // How far an eyeball's normal has turned from the gaze at the rim of the iris ( kIrisRimSine, OpenPbr_Surface.slang ).
+    static constexpr core::f32 kEyeRimSine{ 0.5f };
+
     // An eyeball whose iris is centered in the texture. The view ray bends at the cornea and lands on a plane behind it,
     // so the pupil stays deep in the eye, as Jimenez et al. describe for real-time characters:
     // https://www.iryoku.com/downloads/Next-Generation-Character-Rendering-v6.pptx
@@ -324,6 +327,13 @@ namespace mikoto::material::graph {
         context.mOutputs.push_back( iris );
         context.mOutputs.push_back( pupil );
         context.mOutputs.push_back( limbus );
+
+        // Where the iris faces: along the gaze, from which the eyeball's own normal turns away toward the rim.
+        const auto turned{ binary( IROp::eMultiply, binary( IROp::eDivide, surface, irisRadius ), binary( IROp::eMultiply, iris, number( -kEyeRimSine ) ) ) };
+        const auto forward{ binary( IROp::ePower, unary( IROp::eSaturate, unary( IROp::eOneMinus, binary( IROp::eDot, turned, turned ) ) ), number( kHalf ) ) };
+        const auto toWorld{ static_cast<core::u32>( MaterialSpace::eTangent ) << 8u | static_cast<core::u32>( MaterialSpace::eWorld ) };
+        const auto gaze{ builder.Emit( IROp::eTransform, eastl::array{ binary( IROp::eAppend, turned, forward ) }, toWorld ) };
+        context.mOutputs.push_back( unary( IROp::eNormalize, gaze ) );
     }
 
     // The emission luminance pin is in nits; the closure carries shader units, as the material
@@ -501,7 +511,8 @@ namespace mikoto::material::graph {
             { "Procedural.ColorRamp", "Color Ramp", C::eProcedural, kAllDomains,
                 { Pin( "Factor", T::eFloat, Value::Float( kHalf ) ) }, { Out( "Color", T::eColor ), Out( "Alpha", T::eFloat ) }, &EmitColorRampAlpha },
 
-            // UV, Iris, Pupil and Limbus are for eyes with textures of their own; Color is a drawn eye.
+            // UV, Iris, Pupil and Limbus are for eyes with textures of their own; Color is a drawn eye. Iris and Normal
+            // go to the surface's Iris Weight and Geometry Normal, so that light reaches the iris through the cornea.
             { kEyeNode, "Eye", C::eProcedural, kShaded,
                 {
                     FromInput( "UV", T::eFloat2, I::eUV0 ),
@@ -513,7 +524,7 @@ namespace mikoto::material::graph {
                     Pin( "Limbus Width", T::eFloat, Value::Float( 0.12f ) ),
                     Pin( "Limbus Darkness", T::eFloat, Value::Float( 0.7f ) ),
                 },
-                { Out( kEyeColorPin, T::eColor ), Out( "UV", T::eFloat2 ), Out( "Iris", T::eFloat ), Out( "Pupil", T::eFloat ), Out( "Limbus", T::eFloat ) }, &EmitEye },
+                { Out( kEyeColorPin, T::eColor ), Out( "UV", T::eFloat2 ), Out( kEyeIrisPin, T::eFloat ), Out( "Pupil", T::eFloat ), Out( "Limbus", T::eFloat ), Out( kEyeNormalPin, T::eFloat3 ) }, &EmitEye },
 
             // Shaders ( closures )
             // Pins in kOpenPbrSurfacePins' order. Linked, a pin overrides the material's own value;
@@ -535,6 +546,7 @@ namespace mikoto::material::graph {
                     Pin( kOpenPbrTransmissionWeightPin, T::eFloat ),
                     Pin( kOpenPbrSubsurfaceWeightPin, T::eFloat ),
                     Pin( kOpenPbrThinFilmWeightPin, T::eFloat ),
+                    Pin( kOpenPbrIrisWeightPin, T::eFloat ),
                 },
                 { Out( kOpenPbrSurfaceOutput, T::eClosure ) }, &EmitOpenPbr },
             { "Shader.Emission", "Emission", C::eShader, kShaded,

@@ -34,7 +34,7 @@ struct CameraInfo {
     float4 mPlanes;
     float4 mScreenDimensions;
 
-    float mExposure;// manual and camera modes; automatic views are measured after shading
+    float mExposure;// what the picture is multiplied by before tone mapping; automatic views' is a few frames old
     uint mShadowDebugView;// kShadowDebugView*
     uint64_t mVolumes;
     uint64_t mAir;      // what lies between the camera and things ( AirLight.slang ); 0 without
@@ -132,6 +132,11 @@ float3 CameraWorldFromDepth( CameraInfo camera, float2 ndc, float depth ) {
 }
 
 // Depth prepass and shaded passes must agree down to the last depth bit.
+// The light of an unlit surface's white: its colors come out of the exposure as they are, by day and by night.
+float GetUnlitLight( CameraInfo camera ) {
+    return camera.mExposure > 0.0 ? 1.0 / camera.mExposure : 1.0;
+}
+
 // Prevent pass-specific contraction/reassociation of the projection arithmetic.
 float4 CameraClipPosition( float4 worldPosition, CameraInfo camera ) {
     precise float4 viewPosition = mul( camera.mViewMatrix, worldPosition );

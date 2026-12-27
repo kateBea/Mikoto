@@ -47,6 +47,7 @@
 #include <Core/Types.hh>
 
 #include <Scene/ActorArchive.hh>
+#include <Scene/FarGroves.hh>
 
 namespace mikoto::scene {
 
@@ -67,6 +68,10 @@ namespace mikoto::scene {
 
         /** Cells instantiated per frame; the rest wait for the next frames. */
         core::u32 mCellsPerFrame{ 2 };
+
+        /** Plants with cards ( asset::Impostor ) in cells that aren't loaded, up to this many meters away. */
+        core::f64 mFarRadius{ 2000.0 };
+        bool mFarCardsEnabled{ true };
 
         bool mEnabled{};
 
@@ -141,6 +146,15 @@ namespace mikoto::scene {
         /** The loaded hierarchies that are not in the cell they were placed in. */
         MKT_NODISCARD auto GetMovedRoots() const -> eastl::vector<core::u64>;
 
+        /** What stands in all cells, loaded or not; empty when it isn't shown. */
+        MKT_NODISCARD auto GetFarGroves() const -> const FarGroves &;
+        /** Counts up with every other set of groves. */
+        MKT_NODISCARD auto GetFarGrovesRevision() const -> core::u64;
+        /** Where the pictures of whole groves lie. */
+        MKT_NODISCARD auto GetFarDirectory() const -> const filesystem::Path &;
+        MKT_NODISCARD auto IsCellLoaded( core::u64 key ) const -> bool;
+        MKT_NODISCARD auto GetSettings() const -> const WorldPartitionSettings &;
+
         /** Whether the hierarchy under @p root streams with its cell. */
         MKT_NODISCARD static auto IsSpatiallyLoaded( const World &world, const Actor &root ) -> bool;
 
@@ -154,6 +168,9 @@ namespace mikoto::scene {
          * the cells are cut from the live world. @return The number of cells written.
          */
         static auto Cook( const World &world, const filesystem::Path &sceneFile ) -> core::usize;
+
+        /** The groves of a world that isn't playing, as cooking saves them. */
+        MKT_NODISCARD static auto CollectFarGroves( const World &world ) -> FarGroves;
 
         /** The cooked cells of @p sceneFile, if they were cut from a document with @p signature. */
         MKT_NODISCARD static auto ReadCooked( const filesystem::Path &sceneFile, core::u64 signature ) -> eastl::optional<CookedCells>;
@@ -234,6 +251,10 @@ namespace mikoto::scene {
         WorldPartitionSettings mSettings{};
         WorldPartitionStatistics mStatistics{};
         bool mBuilt{};
+
+        FarGroves mFarGroves{};
+        filesystem::Path mFarDirectory{};
+        core::u64 mFarGrovesRevision{};
     };
 
 }// namespace mikoto::scene

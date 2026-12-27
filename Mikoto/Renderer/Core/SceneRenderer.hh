@@ -35,6 +35,7 @@
 
 #include <Ui/UiTypes.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/LightMeter.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
 #include <Renderer/Core/OutlineSet.hh>
 #include <Renderer/Core/Renderer.hh>
@@ -57,7 +58,7 @@
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/Postprocess/AmbientOcclusion.hh>
 #include <Renderer/Postprocess/AntiAliasing.hh>
-#include <Renderer/RayTracing/PathShaderSpecialization.hh>
+#include <Renderer/Postprocess/MotionBlur.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
@@ -126,6 +127,9 @@ namespace mikoto::renderer {
         /** Mesh edges drawn over the shaded image. */
         bool mWireframeOverlay{};
 
+        /** Where the light meter looks, 0..1 across the picture from the top left; empty switches it off. */
+        eastl::optional<core::float2> mLightMeterPoint{};
+
         /** Flips the output for sampling in an editor viewport ( compatibility renderer ). */
         bool mOutputForPreview{};
 
@@ -179,9 +183,14 @@ namespace mikoto::renderer {
         AntiAliasing mAntiAliasing{ AntiAliasing::eTemporal };
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX4 }; /**< used with AntiAliasing::eMsaa ( GetSceneMultisampling ) */
         TemporalAntiAliasingSettings mTemporalAntiAliasing{};
+        MotionBlurSettings mMotionBlur{};
+        bool mGlintsSoftened{}; /**< bumps smaller than a pixel count as roughness */
+        bool mSharedLightEnabled{}; /**< deferred path: one pixel of four is lit where the light hardly changes */
         ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
         ShadowMethod mShadowMethod{ ShadowMethod::eConventional }; /**< of the sun; Vulkan and Direct3D 12 */
         core::f32 mShadowDistance{ 120.0f };
+        bool mContactShadowsEnabled{ true };      /**< small ones of the sun, from the picture itself */
+        core::f32 mContactShadowLength{ 0.2f };   /**< meters */
 
         bool mCascadedShadowsEnabled{ true };
         AmbientOcclusionSettings mAmbientOcclusion{};
@@ -251,6 +260,7 @@ namespace mikoto::renderer {
         bool mFineGrainedBarriersEnabled{};
 
         core::f32 mSelectionOutlineWidth{ 3.0f };
+        core::f32 mSelectionOutlineFade{}; /**< OutlineStyle::mFade */
         core::float4 mSelectionOutlineColor{ 1.0f, 0.55f, 0.08f, 1.0f };
 
         /**
@@ -266,6 +276,9 @@ namespace mikoto::renderer {
 
     /** The samples meshes are drawn with: one, unless MSAA is chosen. */
     MKT_NODISCARD auto GetSceneMultisampling( const SceneRenderSettings &settings ) -> rhi::Multisampling;
+
+    /** Whether NVIDIA's network runs here; AntiAliasing::eDlaa falls back to our own TAA otherwise. */
+    MKT_NODISCARD auto GetDlaaSupport( rhi::IGpuDevice &device ) -> rhi::DenoiserSupport;
 
     /** The path a view takes: MSAA needs every sample of an edge, which only drawing has. */
     MKT_NODISCARD auto GetShadingPath( const SceneRenderSettings &settings ) -> ShadingPath;
@@ -369,7 +382,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD virtual auto GetPathSampleCount() const -> core::u32 = 0;
         MKT_NODISCARD virtual auto IsDenoiserActive() const -> bool = 0;
 
-        /** Whether the path tracer specialized for the scene traces ( RayTracingConfiguration::mShaderSpecializationEnabled ). */
+        /** Which shaders trace ( RayTracingConfiguration::mShaderSpecializationEnabled ). */
         MKT_NODISCARD virtual auto GetPathShaderState() const -> PathShaderState = 0;
 
         /** The ray-tracing or denoiser diagnostic, empty when there is none. */
@@ -388,6 +401,9 @@ namespace mikoto::renderer {
 
         /** The brightness an automatic view was last measured at, in EV100; empty in other modes. */
         MKT_NODISCARD virtual auto GetMeteredEv() const -> eastl::optional<core::f32> { return {}; }
+
+        /** What the light meter sees at SceneViewOptions::mLightMeterPoint; empty while it is off or not supported. */
+        MKT_NODISCARD virtual auto GetLightMeterReading() const -> eastl::optional<LightMeterReading> { return {}; }
 
         virtual ~ISceneDiagnostics() = default;
     };

@@ -117,6 +117,10 @@ namespace mikoto::renderer {
         /** The scene renderers that capture this world's probe faces, created on first use. */
         MKT_NODISCARD auto GetReflectionCaptureViews() -> ReflectionCaptureViews &;
 
+        /** The exposure the world was last shown with ( SceneRenderer ), 0 before that. Reflections are captured for it. */
+        auto SetExposure( core::f32 exposure ) -> void { mExposure = exposure; }
+        MKT_NODISCARD auto GetExposure() const -> core::f32 { return mExposure; }
+
         /** The world's own frame graph, run once a frame before its views. */
         MKT_NODISCARD auto GetRenderGraph() -> WorldRenderGraph & { return mGraph; }
 
@@ -137,6 +141,7 @@ namespace mikoto::renderer {
         eastl::unique_ptr<ReflectionCaptureViews> mReflectionCaptureViews{};
 
         core::u64 mOriginRevision{};
+        core::f32 mExposure{};
     };
 }// namespace mikoto::renderer
 

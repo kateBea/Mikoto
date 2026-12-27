@@ -41,6 +41,9 @@ namespace mikoto::scene {
 
         core::i32 mPriority{};
 
+        /** The part of the sky's light that comes in, where nothing measures it ( probe volumes, traced rays ): a room lets in little. */
+        core::f32 mSkyVisibility{ 1.0f };
+
         bool mOverrideExposure{};
         ExposureSettings mExposure{};
     };

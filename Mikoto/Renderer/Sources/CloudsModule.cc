@@ -30,6 +30,7 @@
 #include <Renderer/Clouds/CloudShadowMap.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 
 namespace mikoto::renderer {
@@ -754,12 +755,12 @@ namespace mikoto::renderer {
         mFrame.mTraceSize = float2{ trace };
         mFrame.mNearTraceSize = float2{ nearTrace };
 
-        const auto target{ []( cstr name, uint2 size, TextureUsageFlags usage ) {
+        const auto target{ [&graph]( cstr name, uint2 size, TextureUsageFlags usage ) {
             return FGTextureDescription{}
                 .SetName( name )
                 .SetWidth( size.x )
                 .SetHeight( size.y )
-                .SetFormat( Format::eRGBA16_FLOAT )
+                .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
                 .SetUsage( usage );
         } };
 

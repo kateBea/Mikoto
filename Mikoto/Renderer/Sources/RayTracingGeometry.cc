@@ -181,7 +181,7 @@ namespace mikoto::renderer {
         return glm::dot( result, result ) > 1e-12f ? glm::normalize( result ) : normal;
     }
 
-    auto RayTracingModule::PackSceneMeshes( GeometryData &next, eastl::span<const MeshInstance> instances,
+    auto RayTracingModule::PackSceneMeshes( GeometryData &next, const eastl::span<const MeshInstance *const> instances,
         eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void {
         ankerl::unordered_dense::map<const material::SurfaceMaterial *, u32> materialSlots{};
 
@@ -191,7 +191,8 @@ namespace mikoto::renderer {
         eastl::hash_map<u64, CachedMeshGeometry> cache{};
         eastl::hash_map<u64, rhi::OpacityMicromapHandle> micromaps{};
 
-        for ( const auto &instance: instances ) {
+        for ( const auto *mesh: instances ) {
+            const auto &instance{ *mesh };
             u32 materialIndex{ as<u32>( materials.size() ) };
 
             if ( instance.mMeshEmitter ) {
@@ -552,6 +553,7 @@ namespace mikoto::renderer {
             .mVertexOffset = shape.mStreams[0],
             .mVertexCount = shape.mVertexCount,
             .mVertexStride = deformed ? kRayDeformedStride : as<u32>( kPositionStreamStride ),
+            .mIsTubes = ( shape.mFlags & kRayInstanceTubeBit ) != 0,
             // The material: shader execution reordering groups threads by it ( TraceSurfaceRay ).
             // Global triangle ids need more than the custom index's 24 bits and come from the
             // instance record ( PathTracing_ClosestHit ).

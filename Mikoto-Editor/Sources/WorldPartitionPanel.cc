@@ -75,6 +75,7 @@ namespace mikoto::editor {
         if ( mEditorState->mActiveScene ) {
             DrawSettings();
             DrawCook();
+            DrawGrovePictures();
             DrawStatistics();
             DrawPreview();
         }
@@ -94,6 +95,12 @@ namespace mikoto::editor {
         changed |= ImGui::InputDouble( PropertyLabel( MKT_LOC( "world_partition_load_radius" ) ).c_str(), &settings.mLoadRadius, 0.0, 0.0, "%.0f m" );
         changed |= ImGui::InputDouble( PropertyLabel( MKT_LOC( "world_partition_unload_radius" ) ).c_str(), &settings.mUnloadRadius, 0.0, 0.0, "%.0f m" );
         changed |= ImGui::InputScalar( PropertyLabel( MKT_LOC( "world_partition_cells_per_frame" ) ).c_str(), ImGuiDataType_U32, &settings.mCellsPerFrame );
+        changed |= DrawSwitchProperty( MKT_LOC( "world_partition_far" ), settings.mFarCardsEnabled );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "world_partition_far_help" ).c_str() );
+
+        ImGui::BeginDisabled( !settings.mFarCardsEnabled );
+        changed |= ImGui::InputDouble( PropertyLabel( MKT_LOC( "world_partition_far_radius" ) ).c_str(), &settings.mFarRadius, 0.0, 0.0, "%.0f m" );
+        ImGui::EndDisabled();
         ImGui::EndDisabled();
 
         if ( changed ) {
@@ -136,6 +143,36 @@ namespace mikoto::editor {
         }
 
         ImGui::TextDisabled( "%s", MKT_LOC( "world_partition_cook_note" ).c_str() );
+    }
+
+    auto WorldPartitionPanel::DrawGrovePictures() -> void {
+        auto &world{ *mEditorState->mActiveScene };
+        const auto &path{ mEditorState->mActiveScenePath };
+        const auto settings{ world.GetPartitionSettings() };
+        auto &pictures{ mEditorState->mGrovePictures };
+
+        ImGui::SeparatorText( MKT_LOC( "world_partition_groves" ).c_str() );
+
+        if ( pictures.IsRunning() ) {
+            const auto done{ pictures.GetDone() };
+            const auto count{ pictures.GetCount() };
+            ImGui::ProgressBar( as<f32>( done ) / as<f32>( count ), { ImGui::GetContentRegionAvail().x, 0.0f }, string::Format( "{} / {}", done, count ).c_str() );
+
+            if ( ImGui::Button( MKT_LOC( "editor_status_cancel_task" ).c_str() ) ) {
+                pictures.Cancel();
+            }
+        }
+        else {
+            ImGui::BeginDisabled( path.IsEmpty() || !settings.mEnabled || !settings.mFarCardsEnabled || mEditorState->mRuntimeActive );
+
+            if ( ImGui::Button( MKT_LOC( "world_partition_groves_button" ).c_str() ) ) {
+                pictures.Start( world, scene::WorldPartition::GetCookDirectory( world.GetSavePath( path ) ) );
+            }
+
+            ImGui::EndDisabled();
+        }
+
+        ImGui::TextDisabled( "%s", MKT_LOC( "world_partition_groves_note" ).c_str() );
     }
 
     auto WorldPartitionPanel::DrawStatistics() -> void {

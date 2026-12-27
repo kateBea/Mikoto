@@ -558,6 +558,8 @@ namespace mikoto::renderer::rhi {
          * Requires RayTracingPipelines or RayQueries. Direct3D 12 has it in a preview only.
          */
         static constexpr GpuFeatureSupportFlags PartitionedTopLevels{ BIT_SET(20) };
+        /** Tubes as geometry for rays ( AccelStructureCreateDescription::mIsTubes ). */
+        static constexpr GpuFeatureSupportFlags RayTracingTubes{ BIT_SET(21) };
     };
 
     /** What kind of graphics card to use. */

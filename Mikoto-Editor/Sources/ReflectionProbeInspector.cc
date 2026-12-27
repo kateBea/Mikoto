@@ -143,6 +143,8 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "reflection_probe_box_projection_help" ).c_str() );
 
         changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "reflection_probe_intensity" ) ).c_str(), &probe.mIntensity, 0.0f, kMaxIntensity );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "sky_visibility" ) ).c_str(), &probe.mSkyVisibility, 0.0f, 1.0f );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "sky_visibility_help" ).c_str() );
         changed |= ImGui::DragInt( PropertyLabel( MKT_LOC( "reflection_probe_priority" ) ).c_str(), &probe.mPriority, kPrioritySpeed );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "reflection_probe_priority_help" ).c_str() );
 

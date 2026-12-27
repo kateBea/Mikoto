@@ -23,8 +23,8 @@ namespace mikoto::renderer {
     using namespace rhi;
 
     // ReSTIR DI and GI ( Restir_Comp.slang ): one compute shader, two passes chosen by macro, each
-    // running the modes RestirFrame::mFlags names. ReSTIR PT ( RestirPT_Comp.slang ) has four:
-    // initial paths, temporal and spatial reuse, shading.
+    // running the modes RestirFrame::mFlags names. ReSTIR PT ( RestirPT_Comp.slang ) has five:
+    // initial paths, temporal reuse, paths moved to partners, spatial reuse, shading.
     static constexpr auto kRestirShader{ "Restir_Comp.slang" };
     static constexpr auto kRestirPassMacro{ "MKT_RESTIR_PASS" };
     static constexpr auto kRestirCandidatesPass{ "0" };
@@ -32,11 +32,12 @@ namespace mikoto::renderer {
     static constexpr u32 kRestirGroupSize{ 8 };
     static constexpr auto kRestirPtShader{ "RestirPT_Comp.slang" };
     static constexpr auto kRestirPtPassMacro{ "MKT_RESTIR_PT_PASS" };
-    static constexpr eastl::array<eastl::pair<cstr, cstr>, 4> kRestirPtPasses{ {
+    static constexpr eastl::array<eastl::pair<cstr, cstr>, 5> kRestirPtPasses{ {
         { "RestirPT_Initial", "0" },
         { "RestirPT_Temporal", "1" },
-        { "RestirPT_Spatial", "2" },
-        { "RestirPT_Shading", "3" },
+        { "RestirPT_Shift", "2" },
+        { "RestirPT_Spatial", "3" },
+        { "RestirPT_Shading", "4" },
     } };
 
     // RTXDI's reservoir layout ( Rtxdi/Utils/ReservoirAddressing ): 16 × 16 pixel blocks, three arrays
@@ -51,6 +52,9 @@ namespace mikoto::renderer {
     // array per pixel for each of the same three roles.
     static constexpr usize kRestirPtReservoirBytes{ 64 };
 
+    // RestirPtShift: a path's light at its partner, and the change of solid angle.
+    static constexpr usize kRestirPtShiftBytes{ sizeof( float4 ) };
+
     // RestirSurface ( base/Restir_Surface.slang ): five float4 and a uint4.
     static constexpr usize kRestirSurfaceBytes{ 6 * sizeof( float4 ) };
 
@@ -59,6 +63,9 @@ namespace mikoto::renderer {
 
     // Light-tree candidates each pixel streams before reuse ( RTXDI's sample uses 8 local lights ).
     static constexpr u32 kRestirLightCandidates{ 8 };
+
+    // Raster's lamps: some candidates go to glowing meshes, whose light comes another way.
+    static constexpr u32 kRestirLampCandidates{ 16 };
 
     auto RayTracingModule::SetRestirEnabled( const bool direct, const bool indirect, const bool paths ) -> void {
         mRestirFlags = ( direct ? kRestirDirect : 0u ) | ( indirect ? kRestirIndirect : 0u ) | ( paths ? kRestirPath : 0u );
@@ -93,6 +100,7 @@ namespace mikoto::renderer {
 
         if ( mRestirFlags & kRestirPath ) {
             mRestirPtReservoirs = createBuffer( "Restir_PtReservoirs", records * kRestirReservoirArrays * kRestirPtReservoirBytes );
+            mRestirPtShifts = createBuffer( "Restir_PtShifts", records * kRestirPtShiftBytes );
         }
 
         mRestirFrameBuffer = graph.Create( FGBufferDescription{}
@@ -137,11 +145,12 @@ namespace mikoto::renderer {
             .mHistoryValid = mRestirFrameCount > 0 && sameScene && mHasLastFrame ? 1u : 0u,
             .mColorImage = mDenoiserData.mSignalImages.x,
             .mSamples = mTracePassUsesPathTracing ? eastl::max( mActivePathSamples, 1u ) : 1u,
-            .mLightCandidates = kRestirLightCandidates,
-            .mFlags = mRestirFlags | ( mTracePassUsesPathTracing ? 0u : kRestirDiffuse ),
+            .mLightCandidates = mTracePassUsesPathTracing ? kRestirLightCandidates : kRestirLampCandidates,
+            .mFlags = mRestirFlags | ( mTracePassUsesPathTracing ? 0u : kRestirDiffuse | kRestirLamps ),
             .mPtReservoirs = paths ? context.GetAddress( mRestirPtReservoirs ) : 0,
             .mDiffuseImage = mDenoiserData.mSignalImages.y,
             .mSpecularImage = mDenoiserData.mSignalImages.z,
+            .mPtShifts = paths ? context.GetAddress( mRestirPtShifts ) : 0,
         };
 
         mRestirTopologyRevision = mTopologyRevision;
@@ -152,18 +161,82 @@ namespace mikoto::renderer {
         mFrameConstants.mRestir = context.GetAddress( mRestirFrameBuffer );
     }
 
+    auto RayTracingModule::GetSparsePattern() const -> u32 {
+        const bool isSparse{ mTracePassUsesPathTracing && mTracePassWritesFrame && mDenoiserSettings.HasMemory() && mActivePathSamples == 1 };
+        return isSparse ? static_cast<u32>( mConfiguration.mPathDensity ) : 0u;
+    }
+
+    auto RayTracingModule::RegisterSparsePathsPass( FrameGraph &graph ) -> void {
+        static constexpr auto kStage{ FGPipelineStage::eComputeShader };
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "SparsePaths_FillPipeline" )
+            .SetPipelineType( PipelineType::eCompute )
+            .PushShader( "SparsePathsFill_Comp.slang", FGStageType::eCompute ) ) };
+
+        auto task{ FGTask::Compute( "SparsePaths_Fill" ) };
+        for ( const auto image: { mSignals.mColor, mSignals.mDiffuse, mSignals.mSpecular, mSignals.mBase, mGuides.mDiffuseAlbedo, mGuides.mSpecularAlbedo, mGuides.mNormalRoughness, mGuides.mDepth } ) {
+            if ( image.mHandle ) {
+                task.Writes( kStage, image );
+            }
+        }
+
+        graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &context, Blackboard & ) {
+            const auto pattern{ GetSparsePattern() };
+
+            if ( pattern == 0 || !IsTracing() ) {
+                return;
+            }
+
+            // Matches Parameters in SparsePathsFill_Comp.slang.
+            struct Parameters {
+                u32 mColor{};
+                u32 mDiffuse{};
+                u32 mSpecular{};
+                u32 mBase{};
+                u32 mDiffuseAlbedo{};
+                u32 mSpecularAlbedo{};
+                u32 mNormal{};
+                u32 mDepth{};
+                u32 mPattern{};
+                u32 mFrame{};
+            };
+
+            const auto getImage{ [&context]( const FGTextureHandle image ) {
+                return image.mHandle ? context.GetUAV( image ) : 0u;
+            } };
+            const auto groups{ ( GetFrameDimensions() + uint2{ kRestirGroupSize - 1 } ) / kRestirGroupSize };
+
+            context.Bind( pipeline );
+            context.SetParameters( Parameters{
+                .mColor = getImage( mSignals.mColor ),
+                .mDiffuse = getImage( mSignals.mDiffuse ),
+                .mSpecular = getImage( mSignals.mSpecular ),
+                .mBase = getImage( mSignals.mBase ),
+                .mDiffuseAlbedo = getImage( mGuides.mDiffuseAlbedo ),
+                .mSpecularAlbedo = getImage( mGuides.mSpecularAlbedo ),
+                .mNormal = getImage( mGuides.mNormalRoughness ),
+                .mDepth = getImage( mGuides.mDepth ),
+                .mPattern = pattern,
+                .mFrame = mDenoiserData.mFrameIndex,
+            } );
+            context.Dispatch( groups.x, groups.y, 1 );
+        } ) );
+    }
+
     auto RayTracingModule::RegisterRestirPasses( FrameGraph &graph, const bool atmosphere ) -> void {
-        const auto createPipeline{ [&graph]( const eastl::string_view name, cstr shader, cstr macro, cstr pass ) {
-            return graph.Create( FGPipelineDescription{}
-                .SetName( name )
+        const auto createPipeline{ [this, &graph]( const eastl::string_view name, cstr shader, cstr macro, cstr pass ) {
+            FGPipelineDescription pipeline{};
+            pipeline.SetName( name )
                 .SetPipelineType( PipelineType::eCompute )
                 .PushShader( shader, FGStageType::eCompute )
-                .AddMacro( macro, pass ) );
+                .AddMacro( macro, pass );
+            AddFeatureMacro( pipeline );
+            return graph.Create( pipeline );
         } };
 
         // DI and GI: candidates and temporal reuse, then spatial reuse and shading into the noisy
-        // picture. PT after them: its four passes, each reading what the one before wrote.
-        eastl::fixed_vector<eastl::pair<cstr, FGPipelineHandle>, 6> passes{};
+        // picture. PT after them: its five passes, each reading what the one before wrote.
+        eastl::fixed_vector<eastl::pair<cstr, FGPipelineHandle>, 7> passes{};
 
         if ( mRestirFlags & ( kRestirDirect | kRestirIndirect ) ) {
             mRestirCandidatesPipeline = createPipeline( "Restir_CandidatesPipeline", kRestirShader, kRestirPassMacro, kRestirCandidatesPass );
@@ -236,7 +309,8 @@ namespace mikoto::renderer {
         }
 
         if ( ( mRestirFlags & kRestirPath ) != 0 && !tracePass ) {
-            task.Writes( stage, mRestirPtReservoirs );
+            task.Writes( stage, mRestirPtReservoirs )
+                .Writes( stage, mRestirPtShifts );
         }
     }
 }// namespace mikoto::renderer

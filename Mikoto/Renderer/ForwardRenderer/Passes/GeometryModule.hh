@@ -78,6 +78,7 @@ namespace mikoto::renderer {
         FGBufferHandle mVirtualNodeBuffer{};
         FGBufferHandle mVirtualGroupBuffer{};
         FGBufferHandle mVirtualPageBuffer{};
+        FGBufferHandle mVirtualPartBuffer{};
 
         FGBufferHandle mCameraDrawBuffer{};
         FGBufferHandle mLightDrawBuffer{};
@@ -98,6 +99,7 @@ namespace mikoto::renderer {
         core::u32 mCoverageInstanceCount{}; /**< mask + blend instances; zero skips coverage pipelines */
 
         bool mHasStylizedContours{};
+        bool mFollowsExposure{};
         bool mHasAfterDepthOfField{}; /**< some material draws after depth of field */
         bool mMeshesVisible{ true };
     };
@@ -376,6 +378,11 @@ namespace mikoto::renderer {
         auto SetVirtualGeometryEnabled( bool enabled ) -> void;
         /** Whether that goes for what sways in the wind, too; before registering. */
         auto SetPlantClustersEnabled( bool enabled ) -> void;
+        /**
+         * Whether actor masks ( outlines ) draw clusters; before registering. Wherever the picture shows them, also when
+         * rays meet them.
+         */
+        auto SetMaskClustersEnabled( bool enabled ) -> void;
         /** Whether a compute shader draws this view's small clusters; before registering. */
         auto SetComputeClustersEnabled( bool enabled ) -> void;
         /** Of the graphics card's memory, for the clusters of this view's world. */
@@ -402,10 +409,16 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto IsOcclusionCullingEnabled() const -> bool;
         MKT_NODISCARD auto HasStylizedContours() const -> bool;
+
+        /** Whether the world has materials that show their color whatever the light. */
+        MKT_NODISCARD auto FollowsExposure() const -> bool;
         MKT_NODISCARD auto GetStatistics() const -> GeometryStatistics;
         MKT_NODISCARD auto GetSharedMaterialCount() const -> core::usize;
         /** Changes with any instance, transform, material or deformation edit ( shadow caching ). */
         MKT_NODISCARD auto GetContentRevision() const -> core::u64;
+
+        /** Whether some meshes of the world are only coarse versions of their clusters, as of its last preparation. */
+        MKT_NODISCARD auto HasStandIns() const -> bool;
 
         /** Arena range of a resident mesh, for ray tracing. */
         MKT_NODISCARD auto FindMeshAllocation( const MeshRenderData *mesh ) const -> const GeometryMeshAllocation *;
@@ -434,12 +447,26 @@ namespace mikoto::renderer {
 
         /** One draw of the instance's whole mesh, with @p firstInstance as its instance id. */
         MKT_NODISCARD auto GetInstanceDraw( core::u32 slot, core::u32 firstInstance ) const -> DrawIndexedIndirectCommand;
+        /** Whether actor masks draw the instance from its clusters: its mesh may only stand in for them. */
+        MKT_NODISCARD auto HasMaskClusters( core::u32 slot ) const -> bool;
+        MKT_NODISCARD auto AreMaskClustersEnabled() const -> bool;
+        /** What this view culls against, without occlusion. */
+        MKT_NODISCARD auto GetCameraView() const -> GeometryCullView;
         /** The slot's object-to-world transform, exactly as geometry shaders read it. */
         MKT_NODISCARD auto GetInstanceTransform( core::u32 slot ) const -> core::float4x4;
         /** Changes whenever the slot's deformation cache output ( skinning, displacement ) changes; zero if it has none. */
         MKT_NODISCARD auto GetDeformationRevision( core::u32 slot ) const -> core::u64;
 
         ~GeometryModule();
+
+    private:
+        // [Internal types]
+        struct PackedMaterial {
+            const material::SurfaceMaterial *mSurface{};
+            core::u64 mRevision{};
+
+            auto operator==( const PackedMaterial & ) const -> bool = default;
+        };
 
     private:
         // [Internal usage]
@@ -473,6 +500,7 @@ namespace mikoto::renderer {
         // View material table: world parameters plus this graph's descriptors.
         eastl::vector<MeshMaterialInfo> mMaterials{};
         eastl::vector<core::u32> mDirtyMaterials{};
+        eastl::vector<PackedMaterial> mPackedMaterials{}; /**< what each row was packed from */
 
         eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
         MaterialGraphPayload mGraphPayload{};
@@ -484,6 +512,7 @@ namespace mikoto::renderer {
         core::u64 mMaterialAddress{};
 
         bool mHasStylizedContours{};
+        bool mFollowsExposure{};
         bool mHasAfterDepthOfField{};// some material draws after depth of field
 
         // Blend draws in back-to-front order for this camera.
@@ -506,6 +535,7 @@ namespace mikoto::renderer {
         bool mVirtualGeometryEnabled{};
         bool mPlantClustersEnabled{};
         bool mComputeClustersEnabled{};
+        bool mMaskClustersEnabled{};
 
         // Levels of detail.
         core::f32 mLodError{};

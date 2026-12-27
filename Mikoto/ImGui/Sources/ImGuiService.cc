@@ -12,9 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <fstream>
+
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -41,6 +44,8 @@
 #include <Filesystem/FileService.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+
+#include <Text/LocalizationService.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiService.hh>
@@ -327,6 +332,10 @@ namespace mikoto::imgui {
 
         ImPlot::DestroyContext();
         ImGui::DestroyContext();
+
+        // The atlas read from it until here.
+        mLanguageFont.clear();
+        mFontLanguage = {};
         mIsInitialized = false;
     }
 
@@ -387,11 +396,56 @@ namespace mikoto::imgui {
         mPendingInterfaceFont.reset();
     }
 
+    auto ImGuiService::AddLanguageFont() -> void {
+        // A language that needs no font keeps the one of the language before: characters stay drawn.
+        if ( const auto language{ text::GetCurrentLanguageCode() }; language != mFontLanguage ) {
+            mFontLanguage = language;
+
+            if ( const auto path{ text::FindSystemFont() }; mLanguageFont.empty() && !path.IsEmpty() ) {
+                std::ifstream file{ path.GetC_Str(), std::ios::binary | std::ios::ate };
+
+                if ( const auto size{ static_cast<std::streamoff>( file.tellg() ) }; size > 0 ) {
+                    mLanguageFont.resize( static_cast<core::usize>( size ) );
+                    file.seekg( 0 );
+                    file.read( mLanguageFont.data(), size );
+                }
+            }
+        }
+
+        if ( mLanguageFont.empty() ) {
+            return;
+        }
+
+        auto *atlas{ ImGui::GetIO().Fonts };
+
+        for ( auto *font: atlas->Fonts ) {
+            const bool hasFont{ eastl::any_of( font->Sources.begin(), font->Sources.end(), [this]( const ImFontConfig *source ) -> bool {
+                return source->FontData == mLanguageFont.data();
+            } ) };
+
+            if ( hasFont ) {
+                continue;
+            }
+
+            ImFontConfig config{};
+            config.MergeMode = true;
+            config.DstFont = font;
+            config.FontDataOwnedByAtlas = false;
+
+            if ( !atlas->AddFontFromMemoryTTF( mLanguageFont.data(), static_cast<int>( mLanguageFont.size() ), kFontBaseSize, &config ) ) {
+                MKT_CORE_LOGGER_WARN( "Could not add the system's font for the language '{}'.", mFontLanguage );
+                mLanguageFont.clear();
+                return;
+            }
+        }
+    }
+
     auto ImGuiService::PrepareFrame() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         ApplyInterfaceFont();
         ApplyConsoleFont();
+        AddLanguageFont();
 
         if ( !mPendingLayout.empty() ) {
             // Dock nodes may be referenced by active windows. Replace them only between frames.

@@ -62,4 +62,4 @@ Select **River**.
 - `Drift.cs` sends logs and a boat down the river again and again. The current itself comes from buoyancy.
 - `Moored.cs` holds a boat near its place.
 
-The meshes and sounds are made for this demo; the ground's images come from *Terrain Workshop*, *GrassFlow Meadow* and *Forest Island V2*.
+The meshes and sounds are made for this demo; the ground's images come from *Terrain Workshop*, *GrassFlow Meadow* and *Forest Island*.

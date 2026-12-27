@@ -458,6 +458,7 @@ namespace mikoto::renderer::opengl {
         auto RunGarbageCollection() -> void override;
 
         auto WaitIdle() -> void override;
+        auto SavePipelines() -> void override;
 
         MKT_NODISCARD auto CreateTexture( const renderer::rhi::TextureCreateDescription &description ) -> renderer::rhi::TextureHandle override;
         MKT_NODISCARD auto CreateTextureNative( renderer::rhi::ObjectType type, renderer::rhi::Object object, const renderer::rhi::TextureCreateDescription &description ) -> renderer::rhi::TextureHandle override;

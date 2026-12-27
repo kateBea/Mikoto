@@ -105,6 +105,18 @@ Material:
       - 2
       - Base Color
     - From:
+      - 1
+      - Normal
+      To:
+      - 2
+      - Geometry Normal
+    - From:
+      - 1
+      - Iris
+      To:
+      - 2
+      - Iris Weight
+    - From:
       - 2
       - BSDF
       To:

@@ -372,6 +372,7 @@ namespace mikoto::scene {
         /** Canonical save destination: .mktscn or .mktscn.zst according to this scene's setting. */
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
         MKT_NODISCARD auto GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path;
+        /** The whole text of a scene file at once; WorldTextWriter spreads the work over frames. */
         MKT_NODISCARD auto SerializeText( const filesystem::Path &filename, bool copyMaterials = false ) const -> eastl::string;
 
         /**
@@ -535,6 +536,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> &;
         MKT_NODISCARD auto GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;
 
+        /** The loaded models whose actors are being created. */
+        MKT_NODISCARD auto GetModelExpansions() const -> eastl::vector<ModelExpansion>;
+
         /** Creates actors from models and queues; component serializers finish models with it. */
         MKT_NODISCARD auto GetActorCreation() -> ActorCreation &;
 
@@ -564,6 +568,7 @@ namespace mikoto::scene {
 
     private:
         friend class ActorCreation;
+        friend class WorldTextWriter;
 
     private:
         // [Internal types]
@@ -582,6 +587,9 @@ namespace mikoto::scene {
             const eastl::vector<material::MaterialHandle> *materials, ActorDocumentMode mode,
             Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
             eastl::vector<core::u64> *createdRoots = nullptr, eastl::span<const core::u64> ids = {} ) -> Actor *;
+
+        /** What a scene file holds beside its actors, as keys of the open map. */
+        auto SerializeSettings( YAML::Emitter &emitter ) const -> void;
 
         auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
 

@@ -471,7 +471,7 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
         float distance = hasBoundaryIntersection ? hit.mDistance : maximum;
         MediumState medium = GetMediumState( media, media.mCount );
         transmittance *= exp( -GetMediumCoefficients( medium.mAbsorption, medium.mScattering, lambda ).mExtinction * distance );
-        if ( media.mCount == 0 && HasSceneMedia() ) {
+        if ( kPathVolumes && media.mCount == 0 && HasSceneMedia() ) {
             transmittance *= SceneFogTransmittance( origin, direction, distance, tracking, lambda );
         }
         if ( !hasBoundaryIntersection ) {

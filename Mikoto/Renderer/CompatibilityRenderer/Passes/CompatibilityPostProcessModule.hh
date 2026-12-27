@@ -23,7 +23,7 @@ namespace mikoto::renderer {
     class FrameGraph;
     struct CompatibilityTargets;
 
-    /** Tone mapping into the display format, then optional chromatic aberration. */
+    /** Tone mapping into the display format, then optional anti-aliasing ( SMAA ) and chromatic aberration. */
     class CompatibilityPostProcessModule {
     public:
         /** What the compatibility renderer does to the finished picture. */
@@ -41,8 +41,8 @@ namespace mikoto::renderer {
             bool mOutputForPreview{};
         };
 
-        /** Creates the display targets and registers the passes. Chromatic aberration is
-         * registered only when targets.mAberrationEnabled.
+        /** Creates the display targets and registers the passes; SMAA and chromatic aberration only
+         * when the targets say they are enabled.
          */
         auto Register( FrameGraph &graph, CompatibilityTargets &targets ) -> void;
 
@@ -52,8 +52,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD static auto GetDisplay( const CompatibilityTargets &targets ) -> FGTextureHandle;
 
     private:
+        // [Internal usage]
+        auto RegisterSmaa( FrameGraph &graph, CompatibilityTargets &targets ) -> void;
+        auto RegisterAberration( FrameGraph &graph, CompatibilityTargets &targets ) -> void;
+
+    private:
         Settings mSettings{};
         FGPipelineHandle mToneMapPipeline{};
+        FGPipelineHandle mSmaaEdgePipeline{};
+        FGPipelineHandle mSmaaWeightPipeline{};
+        FGPipelineHandle mSmaaBlendPipeline{};
         FGPipelineHandle mAberrationPipeline{};
     };
 }// namespace mikoto::renderer

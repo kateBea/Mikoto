@@ -1,0 +1,327 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "Mikoto selected foliage; pivots baked to root; one tree of Foliage.gltf"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Maple trunk",
+   "mesh": 0
+  },
+  {
+   "name": "Maple leaves",
+   "mesh": 1
+  }
+ ],
+ "meshes": [
+  {
+   "name": "Maple trunk",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TANGENT": 2,
+      "TEXCOORD_0": 3,
+      "TEXCOORD_1": 4
+     },
+     "indices": 5,
+     "material": 0,
+     "mode": 4
+    }
+   ]
+  },
+  {
+   "name": "Maple leaves",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 6,
+      "NORMAL": 7,
+      "TANGENT": 8,
+      "TEXCOORD_0": 9,
+      "TEXCOORD_1": 10
+     },
+     "indices": 11,
+     "material": 1,
+     "mode": 4
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "doubleSided": true,
+   "name": "MapleBark",
+   "normalTexture": {
+    "index": 0
+   },
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "roughnessFactor": 0.88,
+    "metallicFactor": 0,
+    "baseColorTexture": {
+     "index": 1
+    }
+   }
+  },
+  {
+   "alphaMode": "MASK",
+   "doubleSided": true,
+   "name": "MapleBranchAtlas",
+   "normalTexture": {
+    "index": 2
+   },
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "roughnessFactor": 0.88,
+    "metallicFactor": 0,
+    "baseColorTexture": {
+     "index": 3
+    }
+   },
+   "alphaCutoff": 0.4
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 2492,
+   "type": "VEC3",
+   "min": [
+    -4.771090507507324,
+    0.0,
+    -4.260520935058594
+   ],
+   "max": [
+    4.176677703857422,
+    15.740743833594024,
+    4.33774995803833
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 2492,
+   "type": "VEC3",
+   "min": [
+    -0.9999975750089424,
+    -0.9999716962033192,
+    -0.9999378083552003
+   ],
+   "max": [
+    0.999990875124491,
+    0.9999806405604524,
+    0.9999873752394665
+   ]
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 2492,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5126,
+   "count": 2492,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 2492,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5123,
+   "count": 8958,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 2027,
+   "type": "VEC3",
+   "min": [
+    -8.829360008239746,
+    2.493180471472442,
+    -8.637632846832275
+   ],
+   "max": [
+    8.829360008239746,
+    19.689829069189727,
+    8.637632846832275
+   ]
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5126,
+   "count": 2027,
+   "type": "VEC3",
+   "min": [
+    -0.9983113309272498,
+    -0.9689718273634651,
+    -0.9980724485519104
+   ],
+   "max": [
+    0.9995355541099683,
+    0.9924670006384728,
+    0.9998247909589976
+   ]
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 2027,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5126,
+   "count": 2027,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5126,
+   "count": 2027,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5123,
+   "count": 2457,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 648356,
+   "byteLength": 29904
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 678260,
+   "byteLength": 29904
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 708164,
+   "byteLength": 39872
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 748036,
+   "byteLength": 19936
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 767972,
+   "byteLength": 19936
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 787908,
+   "byteLength": 17916
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 805824,
+   "byteLength": 24324
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 830148,
+   "byteLength": 24324
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 854472,
+   "byteLength": 32432
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 886904,
+   "byteLength": 16216
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 903120,
+   "byteLength": 16216
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 919336,
+   "byteLength": 4914
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "Foliage.bin",
+   "byteLength": 1939940
+  }
+ ],
+ "samplers": [
+  {
+   "wrapS": 10497,
+   "wrapT": 10497,
+   "minFilter": 9987,
+   "magFilter": 9729
+  }
+ ],
+ "textures": [
+  {
+   "source": 0,
+   "sampler": 0
+  },
+  {
+   "source": 1,
+   "sampler": 0
+  },
+  {
+   "source": 2,
+   "sampler": 0
+  },
+  {
+   "source": 3,
+   "sampler": 0
+  }
+ ],
+ "images": [
+  {
+   "uri": "textures/forest_29.jpg"
+  },
+  {
+   "uri": "textures/forest_28.jpg"
+  },
+  {
+   "uri": "textures/forest_31.jpg"
+  },
+  {
+   "uri": "textures/forest_30.png"
+  }
+ ]
+}

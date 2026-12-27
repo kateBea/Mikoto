@@ -40,7 +40,7 @@ float3 GetAtmosphereWorldOrigin( AtmosphereData a, float3 world ) {
 //
 // Panorama: u = atan2( z, x ) / 2 pi + 1/2, v = acos( y ) / pi.
 float3 EvaluateEnvironmentRadiance( float3 direction, bool isPrimaryCameraRay = false ) {
-    if ( HasAtmosphere() ) {
+    if ( kPathAtmosphere && HasAtmosphere() ) {
         AtmosphereData a = Atmosphere();
         if ( isPrimaryCameraRay && a.mSunIlluminance.w < 0.5 ) {
             return float3( 0 );

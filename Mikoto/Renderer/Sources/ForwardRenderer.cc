@@ -59,6 +59,17 @@ namespace mikoto::renderer {
 
     static constexpr core::f32 kTemporalMipBias{ -0.5f };
 
+    // NVIDIA asks for log2( rendered / shown ) - 1 ( DLSS Programming Guide, 3.5 ), and both are the same here.
+    static constexpr core::f32 kDlaaMipBias{ -1.0f };
+
+    static auto GetMaterialMipBias( const RenderGraphKey &key ) -> core::f32 {
+        if ( key.mDlaa ) {
+            return kDlaaMipBias;
+        }
+
+        return key.mTemporal && key.mTemporalQuality != TemporalQuality::eMedium ? kTemporalMipBias : 0.0f;
+    }
+
     // An active post-process material with its own chromatic aberration replaces the renderer-wide one.
     static auto HasChromaticAberrationMaterial( const scene::World *scene ) -> bool {
         if ( !scene ) {
@@ -109,6 +120,10 @@ namespace mikoto::renderer {
             case FinalImageType::eVirtualLevels:
             case FinalImageType::eTriangleSize:
             case FinalImageType::eShadowPages:
+            case FinalImageType::eShadowTexels:
+            case FinalImageType::eShadowKept:
+            case FinalImageType::eShadowTiles:
+            case FinalImageType::eShadingRate:
                 return true;
             default:
                 return false;
@@ -142,6 +157,7 @@ namespace mikoto::renderer {
             case FinalImageType::eLuminance: return LuminanceView::eLuminance;
             case FinalImageType::eLightness: return LuminanceView::eLightness;
             case FinalImageType::eLightnessDifference: return LuminanceView::eDifference;
+            case FinalImageType::eExposureColors: return LuminanceView::eExposure;
             default: return LuminanceView::eOff;
         }
     }
@@ -172,12 +188,22 @@ namespace mikoto::renderer {
         settings.mAntiAliasing = createInfo.mMultisampling == rhi::Multisampling::eMsaaX1 ? AntiAliasing::eNone : AntiAliasing::eMsaa;
         settings.mMultisampling = createInfo.mMultisampling;
         ApplySettings( settings );
+        mSettings = mRequested;
 
         // A state without a graph until Initialize().
         mState = eastl::make_shared<WorldViewState>( RenderGraphKey{ .mResolution = mSettings.mResolution } );
     }
 
     // Graph state.
+
+    // From here on the pipelines of a graph are worth storing at once.
+    static constexpr std::chrono::seconds kLongBuild{ 5 };
+
+    // Shaders that were built before are ready within this time, and no other picture has to stand in for them.
+    static constexpr std::chrono::milliseconds kStandInDelay{ 1000 };
+
+    // How many frames a scene must have asked for the same features before their shaders are built.
+    static constexpr core::u32 kSettleFrames{ 30 };
 
     auto ForwardRenderer::HasRayTracingPipelines() const -> bool {
         return mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines ) &&
@@ -235,12 +261,23 @@ namespace mikoto::renderer {
         const auto &rayTracing{ settings.mRayTracing };
         const bool denoised{ denoiser.mEnabled };
 
-        const bool temporal{ settings.mAntiAliasing == AntiAliasing::eTemporal && !rayTracing.mPathTracingEnabled && !settings.mSceneRadianceOutput };
+        // The path tracer averages its own samples, and captures want every picture for itself.
+        const bool needsSmoothing{ !rayTracing.mPathTracingEnabled && !settings.mSceneRadianceOutput };
+        const bool dlaa{ needsSmoothing && settings.mAntiAliasing == AntiAliasing::eDlaa && !mHasDlaaFailed && GetDlaaSupport( *mDevice ) == rhi::DenoiserSupport::eAvailable };
+        
+        // Ours stands in for the network where that doesn't run, and until it is there.
+        const bool temporal{ needsSmoothing && ( settings.mAntiAliasing == AntiAliasing::eTemporal || settings.mAntiAliasing == AntiAliasing::eDlaa ) };
 
         // ReSTIR and the radiance cache work on the denoisers' frame, in compute passes that trace with ray queries.
         const bool hasIndirectRays{ !rayTracing.mPathTracingEnabled && HasRayTracingPipelines() &&
                                     ( rayTracing.TracesIndirectLight() || rayTracing.mReflectionsEnabled ) };
+        const bool sampledLamps{ !rayTracing.mPathTracingEnabled && rayTracing.SamplesLamps() && denoised && denoiser.HasMemory() && HasRayTracingPipelines() && HasRayQueries() };
         const bool restir{ rayTracing.mPathTracingEnabled && ( denoised || denoiser.mShowsGuides ) && HasRayQueries() };
+
+        const bool showsOcclusion{ settings.mView.mFinalImage == FinalImageType::eRayTracedAmbientOcclusion };
+        const bool tracesRays{ !rayTracing.mPathTracingEnabled && HasRayTracingPipelines() &&
+                               ( rayTracing.mShadowsEnabled || rayTracing.mReflectionsEnabled || rayTracing.mAmbientOcclusionEnabled || showsOcclusion ||
+                                 rayTracing.mIndirectLighting == IndirectLighting::eRayTraced || requirements.mProbeBake || requirements.mUserShaders.mNeedsRays ) };
 
         const bool canUseClusters{ settings.mVirtualGeometryEnabled && GetShadingPath( settings ) == ShadingPath::eDeferred && !rayTracing.mPathTracingEnabled && CanDrawClusters() };
 
@@ -249,20 +286,29 @@ namespace mikoto::renderer {
             .mTraceDimensions = traceDimensions,
             .mMultisampling = GetSceneMultisampling( settings ),
             .mTemporal = temporal,
-            .mTemporalQuality = temporal ? settings.mTemporalAntiAliasing.mQuality : TemporalQuality{},
+            .mTemporalQuality = temporal && !dlaa ? settings.mTemporalAntiAliasing.mQuality : TemporalQuality{},
+            .mDlaa = dlaa,
+            .mSmaa = needsSmoothing && settings.mAntiAliasing == AntiAliasing::eSmaa,
+            .mMotionBlur = needsSmoothing && settings.mMotionBlur.mEnabled && settings.mMotionBlur.mShutterAngle > 0.0f,
             .mShadowQuality = settings.mShadowQuality,
             .mCascadedShadows = settings.mCascadedShadowsEnabled,
             .mShadowMethod = rayTracing.mPathTracingEnabled ? ShadowMethod::eConventional : settings.mShadowMethod,
+            .mSunRays = !rayTracing.mPathTracingEnabled && rayTracing.mShadowsEnabled && HasRayTracingPipelines() && HasRayQueries(),
             .mRayTracingPipelines = HasRayTracingPipelines(),
+            .mTracesRays = tracesRays,
+            .mTracedOcclusion = showsOcclusion || ( tracesRays && rayTracing.mAmbientOcclusionEnabled ),
+            .mPathFeatures = tracesRays || rayTracing.mPathTracingEnabled ? requirements.mPathFeatures : 0u,
+
             // OIDN needs noise that differs from pixel to pixel.
-            .mHalfResolutionIndirect = hasIndirectRays && rayTracing.mIndirectQuality != IndirectLightingQuality::eBest &&
+            .mHalfResolutionIndirect = ( hasIndirectRays || sampledLamps ) && rayTracing.mIndirectQuality != IndirectLightingQuality::eBest &&
                 !denoiser.Uses( DenoiserBackend::eOidn ),
             .mPathTracing = rayTracing.mPathTracingEnabled,
             .mRayQueryCompute = rayTracing.mRayQueryComputeEnabled && HasRayQueries(),
             .mOpenPbrOracle = rayTracing.mOpenPbrOracleEnabled,
             .mPathAovs = rayTracing.mPathTracingEnabled && rayTracing.mPathAovsEnabled,
             .mAdaptiveSampling = rayTracing.mPathTracingEnabled && rayTracing.mAdaptiveSamplingEnabled,
-            .mRestirDirect = restir && rayTracing.mRestirDirectEnabled,
+            .mRestirDirect = ( restir && rayTracing.mRestirDirectEnabled ) || sampledLamps,
+
             // Raster's indirect light always resamples where a denoiser with a memory follows: others take what
             // neighbors share for detail.
             .mRestirIndirect = ( restir && rayTracing.mRestirIndirectMode == RestirIndirectMode::eFirstBounce ) ||
@@ -271,16 +317,20 @@ namespace mikoto::renderer {
             .mIndirectLighting = rayTracing.mPathTracingEnabled ? IndirectLighting::eEnvironment
                 : rayTracing.mIndirectLighting == IndirectLighting::eRayTraced && !HasRayQueries() ? IndirectLighting::eProbeVolumes : rayTracing.mIndirectLighting,
             .mProbeBake = requirements.mProbeBake && !rayTracing.mPathTracingEnabled && !settings.mSceneRadianceOutput && HasRayQueries() && HasRayTracingPipelines(),
+            
             // ReSTIR PT ends the input's paths after their first bounce: no path would reach the cache.
             .mRadianceCache = ( restir && rayTracing.mRadianceCacheEnabled && rayTracing.mRestirIndirectMode != RestirIndirectMode::ePaths ) ||
                 ( ( hasIndirectRays || rayTracing.mIndirectLighting == IndirectLighting::eRayTraced ) && !rayTracing.mPathTracingEnabled && HasRayQueries() ),
             .mPathGuiding = rayTracing.mPathTracingEnabled && rayTracing.mPathGuidingEnabled,
             .mDisplayEncoding = settings.mDisplay.mEncoding,
+            .mFullFloatLight = requirements.mDarkView,
             .mOcclusionCulling = settings.mOcclusionCullingEnabled,
             .mVirtualGeometry = canUseClusters,
             .mPlantClusters = canUseClusters && settings.mPlantClustersEnabled,
             .mComputeClusters = canUseClusters && settings.mComputeClustersEnabled && CanComputeClusters(),
+            .mMaskClusters = canUseClusters || ( rayTracing.mPathTracingEnabled && rayTracing.mClustersEnabled && CanDrawClusters() ),
             .mShadingPath = rayTracing.mPathTracingEnabled ? ShadingPath::eForward : GetShadingPath( settings ),
+            
             // The path tracer has a real lens, unless a denoiser needs a sharp picture to follow.
             .mDepthOfField = settings.mDepthOfFieldQuality != DepthOfFieldQuality::eOff && ( !rayTracing.mPathTracingEnabled || denoiser.HasMemory() ),
             .mAmbientOcclusion = settings.mAmbientOcclusion.mMethod,
@@ -352,6 +402,7 @@ namespace mikoto::renderer {
         geometry.SetVirtualGeometryEnabled( key.mVirtualGeometry );
         geometry.SetComputeClustersEnabled( key.mComputeClusters );
         geometry.SetPlantClustersEnabled( key.mPlantClusters );
+        geometry.SetMaskClustersEnabled( key.mMaskClusters );
         state->mShadowMapping.SetVirtualGeometryEnabled( key.mVirtualGeometry, key.mPlantClusters );
         state->mImpostorModule.SetGeometryManager( geometry );
 
@@ -377,6 +428,9 @@ namespace mikoto::renderer {
         state->mShadowMapping.SetCascadedShadowsEnabled( key.mCascadedShadows );
         state->mShadowMapping.SetShadowMethod( key.mShadowMethod );
         state->mShadowMapping.SetAveraged( key.mTemporal );
+        state->mSunShadows.SetAveraged( key.mTemporal );
+        state->mSunShadows.SetSoftShadows( HasSoftShadows( key.mShadowQuality ) );
+        state->mPostEffectsPasses.SetAveraged( key.mTemporal );
         state->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
 
         // Hybrid overlays attach the viewport's single-sample depth even when raster MSAA is set.
@@ -384,7 +438,7 @@ namespace mikoto::renderer {
         state->mGeometryShading.SetColorStorageRequired( key.mTemporal );
 
         // Averaging frames softens textures but also resolves finer ones.
-        geometry.SetMaterialMipBias( key.mTemporal && key.mTemporalQuality != TemporalQuality::eMedium ? kTemporalMipBias : 0.0f );
+        geometry.SetMaterialMipBias( GetMaterialMipBias( key ) );
         state->mGeometryShading.SetEnvironmentAllocated( key.mEnvironment,
             key.mSceneRadianceOutput ? GeometryShadingModule::kCaptureSkyboxSize : GeometryShadingModule::kSkyboxSize );
 
@@ -394,6 +448,11 @@ namespace mikoto::renderer {
         for ( auto *mask: { &state->mMousePickingModule.GetMaskPass(), &state->mSceneOutlines.GetMaskPass(), &state->mSelectionOutline.GetMaskPass() } ) {
             mask->SetGeometryManager( geometry );
             mask->SetDrawers( { &state->mTerrainModule, &state->mWaterSimulation, &state->mHairModule } );
+        }
+
+        // Picks know from depth what is in front, for which the meshes themselves will do.
+        for ( auto *outlines: { &state->mSceneOutlines, &state->mSelectionOutline } ) {
+            outlines->GetMaskPass().SetClustersEnabled( key.mMaskClusters );
         }
 
         state->mCloudsModule.SetGeometryManager( geometry );
@@ -418,6 +477,7 @@ namespace mikoto::renderer {
         state->mDebugPasses.SetMeshletDebugMode( key.mMeshletView );
 
         state->mFrameGraph = FrameGraph::Create( mDevice, RenderSystem::Get().GetShaderLibrary() );
+        state->mFrameGraph->GetOrCreate<GeomShadingModuleInfo>().mLightFormat = key.mFullFloatLight ? rhi::Format::eRGBA32_FLOAT : rhi::Format::eRGBA16_FLOAT;
         state->mFrameGraph->SetGpuProfiler( RenderSystem::Get()->GetContext()->GetGpuProfiler(), mGpuView );
         state->mUserShaders.SetScene( mInputs.mWorld );
         RegisterForwardPipeline( *state, mSettings, mDevice );
@@ -430,67 +490,192 @@ namespace mikoto::renderer {
         mHasSceneOutput = false;
     }
 
-    auto ForwardRenderer::UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool {
+    auto ForwardRenderer::UpdateRenderState( const RenderGraphKey &key, RenderStateBuild &build ) -> bool {
         MKT_BEGIN_PROFILER();
 
-        if ( mPendingRenderState ) {
-            if ( mPendingRenderState->mCompilation.wait_for( std::chrono::seconds{ 0 } ) != std::future_status::ready ) {
-                return false;
+        const bool isInUse{ mState->mFrameGraph && mState->mKey == key };
+
+        if ( build.mCompilation.valid() ) {
+            if ( build.mCompilation.wait_for( std::chrono::seconds{ 0 } ) != std::future_status::ready ) {
+                return isInUse;
             }
 
-            auto pending{ eastl::move( mPendingRenderState ) };
+            auto state{ eastl::move( build.mState ) };
 
             try {
-                pending->mCompilation.get();
+                build.mCompilation.get();
             } catch ( const std::exception &error ) {
-                mFailedKey = pending->mState->mKey;
+                build.mFailedKey = state->mKey;
                 mRenderStateError = error.what();
                 MKT_CORE_LOGGER_ERROR( "Cannot rebuild scene render targets: {}. Keeping the previous targets.", error.what() );
-                return mState->mFrameGraph != nullptr;
+                return isInUse;
             }
 
             // Settings can change while compiling: never publish a graph for an old key.
-            if ( !key || pending->mState->mKey != *key ) {
-                return false;
+            if ( isInUse || state->mKey != key ) {
+                return isInUse;
             }
 
-            ActivateRenderState( eastl::move( pending->mState ) );
-            mRenderStateError.clear();
+            ActivateRenderState( eastl::move( state ) );
             return true;
         }
 
-        if ( !key || ( mState->mFrameGraph && mState->mKey == *key ) || mFailedKey == key ) {
-            return mState->mFrameGraph != nullptr;
+        if ( isInUse || build.mFailedKey == key ) {
+            return isInUse;
         }
 
         try {
             // Registration stays on the render thread. Its callbacks hold the new modules;
             // the worker captures no renderer or scene pointer.
-            auto pending{ eastl::make_unique<PendingRenderState>() };
-            pending->mState = CreateRenderState( *key );
-            pending->mCompilation = std::async( std::launch::async, [state = pending->mState] {
+            build.mState = CreateRenderState( key );
+            build.mStart = std::chrono::steady_clock::now();
+            build.mFailedKey.reset();
+            build.mCompilation = std::async( std::launch::async, [state = build.mState, device = mDevice, start = build.mStart] {
                 state->mFrameGraph->Compile();
+
+                if ( std::chrono::steady_clock::now() - start > kLongBuild ) {
+                    device->SavePipelines();
+                }
             } );
-            mPendingRenderState = eastl::move( pending );
-            mFailedKey.reset();
         } catch ( const std::exception &error ) {
-            mFailedKey = *key;
+            build.mState.reset();
+            build.mFailedKey = key;
             mRenderStateError = error.what();
             MKT_CORE_LOGGER_ERROR( "Cannot prepare scene render targets: {}. Keeping the previous targets.", error.what() );
-            return mState->mFrameGraph != nullptr;
         }
 
         return false;
     }
 
+    auto ForwardRenderer::FindGraphKey( const scene::World *scene ) -> eastl::optional<RenderGraphKey> {
+        const auto requirements{ GetSceneRequirements( scene ) };
+        const auto traceDimensions{ GetRequestedTraceDimensions() };
+        return traceDimensions ? eastl::make_optional( MakeGraphKey( requirements, *traceDimensions ) ) : eastl::nullopt;
+    }
+
+    auto ForwardRenderer::ChoosePathFeatures( core::u32 needed ) -> eastl::optional<core::u32> {
+        if ( !mSettings.mRayTracing.mShaderSpecializationEnabled ) {
+            return kPathFeaturesAll;
+        }
+
+        // Once a scene is traced, it says itself what it needs.
+        if ( mHasSceneOutput && mState->mKey.UsesRays() ) {
+            const auto &tracing{ mState->mPathTracing ? mState->mPathTracing->GetRayTracingModule() : *mState->mRayTracingPass };
+            needed |= tracing.GetPathFeatures();
+        }
+
+        // Shaders that can do more than that serve as well, except for those that can do everything.
+        for ( const auto *state: { mState.get(), mBuild.mState.get() } ) {
+            if ( state && state->mKey.UsesRays() && state->mKey.mPathFeatures != kPathFeaturesAll && ( needed & ~state->mKey.mPathFeatures ) == 0 ) {
+                return state->mKey.mPathFeatures;
+            }
+        }
+
+        // While a scene loads, more come in with every object. A build is too long to begin with some of them.
+        mSettledFrames = needed == mNeededFeatures ? mSettledFrames + 1 : 0;
+        mNeededFeatures = needed;
+        return mSettledFrames < kSettleFrames ? eastl::nullopt : eastl::make_optional( needed );
+    }
+
+    static auto WithoutRays( SceneRenderSettings settings ) -> SceneRenderSettings {
+        auto &rays{ settings.mRayTracing };
+        rays.mPathTracingEnabled = false;
+        rays.mShadowsEnabled = false;
+        rays.mReflectionsEnabled = false;
+        rays.mAmbientOcclusionEnabled = false;
+        rays.mIndirectLighting = rays.mIndirectLighting == IndirectLighting::eRayTraced ? IndirectLighting::eEnvironment : rays.mIndirectLighting;
+
+        auto &image{ settings.mView.mFinalImage };
+        image = image == FinalImageType::eRayTracedAmbientOcclusion ? FinalImageType::eTonemap_Output : image;
+        return settings;
+    }
+
+    // Probe volumes and the shaders of a project ask for rays whatever the settings say.
+    static auto WithoutRays( RenderGraphKey key ) -> RenderGraphKey {
+        key.mTracesRays = false;
+        key.mTracedOcclusion = false;
+        key.mPathFeatures = 0;
+        key.mProbeBake = false;
+        return key;
+    }
+
+    auto ForwardRenderer::PrepareRenderState( const scene::World *scene ) -> bool {
+        MKT_BEGIN_PROFILER();
+
+        mSettings = mRequested;
+        auto key{ FindGraphKey( scene ) };
+
+        // While DLSS prepares its input size, the current graph stays.
+        if ( !key ) {
+            mSettings = mIsStandingIn ? WithoutRays( mRequested ) : mRequested;
+            return mState->mFrameGraph != nullptr;
+        }
+
+        const bool usesRays{ key->UsesRays() };
+        const auto features{ usesRays ? ChoosePathFeatures( key->mPathFeatures ) : eastl::make_optional( 0u ) };
+        key->mPathFeatures = features.value_or( key->mPathFeatures );
+
+        if ( features && UpdateRenderState( *key, mBuild ) ) {
+            mIsStandingIn = false;
+            mRenderStateError.clear();
+
+            // It has done its part; a build still under way ends on its own.
+            if ( mStandInBuild.mCompilation.valid() && mStandInBuild.mCompilation.wait_for( std::chrono::seconds{ 0 } ) == std::future_status::ready ) {
+                mStandInBuild = {};
+            }
+
+            return true;
+        }
+
+        const bool hasFailed{ mBuild.mFailedKey == key };
+
+        if ( !usesRays ) {
+            // A graph that can't be built leaves the one before in place.
+            return hasFailed && mState->mFrameGraph;
+        }
+
+        // The shaders in use miss only something that came into the scene: better than no rays at all.
+        auto current{ mState->mKey };
+        current.mPathFeatures = key->mPathFeatures;
+
+        if ( mState->mFrameGraph && current == *key ) {
+            mIsStandingIn = false;
+            return true;
+        }
+
+        const bool isLate{ mBuild.mCompilation.valid() && std::chrono::steady_clock::now() - mBuild.mStart > kStandInDelay };
+
+        if ( features && !mIsStandingIn && !hasFailed && !isLate ) {
+            return false;
+        }
+
+        mSettings = WithoutRays( mRequested );
+        key = FindGraphKey( scene );
+        mIsStandingIn = key && UpdateRenderState( WithoutRays( *key ), mStandInBuild );
+        return mIsStandingIn;
+    }
+
     auto ForwardRenderer::Initialize() -> void {
         MKT_BEGIN_PROFILER();
 
-        // While DLSS is still preparing, start at viewport size; a later frame rebuilds.
-        const auto traceDimensions{ GetRequestedTraceDimensions().value_or( GetRenderDimensions( mSettings.mResolution ) ) };
-        auto state{ CreateRenderState( MakeGraphKey( GetSceneRequirements( nullptr ), traceDimensions ) ) };
-        state->mFrameGraph->Compile();
-        ActivateRenderState( eastl::move( state ) );
+        const auto start{ [this]( const SceneRenderSettings &settings ) {
+            mSettings = settings;
+
+            // While DLSS is still preparing, start at viewport size; a later frame rebuilds.
+            const auto traceDimensions{ GetRequestedTraceDimensions().value_or( GetRenderDimensions( mSettings.mResolution ) ) };
+            auto state{ CreateRenderState( MakeGraphKey( GetSceneRequirements( nullptr ), traceDimensions ) ) };
+            state->mFrameGraph->Compile();
+            ActivateRenderState( eastl::move( state ) );
+        } };
+
+        // There is no picture yet that could stay, so settings that can't be built start without rays.
+        try {
+            start( mRequested );
+        } catch ( const std::exception &error ) {
+            mRenderStateError = error.what();
+            MKT_CORE_LOGGER_ERROR( "Cannot prepare scene render targets: {}. Starting without ray tracing.", error.what() );
+            start( WithoutRays( mRequested ) );
+        }
     }
 
     auto ForwardRenderer::Shutdown() -> void {
@@ -498,20 +683,26 @@ namespace mikoto::renderer {
 
         // The device and shader library must outlive any pending compilation.
         // Destroying the future joins its worker before releasing either graph.
-        mPendingRenderState.reset();
-        ClearMaterialRequirementCache();
+        mBuild = {};
+        mInputs = {};
+        mStandInBuild = {};
+        mEnvironment = {};
+        
         mState->mFrameGraph = nullptr;
-        mState->mGeometryShading.SetSkyboxMaterial( material::MaterialHandle::CreateEmpty() );
         mState->mSkyboxMaterial.Reset();
         mState->mSkyboxTextures = {};
         mState->mSkyboxStateInitialized = false;
         mState->mMousePickingModule.Invalidate();
-        mEnvironment = {};
-        mInputs = {};
+        mState->mGeometryShading.SetSkyboxMaterial( material::MaterialHandle::CreateEmpty() );
+        
         mLastRenderedScene = nullptr;
+
         mViewPrepared = false;
         mHasSceneOutput = false;
+        
         mDevice = nullptr;
+
+        ClearMaterialRequirementCache();
     }
 
     // Scene requirements.
@@ -526,7 +717,7 @@ namespace mikoto::renderer {
         mRequirementChangesRevision = 0;
     }
 
-    auto ForwardRenderer::GetSubsurfaceRequirement( const scene::World *scene ) -> bool {
+    auto ForwardRenderer::GetMaterialRequirements( const scene::World *scene ) -> MaterialRequirements {
         const auto cache{ scene ? scene->GetGeometryCache() : nullptr };
 
         if ( mRequirementScene != scene || mRequirementCache != cache ) {
@@ -536,7 +727,7 @@ namespace mikoto::renderer {
         }
 
         if ( !scene ) {
-            return false;
+            return {};
         }
 
         const auto &changes{ scene->GetGeometryChanges() };
@@ -614,7 +805,7 @@ namespace mikoto::renderer {
 
         mRequirementChangesRevision = changes->GetRevision();
 
-        bool needsSubsurface{};
+        MaterialRequirements requirements{};
 
         for ( auto entry{ mMaterialRequirements.begin() }; entry != mMaterialRequirements.end(); ) {
             auto &requirement{ entry->second };
@@ -632,13 +823,45 @@ namespace mikoto::renderer {
                 requirement.mNeedsSubsurface = ( surface->GetFeatures() & material::kOpenPbrFeatureSubsurface ) != 0 &&
                                               ( surface->GetFeatures() & material::kOpenPbrFeatureThinWalled ) == 0 &&
                                               surface->GetModel() == material::SurfaceModel::eOpenPbr && !surface->IsTransparent();
+                requirement.mPathFeatures = RayTracingModule::GetMaterialFeatures( PackMaterialInfo( *surface ) ) |
+                    ( surface->GetGraph()->GetProgram().mHeader.mOptions.w != 0 ? kPathFeatureMaterialGraph : 0u );
             }
 
-            needsSubsurface |= requirement.mNeedsSubsurface;
+            requirements.mSubsurface |= requirement.mNeedsSubsurface;
+            requirements.mPathFeatures |= requirement.mPathFeatures;
             ++entry;
         }
 
-        return needsSubsurface;
+        return requirements;
+    }
+
+    // Half floats have steps of 6e-8 at their finest, and shader light of 1 is 10,000 nits. At this EV100, grey
+    // lies fifty steps up; each stop below halves them, and the shadows of a moonlit scene turn into bands.
+    static constexpr core::f32 kDarkestHalfFloatEv{ -2.0f };
+
+    static auto IsDarkView( const scene::World *world, const scene::Camera *camera ) -> bool {
+        if ( !world || !camera ) {
+            return false;
+        }
+
+        return scene::GetDarkestEv( scene::GetViewExposure( world, camera ), camera->GetDepthOfFieldSettings().mAperture ) < kDarkestHalfFloatEv;
+    }
+
+    // What a scene has beside its materials that needs code of its own where rays are traced.
+    static auto GetPathFeatures( const scene::World &scene ) -> core::u32 {
+        const auto &registry{ scene.GetRegistry() };
+        const auto has{ [&registry]<typename Component>( eastl::type_identity<Component> ) { return !registry.view<Component>().empty(); } };
+        const bool hasWeather{ has( eastl::type_identity<scene::WeatherComponent>{} ) };
+        const bool hasVolumes{ hasWeather || has( eastl::type_identity<scene::FogComponent>{} ) || has( eastl::type_identity<scene::SmokeComponent>{} ) || has( eastl::type_identity<scene::CloudComponent>{} ) };
+
+        core::u32 features{};
+        features |= has( eastl::type_identity<scene::LandscapeComponent>{} ) ? kPathFeatureTerrain : 0u;
+        features |= has( eastl::type_identity<scene::GroomComponent>{} ) ? kPathFeatureHair : 0u;
+        features |= has( eastl::type_identity<scene::WaterRenderComponent>{} ) ? kPathFeatureWater | kPathFeatureTransmission : 0u;
+        features |= scene.GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere ? kPathFeatureAtmosphere : 0u;
+        features |= hasVolumes ? kPathFeatureVolumes : 0u;
+        features |= hasWeather ? kPathFeatureWeather : 0u;
+        return features;
     }
 
     auto ForwardRenderer::GetSceneRequirements( const scene::World *scene ) -> SceneRequirements {
@@ -654,11 +877,12 @@ namespace mikoto::renderer {
         const auto clouds{ registry && mSettings.mClouds.mEnabled
             ? glm::min( core::as<core::u32>( registry->view<scene::CloudComponent>().size() ), kMaxCloudVolumes ) : 0u };
 
+        const auto materials{ GetMaterialRequirements( scene ) };
         auto *probeVolumes{ scene ? scene->GetRenderState()->FindExtension<ProbeVolumeWorld>() : nullptr };
 
         return SceneRequirements{
             .mEnvironment = skybox && skybox->HasRequiredTextures(),
-            .mSubsurface = GetSubsurfaceRequirement( pathTracing ? nullptr : scene ),
+            .mSubsurface = !pathTracing && materials.mSubsurface,
             .mFog = registry && !pathTracing && !( registry->view<scene::FogComponent>().empty() && registry->view<scene::WeatherComponent>().empty() ),
             .mWeather = registry && !registry->view<scene::WeatherComponent>().empty(),
             .mSmoke = registry && !pathTracing && !registry->view<scene::SmokeComponent>().empty(),
@@ -668,10 +892,13 @@ namespace mikoto::renderer {
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
             .mTerrainVirtualTexture = TerrainVirtualTexture::IsRequired( pathTracing ? nullptr : scene ),
             .mProbeBake = probeVolumes && probeVolumes->GetBake(),
+            // Kept once needed, too: post-process volumes come and go.
+            .mDarkView = mState->mKey.mFullFloatLight || IsDarkView( scene, mInputs.mCamera ),
             // Kept once needed: menus open and close, and each change would rebuild the graph.
             .mGameUiLayers = mState->mKey.mGameUiLayers || GameUiModule::RequiresLayers( mInputs.mUiTarget ),
             // Pictures that light a scene leave them out.
             .mUserShaders = mSettings.mSceneRadianceOutput ? UserShaderRequirements{} : UserShaderModule::GetRequirements( scene ),
+            .mPathFeatures = materials.mPathFeatures | ( scene ? GetPathFeatures( *scene ) : 0u ),
         };
     }
 
@@ -703,6 +930,8 @@ namespace mikoto::renderer {
             mState->mCloudsModule.ResetHistory();
             mState->mAir.ResetHistory();
             mState->mTemporal.ResetHistory();
+            mState->mSunShadows.ResetHistory();
+            mState->mGeometryShading.ResetHistory();
             ResetPathAccumulation();
 
             if ( mState->mRayTracingPass ) {
@@ -717,7 +946,8 @@ namespace mikoto::renderer {
             mVideoRevision = revision;
         }
 
-        const auto requirements{ GetSceneRequirements( scene ) };
+        // A graph still compiling keeps the last image of the same world.
+        const bool isReady{ PrepareRenderState( scene ) };
 
         if ( scene && inputs.mCamera ) {
             // Off-screen geometry can still reach rays or be bent into view; keep it
@@ -725,18 +955,10 @@ namespace mikoto::renderer {
             const auto *sky{ scene->GetSkyLight() };
             const bool skyRays{ sky && sky->IsEnabled() && sky->IsOcclusionEnabled() && HasRayTracingPipelines() };
             scene->UpdateStreamingView( this, *inputs.mCamera,
-                mSettings.mRayTracing.mPathTracingEnabled || skyRays || requirements.mWaterRefractionPlanes != 0 );
+                mRequested.mRayTracing.mPathTracingEnabled || skyRays || !WaterRefractionModule::GetPlanes( scene ).empty() );
         }
 
-        // A graph still compiling keeps the last image of the same world. While DLSS
-        // prepares its input size, the key is unknown and the current graph stays.
-        eastl::optional<RenderGraphKey> key{};
-
-        if ( const auto traceDimensions{ GetRequestedTraceDimensions() } ) {
-            key = MakeGraphKey( requirements, *traceDimensions );
-        }
-
-        if ( !UpdateRenderState( key ) ) {
+        if ( !isReady ) {
             return;
         }
 
@@ -773,6 +995,7 @@ namespace mikoto::renderer {
             [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
                 if ( const auto *shadows{ blackboard.TryGet<ShadowMapInfo>() } ) {
                     mState->mShadowMapping.PrepareMaps( context, *shadows );
+                    mState->mSunShadows.PrepareImages( context, blackboard );
                 }
             } );
 
@@ -840,6 +1063,9 @@ namespace mikoto::renderer {
         const bool landscapes{ scene && scene->HasAny<scene::LandscapeComponent>() };
         state.mShadowMapping.SetScene( state.mKey.mPathTracing && !landscapes && state.mKey.mWaterRefractionPlanes == 0 ? nullptr : scene );
 
+        state.mShadowMapping.SetHair( state.mHairModule.GetWorld() );
+        state.mSunShadows.SetScene( scene );
+
         // World rendering, picking and canvas projection share the camera snapshot.
         state.mAtmosModule.SetCamera( camera );
         state.mGuiModule.SetCamera( camera );
@@ -868,6 +1094,8 @@ namespace mikoto::renderer {
         state.mWaterSimulation.SetCamera( camera );
         state.mTerrainModule.SetCamera( camera );
         state.mGrassModule.SetCamera( camera );
+        state.mGeometryShading.SetCamera( camera );
+        state.mImpostorModule.SetCamera( state.mKey.mPathTracing ? nullptr : camera );
         state.mHairModule.SetCamera( camera );
         state.mTransparencyModule.SetCamera( camera );
         state.mIndirectIlluminationModule.SetCamera( camera );
@@ -878,6 +1106,13 @@ namespace mikoto::renderer {
     // Temporal anti-aliasing's place on the film, for everything that draws or reads the scene's picture.
     auto ForwardRenderer::BindFilmShift() -> void {
         auto &state{ *mState };
+
+        // The next key asks for our own anti-aliasing instead.
+        if ( const auto &error{ state.mTemporal.GetNetworkError() }; !mHasDlaaFailed && !error.empty() ) {
+            MKT_CORE_LOGGER_ERROR( "DLAA stopped, TAA takes over: {}", error );
+            mHasDlaaFailed = true;
+        }
+
         state.mTemporal.Prepare( mInputs.mWorld, mInputs.mCamera, state.mKey.mTemporal && !ShowsRawBuffer( mSettings.mView.mFinalImage ) );
 
         const auto shift{ state.mTemporal.GetFilmShiftMatrix() };
@@ -896,6 +1131,13 @@ namespace mikoto::renderer {
         return mEnvironment.mLightingEnabled ? mEnvironment.mIntensity : 0.0f;
     }
 
+    // Rays would meet the coarse version of meshes that keep only a stand-in, so they take the clusters then in any case.
+    auto ForwardRenderer::GetFrameRayTracing() const -> RayTracingConfiguration {
+        auto rayTracing{ mSettings.mRayTracing };
+        rayTracing.mClustersEnabled |= mState->mGeometryManagement.HasStandIns();
+        return rayTracing;
+    }
+
     // This view's denoiser settings with everything decided that depends on the device and on what is traced.
     auto ForwardRenderer::GetFrameDenoiserSettings() const -> DenoiserSettings {
         auto denoiser{ mSettings.mDenoiser };
@@ -903,7 +1145,7 @@ namespace mikoto::renderer {
         const bool pathTracing{ rayTracing.mPathTracingEnabled };
         denoiser.mValidation = mSettings.mView.mFinalImage == FinalImageType::eDenoiserValidation;
         denoiser.mShowsGuides = pathTracing && IsDenoiserGuideView( mSettings.mView.mFinalImage );
-        denoiser.mEnabled &= pathTracing || rayTracing.TracesIndirectLight() || rayTracing.mReflectionsEnabled;
+        denoiser.mEnabled &= pathTracing || rayTracing.TracesIndirectLight() || rayTracing.mReflectionsEnabled || rayTracing.SamplesLamps();
 
         const auto withoutDlss{ MIKOTO_ENABLE_NRD ? DenoiserBackend::eNrd : DenoiserBackend::eOidn };
 
@@ -926,6 +1168,12 @@ namespace mikoto::renderer {
             if ( denoiser.mComparison == DenoiserComparison::eDlss ) {
                 denoiser.mComparison = DenoiserComparison::eOff;
             }
+
+            // Sampled lamps are nothing but noise without a denoiser that gathers frames.
+            if ( MIKOTO_ENABLE_NRD && rayTracing.SamplesLamps() ) {
+                denoiser.mEnabled = true;
+                denoiser.mBackend = DenoiserBackend::eNrd;
+            }
         }
 
         if ( !MIKOTO_ENABLE_OIDN || mDevice->GetGraphicsApi() != rhi::GraphicsAPI::eVulkan ) {
@@ -933,6 +1181,28 @@ namespace mikoto::renderer {
         }
 
         return denoiser;
+    }
+
+    // An automatic view's exposure is only known a few frames late, which is soon enough for all who ask here. Until
+    // then, and while its graph is built anew, the last one holds.
+    auto ForwardRenderer::GetSeenExposure( const core::f32 configured ) const -> core::f32 {
+        if ( scene::GetViewExposure( mInputs.mWorld, mInputs.mCamera ).mMode != scene::ExposureMode::eAutomatic ) {
+            return configured;
+        }
+
+        // Reflections are seen in the world's own picture.
+        if ( mSettings.mSceneRadianceOutput && mInputs.mWorld ) {
+            const auto shown{ mInputs.mWorld->GetRenderState()->GetExposure() };
+            return shown > 0.0f ? shown : configured;
+        }
+
+        const auto *post{ mState->mFrameGraph ? mState->mFrameGraph->GetBlackboard().TryGet<PostProcessModuleInfo>() : nullptr };
+
+        if ( post && post->mMeteredExposure ) {
+            return *post->mMeteredExposure;
+        }
+
+        return mExposure > 0.0f ? mExposure : configured;
     }
 
     // Pushes this frame's look, environment and settings into the modules.
@@ -951,16 +1221,31 @@ namespace mikoto::renderer {
 
         const auto exposure{ GetExposureScale( scene::GetViewExposure( mInputs.mWorld, mInputs.mCamera ),
             mInputs.mCamera ? mInputs.mCamera->GetDepthOfFieldSettings().mAperture : scene::DepthOfFieldSettings{}.mAperture ) };
-        state.mCameraPass.SetExposure( exposure );
         state.mTonemapModule.SetExposure( exposure );
 
-        // An automatic view's exposure is only known a few frames late, which is soon enough here.
-        const auto metered{ GetMeteredEv() };
-        const auto compensation{ scene::GetViewExposure( mInputs.mWorld, mInputs.mCamera ).mCompensation };
-        const auto seen{ metered ? scene::GetExposureScale( *metered, compensation ) : exposure };
-        state.mDenoiserModule.SetExposure( seen );
-        state.mTemporal.SetExposure( seen );
+        mExposure = GetSeenExposure( exposure );
+        state.mCameraPass.SetExposure( mExposure );
+        state.mDenoiserModule.SetExposure( mExposure );
+        state.mTemporal.SetExposure( mExposure );
+        state.mPostEffectsPasses.SetExposure( mExposure );
+        state.mLightMeter.SetExposure( mExposure );
+
+        if ( mInputs.mWorld && !mSettings.mSceneRadianceOutput ) {
+            mInputs.mWorld->GetRenderState()->SetExposure( mExposure );
+        }
+
+        if ( state.mPathTracing ) {
+            state.mPathTracing->GetRayTracingModule().SetExposure( mExposure );
+        }
+
+        if ( state.mRayTracingPass ) {
+            state.mRayTracingPass->SetExposure( mExposure );
+        }
+        state.mLightMeter.SetPoint( mSettings.mView.mLightMeterPoint );
         state.mTemporal.SetSharpness( mSettings.mTemporalAntiAliasing.mSharpness );
+        state.mGeometryShading.SetGlintsSoftened( mSettings.mGlintsSoftened );
+        state.mGeometryShading.SetSharesLight( mSettings.mSharedLightEnabled, state.mKey.mTemporal );
+        state.mMotionBlur.SetShutter( mSettings.mMotionBlur.mShutterAngle / kFullShutterAngle );
 
         // World environment.
         state.mTonemapModule.SetToneMapping( environment.mToneMapper );
@@ -971,6 +1256,7 @@ namespace mikoto::renderer {
 
         // Quality settings that need no new graph.
         state.mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
+        state.mSunShadows.SetContactLength( mSettings.mContactShadowsEnabled ? mSettings.mContactShadowLength : 0.0f );
         auto aberration{ mSettings.mChromaticAberration };
         aberration.mEnabled = aberration.mEnabled && !HasChromaticAberrationMaterial( mInputs.mWorld );
         state.mTonemapModule.SetChromaticAberration( aberration );
@@ -992,7 +1278,7 @@ namespace mikoto::renderer {
         state.mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
 
         // Path tracing traces full meshes, unless rays meet clusters, and its guides must show the same surface.
-        const bool tracesFullMeshes{ state.mKey.mPathTracing && !( mSettings.mRayTracing.mClustersEnabled && VirtualRayGeometry::IsSupported() ) };
+        const bool tracesFullMeshes{ state.mKey.mPathTracing && !( GetFrameRayTracing().mClustersEnabled && VirtualRayGeometry::IsSupported() ) };
         const auto [width, height]{ rhi::InferDimensions( state.mKey.mResolution ) };
         const core::f32 lodError{ tracesFullMeshes ? 0.0f : mSettings.mLodError };
         state.mGeometryManagement.SetLevelsOfDetail( lodError, core::uint2{ width, height }, mSettings.mView.mFreezeLods );
@@ -1033,7 +1319,7 @@ namespace mikoto::renderer {
         state.mReflectionProbeModule.SetDebug( GetReflectionProbeDebugView( finalImage ), view.mSelection );
         state.mSceneOutlines.GetSet().SetComponents( mInputs.mWorld );
         state.mSelectionOutline.GetSet().SetSelection( mInputs.mWorld, view.mSelection,
-            { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth } );
+            { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth, .mFade = mSettings.mSelectionOutlineFade } );
 
         // Editor overlays.
         state.mOverlayModule.SetInfo( IsInfoOverlayShown( view ), view.mInfoOverlayCorner );
@@ -1288,7 +1574,7 @@ namespace mikoto::renderer {
         PrepareSurfaceEnvironmentFrame( atmosphereChanged );
 
         // Fog volumes and clouds are the specialized path tracer's volume feature
-        // ( PathShaderSpecialization ). Clouds are traced through their own density, so a change
+        // ( kPathFeatureVolumes ). Clouds are traced through their own density, so a change
         // there restarts accumulation as a volume change does.
         const auto clouds{ state.mKey.mCloudVolumes ? state.mCloudsModule.GetCloudCount() : 0u };
         pathTracing.GetRayTracingModule().SetVolumeCount( state.mVolumeModule.GetCount() + clouds );
@@ -1309,7 +1595,7 @@ namespace mikoto::renderer {
         pathTracing.GetRayTracingModule().SetDenoiserSettings( denoiser );
         pathTracing.GetRayTracingModule().SetShutterOpen( mInputs.mShutterOpen );
         pathTracing.GetRayTracingModule().SetFocusDistance( mFocus.GetDistance() );
-        pathTracing.Prepare( scene, camera, mSettings.mRayTracing, environment, environmentScale );
+        pathTracing.Prepare( scene, camera, GetFrameRayTracing(), environment, environmentScale );
         state.mDenoiserModule.SetSettings( denoiser );
         state.mDenoiserModule.Prepare( scene, camera, pathTracing.GetRayTracingModule() );
         return true;
@@ -1337,7 +1623,7 @@ namespace mikoto::renderer {
                     state.mFrameGraph->GetTexture( atmosphere.mSkyView ) } );
             rayTracing->SetEnvironmentFaces( GetEnvironmentFaces() );
 
-            auto raySettings{ mSettings.mRayTracing };
+            auto raySettings{ GetFrameRayTracing() };
 
             if ( const auto *sky{ scene ? scene->GetSkyLight() : nullptr };
                  raySettings.mAmbientOcclusionEnabled && sky && sky->IsEnabled() && sky->IsOcclusionEnabled() ) {
@@ -1442,11 +1728,13 @@ namespace mikoto::renderer {
             settings.mMultisampling = core::as<rhi::Multisampling>( core::as<core::u32>( settings.mMultisampling ) - 1 );
         }
 
-        mSettings = settings;
+        // Choosing it again tries again.
+        mHasDlaaFailed = mHasDlaaFailed && settings.mAntiAliasing == mRequested.mAntiAliasing;
+        mRequested = settings;
     }
 
     auto ForwardRenderer::GetSettings() const -> SceneRenderSettings {
-        return mSettings;
+        return mRequested;
     }
 
     auto ForwardRenderer::GetFinalImage() -> rhi::TextureHandle {
@@ -1464,7 +1752,7 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::IsPreparing() const -> bool {
-        return mPendingRenderState != nullptr;
+        return mBuild.mCompilation.valid() || ( mIsStandingIn && !mBuild.mFailedKey );
     }
 
     auto ForwardRenderer::IsRenderAvailable() const -> bool {
@@ -1477,7 +1765,7 @@ namespace mikoto::renderer {
             mState->mPathTracing->GetRayTracingModule().ForgetLastFrame();
         }
 
-        ++mSettings.mDenoiser.mResetRevision;
+        ++mRequested.mDenoiser.mResetRevision;
     }
 
     auto ForwardRenderer::InvalidateSceneOutput() -> void {
@@ -1553,11 +1841,15 @@ namespace mikoto::renderer {
     }
 
     auto ForwardRenderer::GetPathShaderState() const -> PathShaderState {
-        if ( mState->mPathTracing ) {
-            return mState->mPathTracing->GetRayTracingModule().GetShaderState();
+        if ( mBuild.mCompilation.valid() && mBuild.mState && mBuild.mState->mKey.UsesRays() ) {
+            return PathShaderState::eBuilding;
         }
 
-        return mState->mRayTracingPass ? mState->mRayTracingPass->GetShaderState() : PathShaderState::eUniversal;
+        if ( mIsStandingIn ) {
+            return mBuild.mFailedKey ? PathShaderState::eFailed : PathShaderState::eBuilding;
+        }
+
+        return mState->mKey.UsesRays() && mState->mKey.mPathFeatures != kPathFeaturesAll ? PathShaderState::eSpecialized : PathShaderState::eUniversal;
     }
 
     auto ForwardRenderer::GetRenderStateError() const -> const eastl::string & {
@@ -1585,6 +1877,10 @@ namespace mikoto::renderer {
     auto ForwardRenderer::GetMeteredEv() const -> eastl::optional<core::f32> {
         const auto *data{ mState && mState->mFrameGraph ? mState->mFrameGraph->GetBlackboard().TryGet<PostProcessModuleInfo>() : nullptr };
         return data ? data->mMeteredEv : eastl::nullopt;
+    }
+
+    auto ForwardRenderer::GetLightMeterReading() const -> eastl::optional<LightMeterReading> {
+        return mState && mState->mFrameGraph ? mState->mLightMeter.GetReading( *mState->mFrameGraph ) : eastl::nullopt;
     }
 
     auto ForwardRenderer::GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> {

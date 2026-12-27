@@ -50,6 +50,7 @@ namespace mikoto::editor {
     private:
         // [Internal usage]
         auto DrawCook() -> void;
+        auto DrawGrovePictures() -> void;
         auto DrawPreview() -> void;
         auto DrawSettings() -> void;
         auto DrawStatistics() -> void;

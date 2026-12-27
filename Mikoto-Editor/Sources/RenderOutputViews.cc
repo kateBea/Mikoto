@@ -65,6 +65,10 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eVirtualLevels, "renderer_output_virtual_levels", "Virtual geometry: Levels of detail", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eTriangleSize, "renderer_output_triangle_size", "Triangle size", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eShadowPages, "renderer_output_shadow_pages", "Virtual shadow map: Pages", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eShadowTexels, "renderer_output_shadow_texels", "Shadow maps: Texel size", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eShadowKept, "renderer_output_shadow_kept", "Shadow maps: Drawn and kept", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eShadowTiles, "renderer_output_shadow_tiles", "Shadow maps: Lamps", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eShadingRate, "renderer_output_shading_rate", "Shading rate", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eMotion, "renderer_output_motion", "Motion", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eTextureStreaming, "renderer_output_texture_streaming", "Texture streaming", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eAmbientLight, "renderer_output_ambient_light", "Light around surfaces", RenderOutputGroup::eGeneral },
@@ -77,6 +81,7 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eLuminance, "renderer_output_luminance", "Luminance", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eLightness, "renderer_output_lightness", "Perceived lightness", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eLightnessDifference, "renderer_output_lightness_difference", "Lightness difference", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eExposureColors, "renderer_output_exposure_colors", "Exposure in false colors", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eTonemap_Output, "editor_layer_default", "Default", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eClusterHeatmap, "editor_layer_light_clusters_heatmap", "Light clusters: Heatmap", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eClusterGrid, "editor_layer_light_clusters_grid", "Light clusters: Grid", RenderOutputGroup::eLightClusters },
@@ -152,7 +157,8 @@ namespace mikoto::editor {
         const bool denoiserInputs{ settings.mRayTracing.mPathTracingEnabled };
         const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.Uses( renderer::DenoiserBackend::eNrd ) && GetDiagnostics( renderer ).IsDenoiserActive() };
         const bool visibilityBuffer{ !settings.mRayTracing.mPathTracingEnabled };
-        const bool motion{ settings.mAntiAliasing == renderer::AntiAliasing::eTemporal && !settings.mRayTracing.mPathTracingEnabled };
+        const bool motion{ !settings.mRayTracing.mPathTracingEnabled && ( settings.mAntiAliasing == renderer::AntiAliasing::eTemporal ||
+                                                                          settings.mAntiAliasing == renderer::AntiAliasing::eDlaa || settings.mMotionBlur.mEnabled ) };
         const bool ambientLight{ visibilityBuffer && settings.mRayTracing.mIndirectLighting != renderer::IndirectLighting::eEnvironment };
         const bool radianceCache{ visibilityBuffer && rayTracing && ( settings.mRayTracing.mReflectionsEnabled ||
                                                                       settings.mRayTracing.mIndirectLighting == renderer::IndirectLighting::eRayTraced ) };
@@ -222,6 +228,18 @@ namespace mikoto::editor {
             else if ( choice.mType == renderer::FinalImageType::eShadowPages ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_shadow_pages_help" ).c_str() );
             }
+            else if ( choice.mType == renderer::FinalImageType::eShadowTexels ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_shadow_texels_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eShadowKept ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_shadow_kept_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eShadingRate ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_shading_rate_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eShadowTiles ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_shadow_tiles_help" ).c_str() );
+            }
             else if ( choice.mType == renderer::FinalImageType::eTextureStreaming ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_texture_streaming_help" ).c_str() );
             }
@@ -245,6 +263,9 @@ namespace mikoto::editor {
             }
             else if ( choice.mType == renderer::FinalImageType::eLightnessDifference ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_lightness_difference_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eExposureColors ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_exposure_colors_help" ).c_str() );
             }
             else if ( choice.mType == renderer::FinalImageType::eOverdraw ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_overdraw_help" ).c_str() );

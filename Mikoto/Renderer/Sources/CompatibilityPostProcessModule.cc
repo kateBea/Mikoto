@@ -19,14 +19,20 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityPostProcessModule.hh>
+#include <Renderer/ForwardRenderer/Passes/SmaaModule.hh>
 
 namespace mikoto::renderer {
-    // Match CompatibilityTonemap_Frag.slang and CompatibilityChromaticAberration_Frag.slang.
+    // Match CompatibilityTonemap_Frag.slang, the CompatibilitySmaa*_Frag.slang and CompatibilityChromaticAberration_Frag.slang.
     struct alignas( 16 ) CompatibilityToneMapParameters {
         core::float4 mClearColor{};
         core::f32 mExposure{};
         core::i32 mToneMapper{};
         core::u32 mOutputForPreview{};
+    };
+
+    struct alignas( 16 ) CompatibilitySmaaParameters {
+        glm::ivec2 mLastPixel{};
+        core::f32 mThreshold{};
     };
 
     struct alignas( 16 ) CompatibilityAberrationParameters {
@@ -38,17 +44,23 @@ namespace mikoto::renderer {
     static constexpr auto kDisplayUsage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
                                          rhi::TextureUsageFlagsBits::CopySource };
 
-    MKT_NODISCARD static auto CreateDisplayTarget( FrameGraph &graph, eastl::string_view name, rhi::Extent2D size ) -> FGTextureHandle {
+    MKT_NODISCARD static auto CreateDisplayTarget( FrameGraph &graph, eastl::string_view name, rhi::Extent2D size,
+        const rhi::Format format = kCompatibilityOutputFormat ) -> FGTextureHandle {
         return graph.Create( FGTextureDescription{}
             .SetName( name )
             .SetWidth( size.mWidth )
             .SetHeight( size.mHeight )
-            .SetFormat( kCompatibilityOutputFormat )
+            .SetFormat( format )
             .SetUsage( kDisplayUsage ) );
     }
 
+    // The picture before the lens.
+    static auto GetSmoothed( const CompatibilityTargets &targets ) -> FGTextureHandle {
+        return targets.mSmaaEnabled ? targets.mSmaa : targets.mToneMapped;
+    }
+
     auto CompatibilityPostProcessModule::GetDisplay( const CompatibilityTargets &targets ) -> FGTextureHandle {
-        return targets.mAberrationEnabled ? targets.mAberration : targets.mToneMapped;
+        return targets.mAberrationEnabled ? targets.mAberration : GetSmoothed( targets );
     }
 
     auto CompatibilityPostProcessModule::Register( FrameGraph &graph, CompatibilityTargets &targets ) -> void {
@@ -77,16 +89,76 @@ namespace mikoto::renderer {
                 context.EndRender();
             } ) );
 
-        if ( !targets.mAberrationEnabled ) {
-            return;
+        if ( targets.mSmaaEnabled ) {
+            RegisterSmaa( graph, targets );
         }
 
+        if ( targets.mAberrationEnabled ) {
+            RegisterAberration( graph, targets );
+        }
+    }
+
+    // Fragment shaders, unlike the forward renderer's: OpenGL 4.1 and Direct3D 11 draw them like everything else.
+    auto CompatibilityPostProcessModule::RegisterSmaa( FrameGraph &graph, CompatibilityTargets &targets ) -> void {
+        targets.mSmaaEdges = CreateDisplayTarget( graph, "Compatibility.SmaaEdges", targets.mSize, rhi::Format::eRG8_UNORM );
+        targets.mSmaaWeights = CreateDisplayTarget( graph, "Compatibility.SmaaWeights", targets.mSize, rhi::Format::eRGBA8_UNORM );
+        targets.mSmaa = CreateDisplayTarget( graph, "Compatibility.Smaa", targets.mSize );
+
+        mSmaaEdgePipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.SmaaEdgePipeline",
+            "../compatibility/slang/CompatibilitySmaaEdges_Frag.slang", rhi::Format::eRG8_UNORM );
+        mSmaaWeightPipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.SmaaWeightPipeline",
+            "../compatibility/slang/CompatibilitySmaaWeights_Frag.slang", rhi::Format::eRGBA8_UNORM );
+        mSmaaBlendPipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.SmaaBlendPipeline",
+            "../compatibility/slang/CompatibilitySmaaBlend_Frag.slang", kCompatibilityOutputFormat, true );
+
+        const auto draw{ [&targets]( RasterContext &context, const FGPipelineHandle pipeline, const FGTextureHandle source, const FGTextureHandle weights,
+            const FGTextureHandle target ) {
+            const auto &size{ targets.mSize };
+            BeginCompatibilityTarget( context, target, {}, size );
+            context.Bind( pipeline );
+            context.BindConstants( kFullscreenParameterSlot, CompatibilitySmaaParameters{
+                .mLastPixel = { core::as<core::i32>( size.mWidth ) - 1, core::as<core::i32>( size.mHeight ) - 1 },
+                .mThreshold = kSmaaThreshold,
+            } );
+            context.BindTexture( kFullscreenSourceSlot, source );
+            context.BindSampler( kFullscreenSamplerSlot, targets.mClampSampler );
+
+            if ( weights.mHandle ) {
+                context.BindTexture( kFullscreenExtraSourceSlot, weights );
+            }
+
+            context.Draw( kFullscreenTriangleVertexCount );
+            context.EndRender();
+        } };
+
+        graph.AddTask( FGTask::Raster( "Compatibility.SmaaEdges" )
+            .Samples( targets.mToneMapped )
+            .ColorAttachment( targets.mSmaaEdges )
+            .Executes( [this, &targets, draw]( RasterContext &context ) {
+                draw( context, mSmaaEdgePipeline, targets.mToneMapped, {}, targets.mSmaaEdges );
+            } ) );
+        graph.AddTask( FGTask::Raster( "Compatibility.SmaaWeights" )
+            .Samples( targets.mSmaaEdges )
+            .ColorAttachment( targets.mSmaaWeights )
+            .Executes( [this, &targets, draw]( RasterContext &context ) {
+                draw( context, mSmaaWeightPipeline, targets.mSmaaEdges, {}, targets.mSmaaWeights );
+            } ) );
+        graph.AddTask( FGTask::Raster( "Compatibility.SmaaBlend" )
+            .Samples( targets.mToneMapped )
+            .Samples( targets.mSmaaWeights )
+            .ColorAttachment( targets.mSmaa )
+            .Executes( [this, &targets, draw]( RasterContext &context ) {
+                draw( context, mSmaaBlendPipeline, targets.mToneMapped, targets.mSmaaWeights, targets.mSmaa );
+            } ) );
+    }
+
+    auto CompatibilityPostProcessModule::RegisterAberration( FrameGraph &graph, CompatibilityTargets &targets ) -> void {
         targets.mAberration = CreateDisplayTarget( graph, "Compatibility.ChromaticAberration", targets.mSize );
         mAberrationPipeline = CreateCompatibilityFullscreenPipeline( graph, "Compatibility.ChromaticAberrationPipeline",
             "../compatibility/slang/CompatibilityChromaticAberration_Frag.slang", kCompatibilityOutputFormat );
 
         graph.AddTask( FGTask::Raster( "Compatibility.ChromaticAberration" )
-            .Samples( targets.mToneMapped )
+            .Samples( GetSmoothed( targets ) )
             .ColorAttachment( targets.mAberration )
             .Executes( [this, &targets]( RasterContext &context ) {
                 const auto &size{ targets.mSize };
@@ -97,7 +169,7 @@ namespace mikoto::renderer {
                     .mWidth = mSettings.mAberrationIntensity,
                     .mStartOffset = mSettings.mAberrationStartOffset,
                 } );
-                context.BindTexture( kFullscreenSourceSlot, targets.mToneMapped );
+                context.BindTexture( kFullscreenSourceSlot, GetSmoothed( targets ) );
                 context.BindSampler( kFullscreenSamplerSlot, targets.mClampSampler );
                 context.Draw( kFullscreenTriangleVertexCount );
                 context.EndRender();

@@ -24,12 +24,13 @@ The shape comes from a heightmap with ridges and valleys worn into it. Rock, for
 
 ### Above the forest
 
-Each fir has a trunk and needles from one model, and the engine draws simpler ones the smaller they get. *Try it* shows which.
+Each fir has a trunk and needles from one model, and the engine draws simpler ones the smaller they get, and pictures of them in the end. *Try it* shows which.
 
 ## Try it in the editor
 
 - Select the landscape: *Generate*, *Sculpt* and *Paint* in the Landscape panel work on it, and its layers are in the Inspector.
 - The heightmap is `Assets/Textures/Forest_Island_Eroded_Height.png`. A gray value is a height: -40 m for black and 510 m for white.
+- Select a tree, *Levels of detail*, *Card far away*: the pictures that replace it far away. They are taken when the scene opens for the first time.
 - Clouds, wind, haze and both waters are actors of their own.
 
 ## Credits

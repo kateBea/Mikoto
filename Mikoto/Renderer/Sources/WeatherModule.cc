@@ -431,7 +431,7 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetDepthFormat( Format::eD32 )
             .SetAlphaBlendState( over )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "weather/WeatherDrops_Vert.slang", FGStageType::eVertex )
             .PushShader( "weather/WeatherDrops_Frag.slang", FGStageType::ePixel ) ) };
 
@@ -543,7 +543,7 @@ namespace mikoto::renderer {
             .SetTopology( PrimitiveTopology::eTriangleList )
             .SetDepthTest( false )
             .SetDepthWrite( false )
-            .AddColorFormat( Format::eRGBA16_FLOAT )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "weather/LensDrops_Frag.slang", FGStageType::ePixel ) ) };
         const auto color{ graph.GetData<DepthOfFieldModuleInfo>().mColor };
@@ -552,7 +552,7 @@ namespace mikoto::renderer {
             .SetName( "Weather_LensCopy" )
             .SetWidth( static_cast<u32>( width ) )
             .SetHeight( static_cast<u32>( height ) )
-            .SetFormat( Format::eRGBA16_FLOAT )
+            .SetFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
             .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::CopyDest ) ) };
         const auto runs{ [this] { return IsVisible() && mLensRain > kLeastLensRain; } };
 

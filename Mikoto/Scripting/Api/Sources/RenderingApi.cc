@@ -77,6 +77,22 @@ namespace mikoto::scripting::api {
         Change( &GameRenderingValues::mVirtualShadowMaps, value );
     }
 
+    auto Rendering::GetContactShadows() -> bool {
+        return GameRendering::Get().mContactShadows;
+    }
+
+    auto Rendering::SetContactShadows( bool value ) -> void {
+        Change( &GameRenderingValues::mContactShadows, value );
+    }
+
+    auto Rendering::GetSampledLamps() -> bool {
+        return GameRendering::Get().mSampledLamps;
+    }
+
+    auto Rendering::SetSampledLamps( bool value ) -> void {
+        Change( &GameRenderingValues::mSampledLamps, value );
+    }
+
     auto Rendering::GetRayTracedReflections() -> bool {
         return GameRendering::Get().mRayTracedReflections;
     }
@@ -123,6 +139,14 @@ namespace mikoto::scripting::api {
 
     auto Rendering::SetTemporalQuality( TemporalQuality value ) -> void {
         Change( &GameRenderingValues::mTemporalQuality, Convert<GameTemporalQuality>( value ) );
+    }
+
+    auto Rendering::GetMotionBlur() -> core::f32 {
+        return GameRendering::Get().mMotionBlur;
+    }
+
+    auto Rendering::SetMotionBlur( core::f32 value ) -> void {
+        Change( &GameRenderingValues::mMotionBlur, std::max( value, 0.0f ) );
     }
 
     auto Rendering::GetView() -> RenderView {

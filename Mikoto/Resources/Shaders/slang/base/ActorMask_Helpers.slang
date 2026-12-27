@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "Memory_Helpers.slang"
+
 // Matches ActorMaskPass::Instance.
 struct ActorInstance {
     uint mSlot; // GeometryScene instance
@@ -33,3 +35,8 @@ struct ActorQuad {
 };
 
 static const uint kNoActorTexture = 0xFFFFFFFFu;
+
+/** The number a mask gives an instance slot, 0 for none. The buffer starts with how many slots it holds. */
+uint LoadActorMark( uint64_t marks, uint slot ) {
+    return slot < LoadBufferValue<uint>( marks, 0 ) ? LoadBufferValue<uint>( marks, ( slot + 1 ) * sizeof( uint ) ) : 0;
+}

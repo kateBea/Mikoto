@@ -33,6 +33,8 @@
 
 #include <Assets/Utility.hh>
 #include <Assets/AssetRegistryService.hh>
+#include <Assets/GLTFImporter.hh>
+#include <Assets/MeshCook.hh>
 #include <Assets/Prefab.hh>
 
 #include <Material/Utility.hh>
@@ -1679,13 +1681,41 @@ namespace mikoto::editor {
             }
         }
 
-        mMenuModelsAreVirtual = eastl::all_of( mMenuModels.begin(), mMenuModels.end(), []( const filesystem::Path& model ) {
+        mMenuModelsAreVirtual = true;
+        mMenuModelsAreWhole = true;
+
+        for ( const auto& model: mMenuModels ) {
+            asset::ImportConfiguration settings{};
+
             try {
-                return asset::ImportConfiguration::Load( model ).mVirtualGeometry;
-            } catch ( const std::exception & ) {
-                return false;
+                settings = asset::ImportConfiguration::Load( model );
+            } catch ( const std::exception &error ) {
+                MKT_CORE_LOGGER_WARN( "Import settings of {}: {}", model.GetC_Str(), error.what() );
             }
-        } );
+
+            mMenuModelsAreVirtual &= settings.mVirtualGeometry;
+            mMenuModelsAreWhole &= !settings.mStandIn.mIsUsed;
+        }
+    }
+
+    // Changes the import settings of every selected model, and imports those again that are different now.
+    auto ContentBrowserPanel::ChangeMenuModels( const eastl::function<void( asset::ImportConfiguration &, const filesystem::Path & )> &change ) -> void {
+        for ( const auto& model: mMenuModels ) {
+            try {
+                const auto before{ asset::ImportConfiguration::Load( model ) };
+                auto settings{ before };
+                change( settings, model );
+
+                if ( settings != before ) {
+                    settings.Save( model );
+                    asset::AssetRegistryService::Get()->ReloadModel( asset::AssetRef<asset::Model>{ model } );
+                }
+            } catch ( const std::exception &error ) {
+                MKT_CORE_LOGGER_ERROR( "Import settings of {}: {}", model.GetC_Str(), error.what() );
+            }
+        }
+
+        ++mEditorState->mImportSettingsRevision;
     }
 
     // Turns clusters on for every selected model, or off when all have them.
@@ -1703,21 +1733,27 @@ namespace mikoto::editor {
             return;
         }
 
-        for ( const auto& model: mMenuModels ) {
-            try {
-                auto settings{ asset::ImportConfiguration::Load( model ) };
+        ChangeMenuModels( [isVirtual = !mMenuModelsAreVirtual]( asset::ImportConfiguration &settings, const filesystem::Path &model ) {
+            settings.mVirtualGeometry = isVirtual;
 
-                if ( settings.mVirtualGeometry == mMenuModelsAreVirtual ) {
-                    settings.mVirtualGeometry = !mMenuModelsAreVirtual;
-                    settings.Save( model );
-                    asset::AssetRegistryService::Get()->ReloadModel( asset::AssetRef<asset::Model>{ model } );
-                }
-            } catch ( const std::exception &error ) {
-                MKT_CORE_LOGGER_ERROR( "Import settings of {}: {}", model.GetC_Str(), error.what() );
+            // A model that can't be kept whole wouldn't load otherwise.
+            if ( isVirtual && model.IsExtension( { "gltf", "glb" } ) && asset::GetGltfSize( model ).mTriangles > asset::kLargeModelTriangles ) {
+                settings.mStandIn.mIsUsed = true;
             }
+        } );
+    }
+
+    auto ContentBrowserPanel::DrawKeepFullMeshMenuItem() -> void {
+        if ( mMenuModels.empty() || !mMenuModelsAreVirtual ) {
+            return;
         }
 
-        ++mEditorState->mImportSettingsRevision;
+        const bool isClicked{ ImGui::MenuItem( MKT_LOC( "content_browser_keep_full_mesh" ).c_str(), nullptr, mMenuModelsAreWhole ) };
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_keep_full_mesh_help" ).c_str() );
+
+        if ( isClicked ) {
+            ChangeMenuModels( [isWhole = !mMenuModelsAreWhole]( asset::ImportConfiguration &settings, const filesystem::Path & ) { settings.mStandIn.mIsUsed = !isWhole; } );
+        }
     }
 
     auto ContentBrowserPanel::DrawBlankSpaceRightClickMenu() -> void {
@@ -1809,6 +1845,7 @@ namespace mikoto::editor {
                 }
 
                 DrawVirtualGeometryMenuItem();
+                DrawKeepFullMeshMenuItem();
 
                 if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_copy_path", "Copy path" ).c_str() ) ) {
                     ImGui::SetClipboardText( mSelectedItem.GetC_Str() );

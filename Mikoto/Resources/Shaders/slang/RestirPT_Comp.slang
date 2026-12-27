@@ -14,11 +14,12 @@
 
 // ReSTIR PT for the path tracer's real-time mode ( base/Restir_PathTracer.slang ): all the light the
 // denoisers' frame's first surface gathers after its first bounce comes from whole paths reused over
-// neighbours and frames. Four passes after the trace, chosen by MKT_RESTIR_PT_PASS:
+// neighbours and frames. Five passes after the trace, chosen by MKT_RESTIR_PT_PASS:
 //
 //   initial:  one path per pixel from its first surface
 //   temporal: combined with last frame's final reservoir at the motion of the hit
-//   spatial:  combined with one neighbour's, stored as this frame's final reservoir
+//   shift:    each pixel's path moved to its partner's surface
+//   spatial:  combined with the partner's, stored as this frame's final reservoir
 //   shading:  W · p̂ added to the noisy picture that gets denoised
 //
 // The trace leaves out everything after the first surface's bounce ( Restir_Surface, kRestirPath ).
@@ -32,8 +33,9 @@
 
 #define kRestirPtPassInitial 0
 #define kRestirPtPassTemporal 1
-#define kRestirPtPassSpatial 2
-#define kRestirPtPassShading 3
+#define kRestirPtPassShift 2
+#define kRestirPtPassSpatial 3
+#define kRestirPtPassShading 4
 
 #ifndef MKT_RESTIR_PT_PASS
 #define MKT_RESTIR_PT_PASS kRestirPtPassInitial
@@ -44,13 +46,21 @@ static const uint kRestirPtInitialSeed = 21;
 static const uint kRestirPtReplaySeed = 22;
 static const uint kRestirPtTemporalSeed = 23;
 static const uint kRestirPtSpatialSeed = 24;
+static const uint kRestirPtPartnerSeed = 25;
+static const uint kRestirPtCopySeed = 26;
 
 // Reuse, after RTXDI's defaults with DLSS RR: history up to 20 frames, one neighbour within 32
 // pixels, rejected beyond 10 % depth or a normal cosine below 0.6, or on an unlike material.
 static const float kRestirPtMaxHistory = 20.0;
-static const float kRestirPtSpatialRadius = 32.0;
+static const uint kRestirPtPartnerBits = 5;// partners stand in the same square of 32 pixels
 static const float kRestirPtDepthThreshold = 0.1;
 static const float kRestirPtNormalThreshold = 0.6;
+
+// Where many pixels around hold copies of the same path, history counts for less, or the copies would stay for
+// long and show as blotches.
+static const uint kRestirPtCopySamples = 16;
+static const float kRestirPtCopyRadius = 16.0;
+static const float kRestirPtCopyWeight = 1.0;
 
 uint GetRestirPtIndex( RestirFrame frame, uint2 pixel, uint array ) {
     return ( array * frame.mDimensions.y + pixel.y ) * frame.mDimensions.x + pixel.x;
@@ -76,10 +86,46 @@ bool IsRestirPtNeighbor( RAB_Surface surface, RAB_Surface neighbor ) {
            RAB_AreMaterialsSimilar( RAB_GetMaterial( surface ), RAB_GetMaterial( neighbor ) );
 }
 
+bool ArePartners( RAB_Surface first, RAB_Surface second ) {
+    return RAB_IsSurfaceValid( first ) && IsRestirPtNeighbor( first, second ) && IsRestirPtNeighbor( second, first );
+}
+
+/** The pixel this one exchanges paths with, which has this one as its partner: flipping the same bits twice leads back.
+ *  The squares move in each frame, and each flips bits of its own. */
+bool GetRestirPtPartner( uint2 pixel, RestirFrame frame, out uint2 partner ) {
+    static const uint kSquare = 1u << kRestirPtPartnerBits;
+    RTXDI_RandomSamplerState grid = RTXDI_InitRandomSampler( uint2( 0 ), frame.mFrameIndex, kRestirPtPartnerSeed );
+    uint2 offset = uint2( RTXDI_GetNextRandom( grid ) * kSquare, RTXDI_GetNextRandom( grid ) * kSquare );
+    uint2 place = pixel + offset;
+
+    RTXDI_RandomSamplerState square = RTXDI_InitRandomSampler( ( place >> kRestirPtPartnerBits ) + 1, frame.mFrameIndex, kRestirPtPartnerSeed );
+    uint bits = 1 + min( uint( RTXDI_GetNextRandom( square ) * ( kSquare * kSquare - 1 ) ), kSquare * kSquare - 2 );
+    int2 found = int2( place ^ uint2( bits & ( kSquare - 1 ), bits >> kRestirPtPartnerBits ) ) - int2( offset );
+    partner = uint2( found );
+    return all( found >= 0 ) && all( found < int2( frame.mDimensions ) );
+}
+
+/** How much history counts at a pixel of the last frame: less, the more of those around it hold the same path. */
+float GetRestirPtHistory( RestirFrame frame, uint2 pixel, uint seed, inout RTXDI_RandomSamplerState rng ) {
+    uint first = uint( RTXDI_GetNextRandom( rng ) * float( kRestirNeighborOffsetCount ) );
+    uint copies = 0;
+
+    for ( uint index = 0; index < kRestirPtCopySamples; ++index ) {
+        int2 place = int2( pixel ) + int2( round( gRestirNeighborOffsets[( first + index ) % kRestirNeighborOffsetCount] * kRestirPtCopyRadius ) );
+
+        if ( all( place >= 0 ) && all( place < int2( frame.mDimensions ) ) && any( place != int2( pixel ) ) ) {
+            copies += LoadRestirPtReservoir( frame, uint2( place ), GetRestirFinalArray( frame, true ) ).mSeed == seed ? 1 : 0;
+        }
+    }
+
+    return max( kRestirPtMaxHistory / ( 1.0 + kRestirPtCopyWeight * float( copies ) ), 1.0 );
+}
+
 void GenerateRestirPtPaths( uint2 pixel, RestirFrame frame, RAB_Surface surface ) {
     RestirPtReservoir reservoir = ( RestirPtReservoir )0;
 
-    if ( RAB_IsSurfaceValid( surface ) ) {
+    // A pixel without a path in this frame lives on reused ones.
+    if ( RAB_IsSurfaceValid( surface ) && surface.mRecord.mDiffuse.w == 0.0 ) {
         RTXDI_RandomSamplerState rng = RTXDI_InitRandomSampler( pixel, frame.mFrameIndex, kRestirPtInitialSeed );
         RTXDI_RandomSamplerState replay = RTXDI_InitRandomSampler( pixel, frame.mFrameIndex, kRestirPtReplaySeed );
         uint seed = RTXDI_murmur3( replay );
@@ -110,27 +156,49 @@ void ResampleRestirPtTemporally( uint2 pixel, RestirFrame frame, RAB_Surface sur
     RTXDI_RandomSamplerState rng = RTXDI_InitRandomSampler( pixel, frame.mFrameIndex, kRestirPtTemporalSeed );
     RestirPtReservoir canonical = LoadRestirPtReservoir( frame, pixel, kRestirResampledArray );
     RestirPtReservoir history = LoadRestirPtReservoir( frame, previous, GetRestirFinalArray( frame, true ) );
-    RestirPtReservoir combined = CombineRestirPtReservoirs( canonical, surface, history, previousSurface, kRestirPtMaxHistory, rng );
-    StoreRestirPtReservoir( frame, pixel, kRestirResampledArray, combined );
+
+    if ( !IsRestirPtValid( history ) ) {
+        return;
+    }
+
+    RestirPtShift toHistory = IsRestirPtValid( canonical ) ? ShiftRestirPtPath( canonical, previousSurface ) : ( RestirPtShift )0;
+    RestirPtShift toCanonical = ShiftRestirPtPath( history, surface );
+    float mostHistory = GetRestirPtHistory( frame, previous, history.mSeed, rng );
+    StoreRestirPtReservoir( frame, pixel, kRestirResampledArray,
+        CombineRestirPtReservoirs( canonical, toHistory, history, toCanonical, mostHistory, rng ) );
+}
+
+RestirPtShift LoadRestirPtShift( RestirFrame frame, uint2 pixel ) {
+    return LoadRWBufferValue<RestirPtShift>( frame.mPtShifts, GetRestirPtIndex( frame, pixel, 0 ) * sizeof( RestirPtShift ) );
+}
+
+void ShiftRestirPtToPartner( uint2 pixel, RestirFrame frame, RAB_Surface surface ) {
+    RestirPtShift shift = ( RestirPtShift )0;
+    RestirPtReservoir reservoir = LoadRestirPtReservoir( frame, pixel, kRestirResampledArray );
+    uint2 partner;
+
+    if ( RAB_IsSurfaceValid( surface ) && IsRestirPtValid( reservoir ) && GetRestirPtPartner( pixel, frame, partner ) ) {
+        RAB_Surface partnerSurface = RAB_GetGBufferSurface( int2( partner ), false );
+
+        if ( ArePartners( surface, partnerSurface ) ) {
+            shift = ShiftRestirPtPath( reservoir, partnerSurface );
+        }
+    }
+
+    StoreBufferValue( frame.mPtShifts, GetRestirPtIndex( frame, pixel, 0 ) * sizeof( RestirPtShift ), shift );
 }
 
 void ResampleRestirPtSpatially( uint2 pixel, RestirFrame frame, RAB_Surface surface ) {
     RestirPtReservoir reservoir = ( RestirPtReservoir )0;
 
     if ( RAB_IsSurfaceValid( surface ) ) {
-        RTXDI_RandomSamplerState rng = RTXDI_InitRandomSampler( pixel, frame.mFrameIndex, kRestirPtSpatialSeed );
         reservoir = LoadRestirPtReservoir( frame, pixel, kRestirResampledArray );
+        uint2 partner;
 
-        uint offsetIndex = uint( RTXDI_GetNextRandom( rng ) * float( kRestirNeighborOffsetCount ) );
-        int2 neighbor = int2( pixel ) + int2( round( gRestirNeighborOffsets[offsetIndex] * kRestirPtSpatialRadius ) );
-
-        if ( all( neighbor >= 0 ) && all( neighbor < int2( frame.mDimensions ) ) && any( neighbor != int2( pixel ) ) ) {
-            RAB_Surface neighborSurface = RAB_GetGBufferSurface( neighbor, false );
-
-            if ( IsRestirPtNeighbor( surface, neighborSurface ) ) {
-                RestirPtReservoir other = LoadRestirPtReservoir( frame, uint2( neighbor ), kRestirResampledArray );
-                reservoir = CombineRestirPtReservoirs( reservoir, surface, other, neighborSurface, kRestirPtMaxHistory, rng );
-            }
+        if ( GetRestirPtPartner( pixel, frame, partner ) && ArePartners( surface, RAB_GetGBufferSurface( int2( partner ), false ) ) ) {
+            RTXDI_RandomSamplerState rng = RTXDI_InitRandomSampler( pixel, frame.mFrameIndex, kRestirPtSpatialSeed );
+            RestirPtReservoir other = LoadRestirPtReservoir( frame, partner, kRestirResampledArray );
+            reservoir = CombineRestirPtReservoirs( reservoir, LoadRestirPtShift( frame, pixel ), other, LoadRestirPtShift( frame, partner ), kRestirPtMaxHistory, rng );
         }
     }
 
@@ -174,6 +242,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     GenerateRestirPtPaths( thread.xy, frame, surface );
 #elif MKT_RESTIR_PT_PASS == kRestirPtPassTemporal
     ResampleRestirPtTemporally( thread.xy, frame, surface );
+#elif MKT_RESTIR_PT_PASS == kRestirPtPassShift
+    ShiftRestirPtToPartner( thread.xy, frame, surface );
 #elif MKT_RESTIR_PT_PASS == kRestirPtPassSpatial
     ResampleRestirPtSpatially( thread.xy, frame, surface );
 #else

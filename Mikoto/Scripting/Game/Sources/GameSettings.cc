@@ -113,6 +113,22 @@ namespace mikoto::scripting {
         return values;
     }
 
+#if MIKOTO_MODULE_RENDERER
+    static auto GetAntiAliasing( const renderer::SceneRenderSettings &project ) -> GameAntiAliasing {
+        switch ( project.mAntiAliasing ) {
+            case renderer::AntiAliasing::eTemporal:
+                return GameAntiAliasing::eTemporal;
+            case renderer::AntiAliasing::eDlaa:
+                return GameAntiAliasing::eDlaa;
+            case renderer::AntiAliasing::eSmaa:
+                return GameAntiAliasing::eSmaa;
+            default:
+                // Off, then the numbers of samples in order; 16 shows as the most a menu offers.
+                return static_cast<GameAntiAliasing>( std::min( static_cast<core::u32>( renderer::GetSceneMultisampling( project ) ), static_cast<core::u32>( GameAntiAliasing::eMsaa8x ) ) );
+        }
+    }
+#endif
+
     auto GameSettings::Get() -> const GameSettingsValues & {
         return sValues;
     }
@@ -131,11 +147,10 @@ namespace mikoto::scripting {
         };
 
         sDefaults.mPreset = GameQualityPreset::eCustom;
-        sDefaults.mShadowQuality = convert( project.mShadowQuality, GameShadowQuality::eHigh );
+        sDefaults.mShadowQuality = convert( project.mShadowQuality, GameShadowQuality::eUltra );
         sDefaults.mShadows = project.mCascadedShadowsEnabled;
         sDefaults.mAmbientOcclusion = project.mAmbientOcclusion.mMethod != renderer::AmbientOcclusionMethod::eNone;
-        sDefaults.mAntiAliasing = project.mAntiAliasing == renderer::AntiAliasing::eTemporal ? GameAntiAliasing::eTemporal
-                                                                                              : convert( renderer::GetSceneMultisampling( project ), GameAntiAliasing::eMsaa8x );
+        sDefaults.mAntiAliasing = GetAntiAliasing( project );
         sDefaults.mRenderResolution = convert( project.mResolution, GameRenderResolution::e2160p );
         sDefaults.mBloom = project.mBloom.mEnabled;
         sDefaults.mRayTracedShadows = project.mRayTracing.mShadowsEnabled && IsRayTracingSupported();
@@ -189,7 +204,7 @@ namespace mikoto::scripting {
                 base.mIndirectLightQuality = GameIndirectLightQuality::eBalanced;
                 break;
             case GameQualityPreset::eUltra:
-                base.mShadowQuality = GameShadowQuality::eHigh;
+                base.mShadowQuality = GameShadowQuality::eUltra;
                 base.mAmbientOcclusion = true;
                 base.mAntiAliasing = GameAntiAliasing::eTemporal;
                 base.mRenderResolution = GameRenderResolution::e2160p;
@@ -251,10 +266,10 @@ namespace mikoto::scripting {
                 };
 
                 values = WithPreset( values, readQuality( "Preset", values.mPreset, GameQualityPreset::eCustom ) );
-                values.mShadowQuality = readQuality( "ShadowQuality", values.mShadowQuality, GameShadowQuality::eHigh );
+                values.mShadowQuality = readQuality( "ShadowQuality", values.mShadowQuality, GameShadowQuality::eUltra );
                 values.mShadows = quality["Shadows"].as<bool>( values.mShadows );
                 values.mAmbientOcclusion = quality["AmbientOcclusion"].as<bool>( values.mAmbientOcclusion );
-                values.mAntiAliasing = readQuality( "AntiAliasing", values.mAntiAliasing, GameAntiAliasing::eTemporal );
+                values.mAntiAliasing = readQuality( "AntiAliasing", values.mAntiAliasing, GameAntiAliasing::eSmaa );
                 values.mRenderResolution = readQuality( "RenderResolution", values.mRenderResolution, GameRenderResolution::e2160p );
                 values.mBloom = quality["Bloom"].as<bool>( values.mBloom );
                 values.mRayTracedShadows = quality["RayTracedShadows"].as<bool>( values.mRayTracedShadows );
@@ -367,7 +382,8 @@ namespace mikoto::scripting {
 
     auto GameSettings::ApplyTo( renderer::SceneRenderSettings &settings ) -> void {
 #if MIKOTO_MODULE_RENDERER
-        static constexpr std::array kShadowQualities{ renderer::ShadowMapQuality::eLow, renderer::ShadowMapQuality::eMedium, renderer::ShadowMapQuality::eHigh };
+        static constexpr std::array kShadowQualities{ renderer::ShadowMapQuality::eLow, renderer::ShadowMapQuality::eMedium, renderer::ShadowMapQuality::eHigh,
+            renderer::ShadowMapQuality::eUltra };
         static constexpr core::f32 kLowPresetLodError{ 2.0f };// pixels
         static constexpr std::array kSamples{ renderer::rhi::Multisampling::eMsaaX1, renderer::rhi::Multisampling::eMsaaX2, renderer::rhi::Multisampling::eMsaaX4,
             renderer::rhi::Multisampling::eMsaaX8 };
@@ -390,6 +406,12 @@ namespace mikoto::scripting {
                     break;
                 case GameAntiAliasing::eTemporal:
                     settings.mAntiAliasing = renderer::AntiAliasing::eTemporal;
+                    break;
+                case GameAntiAliasing::eDlaa:
+                    settings.mAntiAliasing = renderer::AntiAliasing::eDlaa;
+                    break;
+                case GameAntiAliasing::eSmaa:
+                    settings.mAntiAliasing = renderer::AntiAliasing::eSmaa;
                     break;
                 default:
                     settings.mAntiAliasing = renderer::AntiAliasing::eMsaa;

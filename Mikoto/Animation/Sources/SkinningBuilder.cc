@@ -169,6 +169,17 @@ namespace mikoto::animation {
         return { fingerprint, configuration.GetContentsString() };
     }
 
+    auto SkinningBuilder::CanBuild( const filesystem::Path& path, const core::usize joints ) -> bool {
+        constexpr core::usize mostJoints{ ozz::animation::Skeleton::kMaxJoints };
+
+        if ( joints <= mostJoints ) {
+            return true;
+        }
+
+        MKT_CORE_LOGGER_WARN( "'{}' moves {} parts, and a skeleton holds at most {}. It is loaded without its animation.", path.GetC_Str(), joints, mostJoints );
+        return false;
+    }
+
     auto SkinningBuilder::SetSource( const SkinningImportSource& source ) -> SkinningBuilder& {
         mSource = &source;
         return *this;
@@ -219,7 +230,7 @@ namespace mikoto::animation {
 
             try {
                 File file{ manifestPath };
-                const auto manifest{ nlohmann::json::parse( file.GetContentsString().c_str() ) };
+                const auto manifest = nlohmann::json::parse( file.GetContentsString().c_str() );
 
                 if ( manifest.at( "identity" ) != identity ) {
                     return nullptr;
@@ -249,7 +260,7 @@ namespace mikoto::animation {
         }
 
         ( void )filesystem::CreateIfNotExistsDirectory( directory );
-        auto config{ nlohmann::json::parse( source.mConfiguration.c_str() ) };
+        auto config = nlohmann::json::parse( source.mConfiguration.c_str() );
         const filesystem::Path skeletonPath{ filesystem::PathBuilder{}
             .SetPath( directory )
             .SetPath( "skeleton.ozz" )
@@ -305,7 +316,7 @@ namespace mikoto::animation {
                 continue;
             }
 
-            auto entry{ DescribeAnimationArchive( path ) };
+            auto entry = DescribeAnimationArchive( path );
             entry["name"] = name.c_str();
             manifest["clips"].push_back( eastl::move( entry ) );
         }

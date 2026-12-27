@@ -18,6 +18,7 @@
 //
 //   distance  R32F, metres along the view axis; 0 without a mesh
 //   normal    RGBA8, world space: an octahedral map in two 12-bit numbers, alpha 1 with a mesh
+//   color     RGBA8, the base color; alpha 0 without a mesh, and kGuideFollower where the pixel follows the exposure
 //
 // The depth buffer isn't enough: terrain and hair are in it too, and far away its steps are coarse.
 //
@@ -27,9 +28,14 @@
 #pragma once
 
 #include "Camera_Helpers.slang"
+#include "MaterialParameters.slang"
 
 static const float kGuideNormalSteps = 4095.0;
 static const float kGuideByte = 255.0;
+static const float kGuideFollower = 0.5;
+
+// Of white: what glows less isn't told from what a compressed texture leaves in its black.
+static const float kFaintestGlow = 0.01;
 
 // 1 where a component is 0 too, unlike sign().
 float2 GetGuideSigns( float2 value ) {
@@ -58,6 +64,20 @@ float4 EncodeGuideNormal( float3 normal ) {
     uint2 number = uint2( round( saturate( octahedron * 0.5 + 0.5 ) * kGuideNormalSteps ) );
     uint3 bytes = uint3( number >> 4u, ( ( number.x & 15u ) << 4u ) | ( number.y & 15u ) );
     return float4( float3( bytes ) / kGuideByte, 1.0 );
+}
+
+// Whether a pixel is as bright as the exposure makes white: an unlit surface, or emission that follows it.
+bool FollowsExposure( CameraInfo camera, uint model, uint materialFlags, float3 emission ) {
+    bool isGlowing = ( materialFlags & MaterialEmissionFollowsExposureBit ) != 0 && any( emission > kFaintestGlow * GetUnlitLight( camera ) );
+    return model == SurfaceModelUnlit || isGlowing;
+}
+
+float4 EncodeGuideColor( float3 color, bool followsExposure ) {
+    return float4( color, followsExposure ? kGuideFollower : 1.0 );
+}
+
+bool IsGuideFollower( float4 texel ) {
+    return abs( texel.a - kGuideFollower ) < 0.5 * kGuideFollower;
 }
 
 float3 DecodeGuideNormal( float4 texel ) {

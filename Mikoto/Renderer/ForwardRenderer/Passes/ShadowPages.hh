@@ -76,10 +76,13 @@ namespace mikoto::renderer {
         /** Without a sun that casts shadows. */
         auto Skip() -> void;
 
-        /** @p depth is the scene's, complete. @p records are the shadow records. */
-        auto Register( FrameGraph &graph, FGTextureHandle depth, FGBufferHandle records, core::uint2 resolution ) -> void;
+        /** After the G-buffer: far away the depth buffer is too coarse. @p records are the shadow records. */
+        auto Register( FrameGraph &graph, FGBufferHandle records, core::uint2 resolution ) -> void;
 
-        /** Whether this frame has a sun to draw. */
+        /** Whether this frame's passes run. Known before the graph runs, unlike IsActive. */
+        MKT_NODISCARD auto IsPlanned() const -> bool;
+
+        /** Whether this frame has a sun to draw, once Prepare or Skip was called. */
         MKT_NODISCARD auto IsActive() const -> bool;
         MKT_NODISCARD auto GetStatistics() const -> const ShadowPagesStatistics &;
 
@@ -118,7 +121,7 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         auto CreateResources( FrameGraph &graph ) -> void;
-        auto RegisterUpdate( FrameGraph &graph, FGTextureHandle depth, core::uint2 resolution ) -> void;
+        auto RegisterUpdate( FrameGraph &graph, core::uint2 resolution ) -> void;
         auto RegisterCulling( FrameGraph &graph, FGBufferHandle records ) -> void;
         auto RegisterDraw( FrameGraph &graph, FGBufferHandle records ) -> void;
 
@@ -128,6 +131,7 @@ namespace mikoto::renderer {
         auto ReadBack( const FGResourceManager &manager ) -> void;
 
     private:
+        const scene::World *mScene{};
         GeometryWorld *mWorld{};
         GeometryViewBatch mCasters{};
         VirtualCulling mClusters{}; /**< the same views */

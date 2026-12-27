@@ -222,6 +222,7 @@ namespace mikoto::renderer::opengl {
         // Reapply depth and raster state because the preceding pass may use a different pipeline.
         opengl::SetCapability( GL_DEPTH_TEST, mGraphics.mEnableDepthTest );
         glDepthMask( mGraphics.mEnableDepthWrite );
+        opengl::SetCapability( GL_DEPTH_CLAMP, mGraphics.mEnableDepthClamp );
         glDepthFunc( opengl::GetCompareOp( mGraphics.mDepthCompareOp ) );
 
         opengl::SetCapability( GL_CULL_FACE, mGraphics.mCullMode != renderer::rhi::CullMode::eNone );

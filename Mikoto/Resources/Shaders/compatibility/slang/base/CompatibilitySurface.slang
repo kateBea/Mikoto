@@ -43,6 +43,7 @@ static const uint kDoubleSided = 1u;
 static const uint kMirrored = 2u;
 static const uint kBaseColorSRGB = 1u;
 static const uint kEmissiveSRGB = 2u;
+static const uint kRoughnessInRed = 4u;// and metalness in green: a map of two channels
 
 [[vk::binding( 2, 0 )]] SamplerState materialSampler : register( s2 );
 [[vk::binding( 19, 0 )]] Texture2D baseColor : register( t19 );

@@ -157,6 +157,12 @@ namespace mikoto::renderer::rhi {
         return *this;
     }
 
+    auto GraphicsPipelineDescription::SetDepthClamp( bool value ) -> GraphicsPipelineDescription& {
+        MKT_BEGIN_PROFILER();
+        mEnableDepthClamp = value;
+        return *this;
+    }
+
     auto GraphicsPipelineDescription::SetDepthFormat( Format format ) -> GraphicsPipelineDescription& {
         MKT_BEGIN_PROFILER();
         mDepthFormat = format;

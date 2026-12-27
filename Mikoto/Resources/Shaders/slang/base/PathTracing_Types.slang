@@ -72,6 +72,10 @@ struct Surface {
 
     // Hair ( MATERIAL_HAIR ): h across the fibre, beta_m, beta_n and the cuticle tilt.
     float4 mHair;
+    uint mHairOffsets;// how many offsets across the fibre are averaged ( GetHairOffset )
+
+    // A tube of hair: its direction and radius. The position is then in its middle. Zero elsewhere.
+    float4 mFibre;
 };
 
 struct BSDFSample {

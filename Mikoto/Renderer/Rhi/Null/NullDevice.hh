@@ -43,6 +43,7 @@ namespace mikoto::renderer::null {
         auto Retire( const DeviceObject & object ) -> void override;
         auto RunGarbageCollection() -> void override;
         auto WaitIdle() -> void override;
+        auto SavePipelines() -> void override;
         MKT_NODISCARD auto CreateDenoiser( const DenoiserDescription & description ) -> DenoiserHandle override;
         MKT_NODISCARD auto GetDenoiserInputSizes( const DenoiserDescription & description ) -> DenoiserInputSizes override;
         MKT_NODISCARD auto CreateVideoDecoder( const VideoDecoderDescription& description ) -> VideoDecoderHandle override;

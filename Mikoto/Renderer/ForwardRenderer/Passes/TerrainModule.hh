@@ -50,6 +50,12 @@ namespace mikoto::renderer {
         FGBufferHandle mPatches{};
         FGBufferHandle mPatchArguments{};
 
+        // The ground in the suns' cascades: every patch, seen or not, then those of each cascade.
+        FGBufferHandle mAllPatches{};
+        FGBufferHandle mShadowCascades{};
+        FGBufferHandle mShadowPatches{};
+        FGBufferHandle mShadowArguments{};
+
         FGPipelineHandle mNodeBoundsPipeline{};
         FGPipelineHandle mLodSelectPipeline{};
         FGPipelineHandle mLodArgumentsPipeline{};
@@ -120,6 +126,9 @@ namespace mikoto::renderer {
          */
         auto RegisterTerrainDepth( FrameGraph &graph, bool virtualTexture, bool isDeferred ) -> void;
 
+        /** The ground casts into the suns' cascades. After meshes, whose depth it is drawn into. */
+        auto RegisterTerrainShadows( FrameGraph &graph ) -> void;
+
         /** The ground's material into the packed surface, once the meshes' is there. */
         auto RegisterSurface( FrameGraph &graph ) -> void;
 
@@ -158,6 +167,7 @@ namespace mikoto::renderer {
     private:
         // [Internal usage]
         MKT_NODISCARD auto HasTerrain() const -> bool;
+        MKT_NODISCARD auto CastsShadows() const -> bool;
 
         auto FilterTerrains() -> void;
         auto DeclareGroundReads( FrameGraph &graph, FGTask &task ) const -> void;
@@ -187,6 +197,7 @@ namespace mikoto::renderer {
         BufferUploadBatch mUploads{};
 
         eastl::vector<Terrain> mTerrains{};
+        eastl::vector<core::uint2> mShadowCascades{}; /**< this frame's: shadow record and face */
 
         // Present while the view's graph has a terrain virtual texture.
         eastl::unique_ptr<TerrainVirtualTexture> mVirtualTexture{};

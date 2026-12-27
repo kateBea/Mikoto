@@ -1209,6 +1209,8 @@ namespace mikoto::editor {
         if ( !ShadeLinked( graph, surface, kOpenPbrThinFilmWeightPin, mNames.mFilm ) ) {
             Drop( graph.FindLinkTo( surface.mID, kOpenPbrThinFilmWeightPin ) != nullptr, "A graph-driven thin film weight" );
         }
+
+        Drop( graph.FindLinkTo( surface.mID, kOpenPbrIrisWeightPin ) != nullptr, "The light on an iris under its cornea" );
     }
 
     // OpenPBR's parameters the graph leaves to the material. OpenPBR takes them as they are; Standard

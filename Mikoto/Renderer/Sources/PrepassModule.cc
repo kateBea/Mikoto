@@ -286,6 +286,8 @@ namespace mikoto::renderer {
 
                 data.mActiveLightCount = mActiveLights;
                 data.mCpuLights = mLights.data();
+                data.mCpuLightObjects = mLightObjects.data();
+                data.mCpuLightBodies = mLightBodies.data();
                 data.mShadowRecordCount = 0;
 
                 // Records keep their place from the whole scene's lights, of which only some are here.
@@ -424,8 +426,7 @@ namespace mikoto::renderer {
         }
 
         core::i32 lightsCount{};
-        core::u32 shadowCount{};
-        eastl::array<core::u32, 3> shadowSlots{};
+        eastl::array<core::u32, 4> shadowSlots{};
 
         for ( auto &lightEntity: lightsView ) {
             const scene::TagComponent &tag{ registry.get<scene::TagComponent>( lightEntity ) };
@@ -436,10 +437,12 @@ namespace mikoto::renderer {
                 common.mLights.emplace_back();
                 common.mEmissionTextures.emplace_back();
                 common.mActorIDs.emplace_back();
+                common.mBodyIDs.emplace_back();
             }
 
             common.mEmissionTextures[lightsCount] = {};
             common.mActorIDs[lightsCount] = tag.GetGuid();
+            common.mBodyIDs[lightsCount] = tag.GetGuid();
             
             auto &uboLight{ common.mLights[lightsCount] };
             uboLight = {};
@@ -542,6 +545,12 @@ namespace mikoto::renderer {
                     const float sourceScale{ area.GetShape() == AreaLightShape::eTube ? glm::max( lengthY, lengthZ ) : glm::max( lengthX, glm::max( lengthY, lengthZ ) ) };
                     uboLight.mPadding = area.GetRadius() * sourceScale;
                     uboLight.mAreaAxisX = float4{ right, 0.5f * area.GetSize().x * lengthX };
+                    castsShadows = area.IsShadowCaster();
+
+                    if ( const auto source{ core::as<core::u32>( area.GetEmissionSourceEntityID() ) }; source != 0 ) {
+                        common.mBodyIDs[lightsCount] = source;
+                    }
+
                     uboLight.mAreaAxisY = float4{ up, 0.5f * area.GetSize().y * glm::abs( glm::dot( axisY, up ) ) };
 
                     if ( area.GetShape() == AreaLightShape::eRectangle && area.IsMaterialEmissionEnabled() ) {
@@ -603,9 +612,11 @@ namespace mikoto::renderer {
 
             const auto type = uboLight.mActiveLightType;
 
-            if ( castsShadows && type >= 0 && type < 3 && shadowSlots[type] < kMaxShadowLightsPerType ) {
-                uboLight.mShadowIndex = as<core::i32>( shadowCount++ );
+            const bool isSun{ type == core::as<core::i32>( LightType::eDirectional ) };
+
+            if ( castsShadows && ( !isSun || shadowSlots[type] < kMaxShadowSuns ) ) {
                 uboLight.mShadowSlot = shadowSlots[type]++;
+                uboLight.mShadowIndex = as<core::i32>( isSun ? uboLight.mShadowSlot : kMaxShadowSuns );
             }
 
             ++lightsCount;
@@ -627,10 +638,12 @@ namespace mikoto::renderer {
                 common.mLights.emplace_back();
                 common.mEmissionTextures.emplace_back();
                 common.mActorIDs.emplace_back();
+                common.mBodyIDs.emplace_back();
             }
 
             common.mEmissionTextures[lightsCount] = {};
             common.mActorIDs[lightsCount] = tag.GetGuid();
+            common.mBodyIDs[lightsCount] = tag.GetGuid();
             
             auto &light{ common.mLights[lightsCount++] };
             light = {};
@@ -647,14 +660,14 @@ namespace mikoto::renderer {
         common.mLights.resize( lightsCount );
         common.mEmissionTextures.resize( lightsCount );
         common.mActorIDs.resize( lightsCount );
+        common.mBodyIDs.resize( lightsCount );
         common.mShadowLights = shadowSlots;
         common.mPreparedWorldRevision = worldRevision;
         common.mPreparedGeometryRevision = geometryRevision;
         common.mPreparedSettingsRevision = state->GetRevision();
     }
 
-    // How far a light reaches from its position, its own shape included.
-    static auto GetLightReach( const LightParameters &light ) -> f32 {
+    auto GetLightReach( const LightParameters &light ) -> f32 {
         if ( light.mActiveLightType != as<i32>( LightType::eAreaLight ) ) {
             return light.mRadius;
         }
@@ -664,6 +677,14 @@ namespace mikoto::renderer {
         const f32 extent{ shape == AreaLightShape::eRectangle ? glm::length( float2{ light.mAreaAxisX.w, light.mAreaAxisY.w } ) :
             ( shape == AreaLightShape::eTube ? light.mAreaAxisX.w : 0.0f ) + light.mPadding };
         return light.mRadius + extent;
+    }
+
+    auto GetLightScreenShare( const LightParameters &light, const scene::Camera &camera ) -> f32 {
+        const auto reach{ GetLightReach( light ) };
+        const auto &projection{ camera.GetProjection() };
+        const bool isOrthographic{ projection[3][3] != 0.0f };
+        const auto distance{ isOrthographic ? 1.0f : glm::distance( camera.GetPosition(), float3{ light.mPosition } ) };
+        return glm::min( reach * glm::abs( projection[1][1] ) / glm::max( distance, 1e-3f ), 1.0f );
     }
 
     // Whether a sphere touches a clip volume. The rows of the matrix are its planes: for a point p
@@ -682,6 +703,8 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER_NAMED();
 
         mLights.clear();
+        mLightObjects.clear();
+        mLightBodies.clear();
         mLightReaches.clear();
         mLightDetails.clear();
         mSunCount = 0;
@@ -698,6 +721,8 @@ namespace mikoto::renderer {
         // area-emitter geometry, shadow slot assignment and lightning run once.
         const auto append{ [&]( core::usize index ) {
             auto &light{ mLights.emplace_back( common.mLights[index] ) };
+            mLightObjects.push_back( common.mActorIDs[index] );
+            mLightBodies.push_back( common.mBodyIDs[index] );
 
             if ( light.mActiveLightType == as<i32>( LightType::eDirectional ) ) {
                 light.mDirection.w = sunLight && common.mActorIDs[index] == *sunLight ? 1.0f : 0.0f;
@@ -749,6 +774,7 @@ namespace mikoto::renderer {
         }
 
         mActiveLights = as<u32>( mLights.size() );
+        RankShadowLamps();
 
         for ( const auto &light: mLights ) {
             mLightReaches.push_back( {
@@ -770,6 +796,39 @@ namespace mikoto::renderer {
                 .mShadowSlot = light.mShadowSlot,
                 .mPadding = light.mPadding,
             } );
+        }
+    }
+
+    // The lamps that light most of the picture come first in line for shadow maps:
+    //
+    //   share of the picture's height, squared, x sqrt( brightness half way to the end of its reach )
+    //
+    // Brightness counts less than size: a dark shadow missing in half the picture is worse than one missing in a corner.
+    auto PrepassModule::RankShadowLamps() -> void {
+        mShadowLamps.clear();
+
+        for ( u32 index{}; index < mActiveLights; ++index ) {
+            auto &light{ mLights[index] };
+
+            if ( light.mShadowIndex < as<i32>( kMaxShadowSuns ) ) {
+                continue;
+            }
+
+            light.mShadowIndex = -1;
+
+            if ( mCamera && index < mViewLightCount ) {
+                const auto share{ GetLightScreenShare( light, *mCamera ) };
+                const auto halfWay{ glm::max( light.mRadius * 0.5f, 0.1f ) };
+                const auto color{ glm::max( light.mDiffuse.x, glm::max( light.mDiffuse.y, light.mDiffuse.z ) ) };
+                mShadowLamps.push_back( { share * share * glm::sqrt( glm::max( color * light.mIntensity, 0.0f ) ) / halfWay, index } );
+            }
+        }
+
+        const auto count{ eastl::min<usize>( mShadowLamps.size(), kMaxShadowLamps ) };
+        eastl::partial_sort( mShadowLamps.begin(), mShadowLamps.begin() + count, mShadowLamps.end(), []( const auto &a, const auto &b ) { return a.first > b.first; } );
+
+        for ( usize rank{}; rank < count; ++rank ) {
+            mLights[mShadowLamps[rank].second].mShadowIndex = as<i32>( kMaxShadowSuns + rank );
         }
     }
 
@@ -924,11 +983,11 @@ namespace mikoto::renderer {
 
             // BLEND meshes may contain opaque pixels. The shader keeps
             // exactly the coverage accepted by the depth prepass.
-            // Path tracing needs these attachments for debug views/contours,
-            // but ordinary traced frames need not shade all meshes again.
+            // Path tracing needs these attachments for debug views, contours and to
+            // measure the exposure without unlit surfaces, but ordinary traced frames need not shade all meshes again.
             // Always clear them: particle emission can subsequently load its
             // attachment even when no material-preview geometry is requested.
-            if ( mGBufferGeometryEnabled || scene.mHasStylizedContours ) {
+            if ( mGBufferGeometryEnabled || scene.mHasStylizedContours || scene.mFollowsExposure ) {
                 const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
 
                 for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {

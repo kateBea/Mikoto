@@ -88,6 +88,11 @@ namespace mikoto::renderer {
         auto SetCondition( eastl::function<bool()> condition ) -> void;
         /** Buffers that the views name and culling reads ( GeometryCullView::mShadowPages ). Before Register. */
         auto SetReads( eastl::span<const FGBufferHandle> buffers ) -> void;
+        /**
+         * Culls only chosen instances, also those that are far enough for a card or only cast shadows. Before Register.
+         * @param marks How many slots follow, then a number for each instance slot, above 0 for the chosen ones.
+         */
+        auto SetMarks( FGBufferHandle marks ) -> void;
 
         /** Occlusion only: @p pyramid is what each phase tests against, described by @p source in the first and @p record in the second. */
         auto SetOcclusion( FGTextureHandle pyramid, FGBufferHandle record, HistorySource source ) -> void;
@@ -151,6 +156,7 @@ namespace mikoto::renderer {
         HistorySource mHistory{};
         eastl::function<bool()> mCondition{};
         eastl::fixed_vector<FGBufferHandle, 2> mReads{};
+        FGBufferHandle mMarks{};
         bool mSkipsTurned{ true };
 
         // As registered.

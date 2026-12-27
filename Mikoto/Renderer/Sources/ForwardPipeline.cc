@@ -21,6 +21,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/ForwardRenderer/ForwardPipeline.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 
 namespace mikoto::renderer {
@@ -308,11 +309,25 @@ namespace mikoto::renderer {
             context.mState.mAir.RegisterShadow( context.mGraph );
         }
 
+        context.mState.mSunShadows.CreateLayers( context.mGraph, context.mKey.mSunRays );
         context.mState.mShadowMapping.RegisterUploadPass( context.mGraph );
         context.mState.mShadowMapping.RegisterShadowMaps( context.mGraph, rhi::GetRenderDimensions( context.mKey.mResolution ) );
+        context.mState.mTerrainModule.RegisterTerrainShadows( context.mGraph );
         context.mState.mGrassModule.RegisterGrassShadows( context.mGraph );
         context.mState.mHairModule.RegisterHairShadows( context.mGraph );
         context.mState.mHairModule.RegisterHairLocalShadows( context.mGraph );
+    }
+
+    // Before anything looks up where it was: temporal anti-aliasing, motion blur and traced shadows.
+    static auto RegisterLastFrame( PipelineContext &context ) -> void {
+        if ( context.mKey.mTemporal || context.mKey.mMotionBlur || context.mKey.mSunRays ) {
+            context.mState.mTemporal.RegisterFrameUpload( context.mGraph );
+        }
+    }
+
+    // How much of the suns every pixel sees, once every map is drawn and the scene for rays is built.
+    static auto RegisterSunShadows( PipelineContext &context ) -> void {
+        context.mState.mSunShadows.RegisterPasses( context.mGraph, context.mKey.mSunRays ? context.mState.mRayTracingPass.get() : nullptr );
     }
 
     static auto RegisterCloudLighting( PipelineContext &context ) -> void {
@@ -376,7 +391,7 @@ namespace mikoto::renderer {
         }
 
         rayTracing->SetHalfResolutionIndirect( context.mKey.mHalfResolutionIndirect );
-        rayTracing->SetRestirEnabled( false, context.mKey.mRestirIndirect, false );
+        rayTracing->SetRestirEnabled( context.mKey.mRestirDirect, context.mKey.mRestirIndirect, false );
         rayTracing->SetRadianceCacheEnabled( context.mKey.mRadianceCache );
         rayTracing->SetLightChangeEnabled( context.mKey.mLightChange );
         rayTracing->SetProbeBakeEnabled( context.mKey.mProbeBake );
@@ -387,6 +402,8 @@ namespace mikoto::renderer {
         rayTracing->RegisterTracePass( context.mGraph, TracePassOptions{
             .mRayQueryCompute = context.mKey.mRayQueryCompute,
             .mOpenPbrOracle = context.mKey.mOpenPbrOracle,
+            .mOcclusion = context.mKey.mTracedOcclusion,
+            .mFeatures = context.mKey.mPathFeatures,
         } );
         rayTracing->RegisterHistoryPass( context.mGraph );
         context.mState.mDenoiserModule.RegisterPasses( context.mGraph, *context.mDevice, false );
@@ -607,9 +624,12 @@ namespace mikoto::renderer {
 
     // In front of the lens: depth of field, bloom and everything after them get a still picture.
     static auto RegisterTemporal( PipelineContext &context ) -> void {
-        if ( context.mKey.mTemporal ) {
+        if ( context.mKey.mTemporal || context.mKey.mMotionBlur ) {
             context.mState.mTemporal.RegisterMotionPasses( context.mGraph );
             context.mState.mHairModule.RegisterHairMotion( context.mGraph );
+        }
+
+        if ( context.mKey.mTemporal ) {
             context.mState.mTemporal.RegisterPasses( context.mGraph );
             context.mState.mCameraPass.RegisterSteadyCamera( context.mGraph );
         }
@@ -626,6 +646,12 @@ namespace mikoto::renderer {
         }
 
         context.mState.mDepthOfFieldModule.RegisterPasses( context.mGraph, context.mKey.mDepthOfField );
+    }
+
+    static auto RegisterMotionBlur( PipelineContext &context ) -> void {
+        if ( context.mKey.mMotionBlur ) {
+            context.mState.mMotionBlur.RegisterPasses( context.mGraph );
+        }
     }
 
     // Behind a denoiser that needs a sharp picture; otherwise the path tracer's own lens has blurred it.
@@ -658,20 +684,27 @@ namespace mikoto::renderer {
             .mOpenPbrOracle = context.mKey.mOpenPbrOracle,
             .mAovs = context.mKey.mPathAovs,
             .mAdaptiveSampling = context.mKey.mAdaptiveSampling,
+            .mOcclusion = context.mKey.mTracedOcclusion,
+            .mFeatures = context.mKey.mPathFeatures,
         } );
         tracing.RegisterHistoryPass( context.mGraph );
         context.mState.mDenoiserModule.RegisterPasses( context.mGraph, *context.mDevice, true );
+    }
+
+    static auto GetReferenceFormat( const rhi::Format format ) -> ReferenceCaptureFormat {
+        return format == rhi::Format::eRGBA32_FLOAT ? ReferenceCaptureFormat::eRgba32Float : ReferenceCaptureFormat::eRgba16Float;
     }
 
     // Reads the accumulation back for reference renders ( ISceneCapture::RequestReferenceCapture ), or what the
     // denoiser made of it when one runs: that is how denoisers are measured.
     static auto RegisterReferenceCapture( PipelineContext &context ) -> void {
         const auto &tracing{ context.mState.mPathTracing->GetRayTracingModule() };
+        const auto light{ GetReferenceFormat( context.mGraph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) };
         const auto aovs{ context.mKey.mPathAovs ? tracing.GetAovs() : PathAovs{} };
 
         if ( context.mKey.mDenoiser ) {
             context.mState.mReferenceCapture.RegisterCapture( context.mGraph, context.mState.mDenoiserModule.GetOutput(),
-                rhi::GetRenderDimensions( context.mState.mTargetResolution ), ReferenceCaptureFormat::eRgba16Float, aovs );
+                rhi::GetRenderDimensions( context.mState.mTargetResolution ), light, aovs );
             return;
         }
 
@@ -684,7 +717,7 @@ namespace mikoto::renderer {
     // and tone mapping, at the render size.
     static auto RegisterRasterReferenceCapture( PipelineContext &context ) -> void {
         context.mState.mReferenceCapture.RegisterCapture( context.mGraph, context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor,
-            rhi::GetRenderDimensions( context.mState.mTargetResolution ), ReferenceCaptureFormat::eRgba16Float );
+            rhi::GetRenderDimensions( context.mState.mTargetResolution ), GetReferenceFormat( context.mGraph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat ) );
     }
 
     // Shared surface passes draw into a disposable HDR composite, never into the progressive
@@ -712,9 +745,12 @@ namespace mikoto::renderer {
         post.RegisterPostProcess( context.mGraph, material::PostProcessStage::eBeforeToneMapping );
         RegisterUserEffects( context, material::PostProcessStage::eBeforeToneMapping );
         post.RegisterBloom( context.mGraph,
-            context.mGraph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget,
-            context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
-        post.RegisterEyeAdaptationPass( context.mGraph, context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor );
+            context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage,
+            context.mGraph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget );
+        const auto sceneColor{ context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor };
+        post.RegisterEyeAdaptationPass( context.mGraph, sceneColor );
+        context.mState.mLightMeter.RegisterPasses( context.mGraph, rhi::GetRenderDimensions( context.mState.mTargetResolution ), sceneColor,
+            context.mGraph.GetData<PrepassModuleInfo>().mGBufferColorTarget );
     }
 
     static auto RegisterPathTracedHdrEffects( PipelineContext &context ) -> void {
@@ -724,10 +760,19 @@ namespace mikoto::renderer {
         RegisterUserEffects( context, material::PostProcessStage::eBeforeToneMapping );
         post.RegisterBloom( context.mGraph, context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
         post.RegisterEyeAdaptationPass( context.mGraph, sceneColor );
+        context.mState.mLightMeter.RegisterPasses( context.mGraph, rhi::GetRenderDimensions( context.mState.mTargetResolution ), sceneColor );
     }
 
     static auto RegisterTonemap( PipelineContext &context ) -> void {
+        context.mState.mLocalExposure.RegisterPasses( context.mGraph, rhi::GetRenderDimensions( context.mState.mTargetResolution ),
+            context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
         context.mState.mTonemapModule.RegisterTonemapPass( context.mGraph, context.mKey.mDisplayEncoding );
+    }
+
+    static auto RegisterSmaa( PipelineContext &context ) -> void {
+        if ( context.mKey.mSmaa ) {
+            context.mState.mSmaa.RegisterPasses( context.mGraph, context.mKey.mDisplayEncoding );
+        }
     }
 
     static auto RegisterInfiniteGrid( PipelineContext &context ) -> void {
@@ -848,7 +893,9 @@ namespace mikoto::renderer {
         { "Ambient occlusion", RegisterAmbientOcclusion },
         { "Atmosphere", RegisterAtmosphereLuts },
         { "Atmosphere", RegisterAerialPerspective },
+        { "Anti-aliasing", RegisterLastFrame },
         { "Ray tracing", RegisterRayTracedLighting },
+        { "Shadows", RegisterSunShadows },
         { "Sky light", RegisterSkyboxUpload },
         { "Lookup tables", RegisterBrdfLut },
         { "Sky light", RegisterSkyboxFiltering },
@@ -876,6 +923,7 @@ namespace mikoto::renderer {
         { "Effects", RegisterFeatureRender },
         { "Anti-aliasing", RegisterTemporal },
         { "Depth of field", RegisterDepthOfField },
+        { "Motion blur", RegisterMotionBlur },
         { "Depth of field", RegisterAfterDepthOfField },
         { "Project shaders", RegisterUserPassesAfterDepthOfField },
         { "Capture", RegisterRasterReferenceCapture },
@@ -883,6 +931,7 @@ namespace mikoto::renderer {
         { "Post processing", RegisterColorGradient },
         { "Post processing", RegisterRasterHdrEffects },
         { "Post processing", RegisterTonemap },
+        { "Anti-aliasing", RegisterSmaa },
         { "Debug views", RegisterInfiniteGrid },
         { "Post processing", RegisterDisplayEffects },
         { "Post processing", RegisterDisplayPostProcess },
@@ -924,6 +973,7 @@ namespace mikoto::renderer {
         { "Sky light", RegisterSkyboxUpload },
         { "Sky light", RegisterSkyboxFiltering },
         { "Shadows", RegisterShadows },
+        { "Shadows", RegisterSunShadows },
         { "Clouds", RegisterCloudLighting },
         { "Effects", RegisterFeatureSimulation },
         { "Water", RegisterWaterSimulation },

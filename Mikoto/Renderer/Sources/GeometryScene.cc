@@ -55,6 +55,7 @@ namespace mikoto::renderer {
     static constexpr u32 kWordsPerFloat4{ 4 };         // u32 words per simulated position
     static constexpr usize kSimulationSlackFactor{ 2 };// repack once released regions outweigh live ones
     static constexpr usize kPaletteSlackFactor{ 2 };   // the same for palette ranges
+    static constexpr u64 kFramesToSettle{ 30 };        // before what has moved counts as standing still
     static constexpr u64 kFramesPerSweep{ 120 };       // before what no instance uses any more goes
     static constexpr u32 kDrawGroupKinds{ as<u32>( GeometryWorld::DrawGroupKind::eCount ) };
     static constexpr u32 kJobSlack{ 4 };               // room for this share of meshlet jobs more, once there are too few
@@ -196,6 +197,7 @@ namespace mikoto::renderer {
         mTransforms.clear();
         mPreviousTransforms.clear();
         mMovedInstances.clear();
+        mMovers.clear();
         mEntitySlots.clear();
         mFreeInstances.clear();
         mLiveInstances.clear();
@@ -290,6 +292,7 @@ namespace mikoto::renderer {
             }
 
             mChangesCursor = changes->GetRevision();
+            SettleMovers();
 
             // Material edits do not notify geometry changes: compare unique sources.
             for ( u32 slot{}; slot < mMaterials.size(); ++slot ) {
@@ -341,9 +344,12 @@ namespace mikoto::renderer {
         }
 
         // Residency follows membership: a mesh stays resident while any instance draws it.
+        mHasStandIns = false;
+
         for ( u32 mesh{}; mesh < mMeshUsers.size(); ++mesh ) {
             if ( mMeshUsers[mesh] != 0 ) {
                 mArena.Touch( mesh, mPreparationRevision );
+                mHasStandIns |= mArena.GetSource( mesh )->IsStandIn();
             }
         }
 
@@ -680,6 +686,12 @@ namespace mikoto::renderer {
             else {
                 mMovedInstances.push_back( slot );
                 NoteCaster( mRecords[slot] );
+                instance.mMovedAt = mCasterChangeFrame;
+
+                if ( !instance.mIsMoving ) {
+                    instance.mIsMoving = true;
+                    mMovers.push_back( slot );
+                }
             }
 
             instance.mDerivedRevision = derived.mRevision;
@@ -689,9 +701,39 @@ namespace mikoto::renderer {
         UpdateListing( slot );
     }
 
+    // What has moved leaves the shadow maps that are kept, and comes back to them once it has stood still.
+    auto GeometryWorld::SettleMovers() -> void {
+        eastl::erase_if( mMovers, [this]( const u32 slot ) {
+            auto &instance{ mInstances[slot] };
+
+            if ( !instance.mIsMoving || instance.mEntity == entt::null ) {
+                return true;
+            }
+
+            if ( mCasterChangeFrame < instance.mMovedAt + kFramesToSettle ) {
+                return false;
+            }
+
+            instance.mIsMoving = false;
+            Queue( instance.mEntity );
+            return true;
+        } );
+    }
+
+    auto GeometryWorld::HasRestlessCaster( const float3 &center, const f32 radius ) const -> bool {
+        const auto isNear{ [&]( const u32 slot ) {
+            const auto &record{ mRecords[slot] };
+            const auto nearest{ glm::clamp( center, record.mCenter - record.mExtent, record.mCenter + record.mExtent ) };
+            return glm::distance( nearest, center ) < radius;
+        } };
+
+        return eastl::any_of( mWindInstances.begin(), mWindInstances.end(), isNear ) || eastl::any_of( mDynamicInstances.begin(), mDynamicInstances.end(), isNear );
+    }
+
     auto GeometryWorld::NoteCaster( const GeometryInstanceRecord &record ) -> void {
         if ( ( record.mFlags & kGeometryLiveBit ) != 0 ) {
-            mCasterChanges.push_back( float4{ record.mCenter, 0.0f } );
+            const bool isStill{ ( record.mFlags & kGeometryMovingBit ) == 0 && record.mPalette == 0 && record.mDeformation == 0 };
+            mCasterChanges.push_back( float4{ record.mCenter, isStill ? 1.0f : 0.0f } );
             mCasterChanges.push_back( float4{ record.mExtent, 0.0f } );
         }
     }
@@ -744,6 +786,7 @@ namespace mikoto::renderer {
         flags |= keepsVertices && geometryClass != as<u32>( GeometryClass::eBlend ) ? kGeometryLodBit : 0u;
         flags |= isRigid && cullable && !material.mKeepsMesh && geometryClass != as<u32>( GeometryClass::eBlend ) && mesh->GetVirtualMesh() ? kGeometryVirtualBit : 0u;
         flags |= wind ? kGeometryWindBit : 0u;
+        flags |= instance.mIsMoving ? kGeometryMovingBit : 0u;
         // A DBuffer mesh decal receives no decals: the layer bits carry the channels it writes.
         const u32 decalBits{ instance.mDecalBuffer ? instance.mDecalChannels : instance.mDecalLayers };
         flags |= ( decalBits & kGeometryDecalLayerMask ) << kGeometryDecalLayerShift;
@@ -929,6 +972,7 @@ namespace mikoto::renderer {
         state.mClass = GetClass( surface.GetAlphaMode() );
         state.mFaceFlags = surface.IsDoubleSided() ? kGeometryDoubleSidedBit : 0u;
         state.mHasContours = stylized && surface.GetShading().mContourWidth > 0 && surface.GetAlphaMode() == material::AlphaMode::eOpaque;
+        state.mFollowsExposure = model == material::SurfaceModel::eUnlit || surface.DoesEmissionFollowExposure();
         state.mAfterDepthOfField = surface.IsTransparent() && surface.IsDrawnAfterDepthOfField();
         state.mHasGraph = !surface.GetGraph()->GetProgram().mInstructions.empty();
         state.mWind = surface.GetFoliageWind().mEnabled;
@@ -1883,6 +1927,7 @@ namespace mikoto::renderer {
         info.mVirtualNodeBuffer = importClusters( "VirtualNodes", &VirtualGeometryWorld::mNodeStorage );
         info.mVirtualGroupBuffer = importClusters( "VirtualGroups", &VirtualGeometryWorld::mGroupStorage );
         info.mVirtualPageBuffer = importClusters( "VirtualPages", &VirtualGeometryWorld::mPageStorage );
+        info.mVirtualPartBuffer = importClusters( "VirtualParts", &VirtualGeometryWorld::mPartStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
         info.mLightDrawBuffer = import( "GeometryLightDraws", &GeometryWorld::mLightDrawStorage );
 
@@ -1906,7 +1951,7 @@ namespace mikoto::renderer {
         for ( const auto buffer: { info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mLodBuffer, info.mInstanceBuffer,
                   info.mTransformBuffer, info.mPreviousTransformBuffer, info.mPartitionBuffer, info.mPartitionSlotBuffer, info.mMaterialDeformBuffer, info.mPaletteBuffer,
                   info.mSimulationBuffer, info.mWindListBuffer, info.mImpostorBuffer, info.mCameraDrawBuffer, info.mLightDrawBuffer, info.mVirtualMeshBuffer, info.mVirtualNodeBuffer,
-                  info.mVirtualGroupBuffer, info.mVirtualPageBuffer } ) {
+                  info.mVirtualGroupBuffer, info.mVirtualPageBuffer, info.mVirtualPartBuffer } ) {
             task.CopyDestination( buffer );
         }
 
@@ -2084,6 +2129,11 @@ namespace mikoto::renderer {
             .mWind = context.GetAddress( info.mWindBuffer ),
             .mLods = context.GetAddress( info.mLodBuffer ),
             .mInstanceCount = as<u32>( mInstances.size() ),
+            .mVirtualMeshes = context.GetAddress( info.mVirtualMeshBuffer ),
+            .mVirtualNodes = context.GetAddress( info.mVirtualNodeBuffer ),
+            .mVirtualGroups = context.GetAddress( info.mVirtualGroupBuffer ),
+            .mVirtualPages = context.GetAddress( info.mVirtualPageBuffer ),
+            .mVirtualParts = context.GetAddress( info.mVirtualPartBuffer ),
         };
 
         context.UploadValue( info.mSceneBuffer, 0, record );

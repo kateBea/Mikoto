@@ -29,10 +29,13 @@ float3 BloomClampColor( float3 value ) {
 //   contribution = max( b - threshold, soft ) / b
 //
 // Scaling all channels by the same factor preserves the input colour. Apply before
-// combining taps, after clamping to the finite HDR target range.
-float3 BloomPrefilter( float3 value, float threshold ) {
+// combining taps, after clamping to the finite HDR target range. A threshold of zero keeps
+// all light. What is brighter than the limit counts as that bright.
+float3 BloomPrefilter( float3 value, float threshold, float limit ) {
     value = BloomClampColor( value );
     float brightness = max( value.x, max( value.y, value.z ) );
+    value *= min( 1.0, limit / max( brightness, 0.00001 ) );
+    brightness = min( brightness, limit );
     float knee = max( threshold * 0.5, 0.00001 );
     float soft = clamp( brightness - threshold + knee, 0.0, 2.0 * knee );
     soft = soft * soft / ( 4.0 * knee );
@@ -43,14 +46,14 @@ float3 BloomPrefilter( float3 value, float threshold ) {
 // Sample mip level zero and limit the colour to the HDR target range.
 // Enable prefilter for the first downsample to extract bloom; later levels only
 // filter the bloom already extracted, without applying the threshold again.
-float3 BloomSample( Texture2D source, SamplerState sampler, float2 uv, float threshold, bool prefilter ) {
+float3 BloomSample( Texture2D source, SamplerState sampler, float2 uv, float threshold, float limit, bool prefilter ) {
     float3 color = BloomClampColor( source.SampleLevel( sampler, uv, 0 ).rgb );
-    return prefilter ? BloomPrefilter( color, threshold ) : color;
+    return prefilter ? BloomPrefilter( color, threshold, limit ) : color;
 }
 
 // Combine a multi-tap neighborhood into the next bloom level. The wider filter footprint
 // reduces aliasing when bright structures shrink below one destination texel.
-float3 BloomDownsample( Texture2D source, SamplerState sampler, float2 uv, float threshold, bool prefilter ) {
+float3 BloomDownsample( Texture2D source, SamplerState sampler, float2 uv, float threshold, float limit, bool prefilter ) {
     uint width;
     uint height;
     source.GetDimensions( width, height );
@@ -67,22 +70,22 @@ float3 BloomDownsample( Texture2D source, SamplerState sampler, float2 uv, float
     // - l - m -
     // g - h - i
     // === ('e' is the current texel) ===
-    float3 a = BloomSample( source, sampler, uv + float2( -2 * x,  2 * y ), threshold, prefilter );
-    float3 b = BloomSample( source, sampler, uv + float2(      0,  2 * y ), threshold, prefilter );
-    float3 c = BloomSample( source, sampler, uv + float2(  2 * x,  2 * y ), threshold, prefilter );
+    float3 a = BloomSample( source, sampler, uv + float2( -2 * x,  2 * y ), threshold, limit, prefilter );
+    float3 b = BloomSample( source, sampler, uv + float2(      0,  2 * y ), threshold, limit, prefilter );
+    float3 c = BloomSample( source, sampler, uv + float2(  2 * x,  2 * y ), threshold, limit, prefilter );
 
-    float3 d = BloomSample( source, sampler, uv + float2( -2 * x,      0 ), threshold, prefilter );
-    float3 e = BloomSample( source, sampler, uv,                           threshold, prefilter );
-    float3 f = BloomSample( source, sampler, uv + float2(  2 * x,      0 ), threshold, prefilter );
+    float3 d = BloomSample( source, sampler, uv + float2( -2 * x,      0 ), threshold, limit, prefilter );
+    float3 e = BloomSample( source, sampler, uv,                           threshold, limit, prefilter );
+    float3 f = BloomSample( source, sampler, uv + float2(  2 * x,      0 ), threshold, limit, prefilter );
 
-    float3 g = BloomSample( source, sampler, uv + float2( -2 * x, -2 * y ), threshold, prefilter );
-    float3 h = BloomSample( source, sampler, uv + float2(      0, -2 * y ), threshold, prefilter );
-    float3 i = BloomSample( source, sampler, uv + float2(  2 * x, -2 * y ), threshold, prefilter );
+    float3 g = BloomSample( source, sampler, uv + float2( -2 * x, -2 * y ), threshold, limit, prefilter );
+    float3 h = BloomSample( source, sampler, uv + float2(      0, -2 * y ), threshold, limit, prefilter );
+    float3 i = BloomSample( source, sampler, uv + float2(  2 * x, -2 * y ), threshold, limit, prefilter );
 
-    float3 j = BloomSample( source, sampler, uv + float2( -x,  y ), threshold, prefilter );
-    float3 k = BloomSample( source, sampler, uv + float2(  x,  y ), threshold, prefilter );
-    float3 l = BloomSample( source, sampler, uv + float2( -x, -y ), threshold, prefilter );
-    float3 m = BloomSample( source, sampler, uv + float2(  x, -y ), threshold, prefilter );
+    float3 j = BloomSample( source, sampler, uv + float2( -x,  y ), threshold, limit, prefilter );
+    float3 k = BloomSample( source, sampler, uv + float2(  x,  y ), threshold, limit, prefilter );
+    float3 l = BloomSample( source, sampler, uv + float2( -x, -y ), threshold, limit, prefilter );
+    float3 m = BloomSample( source, sampler, uv + float2(  x, -y ), threshold, limit, prefilter );
 
     // Group the overlapping regions into normalized weights:
     // center: 0.125, outer corners: 4 * 0.03125,
@@ -140,6 +143,7 @@ float3 BloomUpsample( Texture2D lower, Texture2D detail, SamplerState sampler, f
     return BloomClampColor( lerp( BloomClampColor( detail.SampleLevel( sampler, uv, 0 ).rgb ), blurred, saturate( scatter ) ) );
 }
 
-float4 BloomComposite( float4 scene, float3 bloom, float intensity ) {
-    return float4( scene.rgb + BloomClampColor( bloom ) * intensity, scene.a );
+// remainder is what the scene keeps of its own light: less than one where bloom only moves light.
+float4 BloomComposite( float4 scene, float3 bloom, float strength, float remainder ) {
+    return float4( scene.rgb * remainder + BloomClampColor( bloom ) * strength, scene.a );
 }

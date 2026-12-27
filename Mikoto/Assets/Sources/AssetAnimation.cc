@@ -85,7 +85,7 @@ namespace mikoto::asset {
             MKT_THROW_RUNTIME_ERROR( "Animation asset payload checksum does not match." );
         }
 
-        const auto metadata{ nlohmann::json::parse( bytes.data() + kAnimationHeaderBytes, payload ) };
+        const auto metadata = nlohmann::json::parse( bytes.data() + kAnimationHeaderBytes, payload );
         mImport.mSource = ResolveAnimationPath( description.mPath, metadata.at( "Source" ).get<std::string>() );
         mImport.mSkeletonModel = ResolveAnimationPath( description.mPath, metadata.at( "SkeletonModel" ).get<std::string>() );
         mImport.mName = metadata.at( "Name" ).get<std::string>().c_str();

@@ -36,6 +36,7 @@ namespace mikoto::renderer {
         eUncharted2,
         eKhronos_Neutral,
         eAgX, /**< Blender's default view; the default for new scenes */
+        eGranTurismo, /**< Gran Turismo 7's ( Tonemap_GranTurismo.slang ). */
         eCount,
     };
 
@@ -51,6 +52,7 @@ namespace mikoto::renderer {
         eLuminance,
         eLightness,
         eDifference,
+        eExposure, /**< A color per stop around middle grey ( GetExposureColor ). */
     };
 
     /** ITU-R BT.2408's HDR reference white and a common HDR10 mastering peak. */

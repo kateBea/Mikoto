@@ -25,6 +25,8 @@
 #include <D3D12MemAlloc.h>
 #include <directx/d3d12.h>
 
+#include <Logging/Logger.hh>
+
 #include <Renderer/Rhi/D3D12/D3D12Device.hh>
 #include <Renderer/Rhi/D3D12/D3D12MemoryAllocator.hh>
 #include <Renderer/Rhi/D3D12/D3D12MemoryBlock.hh>
@@ -81,7 +83,14 @@ namespace mikoto::renderer::d3d12 {
         };
 
         auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
-        ThrowIfFailed( allocator->AllocateMemory( allocationDesc, allocationInfo, &mAllocation ) );
+        const auto result{ allocator->AllocateMemory( allocationDesc, allocationInfo, &mAllocation ) };
+
+        if ( result == E_OUTOFMEMORY ) {
+            MKT_CORE_LOGGER_WARN( "The graphics card has no {} MiB in one piece for '{}'.", mDescription.mSize >> 20u, mDebugName );
+            return;
+        }
+
+        ThrowIfFailed( result );
 
         if ( !mDebugName.empty() ) {
             mAllocation->SetName( string::ToWide( mDebugName ).c_str() );

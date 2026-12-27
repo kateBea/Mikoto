@@ -59,6 +59,7 @@ namespace mikoto::renderer {
     static constexpr core::u32 kMirrored{ 2u };
     static constexpr core::u32 kBaseColorSRGB{ 1u };
     static constexpr core::u32 kEmissiveSRGB{ 2u };
+    static constexpr core::u32 kRoughnessInRed{ 4u };
 
     // Normal-incidence reflectance of a dielectric of index n: F0 = ( ( n - 1 ) / ( n + 1 ) )^2; OpenPBR's
     // default specular_ior 1.5 gives 0.04, for draws without a material.
@@ -165,6 +166,7 @@ namespace mikoto::renderer {
         constants.mMaterial.z = core::as<core::u32>( surface->GetModel() );
         constants.mMaterial.w |= IsSRGB( surface->GetTexture( material::MapType::eBaseColor ) ) ? kBaseColorSRGB : 0u;
         constants.mMaterial.w |= IsSRGB( surface->GetTexture( material::MapType::eEmission ) ) ? kEmissiveSRGB : 0u;
+        constants.mMaterial.w |= ( GetTextureChannelBits( *surface ) & kMaterialRoughnessInRedBit ) != 0 ? kRoughnessInRed : 0u;
         // specular_weight scales the dielectric's F0 ( OpenPBR's modulated reflectance ).
         constants.mLayers = { GetDielectricF0( parameters.mSpecular.mIor ) * parameters.mSpecular.mWeight, GetDielectricF0( parameters.mCoat.mIor ),
             parameters.mCoat.mWeight, parameters.mCoat.mRoughness };

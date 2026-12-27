@@ -15,6 +15,7 @@
 #ifndef MIKOTO_RENDERER_PASSES_THUMBNAIL_PASSES_HH
 #define MIKOTO_RENDERER_PASSES_THUMBNAIL_PASSES_HH
 
+#include <EASTL/span.h>
 #include <EASTL/array.h>
 
 #include <Core/Core.hh>
@@ -65,7 +66,7 @@ namespace mikoto::renderer {
         bool mShadows{ true };
 
         rhi::TextureHandle mEnvironment{};
-        BloomSettings mBloom{};
+        BloomSettings mBloom{ .mMethod = BloomMethod::eGlow };
 
         core::Ref<asset::Animation> mAnimation{};
         core::f32 mAnimationRatio{ 0.35f };
@@ -91,6 +92,9 @@ namespace mikoto::renderer {
         auto RegisterAudioFrame( FrameGraph& graph ) -> void;
         auto RegisterEnvironment( FrameGraph& graph ) -> void;
         auto RegisterSampledOutput( FrameGraph& graph ) -> void;
+
+        /** Other materials for the model's meshes, by MeshNode::GetMeshIndex. Before anything is registered. */
+        auto SetMaterials( eastl::span<const core::Ref<material::SurfaceMaterial>> materials ) -> void;
 
         /** Photographs the model from all around instead, without light. Needs RegisterUpload alone. */
         auto RegisterImpostor( FrameGraph& graph, const asset::ImpostorDescription& description ) -> void;

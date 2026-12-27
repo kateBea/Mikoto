@@ -54,6 +54,7 @@ static const uint kGeometryShadowOnlyBit = 1u << 26; // only light views draw it
 static const uint kGeometryLodBit = 1u << 27;        // the vertices are the mesh's own, but for wind and joints: takes a level of detail
 
 static const uint kGeometryVirtualBit = 1u << 28;    // may be drawn as clusters ( VirtualGeometry.slang ) once its mesh has them in memory
+static const uint kGeometryMovingBit = 1u << 29;       // was somewhere else a moment ago
 
 static const uint kGeometryClassOpaque = 0;
 static const uint kGeometryClassMask = 1;
@@ -85,6 +86,8 @@ static const uint kGeometryCullStaticActorsBit = 1u << 7;// camera views: only a
 static const uint kGeometryCullVirtualBit = 1u << 8;     // leaves out what the view draws as clusters
 static const uint kGeometryCullPlantsBit = 1u << 9;      // draws what sways in the wind as clusters, too
 static const uint kGeometryCullCardsBit = 1u << 10;      // draws far models as cards ( base/ImpostorShare.slang )
+static const uint kGeometryCullStillBit = 1u << 11;      // light views: only what stands still, for maps that are kept
+static const uint kGeometryCullMovingBit = 1u << 12;     // light views: only the rest
 static const uint kGeometryCullLevelShift = 16;// from here on: the level of mShadowPages
 
 // A draw entry or meshlet job: the instance slot below kGeometryDrawLodShift, the level of detail
@@ -120,6 +123,8 @@ struct GeometrySceneRecord {
     uint64_t mVirtualNodes;
     uint64_t mVirtualGroups;
     uint64_t mVirtualPages;
+    uint64_t mVirtualParts;
+    uint64_t mPadding;
 };
 
 struct GeometryMeshRecord {
@@ -218,7 +223,8 @@ struct GeometryCullView {
     uint64_t mHiZFrame;
     uint64_t mShadowPages;// ShadowPagesFrame, for a level of the sun's virtual shadow map: only what its drawn pages hold
     uint64_t mHistory;// a camera's: a uint per slot, in which frame it was last visible and its level of detail then
-    uint64_t mPadding;
+    uint mLeftOutObject;// light views: the actor that casts no shadow, a lamp's own; 0 for none
+    uint mPadding;
 };
 
 // Up to kGeometryPartitionSize instances that stand near each other, so that a view can leave out all of them at once.
@@ -335,6 +341,26 @@ float GetGeometrySway( GeometrySceneRecord scene, GeometryInstanceRecord record 
 
     float4 motion = LoadBufferValue<GeometryMaterialDeform>( scene.mMaterialDeforms, record.mMaterial * sizeof( GeometryMaterialDeform ) ).mFoliageMotion;
     return 2.0 * ( motion.x * motion.y + motion.z + motion.w ) * record.mScale;
+}
+
+// Wind that moves a caster by less than this many texels counts as none for maps that are kept.
+static const float kStillSwayTexels = 2.0;
+
+/** Whether a light view leaves a caster out: a lamp its own actor, a map of what stands still what moves, and the other way round. */
+bool IsCasterLeftOut( GeometrySceneRecord scene, GeometryCullView view, GeometryInstanceRecord record ) {
+    if ( view.mLeftOutObject != 0 && record.mObjectID == view.mLeftOutObject ) {
+        return true;
+    }
+
+    uint kinds = view.mFlags & ( kGeometryCullStillBit | kGeometryCullMovingBit );
+    if ( kinds == 0 ) {
+        return false;
+    }
+
+    float texel = 2.0 / ( float( view.mWidth ) * length( view.mViewProjection[0].xyz ) );
+    bool moves = ( record.mFlags & kGeometryMovingBit ) != 0 || ( record.mFlags & kGeometryCullableBit ) == 0 || record.mPalette != 0 ||
+        record.mDeformation != 0 || GetGeometrySway( scene, record ) >= texel * kStillSwayTexels;
+    return moves != ( kinds == kGeometryCullMovingBit );
 }
 
 /** The instance slot of a thread, whose group stands for an entry of a partition list. False where there is none. */

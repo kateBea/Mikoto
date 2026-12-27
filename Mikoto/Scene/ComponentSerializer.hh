@@ -89,6 +89,12 @@ namespace mikoto::scene {
         ActorMaterialTable &mMaterials;
     };
 
+    /** Starts an actor's record: its type, id and components, then the open list of its children's records. */
+    auto OpenActorRecord( ComponentWriter &writer ) -> void;
+
+    /** Ends the record, once those of the children are written. */
+    auto CloseActorRecord( YAML::Emitter &emitter ) -> void;
+
     /** What a component is read with. */
     struct ComponentReader {
         const YAML::Node &mNode;  /**< the component's own record */

@@ -135,6 +135,7 @@ function(mikoto_deploy_application target)
             COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>/Licenses/DLSS"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                 "$<TARGET_PROPERTY:Mikoto,MIKOTO_DLSS_LICENSE>" "$<TARGET_FILE_DIR:${target}>/Licenses/DLSS/LICENSE.txt"
+            COMMAND_EXPAND_LISTS
             VERBATIM)
     endif()
 

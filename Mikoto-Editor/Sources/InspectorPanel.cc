@@ -3221,11 +3221,11 @@ namespace mikoto::editor {
                     { MKT_LOC( "inspector_fbx_files" ).c_str(), "fbx" },
                     { MKT_LOC( "inspector_glb_files" ).c_str(), "glb" }
                 };
-                filesystem::Path modelPath{ OpenFileDialog( filters ) };
 
+                filesystem::Path modelPath{ OpenFileDialog( filters ) };
                 if ( !modelPath.IsEmpty() ) {
-                    asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( modelPath ).Get() };
-                    threading::TaskService::Get()->PushMainThreadTask( [scene, rootHandle, model]() -> void {
+                    threading::TaskService::Get()->PushMainThreadTask( [scene, rootHandle, modelPath]() -> void {
+                        asset::ModelHandle model{ asset::AssetRegistryService::Get()->LoadNow<asset::Model>( modelPath ).Get() };
                         if ( !scene || model.IsEmpty() ) {
                             return;
                         }

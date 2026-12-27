@@ -74,7 +74,7 @@ struct FrameParameters {
     uint2 mDispatchSize;// the traced image, in pixels: the compute dispatch rounds up to whole groups
     uint4 mAovImages;// reference AOVs ( RenderPathAovs ): albedo + depth, normal + coverage, specular albedo; w nonzero when written
     float4 mSampling;// x firefly cap ( shader units ) or zero, y auto cap ratio or zero, z adaptive threshold or zero, w regularization roughness or zero
-    uint4 mSamplingImages;// x the per-pixel statistics adaptive sampling keeps ( RGBA32F ), or zero
+    uint4 mSamplingImages;// x the per-pixel statistics adaptive sampling keeps ( RGBA32F ), or zero; y samples taken that no longer count
     float4 mShadowCatcher;// x nonzero: an infinite shadow-catcher ground plane at height y ( PathTracing_ShadowCatcher )
     uint64_t mClouds;// the clouds' CloudsFrameData, traced as a medium ( PathTracing_Clouds ), or zero
     uint64_t mWaterSurfaces;// WaterSurface records ( RaySurfaceWater ), or zero

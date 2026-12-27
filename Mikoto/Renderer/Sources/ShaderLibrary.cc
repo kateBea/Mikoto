@@ -403,8 +403,6 @@ namespace mikoto::renderer {
             return request;
         }
 
-        request.mFresh = true;
-
         if ( const std::lock_guard lock{ mMutex }; !mProjectPath.IsEmpty() ) {
             request.mTarget.mSearchPaths.push_back( mProjectPath.GetAbsolute() );
         }

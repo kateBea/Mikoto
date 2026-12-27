@@ -696,6 +696,7 @@ namespace mikoto::renderer {
     auto GeometryModule::RequestClusterDetail( const u32 virtualMesh, const f32 error ) -> void {
         if ( mWorld ) {
             mWorld->mClusters.RequestDetail( virtualMesh, error );
+            mWorld->mRayClusters.WantDetail( virtualMesh, error );
         }
     }
 
@@ -724,6 +725,10 @@ namespace mikoto::renderer {
         const auto scale{ GetViewScale( view ) };
         const auto error{ scale.mPixelScale > 0.0f ? mLodError / scale.mPixelScale : 0.0f };
         return scale.mEye.w != 0.0f ? float2{ error, 0.0f } : float2{ 0.0f, error };
+    }
+
+    auto GeometryModule::GetClusterErrorScale() const -> f32 {
+        return mWorld ? mWorld->mClusters.GetErrorScale() : 1.0f;
     }
 
     auto GeometryModule::FindInstanceSlot( entt::entity entity ) const -> u32 {

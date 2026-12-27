@@ -4467,6 +4467,8 @@
   "renderer_info_ram": "内存 (已用 · 空闲 / 总计)",
   "material_checkerboard": "程序化棋盘格",
   "material_checkerboard_enabled": "启用",
+  "material_checkerboard_pattern": "图案",
+  "material_checkerboard_patterns": "方格\u0000线条\u0000线条与小方格\u0000",
   "material_checkerboard_cell_size": "单元格大小（世界单位）",
   "material_checkerboard_line_width": "线宽",
   "material_checkerboard_line_width_description": "以米为单位。大于 0 时，图案是颜色 B 的网格线，而不是棋盘格。",

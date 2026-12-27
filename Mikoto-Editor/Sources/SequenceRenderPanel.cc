@@ -211,6 +211,7 @@ namespace mikoto::editor {
         settings.mRayTracing.mPathMaxSamples = static_cast<u32>( mTargetSamples );
         settings.mRayTracing.mPathSamplesPerFrame = static_cast<u32>( mSamplesPerFrame );
         settings.mRayTracing.mClustersEnabled = false;// every triangle counts here
+        settings.mRayTracing.mStartsOver = true;
         settings.mRayTracing.mPathSampleBudget = renderer::PathSampleBudget::eFixed;
         settings.mRayTracing.mPathAovsEnabled = !IsVideo();
         settings.mDenoiser.mEnabled = false;

@@ -19,7 +19,7 @@
 #define MKT_INLINE_RAY_QUERIES 1
 #define MKT_KNOWN_FIRST_HIT 1
 
-#include "base/PathTracing_RayGeneration.slang"
+#include "base/PathTracing_RayGenCommon.slang"
 #include "base/AmbientLight.slang"
 #include "base/AmbientRays.slang"
 

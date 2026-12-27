@@ -180,6 +180,19 @@ float3 WaterCausticPattern( WaterSurface surface, float3 position, float3 incomi
     return WaterCaustics( p, surface.mBounds.w ) * surface.mCaustics.x * fade;
 }
 
+// How much brighter ( or darker ) the pattern makes what lies at @p position. Only the sun's part of the light there
+// moves: with E lux of it beside the sky's S,
+//
+//   E / ( E + S ) * T * pattern
+//
+// @p illuminance is the sun's above the water, in shader units.
+float3 GetWaterCausticGain( WaterSurface surface, float3 position, float3 incomingAir, float3 illuminance ) {
+    static const float kSkyIlluminance = 1.0;// 10,000 lx, a clear sky by day
+
+    return illuminance / ( illuminance + kSkyIlluminance ) * WaterSunTransmittance( surface, position, incomingAir ) *
+        WaterCausticPattern( surface, position, incomingAir );
+}
+
 // Integrated transmittance of a homogeneous segment, per channel:
 //
 //   integral_0^d exp( -sigma_t t ) dt = ( 1 - exp( -sigma_t d ) ) / sigma_t     ( -> d as sigma_t -> 0 )

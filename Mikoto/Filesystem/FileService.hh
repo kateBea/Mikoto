@@ -49,6 +49,9 @@ namespace mikoto::filesystem {
          */
         MKT_NODISCARD auto LoadFile( const Path& path ) -> FileHandle;
 
+        /** Reads a file for the caller alone: it isn't kept, for what is needed once. Returns an empty handle on I/O failure. */
+        MKT_NODISCARD auto ReadFile( const Path& path ) const -> FileHandle;
+
         MKT_NODISCARD auto CreateNewFile( const Path& path ) -> FileHandle;
         MKT_NODISCARD auto CreateNewFile( eastl::string_view path ) -> FileHandle;
 

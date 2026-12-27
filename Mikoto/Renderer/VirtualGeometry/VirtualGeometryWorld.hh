@@ -129,6 +129,7 @@ namespace mikoto::renderer {
             core::u32 mFirst{}; /**< its range of the pool, unless absent */
             core::u32 mCount{};
             core::u32 mUsers{}; /**< finer groups that aren't absent */
+            core::u32 mPlace{}; /**< in mResident */
             core::u64 mLastWanted{};
             GroupState mState{};
             bool mIsPinned{};
@@ -144,6 +145,8 @@ namespace mikoto::renderer {
             core::u32 mMissingPins{};
             core::u64 mSerial{}; /**< tells late pages of an earlier mesh or pool apart */
             core::u64 mRevision{}; /**< GetMeshRevision */
+            core::f32 mAllowedError{}; /**< RequestDetail, in the frame mLastDetail */
+            core::u64 mLastDetail{};
         };
 
         /** A page as a worker hands it back; empty when it couldn't be read. */
@@ -179,6 +182,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto MakeRoom( core::u32 count ) -> eastl::optional<core::u32>;
         MKT_NODISCARD auto CanPublish( core::u32 group ) const -> bool;
 
+        /** Whether a group can go: nobody asked for it lately, and nothing finer needs it. */
+        MKT_NODISCARD auto IsUnused( const Group &group ) const -> bool;
+
+        /** What those groups take that can't go. */
+        MKT_NODISCARD auto CountUsed() const -> core::usize;
+
+        /** How many times more a mesh is off without a group than some view allows; zero when none has said. */
+        MKT_NODISCARD auto GetUrgency( core::u32 group ) const -> core::f32;
+        auto Forget( Group &group ) -> void;
+
     private:
         eastl::vector<Mesh> mMeshes{};
         eastl::vector<core::u32> mFreeMeshes{};
@@ -194,6 +207,7 @@ namespace mikoto::renderer {
 
         // Pages.
         eastl::vector<Group> mGroups{}; /**< beside mGroupRows */
+        eastl::vector<core::u32> mResident{}; /**< the groups in that state */
         RangeAllocator mPool{};         /**< in units of kVirtualPageAlignment */
         eastl::vector<core::u32> mRequests{};
         eastl::vector<core::u32> mLoads{};
@@ -212,6 +226,7 @@ namespace mikoto::renderer {
         core::f32 mMemoryShare{};
         core::f32 mAllowedShare{}; /**< by the views since the last preparation */
         core::f32 mErrorScale{ 1.0f };
+        core::usize mUsedPages{}; /**< CountUsed, while mErrorScale is above 1 */
         core::u64 mFrame{};
         core::u64 mLastUse{};
         core::u64 mLastShortage{};

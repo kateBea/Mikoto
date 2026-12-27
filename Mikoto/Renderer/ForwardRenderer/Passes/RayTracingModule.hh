@@ -431,6 +431,9 @@ namespace mikoto::renderer {
 
         auto ResetAccumulation() -> void;
 
+        /** The scene got finer, but is no other: a path-traced picture keeps a little of what it has, so it doesn't start over from noise. */
+        auto RefineAccumulation() -> void;
+
         /** Whether this frame's rays are traced: not once the picture has all its samples. */
         MKT_NODISCARD auto IsTracing() const -> bool;
         MKT_NODISCARD auto GetShadowSamples() const -> core::u32;
@@ -555,7 +558,7 @@ namespace mikoto::renderer {
 
             glm::uvec4 mAovImages{};             // AOV images ( PathAovs order ); w nonzero when written
             glm::vec4 mSampling{};               // firefly cap, auto ratio, adaptive threshold, regularization
-            glm::uvec4 mSamplingImages{};        // x adaptive sampling's statistics image
+            glm::uvec4 mSamplingImages{};        // x adaptive sampling's statistics image, y mFadedSamples
             glm::vec4 mShadowCatcher{};          // x enabled, y plane height
 
             // Frames of the optional features.
@@ -660,6 +663,7 @@ namespace mikoto::renderer {
 
                 // Its part of the sums below.
                 core::u64 mSceneHash{};
+                core::u64 mContentHash{}; // as mSceneHash, without how fine its mesh and textures are now
                 core::u64 mTopologyHash{};
                 core::u64 mLightingHash{};
 
@@ -675,6 +679,7 @@ namespace mikoto::renderer {
                 Material mRecord{};
                 core::u64 mRevision{};
                 core::u64 mGraphRevision{};
+                core::u64 mTextures{}; // which ones it names
                 core::u32 mUsers{};
                 bool mIsChanged{};
             };
@@ -697,6 +702,7 @@ namespace mikoto::renderer {
 
             // Of all, in their order.
             core::u64 mSceneHash{ kRevisionHashSeed };
+            core::u64 mContentHash{ kRevisionHashSeed };
             core::u64 mTopologyHash{ kRevisionHashSeed };
             core::u64 mLightingHash{ kRevisionHashSeed };
 
@@ -840,6 +846,8 @@ namespace mikoto::renderer {
         auto ForgetMesh( core::u32 place ) -> void;
         auto SumUpMeshes() -> void;
         MKT_NODISCARD auto FindMeshPlace( entt::entity entity ) const -> core::u32;
+        MKT_NODISCARD static auto HashTextures( const material::SurfaceMaterial &source ) -> core::u64;
+        MKT_NODISCARD static auto GetLastingRecord( const Material &record ) -> Material;
         MKT_NODISCARD auto HashMeshLights( const scene::World &scene ) const -> core::u64;
 
         // Not const: packing the module's own terrain material may resolve its textures.
@@ -1074,6 +1082,7 @@ namespace mikoto::renderer {
 
         // Geometry this view's accumulation was made with.
         core::u64 mGeometryRevision{};
+        core::u64 mContentHash{}; // of what is in the scene, however fine it is there
         core::u64 mTopologyHash{};
         core::u64 mTopologyRevision{};
         core::u64 mSeenDeformedRevision{};// shared deformed revision this view's accumulation reflects
@@ -1197,6 +1206,7 @@ namespace mikoto::renderer {
         core::u64 mAccumulationViewHash{};
         core::u64 mAccumulationRevision{};
         core::u32 mAccumulatedRadianceSamples{};
+        core::u32 mFadedSamples{}; /**< taken, but no longer counted ( RefineAccumulation ) */
         core::u32 mActivePathSamples{ 1 };
         core::u32 mStillPathSamples{}; /**< of the denoisers' frame, since the view last changed */
         bool mIsPictureFinished{};

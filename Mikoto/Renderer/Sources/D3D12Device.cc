@@ -3372,37 +3372,38 @@ namespace mikoto::renderer::d3d12 {
         : mDevice{ device } {
     }
 
+    // Uploads share buffers of this size; a larger upload gets one of its own.
+    static constexpr core::usize kUploadBufferBytes{ MKT_MEGABYTES( 64 ) };
+
+    // Empty ones stay for the next frames, since making one takes milliseconds.
+    static constexpr core::usize kSpareUploadBuffers{ 2 };
+
     auto GpuUploadManager::SubAllocate( core::usize byteSize, core::usize alignment ) -> GpuUploadAllocation* {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mMutex };
-        auto* device{ core::checked_cast<Device*>( mDevice ) };
 
         StagingAllocation* stagingAlloc{};
         eastl::optional<memory::Allocation> subAllocProperties{};
 
-        // Find the first allocation I can suballocate from and lock it
-        if ( mBuffers.empty() ) {
-            stagingAlloc = CreateBuffer( byteSize );
-            subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
-
-            if ( !subAllocProperties.has_value() ) {
-                MKT_ASSERT( false, "Failed to sub-allocate" );
-            }
-        }
-        else {
-            // Try to find any buffer that has ranges available
+        const auto findRoom{ [&]() -> bool {
             for ( auto& bufferInfo: mBuffers | std::views::values ) {
                 stagingAlloc = bufferInfo.get();
                 subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
 
                 if ( subAllocProperties.has_value() ) {
-                    break;
+                    return true;
                 }
             }
 
-            // If none does allocate a new staging for uploads
-            if ( !subAllocProperties.has_value() ) {
-                stagingAlloc = CreateBuffer( byteSize );
+            return false;
+        } };
+
+        if ( !findRoom() ) {
+            // Frames take memory back, but while a level loads none may end for seconds.
+            TakeBack();
+
+            if ( !findRoom() ) {
+                stagingAlloc = CreateBuffer( eastl::max<core::usize>( kUploadBufferBytes, byteSize + alignment ) );
                 subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
             }
         }
@@ -3424,6 +3425,12 @@ namespace mikoto::renderer::d3d12 {
     auto GpuUploadManager::ReclaimMemory() -> void {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mMutex };
+        TakeBack();
+    }
+
+    auto GpuUploadManager::TakeBack() -> void {
+        // Buffers without an entry are spare already.
+        auto spare{ mBuffers.size() - mSubAllocations.size() };
 
         // Check fence, I'm not sure maybe timeline semaphores can be used instead
         auto it{ mSubAllocations.begin() };
@@ -3442,8 +3449,14 @@ namespace mikoto::renderer::d3d12 {
             }
 
             if ( subAllocations.empty() ) {
-                subAllocations.clear();
-                mBuffers.erase( it->first );
+                if ( spare < kSpareUploadBuffers && buffer->GetSizeBytes() <= kUploadBufferBytes ) {
+                    ++spare;
+                    mBuffers[buffer]->mMemoryArena->Reset();
+                }
+                else {
+                    mBuffers.erase( it->first );
+                }
+
                 it = mSubAllocations.erase( it );
             }
             else {
@@ -3460,22 +3473,20 @@ namespace mikoto::renderer::d3d12 {
 
     auto GpuUploadManager::CreateBuffer( core::usize minimumSize ) -> StagingAllocation* {
         MKT_BEGIN_PROFILER();
-        const core::usize initialSize{ glm::max( minimumSize, static_cast<core::usize>( MKT_MEGABYTES( 512 ) ) ) };
-
         auto bufferDes{ renderer::rhi::BufferCreateDescription{}
-            .SetByteSize( initialSize )
+            .SetByteSize( minimumSize )
             .SetCpuAccessType( renderer::rhi::AccessType::eWrite )
             .SetHeapType( renderer::rhi::HeapType::eUpload )
             .SetResourceType( renderer::rhi::ResourceType::eInvalid )// Is not a shader resource
             .SetBufferUsage( renderer::rhi::BufferUsageFlagsBits::CopySource ) };
         renderer::rhi::BufferHandle result{ mDevice->CreateBuffer( bufferDes ) };
 
-        result->SetDebugName( string::Format( "Device uploadBuffer Size: {}", initialSize ) );
+        result->SetDebugName( string::Format( "Device uploadBuffer Size: {}", minimumSize ) );
 
         auto& newAllocation{ mBuffers[result.GetPtr()] };
         newAllocation = eastl::make_unique<StagingAllocation>();
         newAllocation->mBuffer = result;
-        newAllocation->mMemoryArena = eastl::make_unique<memory::MemoryArena<renderer::rhi::IBuffer, memory::FreeListFirstFitAllocator>>( result, initialSize );
+        newAllocation->mMemoryArena = eastl::make_unique<memory::MemoryArena<renderer::rhi::IBuffer, memory::FreeListFirstFitAllocator>>( result, minimumSize );
 
         // Keep it mapped permanently
         ( void )mDevice->Map( result.GetPtr() );

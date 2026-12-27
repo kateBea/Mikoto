@@ -587,7 +587,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     if ( hasCheckerboard && detail.mCheckerboardColorA.w != 0.0 ) {
         // Integrate cells over the pixel instead of relying on a few random
         // point samples to resolve an arbitrarily high-frequency checkerboard.
-        p.mBaseColor *= CheckerboardColor( surface.mPosition, abs( worldDx ) + abs( worldDy ), surface.mGeometricNormal, detail.mCheckerboardColorA.rgb,
+        p.mBaseColor *= CheckerboardColor( surface.mPosition, abs( worldDx ) + abs( worldDy ), surface.mGeometricNormal, detail.mCheckerboardColorA,
             detail.mCheckerboardColorB, detail.mCheckerboardOffset );
     }
     if ( HasMaterialFeature( material, MaterialFeatureColorGradient ) ) {

@@ -78,6 +78,12 @@ namespace mikoto::renderer::vulkan {
                 mAllocation.mAllocationCreateInfo.flags =
                     VMA_ALLOCATION_CREATE_MAPPED_BIT |
                     VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+
+                // Staging buffers. In shared memory they would sit in blocks of up to 256 MB, one of which stays when they go.
+                if ( constexpr VkDeviceSize threshold{ MKT_MIBIBYTES( 32 ) }; mAllocation.mBufferCreateInfo.size >= threshold ) {
+                    mAllocation.mAllocationCreateInfo.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+                }
+
                 break;
             case renderer::rhi::HeapType::eReadback:
                 mAllocation.mBufferCreateInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;

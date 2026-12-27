@@ -4467,6 +4467,8 @@
   "renderer_info_ram": "RAM (usada · libre / total)",
   "material_checkerboard": "Damero procedural",
   "material_checkerboard_enabled": "Activado",
+  "material_checkerboard_pattern": "Patrón",
+  "material_checkerboard_patterns": "Cuadrados\u0000Líneas\u0000Líneas y cuadrados pequeños\u0000",
   "material_checkerboard_cell_size": "Tamaño de celda (unidades)",
   "material_checkerboard_line_width": "Ancho de línea",
   "material_checkerboard_line_width_description": "En metros. Por encima de 0, el patrón es una cuadrícula de líneas del color B en vez de un tablero.",

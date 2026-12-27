@@ -194,7 +194,9 @@ void RenderRawLighting( uint2 pixel ) {
     float4 stats = float4( 0.0 );
     if ( isAdaptive && previousSamples > 0 ) {
         stats = RayImages[statsImage][pixel];
-        previousSamples = uint( stats.x );
+        // Where the picture has faded into a finer scene, a pixel has no more samples than the picture.
+        previousSamples = min( uint( stats.x ), previousSamples );
+        stats.x = float( previousSamples );
         samples = IsPixelConverged( stats ) ? 0u : samples;
     }
 
@@ -243,7 +245,7 @@ void RenderRawLighting( uint2 pixel ) {
             PreviousVertex previous = ( PreviousVertex )0;
             uint maxDepth = Parameters.mFrame.z;
             if ( isFullPathTracingEnabled ) {
-                random = StartPathSampler( pixel, previousSamples + sample );
+                random = StartPathSampler( pixel, Parameters.mSamplingImages.y + previousSamples + sample );
                 lambda = StartWavelengths( random );
 
                 float2 jitter = random.Get2D();

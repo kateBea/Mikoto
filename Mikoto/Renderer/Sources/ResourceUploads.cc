@@ -40,13 +40,18 @@ namespace mikoto::renderer::rhi {
         auto *queue{ mDevice->GetQueue( type ) };
         const auto runsOn{ queue->GetType() };
 
+        // Before the copy is made.
+        {
+            const std::lock_guard submitLock{ mSubmitMutex };
+            MakeRoom( bytes );
+        }
+
         auto commands{ TakeList( runsOn ) };
         commands->Open( { .mScopeName = eastl::string{ name } } );
         record( *commands );
         commands->Close();
 
         const std::lock_guard submitLock{ mSubmitMutex };
-        MakeRoom( bytes );
 
         auto &timeline{ mTimelines[as<usize>( runsOn )] };
 
@@ -115,27 +120,39 @@ namespace mikoto::renderer::rhi {
 
     auto ResourceUploads::TakeFinished() -> void {
         // Let go of outside the lock: the last handle to a list or a texture may destroy it here.
-        eastl::vector<CommandListHandle> surplus{};
+        eastl::vector<Upload> finished{};
+
+        {
+            const std::lock_guard lock{ mStateMutex };
+
+            const auto isFinished{ [this]( const Upload &upload ) {
+                return mTimelines[as<usize>( upload.mType )].mFence->GetCompletionValue() >= upload.mValue;
+            } };
+
+            for ( auto &upload: mUploads ) {
+                if ( isFinished( upload ) ) {
+                    mPendingBytes -= upload.mBytes;
+                    finished.push_back( eastl::move( upload ) );
+                }
+            }
+
+            mUploads.erase( eastl::remove_if( mUploads.begin(), mUploads.end(), []( const Upload &upload ) {
+                return !upload.mCommands;
+            } ), mUploads.end() );
+        }
+
+        // The memory they copied from is free for the next uploads at once.
+        for ( auto &upload: finished ) {
+            upload.mCommands->ReleaseCompletedResources();
+        }
 
         const std::lock_guard lock{ mStateMutex };
 
-        const auto isFinished{ [this]( const Upload &upload ) {
-            return mTimelines[as<usize>( upload.mType )].mFence->GetCompletionValue() >= upload.mValue;
-        } };
-
-        for ( auto &upload: mUploads ) {
-            if ( !isFinished( upload ) ) {
-                continue;
+        for ( auto &upload: finished ) {
+            if ( auto &idle{ mTimelines[as<usize>( upload.mType )].mIdleLists }; idle.size() < kMaximumIdleLists ) {
+                idle.push_back( eastl::move( upload.mCommands ) );
             }
-
-            mPendingBytes -= upload.mBytes;
-            auto &idle{ mTimelines[as<usize>( upload.mType )].mIdleLists };
-            ( idle.size() < kMaximumIdleLists ? idle : surplus ).push_back( eastl::move( upload.mCommands ) );
         }
-
-        mUploads.erase( eastl::remove_if( mUploads.begin(), mUploads.end(), []( const Upload &upload ) {
-            return !upload.mCommands;
-        } ), mUploads.end() );
     }
 
     auto ResourceUploads::Collect() -> void {
@@ -152,7 +169,7 @@ namespace mikoto::renderer::rhi {
             }
         }
 
-        // A list at rest still holds the memory it copied from.
+        // The queue may have known a moment later than the upload's fence.
         for ( auto &list: idle ) {
             list->ReleaseCompletedResources();
         }

@@ -46,3 +46,16 @@ float MediumGeometryVisibility( LightInfo light, float3 position, CameraInfo cam
     float viewDepth = abs( mul( camera.mViewMatrix, float4( position, 1.0 ) ).z );
     return SampleShadowInAir( maps, light, record, position, viewDepth );
 }
+
+// The same on a surface inside the medium. Looked up as a point in the air it would shadow itself in stripes.
+float MediumSurfaceVisibility( LightInfo light, float3 position, float3 normal, CameraInfo camera, uint64_t shadows, uint shadowCount ) {
+    MediumShadowMaps maps;
+    maps.mRecords = shadows;
+    ShadowMetadata record;
+    if ( !FindShadowRecord( maps, light, shadowCount, record ) ) {
+        return 1.0;
+    }
+
+    float viewDepth = abs( mul( camera.mViewMatrix, float4( position, 1.0 ) ).z );
+    return SampleShadow( maps, light, record, position, normal, viewDepth );
+}

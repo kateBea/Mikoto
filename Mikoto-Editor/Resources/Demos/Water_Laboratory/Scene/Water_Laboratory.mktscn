@@ -40,6 +40,12 @@
     },
     {
       "MaterialPath": "../Assets/Materials/Beach palms.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pool tiles.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pool edge.mktmtl"
     }
   ],
   "Atmosphere": {
@@ -728,9 +734,9 @@
       },
       "TransformComponent": {
         "Position": [
-          -44,
-          -1,
-          18
+          -44.0,
+          -0.95,
+          21.0
         ],
         "Rotation": [
           0,
@@ -738,9 +744,549 @@
           0
         ],
         "Scale": [
-          22,
+          19.7,
           0.3,
-          22
+          19.7
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10006,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44.0,
+          -0.95,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.7,
+          0.3,
+          19.7
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10030,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Wall west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -54.05,
+          -0.375,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.95,
+          20.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10031,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Wall east",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -33.95,
+          -0.375,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.95,
+          20.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10032,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Wall south",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.0,
+          -0.375,
+          10.95
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.7,
+          0.95,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10033,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Wall north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.0,
+          -0.375,
+          31.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.7,
+          0.95,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10034,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Edge west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -54.05,
+          0.16,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.12,
+          20.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10035,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Edge east",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -33.95,
+          0.16,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.12,
+          20.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10036,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Edge south",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.0,
+          0.16,
+          10.95
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.6,
+          0.12,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10037,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Edge north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.0,
+          0.16,
+          31.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.6,
+          0.12,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10038,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Deck west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -55.125,
+          -0.375,
+          22.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.75,
+          0.95,
+          22.0
         ],
         "Uniform Scale": false
       },
@@ -774,17 +1320,17 @@
       }
     },
     {
-      "ID": 10006,
+      "ID": 10039,
       "Type": 5,
       "TagComponent": {
-        "Name": "East pool floor",
+        "Name": "West pool / Deck east",
         "Visibility": true
       },
       "TransformComponent": {
         "Position": [
-          44,
-          -1,
-          18
+          -32.875,
+          -0.375,
+          22.0
         ],
         "Rotation": [
           0,
@@ -792,9 +1338,9 @@
           0
         ],
         "Scale": [
-          22,
-          0.3,
-          22
+          1.75,
+          0.95,
+          22.0
         ],
         "Uniform Scale": false
       },
@@ -805,6 +1351,1410 @@
       },
       "MaterialComponent": {
         "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10040,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Deck north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -44.0,
+          -0.375,
+          32.125
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          20.5,
+          0.95,
+          1.75
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10041,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "West pool / Ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -35.65,
+          -0.452,
+          13.3618
+        ],
+        "Rotation": [
+          11.5,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          0.2,
+          4.8143
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10042,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Wall west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          33.95,
+          -0.375,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.95,
+          20.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10043,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Wall east",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          54.05,
+          -0.375,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.4,
+          0.95,
+          20.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10044,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Wall south",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44.0,
+          -0.375,
+          10.95
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.7,
+          0.95,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10045,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Wall north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44.0,
+          -0.375,
+          31.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.7,
+          0.95,
+          0.4
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10046,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Edge west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          33.95,
+          0.16,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.12,
+          20.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10047,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Edge east",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          54.05,
+          0.16,
+          21.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.5,
+          0.12,
+          20.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10048,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Edge south",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44.0,
+          0.16,
+          10.95
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.6,
+          0.12,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10049,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Edge north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44.0,
+          0.16,
+          31.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          19.6,
+          0.12,
+          0.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10050,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Deck west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.875,
+          -0.375,
+          22.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.75,
+          0.95,
+          22.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10051,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Deck east",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          55.125,
+          -0.375,
+          22.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.75,
+          0.95,
+          22.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10052,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Deck north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          44.0,
+          -0.375,
+          32.125
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          20.5,
+          0.95,
+          1.75
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10053,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "East pool / Ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          52.35,
+          -0.452,
+          13.3618
+        ],
+        "Rotation": [
+          11.5,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          0.2,
+          4.8143
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10054,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Wall west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -32.0,
+          -0.31,
+          -15.825
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          1.08,
+          41.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10055,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Edge west",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -32.0,
+          0.29,
+          -15.825
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          0.12,
+          41.15
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10056,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Wall north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.4,
+          -0.31,
+          -36.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          64.0,
+          1.08,
+          0.8
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10057,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Edge north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.4,
+          0.29,
+          -36.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          64.0,
+          0.12,
+          0.8
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10058,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Wall east, north of the beach",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.0,
+          -0.31,
+          -33.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          1.08,
+          3.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10059,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Edge east, north of the beach",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.0,
+          0.29,
+          -33.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          0.12,
+          3.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10060,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Wall east, south of the beach",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.0,
+          -0.31,
+          1.875
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          1.08,
+          5.75
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10061,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Edge east, south of the beach",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          32.0,
+          0.29,
+          1.875
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.8,
+          0.12,
+          5.75
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10062,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Wall south, west of the ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.8,
+          -0.31,
+          4.45
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          27.6,
+          1.08,
+          0.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10063,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Edge south, west of the ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.8,
+          0.29,
+          4.45
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          27.6,
+          0.12,
+          0.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10064,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Wall south, east of the ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.8,
+          -0.31,
+          4.45
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          27.6,
+          1.08,
+          0.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0
+      }
+    },
+    {
+      "ID": 10065,
+      "Type": 5,
+      "TagComponent": {
+        "Name": "Middle pool / Edge south, east of the ramp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          17.8,
+          0.29,
+          4.45
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          27.6,
+          0.12,
+          0.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../Shared/Models/Normalized_Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
       },
       "BoxColliderComponent": {
         "HalfExtents": [
@@ -857,7 +2807,7 @@
         "Shape": 0,
         "Dimensions": [
           64,
-          40
+          40.45
         ],
         "Resolution": [
           192,
@@ -944,7 +2894,7 @@
         "Position": [
           -54,
           0,
-          8
+          11
         ],
         "Rotation": [
           0,
@@ -977,8 +2927,8 @@
           "AdaptiveGeometry": true,
           "GeometryFocusRadius": 18,
           "ShoreFoam": true,
-          "ShoreFoamDepth": 1.4,
-          "ShoreFoamAmount": 0.55,
+          "ShoreFoamDepth": 0.15,
+          "ShoreFoamAmount": 0.25,
           "FoamLifetime": 6,
           "FoamSpread": 0.25,
           "FoamWaveAdvection": 0.8,
@@ -1043,7 +2993,7 @@
         "Position": [
           34,
           0,
-          8
+          11
         ],
         "Rotation": [
           0,
@@ -1076,8 +3026,8 @@
           "AdaptiveGeometry": true,
           "GeometryFocusRadius": 18,
           "ShoreFoam": true,
-          "ShoreFoamDepth": 1.4,
-          "ShoreFoamAmount": 0.55,
+          "ShoreFoamDepth": 0.15,
+          "ShoreFoamAmount": 0.25,
           "FoamLifetime": 6,
           "FoamSpread": 0.25,
           "FoamWaveAdvection": 0.8,
@@ -2099,7 +4049,7 @@
             "Position": [
               -44.0,
               -2.0,
-              16.0
+              19.0
             ],
             "Rotation": [
               0,
@@ -2121,7 +4071,7 @@
               "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
               "Class": "DemoStation",
               "Enabled": true,
-              "Fields": "{\"Heading\":\"Sine waves\",\"Order\":2,\"Size\":[26.0,8.0,26.0],\"Stand\":[0.0,2.3,-8.0],\"Target\":[0.0,1.7,2.0]}"
+              "Fields": "{\"Heading\":\"Sine waves\",\"Order\":2,\"Size\":[26.0,8.0,30.0],\"Stand\":[0.0,2.3,-11.0],\"Target\":[0.0,1.7,2.0]}"
             }
           ]
         },
@@ -2136,7 +4086,7 @@
             "Position": [
               44.0,
               -2.0,
-              16.0
+              19.0
             ],
             "Rotation": [
               0,
@@ -2158,7 +4108,7 @@
               "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
               "Class": "DemoStation",
               "Enabled": true,
-              "Fields": "{\"Heading\":\"Gerstner waves\",\"Order\":3,\"Size\":[26.0,8.0,26.0],\"Stand\":[0.0,2.3,-8.0],\"Target\":[0.0,1.7,2.0]}"
+              "Fields": "{\"Heading\":\"Gerstner waves\",\"Order\":3,\"Size\":[26.0,8.0,30.0],\"Stand\":[0.0,2.3,-11.0],\"Target\":[0.0,1.7,2.0]}"
             }
           ]
         },

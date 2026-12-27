@@ -111,7 +111,7 @@ OpenPbrPoint ResolveRasterOpenPbr( MaterialParameters material, RasterMaterialTe
     if ( HasMaterialFeature( material, MaterialFeatureCheckerboard ) ) {
         MaterialSurfaceDetail detail = LoadMaterialSurfaceDetail( material );
         if ( detail.mCheckerboardColorA.w != 0.0 ) {
-            p.mBaseColor *= CheckerboardColor( position, positionFootprint, faceNormal, detail.mCheckerboardColorA.rgb,
+            p.mBaseColor *= CheckerboardColor( position, positionFootprint, faceNormal, detail.mCheckerboardColorA,
                 detail.mCheckerboardColorB, detail.mCheckerboardOffset );
         }
     }

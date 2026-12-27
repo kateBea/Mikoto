@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Shared ray-generation environment. Entry points own output/denoiser policy;
+// What every ray-generation shader shares; the entry points are in PathTracing_RayGen.slang and its neighbours. They own output/denoiser policy;
 // transport helpers own intersection, material, lighting and scattering stages.
 // Structure reference (not an imported integrator or new SDK dependency):
 // https://github.com/nvpro-samples/vk_gltf_renderer/blob/8c0ef8357b19acd05f5ae988a6c9cb912f39909b/shaders/gltf_pathtrace.slang#L804

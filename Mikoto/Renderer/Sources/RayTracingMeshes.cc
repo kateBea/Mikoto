@@ -77,6 +77,39 @@ namespace mikoto::renderer {
         return component.HasMaterial() ? dynamic_cast<material::SurfaceMaterial *>( material.GetPtr() ) : nullptr;
     }
 
+    // Which textures a material names, whether they are there yet or not.
+    auto RayTracingModule::HashTextures( const material::SurfaceMaterial &source ) -> u64 {
+        u64 hash{ kRevisionHashSeed };
+
+        for ( usize index{}; index < material::kMapTypeCount; ++index ) {
+            const auto type{ static_cast<material::MapType>( index ) };
+
+            if ( !source.IsTextureUsed( type ) ) {
+                continue;
+            }
+
+            Hash( hash, index );
+
+            if ( const auto path{ source.GetTexturePath( type ) }; !path.IsEmpty() ) {
+                HashBytes( hash, path.GetC_Str(), std::strlen( path.GetC_Str() ) );
+            }
+            else {
+                Hash( hash, source.GetTexture( type ).GetPtr() );
+            }
+        }
+
+        return hash;
+    }
+
+    // What a material's record says beside what its textures are at the moment.
+    auto RayTracingModule::GetLastingRecord( const Material &record ) -> Material {
+        auto lasting{ record };
+        lasting.mTextures = Material{}.mTextures;
+        lasting.mLinearMaps = 0;
+        lasting.mFlags.y &= ~( kMaterialRoughnessInRedBit | kMaterialSpecularInRedBit );
+        return lasting;
+    }
+
     // Lights whose shape is a mesh change without a word to the meshes that they are the light of.
     auto RayTracingModule::HashMeshLights( const World &scene ) const -> u64 {
         u64 hash{};
@@ -298,8 +331,10 @@ namespace mikoto::renderer {
         for ( const auto *source: order ) {
             auto &material{ traced.mMaterials.find( source )->second };
             const auto record{ PackMaterial( *material.mSource, traced.mTables ) };
-            material.mIsChanged = std::memcmp( &record, &material.mRecord, sizeof( record ) ) != 0;
+            const auto textures{ HashTextures( *material.mSource ) };
+            material.mIsChanged = std::memcmp( &record, &material.mRecord, sizeof( record ) ) != 0 || textures != material.mTextures;
             material.mRecord = record;
+            material.mTextures = textures;
             material.mRevision = material.mSource->GetRevision();
             material.mGraphRevision = material.mSource->GetGraph()->GetRevision();
         }
@@ -512,9 +547,23 @@ namespace mikoto::renderer {
         Hash( next.mSceneHash, item.mDecalLayers );
         Hash( next.mSceneHash, materialRecord );
 
+        // Levels of detail, clusters and streamed textures come and go without changing what is there. A mesh that moves its
+        // vertices has one shape for each pose.
+        const auto lasting{ GetLastingRecord( materialRecord ) };
+        next.mContentHash = kRevisionHashSeed;
+        Hash( next.mContentHash, fullMesh.GetPtr() );
+        Hash( next.mContentHash, fullMesh->GetRevision() );
+        Hash( next.mContentHash, item.mDeformed ? item.mShapeRevision : u64{} );
+        Hash( next.mContentHash, item.mTransform );
+        Hash( next.mContentHash, item.mShadowOnly );
+        Hash( next.mContentHash, item.mDecalLayers );
+        Hash( next.mContentHash, lasting );
+        Hash( next.mContentHash, packed.mTextures );
+        Hash( next.mContentHash, next.mIsScreen ? next.mSceneHash : u64{} );
+
         next.mLightingHash = kRevisionHashSeed;
         Hash( next.mLightingHash, emission );
-        Hash( next.mLightingHash, materialRecord.mFlags.y );
+        Hash( next.mLightingHash, lasting.mFlags.y );
 
         // RR and NRD both interpolate previous vertices using current triangle
         // indices. Deformation/rigid movement preserve this mapping; swaps do not.
@@ -547,6 +596,7 @@ namespace mikoto::renderer {
         traced.mRestless.clear();
         traced.mHasScreens = false;
         traced.mSceneHash = traced.mTables.mHash;
+        traced.mContentHash = traced.mTables.mHash;
         traced.mTopologyHash = kRevisionHashSeed;
         traced.mLightingHash = kRevisionHashSeed;
 
@@ -565,6 +615,7 @@ namespace mikoto::renderer {
 
             traced.mHasScreens |= entry.mIsScreen;
             add( traced.mSceneHash, entry.mSceneHash );
+            add( traced.mContentHash, entry.mContentHash );
             add( traced.mTopologyHash, entry.mTopologyHash );
             add( traced.mLightingHash, entry.mLightingHash );
         }

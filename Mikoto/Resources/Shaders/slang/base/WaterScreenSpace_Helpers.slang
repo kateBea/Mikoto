@@ -174,6 +174,9 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
 
             float2 candidateUv = startUv + deltaUv * high;
             float candidateDepth = WaterScreenDepth( depth, camera, candidateUv, dimensions );
+            // Where the scene jumps towards the camera, the ray goes behind an edge instead of meeting a face.
+            float openDepth = WaterScreenDepth( depth, camera, startUv + deltaUv * low, dimensions );
+            bool isEdge = openDepth <= 0 || openDepth - candidateDepth > thickness;
             float4 deltaQ = endQ - startQ;
             float planeDenominator = deltaQ.z + candidateDepth * deltaQ.w;
             // Solve the current depth plane exactly after refinement. This also
@@ -188,7 +191,7 @@ bool TraceWaterScreen( Texture2D depth, CameraInfo camera, float3 origin,
             candidateDepth = WaterScreenDepth( depth, camera, candidateUv, dimensions );
             float lengthToHit = length( candidate - origin );
 
-            if ( candidateDepth > 0 && abs( -candidate.z - candidateDepth ) <= thickness && lengthToHit > kWaterScreenOriginBias ) {
+            if ( !isEdge && candidateDepth > 0 && abs( -candidate.z - candidateDepth ) <= thickness && lengthToHit > kWaterScreenOriginBias ) {
                 hit.mUv = candidateUv;
                 hit.mViewPosition = candidate;
                 hit.mDistance = lengthToHit;

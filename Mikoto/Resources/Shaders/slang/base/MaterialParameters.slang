@@ -154,7 +154,7 @@ struct MaterialRaster {
 // Height mapping ( scale, midlevel, mode, maximum POM steps ) and the procedural checkerboard.
 struct MaterialSurfaceDetail {
     float4 mHeightMapping;
-    float4 mCheckerboardColorA;// RGB tint, enabled in W.
+    float4 mCheckerboardColorA;// RGB tint, enabled in W: 2 with small squares.
     float4 mCheckerboardColorB;// RGB tint, world-space cell size in W.
     float4 mCheckerboardOffset;// width of grid lines in W, 0 for a checkerboard
 };

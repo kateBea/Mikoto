@@ -21,7 +21,7 @@
 // A row or table without energy gets a uniform CDF. The 1 x 1 dispatch also finds the media
 // around the camera ( FindCameraMedia ).
 
-#include "base/PathTracing_RayGeneration.slang"
+#include "base/PathTracing_RayGenCommon.slang"
 
 static const float kInvCellSamples = 1.0 / float( kEnvironmentCellSamples );
 

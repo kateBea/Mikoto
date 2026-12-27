@@ -53,7 +53,7 @@ namespace mikoto::renderer {
         auto RegisterUpload( FrameGraph &graph ) -> void;
         /** Text in the world, over the lit scene; after the water, which has depth. */
         auto RegisterWorldText( FrameGraph &graph ) -> void;
-        /** The same text in the water's copy of the scene, so that it shows through and in the water;
+        /** The same text in the water's copy of the scene, so that it shows through the surface from below;
          * between WaterSimulationModule::RegisterSceneCopy and RegisterSurface. */
         auto RegisterTextBehindWater( FrameGraph &graph, const WaterSimulationModule &water ) -> void;
         auto RegisterScreenText( FrameGraph &graph ) -> void;

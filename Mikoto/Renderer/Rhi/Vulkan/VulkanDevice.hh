@@ -177,6 +177,7 @@ namespace mikoto::renderer::vulkan {
 
     private:
         // [Internal usage]
+        auto TakeBack() -> void;
         auto CreateSubAllocation( rhi::IBuffer* buffer ) -> GpuUploadAllocation*;
         auto CreateBuffer( core::usize minimumSize = MKT_MEGABYTES( 512 ) ) -> StagingAllocation*;
 
@@ -1001,6 +1002,7 @@ namespace mikoto::renderer::vulkan {
 
         VkPipelineCache mPipelineCache{};
         filesystem::Path mPipelineCachePath{};
+        core::usize mStoredPipelineBytes{};// how much the file holds
 
         rhi::SamplerHandle mDummySampler{};
         rhi::PipelineLayoutHandle mEmptyPipelineLayout{};

@@ -48,6 +48,7 @@
 #include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
+#include <Filesystem/MappedFile.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
@@ -1837,13 +1838,13 @@ namespace mikoto::renderer::vulkan {
 
         mPipelineCachePath = filesystem::CacheDirectories::GetPipelinesFile( "Vulkan", mDeviceName );
 
-        const filesystem::FileHandle file{ filesystem::FileService::Get()->LoadFile( mPipelineCachePath ) };
+        // Hundreds of megabytes, of which the driver makes a copy of its own.
+        const filesystem::MappedFile file{ mPipelineCachePath };
+        const auto bytes{ file.GetBytes() };
         VkPipelineCacheCreateInfo cacheInfo{ initializers::PipelineCacheCreateInfo() };
-
-        if ( !file.IsEmpty() && file->HasContents() ) {
-            cacheInfo.initialDataSize = file->GetSize();
-            cacheInfo.pInitialData = file->GetContentsBytes();
-        }
+        cacheInfo.initialDataSize = bytes.size();
+        cacheInfo.pInitialData = bytes.data();
+        mStoredPipelineBytes = bytes.size();
 
         vkCreatePipelineCache( mLogicalDevice, MKT_ADDRESSOF( cacheInfo ), nullptr, MKT_ADDRESSOF( mPipelineCache ) );
     }
@@ -1919,6 +1920,11 @@ namespace mikoto::renderer::vulkan {
         while ( result == VK_INCOMPLETE ) {
             result = vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), nullptr );
 
+            // It only grows: at the same size there is nothing new in it.
+            if ( result == VK_SUCCESS && dataSize == mStoredPipelineBytes ) {
+                return;
+            }
+
             if ( result == VK_SUCCESS && dataSize > 0 ) {
                 data.resize( dataSize );
                 result = vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), data.data() );
@@ -1927,7 +1933,10 @@ namespace mikoto::renderer::vulkan {
 
         if ( result != VK_SUCCESS || ( dataSize > 0 && !filesystem::ReplaceFileContents( mPipelineCachePath, data.data(), dataSize ) ) ) {
             MKT_CORE_LOGGER_WARN( "Cannot store the pipeline cache '{}'.", mPipelineCachePath.GetC_Str() );
+            return;
         }
+
+        mStoredPipelineBytes = dataSize;
     }
 
     auto Device::IsDeviceSuitable( const PhysicalDevice &device ) -> bool {
@@ -4801,28 +4810,24 @@ namespace mikoto::renderer::vulkan {
         StagingAllocation *stagingAlloc{};
         eastl::optional<memory::Allocation> subAllocProperties{};
 
-        // Find the first allocation I can suballocate from and lock it
-        if ( mBuffers.empty() ) {
-            stagingAlloc = CreateBuffer( eastl::max<core::usize>( kUploadBufferBytes, byteSize + alignment ) );
-            subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
-
-            if ( !subAllocProperties.has_value() ) {
-                MKT_ASSERT( false, "Failed to sub-allocate" );
-            }
-        }
-        else {
-            // Try to find any buffer that has ranges available
+        const auto findRoom{ [&]() -> bool {
             for ( auto &bufferInfo: mBuffers | std::views::values ) {
                 stagingAlloc = bufferInfo.get();
                 subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
 
                 if ( subAllocProperties.has_value() ) {
-                    break;
+                    return true;
                 }
             }
 
-            // If none does allocate a new staging for uploads
-            if ( !subAllocProperties.has_value() ) {
+            return false;
+        } };
+
+        if ( !findRoom() ) {
+            // Frames take memory back, but while a level loads none may end for seconds.
+            TakeBack();
+
+            if ( !findRoom() ) {
                 stagingAlloc = CreateBuffer( eastl::max<core::usize>( kUploadBufferBytes, byteSize + alignment ) );
                 subAllocProperties = stagingAlloc->mMemoryArena->Allocate( byteSize, alignment );
             }
@@ -4845,7 +4850,10 @@ namespace mikoto::renderer::vulkan {
     auto GpuUploadManager::ReclaimMemory() -> void {
         MKT_BEGIN_PROFILER();
         std::lock_guard lock{ mMutex };
+        TakeBack();
+    }
 
+    auto GpuUploadManager::TakeBack() -> void {
         // Buffers without an entry are spare already.
         auto spare{ mBuffers.size() - mSubAllocations.size() };
 

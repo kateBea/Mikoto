@@ -23,6 +23,12 @@
 #include <Memory/HeapAllocator.hh>
 #include <Memory/MemoryProfiler.hh>
 
+#if defined( MIKOTO_PLATFORM_WINDOWS )
+#include <Platform/Windows/Windows.hh>
+#elif defined( __GLIBC__ )
+#include <malloc.h>
+#endif
+
 #if defined( MIKOTO_PLATFORM_WINDOWS ) && defined( _DEBUG )
 #include <crtdbg.h>
 #endif
@@ -374,6 +380,19 @@ namespace mikoto::memory {
 
     AllocationScope::~AllocationScope() {
         sCategory = mPreviousCategory;
+    }
+
+    auto ReturnFreeMemory() noexcept -> void {
+#if defined( MIKOTO_PLATFORM_WINDOWS )
+        // Without a heap, all of them.
+        // https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapsetinformation
+        HEAP_OPTIMIZE_RESOURCES_INFORMATION information{
+            .Version = HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
+        };
+        HeapSetInformation( nullptr, HeapOptimizeResources, &information, sizeof( information ) );
+#elif defined( __GLIBC__ )
+        malloc_trim( 0 );
+#endif
     }
 }
 

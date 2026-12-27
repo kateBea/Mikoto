@@ -4467,6 +4467,8 @@
   "renderer_info_ram": "RAM (使用 · 空き / 合計)",
   "material_checkerboard": "プロシージャルチェッカーボード",
   "material_checkerboard_enabled": "有効",
+  "material_checkerboard_pattern": "模様",
+  "material_checkerboard_patterns": "マス目\u0000線\u0000線と小さなマス目\u0000",
   "material_checkerboard_cell_size": "セルサイズ（ワールド単位）",
   "material_checkerboard_line_width": "線の幅",
   "material_checkerboard_line_width_description": "メートル単位。0 より大きいと、チェック柄ではなくカラー B の線の格子になります。",

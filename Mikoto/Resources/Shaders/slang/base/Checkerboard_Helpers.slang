@@ -76,6 +76,23 @@ float GridAxis( float coordinate, float footprint, float lineWidth ) {
     return lerp( coverage, lineWidth, smoothstep( 0.35, 1.0, footprint ) );
 }
 
+// How much of a surface the lines of a grid cover; @p weights blends the three ways it can face.
+float GridShare( float3 coordinate, float3 footprint, float3 weights, float lineWidth ) {
+    float3 gaps = 1.0 - float3( GridAxis( coordinate.x, footprint.x, lineWidth ),
+        GridAxis( coordinate.y, footprint.y, lineWidth ), GridAxis( coordinate.z, footprint.z, lineWidth ) );
+    return saturate( 1.0 - dot( weights, float3( gaps.y * gaps.z, gaps.x * gaps.z, gaps.x * gaps.y ) ) );
+}
+
+// Small squares inside the large ones: how many along a side, the width of their lines beside the large ones', how
+// strong those are, and how much darker every other large square is.
+static const float kSmallSquares = 4.0;
+static const float kSmallLineWidth = 0.32;
+static const float kSmallLineStrength = 0.35;
+static const float kOtherSquareShade = 0.85;
+
+// Matches the C++ side: 0 without a pattern, 1 with one, 2 with small squares in it.
+static const float kCheckerboardHasSmallSquares = 1.5;
+
 // Two-colour checker on a 3D surface. Each face orientation uses the product of its two
 // in-plane axes, blended by normalized |n|^4 weights:
 //
@@ -84,9 +101,10 @@ float GridAxis( float coordinate, float footprint, float lineWidth ) {
 // contrast_i fades the pattern as the combined footprint of its two axes approaches a cell, so
 // subpixel cells converge to their average instead of generating distant bands.
 //
-// With a line width it is a grid instead: color A with lines of color B between the cells.
+// With a line width it is a grid instead: color A with lines of color B between the cells. With small squares every
+// other cell is a little darker, and faint lines divide each.
 float3 CheckerboardColor( float3 worldPosition, float3 worldFootprint, float3 worldNormal,
-    float3 colorA, float4 colorBAndCellSize, float4 offsetAndLineWidth ) {
+    float4 colorA, float4 colorBAndCellSize, float4 offsetAndLineWidth ) {
     float cellSize = max( colorBAndCellSize.w, 1e-4 );
     float3 coordinate = ( worldPosition - offsetAndLineWidth.xyz ) / cellSize;
     float3 footprint = worldFootprint / cellSize;
@@ -99,12 +117,11 @@ float3 CheckerboardColor( float3 worldPosition, float3 worldFootprint, float3 wo
     weights *= weights;
     weights /= max( weights.x + weights.y + weights.z, 1e-8 );
 
-    if ( offsetAndLineWidth.w > 0.0 ) {
-        float lineWidth = saturate( offsetAndLineWidth.w / cellSize );
-        float3 gaps = 1.0 - float3( GridAxis( coordinate.x, footprint.x, lineWidth ),
-            GridAxis( coordinate.y, footprint.y, lineWidth ), GridAxis( coordinate.z, footprint.z, lineWidth ) );
-        float share = 1.0 - dot( weights, float3( gaps.y * gaps.z, gaps.x * gaps.z, gaps.x * gaps.y ) );
-        return lerp( colorA, colorBAndCellSize.rgb, saturate( share ) );
+    bool hasSmallSquares = colorA.w > kCheckerboardHasSmallSquares;
+    float lineWidth = saturate( offsetAndLineWidth.w / cellSize );
+
+    if ( lineWidth > 0.0 && !hasSmallSquares ) {
+        return lerp( colorA.rgb, colorBAndCellSize.rgb, GridShare( coordinate, footprint, weights, lineWidth ) );
     }
 
     float3 axes = float3( CheckerboardAxis( coordinate.x, footprint.x ),
@@ -118,5 +135,13 @@ float3 CheckerboardColor( float3 worldPosition, float3 worldFootprint, float3 wo
     float3 contrast = 1.0 - smoothstep( float3( 0.35 ), float3( 1.0 ), projectedFootprint );
     float parity = dot( weights, float3( axes.y * axes.z, axes.x * axes.z, axes.x * axes.y ) * contrast );
 
-    return lerp( colorA, colorBAndCellSize.rgb, saturate( 0.5 - 0.5 * parity ) );
+    float other = saturate( 0.5 - 0.5 * parity );
+
+    if ( !hasSmallSquares ) {
+        return lerp( colorA.rgb, colorBAndCellSize.rgb, other );
+    }
+
+    float smallLines = GridShare( coordinate * kSmallSquares, footprint * kSmallSquares, weights, saturate( lineWidth * kSmallLineWidth * kSmallSquares ) );
+    float3 square = lerp( colorA.rgb * lerp( 1.0, kOtherSquareShade, other ), colorBAndCellSize.rgb, smallLines * kSmallLineStrength );
+    return lerp( square, colorBAndCellSize.rgb, GridShare( coordinate, footprint, weights, lineWidth ) );
 }

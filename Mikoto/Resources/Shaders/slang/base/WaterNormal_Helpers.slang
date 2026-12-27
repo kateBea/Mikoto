@@ -35,6 +35,19 @@ bool IsWaterUnderside( float3 worldDx, float3 worldDy, float3 up, float3 view ) 
     return dot( geometricNormal, up ) < 0;
 }
 
+// The normal of what lies under the water, from its places at neighbouring pixels; @p up where those are on different things.
+float3 GetWaterBedNormal( float3 bedDx, float3 bedDy, float3 up, float viewDistance ) {
+    static const float kLargestStep = .05;// of the distance to the viewer
+
+    float3 normal = cross( bedDx, bedDy );
+    float size = length( normal );
+    if ( size < 1e-12 || max( length( bedDx ), length( bedDy ) ) > kLargestStep * viewDistance ) {
+        return up;
+    }
+
+    return normal * ( dot( normal, up ) < 0 ? -1.0 : 1.0 ) / size;
+}
+
 // Keep a detail normal in the visible hemisphere without changing which medium the camera
 // occupies: n' = n - 2 min( n.v, 0 ) v reflects only its negative view component.
 float3 GetWaterFacingNormal( float3 normal, float3 view, bool underside ) {

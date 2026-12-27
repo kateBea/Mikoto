@@ -13,14 +13,14 @@
 // limitations under the License.
 
 
+#include <cmath>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/numeric_limits.h>
 #include <EASTL/sort.h>
 
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
-
-#include <Logging/Logger.hh>
 
 #include <Memory/Allocator.hh>
 
@@ -46,6 +46,20 @@ namespace mikoto::renderer {
     // How urgent a group is that a mesh can't be traced without.
     static constexpr f32 kNeeded{ eastl::numeric_limits<f32>::max() };
 
+    // What counts for a mesh that no view has spoken for yet, in meters.
+    static constexpr f32 kUnseenError{ 1.0f };
+
+    // Groups are ranked in steps, this many until something is twice as urgent; the step in the middle is an urgency of 1.
+    static constexpr f32 kStepsPerDouble{ 4.0f };
+    static constexpr usize kUrgencySteps{ 160 };
+    static constexpr f32 kMiddleStep{ 80.0f };
+
+    // Groups fill this share of the memory at most: the rest is lost between them. What is there leaves only when it is
+    // clearly less urgent than what waits, and smaller changes of any number than this share change no rank.
+    static constexpr f64 kFilledShare{ 0.9 };
+    static constexpr f32 kLeavingShare{ 0.5f };
+    static constexpr f64 kNoticeable{ 0.1 };
+
     // Meshes that only get finer do so together, every so many frames: the whole scene is built again after each time. And
     // as many as have this many groups, since the processor goes through all of them.
     static constexpr u64 kRefineInterval{ 16 };
@@ -64,6 +78,13 @@ namespace mikoto::renderer {
 
     auto VirtualRayGeometry::KeepAlive() -> void {
         mLastUse = mFrame + 1;
+    }
+
+    auto VirtualRayGeometry::WantDetail( const u32 mesh, const f32 error ) -> void {
+        if ( mesh < mMeshes.size() && error > 0.0f ) {
+            auto &wanted{ mMeshes[mesh].mWantedError };
+            wanted = wanted > 0.0f ? eastl::min( wanted, error ) : error;
+        }
     }
 
     auto VirtualRayGeometry::IsRefining() const -> bool {
@@ -110,6 +131,8 @@ namespace mikoto::renderer {
         mMeasured = {};
         mQuestions.clear();
         mPlan = {};
+        mLeastUrgency = 0.0f;
+        mIsRanked = false;
         ++mRevision;
         ++mMeshRevision;
     }
@@ -179,40 +202,23 @@ namespace mikoto::renderer {
         }
 
         // The groups in them wait for room again.
-        for ( u32 index{}; index < mMeshes.size(); ++index ) {
-            auto &mesh{ mMeshes[index] };
-
-            for ( u32 local{}; local < mesh.mGroups.size(); ++local ) {
-                auto &group{ mesh.mGroups[local] };
-
-                if ( group.mState != GroupState::eBuilt || group.mCount == 0 || isLeaving[group.mChunk] == 0 ) {
-                    continue;
+        for ( auto &mesh: mMeshes ) {
+            for ( const auto local: mesh.mPresent ) {
+                if ( auto &group{ mesh.mGroups[local] }; group.mState == GroupState::eBuilt && group.mCount != 0 && isLeaving[group.mChunk] != 0 ) {
+                    FreeGroup( group );
+                    group.mState = GroupState::eMeasured;
+                    mesh.mIsChanged = true;
+                    mesh.mHasLost = true;
                 }
-
-                FreeGroup( group );
-                group.mState = GroupState::eMeasured;
-                mMeasured.push( GroupName{
-                    .mMesh = index,
-                    .mGroup = local,
-                    .mSerial = mesh.mSerial,
-                    .mUrgency = mesh.mSource->GetGroups()[local].mError,
-                } );
-                mesh.mIsChanged = true;
-                mesh.mHasLost = true;
             }
         }
+
+        mIsRanked = false;
     }
 
     auto VirtualRayGeometry::PlaceGroup( Group &group, const bool isNeeded ) -> bool {
         const auto alignment{ RenderSystem::Get()->GetGpuDevice()->GetRayTracingLimits().mClusterAlignment };
-        const auto getUnits{ [alignment]( const u32 bytes ) {
-            return ( bytes + alignment - 1 ) / alignment;
-        } };
-        u32 units{};
-
-        for ( const auto size: group.mSizes ) {
-            units += getUnits( size );
-        }
+        const auto units{ group.mUnits };
 
         if ( units == 0 ) {
             group.mAddresses.resize( group.mSizes.size(), 0 );
@@ -238,7 +244,7 @@ namespace mikoto::renderer {
                 for ( const auto size: group.mSizes ) {
                     // One without triangles has no structure either.
                     group.mAddresses.push_back( size != 0 ? address : 0 );
-                    address += u64{ getUnits( size ) } * alignment;
+                    address += memory::AlignUp( u64{ size }, u64{ alignment } );
                 }
 
                 return true;
@@ -330,6 +336,8 @@ namespace mikoto::renderer {
 
     auto VirtualRayGeometry::FollowGroups( const VirtualGeometryWorld &world, const u32 index ) -> void {
         auto &mesh{ mMeshes[index] };
+        mesh.mPresent.clear();
+        mIsRanked = false;
 
         // Simple before fine, so that a mesh can be traced as soon as possible.
         for ( const auto local: mesh.mOrder ) {
@@ -339,26 +347,136 @@ namespace mikoto::renderer {
             if ( !isResident ) {
                 mesh.mHasLost |= group.mState == GroupState::eBuilt;
                 FreeGroup( group );
+                continue;
             }
-            else if ( group.mState == GroupState::eAbsent ) {
-                const bool isNeeded{ mesh.mSource->GetCoarser( local ).empty() };
+
+            mesh.mPresent.push_back( local );
+
+            if ( group.mState == GroupState::eAbsent ) {
                 const GroupName name{
                     .mMesh = index,
                     .mGroup = local,
                     .mSerial = mesh.mSerial,
-                    .mUrgency = isNeeded ? kNeeded : mesh.mSource->GetGroups()[local].mError,
+                    .mUrgency = GetUrgency( mesh, local ),
                 };
-                const bool isKnown{ !group.mSizes.empty() };
-                group.mState = isKnown ? GroupState::eMeasured : GroupState::eWaiting;
-                ( isKnown ? mMeasured : mWaiting ).push( name );
+                Await( name, group.mSizes.empty() ? GroupState::eWaiting : GroupState::eMeasured );
             }
         }
 
         mesh.mIsChanged |= mesh.mHasLost;
     }
 
+    // ------------------------------------------------------------------------------------
+    // Who comes first
+    // ------------------------------------------------------------------------------------
+
+    MKT_NODISCARD static auto IsApart( const f64 left, const f64 right ) -> bool {
+        return std::abs( left - right ) > kNoticeable * eastl::max( left, right );
+    }
+
+    MKT_NODISCARD static auto GetStep( const f32 urgency ) -> usize {
+        const auto step{ std::floor( std::log2( urgency ) * kStepsPerDouble + kMiddleStep ) };
+        return static_cast<usize>( eastl::clamp( step, 0.0f, static_cast<f32>( kUrgencySteps - 1 ) ) );
+    }
+
+    // The least that is on a step.
+    MKT_NODISCARD static auto GetStepUrgency( const usize step ) -> f32 {
+        return std::exp2( ( static_cast<f32>( step ) - kMiddleStep ) / kStepsPerDouble );
+    }
+
+    // A simpler version is off by more than what was made from it, so it always comes first.
+    auto VirtualRayGeometry::GetUrgency( const Mesh &mesh, const u32 group ) const -> f32 {
+        if ( mesh.mSource->GetCoarser( group ).empty() ) {
+            return kNeeded;
+        }
+
+        return mesh.mSource->GetGroups()[group].mError / ( mesh.mAllowedError > 0.0f ? mesh.mAllowedError : kUnseenError );
+    }
+
+    auto VirtualRayGeometry::Await( const GroupName &name, const GroupState state ) -> void {
+        mMeshes[name.mMesh].mGroups[name.mGroup].mState = state;
+
+        if ( state == GroupState::eWaiting ) {
+            mWaiting.push( name );
+        }
+        else if ( name.mUrgency >= mLeastUrgency ) {
+            mMeasured.push( name );
+        }
+    }
+
+    auto VirtualRayGeometry::Rank() -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto limit{ RenderSystem::Get()->GetMemoryShares().GetLimit( MemoryUser::eRayClusters ) };
+        mIsRanked &= !IsApart( static_cast<f64>( limit ), static_cast<f64>( mRankedLimit ) );
+
+        for ( auto &mesh: mMeshes ) {
+            if ( mesh.mWantedError > 0.0f && IsApart( mesh.mWantedError, mesh.mAllowedError ) ) {
+                mesh.mAllowedError = mesh.mWantedError;
+                mIsRanked = false;
+            }
+
+            mesh.mWantedError = 0.0f;
+        }
+
+        if ( mIsRanked ) {
+            return;
+        }
+
+        mIsRanked = true;
+        mRankedLimit = limit;
+
+        // From the most urgent step down, as far as there is room.
+        eastl::array<usize, kUrgencySteps> steps{};
+        usize taken{};
+
+        for ( const auto &mesh: mMeshes ) {
+            for ( const auto local: mesh.mPresent ) {
+                const auto urgency{ GetUrgency( mesh, local ) };
+                ( urgency == kNeeded ? taken : steps[GetStep( urgency )] ) += mesh.mGroups[local].mUnits;
+            }
+        }
+
+        const auto unit{ RenderSystem::Get()->GetGpuDevice()->GetRayTracingLimits().mClusterAlignment };
+        const auto room{ static_cast<usize>( static_cast<f64>( limit ) * kFilledShare ) / unit };
+        auto step{ kUrgencySteps };
+
+        while ( step != 0 && taken + steps[step - 1] <= room ) {
+            taken += steps[--step];
+        }
+
+        mLeastUrgency = step != 0 ? GetStepUrgency( step ) : 0.0f;
+        mWaiting = {};
+        mMeasured = {};
+
+        for ( u32 index{}; index < mMeshes.size(); ++index ) {
+            auto &mesh{ mMeshes[index] };
+
+            for ( const auto local: mesh.mPresent ) {
+                auto &group{ mesh.mGroups[local] };
+                const GroupName name{
+                    .mMesh = index,
+                    .mGroup = local,
+                    .mSerial = mesh.mSerial,
+                    .mUrgency = GetUrgency( mesh, local ),
+                };
+
+                if ( group.mState == GroupState::eBuilt && name.mUrgency < mLeastUrgency * kLeavingShare ) {
+                    FreeGroup( group );
+                    group.mState = GroupState::eMeasured;
+                    mesh.mIsChanged = true;
+                    mesh.mHasLost = true;
+                }
+                else if ( group.mState == GroupState::eWaiting || group.mState == GroupState::eMeasured ) {
+                    Await( name, group.mState );
+                }
+            }
+        }
+    }
+
     auto VirtualRayGeometry::TakeAnswers() -> void {
         auto *device{ RenderSystem::Get()->GetGpuDevice() };
+        const auto alignment{ device->GetRayTracingLimits().mClusterAlignment };
 
         for ( auto question{ mQuestions.begin() }; question != mQuestions.end(); ) {
             eastl::array<u64, 1> time{};
@@ -375,10 +493,15 @@ namespace mikoto::renderer {
                 if ( name.mMesh < mMeshes.size() && mMeshes[name.mMesh].mSerial == name.mSerial ) {
                     auto &group{ mMeshes[name.mMesh].mGroups[name.mGroup] };
                     group.mSizes.assign( sizes, sizes + name.mCount );
+                    group.mUnits = 0;
+
+                    for ( const auto size: group.mSizes ) {
+                        group.mUnits += memory::AlignUp( size, alignment ) / alignment;
+                    }
 
                     if ( group.mState == GroupState::eAsked ) {
-                        group.mState = GroupState::eMeasured;
-                        mMeasured.push( name );
+                        Await( name, GroupState::eMeasured );
+                        mIsRanked = false;
                     }
                 }
 
@@ -433,11 +556,6 @@ namespace mikoto::renderer {
 
             if ( auto *group{ find( name, GroupState::eMeasured ) } ) {
                 if ( !PlaceGroup( *group, name.mUrgency == kNeeded ) ) {
-                    if ( !mIsMemoryShort ) {
-                        MKT_CORE_LOGGER_WARN( "Too little graphics memory for ray-tracing clusters: some meshes are traced with less detail." );
-                        mIsMemoryShort = true;
-                    }
-
                     break;
                 }
 
@@ -463,8 +581,7 @@ namespace mikoto::renderer {
                 // A page that couldn't be read has only empty clusters, which take nothing.
                 if ( clusters.front().mTriangles == 0 ) {
                     group->mSizes.assign( name.mCount, 0u );
-                    group->mState = GroupState::eMeasured;
-                    mMeasured.push( name );
+                    Await( name, GroupState::eMeasured );
                     continue;
                 }
 
@@ -577,6 +694,7 @@ namespace mikoto::renderer {
 
         if ( mFrame % kRefineInterval == 0 ) {
             GiveBack();
+            Rank();
         }
 
         // It may always get finer, so it wants whatever it can have.

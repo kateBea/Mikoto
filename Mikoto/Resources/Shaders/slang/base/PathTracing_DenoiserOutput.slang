@@ -21,7 +21,7 @@
 
 #pragma once
 
-#include "PathTracing_RayGeneration.slang"
+#include "PathTracing_RayGenCommon.slang"
 #include "SparsePaths.slang"
 
 // Copyright (c) 2023-2026 NVIDIA CORPORATION. All rights reserved.

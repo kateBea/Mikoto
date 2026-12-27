@@ -47,8 +47,9 @@ namespace mikoto::renderer {
      * few frames later the processor finds room for it. A mesh is then put together from the finest clusters it has, which
      * takes next to no time, whenever some come or go. All of its instances share that one structure.
      *
-     * The simplest version of every mesh comes first, then finer ones, the largest differences before small ones. So a scene
-     * of thousands of meshes is complete within moments, and with too little memory all of them stay a little coarser.
+     * The simplest version of every mesh comes first, then finer ones, those before all others whose absence would show most
+     * from where the mesh is seen ( WantDetail ). So a scene of thousands of meshes is complete within moments, and with too
+     * little memory what is far away stays coarse, not what is near.
      * https://github.com/nvpro-samples/vk_lod_clusters/blob/main/docs/clas_allocation.md
      */
     class VirtualRayGeometry final {
@@ -58,6 +59,9 @@ namespace mikoto::renderer {
 
         /** Rays of some view meet clusters this frame. After a while without any, all is given back. */
         auto KeepAlive() -> void;
+
+        /** Some view is content with @p mesh being off by @p error, in its own space. The strictest view counts. */
+        auto WantDetail( core::u32 mesh, core::f32 error ) -> void;
 
         /** The work of a frame, after the world's own uploads. */
         auto Register( FrameGraph &graph ) -> void;
@@ -94,6 +98,7 @@ namespace mikoto::renderer {
             /** Kept for when the group comes back: clusters never change. */
             eastl::vector<core::u32> mSizes{};
             eastl::vector<rhi::DeviceAddress> mAddresses{};
+            core::u32 mUnits{}; /**< room that its clusters take, once they are measured */
             core::u32 mChunk{};
             core::u32 mFirst{}; /**< its range of the chunk, in units of the alignment */
             core::u32 mCount{};
@@ -105,7 +110,10 @@ namespace mikoto::renderer {
             core::u64 mSerial{};   /**< VirtualGeometryWorld::GetMeshSerial */
             core::u64 mRevision{}; /**< VirtualGeometryWorld::GetMeshRevision, as last seen */
             eastl::vector<Group> mGroups{};
-            eastl::vector<core::u32> mOrder{}; /**< its groups, the simplest first */
+            eastl::vector<core::u32> mOrder{};   /**< its groups, the simplest first */
+            eastl::vector<core::u32> mPresent{}; /**< of those, the ones in memory */
+            core::f32 mAllowedError{};           /**< what it may be off by; zero until a view says so */
+            core::f32 mWantedError{};            /**< the same, by the views since the last ranking */
             rhi::AccelStructureHandle mStructure{};
             bool mIsChanged{};
             bool mHasLost{}; /**< something its structure uses is gone */
@@ -116,7 +124,7 @@ namespace mikoto::renderer {
             core::u32 mGroup{};
             core::u64 mSerial{};
             core::u32 mCount{}; /**< of clusters, in a question */
-            core::f32 mUrgency{}; /**< meters that the mesh is off without it */
+            core::f32 mUrgency{}; /**< GetUrgency */
 
             MKT_NODISCARD auto operator<( const GroupName &other ) const -> bool {
                 return mUrgency < other.mUrgency;
@@ -162,6 +170,15 @@ namespace mikoto::renderer {
         auto PlanBuilds( const VirtualGeometryWorld &world ) -> void;
         auto PlanMeshes( const VirtualGeometryWorld &world ) -> void;
         auto AddJobs( const VirtualGeometryWorld &world, const GroupName &name ) -> void;
+
+        /** How many times more a mesh is off without a group than it may be; the most for one that it can't be traced without. */
+        MKT_NODISCARD auto GetUrgency( const Mesh &mesh, core::u32 group ) const -> core::f32;
+
+        /** Orders all groups by how urgent they are. Without room for all, the least urgent wait, or leave. */
+        auto Rank() -> void;
+
+        /** Puts a group in line, unless there is no room for something of so little urgency. */
+        auto Await( const GroupName &name, GroupState state ) -> void;
         auto FreeGroup( Group &group ) -> void;
         auto FreeMesh( Mesh &mesh ) -> void;
         auto Build( RayTracingContext &context ) -> void;
@@ -196,7 +213,9 @@ namespace mikoto::renderer {
         core::u64 mRevision{};
         core::u64 mMeshRevision{};
         core::u32 mNextMesh{}; /**< whose turn it is to get finer */
-        bool mIsMemoryShort{};
+        core::usize mRankedLimit{};  /**< the memory that the last ranking went by */
+        core::f32 mLeastUrgency{};   /**< there is no room for less urgent groups */
+        bool mIsRanked{};            /**< nothing has changed since */
     };
 }// namespace mikoto::renderer
 

@@ -109,6 +109,9 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     float rawDepth = textures[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
     float3 endpoint = WaterWorldPoint( camera, uv, min( rawDepth, .9999999 ) );
 
+    float3 bedDx = ddx( endpoint );
+    float3 bedDy = ddy( endpoint );
+
     // Whether a pixel is under water is asked where it leaves the lens, so the waterline runs through the
     // picture where the surface crosses it. From inside a dry area the question moves to its far side.
     float3 lens = WaterWorldPoint( camera, uv, 0 );
@@ -179,14 +182,14 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     float opaqueDepth = textures[parameters.mOpaqueDepth].Load( int3( pixel, 0 ) ).r;
     if ( opaqueDepth < .9999999 && abs( opaqueDepth - rawDepth ) < 1e-6 && WaterContains( surface, endpoint ) ) {
         float3 caustic = 0;
+        float3 bedNormal = GetWaterBedNormal( bedDx, bedDy, WaterUp( surface ), length( endpoint - camera.mViewPosition.xyz ) );
         LightIterator suns = GetSuns( camera );
         LightInfo light;
         while ( GetNextLight( suns, endpoint, light ) ) {
             float3 incoming = normalize( -light.mDirection.xyz );
-            float3 visibility = MediumGeometryVisibility( light, endpoint, camera, parameters.mShadows, parameters.mShadowCount ) *
-                                GetSunTransmittance( camera, endpoint, incoming );
-            caustic += light.mDiffuse.rgb * light.mIntensity * visibility * WaterSunTransmittance( surface, endpoint, incoming ) *
-                       WaterCausticPattern( surface, endpoint, incoming );
+            float visibility = MediumSurfaceVisibility( light, endpoint, bedNormal, camera, parameters.mShadows, parameters.mShadowCount );
+            caustic += visibility * GetWaterCausticGain( surface, endpoint, incoming,
+                light.mDiffuse.rgb * light.mIntensity * GetSunTransmittance( camera, endpoint, incoming ) );
         }
         source.rgb *= 1 + clamp( caustic, kWaterMediumCausticRange.x, kWaterMediumCausticRange.y );
     }

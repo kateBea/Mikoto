@@ -26,7 +26,7 @@
 #define MKT_INLINE_RAY_QUERIES 1
 
 #include "base/Luminance.slang"
-#include "base/PathTracing_RayGeneration.slang"
+#include "base/PathTracing_RayGenCommon.slang"
 
 #define kRadianceCachePassUpdate 0
 #define kRadianceCachePassResolve 1

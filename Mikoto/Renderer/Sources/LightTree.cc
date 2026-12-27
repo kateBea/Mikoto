@@ -18,8 +18,11 @@
 #include <limits>
 
 #include <glm/glm.hpp>
+#include <taskflow/taskflow.hpp>
 
 #include <Renderer/RayTracing/LightTree.hh>
+
+#include <Threading/TaskService.hh>
 
 namespace mikoto::renderer {
     using namespace core;
@@ -36,6 +39,12 @@ namespace mikoto::renderer {
     static constexpr u32 kCosineEShift{ 15 };
     static constexpr u32 kTwoSidedShift{ 30 };
     static constexpr u32 kHighHalfShift{ 16 };
+
+    // Fewer aren't worth a task of their own.
+    static constexpr usize kLightsPerTask{ 2048 };
+
+    // Of the lights' power: directions that cancel out more than this have no axis.
+    static constexpr f32 kShortestAxis{ 1e-3f };
 
     // DirectionCone ( 3.8.4 ): an empty cone has cos theta = infinity, the whole sphere -1.
     struct DirectionCone {
@@ -128,6 +137,45 @@ namespace mikoto::renderer {
         };
     }
 
+    /**
+     * The bounds of many lights, without a turn of the cone for each: their cone's axis is the mean of their directions,
+     * weighted by power, and as wide as the farthest of them needs. All are added first, and enclosed afterwards.
+     */
+    struct LightBoundsBuilder {
+        LightBounds mBounds{ .mDirection = float3{ 0.0f } };
+
+        auto Add( const LightBounds &light ) -> void {
+            const bool isFirst{ mBounds.mPhi == 0.0f };
+            mBounds.mMinimum = isFirst ? light.mMinimum : glm::min( mBounds.mMinimum, light.mMinimum );
+            mBounds.mMaximum = isFirst ? light.mMaximum : glm::max( mBounds.mMaximum, light.mMaximum );
+            mBounds.mCosThetaE = isFirst ? light.mCosThetaE : glm::min( mBounds.mCosThetaE, light.mCosThetaE );
+            mBounds.mTwoSided |= light.mTwoSided;
+            mBounds.mDirection += light.mDirection * light.mPhi;
+            mBounds.mPhi += light.mPhi;
+        }
+
+        auto FinishAxis() -> void {
+            const f32 length{ glm::length( mBounds.mDirection ) };
+            const bool hasAxis{ length > mBounds.mPhi * kShortestAxis };
+            mBounds.mDirection = hasAxis ? mBounds.mDirection / length : kEntireSphere.mDirection;
+            mBounds.mCosThetaO = hasAxis ? 1.0f : kEntireSphere.mCosTheta;
+        }
+
+        // cos( a + b ), of the angle to the light's axis and the light's own cone; from pi on it is the whole sphere.
+        auto Enclose( const LightBounds &light ) -> void {
+            const f32 cosA{ glm::clamp( glm::dot( mBounds.mDirection, light.mDirection ), -1.0f, 1.0f ) };
+            const f32 cosB{ light.mCosThetaO };
+
+            if ( cosB >= 1.0f ) {
+                mBounds.mCosThetaO = glm::min( mBounds.mCosThetaO, cosA );
+                return;
+            }
+
+            const f32 sines{ std::sqrt( glm::max( 0.0f, 1.0f - cosA * cosA ) ) * std::sqrt( glm::max( 0.0f, 1.0f - cosB * cosB ) ) };
+            mBounds.mCosThetaO = glm::min( mBounds.mCosThetaO, cosA <= -cosB ? kEntireSphere.mCosTheta : cosA * cosB - sines );
+        }
+    };
+
     MKT_NODISCARD static auto SurfaceArea( const LightBounds &bounds ) -> f32 {
         const float3 diagonal{ bounds.mMaximum - bounds.mMinimum };
         return 2.0f * ( diagonal.x * diagonal.y + diagonal.y * diagonal.z + diagonal.z * diagonal.x );
@@ -217,77 +265,93 @@ namespace mikoto::renderer {
         eastl::vector<u32> mOrder{};
         LightTree mTree{};
 
-        struct Built {
-            LightBounds mBounds{};
-            u32 mNode{};
-        };
-
         // PBRT's buildBVH: split by the cheapest of kSplitBuckets - 1 planes per axis, or at the
         // median when no split helps or the bit trail would overflow.
-        auto Build( usize start, usize end, u32 bitTrail, u32 depth ) -> Built {
-            if ( end - start == 1 ) {
-                const u32 light{ mOrder[start] };
-                const u32 node{ static_cast<u32>( mTree.mNodes.size() ) };
-                mTree.mNodes.push_back( Compact( mLights[light], mTree.mHeader, kLightTreeLeafBit | mPayloads[light] ) );
-                mTree.mBitTrails[light] = bitTrail;
-                return Built{ .mBounds = mLights[light], .mNode = node };
-            }
-
-            LightBounds bounds{};
+        MKT_NODISCARD auto Split( usize start, usize end, u32 depth ) -> usize {
             float3 centroidMinimum{ std::numeric_limits<f32>::max() };
             float3 centroidMaximum{ std::numeric_limits<f32>::lowest() };
+            float3 minimum{ centroidMinimum };
+            float3 maximum{ centroidMaximum };
 
             for ( usize i{ start }; i < end; ++i ) {
                 const auto &light{ mLights[mOrder[i]] };
                 const float3 centroid{ ( light.mMinimum + light.mMaximum ) * 0.5f };
-                bounds = Union( bounds, light );
+                minimum = glm::min( minimum, light.mMinimum );
+                maximum = glm::max( maximum, light.mMaximum );
                 centroidMinimum = glm::min( centroidMinimum, centroid );
                 centroidMaximum = glm::max( centroidMaximum, centroid );
             }
 
-            const float3 diagonal{ bounds.mMaximum - bounds.mMinimum };
+            const float3 diagonal{ maximum - minimum };
+            const float3 extent{ centroidMaximum - centroidMinimum };
+            const float3 scale{ glm::mix( float3{ kSplitBuckets } / extent, float3{ 0.0f }, glm::equal( extent, float3{ 0.0f } ) ) };
+
+            const auto bucketsOf{ [&]( const LightBounds &light ) -> uint3 {
+                const float3 centroid{ ( light.mMinimum + light.mMaximum ) * 0.5f };
+                return glm::min( uint3{ ( centroid - centroidMinimum ) * scale }, uint3{ kSplitBuckets - 1 } );
+            } };
+
+            LightBoundsBuilder buckets[3][kSplitBuckets]{};
+
+            for ( usize i{ start }; i < end; ++i ) {
+                const auto &light{ mLights[mOrder[i]] };
+                const auto bucket{ bucketsOf( light ) };
+
+                for ( i32 axis{}; axis < 3; ++axis ) {
+                    buckets[axis][bucket[axis]].Add( light );
+                }
+            }
+
+            for ( auto &row: buckets ) {
+                for ( auto &bucket: row ) {
+                    bucket.FinishAxis();
+                }
+            }
+
+            for ( usize i{ start }; i < end; ++i ) {
+                const auto &light{ mLights[mOrder[i]] };
+                const auto bucket{ bucketsOf( light ) };
+
+                for ( i32 axis{}; axis < 3; ++axis ) {
+                    buckets[axis][bucket[axis]].Enclose( light );
+                }
+            }
+
             f32 minimumCost{ std::numeric_limits<f32>::infinity() };
-            i32 splitBucket{ -1 };
+            u32 splitBucket{};
             i32 splitAxis{ -1 };
 
-            for ( u32 axis{}; axis < 3; ++axis ) {
-                if ( centroidMaximum[axis] == centroidMinimum[axis] ) {
+            for ( i32 axis{}; axis < 3; ++axis ) {
+                if ( extent[axis] == 0.0f ) {
                     continue;
                 }
 
-                const auto bucketOf{ [&]( const LightBounds &light ) -> u32 {
-                    const f32 centroid{ ( light.mMinimum[axis] + light.mMaximum[axis] ) * 0.5f };
-                    const f32 offset{ ( centroid - centroidMinimum[axis] ) / ( centroidMaximum[axis] - centroidMinimum[axis] ) };
-                    return glm::min( static_cast<u32>( offset * kSplitBuckets ), kSplitBuckets - 1 );
-                } };
+                const auto &row{ buckets[axis] };
 
-                LightBounds buckets[kSplitBuckets]{};
+                // All that lies above each plane, from the top down.
+                LightBounds above[kSplitBuckets]{};
 
-                for ( usize i{ start }; i < end; ++i ) {
-                    const auto &light{ mLights[mOrder[i]] };
-                    auto &bucket{ buckets[bucketOf( light )] };
-                    bucket = Union( bucket, light );
+                for ( u32 plane{ kSplitBuckets - 1 }; plane > 0; --plane ) {
+                    above[plane - 1] = Union( above[plane], row[plane].mBounds );
                 }
+
+                LightBounds below{ row[0].mBounds };
 
                 // PBRT considers the planes after buckets 1 .. kSplitBuckets - 2.
                 for ( u32 plane{ 1 }; plane + 1 < kSplitBuckets; ++plane ) {
-                    LightBounds below{};
-                    LightBounds above{};
-
-                    for ( u32 j{}; j <= plane; ++j ) {
-                        below = Union( below, buckets[j] );
+                    // Behind an empty bucket the split is the one before.
+                    if ( plane > 1 && row[plane].mBounds.mPhi == 0.0f ) {
+                        continue;
                     }
 
-                    for ( u32 j{ plane + 1 }; j < kSplitBuckets; ++j ) {
-                        above = Union( above, buckets[j] );
-                    }
+                    below = Union( below, row[plane].mBounds );
 
-                    const f32 cost{ EvaluateCost( below, diagonal, axis ) + EvaluateCost( above, diagonal, axis ) };
+                    const f32 cost{ EvaluateCost( below, diagonal, as<u32>( axis ) ) + EvaluateCost( above[plane], diagonal, as<u32>( axis ) ) };
 
                     if ( cost > 0.0f && cost < minimumCost ) {
                         minimumCost = cost;
-                        splitBucket = static_cast<i32>( plane );
-                        splitAxis = static_cast<i32>( axis );
+                        splitBucket = plane;
+                        splitAxis = axis;
                     }
                 }
             }
@@ -296,12 +360,8 @@ namespace mikoto::renderer {
             const bool fitsTrail{ depth + CeilLog2( end - start ) < kMaxLightTreeDepth };
 
             if ( splitAxis >= 0 && fitsTrail ) {
-                const auto axis{ static_cast<u32>( splitAxis ) };
                 const auto *pivot{ std::partition( mOrder.data() + start, mOrder.data() + end, [&]( u32 index ) {
-                    const auto &light{ mLights[index] };
-                    const f32 centroid{ ( light.mMinimum[axis] + light.mMaximum[axis] ) * 0.5f };
-                    const f32 offset{ ( centroid - centroidMinimum[axis] ) / ( centroidMaximum[axis] - centroidMinimum[axis] ) };
-                    return static_cast<i32>( glm::min( static_cast<u32>( offset * kSplitBuckets ), kSplitBuckets - 1 ) ) <= splitBucket;
+                    return bucketsOf( mLights[index] )[splitAxis] <= splitBucket;
                 } ) };
                 middle = static_cast<usize>( pivot - mOrder.data() );
 
@@ -310,16 +370,41 @@ namespace mikoto::renderer {
                 }
             }
 
-            const u32 node{ static_cast<u32>( mTree.mNodes.size() ) };
-            mTree.mNodes.emplace_back();
+            return middle;
+        }
 
-            const auto first{ Build( start, middle, bitTrail, depth + 1 ) };
-            const auto second{ Build( middle, end, bitTrail | ( 1u << depth ), depth + 1 ) };
-            const auto merged{ Union( first.mBounds, second.mBounds ) };
+        // A subtree of n lights has 2n - 1 nodes, in one piece from its root on: so subtrees can be built at once.
+        auto Build( u32 node, usize start, usize end, u32 bitTrail, u32 depth, tf::Subflow *tasks ) -> LightBounds {
+            if ( end - start == 1 ) {
+                const u32 light{ mOrder[start] };
+                mTree.mNodes[node] = Compact( mLights[light], mTree.mHeader, kLightTreeLeafBit | mPayloads[light] );
+                mTree.mBitTrails[light] = bitTrail;
+                return mLights[light];
+            }
+
+            // Two lights go apart either way.
+            const usize middle{ end - start > 2 ? Split( start, end, depth ) : start + 1 };
 
             // The first child follows its parent; the node stores the second child's index.
-            mTree.mNodes[node] = Compact( merged, mTree.mHeader, second.mNode );
-            return Built{ .mBounds = merged, .mNode = node };
+            const u32 firstNode{ node + 1 };
+            const u32 secondNode{ node + static_cast<u32>( 2 * ( middle - start ) ) };
+            const u32 secondTrail{ bitTrail | ( 1u << depth ) };
+            LightBounds first{};
+            LightBounds second{};
+
+            if ( tasks && end - start > kLightsPerTask ) {
+                tasks->emplace( [&]( tf::Subflow &inner ) { first = Build( firstNode, start, middle, bitTrail, depth + 1, &inner ); } );
+                tasks->emplace( [&]( tf::Subflow &inner ) { second = Build( secondNode, middle, end, secondTrail, depth + 1, &inner ); } );
+                tasks->join();
+            }
+            else {
+                first = Build( firstNode, start, middle, bitTrail, depth + 1, nullptr );
+                second = Build( secondNode, middle, end, secondTrail, depth + 1, nullptr );
+            }
+
+            const auto merged{ Union( first, second ) };
+            mTree.mNodes[node] = Compact( merged, mTree.mHeader, secondNode );
+            return merged;
         }
     };
 
@@ -342,9 +427,22 @@ namespace mikoto::renderer {
 
         builder.mTree.mHeader.mMinimum = all.mMinimum;
         builder.mTree.mHeader.mMaximum = all.mMaximum;
-        builder.mTree.mNodes.reserve( builder.mOrder.size() * 2 - 1 );
-        ( void )builder.Build( 0, builder.mOrder.size(), 0u, 0u );
+        builder.mTree.mNodes.resize( builder.mOrder.size() * 2 - 1 );
         builder.mTree.mHeader.mNodeCount = static_cast<u32>( builder.mTree.mNodes.size() );
+
+        const auto build{ [&]( tf::Subflow *tasks ) {
+            builder.Build( 0u, 0, builder.mOrder.size(), 0u, 0u, tasks );
+        } };
+
+        if ( auto *service{ threading::TaskService::GetPtr() }; service && service->IsInitialized() && builder.mOrder.size() > kLightsPerTask ) {
+            tf::Taskflow flow{ "Light tree" };
+            flow.emplace( [&]( tf::Subflow &tasks ) { build( &tasks ); } );
+            service->ExecuteTaskGraph( flow, true );
+        }
+        else {
+            build( nullptr );
+        }
+
         return eastl::move( builder.mTree );
     }
 

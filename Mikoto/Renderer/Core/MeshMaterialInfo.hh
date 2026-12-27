@@ -149,7 +149,7 @@ namespace mikoto::renderer {
 
         /** Surface detail ( MaterialSurfaceDetail ): height mapping and procedural tint. */
         core::float4 mHeightMapping{};
-        core::float4 mCheckerboardColorA{}; /**< RGB tint, enabled in W. */
+        core::float4 mCheckerboardColorA{}; /**< RGB tint, CheckerboardSettings::GetKind in W. */
         core::float4 mCheckerboardColorB{}; /**< RGB tint, world-space cell size in W. */
         core::float4 mCheckerboardOffset{}; /**< W: width of grid lines, 0 for a checkerboard. */
 

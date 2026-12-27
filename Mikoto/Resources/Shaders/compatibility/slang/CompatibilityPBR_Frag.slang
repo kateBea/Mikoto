@@ -122,7 +122,7 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
     if ( draw.CheckerboardColorA.w != 0.0 ) {
         base.rgb *= CheckerboardColor( input.WorldPosition, fwidth( input.WorldPosition ),
             cross( ddx( input.WorldPosition ), ddy( input.WorldPosition ) ),
-            draw.CheckerboardColorA.rgb, draw.CheckerboardColorB, draw.CheckerboardOffset );
+            draw.CheckerboardColorA, draw.CheckerboardColorB, draw.CheckerboardOffset );
     }
     float3 normal = SurfaceNormal( input );
     float3 packed = metallicRoughness.Sample( materialSampler, SurfaceUV( input, draw.UVSets.y ) ).rgb;

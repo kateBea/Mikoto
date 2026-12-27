@@ -128,11 +128,17 @@ namespace mikoto::material {
      *  meshes with the same material are scaled. */
     struct CheckerboardSettings {
         bool mEnabled{};
+        bool mHasSmallSquares{}; /**< cells in two shades of color A, divided by faint lines, beside the lines of color B */
         core::f32 mCellSize{ 1.0f };
         core::float3 mColorA{ 10.0f / 255.0f, 11.0f / 255.0f, 11.0f / 255.0f };   /**< #0A0B0B */
         core::float3 mColorB{ 105.0f / 255.0f, 117.0f / 255.0f, 125.0f / 255.0f }; /**< #69757D */
         core::float3 mOffset{};
         core::f32 mLineWidth{}; /**< in metres: lines of color B between fields of color A; 0 makes a checkerboard */
+
+        /** As shaders tell them apart: 0 without a pattern, 1 with one, 2 with small squares in it. */
+        MKT_NODISCARD constexpr auto GetKind() const -> core::f32 {
+            return mEnabled ? ( mHasSmallSquares ? 2.0f : 1.0f ) : 0.0f;
+        }
     };
 
     /**

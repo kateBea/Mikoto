@@ -485,6 +485,12 @@ namespace mikoto::asset {
         visit( material.mCoatNormalScale );
         visit( material.mOcclusionStrength );
         visit( material.mCheckerboard );
+
+        // Older cooks have anything there: it was an unused byte. Models never bring the pattern.
+        if constexpr ( !std::is_const_v<Material> ) {
+            material.mCheckerboard.mHasSmallSquares = false;
+        }
+
         visit( material.mFoliageWind );
         visit( material.mTextureBindings );
         visit( material.mColorGradient );

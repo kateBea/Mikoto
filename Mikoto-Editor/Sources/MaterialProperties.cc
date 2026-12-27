@@ -1174,6 +1174,57 @@ namespace mikoto::editor {
         return changed;
     }
 
+    // In the order of "material_checkerboard_patterns".
+    enum class CheckerboardPattern {
+        eSquares,
+        eLines,
+        eLinesAndSmallSquares,
+        eCount,
+    };
+
+    // What a pattern starts with, a floor that doesn't distract from what stands on it.
+    MKT_NODISCARD static auto MakeCheckerboard( const CheckerboardPattern pattern ) -> material::CheckerboardSettings {
+        switch ( pattern ) {
+            case CheckerboardPattern::eLines:
+                return material::CheckerboardSettings{
+                    .mColorA = core::float3{ 0.22f, 0.22f, 0.2244f },
+                    .mColorB = core::float3{ 0.13f, 0.13f, 0.1326f },
+                    .mLineWidth = 0.02f,
+                };
+            case CheckerboardPattern::eLinesAndSmallSquares:
+                return material::CheckerboardSettings{
+                    .mHasSmallSquares = true,
+                    .mColorA = core::float3{ 0.235f, 0.238f, 0.246f },
+                    .mColorB = core::float3{ 0.075f, 0.077f, 0.082f },
+                    .mLineWidth = 0.022f,
+                };
+            default:
+                return material::CheckerboardSettings{};
+        }
+    }
+
+    MKT_NODISCARD static auto GetCheckerboardPattern( const material::CheckerboardSettings &settings ) -> CheckerboardPattern {
+        if ( settings.mHasSmallSquares ) {
+            return CheckerboardPattern::eLinesAndSmallSquares;
+        }
+
+        return settings.mLineWidth > 0.0f ? CheckerboardPattern::eLines : CheckerboardPattern::eSquares;
+    }
+
+    // Colors that someone chose stay; those a pattern came with make way for the next one's.
+    static auto SetCheckerboardPattern( material::CheckerboardSettings &settings, const CheckerboardPattern pattern ) -> void {
+        const auto old{ MakeCheckerboard( GetCheckerboardPattern( settings ) ) };
+        const auto next{ MakeCheckerboard( pattern ) };
+
+        if ( settings.mColorA == old.mColorA && settings.mColorB == old.mColorB ) {
+            settings.mColorA = next.mColorA;
+            settings.mColorB = next.mColorB;
+        }
+
+        settings.mHasSmallSquares = next.mHasSmallSquares;
+        settings.mLineWidth = next.mLineWidth * settings.mCellSize;
+    }
+
     auto DrawSurfaceDetail( SurfaceMaterial &material ) -> bool {
         auto gradient{ material.GetColorGradient() };
         bool changed{ DrawColorGradient( gradient, GradientDomain::eSurface ) };
@@ -1197,6 +1248,14 @@ namespace mikoto::editor {
                 row( "material_checkerboard_enabled" );
                 edited |= imgui::widget::ToggleSwitch( "##CheckerboardEnabled", checker.mEnabled );
                 ImGui::BeginDisabled( !checker.mEnabled );
+                row( "material_checkerboard_pattern" );
+
+                if ( auto pattern{ static_cast<int>( GetCheckerboardPattern( checker ) ) };
+                     ImGui::Combo( "##CheckerboardPattern", &pattern, MKT_LOC( "material_checkerboard_patterns" ).c_str() ) ) {
+                    SetCheckerboardPattern( checker, static_cast<CheckerboardPattern>( pattern ) );
+                    edited = true;
+                }
+
                 row( "material_checkerboard_cell_size" );
                 edited |= DrawFloatProperty( "##CheckerboardCellSize", &checker.mCellSize, { 0.01f, 100.0f }, "%.2f", false );
                 row( "material_checkerboard_line_width" );

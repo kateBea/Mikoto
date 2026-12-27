@@ -202,6 +202,9 @@ namespace mikoto::renderer {
     // Shaders that were built before are ready within this time, and no other picture has to stand in for them.
     static constexpr std::chrono::milliseconds kStandInDelay{ 1000 };
 
+    // What is left of the clusters' memory for their pages while rays meet them, too.
+    static constexpr core::f32 kPageShareWithRays{ 0.5f };
+
     // How many frames a scene must have asked for the same features before their shaders are built.
     static constexpr core::u32 kSettleFrames{ 30 };
 
@@ -1278,11 +1281,15 @@ namespace mikoto::renderer {
         state.mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
 
         // Path tracing traces full meshes, unless rays meet clusters, and its guides must show the same surface.
-        const bool tracesFullMeshes{ state.mKey.mPathTracing && !( GetFrameRayTracing().mClustersEnabled && VirtualRayGeometry::IsSupported() ) };
+        const bool raysMeetClusters{ GetFrameRayTracing().mClustersEnabled && VirtualRayGeometry::IsSupported() };
+        const bool tracesFullMeshes{ state.mKey.mPathTracing && !raysMeetClusters };
         const auto [width, height]{ rhi::InferDimensions( state.mKey.mResolution ) };
         const core::f32 lodError{ tracesFullMeshes ? 0.0f : mSettings.mLodError };
         state.mGeometryManagement.SetLevelsOfDetail( lodError, core::uint2{ width, height }, mSettings.mView.mFreezeLods );
-        state.mGeometryManagement.SetClusterMemoryShare( mSettings.mClusterMemoryShare );
+
+        // Rays build structures of their own from the clusters, which take about as much again.
+        const bool isShared{ raysMeetClusters && ( state.mKey.mPathTracing || state.mRayTracingPass ) };
+        state.mGeometryManagement.SetClusterMemoryShare( isShared ? mSettings.mClusterMemoryShare * kPageShareWithRays : mSettings.mClusterMemoryShare );
         state.mWaterSimulation.GetRefraction().SetLodError( lodError );
         ApplyViewOptions();
     }

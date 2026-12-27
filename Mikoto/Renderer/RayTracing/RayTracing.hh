@@ -175,6 +175,12 @@ namespace mikoto::renderer {
         bool mPathAovsEnabled{};
 
         /**
+         * The picture starts over with every change. Otherwise, where the scene only gets finer ( clusters and textures
+         * that arrive ), the new detail fades into what is there. Set by renders to a file; not saved with the project.
+         */
+        bool mStartsOver{};
+
+        /**
          * Offline polish ( PathTracing_Pixel.slang ). The firefly clamp caps a camera sample's luminance:
          * at mFireflyClampNits, or at a multiple of its pixel's running mean. Caustics off regularizes
          * paths: after a rough bounce every surface is at least kCausticsOffRoughness rough. Adaptive

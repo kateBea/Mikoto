@@ -31,7 +31,7 @@
 #define MKT_PATH_COMPUTE 1
 #define MKT_INLINE_RAY_QUERIES 1
 
-#include "base/PathTracing_RayGeneration.slang"
+#include "base/PathTracing_RayGenCommon.slang"
 #include "base/Restir_Passes.slang"
 
 #define kRestirPassCandidates 0

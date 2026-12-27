@@ -165,6 +165,7 @@ namespace mikoto::renderer::d3d12 {
 
     private:
         // [Internal usage]
+        auto TakeBack() -> void;
         auto CreateBuffer( core::usize minimumSize ) -> StagingAllocation*;
         auto CreateSubAllocation( rhi::IBuffer* buffer ) -> GpuUploadAllocation*;
 

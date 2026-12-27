@@ -248,10 +248,30 @@ endif()
         return { .mSucceeded = built, .mOutput = output.c_str() };
     }
 
+    // MSBuild gives these a meaning of their own in a property's value: a folder named "15,000 lights" ends at its comma.
+    // https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild-special-characters
+    static constexpr std::string_view kMsBuildSpecialCharacters{ "%$@';,()*?" };
+
+    static auto EscapeForMsBuild( std::string_view text ) -> std::string {
+        std::string escaped{};
+
+        for ( const char character: text ) {
+            if ( kMsBuildSpecialCharacters.find( character ) != std::string_view::npos ) {
+                escaped += fmt::format( "%{:02X}", static_cast<core::u32>( character ) );
+            }
+            else {
+                escaped += character;
+            }
+        }
+
+        return escaped;
+    }
+
     // The C# project, built into the cache so the output path is known whatever the project says.
     static auto BuildCSharp( const std::filesystem::path &project, const std::filesystem::path &assembly ) -> ScriptBuildResult {
         std::string output{};
-        const bool built{ RunProcess( { kDotnet, "build", project.string(), "-c", kCSharpConfiguration, "-o", assembly.parent_path().string(), "-nologo", "-v", "q" }, output ) };
+        const auto folder{ EscapeForMsBuild( assembly.parent_path().string() ) };
+        const bool built{ RunProcess( { kDotnet, "build", project.string(), "-c", kCSharpConfiguration, "-o", folder, "-nologo", "-v", "q" }, output ) };
         return { .mSucceeded = built, .mOutput = output.c_str() };
     }
 

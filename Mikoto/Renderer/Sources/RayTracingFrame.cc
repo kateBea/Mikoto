@@ -326,7 +326,7 @@ namespace mikoto::renderer {
         mFrameConstants.mMaterialSampler = context.GetSampler( mMaterialSampler );
         mFrameConstants.mAtmosphereSampler = context.GetSampler( mAtmosphereSampler );
         mFrameConstants.mScene = context.GetRayScene( mSceneAccelerationStructure );
-        mFrameConstants.mClusterDetail = mGeometry ? core::float4{ mGeometry->GetAllowedError(), 0.0f, 0.0f } : core::float4{};
+        mFrameConstants.mClusterDetail = mGeometry ? core::float4{ mGeometry->GetAllowedError() * mGeometry->GetClusterErrorScale(), 0.0f, 0.0f } : core::float4{};
         for ( usize table{}; table < mOpenPbrTables.mTables.size(); ++table ) {
             mFrameConstants.mOpenPbrTables[table] = context.GetSRV( mOpenPbrTables.mTables[table] );
         }
@@ -367,7 +367,7 @@ namespace mikoto::renderer {
             adaptive ? mConfiguration.mAdaptiveSamplingThreshold : 0.0f,
             mTracePassUsesPathTracing && !mConfiguration.mCausticsEnabled ? kCausticsOffRoughness : 0.0f,
         };
-        mFrameConstants.mSamplingImages = glm::uvec4{ adaptive ? context.GetUAV( mSampleStatistics ) : 0u, 0u, 0u, 0u };
+        mFrameConstants.mSamplingImages = glm::uvec4{ adaptive ? context.GetUAV( mSampleStatistics ) : 0u, progressive ? mFadedSamples : 0u, 0u, 0u };
         mFrameConstants.mShadowCatcher = glm::vec4{ mTracePassUsesPathTracing && mConfiguration.mShadowCatcherEnabled ? 1.0f : 0.0f,
             mConfiguration.mShadowCatcherHeight, 0.0f, 0.0f };
         mFrameConstants.mOptions = glm::uvec4{ mTracePassWritesFrame ? 0u : mAccumulatedRadianceSamples, TracesDirectLight( mConfiguration ) && !SamplesLamps() ? mConfiguration.mShadowSamplesPerFrame : 0u,

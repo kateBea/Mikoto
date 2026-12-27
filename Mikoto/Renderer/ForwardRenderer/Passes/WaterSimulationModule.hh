@@ -155,6 +155,9 @@ namespace mikoto::renderer {
         /** Whether the world has water at all; GetPlanes is this frame's only once the simulation prepared. */
         MKT_NODISCARD auto HasWater() const -> bool;
 
+        /** Whether the lens may be under water in this frame; known once the simulation prepared. */
+        MKT_NODISCARD auto IsCameraUnderwater() const -> bool;
+
         ~WaterSimulationModule() override;
 
     private:
@@ -193,8 +196,6 @@ namespace mikoto::renderer {
         auto EmitWakeSources( core::f64 time ) -> void;
         /** Writes every river's strip again when one of them changed. */
         auto UpdateRiverStrips( TransferContext &ctx, FGBufferHandle target ) -> void;
-
-        MKT_NODISCARD auto IsCameraUnderwater() const -> bool;
 
     private:
         BufferUploadBatch mUploads{};

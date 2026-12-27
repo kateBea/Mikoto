@@ -46,6 +46,17 @@ namespace mikoto::filesystem {
         return OpenFile( path, false );
     }
 
+    auto FileService::ReadFile( const Path& path ) const -> FileHandle {
+        MKT_BEGIN_PROFILER();
+
+        try {
+            return FileHandle::New( path );
+        } catch ( const std::exception& error ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot read file '{}': {}", path.GetC_Str(), error.what() );
+            return FileHandle{};
+        }
+    }
+
     auto FileService::CreateNewFile( eastl::string_view path ) -> FileHandle {
         MKT_BEGIN_PROFILER();
         return CreateNewFile( Path{ path } );

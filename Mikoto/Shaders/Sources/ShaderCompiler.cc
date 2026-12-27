@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <chrono>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -35,19 +36,23 @@
 #include <Core/String.hh>
 #include <Core/Types.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Shaders/ShaderCompiler.hh>
 
 namespace mikoto::shaders {
 
     using namespace mikoto::core;
 
-    // Upper bound on pooled compiler contexts, whatever the hardware concurrency.
-    static constexpr usize kMaxCompilerContexts{ 15 };
+    // Upper bound on pooled compiler contexts, whatever the hardware concurrency. An idle one takes 175 MB, and the
+    // path tracer's shaders need more than a gigabyte while they compile.
+    static constexpr usize kMaxCompilerContexts{ 8 };
 
-    // Hex digits for the session digest.
-    static constexpr char kHexDigits[]{ "0123456789abcdef" };
-    static constexpr u32 kNibbleBits{ 4 };
-    static constexpr u32 kNibbleMask{ 0xF };
+    // Starting one takes up to a second, so they stay for the next shaders of a build.
+    static constexpr std::chrono::seconds kIdleTime{ 2 };
+
+    // Part of every target's key. Raise it when SessionConfiguration::Build changes what all sessions have in common.
+    static constexpr u32 kConfigurationVersion{ 1 };
 
     static auto GetSlangTarget( ShaderTarget target ) -> SlangCompileTarget {
         switch ( target ) {
@@ -92,26 +97,17 @@ namespace mikoto::shaders {
         return diagnostics ? eastl::string{ static_cast<const char *>( diagnostics->getBufferPointer() ) } : eastl::string{ fallback };
     }
 
-    // Text naming every field of a target, used to find its session in a context.
-    static auto GetConfigurationText( const ShaderTargetDescription &target ) -> eastl::string {
-        eastl::string text{ string::Format( "{}|{}|{}|{}|{}|{}", static_cast<u32>( target.mTarget ), target.mProfile.c_str(),
-            static_cast<u32>( target.mOptimization ), static_cast<u32>( target.mDebugInfo ), target.mPreciseFloatingPoint, target.mEmitSpirvDirectly ) };
-
-        for ( const auto &macro: target.mMacros ) {
+    static auto AppendConfiguration( eastl::string &text, const eastl::vector<ShaderMacro> &macros, const eastl::vector<eastl::string> &searchPaths ) -> void {
+        for ( const auto &macro: macros ) {
             text += string::Format( "|{}={}", macro.mName.c_str(), macro.mValue.c_str() );
         }
 
-        for ( const auto &path: target.mSearchPaths ) {
+        for ( const auto &path: searchPaths ) {
             text += string::Format( "|{}", path.c_str() );
         }
-
-        return text;
     }
 
-    /** The configuration a Slang session was created from. Slang reads it during
-     * createSession only, but the storage stays with the session so a digest of the
-     * same description can be taken later.
-     */
+    /** What a Slang session is created from. Slang reads it during createSession only. */
     struct SessionConfiguration {
         eastl::string mProfile{};
         slang::TargetDesc mTarget{};
@@ -172,59 +168,29 @@ namespace mikoto::shaders {
     };
 
     struct ShaderCompiler::Context {
-        struct Session {
-            eastl::string mConfiguration{};
-            eastl::unique_ptr<SessionConfiguration> mDescription{};
-            Slang::ComPtr<slang::ISession> mSession{};
-        };
-
-        // Sessions are released before the global session they were created from.
         Slang::ComPtr<slang::IGlobalSession> mGlobal{};
-        eastl::vector<Session> mSessions{};
+        std::chrono::steady_clock::time_point mReleased{};
 
         // Reserved by the pool mutex; only the pool clears it.
         bool mInUse{};
 
-        auto Prepare() -> void {
+        // One per shader: a session keeps all it compiles, and shaders that include their files share nothing in it. It
+        // takes a millisecond, and reads files that were edited meanwhile again.
+        auto CreateSession( const ShaderTargetDescription &target, const ShaderCompilerDescription &compiler ) -> Slang::ComPtr<slang::ISession> {
             if ( !mGlobal && SLANG_FAILED( slang::createGlobalSession( mGlobal.writeRef() ) ) ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot create the Slang global session." );
             }
-        }
 
-        auto GetSession( const ShaderTargetDescription &target, const ShaderCompilerDescription &compiler ) -> Session & {
-            Prepare();
+            SessionConfiguration configuration{};
+            configuration.Build( *mGlobal, target, compiler );
 
-            const auto configuration{ GetConfigurationText( target ) };
-            const auto found{ eastl::find_if( mSessions.begin(), mSessions.end(), [&]( const Session &session ) {
-                return session.mConfiguration == configuration;
-            } ) };
+            Slang::ComPtr<slang::ISession> session{};
 
-            if ( found != mSessions.end() ) {
-                return *found;
-            }
-
-            mSessions.push_back( CreateSession( target, compiler ) );
-            mSessions.back().mConfiguration = configuration;
-            return mSessions.back();
-        }
-
-        // One that knows no file yet and belongs to the caller.
-        auto CreateSession( const ShaderTargetDescription &target, const ShaderCompilerDescription &compiler ) -> Session {
-            Prepare();
-
-            Session session{ .mDescription = eastl::make_unique<SessionConfiguration>() };
-            session.mDescription->Build( *mGlobal, target, compiler );
-
-            if ( SLANG_FAILED( mGlobal->createSession( session.mDescription->mSession, session.mSession.writeRef() ) ) ) {
+            if ( SLANG_FAILED( mGlobal->createSession( configuration.mSession, session.writeRef() ) ) ) {
                 MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot create a Slang session for profile '{}'.", target.mProfile.c_str() ) );
             }
 
             return session;
-        }
-
-        auto ReleaseResources() noexcept -> void {
-            mSessions.clear();
-            mGlobal = nullptr;
         }
     };
 
@@ -330,7 +296,8 @@ namespace mikoto::shaders {
     auto ShaderCompiler::Initialize() -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        const auto hardware{ static_cast<usize>( std::thread::hardware_concurrency() ) };
+        // Two threads share a core, and a second compiler on it is hardly faster.
+        const auto hardware{ static_cast<usize>( std::thread::hardware_concurrency() / 2 ) };
         const auto requested{ mDescription.mMaxContexts ? mDescription.mMaxContexts : hardware };
 
         const std::lock_guard lock{ mMutex };
@@ -360,7 +327,7 @@ namespace mikoto::shaders {
             } );
         }
 
-        // Sessions before their global sessions, then the process-wide state.
+        // The global sessions, then the process-wide state.
         mContexts.clear();
         slang::shutdown();
 
@@ -407,6 +374,7 @@ namespace mikoto::shaders {
         const std::lock_guard lock{ mMutex };
 
         context.mInUse = false;
+        context.mReleased = std::chrono::steady_clock::now();
         mAvailable.notify_all();
     }
 
@@ -422,9 +390,11 @@ namespace mikoto::shaders {
                 return;
             }
 
+            const auto now{ std::chrono::steady_clock::now() };
+
             // Reserve each idle context while it is destroyed outside the mutex.
             for ( const auto &context: mContexts ) {
-                if ( !context->mInUse && context->mGlobal ) {
+                if ( !context->mInUse && context->mGlobal && now - context->mReleased > kIdleTime ) {
                     context->mInUse = true;
                     idle.push_back( context.get() );
                 }
@@ -432,32 +402,23 @@ namespace mikoto::shaders {
         }
 
         for ( auto *context: idle ) {
-            context->ReleaseResources();
+            context->mGlobal = nullptr;
             Release( *context );
+        }
+
+        // What they freed would stay with the process.
+        if ( !idle.empty() ) {
+            memory::ReturnFreeMemory();
         }
     }
 
-    auto ShaderCompiler::GetTargetKey( const ShaderTargetDescription &target ) -> eastl::string {
-        MKT_BEGIN_PROFILER();
+    // Without a compiler: a start that finds every shader in the cache never needs one.
+    auto ShaderCompiler::GetTargetKey( const ShaderTargetDescription &target ) const -> eastl::string {
+        auto key{ string::Format( "{}|{}|{}|{}|{}|{}|{}|{}", spGetBuildTagString(), kConfigurationVersion, static_cast<u32>( target.mTarget ), target.mProfile.c_str(),
+            static_cast<u32>( target.mOptimization ), static_cast<u32>( target.mDebugInfo ), target.mPreciseFloatingPoint, target.mEmitSpirvDirectly ) };
 
-        auto lease{ Acquire() };
-        auto &context{ lease.GetContext() };
-        auto &session{ context.GetSession( target, mDescription ) };
-
-        Slang::ComPtr<slang::IBlob> digest{};
-
-        if ( SLANG_FAILED( context.mGlobal->getSessionDescDigest( &session.mDescription->mSession, digest.writeRef() ) ) || !digest ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot fingerprint the shader compiler configuration." );
-        }
-
-        eastl::string key{ context.mGlobal->getBuildTagString() };
-        const auto *bytes{ static_cast<const u8 *>( digest->getBufferPointer() ) };
-
-        for ( usize i{}; i < digest->getBufferSize(); ++i ) {
-            key += kHexDigits[bytes[i] >> kNibbleBits];
-            key += kHexDigits[bytes[i] & kNibbleMask];
-        }
-
+        AppendConfiguration( key, mDescription.mMacros, mDescription.mSearchPaths );
+        AppendConfiguration( key, target.mMacros, target.mSearchPaths );
         return key;
     }
 
@@ -661,9 +622,8 @@ namespace mikoto::shaders {
         const auto source{ GetSourcePath( request ) };
         auto lease{ Acquire() };
         auto &context{ lease.GetContext() };
-        auto own{ context.CreateSession( request.mTarget, mDescription ) };
-        auto &session{ *own.mSession };
-        const auto module{ LoadModule( session, source ) };
+        const auto session{ context.CreateSession( request.mTarget, mDescription ) };
+        const auto module{ LoadModule( *session, source ) };
 
         Slang::ComPtr<slang::IBlob> diagnostics{};
         auto *program{ module->getLayout( 0, diagnostics.writeRef() ) };
@@ -672,7 +632,7 @@ namespace mikoto::shaders {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}': {}", source.generic_string(), GetDiagnostics( diagnostics, "it has no layout." ).c_str() ) );
         }
 
-        ShaderReflection reflection{ .mDependencies = CollectDependencies( session, *module, source ) };
+        ShaderReflection reflection{ .mDependencies = CollectDependencies( *session, *module, source ) };
 
         for ( SlangInt32 index{}; index < module->getDefinedEntryPointCount(); ++index ) {
             Slang::ComPtr<slang::IEntryPoint> entry{};
@@ -718,15 +678,8 @@ namespace mikoto::shaders {
         auto lease{ Acquire() };
         auto &context{ lease.GetContext() };
 
-        // Goes before the lease does.
-        Context::Session own{};
-
-        if ( request.mFresh ) {
-            own = context.CreateSession( request.mTarget, mDescription );
-        }
-
-        auto &session{ *( request.mFresh ? own : context.GetSession( request.mTarget, mDescription ) ).mSession };
-        const auto module{ LoadModule( session, source ) };
+        const auto session{ context.CreateSession( request.mTarget, mDescription ) };
+        const auto module{ LoadModule( *session, source ) };
         Slang::ComPtr<slang::IBlob> diagnostics{};
 
         Slang::ComPtr<slang::IEntryPoint> entry{};
@@ -742,7 +695,7 @@ namespace mikoto::shaders {
         Slang::ComPtr<slang::IBlob> code{};
 
         const bool compiled{
-            SLANG_SUCCEEDED( session.createCompositeComponentType( components, std::size( components ), program.writeRef(), diagnostics.writeRef() ) ) &&
+            SLANG_SUCCEEDED( session->createCompositeComponentType( components, std::size( components ), program.writeRef(), diagnostics.writeRef() ) ) &&
             SLANG_SUCCEEDED( program->link( linked.writeRef(), diagnostics.writeRef() ) ) &&
             SLANG_SUCCEEDED( linked->getEntryPointCode( 0, 0, code.writeRef(), diagnostics.writeRef() ) ) && code
         };
@@ -757,7 +710,7 @@ namespace mikoto::shaders {
             .mCode{ bytes, bytes + code->getBufferSize() },
             .mTarget = request.mTarget.mTarget,
             .mEntryPoint = request.mEntryPoint,
-            .mDependencies = CollectDependencies( session, *module, source ),
+            .mDependencies = CollectDependencies( *session, *module, source ),
         };
     }
 }// namespace mikoto::shaders

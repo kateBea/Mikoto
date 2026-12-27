@@ -233,7 +233,7 @@ namespace mikoto::renderer {
         if ( hasMeshes ) {
             CollectMeshes( *scene );
             inputs = mTracedMeshes.mTables;
-            Hash( inputs.mHash, mTracedMeshes.mSceneHash );
+            Hash( inputs.mHash, mTracedMeshes.mContentHash );
             Hash( inputs.mTopologyHash, mTracedMeshes.mTopologyHash );
             Hash( inputs.mLightingHash, mTracedMeshes.mLightingHash );
         }
@@ -246,7 +246,7 @@ namespace mikoto::renderer {
         Hash( inputs.mHash, mConfiguration.mPathTracingEnabled );
         mSharedRay->mAreEmittersSampled |= SamplesEmitters( mConfiguration );
         Hash( inputs.mHash, mSharedRay->mAreEmittersSampled );
-        Hash( inputs.mHash, inputs.mEnvironmentIndex );
+        Hash( inputs.mHash, environment.GetPtr() );
         Hash( inputs.mHash, inputs.mCubeEnvironment );
         Hash( inputs.mHash, mViewEffects.mControl.x );
         if ( mViewEffects.mControl.x != 0 ) {
@@ -263,9 +263,6 @@ namespace mikoto::renderer {
         // total vertex count stays the same. Include correspondence in the cache key.
         Hash( inputs.mHash, inputs.mTopologyHash );
 
-        // Arena repacking moves static meshes: their instance records hold the old offsets.
-        Hash( inputs.mHash, mGeometry ? mGeometry->GetGeometryLayoutRevision() : u64{} );
-
         // Lighting changes need responsive histories, not new vertex/index data.
         Hash( inputs.mLightingHash, scene );
         Hash( inputs.mLightingHash, mViewEffects.mBackground.w );
@@ -279,9 +276,31 @@ namespace mikoto::renderer {
             mLightingRevision = inputs.mLightingHash;
         }
 
-        for ( const auto &texture: inputs.mTextures ) {
-            Hash( inputs.mHash, texture.GetPtr() );
+        // The meshes' textures come first ( TracedMeshes::mTables ). They and the meshes get finer as they are streamed,
+        // which packs the scene anew but shows no other one.
+        const auto streamed{ hasMeshes ? mTracedMeshes.mTables.mTextures.size() : 0 };
+
+        for ( auto index{ streamed }; index < inputs.mTextures.size(); ++index ) {
+            Hash( inputs.mHash, inputs.mTextures[index].GetPtr() );
         }
+
+        const auto content{ inputs.mHash };
+
+        // These are numbered after the meshes' textures, so their places change while those arrive.
+        Hash( inputs.mHash, inputs.mEnvironmentIndex );
+
+        for ( const auto &surface: inputs.mSurfaces ) {
+            Hash( inputs.mHash, surface.mMaterial );
+        }
+
+        for ( usize index{}; index < streamed; ++index ) {
+            Hash( inputs.mHash, inputs.mTextures[index].GetPtr() );
+        }
+
+        Hash( inputs.mHash, mTracedMeshes.mSceneHash );
+
+        // Arena repacking moves static meshes: their instance records hold the old offsets.
+        Hash( inputs.mHash, mGeometry ? mGeometry->GetGeometryLayoutRevision() : u64{} );
 
         TakeOpacityMicromaps();
 
@@ -385,7 +404,14 @@ namespace mikoto::renderer {
         mTopologyHash = inputs.mTopologyHash;
         mDenoiserScene = scene;
 
-        ResetAccumulation();
+        if ( content == mContentHash ) {
+            RefineAccumulation();
+        }
+        else {
+            ResetAccumulation();
+        }
+
+        mContentHash = content;
     }
 
     auto RayTracingModule::CollectEnvironment( const TextureHandle &environment, SceneInputs &inputs ) const -> void {
@@ -498,7 +524,7 @@ namespace mikoto::renderer {
             Hash( inputs.mHash, surface.mColumns );
             Hash( inputs.mHash, surface.mRows );
             Hash( inputs.mHash, surface.mTransform );
-            Hash( inputs.mHash, surface.mMaterial );
+            Hash( inputs.mHash, GetLastingRecord( surface.mMaterial ) );
             Hash( inputs.mHash, surface.mHasHoles );
             Hash( inputs.mHash, surface.mIsTubes );
 

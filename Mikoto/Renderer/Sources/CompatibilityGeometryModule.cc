@@ -113,7 +113,7 @@ namespace mikoto::renderer {
         core::float4 mUVTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
         core::uint4 mUVSets{};// Base colour, metalness-roughness, normal and occlusion maps.
         core::uint4 mMaterial{};// Emission UV set, side flags, material::SurfaceModel, sRGB flags.
-        core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
+        core::float4 mCheckerboardColorA{};// RGB tint, CheckerboardSettings::GetKind in W.
         core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
         core::float4 mCheckerboardOffset{};// line width in W
         core::float4 mLayers{ kDefaultDielectricF0, kDefaultDielectricF0, 0.0f, 0.0f };// dielectric F0, coat F0, coat_weight, coat_roughness.
@@ -152,7 +152,7 @@ namespace mikoto::renderer {
         constants.mObject.z = core::as<core::u32>( surface->GetAlphaMode() );
         constants.mEmission = core::float4{ material::GetOpenPbrEmissionRadiance( parameters ), surface->GetOcclusionStrength() };
         constants.mUVTransform = surface->GetUvTransform();
-        constants.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
+        constants.mCheckerboardColorA = { checker.mColorA, checker.GetKind() };
         constants.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
         constants.mCheckerboardOffset = { checker.mOffset, checker.mLineWidth };
         constants.mUVSets = {

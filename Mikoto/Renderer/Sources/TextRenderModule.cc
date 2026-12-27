@@ -119,8 +119,8 @@ namespace mikoto::renderer {
             .DepthAttachment( depth, FGResourceAccess::eRead )
             .RunsWhen( [this, &water] { return HasText() && water.HasWater(); } )
             .Executes( [this, &water, color, depth]( RasterContext &context, Blackboard &blackboard ) {
-                // Without water in the view nothing copied the scene, and nothing reads the copy.
-                if ( !water.GetPlanes().empty() ) {
+                // From above, reflections would take the text for a part of what is behind it, since it has no depth.
+                if ( !water.GetPlanes().empty() && water.IsCameraUnderwater() ) {
                     DrawWorldText( context, blackboard, color, depth );
                 }
             } ) );

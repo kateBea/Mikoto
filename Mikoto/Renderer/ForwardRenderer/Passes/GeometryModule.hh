@@ -439,6 +439,9 @@ namespace mikoto::renderer {
         /** What a surface may be off by in this view: x times its distance from the camera, plus y. */
         MKT_NODISCARD auto GetAllowedError() const -> core::float2;
 
+        /** How many times more than that clusters may be off, for want of memory ( VirtualGeometryStatistics::mErrorScale ). */
+        MKT_NODISCARD auto GetClusterErrorScale() const -> core::f32;
+
         /** Instance slot of @p entity in the world geometry, or kGeometryInvalidIndex. */
         MKT_NODISCARD auto FindInstanceSlot( entt::entity entity ) const -> core::u32;
 

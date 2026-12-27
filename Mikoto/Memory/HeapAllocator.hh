@@ -93,6 +93,9 @@ namespace mikoto::memory {
     MKT_NODISCARD auto GetThreadAllocationStatistics() noexcept -> ThreadAllocationStatistics;
     MKT_NODISCARD auto GetCurrentAllocationCategory() noexcept -> core::u32;
 
+    /** Gives memory that is freed, but still kept for later allocations, back to the system. Takes a while: after large work. */
+    auto ReturnFreeMemory() noexcept -> void;
+
     // Attribution follows allocation lifetime, not scope lifetime: a block freed
     // on another thread is charged back to its original category. Names are
     // copied into bounded process-lifetime storage, including temporary names.

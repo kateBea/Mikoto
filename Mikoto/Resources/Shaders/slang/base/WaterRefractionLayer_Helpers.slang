@@ -20,6 +20,9 @@
 
 static const uint kWaterRefractionBottomRefinements = 3;
 
+// How much higher than the last guess the bed may lie at the next one: metres, and a share of the depth.
+static const float2 kWaterRefractionBedRise = float2( .02, .1 );
+
 // NVIDIA's Vertex Texture Fetch Water SDK, "Refraction map", renders only
 // submerged geometry into its background:
 // https://developer.download.nvidia.com/SDK/9.5/Samples/DEMOS/Direct3D9/src/VertexTextureFetchWater/docs/VertexTextureFetchWater.pdf#page=10
@@ -46,10 +49,11 @@ float3 WaterLayerTransmission( Texture2D background, Texture2D depth, CameraInfo
     depthBelow = original.mBottomCoverage > 0 ? max( dot( position - original.mBottom, up ), 0.0 ) : surface.mBounds.z;
     bottom = position - up * depthBelow;
     float2 uv = origin;
+    bool isHidden = false;
 
     // Intersect Snell's ray with a locally horizontal bed, then resample its
     // elevation. A flat floor converges in one step; a bounded refinement handles
-    // the beach slope. The optical path and radiance always use the same bottom.
+    // the beach slope. The optical path and radiance use the same bottom.
     for ( uint step = 0; step < kWaterRefractionBottomRefinements; ++step ) {
         float distance = min( depthBelow / max( -dot( direction, up ), .05 ), surface.mScreenSpace.x );
         float3 target = position + direction * distance;
@@ -66,12 +70,21 @@ float3 WaterLayerTransmission( Texture2D background, Texture2D depth, CameraInfo
             // arbitrary screen color or switch to a different distortion model.
             break;
         }
+        // Much higher than the bed is something that stands in the water, and this ray passes behind it. Taking it
+        // would show a torn copy beside the thing itself. The bed there is hidden: it lends its colour from the last
+        // guess, but the ray's way through the water is its own, or the place would be tinted as a longer one.
+        float nextDepth = max( dot( position - next.mBottom, up ), 0.0 );
+        if ( original.mBottomCoverage > 0 && nextDepth < depthBelow * ( 1 - kWaterRefractionBedRise.y ) - kWaterRefractionBedRise.x ) {
+            bottom = target;
+            isHidden = true;
+            break;
+        }
         uv = candidate;
         sample = next;
         bottom = sample.mBottom;
-        depthBelow = max( dot( position - bottom, up ), 0.0 );
+        depthBelow = nextDepth;
     }
-    if ( sample.mBottomCoverage > 0 ) {
+    if ( sample.mBottomCoverage > 0 && !isHidden ) {
         bottom = sample.mBottom;
     }
     if ( ( surface.mGeometry.w & kWaterDepthRefraction ) != 0 ) {

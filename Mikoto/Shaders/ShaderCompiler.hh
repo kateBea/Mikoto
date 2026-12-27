@@ -69,9 +69,7 @@ namespace mikoto::shaders {
         MKT_NODISCARD auto operator==( const ShaderMacro & ) const -> bool = default;
     };
 
-    /** Everything that shapes generated code apart from the source itself. Requests with
-     * equal descriptions share one compilation session.
-     */
+    /** Everything that shapes generated code apart from the source itself. */
     struct ShaderTargetDescription {
         ShaderTarget mTarget{ ShaderTarget::eSPIRV };
 
@@ -101,9 +99,6 @@ namespace mikoto::shaders {
         eastl::string mSourcePath{};
         eastl::string mEntryPoint{ "main" };
         ShaderTargetDescription mTarget{};
-
-        /** Reads every file again. A session remembers what it loaded, which is wrong for files that are being edited. */
-        bool mFresh{};
     };
 
     /** The compiled code and the files it came from. */
@@ -141,7 +136,7 @@ namespace mikoto::shaders {
         auto Shutdown() -> void override;
         auto Initialize() -> void override;
 
-        /** Destroys idle compiler contexts; they are recreated on demand. */
+        /** Destroys the compiler contexts that have been idle for a while; they are recreated on demand. */
         auto ReleaseIdleContexts() -> void;
 
         /** Compiles one entry point. Throws with the compiler's diagnostics on failure. */
@@ -154,10 +149,10 @@ namespace mikoto::shaders {
          */
         MKT_NODISCARD auto Reflect( const ShaderCompileRequest &request ) -> ShaderReflection;
 
-        /** Fingerprint of the compiler build and of the session a target maps to. Code
-         * caches include it so a compiler update or a changed option invalidates them.
+        /** Names the compiler build and all that a target compiles with. Code caches include it so a
+         * compiler update or a changed option invalidates them. Starts no compiler.
          */
-        MKT_NODISCARD auto GetTargetKey( const ShaderTargetDescription &target ) -> eastl::string;
+        MKT_NODISCARD auto GetTargetKey( const ShaderTargetDescription &target ) const -> eastl::string;
 
         ~ShaderCompiler() override;
 

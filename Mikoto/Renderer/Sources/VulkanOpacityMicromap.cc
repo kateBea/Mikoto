@@ -16,6 +16,8 @@
 
 #include <Core/Exception.hh>
 
+#include <Memory/Allocator.hh>
+
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
 #include <Renderer/Rhi/Vulkan/VulkanOpacityMicromap.hh>
 
@@ -25,6 +27,10 @@ namespace mikoto::renderer::vulkan {
 
     // Upload buffers cannot be empty; a geometry with only special indices still has its indices.
     static constexpr usize kMinimumUploadBytes{ 16 };
+
+    // Where the inputs of a build may start.
+    // https://docs.vulkan.org/refpages/latest/refpages/source/VkMicromapBuildInfoEXT.html
+    static constexpr usize kInputAlignment{ 256 };
 
     OpacityMicromap::OpacityMicromap( const OpacityMicromapCreateDescription &description )
         : mCreationDescription{ description } {
@@ -78,17 +84,22 @@ namespace mikoto::renderer::vulkan {
         ++usage->count;
     }
 
+    // The first aligned place in a buffer.
+    MKT_NODISCARD static auto GetInputAddress( BufferHandle buffer ) -> DeviceAddress {
+        return memory::AlignUp( buffer->GetGpuDeviceAddress(), DeviceAddress{ kInputAlignment } );
+    }
+
     auto OpacityMicromap::Upload( const eastl::string_view name, const void *data, const usize size, const BufferUsageFlags usage ) -> BufferHandle {
         auto buffer{ mDevice->CreateBuffer( BufferCreateDescription{}
             .SetName( name )
-            .SetByteSize( eastl::max( size, kMinimumUploadBytes ) )
+            .SetByteSize( eastl::max( size, kMinimumUploadBytes ) + kInputAlignment )
             .SetHeapType( HeapType::eUpload )
             .SetResourceType( ResourceType::eRawBuffer_SRV )
             .SetBufferUsage( usage ) ) };
 
         if ( size ) {
             auto uploadCommands{ mDevice->CreateCommandList( QueueType::eTransfer ) };
-            uploadCommands->Write( buffer.GetPtr(), data, size );
+            uploadCommands->Write( buffer.GetPtr(), GetInputAddress( buffer ) - buffer->GetGpuDeviceAddress(), data, size );
         }
 
         return buffer;
@@ -101,7 +112,7 @@ namespace mikoto::renderer::vulkan {
 
         // The geometry's per-triangle indices are an acceleration-structure build input.
         mIndexBuffer = Upload( "Opacity Micromap Indices", indices.data(), indices.size() * sizeof( i32 ), BufferUsageFlagsBits::AccelStructureBuildInput );
-        mIndexAddress = mIndexBuffer->GetGpuDeviceAddress();
+        mIndexAddress = GetInputAddress( mIndexBuffer );
 
         if ( micromaps.empty() ) {
             mIsBuildRecorded = true;
@@ -131,8 +142,8 @@ namespace mikoto::renderer::vulkan {
         mBuildInfo.mode = VK_BUILD_MICROMAP_MODE_BUILD_EXT;
         mBuildInfo.usageCountsCount = as<u32>( mUsageCounts.size() );
         mBuildInfo.pUsageCounts = mUsageCounts.data();
-        mBuildInfo.data.deviceAddress = mStateBuffer->GetGpuDeviceAddress();
-        mBuildInfo.triangleArray.deviceAddress = mTriangleBuffer->GetGpuDeviceAddress();
+        mBuildInfo.data.deviceAddress = GetInputAddress( mStateBuffer );
+        mBuildInfo.triangleArray.deviceAddress = GetInputAddress( mTriangleBuffer );
         mBuildInfo.triangleArrayStride = sizeof( VkMicromapTriangleEXT );
 
         VkMicromapBuildSizesInfoEXT sizes{ VK_STRUCTURE_TYPE_MICROMAP_BUILD_SIZES_INFO_EXT };

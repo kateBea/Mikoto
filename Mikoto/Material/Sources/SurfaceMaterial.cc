@@ -991,6 +991,11 @@ namespace mikoto::material {
         surface["Checkerboard"]["ColorB"] = WriteFloat3( mCheckerboard.mColorB );
         surface["Checkerboard"]["Offset"] = WriteFloat3( mCheckerboard.mOffset );
         surface["Checkerboard"]["LineWidth"] = mCheckerboard.mLineWidth;
+
+        if ( mCheckerboard.mHasSmallSquares ) {
+            surface["Checkerboard"]["SmallSquares"] = true;
+        }
+
         surface["FoliageWind"]["Enabled"] = mFoliageWind.mEnabled;
         surface["FoliageWind"]["Height"] = mFoliageWind.mHeight;
         surface["FoliageWind"]["RootHeight"] = mFoliageWind.mRootHeight;
@@ -1110,6 +1115,7 @@ namespace mikoto::material {
                 ReadFloat3( checker["ColorB"], value.mColorB );
                 ReadFloat3( checker["Offset"], value.mOffset );
                 value.mLineWidth = checker["LineWidth"].as<f32>( value.mLineWidth );
+                value.mHasSmallSquares = checker["SmallSquares"].as<bool>( false );
                 SetCheckerboard( value );
             }
 

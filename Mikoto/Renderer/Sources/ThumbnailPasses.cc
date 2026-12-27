@@ -1051,6 +1051,7 @@ namespace mikoto::renderer {
             .PushShader( "ThumbnailPrefilter_Frag.slang", FGStageType::ePixel ) );
 
         graph.AddTask( FGTask::Raster( "Preview.Prefilter" )
+            .Reads( mSceneBuffer )
             .Reads( source )
             .ColorAttachment( mPrefilter )
             .Executes( [this, source]( RasterContext& context, core::Blackboard& ) {
@@ -1083,10 +1084,14 @@ namespace mikoto::renderer {
     auto ThumbnailPasses::ParametersFor( RasterContext& context, core::u32 mode ) const -> Parameters {
         Parameters parameters{};
         parameters.mScene = context.GetAddress( mSceneBuffer );
-        parameters.mDraws = context.GetAddress( mDrawBuffer );
         parameters.mSampler = context.GetSampler( mSampler );
         parameters.mClampSampler = context.GetSampler( mClampSampler );
         parameters.mMode = mode;
+
+        // Passes over the whole picture draw no meshes.
+        if ( mode == 0 || mode == 1 ) {
+            parameters.mDraws = context.GetAddress( mDrawBuffer );
+        }
 
         if ( mode == 0 || mode == 2 ) {
             parameters.mPrefilter = context.GetSRV( mPrefilter );

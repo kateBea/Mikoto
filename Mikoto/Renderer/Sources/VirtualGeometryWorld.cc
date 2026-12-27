@@ -53,6 +53,9 @@ namespace mikoto::renderer {
     static constexpr f32 kCoarsest{ 16.0f };
     static constexpr f32 kRoomyShare{ 0.85f };
 
+    // Frames between two looks at how much of the pool is in use.
+    static constexpr u64 kCountInterval{ 16 };
+
     static auto GetStorageDescription( const eastl::string_view name ) -> rhi::BufferCreateDescription {
         return rhi::BufferCreateDescription{}
             .SetName( name )
@@ -181,7 +184,9 @@ namespace mikoto::renderer {
             return;
         }
 
-        const auto &wanted{ mMeshes[mesh] };
+        auto &wanted{ mMeshes[mesh] };
+        wanted.mAllowedError = error;
+        wanted.mLastDetail = mFrame;
 
         for ( u32 local{}; local < wanted.mSource->GetGroups().size(); ++local ) {
             const auto index{ wanted.mFirstGroup + local };
@@ -231,6 +236,7 @@ namespace mikoto::renderer {
         mGroupRanges.Reset( 0 );
         mPartRanges.Reset( 0 );
         mPool.Reset( mPool.GetCapacity() );
+        mResident.clear();
         mRequests.clear();
         mUnused.clear();
         mLoaded.clear();
@@ -325,6 +331,7 @@ namespace mikoto::renderer {
 
             if ( group.mState != GroupState::eAbsent ) {
                 mPool.Free( group.mFirst, group.mCount );
+                Forget( group );
             }
 
             group = {};
@@ -403,6 +410,7 @@ namespace mikoto::renderer {
         mPages.clear();
         mLoaded.clear();
         mRequests.clear();
+        mResident.clear();
 
         for ( u32 index{}; index < mMeshes.size(); ++index ) {
             auto &mesh{ mMeshes[index] };
@@ -447,6 +455,8 @@ namespace mikoto::renderer {
         auto &group{ mGroups[index] };
         auto &mesh{ mMeshes[group.mMesh] };
         group.mState = GroupState::eResident;
+        group.mPlace = static_cast<u32>( mResident.size() );
+        mResident.push_back( index );
         mGroupRows[index].mPage = group.mFirst;
         mDirtyGroups.push_back( index );
         mesh.mRevision = ++mSerial;
@@ -457,10 +467,23 @@ namespace mikoto::renderer {
         }
     }
 
+    auto VirtualGeometryWorld::Forget( Group &group ) -> void {
+        if ( group.mState != GroupState::eResident ) {
+            return;
+        }
+
+        // The last one takes its place.
+        const auto last{ mResident.back() };
+        mResident[group.mPlace] = last;
+        mGroups[last].mPlace = group.mPlace;
+        mResident.pop_back();
+    }
+
     auto VirtualGeometryWorld::Release( const u32 index ) -> void {
         auto &group{ mGroups[index] };
         auto &mesh{ mMeshes[group.mMesh] };
         mPool.Free( group.mFirst, group.mCount );
+        Forget( group );
         group.mState = GroupState::eAbsent;
         group.mClusters.clear();
         mesh.mRevision = ++mSerial;
@@ -519,6 +542,25 @@ namespace mikoto::renderer {
         mLoaded = eastl::move( waiting );
     }
 
+    auto VirtualGeometryWorld::IsUnused( const Group &group ) const -> bool {
+        return !group.mIsPinned && group.mUsers == 0 && group.mLastWanted + kGroupPatience < mFrame;
+    }
+
+    auto VirtualGeometryWorld::CountUsed() const -> usize {
+        usize used{};
+
+        for ( const auto index: mResident ) {
+            used += IsUnused( mGroups[index] ) ? 0 : mGroups[index].mCount;
+        }
+
+        return used;
+    }
+
+    auto VirtualGeometryWorld::GetUrgency( const u32 group ) const -> f32 {
+        const auto &mesh{ mMeshes[mGroups[group].mMesh] };
+        return mesh.mAllowedError > 0.0f && mesh.mLastDetail + kGroupPatience >= mFrame ? mGroupRows[group].mError / mesh.mAllowedError : 0.0f;
+    }
+
     auto VirtualGeometryWorld::MakeRoom( const u32 count ) -> eastl::optional<u32> {
         auto first{ mPool.Allocate( count ) };
 
@@ -526,10 +568,8 @@ namespace mikoto::renderer {
             mIsUnusedKnown = true;
             mUnused.clear();
 
-            for ( u32 index{}; index < mGroups.size(); ++index ) {
-                const auto &group{ mGroups[index] };
-
-                if ( group.mState == GroupState::eResident && !group.mIsPinned && group.mUsers == 0 && group.mLastWanted + kGroupPatience < mFrame ) {
+            for ( const auto index: mResident ) {
+                if ( IsUnused( mGroups[index] ) ) {
                     mUnused.push_back( index );
                 }
             }
@@ -586,7 +626,7 @@ namespace mikoto::renderer {
         mLoads.clear();
         mIsUnusedKnown = false;
 
-        // What meshes need to be drawn at all comes before what views ask for, and simple before fine.
+        // What meshes need to be drawn at all comes before what views ask for, then what would show most, and simple before fine.
         for ( const auto &mesh: mMeshes ) {
             for ( u32 local{}; mesh.mMissingPins != 0 && local < mesh.mSource->GetGroups().size(); ++local ) {
                 if ( const auto &group{ mGroups[mesh.mFirstGroup + local] }; group.mIsPinned && group.mState == GroupState::eAbsent ) {
@@ -598,7 +638,14 @@ namespace mikoto::renderer {
         eastl::sort( mRequests.begin(), mRequests.end(), [&]( const u32 left, const u32 right ) {
             const auto &a{ mGroups[left] };
             const auto &b{ mGroups[right] };
-            return a.mIsPinned != b.mIsPinned ? a.mIsPinned : mGroupRows[left].mLevel > mGroupRows[right].mLevel;
+
+            if ( a.mIsPinned != b.mIsPinned ) {
+                return a.mIsPinned;
+            }
+
+            const auto first{ GetUrgency( left ) };
+            const auto second{ GetUrgency( right ) };
+            return first != second ? first > second : mGroupRows[left].mLevel > mGroupRows[right].mLevel;
         } );
 
         for ( const auto index: mRequests ) {
@@ -615,10 +662,16 @@ namespace mikoto::renderer {
         // Whoever still needs the rest asks again.
         mRequests.clear();
 
+        // Groups stay until someone needs their room, so a full pool says nothing.
+        if ( mErrorScale > 1.0f && mFrame % kCountInterval == 0 ) {
+            mUsedPages = CountUsed();
+        }
+
         if ( mLastShortage == mFrame ) {
             mErrorScale = eastl::min( mErrorScale * kCoarsening, kCoarsest );
+            mUsedPages = mPool.GetUsed();
         }
-        else if ( mLastShortage + kGroupPatience < mFrame && static_cast<f32>( mPool.GetUsed() ) < static_cast<f32>( mPool.GetCapacity() ) * kRoomyShare ) {
+        else if ( mLastShortage + kGroupPatience < mFrame && static_cast<f32>( mUsedPages ) < static_cast<f32>( mPool.GetCapacity() ) * kRoomyShare ) {
             mErrorScale = eastl::max( mErrorScale / kRefining, 1.0f );
         }
 

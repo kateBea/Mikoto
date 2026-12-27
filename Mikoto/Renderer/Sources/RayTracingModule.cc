@@ -752,15 +752,17 @@ namespace mikoto::renderer {
                 const bool isBuildDue{ UpdateClusterInstances() || mAccelerationBuildPending || hasPartitions != mSharedRay->mHasPartitions ||
                                        mSharedRay->mAcceleration->HasCompactedSizes() };
 
-                // Another view of this world may have put them in: accumulation follows them. While finer clusters keep
-                // arriving it starts over only now and then, or the picture would never get beyond its first samples.
+                // Another view of this world may have put them in: accumulation follows them. Where that means to start over,
+                // it happens only now and then while finer ones keep arriving, or there would never be more than a few samples.
                 constexpr u32 kSamplesPerRefinement{ 64 };
                 const auto *clusters{ mGeometry ? mGeometry->GetRayClusters() : nullptr };
                 const bool isSettled{ !clusters || !clusters->IsRefining() || mAccumulatedRadianceSamples >= kSamplesPerRefinement };
 
-                if ( mSeenClusterChanges != mSharedRay->mClusterChanges && isSettled ) {
+                const bool fades{ mTracePassUsesPathTracing && !mConfiguration.mStartsOver };
+
+                if ( mSeenClusterChanges != mSharedRay->mClusterChanges && ( fades || isSettled ) ) {
                     mSeenClusterChanges = mSharedRay->mClusterChanges;
-                    ResetAccumulation();
+                    RefineAccumulation();
                 }
 
                 if ( !isBuildDue || mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision ) {
@@ -1904,6 +1906,7 @@ namespace mikoto::renderer {
     auto RayTracingModule::ResetAccumulation() -> void {
         ++mAccumulationRevision;
         mAccumulatedRadianceSamples = 0;
+        mFadedSamples = 0;
         mStillPathSamples = 0;
         mAccumulatedOcclusionSamples = 0;
         // Without motion reprojection, stationary shadow averages are compatible
@@ -1911,6 +1914,24 @@ namespace mikoto::renderer {
         // The existing view/scene hashes reset them on any of those changes,
         // including a light-size edit, without mixing in indirect history.
         mHybridShadowHistoryValid = false;
+    }
+
+    auto RayTracingModule::RefineAccumulation() -> void {
+        if ( !mTracePassUsesPathTracing || mConfiguration.mStartsOver ) {
+            ResetAccumulation();
+            return;
+        }
+
+        // The average so far counts as this many samples from here on: enough to hide the noise of the first new ones, and
+        // too little to be seen for long.
+        constexpr u32 kKeptSamples{ 16 };
+
+        ++mAccumulationRevision;
+        const auto kept{ eastl::min( mAccumulatedRadianceSamples, kKeptSamples ) };
+        mFadedSamples += mAccumulatedRadianceSamples - kept;
+        mAccumulatedRadianceSamples = kept;
+        mStillPathSamples = eastl::min( mStillPathSamples, kKeptSamples );
+        mAccumulatedOcclusionSamples = eastl::min( mAccumulatedOcclusionSamples, kKeptSamples );
     }
 
     auto RayTracingModule::SetAmbientOcclusionDebug( bool enabled ) -> void {

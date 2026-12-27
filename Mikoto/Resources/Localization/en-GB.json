@@ -4471,6 +4471,8 @@
   "renderer_info_ram": "RAM (used · free / total)",
   "material_checkerboard": "Procedural checkerboard",
   "material_checkerboard_enabled": "Enabled",
+  "material_checkerboard_pattern": "Pattern",
+  "material_checkerboard_patterns": "Squares\u0000Lines\u0000Lines and small squares\u0000",
   "material_checkerboard_cell_size": "Cell size (world units)",
   "material_checkerboard_line_width": "Line width",
   "material_checkerboard_line_width_description": "In metres. Above 0, the pattern is a grid of lines of color B instead of a checkerboard.",

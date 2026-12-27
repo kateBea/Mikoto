@@ -100,7 +100,7 @@ namespace mikoto::renderer {
         info.mHeightMapping = { height.mScale, height.mMidlevel, core::as<core::f32>( height.mMode ), core::as<core::f32>( height.mSteps ) };
 
         const auto &checker{ source.GetCheckerboard() };
-        info.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
+        info.mCheckerboardColorA = { checker.mColorA, checker.GetKind() };
         info.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
         info.mCheckerboardOffset = { checker.mOffset, checker.mLineWidth };
 

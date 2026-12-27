@@ -50,7 +50,7 @@
 #define MKT_HYBRID_SIGNALS 1
 #endif
 
-#include "base/PathTracing_RayGeneration.slang"
+#include "base/PathTracing_RayGenCommon.slang"
 
 #if MKT_PATH_OUTPUT == kPathOutputBeauty
 #include "base/PathTracing_Pixel.slang"

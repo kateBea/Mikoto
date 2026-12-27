@@ -51,6 +51,7 @@ MKT_DECLARE_SAMPLERS samplers;
 static const float kWaterFreshFoamGain = 4.0;     // How soon a folding crest counts as fresh foam.
 static const float2 kWaterFoamAge = float2( .72, 1.0 );// How dense and bright old and fresh foam are.
 static const float3 kWaterFoamColor = float3( .92, .96, 1.0 );
+static const float kWaterContactFoam = .4;        // Around things in the water foam stays in patches, never a solid band.
 static const float kWaterCrestFocus = 4.0;        // How closely crest light keeps to the sun's direction.
 static const float2 kWaterCausticRange = float2( -.6, 2.0 );
 static const float kWaterDebugSlope = .5;         // The slope a debug view shows fully bright.
@@ -552,6 +553,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
             }
         }
     }
+    float3 bedNormal = GetWaterBedNormal( ddx( bottom ), ddy( bottom ), WaterUp( surface ), length( bottom - camera.mViewPosition.xyz ) );
     if ( underside ) {
         // The refracted branch travels through air after the interface. The
         // existing medium pass integrates camera-to-interface water exactly once.
@@ -568,7 +570,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
                 input.mPlace.zw ) * ( 1 - .7 * max( input.mJoin.x, input.mJoin.y ) );
         }
         else if ( ( surface.mGeometry.w & kWaterShoreFoam ) != 0 ) {
-            float shore = exp( -max( shoreGap, 0 ) * 2 / max( surface.mCoast.x, .01 ) ) * surface.mCoast.y;
+            float shore = min( exp( -max( shoreGap, 0 ) * 2 / max( surface.mCoast.x, .01 ) ) * surface.mCoast.y, kWaterContactFoam );
             float bathymetry = saturate( 1 - max( bedDepth, 0 ) / max( surface.mCoast.x, .01 ) ) * surface.mCoast.y;
             coverage += max( shore, WaterPersistentFoam( surface, input.mRestPosition, bathymetry ) );
         }
@@ -636,8 +638,9 @@ float4 main( WaterVaryings input ) : SV_Target0 {
                 mediumRadiance += surface.mScattering.rgb * radiance * entryTransmission *
                                   VolumePhaseHG( dot( v, WaterLightDirection( surface, l ) ), surface.mScattering.w ) * WaterSegmentIntegral( extinction, pathLength );
             }
-            float bottomVisibility = MediumGeometryVisibility( light, bottom, camera, parameters.mShadows, parameters.mShadowCount );
-            causticLight += radiance * bottomVisibility * WaterSunTransmittance( surface, bottom, l ) * WaterCausticPattern( surface, bottom, l );
+            float bottomVisibility = MediumSurfaceVisibility( light, bottom, bedNormal, camera, parameters.mShadows, parameters.mShadowCount );
+            causticLight += bottomVisibility * GetWaterCausticGain( surface, bottom, l,
+                light.mDiffuse.rgb * light.mIntensity * GetSunTransmittance( camera, bottom, l ) );
 
             if ( !underside && surface.mLook.x > 0 ) {
                 color += GetWaterCrestLight( surface, input.mWorldPosition, n, v, l, radiance );

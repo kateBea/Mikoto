@@ -169,8 +169,7 @@ namespace mikoto::asset {
 
     auto ProcessImage2D( const filesystem::Path& filepath, bool preserve16Bit ) -> ImageHandle {
         MKT_BEGIN_PROFILER();
-        filesystem::FileHandle fileHandle{ filesystem::FileService::Get()->LoadFile( filepath ) };
-        return ProcessImage2D( fileHandle, preserve16Bit );
+        return ProcessImage2D( filesystem::FileService::Get()->ReadFile( filepath ), preserve16Bit );
     }
 
 

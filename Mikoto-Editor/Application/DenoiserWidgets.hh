@@ -24,9 +24,6 @@
 #include <Renderer/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
-    /** The Denoising section of the renderer panel. @return True if a setting changed. */
-    MKT_NODISCARD auto DrawDenoiserSettings( const renderer::ISceneRenderer &renderer, renderer::SceneRenderSettings &settings ) -> bool;
-
     /** A dropdown for what the denoiser is compared with. @return True if it changed. */
     MKT_NODISCARD auto DrawDenoiserComparisonChoice( renderer::DenoiserSettings &denoiser ) -> bool;
 

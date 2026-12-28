@@ -101,13 +101,7 @@ namespace mikoto::physics {
                 it = mCharacters.emplace( entity, eastl::move( state ) ).first;
             }
 
-            auto &state{ it->second };
-
-            if ( transform.GetWorldRevision() != state.mSceneRevision ) {
-                ApplyCharacterSceneEdit( state, position, rotation );
-                state.mSceneRevision = transform.GetWorldRevision();
-                state.mScenePosition = position;
-            }
+            ApplyCharacterSceneEdit( it->second, transform );
         }
     }
 
@@ -116,12 +110,23 @@ namespace mikoto::physics {
     // rotation alone turns it in place and keeps the simulated position. The scene holds
     // the blended pose, which trails the simulation, so treating a scripted turn as a
     // teleport dropped the last step every frame and left a turning character in place.
-    auto PhysicsSceneBridge::ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void {
+    auto PhysicsSceneBridge::ApplyCharacterSceneEdit( CharacterState &state, const scene::TransformComponent &transform ) -> void {
+        if ( transform.GetWorldRevision() == state.mSceneRevision ) {
+            return;
+        }
+
+        const auto position{ transform.GetWorldPosition() };
+        const core::quat rotation{ glm::normalize( glm::quat_cast( transform.GetWorldTransform() ) ) };
+        const bool isPlaced{ position != state.mScenePosition };
+
+        state.mSceneRevision = transform.GetWorldRevision();
+        state.mScenePosition = position;
+
         if ( !state.mCharacter.IsValid() ) {
             return;
         }
 
-        if ( position != state.mScenePosition ) {
+        if ( isPlaced ) {
             mCharacterSimulation->SetCharacterPose( state.mCharacter, PhysicsPose{ position, rotation } );
             state.mPosition = position;
             state.mRotation = rotation;
@@ -133,6 +138,25 @@ namespace mikoto::physics {
         state.mRotation = rotation;
         state.mPreviousPose.mRotation = rotation;
         state.mSimulatedPose.mRotation = rotation;
+    }
+
+    // Scripts place and turn characters in the fixed update too, right before a step. Left for the
+    // next Synchronize, that would be lost: Present writes the simulated pose over it first.
+    auto PhysicsSceneBridge::ApplyCharacterSceneEdits() -> void {
+        if ( mCharacters.empty() ) {
+            return;
+        }
+
+        mScene.UpdateWorldTransformations();
+        const auto &registry{ mScene.GetRegistry() };
+
+        for ( auto &[entity, state]: mCharacters ) {
+            const auto *transform{ registry.valid( entity ) ? registry.try_get<scene::TransformComponent>( entity ) : nullptr };
+
+            if ( transform ) {
+                ApplyCharacterSceneEdit( state, *transform );
+            }
+        }
     }
 
     // After Present writes character poses and the scene recomputes world transforms:
@@ -221,6 +245,7 @@ namespace mikoto::physics {
     auto PhysicsSceneBridge::StepCharacter( const entt::entity entity, const core::f32 step ) -> void {
         if ( const auto found{ mCharacters.find( entity ) }; found != mCharacters.end() ) {
             FinishStep();
+            ApplyCharacterSceneEdits();
             MoveCharacter( entity, found->second, step );
             ReadCharacter( entity, found->second );
         }

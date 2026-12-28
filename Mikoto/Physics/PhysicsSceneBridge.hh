@@ -561,7 +561,8 @@ namespace mikoto::physics {
         // Characters ( PhysicsSceneBridgeCharacters.cc ).
         auto SynchronizeCharacters() -> void;
         auto RemoveCharacter( entt::entity entity ) -> void;
-        auto ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void;
+        auto ApplyCharacterSceneEdit( CharacterState &state, const scene::TransformComponent &transform ) -> void;
+        auto ApplyCharacterSceneEdits() -> void;
         auto RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void;
         auto MoveCharacters( core::f32 step ) -> void;
         auto MoveCharacter( entt::entity entity, CharacterState &state, core::f32 step ) -> void;

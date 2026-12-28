@@ -40,6 +40,8 @@
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Filesystem/Path.hh>
 #include <Filesystem/FileService.hh>
 
@@ -70,6 +72,15 @@ namespace mikoto::imgui {
     static constexpr const char *kConsoleFont{ "Resources/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf" };
     static constexpr const char *kCodeFont{ "Resources/Fonts/JetBrains_Mono/static/JetBrainsMono-Light.ttf" };
 
+    static auto Allocate( const size_t size, void * ) -> void * {
+        const memory::AllocationScope memoryOwner{ "Editor/ImGui" };
+        return ::operator new[]( size );
+    }
+
+    static auto Free( void *block, void * ) -> void {
+        ::operator delete[]( block );
+    }
+
     ImGuiService::ImGuiService( const ImGuiServiceDescription &options )
         : mWindow{ options.mWindow },
           mFontDirectory{ options.mFontDirectory },
@@ -83,6 +94,8 @@ namespace mikoto::imgui {
 
         IMGUI_CHECKVERSION();
 
+        // The engine's heap, so that what ImGui holds is listed with everything else.
+        ImGui::SetAllocatorFunctions( Allocate, Free );
         ImGui::CreateContext();
         ImPlot::CreateContext();
 

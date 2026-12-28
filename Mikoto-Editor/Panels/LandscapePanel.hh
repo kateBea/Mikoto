@@ -52,6 +52,14 @@ namespace mikoto::editor {
         auto OnRender( float timeStep ) -> void override;
 
     private:
+        /** Where the heights of the terrain come from: the tabs of its settings. */
+        enum class HeightSource : core::usize {
+            eFlat,
+            eFile,
+            eGeneratedNoise,
+        };
+
+    private:
         // [Internal usage]
         /** The scene's terrains, to edit another one, and the button for a new one. @return Whether it was pressed. */
         auto DrawTerrains( const scene::Actor &current ) -> bool;
@@ -95,7 +103,7 @@ namespace mikoto::editor {
 
         eastl::string mMapSaveMessage{};
         bool mPreviewSelected{};
-        bool mSelectGeneratedNoise{ true };
+        HeightSource mHeightSource{ HeightSource::eGeneratedNoise };
 
         // The sculpt and paint tabs.
         TerrainBrushInspector mBrushInspector{};

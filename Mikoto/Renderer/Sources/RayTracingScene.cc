@@ -33,6 +33,8 @@
 
 #include <Core/Exception.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Material/Bssrdf.hh>
@@ -227,6 +229,8 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::PrepareScene( const scene::World *scene, const TextureHandle &environment ) -> void {
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
+
         const bool hasMeshes{ scene != nullptr && mMeshesVisible };
         SceneInputs inputs{};
 

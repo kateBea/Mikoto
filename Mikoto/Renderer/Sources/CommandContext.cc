@@ -871,6 +871,7 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingContext::BuildClusters( const eastl::span<const rhi::ClusterGeometry> clusters, const eastl::span<const rhi::AccelStructureHandle> bottomLevels ) -> void {
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
         auto &commands{ mRecording.GetCommands() };
         eastl::vector<rhi::AccelStructureBuild> builds{};
         builds.reserve( bottomLevels.size() );
@@ -953,6 +954,7 @@ namespace mikoto::renderer {
         eastl::span<const FGAccelerationSource> sources,
         eastl::span<const FGAccelerationGeometry> geometries,
         const bool usesPartitions ) -> void {
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
         MKT_BEGIN_PROFILER();
 
         auto &commands{ mRecording.GetCommands() };

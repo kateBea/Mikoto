@@ -31,7 +31,7 @@ struct VertexInput {
 
 #if defined( MKT_COMPATIBILITY_SKINNED )
 // Match CompatibilityJointPalette: the three rows of each joint's matrix.
-static const uint kMaxJoints = 512;
+static const uint kMaxJoints = 1024;
 static const uint kJointRows = 3;
 static const uint kInfluencesPerStream = 4;
 static const float kMinimumJointWeight = 0.000001;

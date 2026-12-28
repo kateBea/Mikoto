@@ -18,13 +18,20 @@
 #if defined( MIKOTO_ENABLE_PHYSX )
 
 #include <PxPhysics.h>
-#include <extensions/PxDefaultAllocator.h>
 #include <extensions/PxDefaultErrorCallback.h>
+#include <foundation/PxAllocatorCallback.h>
 #include <foundation/PxFoundation.h>
 
 #include <Physics/PhysicsEngine.hh>
 
 namespace mikoto::physics {
+
+    /** Takes PhysX's memory from the engine's heap, so that it is listed with everything else. */
+    class PhysicsPxAllocator final : public physx::PxAllocatorCallback {
+    public:
+        auto allocate( size_t size, const char *typeName, const char *file, int line ) -> void * override;
+        auto deallocate( void *block ) -> void override;
+    };
 
     /** Owns the PhysX foundation and SDK; scene worlds must shut down first. */
     class PhysicsPx final : public IPhysicsEngine {
@@ -46,7 +53,7 @@ namespace mikoto::physics {
         ~PhysicsPx() override;
 
     private:
-        physx::PxDefaultAllocator mAllocator{};
+        PhysicsPxAllocator mAllocator{};
         physx::PxDefaultErrorCallback mErrorCallback{};
         physx::PxFoundation* mFoundation{};
         physx::PxPhysics* mPhysics{};

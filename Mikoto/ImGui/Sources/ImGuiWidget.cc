@@ -603,6 +603,321 @@ namespace mikoto::imgui::widget {
         }
     }
 
+    /** How one of several choices looks while it is picked. */
+    struct ChoiceLook {
+        ImGuiCol mFill{};
+        float mInset{}; /**< from the edges of its button */
+        float mRounding{};
+        ImDrawFlags mCorners{ ImDrawFlags_RoundCornersAll };
+    };
+
+    // One line at a place on the screen, cut with an ellipsis where it doesn't fit.
+    static auto DrawFittedText( ImDrawList &draw, const core::cstr text, const ImVec2 &textSize, const ImVec2 &position, const float width ) -> void {
+        if ( textSize.x <= width ) {
+            draw.AddText( position, ImGui::GetColorU32( ImGuiCol_Text ), text );
+            return;
+        }
+
+        ImGui::RenderTextEllipsis( &draw, position, { position.x + width, position.y + textSize.y }, position.x + width, text, nullptr, &textSize );
+    }
+
+    // A button without a frame: only the picked choice has a fill, and only it and the hovered one have bright text.
+    static auto ChoiceButton( const core::cstr name, const ImVec2 &nameSize, const ImVec2 &size, const bool isSelected, const ChoiceLook &look ) -> bool {
+        static constexpr float kQuietText{ 0.6f }; /**< from disabled text to normal text */
+
+        const bool isPressed{ ImGui::InvisibleButton( "##Choice", size, ImGuiButtonFlags_EnableNav ) };
+        const bool isHovered{ ImGui::IsItemHovered() };
+        const auto minimum{ ImGui::GetItemRectMin() };
+        const auto maximum{ ImGui::GetItemRectMax() };
+
+        if ( isSelected ) {
+            ImGui::GetWindowDrawList()->AddRectFilled( { minimum.x + look.mInset, minimum.y + look.mInset }, { maximum.x - look.mInset, maximum.y - look.mInset },
+                ImGui::GetColorU32( look.mFill ), look.mRounding, look.mCorners );
+        }
+        else if ( isHovered ) {
+            ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
+        }
+
+        const auto bright{ ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+        const auto quiet{ ImLerp( ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ), bright, kQuietText ) };
+        const auto width{ ImMin( nameSize.x, size.x ) };
+        ImGui::PushStyleColor( ImGuiCol_Text, isSelected || isHovered ? bright : quiet );
+        DrawFittedText( *ImGui::GetWindowDrawList(), name, nameSize, { ImFloor( ( minimum.x + maximum.x - width ) * 0.5f ), ImFloor( ( minimum.y + maximum.y - nameSize.y ) * 0.5f ) }, width );
+        ImGui::PopStyleColor();
+        return isPressed && !isSelected;
+    }
+
+    auto SegmentedControl( const core::cstr id, const eastl::span<const Segment> segments, core::usize &selected ) -> bool {
+        static constexpr float kInset{ 2.0f };
+        static constexpr float kTrackShade{ 0.8f };
+        static constexpr float kPadding{ 0.9f }; /**< beside each name, in font sizes */
+
+        const float padding{ ImGui::GetFontSize() * kPadding };
+        const float height{ ImGui::GetFrameHeight() };
+        const float rounding{ ImGui::GetStyle().FrameRounding };
+        float width{};
+
+        for ( const auto &segment: segments ) {
+            width += ImGui::CalcTextSize( segment.mName ).x + padding * 2.0f;
+        }
+
+        // The track, darker than a field so that it shows on every background, with the picked one as a pill in it.
+        const auto origin{ ImGui::GetCursorScreenPos() };
+        auto track{ ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ) };
+        track = { track.x * kTrackShade, track.y * kTrackShade, track.z * kTrackShade, track.w };
+        ImGui::GetWindowDrawList()->AddRectFilled( origin, { origin.x + width, origin.y + height }, ImGui::GetColorU32( track ), rounding + kInset );
+
+        const ChoiceLook look{ .mFill = ImGuiCol_ButtonActive, .mInset = kInset, .mRounding = rounding };
+        bool hasChanged{};
+        ImGui::PushID( id );
+        ImGui::BeginGroup();
+
+        for ( core::usize index{}; index < segments.size(); ++index ) {
+            const auto &segment{ segments[index] };
+            const auto nameSize{ ImGui::CalcTextSize( segment.mName ) };
+
+            if ( index > 0 ) {
+                ImGui::SameLine( 0.0f, 0.0f );
+            }
+
+            ImGui::PushID( static_cast<int>( index ) );
+            ImGui::BeginDisabled( !segment.mIsAvailable );
+
+            if ( ChoiceButton( segment.mName, nameSize, { nameSize.x + padding * 2.0f, height }, index == selected, look ) ) {
+                selected = index;
+                hasChanged = true;
+            }
+
+            ImGui::EndDisabled();
+            ImGui::PopID();
+
+            if ( segment.mHelp ) {
+                TooltipText( segment.mHelp );
+            }
+        }
+
+        ImGui::EndGroup();
+        ImGui::PopID();
+        return hasChanged;
+    }
+
+    // Where a strip of tabs goes: the whole width of a panel, and up to its upper edge when nothing stands above.
+    struct TabStripPlace {
+        ImRect mStrip{};
+        ImRect mTabs{};
+        ImVec2 mCursor{}; /**< where the panel's content goes on, from the left */
+        float mWidth{};   /**< of the panel's content */
+    };
+
+    static auto PlaceTabStrip( const float trailingWidth ) -> TabStripPlace {
+        static constexpr float kMargin{ 0.35f }; /**< above and below the tabs, in font sizes */
+
+        const auto *window{ ImGui::GetCurrentWindow() };
+        const auto cursor{ ImGui::GetCursorScreenPos() };
+        const float width{ ImGui::GetContentRegionAvail().x };
+        const float margin{ ImFloor( ImGui::GetFontSize() * kMargin ) };
+        const float inset{ ImGui::GetStyle().WindowPadding.x };
+
+        ImRect strip{ cursor, { cursor.x + width, cursor.y } };
+
+        if ( !ImGui::GetCurrentTable() ) {
+            strip.Min.x = ImMin( strip.Min.x, window->InnerRect.Min.x );
+            strip.Max.x = ImMax( strip.Max.x, window->InnerRect.Max.x );
+            strip.Min.y -= cursor.y <= window->DC.CursorStartPos.y ? window->WindowPadding.y : 0.0f;
+        }
+
+        const float top{ strip.Min.y + margin };
+        strip.Max.y = top + ImGui::GetFrameHeight() + margin;
+
+        return {
+            .mStrip = strip,
+            .mTabs = { { strip.Min.x + inset, top }, { ImMax( strip.Max.x - inset - trailingWidth, strip.Min.x + inset + 1.0f ), strip.Max.y } },
+            .mCursor = cursor,
+            .mWidth = width,
+        };
+    }
+
+    static auto DrawTabStrip( const TabStripPlace &place ) -> void {
+        const auto *window{ ImGui::GetCurrentWindow() };
+        const auto &strip{ place.mStrip };
+        auto clip{ window->InnerRect };
+        clip.ClipWith( window->OuterRectClipped );
+
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( clip.Min, clip.Max );
+        draw->AddRectFilled( strip.Min, strip.Max, ImGui::GetColorU32( ImGuiCol_Tab ) );
+        draw->AddRectFilled( strip.Min, { strip.Max.x, strip.Min.y + 1.0f }, ImGui::GetColorU32( ImGuiCol_Border ) );
+        draw->PopClipRect();
+    }
+
+    // The content goes on below the strip. The strip's own width would widen a panel that fits its content.
+    static auto EndTabStrip( const TabStripPlace &place ) -> void {
+        ImGui::SetCursorScreenPos( place.mCursor );
+        ImGui::Dummy( { place.mWidth, place.mStrip.Max.y - place.mCursor.y } );
+    }
+
+    auto TabStrip( const core::cstr id, const eastl::span<const core::cstr> names, core::usize &selected, const float trailingWidth ) -> bool {
+        // Beside each name, in font sizes.
+        static constexpr float kPadding{ 1.2f };
+        static constexpr float kLeastPadding{ 0.4f };
+
+        const auto place{ PlaceTabStrip( trailingWidth ) };
+        const float room{ place.mTabs.GetWidth() };
+        const float sides{ static_cast<float>( names.size() ) * 2.0f };
+        float width{};
+
+        for ( const auto *name: names ) {
+            width += ImGui::CalcTextSize( name ).x;
+        }
+
+        // Where there isn't room the names move together first, and then all tabs get narrower.
+        const float padding{ ImClamp( ( room - width ) / sides, ImGui::GetFontSize() * kLeastPadding, ImGui::GetFontSize() * kPadding ) };
+        const float scale{ ImMin( room / ( width + padding * sides ), 1.0f ) };
+        const ChoiceLook look{ .mFill = ImGuiCol_WindowBg, .mRounding = ImGui::GetStyle().TabRounding, .mCorners = ImDrawFlags_RoundCornersTop };
+        bool hasChanged{};
+        DrawTabStrip( place );
+        ImGui::PushID( id );
+        ImGui::SetCursorScreenPos( place.mTabs.Min );
+
+        for ( core::usize index{}; index < names.size(); ++index ) {
+            const auto nameSize{ ImGui::CalcTextSize( names[index] ) };
+
+            if ( index > 0 ) {
+                ImGui::SameLine( 0.0f, 0.0f );
+            }
+
+            ImGui::PushID( static_cast<int>( index ) );
+
+            if ( ChoiceButton( names[index], nameSize, { ( nameSize.x + padding * 2.0f ) * scale, place.mTabs.GetHeight() }, index == selected, look ) ) {
+                selected = index;
+                hasChanged = true;
+            }
+
+            ImGui::PopID();
+        }
+
+        ImGui::PopID();
+        EndTabStrip( place );
+        return hasChanged;
+    }
+
+    auto TabStrip( const core::cstr id, const eastl::span<const core::cstr> names ) -> core::usize {
+        auto *storage{ ImGui::GetStateStorage() };
+        const auto key{ ImGui::GetID( id ) };
+        auto selected{ ImMin( static_cast<core::usize>( storage->GetInt( key ) ), names.size() - 1 ) };
+
+        if ( TabStrip( id, names, selected ) ) {
+            storage->SetInt( key, static_cast<int>( selected ) );
+        }
+
+        return selected;
+    }
+
+    // What makes ImGui's own tabs look like a TabStrip's.
+    static constexpr int kFileTabColors{ 4 };
+    static constexpr int kFileTabVariables{ 4 };
+
+    static auto PopFileTabLook() -> void {
+        ImGui::PopStyleVar( kFileTabVariables );
+        ImGui::PopStyleColor( kFileTabColors );
+    }
+
+    auto BeginFileTabs( const core::cstr id ) -> bool {
+        static constexpr ImGuiTabBarFlags kFlags{ ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_NoTooltip };
+        static constexpr float kHoverStrength{ 0.5f };
+
+        const auto place{ PlaceTabStrip( 0.0f ) };
+        const auto page{ ImGui::GetStyleColorVec4( ImGuiCol_WindowBg ) };
+        DrawTabStrip( place );
+        ImGui::SetCursorScreenPos( place.mTabs.Min );
+
+        ImGui::PushStyleColor( ImGuiCol_Tab, ImVec4{} );
+        ImGui::PushStyleColor( ImGuiCol_TabHovered, ImVec4{ page.x, page.y, page.z, page.w * kHoverStrength } );
+        ImGui::PushStyleColor( ImGuiCol_TabSelected, page );
+        ImGui::PushStyleColor( ImGuiCol_TabDimmedSelected, page );
+        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{ ImGui::GetStyle().FramePadding.x, ( place.mTabs.GetHeight() - ImGui::GetFontSize() ) * 0.5f } );
+        ImGui::PushStyleVar( ImGuiStyleVar_TabBorderSize, 0.0f );
+        ImGui::PushStyleVar( ImGuiStyleVar_TabBarBorderSize, 0.0f );
+        ImGui::PushStyleVar( ImGuiStyleVar_TabBarOverlineSize, 0.0f );
+
+        if ( !ImGui::BeginTabBar( id, kFlags ) ) {
+            PopFileTabLook();
+            return false;
+        }
+
+        return true;
+    }
+
+    auto EndFileTabs() -> void {
+        ImGui::EndTabBar();
+        PopFileTabLook();
+    }
+
+    // Where the next text goes, on the same line as the frames beside it, and how much of its width there is room for.
+    static auto PlaceFittedText( const ImVec2 &size ) -> ImRect {
+        const auto &layout{ ImGui::GetCurrentWindow()->DC };
+        const ImVec2 position{ layout.CursorPos.x, layout.CursorPos.y + layout.CurrLineTextBaseOffset };
+        const ImRect bounds{ position, { position.x + ImMin( size.x, ImMax( ImGui::GetContentRegionAvail().x, 1.0f ) ), position.y + size.y } };
+        ImGui::ItemSize( bounds.GetSize(), 0.0f );
+        ImGui::ItemAdd( bounds, 0 );
+        return bounds;
+    }
+
+    auto FittedText( const core::cstr text ) -> void {
+        const auto size{ ImGui::CalcTextSize( text ) };
+        const bool isCut{ size.x > ImGui::GetContentRegionAvail().x };
+        const auto bounds{ PlaceFittedText( size ) };
+        DrawFittedText( *ImGui::GetWindowDrawList(), text, size, bounds.Min, isCut ? bounds.GetWidth() : size.x );
+
+        if ( isCut ) {
+            TooltipText( text );
+        }
+    }
+
+    auto StrongText( const core::cstr text ) -> void {
+        // The picked interface font has one weight, so a second copy beside the first makes the strokes wider.
+        static constexpr float kStroke{ 0.03f }; /**< in font sizes */
+
+        const float stroke{ ImGui::GetFontSize() * kStroke };
+        const auto start{ ImGui::GetCurrentWindow()->DC.CursorPos };
+        FittedText( text );
+        const auto size{ ImGui::CalcTextSize( text ) };
+        const auto bounds{ ImRect{ ImGui::GetItemRectMin(), ImGui::GetItemRectMax() } };
+        DrawFittedText( *ImGui::GetWindowDrawList(), text, size, { start.x + stroke, bounds.Min.y }, bounds.GetWidth() + 1.0f );
+    }
+
+    auto Section( const core::cstr nameKey, const bool isOpenAtFirst ) -> bool {
+        ImGui::Spacing();
+        const ImGuiTreeNodeFlags flags{ ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth |
+                                        ( isOpenAtFirst ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None ) };
+        return ImGui::TreeNodeEx( nameKey, flags, "%s", MKT_LOC( nameKey ).c_str() );
+    }
+
+    auto BeginDropdown( const core::cstr id, const core::cstr shown, const ImGuiComboFlags flags ) -> bool {
+        // In font sizes.
+        static constexpr float kChevronSize{ 0.22f };
+        static constexpr float kChevronWeight{ 0.09f };
+
+        // The list opens in a window of its own, so what belongs to the field is kept before.
+        const auto &style{ ImGui::GetStyle() };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        const auto minimum{ ImGui::GetCursorScreenPos() };
+        const ImVec2 maximum{ minimum.x + ImGui::CalcItemWidth(), minimum.y + ImGui::GetFrameHeight() };
+        const auto color{ ImGui::GetColorU32( ImGuiCol_Text ) };
+        const bool isOpen{ ImGui::BeginCombo( id, "", flags | ImGuiComboFlags_NoArrowButton ) };
+
+        const float size{ ImGui::GetFontSize() * kChevronSize };
+        const ImVec2 tip{ maximum.x - style.FramePadding.x - size * 1.5f, ( minimum.y + maximum.y + size ) * 0.5f };
+        const eastl::array<ImVec2, 3> chevron{ ImVec2{ tip.x - size, tip.y - size }, tip, ImVec2{ tip.x + size, tip.y - size } };
+        draw->AddPolyline( chevron.data(), static_cast<int>( chevron.size() ), color, ImGui::GetFontSize() * kChevronWeight );
+
+        const auto textSize{ ImGui::CalcTextSize( shown ) };
+        const float left{ minimum.x + style.FramePadding.x };
+        const float room{ ImMax( tip.x - size - style.ItemInnerSpacing.x - left, 1.0f ) };
+        DrawFittedText( *draw, shown, textSize, { left, minimum.y + style.FramePadding.y }, room );
+        return isOpen;
+    }
+
     auto IconButton( core::cstr id, core::cstr icon, ImVec2 size ) -> bool {
         ImGui::PushID( id );
         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{ 0.0f, 0.0f } );
@@ -635,7 +950,8 @@ namespace mikoto::imgui::widget {
         return style.FramePadding.x + iconWidth + style.ItemInnerSpacing.x + labelWidth + style.FramePadding.x;
     }
 
-    auto IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size ) -> bool {
+    auto IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size,
+        const eastl::optional<ImVec4> &iconColor ) -> bool {
         const auto &style{ ImGui::GetStyle() };
         const ImVec2 frame{ size.x > 0.0f ? size.x : IconLabelButtonWidth( icon, label ), size.y };
 
@@ -651,7 +967,9 @@ namespace mikoto::imgui::widget {
             const float room{ glm::max( frame.x - IconLabelButtonWidth( icon, label ), 0.0f ) };
             const float iconLeft{ min.x + room * 0.5f + style.FramePadding.x };
             const float iconRight{ iconLeft + ImGui::CalcTextSize( icon ).x };
+            ImGui::PushStyleColor( ImGuiCol_Text, iconColor.value_or( ImGui::GetStyleColorVec4( ImGuiCol_Text ) ) );
             DrawCenteredIcon( icon, ImVec2{ iconLeft, min.y }, ImVec2{ iconRight, max.y } );
+            ImGui::PopStyleColor();
 
             const ImVec2 labelOrigin{ iconRight + style.ItemInnerSpacing.x, ( min.y + max.y - ImGui::GetFontSize() ) * 0.5f };
             ImGui::GetWindowDrawList()->AddText( labelOrigin, ImGui::GetColorU32( ImGuiCol_Text ), label.data(), label.data() + label.size() );

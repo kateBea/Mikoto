@@ -14,6 +14,8 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
+#include <new>
 
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
@@ -22,6 +24,8 @@
 #include <Core/Profiler.hh>
 
 #include <Logging/Logger.hh>
+
+#include <Memory/HeapAllocator.hh>
 
 #include <Physics/Jolt/JoltPhysicsEngine.hh>
 #include <Physics/PhysicsBackends.hh>
@@ -62,6 +66,43 @@ namespace mikoto::physics::jolt {
         PhysicsCapabilityFlagsBits::Destruction |
         kJoltDebugDraw };
 
+    static auto Allocate( const size_t size ) -> void * {
+        const memory::AllocationScope memoryOwner{ "Physics/Jolt" };
+        return ::operator new[]( size );
+    }
+
+    static auto AllocateAligned( const size_t size, const size_t alignment ) -> void * {
+        const memory::AllocationScope memoryOwner{ "Physics/Jolt" };
+        return ::operator new[]( size, std::align_val_t{ alignment } );
+    }
+
+    static auto Free( void *block ) -> void {
+        ::operator delete[]( block );
+    }
+
+    static auto Reallocate( void *block, const size_t oldSize, const size_t newSize ) -> void * {
+        auto *memory{ Allocate( newSize ) };
+
+        if ( block ) {
+            std::memcpy( memory, block, glm::min( oldSize, newSize ) );
+            Free( block );
+        }
+
+        return memory;
+    }
+
+    // The engine's heap, so that what Jolt holds is listed with everything else.
+    static auto RegisterAllocator() -> void {
+        JPH::RegisterDefaultAllocator();
+#if !defined( JPH_DISABLE_CUSTOM_ALLOCATOR )
+        JPH::Allocate = Allocate;
+        JPH::Reallocate = Reallocate;
+        JPH::Free = Free;
+        JPH::AlignedAllocate = AllocateAligned;
+        JPH::AlignedFree = Free;
+#endif
+    }
+
     // Route Jolt diagnostics through the engine logger.
     static auto TraceJolt( const char *format, ... ) -> void {
         MKT_BEGIN_PROFILER();
@@ -92,7 +133,7 @@ namespace mikoto::physics::jolt {
         try {
             // Jolt registers its allocator and factory before constructing scene worlds.
             // https://github.com/jrouwe/JoltPhysics/blob/v5.7.0/HelloWorld/HelloWorld.cpp
-            JPH::RegisterDefaultAllocator();
+            RegisterAllocator();
             JPH::Trace = TraceJolt;
             JPH_IF_ENABLE_ASSERTS( JPH::AssertFailed = AssertFailedImpl; )
 

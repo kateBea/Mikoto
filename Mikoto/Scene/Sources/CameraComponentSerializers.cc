@@ -394,7 +394,6 @@ namespace mikoto::scene {
 
             const bool mainCamera{ node["Main"].as<bool>( true ) && ( !target.mAppending || !target.mHasMainCamera ) };
             cameraComponent.SetMainCamera( mainCamera );
-            target.mHasMainCamera |= mainCamera;
             cameraComponent.SetPriority( node["Priority"].as<core::i32>( 0 ) );
             cameraComponent.SetBlendTime( node["BlendTime"].as<core::f32>( 0.0f ) );
             cameraComponent.SetFixedAspectRatio( node["FixedAspect"].as<bool>( false ) );

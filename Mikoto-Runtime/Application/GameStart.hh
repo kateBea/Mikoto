@@ -18,6 +18,8 @@
 
 #include <EASTL/string.h>
 
+#include <yaml-cpp/yaml.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
@@ -37,6 +39,10 @@ namespace mikoto::runtime {
         core::u16 mPort{ multiplayer::kDefaultNetworkPort };
         eastl::string mAddress{}; /**< a client's server */
     };
+
+    /** What the Network entry of a game.yaml says: a Role ( Client, Host or Server ), an Address and a Port. Throws for a role there isn't. */
+    MKT_NODISCARD auto ReadNetworkStart( const YAML::Node &node ) -> NetworkStart;
+    MKT_NODISCARD auto WriteNetworkStart( const NetworkStart &start ) -> YAML::Node;
 
     /** Gives the project's settings to the services and loads its first scene. Throws without one. */
     MKT_NODISCARD auto LoadFirstScene( const project::Project &project ) -> scene::World *;

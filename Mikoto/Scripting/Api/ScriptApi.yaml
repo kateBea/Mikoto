@@ -985,12 +985,12 @@ types:
         static: true
         params: [ { name: original, type: Actor }, { name: position, type: Vector3 }, { name: rotation, type: Quaternion }, { name: parent, type: Transform, default: null } ]
         returns: Actor
-        doc: A copy of original with its children, components and behaviours, placed at position and rotation ( world space ) under parent; its behaviours wake at the next frame.
+        doc: A copy of original with its children, components and behaviours, placed at position and rotation ( world space ) under parent. Its behaviours can be reached at once and wake at the next frame.
       - method: InstantiatePrefab
         static: true
         params: [ { name: path, type: string }, { name: position, type: Vector3 }, { name: rotation, type: Quaternion }, { name: parent, type: Transform, default: null } ]
         returns: Actor
-        doc: A new copy of the prefab file at path ( relative to the project ), placed at position and rotation ( world space ) under parent. The file is read once and kept while it is unchanged.
+        doc: A new copy of the prefab file at path ( relative to the project ), placed at position and rotation ( world space ) under parent. Its behaviours can be reached at once and wake at the next frame. The file is read once and kept while it is unchanged.
 
   - name: Transform
     kind: object

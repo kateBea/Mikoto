@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <cstdlib>
+#include <cstring>
 #include <new>
 #include <string_view>
 
@@ -25,6 +26,8 @@
 
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+
+#include <Memory/HeapAllocator.hh>
 
 #include <Scripting/Api/LuaScriptApi.hh>
 #include <Scripting/Behaviour/LuaMachine.hh>
@@ -89,8 +92,26 @@ namespace mikoto::scripting {
         return found == kAtoms.end() ? int16_t{ -1 } : found->second;
     }
 
+    // Luau takes pages for its small objects, so this runs rarely.
+    static auto AllocateScriptMemory( void *, void *block, const size_t oldSize, const size_t newSize ) -> void * {
+        if ( newSize == 0 ) {
+            delete[] static_cast<core::ubyte *>( block );
+            return nullptr;
+        }
+
+        const memory::AllocationScope memoryOwner{ "Scripts/Luau" };
+        auto *memory{ new ( std::nothrow ) core::ubyte[newSize] };
+
+        if ( memory && block ) {
+            std::memcpy( memory, block, glm::min( oldSize, newSize ) );
+            delete[] static_cast<core::ubyte *>( block );
+        }
+
+        return memory;
+    }
+
     LuaMachine::LuaMachine( core::f32 timeLimit )
-        : mState{ luaL_newstate() } {
+        : mState{ lua_newstate( AllocateScriptMemory, nullptr ) } {
         MKT_BEGIN_PROFILER();
 
         if ( !mState ) {

@@ -36,6 +36,8 @@
 #endif
 #include <Core/SystemStats.hh>
 #include <Core/TimeService.hh>
+#include <Core/TypeName.hh>
+#include <Memory/HeapAllocator.hh>
 #include <Engine/RuntimeConsole.hh>
 #if MIKOTO_MODULE_TEXT
 #include <Text/LocalizationService.hh>
@@ -376,6 +378,10 @@ namespace mikoto::engine {
             MKT_THROW_RUNTIME_ERROR( "Subsystem updates require TimeService" );
         }
 
+        for ( auto& node: mNodes ) {
+            node.mMemoryOwner = core::GetMemoryOwnerName( "Engine", node.mType.name() );
+        }
+
         mShutdownErrors.resize( mNodes.size() );
 
         // Build shutdown first so even a later graph validation failure can
@@ -394,6 +400,7 @@ namespace mikoto::engine {
             auto* system{ mNodes[indices[index]].mSubsystem };
 
             if ( system->IsInitialized() && !system->Sleeping() ) {
+                const memory::AllocationScope memoryOwner{ mNodes[indices[index]].mMemoryOwner.c_str() };
                 system->Update( mTimeStep );
             }
         } };
@@ -402,14 +409,6 @@ namespace mikoto::engine {
             eastl::move( update ), "Service update" );
 
         MKT_CORE_LOGGER_DEBUG( "Service schedules ready; worker count: {}", mExecutor.num_workers() );
-    }
-
-    // A type's name without "class " and namespaces: "mikoto::renderer::RenderSystem" is RenderSystem.
-    static auto GetShortTypeName( core::cstr name ) -> eastl::string_view {
-        const eastl::string_view full{ name };
-        const auto separator{ full.rfind( "::" ) };
-        const auto start{ separator == eastl::string_view::npos ? full.rfind( ' ' ) : separator + 1 };
-        return start == eastl::string_view::npos ? full : full.substr( start + 1 );
     }
 
     auto Engine::ReportProgress() const -> void {
@@ -421,12 +420,13 @@ namespace mikoto::engine {
         mProgress( EngineProgress{
             .mStarted = mStartedServices.load( std::memory_order_relaxed ),
             .mTotal = mNodes.size(),
-            .mService = starting < mNodes.size() ? GetShortTypeName( mNodes[starting].mType.name() ) : eastl::string_view{},
+            .mService = starting < mNodes.size() ? core::GetShortTypeName( mNodes[starting].mType.name() ) : eastl::string_view{},
         } );
     }
 
     auto Engine::InitializeService( core::usize index ) -> void {
         auto& node{ mNodes[index] };
+        const memory::AllocationScope memoryOwner{ node.mMemoryOwner.c_str() };
         mStartingService.store( index, std::memory_order_relaxed );
 
         try {

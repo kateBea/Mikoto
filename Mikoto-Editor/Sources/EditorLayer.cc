@@ -60,6 +60,8 @@
 #include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
@@ -272,6 +274,7 @@ namespace mikoto::editor {
 
     auto EditorLayer::OnUpdate( float timeStep ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Editor/Application" };
 
         // Might not need to update every frame
         mContext.mEditorState->UpdatePrefabs();
@@ -1095,6 +1098,9 @@ namespace mikoto::editor {
 
         mContext.mPanelRegistry.Register<RendererPanel>( RendererPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
+            .mOpenGpuProfiler = [this]() {
+                mContext.mPanelRegistry.Get<GpuProfilerPanel>()->SetVisible( true );
+            },
             .mGroup = "Rendering",
             .mIsToggleable = true } );
 
@@ -1361,6 +1367,7 @@ namespace mikoto::editor {
 
     auto EditorLayer::UpdateDockSpacePanels( float ts ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Editor/Panels" };
 
         for ( const auto &panel: mContext.mPanelRegistry | std::ranges::views::values ) {
             // Viewports remain interactive during Play, including Scene's Stop button.

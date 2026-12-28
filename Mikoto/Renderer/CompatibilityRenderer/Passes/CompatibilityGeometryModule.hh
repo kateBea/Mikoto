@@ -56,8 +56,8 @@ namespace mikoto::renderer {
     struct CompatibilityFrameConstants;
     struct CompatibilityTargets;
 
-    /** The most joints a skin may have here; one with more keeps its bind pose. Matches CompatibilityPBR_Vert.slang. */
-    inline constexpr core::usize kCompatibilityMaxJoints{ 512 };
+    /** As many joints as a skeleton can have, which still fit into a constant buffer. Matches CompatibilityPBR_Vert.slang. */
+    inline constexpr core::usize kCompatibilityMaxJoints{ 1024 };
 
     /** The joints' constant buffer: the three rows of each joint's matrix. */
     struct alignas( 16 ) CompatibilityJointPalette {

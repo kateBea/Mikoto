@@ -6318,7 +6318,7 @@ namespace mikoto::editor {
 
             DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_font_size", "Font size" ).c_str(), &c.mFontSize, { 1, 2048 }, "%.1f", true );
             DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_outline_width", "Outline width" ).c_str(), &c.mOutlineWidth, { 0, 8 }, "%.1f px", false );
-            ImGui::TextUnformatted( imgui::widget::LocalizedLabel( "inspector_outline_colour", "Outline colour" ).c_str() );
+            ImGui::TextUnformatted( MKT_LOC( "inspector_outline_colour" ).c_str() );
             ImGui::SetNextItemWidth( -1.0f );
             ImGui::ColorEdit4( "##CanvasOutlineColor", glm::value_ptr( c.mOutlineColor ), ImGuiColorEditFlags_AlphaBar );
 

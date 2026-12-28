@@ -21,6 +21,8 @@
 #include <Core/String.hh>
 #include <Core/Types.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/FrameGraphTransients.hh>
@@ -263,6 +265,7 @@ namespace mikoto::renderer {
 
     auto FGTransientAllocator::CreateTextures() -> eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>> {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Render targets" };
 
         eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>> textures{};
         textures.reserve( mEntries.size() );

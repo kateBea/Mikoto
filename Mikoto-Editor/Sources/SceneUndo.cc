@@ -25,6 +25,8 @@
 #include <Application/SceneUndo.hh>
 
 #include <Core/Profiler.hh>
+
+#include <Memory/HeapAllocator.hh>
 #include <Logging/Logger.hh>
 #include <Math/Random.hh>
 #include <Scene/Components/CoreComponents.hh>
@@ -144,6 +146,7 @@ namespace mikoto::editor {
 
     auto CaptureActors( const scene::World &world, eastl::span<const core::u64> ids ) -> ActorSnapshot {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Editor/Undo history" };
 
         const auto roots{ GetTopmostActors( world, ids ) };
 

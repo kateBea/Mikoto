@@ -162,6 +162,11 @@ namespace mikoto::scripting {
 
         std::error_code error{};
         mAssemblies[assembly] = std::filesystem::last_write_time( std::filesystem::u8path( assembly.c_str() ), error );
+
+        // The editor builds the scripts by itself and reloads them; a game only has what it came with.
+        if ( error && !ProjectScripts::IsEditor() ) {
+            MKT_CORE_LOGGER_ERROR( "C#: {} is missing, so none of its scripts run. Build the scripts before you start or package the game.", assembly.c_str() );
+        }
     }
 
     // A rebuilt assembly loads again in a new context for every world; behaviours of the old one

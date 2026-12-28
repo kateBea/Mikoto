@@ -110,8 +110,8 @@ namespace mikoto::scene {
         World &mWorld;
         Actor &mActor;
         AnimatorArchive &mAnimators;
-        bool &mHasMainCamera; /**< some actor holds the main camera already */
-        bool mAppending{};   /**< beside a live scene, whose main camera stays */
+        bool mHasMainCamera{}; /**< the live scene has one; what is added may bring several, and their priority decides */
+        bool mAppending{};     /**< beside a live scene, whose main camera stays */
     };
 
     /** An actor being duplicated. */

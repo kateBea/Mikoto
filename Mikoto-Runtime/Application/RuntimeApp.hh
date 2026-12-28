@@ -17,10 +17,14 @@
 
 #include <chrono>
 
+#include <EASTL/vector.h>
 #include <EASTL/unique_ptr.h>
+
+#include <Core/Types.hh>
 
 #include <Engine/Engine.hh>
 #include <Engine/Application.hh>
+#include <Engine/RuntimeConsole.hh>
 
 #include <Platform/EventSystem.hh>
 
@@ -51,6 +55,9 @@ namespace mikoto::runtime {
         /** Waits for the server's next step: nothing else slows it down. */
         auto WaitForStep() -> void;
 
+        /** Adds what the engine and the scripts have said since the last call to this run's file in Logs. */
+        auto WriteLog() -> void;
+
     private:
         platform::IWindow* mWindow{};
         project::Project* mProject{};
@@ -58,6 +65,10 @@ namespace mikoto::runtime {
         eastl::unique_ptr<engine::Engine> mEngine{};
         RuntimeLayer* mGame{};
         std::chrono::steady_clock::time_point mNextStep{};
+
+        // What of the log is written.
+        core::u64 mNextLogID{};
+        eastl::vector<engine::ConsoleLogEntry> mLogEntries{};
     };
 }// namespace mikoto::runtime
 

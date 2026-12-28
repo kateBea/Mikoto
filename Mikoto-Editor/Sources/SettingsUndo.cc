@@ -16,12 +16,16 @@
 #include <Application/SettingsUndo.hh>
 #include <Application/UndoHistory.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Project/Project.hh>
 #include <Scene/SceneCamera.hh>
 #include <Text/LocalizationService.hh>
 
 namespace mikoto::editor {
     auto CaptureProjectSettings( const EditorState &state ) -> eastl::optional<eastl::string> {
+        const memory::AllocationScope memoryOwner{ "Editor/Undo history" };
+
         if ( !state.mEditorCamera || !state.mEditorRenderer ) {
             return eastl::nullopt;
         }

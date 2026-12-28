@@ -24,6 +24,8 @@
 #include <Core/TimeService.hh>
 #include <Core/Types.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Material/PostProcessMaterial.hh>
@@ -395,6 +397,7 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState> {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Views" };
 
         auto state{ eastl::make_shared<WorldViewState>( key ) };
         auto &geometry{ state->mGeometryManagement };
@@ -909,6 +912,7 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::PrepareView( const ViewInputs &inputs ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Views" };
 
         mViewPrepared = false;
 
@@ -1464,6 +1468,7 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::Render() -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Views" };
 
         if ( !mViewPrepared || !mState->mFrameGraph ) {
             return;
@@ -1817,6 +1822,11 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetLightGridStatistics() const -> ClusterListStatistics {
         return mState->mRenderPrepass.GetLightStatistics();
+    }
+
+    auto ForwardRenderer::GetClusterStatistics() const -> VirtualGeometryStatistics {
+        const auto *view{ mState && mState->mFrameGraph ? mState->mFrameGraph->GetBlackboard().TryGet<GeometryViewInfo>() : nullptr };
+        return view && view->mClusters ? view->mClusters->GetWorldStatistics() : VirtualGeometryStatistics{};
     }
 
     auto ForwardRenderer::GetSurfaceStatistics() const -> SurfaceStatistics {

@@ -16,6 +16,8 @@
 
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/RenderContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
@@ -45,6 +47,7 @@ namespace mikoto::renderer {
 
     auto WorldRenderGraph::Prepare( core::u64 frame ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Renderer/World" };
 
         if ( mWork.empty() || frame == mPreparedFrame ) {
             return;
@@ -87,6 +90,7 @@ namespace mikoto::renderer {
 
     auto WorldRenderGraph::Execute( core::u64 frame ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Renderer/World" };
 
         // Execution needs this frame's preparation; a view that only executes cannot run it.
         if ( !mGraph || frame == mExecutedFrame || frame != mPreparedFrame ) {

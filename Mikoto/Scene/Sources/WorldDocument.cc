@@ -37,6 +37,8 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/SavedPath.hh>
@@ -825,6 +827,7 @@ namespace mikoto::scene {
 
     auto World::Deserialize( filesystem::FileHandle file ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Scene/World" };
 
         if ( file.IsEmpty() ) {
             return;
@@ -878,6 +881,7 @@ namespace mikoto::scene {
 
     auto World::ReadSceneDocument( const filesystem::Path &path ) -> YAML::Node {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Scene/Documents" };
 
         if ( path.IsEmpty() || !std::filesystem::is_regular_file( path.GetPathTyped<std::filesystem::path>() ) ) {
             MKT_THROW_RUNTIME_ERROR( std::string{ "Scene file " } + path.GetC_Str() + " does not exist." );
@@ -897,6 +901,7 @@ namespace mikoto::scene {
 
     auto World::AddScene( const YAML::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64> {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Scene/World" };
 
         if ( !document.IsMap() || !document["Objects"].IsSequence() ) {
             MKT_THROW_RUNTIME_ERROR( std::string{ path.GetC_Str() } + " is not a scene file." );

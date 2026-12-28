@@ -337,7 +337,7 @@ namespace mikoto::renderer {
         }
 
         const auto &pose{ source->GetJointModelMatrices( binding.mRigIndex ) };
-        eastl::array<core::float4x4, kCompatibilityMaxJoints> joints{};
+        eastl::vector<core::float4x4> joints( binding.mJoints.size() );
 
         if ( pose.empty() || !animation::BuildSkinningPalette( binding, { pose.data(), pose.size() }, { joints.data(), joints.size() } ) ) {
             return kNoPalette;

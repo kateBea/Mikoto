@@ -23,6 +23,7 @@
 #include <Core/Profiler.hh>
 
 #include <Memory/Allocator.hh>
+#include <Memory/HeapAllocator.hh>
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/RenderSystem.hh>
@@ -677,6 +678,7 @@ namespace mikoto::renderer {
 
     auto VirtualRayGeometry::Prepare( const VirtualGeometryWorld &world ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
 
         ++mFrame;
         mPlan = {};
@@ -781,6 +783,8 @@ namespace mikoto::renderer {
     }
 
     auto VirtualRayGeometry::Build( RayTracingContext &context ) -> void {
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
+
         const auto corners{ context.GetAddress( mCornerBuffer ) };
 
         for ( usize index{}; index < mPlan.mClusters.size(); ++index ) {

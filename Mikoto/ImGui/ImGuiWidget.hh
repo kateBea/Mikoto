@@ -17,6 +17,7 @@
 
 #include <source_location>
 
+#include <EASTL/optional.h>
 #include <EASTL/span.h>
 
 #include <glm/gtc/type_ptr.hpp>
@@ -397,9 +398,11 @@ namespace mikoto::imgui::widget {
      * @param label Text drawn after the icon.
      * @param selected Whether the button displays its selected (toggled on) state.
      * @param size Button dimensions in pixels; a width of zero fits the icon and label.
+     * @param iconColor Color of the icon alone; the text's when empty.
      * @return True when the button is activated.
      */
-    auto IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size ) -> bool;
+    auto IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size,
+        const eastl::optional<ImVec4> &iconColor = {} ) -> bool;
 
     /**
      * Image button with a transparent resting frame and fading hover feedback.
@@ -509,6 +512,59 @@ namespace mikoto::imgui::widget {
      * @param maximum Lower right corner in screen pixels.
      */
     auto PlacedButton( core::cstr id, const ImVec2 &minimum, const ImVec2 &maximum ) -> void;
+
+    /** One of the choices of a SegmentedControl. */
+    struct Segment {
+        core::cstr mName{};
+        core::cstr mHelp{}; /**< shows on hover */
+        bool mIsAvailable{ true };
+    };
+
+    /**
+     * A few choices side by side in one frame, one of them picked.
+     * @param[in,out] selected The place of the picked one.
+     * @returns True when another one was picked.
+     */
+    auto SegmentedControl( core::cstr id, eastl::span<const Segment> segments, core::usize &selected ) -> bool;
+
+    /**
+     * The tabs of a panel on a strip from edge to edge, or across the column inside a table. The picked one has the
+     * panel's own background, so it runs into the page below. The last item is the room the strip takes afterwards.
+     * @param[in,out] selected The place of the picked one.
+     * @param trailingWidth Room to leave at the right end, for buttons that the caller puts there.
+     * @returns True when another one was picked.
+     */
+    auto TabStrip( core::cstr id, eastl::span<const core::cstr> names, core::usize &selected, float trailingWidth = 0.0f ) -> bool;
+
+    /** The same, for tabs that nothing else picks: it remembers the picked one until the editor closes, and returns its place. */
+    MKT_NODISCARD auto TabStrip( core::cstr id, eastl::span<const core::cstr> names ) -> core::usize;
+
+    /**
+     * Tabs that look like a TabStrip's for open files, which can close, change places and scroll: ImGui's own tab items go between.
+     * @returns Whether there are tabs to draw; EndFileTabs only follows then.
+     */
+    MKT_NODISCARD auto BeginFileTabs( core::cstr id ) -> bool;
+    auto EndFileTabs() -> void;
+
+    /** One line of text, cut with an ellipsis where there isn't room; the whole of it shows on hover then. */
+    auto FittedText( core::cstr text ) -> void;
+
+    /** FittedText in wider strokes, for the titles and numbers that matter most. */
+    auto StrongText( core::cstr text ) -> void;
+
+    /**
+     * A part of a page that opens and closes: an arrow and a name, without a frame.
+     * @param nameKey Localization key of the name, and the identifier.
+     * @returns True while it is open; there is nothing to end.
+     */
+    MKT_NODISCARD auto Section( core::cstr nameKey, bool isOpenAtFirst = false ) -> bool;
+
+    /**
+     * ImGui::BeginCombo with a small arrow in the field instead of a button beside it.
+     * @param shown What the closed field shows.
+     * @returns True while the list is open; end it with ImGui::EndCombo then.
+     */
+    MKT_NODISCARD auto BeginDropdown( core::cstr id, core::cstr shown, ImGuiComboFlags flags = ImGuiComboFlags_None ) -> bool;
 
     /**
      * Draws a button representing an existing toggle state.

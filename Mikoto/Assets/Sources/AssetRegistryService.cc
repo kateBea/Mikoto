@@ -28,6 +28,8 @@
 #include <Core/Exception.hh>
 #include <Core/Singleton.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Threading/TaskService.hh>
@@ -726,6 +728,7 @@ namespace mikoto::asset {
 
     auto AssetRegistryService::LoadModel( const ModelLoadDescription& description ) -> ModelHandle {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Assets/Models" };
 
         if ( description.mFile.IsEmpty() ) {
             return ModelHandle::CreateEmpty();
@@ -902,6 +905,7 @@ namespace mikoto::asset {
 
     auto AssetRegistryService::LoadTexture( const TextureLoadDescription& description ) -> renderer::rhi::TextureHandle {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Assets/Textures" };
 
         if ( description.mPath.IsEmpty() ) {
             return renderer::rhi::TextureHandle::CreateEmpty();
@@ -1038,14 +1042,20 @@ namespace mikoto::asset {
     }
 
     auto AssetRegistryService::ImportAsset( const ModelLoadDescription &description ) -> core::Ref<Model> {
+        const memory::AllocationScope memoryOwner{ "Assets/Models" };
+
         return LoadModel( description );
     }
 
     auto AssetRegistryService::ImportAsset( const ScriptLoadDescription &description ) -> core::Ref<ScriptSource> {
+        const memory::AllocationScope memoryOwner{ "Assets/Scripts" };
+
         return LoadScript( description );
     }
 
     auto AssetRegistryService::ImportAsset( const TextureLoadDescription &description ) -> core::Ref<Texture> {
+        const memory::AllocationScope memoryOwner{ "Assets/Textures" };
+
         if ( description.mIsStreamed && CanStreamTextures() ) {
             if ( auto texture{ CreateStreamedTexture( description ) } ) {
                 return texture;
@@ -1057,26 +1067,36 @@ namespace mikoto::asset {
     }
 
     auto AssetRegistryService::ImportAsset( const AudioLoadDescription &description ) -> core::Ref<AudioClip> {
+        const memory::AllocationScope memoryOwner{ "Assets/Audio" };
+
         auto resource{ LoadAudio( description ) };
         return resource ? core::Ref<AudioClip>::New( eastl::move( resource ) ) : core::Ref<AudioClip>{};
     }
 
     auto AssetRegistryService::ImportAsset( const VideoLoadDescription &description ) -> core::Ref<VideoClip> {
+        const memory::AllocationScope memoryOwner{ "Assets/Video" };
+
         return core::Ref<VideoClip>::New( description );
     }
 
     auto AssetRegistryService::ImportAsset( const FontLoadDescription &description ) -> core::Ref<Font> {
+        const memory::AllocationScope memoryOwner{ "Assets/Fonts" };
+
         auto resource{ LoadFont( description ) };
         return resource ? core::Ref<Font>::New( eastl::move( resource ) ) : core::Ref<Font>{};
     }
 
     auto AssetRegistryService::ImportAsset( const MaterialLoadDescription &description ) -> core::Ref<Material> {
+        const memory::AllocationScope memoryOwner{ "Assets/Materials" };
+
         auto resource{ LoadMaterial( description.mPath ) };
         return resource ? core::Ref<Material>::New( eastl::move( resource ) ) : core::Ref<Material>{};
     }
 
     // Animations come from their own .mktanim file, or from a clip inside a model.
     auto AssetRegistryService::ImportAsset( const AnimationLoadDescription &description ) -> core::Ref<Animation> {
+        const memory::AllocationScope memoryOwner{ "Assets/Animations" };
+
         if ( description.mPath.GetNormalizedExtension() == "mktanim" ) {
             return core::Ref<Animation>::New( description );
         }
@@ -1086,15 +1106,21 @@ namespace mikoto::asset {
     }
 
     auto AssetRegistryService::ImportAsset( const SkeletonLoadDescription &description ) -> core::Ref<Skeleton> {
+        const memory::AllocationScope memoryOwner{ "Assets/Animations" };
+
         auto model{ LoadNow<Model>( description.mPath ).Get() };
         return core::Ref<Skeleton>::New( eastl::move( model ), description );
     }
 
     auto AssetRegistryService::ImportAsset( const particles::ParticleEffectLoadDescription &description ) -> core::Ref<particles::ParticleEffect> {
+        const memory::AllocationScope memoryOwner{ "Assets/Particles" };
+
         return LoadParticleEffect( description );
     }
 
     auto AssetRegistryService::ImportAsset( const SkyboxLoadDescription &description ) -> core::Ref<Skybox> {
+        const memory::AllocationScope memoryOwner{ "Assets/Materials" };
+
         auto material{ LoadMaterial( description.mPath ) };
 
         if ( !material || !dynamic_cast<const material::SkyboxMaterial *>( material.GetPtr() ) ) {
@@ -1105,6 +1131,8 @@ namespace mikoto::asset {
     }
 
     auto AssetRegistryService::ImportAsset( const SpriteLoadDescription &description ) -> core::Ref<Sprite> {
+        const memory::AllocationScope memoryOwner{ "Assets/Textures" };
+
         return core::Ref<Sprite>::New( LoadNow<Texture>( description.mPath ).Get() );
     }
 }// namespace mikoto::asset

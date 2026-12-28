@@ -214,7 +214,10 @@ namespace mikoto::editor {
 
             if ( ImGui::Button( MKT_LOC( kModes[index] ).c_str(), { -1.0f, ImGui::GetFrameHeight() * kModeButtonHeight } ) ) {
                 SetMode( mode );
-                mSelectGeneratedNoise = !isSelected && mode == TerrainEditMode::eManage;
+
+                if ( !isSelected && mode == TerrainEditMode::eManage ) {
+                    mHeightSource = HeightSource::eGeneratedNoise;
+                }
             }
 
             if ( isSelected ) {
@@ -534,31 +537,26 @@ namespace mikoto::editor {
         ImGui::TableSetColumnIndex( 1 );
         ImGui::SeparatorText( MKT_LOC( "terrain_height_source" ).c_str() );
 
-        bool importTab{};
-        bool generatedTab{};
         bool noiseChanged{};
         auto noise{ landscape.GetNoiseSettings() };
 
-        if ( ImGui::BeginTabBar( "##TerrainSource" ) ) {
-            if ( ImGui::BeginTabItem( "Create New" ) ) {
-                ImGui::TextWrapped( "Edit the selected landscape below. Create Flat clears its heightmap." );
-                ImGui::EndTabItem();
-            }
+        // In the order of HeightSource.
+        static constexpr core::cstr kSources[]{ "Create New", "Import from File", "Generated Noise" };
+        auto source{ static_cast<core::usize>( mHeightSource ) };
+        imgui::widget::TabStrip( "HeightSource", kSources, source );
+        mHeightSource = static_cast<HeightSource>( source );
 
-            if ( ImGui::BeginTabItem( "Import from File" ) ) {
-                importTab = true;
-                ImGui::TextWrapped( "%s", MKT_LOC( "terrain_import_help" ).c_str() );
-                ImGui::EndTabItem();
-            }
+        const bool importTab{ mHeightSource == HeightSource::eFile };
+        const bool generatedTab{ mHeightSource == HeightSource::eGeneratedNoise };
 
-            if ( ImGui::BeginTabItem( "Generated Noise", nullptr, mSelectGeneratedNoise ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None ) ) {
-                generatedTab = true;
-                ImGui::TextWrapped( "Generate a height texture from fBm and Perlin. Editing parameters updates the terrain and the preview automatically." );
-                ImGui::EndTabItem();
-            }
-
-            ImGui::EndTabBar();
-            mSelectGeneratedNoise = false;
+        if ( importTab ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "terrain_import_help" ).c_str() );
+        }
+        else if ( generatedTab ) {
+            ImGui::TextWrapped( "Generate a height texture from fBm and Perlin. Editing parameters updates the terrain and the preview automatically." );
+        }
+        else {
+            ImGui::TextWrapped( "Edit the selected landscape below. Create Flat clears its heightmap." );
         }
 
         const auto accept{ [this]( bool success ) {

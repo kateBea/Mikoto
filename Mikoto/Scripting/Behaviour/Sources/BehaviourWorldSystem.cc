@@ -183,6 +183,34 @@ namespace mikoto::scripting {
         }
     }
 
+    auto BehaviourWorldSystem::CreateBehaviours( const scene::Actor &root ) -> void {
+        if ( mSession == Session::eNone || !mWorld ) {
+            return;
+        }
+
+        ScriptContext::Scope scope{ *mWorld };
+
+        // By identity: a behaviour's constructor is script code, which can change the scene.
+        eastl::vector<core::u64> hierarchy{ ScriptContext::GetActorId( root ) };
+
+        for ( core::usize index{}; index < hierarchy.size(); ++index ) {
+            const auto id{ hierarchy[index] };
+            auto *actor{ mWorld->FindByID( id ) };
+
+            if ( !actor ) {
+                continue;
+            }
+
+            for ( const auto child: actor->GetComponent<scene::RelationComponent>().GetChildren() ) {
+                hierarchy.push_back( child );
+            }
+
+            if ( actor->HasComponent<scene::BehaviourComponent>() ) {
+                Reconcile( *mWorld, *actor, id );
+            }
+        }
+    }
+
     auto BehaviourWorldSystem::ReadFields( const core::u64 actor, const scene::BehaviourSlot &slot ) -> eastl::string {
         if ( const auto found{ mActors.find( actor ) }; found != mActors.end() ) {
             for ( auto *instance: found->second.mInstances ) {

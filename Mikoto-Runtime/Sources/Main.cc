@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <fstream>
+#include <algorithm>
 #include <charconv>
 #include <iostream>
 #include <filesystem>
@@ -97,8 +98,7 @@ MKT_NODISCARD static auto ReadPort( eastl::string_view text ) -> mikoto::core::u
 }
 
 // TODO: Update to use Argument Parser
-MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, const fs::path& executable ) -> StartupOptions {
-    StartupOptions options{};
+MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, const fs::path& executable, StartupOptions options ) -> StartupOptions {
     options.mResources = executable.parent_path() / "Resources";
 
     for ( mikoto::core::i32 index{ 1 }; index < argc; ++index ) {
@@ -182,11 +182,12 @@ MKT_NODISCARD static auto ParseOptions( mikoto::core::i32 argc, char** argv, con
     return options;
 }
 
-MKT_NODISCARD static auto ReadManifestProject( const fs::path& executable ) -> fs::path {
+// What a packaged game does without any options; nothing where no game.yaml lies beside the program.
+MKT_NODISCARD static auto ReadManifest( const fs::path& executable ) -> StartupOptions {
     std::ifstream input{ executable.parent_path() / "game.yaml" };
 
     if ( !input ) {
-        MKT_THROW_RUNTIME_ERROR( "Pass --project FILE, or place a packaged game.yaml beside the executable." );
+        return {};
     }
 
     const auto document{ YAML::Load( input ) };
@@ -201,7 +202,21 @@ MKT_NODISCARD static auto ReadManifestProject( const fs::path& executable ) -> f
         MKT_THROW_RUNTIME_ERROR( "game.yaml must contain a non-empty Project path." );
     }
 
-    return executable.parent_path() / fs::u8path( project.Scalar() );
+    return {
+        .mProject = executable.parent_path() / fs::u8path( project.Scalar() ),
+        .mNetwork = runtime::ReadNetworkStart( document["Network"] ),
+    };
+}
+
+// In the console, or in a box where a game has none.
+static auto ShowFailure( const char* reason ) -> void {
+    std::cerr << "MikotoRuntime: " << reason << '\n';
+
+#if defined( MIKOTO_PLATFORM_WINDOWS )
+    if ( !GetConsoleWindow() ) {
+        MessageBoxA( nullptr, reason, "The game can't go on", MB_OK | MB_ICONERROR );
+    }
+#endif
 }
 
 MKT_NODISCARD static auto CreateGameWindow( platform::WindowsService& windows, const project::Project& project,
@@ -249,19 +264,23 @@ auto main( int argc, char** argv ) -> int {
 
     try {
         const auto executable{ ExecutablePath( argv[0] ) };
-        auto options{ ParseOptions( argc, argv, executable ) };
+
+        // A project on the command line is not the packaged one.
+        const bool hasProject{ std::any_of( argv + 1, argv + argc, []( const char* option ) { return eastl::string_view{ option } == "--project"; } ) };
+        auto options{ ParseOptions( argc, argv, executable, hasProject ? StartupOptions{} : ReadManifest( executable ) ) };
 
         if ( options.mShowHelp ) {
             std::cout << "MikotoRuntime [--project FILE] [--api vulkan|d3d12] [--width N] [--height N] [--fullscreen]\n"
                          "              [--resources DIRECTORY] [--package NEW_DIRECTORY] [--scene FILE]\n"
                          "              [--server | --host | --connect ADDRESS[:PORT]] [--port N]\n"
                          "--server runs the game for others without a window or a graphics card, --host also plays.\n"
-                         "Without --project, loads game.yaml beside the executable. --package creates a distributable game folder.\n";
+                         "Without --project, loads game.yaml beside the executable. --package creates a distributable game folder,\n"
+                         "whose game does what the network options beside it say.\n";
             return 0;
         }
 
         if ( options.mProject.empty() ) {
-            options.mProject = ReadManifestProject( executable );
+            MKT_THROW_RUNTIME_ERROR( "Pass --project FILE, or place a packaged game.yaml beside the executable." );
         }
 
         if ( !fs::is_directory( options.mResources / "Shaders" ) ) {
@@ -284,7 +303,7 @@ auto main( int argc, char** argv ) -> int {
         }
 
         if ( !options.mPackageDirectory.empty() ) {
-            runtime::PackageGame( project, executable, options.mResources, options.mPackageDirectory );
+            runtime::PackageGame( project, executable, options.mResources, options.mPackageDirectory, options.mNetwork );
             std::cout << "Game packaged at " << options.mPackageDirectory << '\n';
             return 0;
         }
@@ -303,7 +322,7 @@ auto main( int argc, char** argv ) -> int {
         cleanup();
         return 0;
     } catch ( const std::exception& error ) {
-        std::cerr << "MikotoRuntime: " << error.what() << '\n';
+        ShowFailure( error.what() );
 
         try {
             cleanup();

@@ -23,6 +23,8 @@
 #include <Assets/TextureRefiner.hh>
 #include <Assets/Utility.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 namespace mikoto::asset {
     using namespace mikoto::core;
 
@@ -72,6 +74,8 @@ namespace mikoto::asset {
     }
 
     auto TextureRefiner::Run( const std::stop_token &stop ) -> void {
+        const memory::AllocationScope memoryOwner{ "Assets/Textures" };
+
         const SerialImportScope serial{};
 
         while ( true ) {

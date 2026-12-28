@@ -32,6 +32,8 @@
 
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/FrameGraphResourceManager.hh>
@@ -644,6 +646,7 @@ namespace mikoto::renderer {
 
     auto HairWorld::Prepare( FGResourcePreparationContext &context, Blackboard &blackboard ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Hair" };
 
         mRecords.clear();
         mFrames.clear();

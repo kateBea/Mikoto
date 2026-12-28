@@ -88,7 +88,7 @@ namespace mikoto::asset {
         mBoundsTree.Build( GetCollisionVertices() );
 
         if ( !mSkinningVertices.empty() ) {
-            mSkinningBounds.Build( { mSkinningVertices.data(), mSkinningVertices.size() }, kMaxBonesPerMesh );
+            mSkinningBounds.Build( { mSkinningVertices.data(), mSkinningVertices.size() }, mSkinBinding.mJoints.size() );
         }
     }
 

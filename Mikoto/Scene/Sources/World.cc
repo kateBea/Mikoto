@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <typeinfo>
 
 #include <EASTL/algorithm.h>
 #include <EASTL/optional.h>
@@ -33,7 +34,10 @@
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+#include <Core/TypeName.hh>
 #include <Core/Types.hh>
+
+#include <Memory/HeapAllocator.hh>
 
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
@@ -254,6 +258,9 @@ namespace mikoto::scene {
         }
 
         for ( auto &system: mSystems ) {
+            const auto &type{ *system };
+            mSystemMemoryOwners.push_back( core::GetMemoryOwnerName( "Scene", typeid( type ).name() ) );
+            const memory::AllocationScope memoryOwner{ mSystemMemoryOwners.back().c_str() };
             system->Attach( *this );
         }
     }
@@ -484,8 +491,9 @@ namespace mikoto::scene {
     }
 
     auto World::RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void {
-        for ( auto &system: mSystems ) {
-            system->FixedUpdate( frame, step );
+        for ( core::usize index{}; index < mSystems.size(); ++index ) {
+            const memory::AllocationScope memoryOwner{ mSystemMemoryOwners[index].c_str() };
+            mSystems[index]->FixedUpdate( frame, step );
         }
     }
 
@@ -615,15 +623,17 @@ namespace mikoto::scene {
     }
 
     auto World::RunSystems( WorldPhase phase, WorldFrame &frame ) -> void {
-        for ( auto &system: mSystems ) {
-            if ( system->GetPhase() == phase ) {
-                system->Update( frame );
+        for ( core::usize index{}; index < mSystems.size(); ++index ) {
+            if ( mSystems[index]->GetPhase() == phase ) {
+                const memory::AllocationScope memoryOwner{ mSystemMemoryOwners[index].c_str() };
+                mSystems[index]->Update( frame );
             }
         }
     }
 
     auto World::Update( core::f32 timeStep ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Scene/World" };
 
         mCreation.Process();
 
@@ -668,13 +678,15 @@ namespace mikoto::scene {
         RunSystems( WorldPhase::ePhysics, frame );
         RunSystems( WorldPhase::eSimulation, frame );
 
-        for ( auto &system: mSystems ) {
-            system->Complete( frame );
+        for ( core::usize index{}; index < mSystems.size(); ++index ) {
+            const memory::AllocationScope memoryOwner{ mSystemMemoryOwners[index].c_str() };
+            mSystems[index]->Complete( frame );
         }
 
         // Late scripts follow what animation and physics moved; what they move is shown this frame.
-        for ( auto &system: mSystems ) {
-            system->LateUpdate( frame );
+        for ( core::usize index{}; index < mSystems.size(); ++index ) {
+            const memory::AllocationScope memoryOwner{ mSystemMemoryOwners[index].c_str() };
+            mSystems[index]->LateUpdate( frame );
         }
 
         if ( frame.mTransformsChanged ) {

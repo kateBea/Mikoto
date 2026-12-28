@@ -15,6 +15,8 @@
 #include <cctype>
 #include <string_view>
 
+#include <EASTL/array.h>
+
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
@@ -154,27 +156,35 @@ namespace mikoto::editor {
             const auto saved{ mLibrary.GetEntries()[index].mSaved };
             bool edited{};
 
-            if ( ImGui::BeginTabBar( "ThemeParts" ) ) {
-                // The rows scroll; the buttons under them stay.
-                const auto footer{ -ImGui::GetFrameHeightWithSpacing() - ImGui::GetTextLineHeightWithSpacing() };
-                const auto tab = [&]( const core::cstr key, auto &&draw ) {
-                    if ( !ImGui::BeginTabItem( imgui::widget::LocalizedLabel( key ).c_str() ) ) {
-                        return;
-                    }
+            enum class Part : core::usize {
+                eEditorColors,
+                eInterfaceColors,
+                eSizes,
+            };
 
-                    if ( ImGui::BeginChild( key, { 0.0f, footer } ) ) {
-                        edited |= draw();
-                    }
+            const eastl::array parts{ MKT_LOC( "theme_editor_colors" ).c_str(), MKT_LOC( "theme_interface_colors" ).c_str(), MKT_LOC( "theme_sizes" ).c_str() };
+            const auto part{ imgui::widget::TabStrip( "ThemeParts", parts ) };
 
-                    ImGui::EndChild();
-                    ImGui::EndTabItem();
-                };
+            // The rows scroll; the buttons under them stay.
+            const auto footer{ -ImGui::GetFrameHeightWithSpacing() - ImGui::GetTextLineHeightWithSpacing() };
 
-                tab( "theme_editor_colors", [&] { return DrawEditorColors( theme, saved ); } );
-                tab( "theme_interface_colors", [&] { return DrawInterfaceColors( theme, saved ); } );
-                tab( "theme_sizes", [&] { return DrawSizes( theme ); } );
-                ImGui::EndTabBar();
+            if ( ImGui::BeginChild( parts[part], { 0.0f, footer } ) ) {
+                switch ( static_cast<Part>( part ) ) {
+                    case Part::eEditorColors:
+                        edited = DrawEditorColors( theme, saved );
+                        break;
+
+                    case Part::eInterfaceColors:
+                        edited = DrawInterfaceColors( theme, saved );
+                        break;
+
+                    case Part::eSizes:
+                        edited = DrawSizes( theme );
+                        break;
+                }
             }
+
+            ImGui::EndChild();
 
             if ( edited ) {
                 // The themes that ship with the editor stay as they are: the change goes to a copy.

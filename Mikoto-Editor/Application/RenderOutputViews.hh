@@ -23,7 +23,7 @@
 
 namespace mikoto::editor {
 
-    MKT_NODISCARD auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string;
+    MKT_NODISCARD auto GetRenderOutputName( const renderer::ISceneRenderer &renderer ) -> eastl::string;
     /** Shared popup contents keep menu/combobox availability, IDs and actions identical. */
     auto DrawRenderOutputChoices( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition ) -> void;
 

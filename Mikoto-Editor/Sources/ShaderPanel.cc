@@ -18,6 +18,7 @@
 #include <system_error>
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 
 #include <Application/EditorState.hh>
 #include <Application/PropertyWidgets.hh>
@@ -280,18 +281,15 @@ namespace mikoto::editor {
 
         const auto space{ ImGui::GetContentRegionAvail() };
 
-        if ( ImGui::BeginChild( "##Details", { space.x * kDetailsShare, 0.0f }, ImGuiChildFlags_ResizeX ) && ImGui::BeginTabBar( "##Tabs" ) ) {
-            if ( ImGui::BeginTabItem( imgui::widget::LocalizedLabel( "shader_panel_declares", "Declares" ).c_str() ) ) {
+        if ( ImGui::BeginChild( "##Details", { space.x * kDetailsShare, 0.0f }, ImGuiChildFlags_ResizeX ) ) {
+            const eastl::array views{ MKT_LOC( "shader_panel_declares" ).c_str(), MKT_LOC( "shader_panel_source" ).c_str() };
+
+            if ( imgui::widget::TabStrip( "Views", views ) == 0 ) {
                 DrawDeclarations();
-                ImGui::EndTabItem();
             }
-
-            if ( ImGui::BeginTabItem( imgui::widget::LocalizedLabel( "shader_panel_source", "Source" ).c_str() ) ) {
+            else {
                 DrawSource();
-                ImGui::EndTabItem();
             }
-
-            ImGui::EndTabBar();
         }
 
         ImGui::EndChild();

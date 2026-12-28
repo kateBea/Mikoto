@@ -243,13 +243,17 @@ namespace mikoto::filesystem {
     auto CacheDirectories::GetProjectCache( const Path &projectFile ) -> Path {
         const auto file{ Native( projectFile.ToAbsolute() ).lexically_normal() };
         const auto folder{ file.parent_path() };
+        const auto cache{ folder / FromText( kCacheFolder ) };
 
-        if ( IsBundled( folder ) ) {
+        std::error_code error{};
+        const bool isPackaged{ fs::is_regular_file( cache / FromText( kSealFile ), error ) };
+
+        if ( !isPackaged && IsBundled( folder ) ) {
             const auto name{ GetEntryName( ToText( folder.filename() ), ToText( file ) ) };
             return Path{ Native( GetUserDirectory( kProjectsFolder ) ) / FromText( name ) };
         }
 
-        return Path{ folder / FromText( kCacheFolder ) };
+        return Path{ cache };
     }
 
     auto CacheDirectories::GetKindName( CacheKind kind ) -> eastl::string_view {

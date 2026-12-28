@@ -80,7 +80,6 @@ namespace mikoto::asset {
     // These 2 are vec4 because they need to match the bone influence
     // which is maximum bones influence a vertex ( from what we support now )
     inline constexpr core::u32 kMaxBoneInfluence{ 4 };
-    inline constexpr core::u32 kMaxBonesPerMesh{ 512 }; // Needs to match shader's
 
     /** The parts of a vertex. */
     enum class VertexAttribute {

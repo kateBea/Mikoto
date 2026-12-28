@@ -22,6 +22,8 @@
 #include <Core/Resource.hh>
 #include <Core/Profiler.hh>
 
+#include <Memory/GpuAllocations.hh>
+
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer::rhi {
@@ -162,6 +164,9 @@ namespace mikoto::renderer::rhi {
         // lives in memory "only accessible by device"
         HeapType mHeapType{ HeapType::eDeviceLocal };
         AccessType mCpuAccess{ AccessType::eNone };
+
+        /** Lists the memory of an object that has some of its own on the graphics card, for the Stats panel. */
+        memory::GpuAllocationRecord mMemoryRecord{};
 
     private:
         friend class ResourceLifetimes;

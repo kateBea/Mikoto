@@ -97,6 +97,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetDecalDiagnostics() const -> DecalDiagnostics override;
         MKT_NODISCARD auto GetLightGridStatistics() const -> ClusterListStatistics override;
         MKT_NODISCARD auto GetSurfaceStatistics() const -> SurfaceStatistics override;
+        MKT_NODISCARD auto GetClusterStatistics() const -> VirtualGeometryStatistics override;
         MKT_NODISCARD auto GetSharedMaterialCount() const -> core::usize override;
         MKT_NODISCARD auto GetPhysicsDebugLineCount() const -> core::u32 override;
         MKT_NODISCARD auto GetDroppedPhysicsDebugLineCount() const -> core::usize override;

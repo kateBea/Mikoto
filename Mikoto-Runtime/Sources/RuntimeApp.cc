@@ -38,6 +38,8 @@
 
 #include <Layers/ServerLayer.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Physics/PhysicSystem.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
@@ -91,6 +93,16 @@ namespace mikoto::runtime {
             event.SetHandled( true );
             return true;
         } );
+
+        // What is typed, for the game's interface. Everything else is read from the input system.
+        const auto forward{ [this]( platform::Event& event ) {
+            mLayers.OnEvent( event );
+            return event.IsHandled();
+        } };
+
+        AddHandler<platform::KeyPressedEvent>( forward );
+        AddHandler<platform::KeyReleasedEvent>( forward );
+        AddHandler<platform::KeyCharEvent>( forward );
     }
 
     auto RuntimeApp::Run() -> void {
@@ -150,6 +162,22 @@ namespace mikoto::runtime {
 
         render->SubmitFrame();
         render->PresentFrame();
+        WriteLog();
+    }
+
+    // The editor shows these lines in its Console, which a game doesn't have.
+    auto RuntimeApp::WriteLog() -> void {
+        const auto* console{ engine::RuntimeConsole::GetPtr() };
+
+        if ( !console ) {
+            return;
+        }
+
+        console->ReadLogUpdates( mNextLogID, mLogEntries );
+
+        for ( const auto& entry: mLogEntries ) {
+            logging::DefaultLogger::GetPtr()->GetStdFileLog()->info( "{}", entry.mText.c_str() );
+        }
     }
 
     auto RuntimeApp::WaitForStep() -> void {
@@ -168,6 +196,8 @@ namespace mikoto::runtime {
 
         mState = engine::ApplicationStatus::eStopped;
 
+        // Also what was said before the first frame, when there never was one.
+        WriteLog();
         mEngine->StopBackgroundWork();
 
         std::exception_ptr failure{};

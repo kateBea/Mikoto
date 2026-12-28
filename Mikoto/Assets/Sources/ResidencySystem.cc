@@ -21,6 +21,8 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Threading/TaskService.hh>
@@ -311,6 +313,8 @@ namespace mikoto::asset {
     // The smaller levels are read and uploaded again with the new ones: a third more to copy, and
     // no copy between textures that other queues may still be reading.
     auto ResidencySystem::Load( const Change &change ) -> void {
+        const memory::AllocationScope memoryOwner{ "Assets/Textures" };
+
         mLoading.push_back( { change.mTexture.GetPtr(), change.mFirstLevel } );
         {
             const std::lock_guard lock{ mMutex };

@@ -408,8 +408,15 @@ namespace mikoto::scripting::api {
         } );
     }
 
-    // The world copies the actor with its children and components; behaviours are data, so the
-    // copy's instances are created at the next frame, as Unity's Start follows Instantiate.
+    // Behaviours are data in the world. Whoever makes an actor can reach its behaviours at once, as
+    // in Unity; they wake at the next frame.
+    static auto CreateBehaviours( const scene::Actor &root ) -> void {
+        if ( auto *behaviours{ BehaviourWorldSystem::Find( ScriptContext::RequireCurrent() ) } ) {
+            behaviours->CreateBehaviours( root );
+        }
+    }
+
+    // The world copies the actor with its children and components.
     auto Actor::Instantiate( scene::Actor *original, const core::float3 &position, const core::quat &rotation, scene::Actor *parent ) -> scene::Actor * {
         if ( original == nullptr ) {
             ThrowScriptError( "Instantiate needs an actor to copy" );
@@ -424,10 +431,10 @@ namespace mikoto::scripting::api {
         Transform::SetParent( *copy, parent, false );
         Transform::SetPosition( *copy, position );
         Transform::SetRotation( *copy, rotation );
+        CreateBehaviours( *copy );
         return copy;
     }
 
-    // As Instantiate: the new actors' behaviours are created at the next frame.
     auto Actor::InstantiatePrefab( eastl::string_view path, const core::float3 &position, const core::quat &rotation, scene::Actor *parent ) -> scene::Actor * {
         auto *root{ LoadPrefab( path ).Instantiate( ScriptContext::RequireCurrent() ) };
 
@@ -438,6 +445,7 @@ namespace mikoto::scripting::api {
         Transform::SetParent( *root, parent, false );
         Transform::SetPosition( *root, position );
         Transform::SetRotation( *root, rotation );
+        CreateBehaviours( *root );
         return root;
     }
 

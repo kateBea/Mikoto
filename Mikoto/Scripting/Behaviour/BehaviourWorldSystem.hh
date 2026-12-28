@@ -82,6 +82,12 @@ namespace mikoto::scripting {
          */
         auto RefreshActor( core::u64 actor ) -> void;
 
+        /** Creates the behaviours of a new actor and of everything below it now instead of at the
+         * next update, so that scripts can reach them and set their fields. They still wake at
+         * the next update.
+         */
+        auto CreateBehaviours( const scene::Actor &root ) -> void;
+
         /** Calls a method of the running behaviour in @p slot ( IBehaviourInstance::Invoke ); empty as well while there is none. */
         auto Invoke( core::u64 actor, core::u64 slot, eastl::string_view method, eastl::string_view arguments ) -> eastl::optional<eastl::string>;
 

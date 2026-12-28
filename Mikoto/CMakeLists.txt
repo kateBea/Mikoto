@@ -74,6 +74,11 @@ endforeach()
 
 target_compile_features(Mikoto PUBLIC cxx_std_26)
 
+# MSVC writes every inline function a file has seen into its object file, used or not, which is about half of it.
+# The linker can't read a library past 2 GiB and calls it corrupt ( LNK1235 ), so the unused ones stay out.
+# https://learn.microsoft.com/en-us/cpp/build/reference/zc-inline-remove-unreferenced-comdat
+target_compile_options(Mikoto PRIVATE "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/Zc:inline>")
+
 target_include_directories(Mikoto PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_compile_definitions(Mikoto PUBLIC

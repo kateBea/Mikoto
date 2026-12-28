@@ -114,6 +114,7 @@ namespace mikoto::engine {
 
             core::SubsystemBase* mSubsystem{};
             eastl::unique_ptr<core::ServiceBase> mService{};
+            eastl::string mMemoryOwner{}; /**< what it allocates counts to this, unless it names something closer */
 
             // Service dependencies
             eastl::vector<std::type_index> mUpdateAfter{};

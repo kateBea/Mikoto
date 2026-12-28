@@ -120,7 +120,8 @@ namespace mikoto::filesystem {
         MKT_NODISCARD static auto GetPipelinesFile( eastl::string_view api, eastl::string_view card ) -> Path;
 
         /** The cache of the project whose file this is: beside its Assets, or in the user's cache
-         * for a project that ships with the application, whose folder may be read-only. */
+         * for a project that ships with the application, whose folder may be read-only. A packaged
+         * game keeps the cache it came with ( kSealFile ). */
         MKT_NODISCARD static auto GetProjectCache( const Path &projectFile ) -> Path;
 
         MKT_NODISCARD static auto GetKindName( CacheKind kind ) -> eastl::string_view;

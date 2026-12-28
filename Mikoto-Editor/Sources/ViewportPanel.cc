@@ -3934,8 +3934,7 @@ namespace mikoto::editor {
                                     posed = true;
                                 }
                                 else {
-                                    // BuildSkinningPalette initializes the full palette before use.
-                                    eastl::array<core::float4x4, asset::kMaxBonesPerMesh> palette;
+                                    eastl::vector<core::float4x4> palette( node->GetSkinBinding().mJoints.size() );
 
                                     if ( animation::BuildSkinningPalette( node->GetSkinBinding(),
                                              { pose.data(), pose.size() }, palette ) ) {
@@ -4960,7 +4959,7 @@ namespace mikoto::editor {
 
         // BuildSkinningPalette initializes every entry before a successful palette is read.
         // Reuse the storage; static meshes never need it filled.
-        eastl::array<core::float4x4, asset::kMaxBonesPerMesh> palette;
+        eastl::vector<core::float4x4> palette{};
 
         for ( core::usize index{}; index < selected.size(); ++index ) {
             const auto *actor{ scene->FindByID( selected[index] ) };
@@ -4994,6 +4993,7 @@ namespace mikoto::editor {
 
                 if ( animator ) {
                     const auto &pose = animator->GetJointModelMatrices( mesh->GetSkinBinding().mRigIndex );
+                    palette.resize( mesh->GetSkinBinding().mJoints.size() );
                     skinned = animation::BuildSkinningPalette( mesh->GetSkinBinding(), { pose.data(), pose.size() }, palette );
                 }
             }

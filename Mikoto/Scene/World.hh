@@ -660,6 +660,7 @@ namespace mikoto::scene {
 
         // Installed from WorldSystemRegistry at construction, run by phase in Update.
         eastl::vector<eastl::unique_ptr<WorldSystem>> mSystems{};
+        eastl::vector<eastl::string> mSystemMemoryOwners{}; /**< by system: what it allocates while it updates counts to this */
 
         // Unique because iterators are invalidated on resize
         ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> mEntities{};

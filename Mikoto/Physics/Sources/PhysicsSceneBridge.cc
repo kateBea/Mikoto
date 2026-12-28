@@ -197,6 +197,7 @@ namespace mikoto::physics {
         // first, so characters standing on them inherit this step's ground velocity.
         AnchorDestructibles();
         MoveKinematicBodies( mStepDelta );
+        ApplyCharacterSceneEdits();
         MoveCharacters( mStepDelta );
         ApplyBuoyancy( mStepDelta );
         PrepareSoftBodies();

@@ -99,14 +99,18 @@ namespace mikoto::memory {
     // Attribution follows allocation lifetime, not scope lifetime: a block freed
     // on another thread is charged back to its original category. Names are
     // copied into bounded process-lifetime storage, including temporary names.
-    // Use inside each worker job; a scope does not propagate to child threads.
-    // Example: const memory::AllocationScope allocations{ "Assets/glTF" };
+    // A job of the task service counts to whoever started it. On other threads, open a scope inside.
+    // Example: const memory::AllocationScope allocations{ "Assets/Models" };
     // Explicit scopes work in Release without changing EASTL's allocator ABI;
     // EASTL's built-in container names are additionally available in Debug.
     /** Counts what the current thread allocates to a category until the end of the scope. */
     class AllocationScope final : public core::INonCopyable, public core::INonMoveable {
     public:
+        /** @param name "Area/Part", for example "Assets/Textures". The Stats panel sums up by area. */
         explicit AllocationScope( core::cstr name ) noexcept;
+
+        /** Goes on with an owner of another thread ( GetCurrentAllocationCategory ); zero is none. */
+        explicit AllocationScope( core::u32 category ) noexcept;
 
         ~AllocationScope();
 

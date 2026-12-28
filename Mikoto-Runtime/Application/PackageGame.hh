@@ -19,12 +19,16 @@
 
 #include <Project/Project.hh>
 
+#include <Application/GameStart.hh>
+
 namespace mikoto::runtime {
 
     /**
      * Validates and stages a standalone game in a new directory.
      * Keeps the project layout under Game/, stages engine Resources and
      * native libraries, rewrites scene asset references and writes game.yaml.
+     * What @p start says is what the game does when it is opened: a server keeps its console,
+     * any other game has only its window.
      * The destination must not exist or be inside the project/resources tree.
      * Throws on unsupported external assets, symbolic links or filesystem errors.
      */
@@ -32,7 +36,8 @@ namespace mikoto::runtime {
         const project::Project& project,
         const std::filesystem::path& executable,
         const std::filesystem::path& resources,
-        const std::filesystem::path& destination ) -> void;
+        const std::filesystem::path& destination,
+        const NetworkStart& start ) -> void;
 }// namespace mikoto::runtime
 
 #endif// MIKOTO_PACKAGE_GAME_HH

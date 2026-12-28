@@ -20,6 +20,8 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/RenderSystem.hh>
@@ -210,6 +212,8 @@ namespace mikoto::renderer {
     }
 
     auto ReflectionProbeWorld::Prepare() -> void {
+        const memory::AllocationScope memoryOwner{ "Renderer/Reflection probes" };
+
         const std::lock_guard lock{ mMutex };
         mFrame = {};
         BeginPack();

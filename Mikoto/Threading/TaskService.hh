@@ -32,6 +32,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Singleton.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Threading/TaskManager.hh>
 
 namespace mikoto::threading {
@@ -67,7 +69,7 @@ namespace mikoto::threading {
         /** Runs what was pushed until now. Tasks they push wait for the next frame. */
         auto ExecuteMainThreadTasks() -> void;
 
-        /** Runs a function on a worker. Arguments are copied; nobody hears when it is done. */
+        /** Runs a function on a worker. Arguments are copied; nobody hears when it is done. What it allocates counts to the caller. */
         template<typename Func, typename... Args>
         auto ExecuteWorkerTask( Func&& func, Args&&... args ) -> void {
             auto newTask{
@@ -77,7 +79,10 @@ namespace mikoto::threading {
                 }
             };
 
-            mTaskManager->SubmitTask( eastl::move( newTask ) );
+            mTaskManager->SubmitTask( [task = eastl::move( newTask ), owner = memory::GetCurrentAllocationCategory()] {
+                const memory::AllocationScope allocations{ owner };
+                task();
+            } );
         }
 
         /** Runs a function for every entry and waits for all. Keys and values are copied. */

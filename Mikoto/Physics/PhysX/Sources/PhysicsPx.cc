@@ -23,7 +23,19 @@
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 namespace mikoto::physics {
+
+    // PhysX wants 16 bytes of alignment, which every block of the heap has.
+    auto PhysicsPxAllocator::allocate( const size_t size, const char *, const char *, int ) -> void * {
+        const memory::AllocationScope memoryOwner{ "Physics/PhysX" };
+        return ::operator new[]( size );
+    }
+
+    auto PhysicsPxAllocator::deallocate( void *block ) -> void {
+        ::operator delete[]( block );
+    }
 
     PhysicsPx::~PhysicsPx() {
         Shutdown();

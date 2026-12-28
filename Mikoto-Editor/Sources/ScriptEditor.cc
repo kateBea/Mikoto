@@ -392,9 +392,7 @@ namespace mikoto::editor {
     }
 
     auto ScriptEditor::DrawTabs() -> void {
-        constexpr ImGuiTabBarFlags kFlags{ ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_NoTooltip };
-
-        if ( mDocuments.empty() || !ImGui::BeginTabBar( "##Scripts", kFlags ) ) {
+        if ( mDocuments.empty() || !imgui::widget::BeginFileTabs( "##Scripts" ) ) {
             return;
         }
 
@@ -422,7 +420,7 @@ namespace mikoto::editor {
             }
         }
 
-        ImGui::EndTabBar();
+        imgui::widget::EndFileTabs();
     }
 
     auto ScriptEditor::DrawTabMenu( const Document &document ) -> void {

@@ -239,6 +239,7 @@ namespace mikoto::renderer::vulkan {
         if ( !mIsImageExternal ) {
             auto *allocator{ core::as<GpuMemoryAllocator *>( core::checked_cast<Device *>( mDevice )->GetAllocator() ) };
             allocator->FreeImage( mImageAllocation );
+            mMemoryRecord.Clear();
         }
 
         mIsAllocated = false;
@@ -289,6 +290,8 @@ namespace mikoto::renderer::vulkan {
             auto *allocator{ core::checked_cast<Device *>( mDevice )->GetAllocator() };
             allocator->SetAllocationName( mImageAllocation.mAllocation, mDebugName.c_str() );
         }
+
+        mMemoryRecord.SetName( mDebugName );
 
         for ( const auto &faces: mImageViewRtvList ) {
             for ( auto &face: faces ) {
@@ -414,6 +417,7 @@ namespace mikoto::renderer::vulkan {
             }
             else {
                 MKT_VK_CHECK( allocator->AllocateImage( mImageAllocation ) );
+                mMemoryRecord.Set( mDebugName, mImageAllocation.mAllocationInfo.size );
             }
 
             allocator->SetAllocationName( mImageAllocation.mAllocation, mDebugName.c_str() );

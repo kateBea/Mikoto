@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 #include <EASTL/sort.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -132,40 +133,13 @@ namespace mikoto::editor {
         imgui::BeginWindow( GetHeaderName().data(), MKT_ADDRESSOF( mPanelIsVisible ),
             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize );
 
-        // Get the total width available in the current window
-        core::f32 availableWidth{ ImGui::GetContentRegionAvail().x };
+        const eastl::array pages{ MKT_LOC( "lighting_environment" ).c_str(), MKT_LOC( "lighting_lights" ).c_str(), MKT_LOC( "lighting_scene" ).c_str() };
 
-        core::i32 tabCount{ 3 };
-
-        core::f32 itemSpacingX{ ImGui::GetStyle().ItemSpacing.x };
-        core::f32 tabWidth{ ( availableWidth / tabCount ) - ( itemSpacingX * 0.5f ) };
-
-        ImGui::PushStyleVar( ImGuiStyleVar_TabMinWidthBase, tabWidth );
-
-        if ( ImGui::BeginTabBar( "LightingTabBar", ImGuiTabBarFlags_FittingPolicyResizeDown ) ) {
-            if ( ImGui::BeginTabItem( MKT_LOC( "lighting_environment" ).c_str() ) ) {
-                DrawEnvironment();
-                ImGui::EndTabItem();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( ImGui::BeginTabItem( MKT_LOC( "lighting_lights" ).c_str() ) ) {
-                ImGui::EndTabItem();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( ImGui::BeginTabItem( MKT_LOC( "lighting_scene" ).c_str() ) ) {
-                ImGui::EndTabItem();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-
-            ImGui::EndTabBar();
+        // The other two have nothing yet.
+        if ( widget::TabStrip( "Pages", pages ) == 0 ) {
+            DrawEnvironment();
         }
 
-        ImGui::PopStyleVar();
         ImGui::End();
     }
 

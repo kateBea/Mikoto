@@ -31,6 +31,8 @@
 #include <Core/String.hh>
 #include <Core/Types.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Filesystem/CacheDirectories.hh>
 
 #include <Logging/Logger.hh>
@@ -511,6 +513,7 @@ namespace mikoto::renderer {
     auto ShaderLibrary::GetShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint,
         eastl::span<const shaders::ShaderMacro> macros ) -> ShaderModuleHandle {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Shaders" };
 
         const auto path{ Resolve( uri ) };
         std::shared_future<ShaderModuleHandle> result{};
@@ -537,6 +540,7 @@ namespace mikoto::renderer {
     auto ShaderLibrary::LoadShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint,
         eastl::span<const shaders::ShaderMacro> macros ) -> ShaderModuleHandle {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Renderer/Shaders" };
 
         const auto path{ Resolve( uri ) };
         std::promise<ShaderModuleHandle> compilation{};

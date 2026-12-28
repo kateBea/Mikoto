@@ -373,6 +373,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD virtual auto GetLightGridStatistics() const -> ClusterListStatistics { return {}; }
         /** The deferred path's surfaces; no capacity without it. */
         MKT_NODISCARD virtual auto GetSurfaceStatistics() const -> SurfaceStatistics { return {}; }
+        /** The clusters of virtual geometry; no pool while the view draws none. */
+        MKT_NODISCARD virtual auto GetClusterStatistics() const -> VirtualGeometryStatistics { return {}; }
         MKT_NODISCARD virtual auto GetSharedMaterialCount() const -> core::usize = 0;
         MKT_NODISCARD virtual auto GetPhysicsDebugLineCount() const -> core::u32 = 0;
         MKT_NODISCARD virtual auto GetDroppedPhysicsDebugLineCount() const -> core::usize = 0;

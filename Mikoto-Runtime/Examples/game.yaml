@@ -6,6 +6,12 @@ CompressTextures: false
 
 Project: "Game/MyGame.mktprj"
 
+# What the game does about other machines when it is opened; without it, nothing.
+#   Network:
+#     Role: Server          Client, Host or Server
+#     Port: 7777
+#     Address: 192.168.0.7  A client's server.
+
 # Expected packaged layout:
 #   MikotoRuntime.exe
 #   game.yaml

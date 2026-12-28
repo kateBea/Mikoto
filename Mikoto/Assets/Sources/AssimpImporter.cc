@@ -1049,10 +1049,6 @@ namespace mikoto::asset {
                     InitializeSkinningSpace( mesh.mTransform, binding );
 
                     if ( source.HasBones() ) {
-                        if ( source.mNumBones > asset::kMaxBonesPerMesh ) {
-                            MKT_THROW_RUNTIME_ERROR( "Assimp mesh exceeds the supported bone palette size." );
-                        }
-
                         for ( core::u32 boneIndex{}; boneIndex < source.mNumBones; ++boneIndex ) {
                             const auto& bone{ *source.mBones[boneIndex] };
                             const auto* boneNode{ bone.mNode ? bone.mNode : animationImporter.FindNode( bone.mName.C_Str() ) };

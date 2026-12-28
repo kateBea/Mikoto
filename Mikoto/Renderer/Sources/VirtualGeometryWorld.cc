@@ -20,6 +20,8 @@
 
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/CommandContext.hh>
@@ -728,6 +730,7 @@ namespace mikoto::renderer {
 
     auto VirtualGeometryWorld::Prepare( FGResourcePreparationContext &context, const GeometrySceneInfo &info, GeometryArena &arena ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Clusters" };
 
         ++mFrame;
         mMemoryShare = mAllowedShare > 0.0f ? mAllowedShare : mMemoryShare;
@@ -782,6 +785,7 @@ namespace mikoto::renderer {
 
     auto VirtualGeometryWorld::Upload( TransferContext &context, const GeometrySceneInfo &info ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Clusters" };
 
         for ( const auto &page: mPages ) {
             const auto &group{ mGroups[page.mGroup] };

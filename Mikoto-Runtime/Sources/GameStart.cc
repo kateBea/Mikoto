@@ -13,6 +13,12 @@
 // limitations under the License.
 
 
+#include <string>
+
+#include <EASTL/algorithm.h>
+#include <EASTL/iterator.h>
+#include <EASTL/string_view.h>
+
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
@@ -40,6 +46,45 @@
 namespace mikoto::runtime {
 
     using namespace core;
+
+    // In the order of NetworkRole.
+    static constexpr const char *kRoleNames[]{ "Offline", "Client", "Host", "Server" };
+
+    static constexpr const char *kRoleKey{ "Role" };
+    static constexpr const char *kAddressKey{ "Address" };
+    static constexpr const char *kPortKey{ "Port" };
+
+    auto ReadNetworkStart( const YAML::Node &node ) -> NetworkStart {
+        NetworkStart start{};
+
+        if ( !node ) {
+            return start;
+        }
+
+        const auto role{ node[kRoleKey].as<std::string>( kRoleNames[0] ) };
+        const auto found{ eastl::find( eastl::begin( kRoleNames ), eastl::end( kRoleNames ), eastl::string_view{ role.data(), role.size() } ) };
+
+        if ( found == eastl::end( kRoleNames ) ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "game.yaml: '{}' is no network role. Use Client, Host or Server.", role ) );
+        }
+
+        start.mRole = static_cast<multiplayer::NetworkRole>( found - eastl::begin( kRoleNames ) );
+        start.mAddress = node[kAddressKey].as<std::string>( "" ).c_str();
+        start.mPort = node[kPortKey].as<u16>( start.mPort );
+        return start;
+    }
+
+    auto WriteNetworkStart( const NetworkStart &start ) -> YAML::Node {
+        YAML::Node node{};
+        node[kRoleKey] = kRoleNames[static_cast<usize>( start.mRole )];
+        node[kPortKey] = start.mPort;
+
+        if ( !start.mAddress.empty() ) {
+            node[kAddressKey] = start.mAddress.c_str();
+        }
+
+        return node;
+    }
 
     auto LoadFirstScene( const project::Project &project ) -> scene::World * {
         MKT_BEGIN_PROFILER();

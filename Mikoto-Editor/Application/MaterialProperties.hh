@@ -32,6 +32,8 @@ namespace mikoto::material {
 }
 
 namespace mikoto::editor {
+    class SettingsForm;
+
     /** Surface detail shared by the material editor and entity inspector: colour gradient,
      * checkerboard, foliage wind and height mapping. OpenPBR's parameters are DrawOpenPbrProperties. */
     auto DrawSurfaceDetail( material::SurfaceMaterial& material ) -> bool;
@@ -41,11 +43,8 @@ namespace mikoto::editor {
 
     auto DrawVolumeMaterial( material::VolumeMaterial& material ) -> bool;
 
-    /**
-     * Rows for bloom, in the panel's own table.
-     * @param startRow Draws a row's name; the control after it fills the value column.
-     */
-    auto DrawBloomRows( renderer::BloomSettings &settings, void ( *startRow )( const char *name ) ) -> bool;
+    /** Rows for bloom, on a page of settings. */
+    auto DrawBloomRows( SettingsForm &form, renderer::BloomSettings &settings, const renderer::BloomSettings &standard ) -> void;
 
     auto DrawPostProcessBloom( material::PostProcessMaterial& material ) -> bool;
     auto DrawPostProcessChromaticAberration( material::PostProcessMaterial& material ) -> bool;

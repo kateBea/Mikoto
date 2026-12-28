@@ -32,6 +32,8 @@
 
 #include <Core/Exception.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Material/Bssrdf.hh>
@@ -75,6 +77,7 @@ namespace mikoto::renderer {
 
     auto RayTracingModule::PrepareGeometryUpload( TransferContext &context ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
 
         // Reuse device-local storage; graph read/write barriers protect earlier ray consumers.
         // Only packed shapes are uploaded here: arena meshes are already on the GPU.
@@ -104,6 +107,8 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::PrepareSceneUpload( TransferContext &context ) -> void {
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
+
         const auto &scene{ mSharedRay->mPackedScene };
         eastl::vector<u32> textures{};
         textures.reserve( scene.mTextures.size() );

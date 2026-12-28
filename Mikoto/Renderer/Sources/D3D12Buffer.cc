@@ -83,6 +83,7 @@ namespace mikoto::renderer::d3d12 {
 
         mDebugName = name;
         mAllocation.mResource->SetName( string::ToWide( name ).c_str() );
+        mMemoryRecord.SetName( mDebugName );
     }
 
     auto Buffer::GetGpuDeviceAddress() -> rhi::DeviceAddress {
@@ -304,6 +305,7 @@ namespace mikoto::renderer::d3d12 {
         }
 
         core::checked_cast<Device*>( mDevice )->GetAllocator()->FreeBuffer( mAllocation );
+        mMemoryRecord.Clear();
         mIsAllocated = false;
     }
 
@@ -364,6 +366,10 @@ namespace mikoto::renderer::d3d12 {
 
         auto* allocator{ device->GetAllocator() };
         ThrowIfFailed( allocator->AllocateBuffer( mAllocation ) );
+
+        if ( mHeapType == rhi::HeapType::eDeviceLocal ) {
+            mMemoryRecord.Set( mDebugName, mAllocation.mAllocation->GetSize() );
+        }
 
         if ( mHeapType != renderer::rhi::HeapType::eReadback && !mUsage.Has( rhi::BufferUsageFlagsBits::AccelStructureStorage ) ) {
             // Paired raw views give shader references a stable read/write identity.

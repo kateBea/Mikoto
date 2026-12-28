@@ -39,7 +39,7 @@ namespace mikoto::renderer {
     auto FGCompiler::Compile( FrameGraph& graph ) -> core::Ref<FGExecutionPlan> {
         MKT_BEGIN_PROFILER();
 
-        const memory::AllocationScope allocations{ "Renderer/FrameGraph" };
+        const memory::AllocationScope allocations{ "Renderer/Frame graph" };
 
         if ( !graph.mNodeControl ) {
             MKT_THROW_INVALID_ARGUMENT( "Frame graph compiler requires node control." );
@@ -117,7 +117,7 @@ namespace mikoto::renderer {
         const auto create{ [this, &builds, &pending]( core::usize index ) {
             // Worker threads start their own attribution scope; TLS tags from
             // the graph compilation thread do not propagate through Taskflow.
-            const memory::AllocationScope allocations{ "Renderer/Graph resources" };
+            const memory::AllocationScope allocations{ "Renderer/Render targets" };
             auto& build{ builds[index] };
 
             if ( build.mTarget->mType == FGResourceType::eAccelerationStructure ) {

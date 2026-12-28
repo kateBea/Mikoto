@@ -40,6 +40,7 @@
 #include <Logging/Logger.hh>
 
 #include <Memory/Allocator.hh>
+#include <Memory/HeapAllocator.hh>
 
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
@@ -369,6 +370,7 @@ namespace mikoto::asset {
 
     auto MeshFactory::ConstructModel( CookedModel& model, const Path& source, const ImportConfiguration& options, bool loadTextures ) -> ModelHandle {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Assets/Models" };
 
         auto& data{ model.mData };
 

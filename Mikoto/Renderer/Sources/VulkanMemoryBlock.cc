@@ -69,6 +69,7 @@ namespace mikoto::renderer::vulkan {
         MKT_VK_CHECK( result );
 
         allocator->SetAllocationName( mAllocation, mDebugName.c_str() );
+        mMemoryRecord.Set( mDebugName, mAllocationInfo.size );
 
         mIsAllocated = true;
     }
@@ -82,6 +83,7 @@ namespace mikoto::renderer::vulkan {
 
         auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
         allocator->FreeMemory( mAllocation );
+        mMemoryRecord.Clear();
 
         mAllocation = VK_NULL_HANDLE;
         mIsAllocated = false;

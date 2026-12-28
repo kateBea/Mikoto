@@ -18,6 +18,7 @@
 
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Elements/ElementForm.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
@@ -36,6 +37,20 @@ namespace mikoto::ui {
 
     static auto ToEastl( const Rml::String &text ) -> eastl::string {
         return eastl::string{ text.data(), text.size() };
+    }
+
+    // Enter in a text field sends its form, as in a browser. RmlUi itself only marks the change with it.
+    static auto SubmitOnEnter( Rml::Event &event ) -> void {
+        if ( event.GetId() != Rml::EventId::Change || !event.GetParameter<bool>( "linebreak", false ) ) {
+            return;
+        }
+
+        for ( auto *element{ event.GetTargetElement() }; element; element = element->GetParentNode() ) {
+            if ( auto *form{ rmlui_dynamic_cast<Rml::ElementForm *>( element ) } ) {
+                form->Submit();
+                return;
+            }
+        }
     }
 
     UiDocument::UiDocument( const UiDocumentId id, UiDocumentDescription description )
@@ -227,6 +242,7 @@ namespace mikoto::ui {
     // The element an event targets and every parent of it with an id record it, so a click on a
     // button's label counts for the button and the panel around it.
     auto UiDocument::ProcessEvent( Rml::Event &event ) -> void {
+        SubmitOnEnter( event );
         EventKind kind{};
 
         switch ( event.GetId() ) {

@@ -12,25 +12,31 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+
 #ifndef MIKOTO_PANELS_STATS_PANEL_HH
 #define MIKOTO_PANELS_STATS_PANEL_HH
 
 #include <array>
 
-#include <EASTL/memory.h>
+#include <EASTL/optional.h>
 #include <EASTL/string.h>
+#include <EASTL/vector.h>
+
+#include <imgui.h>
+
+#include <Assets/ResidencySystem.hh>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Diagnostics/FrameHistory.hh>
+#include <Diagnostics/MemoryOwners.hh>
+
 #include <Memory/MemoryProfiler.hh>
 
 #include <Panels/Panel.hh>
 
-#include <Renderer/ForwardRenderer/Passes/ClusterLists.hh>
-#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
-#include <Renderer/ForwardRenderer/Passes/SurfaceModule.hh>
+#include <Renderer/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
     struct EditorState;
@@ -43,7 +49,10 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
-    /** Frame times, memory and what the scene holds. */
+    /**
+     * Frame times, memory, streaming and what the scene holds. The four most important numbers always show; the tabs
+     * tell where they come from.
+     */
     class StatsPanel final : public Panel {
     public:
         explicit StatsPanel( const StatsPanelCreateInfo &info );
@@ -52,142 +61,212 @@ namespace mikoto::editor {
 
     private:
         // [Internal types]
-        struct Snapshot {
-            eastl::string cpu, gpu, api, scene, sceneState;
-            double processVram{};
-            double processSharedGpuRam{};
-            double streamingCpu{};
-            double streamingGpu{};
-            double streamingReservedCpu{};
-            double streamingReservedGpu{};
-
-            core::usize streamingQueued{};
-            core::usize streamingLoading{};
-            core::usize streamingEvicted{};
-
-            bool streamingOverBudget{};
-            bool processGpuMemoryAvailable{};
-
-            core::f64 cpuPercent{};
-            core::f64 totalRam{};
-            core::f64 availableRam{};
-            core::f64 processRam{};
-            core::f64 gpuHeapUsage{};
-            core::usize gpuSubmissions{};
-            core::usize gpuObjectsWaiting{};
-            core::u32 shaderTextures{};
-            core::u32 shaderTextureCapacity{};
-            asset::ResidencyStatistics textureResidency{};
-            core::usize rayClusterBytes{};
-            core::usize rayClusterLimit{};
-            core::f64 uptime{};
-
-            core::usize entities{};
-            core::usize meshes{};
-            core::usize lights{};
-            core::usize texts{};
-            core::usize decals{};       // decal components
-            core::usize spawnedDecals{};// the decal pool's, spawned by scripts
-            core::usize reflectionProbes{};
-            core::usize savedReflectionProbes{};// baked, with an up-to-date file
-            renderer::DecalDiagnostics decalBinning{};// the renderer's last raster frame
-            renderer::ClusterListStatistics lightGrid{};
-            renderer::SurfaceStatistics surfaces{};
-            core::usize rigidBodies{};
-            core::usize destructibles{};
-            core::usize loosePieces{};
-            core::usize colliders{};
-            core::usize audioSources{};
-            core::usize playingAudio{};
-            core::u32 renderWidth{};
-            core::u32 renderHeight{};
+        enum class Tab : core::u8 {
+            eFrame,
+            eMemory,
+            eStreaming,
+            eScene,
+            eRecording,
+            eCount,
         };
 
-        static constexpr core::usize kMemoryUiPageSize{ 512 };
+        /** One of the numbers that always show. */
+        struct Tile {
+            core::cstr mId{};
+            core::cstr mNameKey{};
+            eastl::string mValue{};
+            eastl::string mNote{};
+            core::f32 mShare{};
+        };
+
+        /** The computer and this process. */
+        struct SystemNumbers {
+            eastl::string mCpu{};
+            eastl::string mGpu{};
+            eastl::string mApi{};
+            core::f64 mCpuPercent{};
+            core::f64 mUptime{};
+
+            // Memory, in bytes.
+            core::u64 mTotalRam{};
+            core::u64 mAvailableRam{};
+            core::u64 mProcessRam{};
+            core::u64 mProcessVram{};
+            core::u64 mProcessSharedRam{};
+            core::u64 mGpuHeap{};
+            bool mHasGpuMemory{};
+
+            // What the graphics card still has to do.
+            core::usize mSubmissions{};
+            core::usize mWaitingObjects{};
+            core::u32 mShaderTextures{};
+            core::u32 mShaderTextureCapacity{};
+        };
+
+        /** What comes from the disk while the program runs. */
+        struct StreamingNumbers {
+            core::u64 mResidentCpu{};
+            core::u64 mResidentGpu{};
+            core::u64 mReservedCpu{};
+            core::u64 mReservedGpu{};
+
+            core::usize mQueued{};
+            core::usize mLoading{};
+            core::usize mEvicted{};
+            bool mIsOverBudget{};
+
+            asset::ResidencyStatistics mTextures{};
+            renderer::VirtualGeometryStatistics mClusters{};
+            core::u64 mRayClusterBytes{};
+            core::u64 mRayClusterLimit{};
+        };
+
+        /** What the open scene is made of. */
+        struct SceneNumbers {
+            eastl::string mName{};
+            eastl::string mState{};
+            core::uint2 mResolution{};
+
+            core::usize mActors{};
+            core::usize mMeshes{};
+            core::usize mLights{};
+            core::usize mTexts{};
+            core::usize mDecals{};
+            core::usize mSpawnedDecals{}; /**< the decal pool's, spawned by scripts */
+            core::usize mProbes{};
+            core::usize mSavedProbes{};   /**< baked, with an up-to-date file */
+            core::usize mRigidBodies{};
+            core::usize mColliders{};
+            core::usize mDestructibles{};
+            core::usize mLoosePieces{};
+            core::usize mAudioSources{};
+            core::usize mPlayingAudio{};
+
+            // The renderer's last raster frame.
+            renderer::DecalDiagnostics mDecalBinning{};
+            renderer::ClusterListStatistics mLightGrid{};
+            renderer::SurfaceStatistics mSurfaces{};
+        };
+
+        /** How the engine's heap changes, by kind of allocation. */
+        struct HeapRates {
+            core::u64 mPeak{};
+            core::u64 mLastAllocations{};
+            core::u64 mLastBytes{};
+            core::f64 mAllocationsPerSecond{};
+            core::f64 mBytesPerSecond{};
+        };
+
+        static constexpr core::usize kPageSize{ 512 };
 
     private:
         // [Internal usage]
-        auto Capture() -> void;
-        auto DrawSceneInfo() -> void;
-        auto DrawCrashTests() -> void;
-        auto DrawSystemInfo() -> void;
-        auto DrawPerformance() -> void;
-        auto DrawAllocations() -> void;
-        auto CaptureAllocations() -> void;
-        auto DrawMemoryProfiler() -> void;
+
+        // Reading.
         auto CaptureFrameTimings() -> void;
+        auto Capture() -> void;
+        auto CaptureSystem() -> void;
+        auto CaptureStreaming() -> void;
+        auto CaptureScene() -> void;
+        auto CaptureMemory() -> void;
+        auto Reset() -> void;
+
+        // The parts that always show.
+        auto DrawTiles() -> void;
+        auto DrawTileRow() -> void;
+        auto DrawTile( const Tile &tile, Tab tab, eastl::optional<MemoryPool> pool = {} ) -> void;
+        auto DrawTabs() -> void;
+        auto DrawOptions() -> void;
+
+        // Tabs.
+        auto DrawFrame() -> void;
+        auto DrawFrameLimit() -> void;
+        auto DrawFrameHistory() -> void;
+        auto DrawFrameTimes() -> void;
+        auto DrawRendererNumbers() -> void;
+        auto DrawSystem() -> void;
+        auto DrawStreaming() -> void;
+        auto DrawScene() -> void;
+
+        // Memory ( StatsPanelMemory.cc ).
+        auto DrawMemory() -> void;
+        auto DrawMemoryPool() -> void;
+        auto DrawMemoryBar() -> void;
+        auto DrawOwners( core::f32 height ) -> void;
+        auto DrawOwner( const MemoryOwner &owner, core::u64 largest, bool isPart ) -> void;
+        auto DrawOwnerDetails() -> void;
+        auto DrawMemoryActions() -> void;
+        auto DrawMemoryNumbers() -> void;
+        auto SelectOwner( const eastl::string &name ) -> void;
+        auto ToggleRecording() -> void;
+        auto ExportSnapshot() -> void;
+        auto ExportRecording() -> void;
+
+        // The recorded allocations ( StatsPanelRecording.cc ).
+        auto DrawRecording() -> void;
+        auto DrawRecordingNumbers() -> void;
+        auto DrawRecordingHistory() -> void;
+        auto DrawLiveAllocations() -> void;
+        auto DrawAllocationEvents() -> void;
+        auto DrawScopes() -> void;
+        auto DrawHeapKind() -> void;
+        auto DrawHeapNumbers() -> void;
+        auto DrawHeapSizes() -> void;
+        MKT_NODISCARD auto GetCategoryName( core::u32 category ) const -> core::cstr;
 
     private:
         EditorState *mState{};
 
-        // Whole frames.
+        // Frame times.
         FrameHistory mHistory{};
-        FrameSummary mFrames{};
-
-        // Processor and graphics time.
         FrameHistory mCpuHistory{};
         FrameHistory mGpuHistory{};
+        FrameSummary mFrames{};
         FrameSummary mCpuFrames{};
         FrameSummary mGpuFrames{};
+        core::usize mBudget{ 1 }; /**< a place in the list of frame rates */
 
         // The view and frame last read.
         core::u32 mTimedView{};
         core::u64 mTimedFrame{};
         core::f64 mLastGpuSampleTime{};
 
+        // When to read again, in seconds.
         core::f32 mElapsed{};
-        core::f32 mIntervalUpdate{ 0.5f };
+        core::f32 mInterval{ 0.5f };
+        bool mIsPaused{};
+        bool mIsCaptured{};
 
-        bool mPaused{};
-        bool mCrashTestsUnlocked{};
-        bool mCaptured{};
+        SystemNumbers mSystem{};
+        StreamingNumbers mStreaming{};
+        SceneNumbers mScene{};
 
-        core::i32 mTargetIndex{ 1 };
+        // What shows.
+        Tab mTab{};
+        MemoryPool mPool{ MemoryPool::eMain };
+        eastl::string mComparedSince{}; /**< a time of day */
+        ImGuiTextFilter mOwnerSearch{};
+        eastl::string mSelectedOwner{};
+        eastl::vector<MemoryBlock> mLargestBlocks{};
 
-        Snapshot mSnapshot{};
-
-        // Snapshots: now, the baseline and what changed since.
-        memory::MemorySnapshot mMemorySnapshot{};
+        // Memory.
+        MemoryOwners mOwners{};
+        memory::MemorySnapshot mMemory{};
         memory::MemorySnapshot mMemoryBaseline{};
-        memory::MemorySnapshot mMemoryComparison{};
+        std::array<HeapRates, memory::kAllocationKindCount> mHeapRates{};
+        core::f64 mHeapTime{};
+        core::usize mHeapKind{};
+        bool mHasMemoryError{};
 
-        // The last capture.
-        memory::MemoryCaptureStatistics mMemoryCaptureStatistics{};
-        eastl::vector<memory::MemoryAllocation> mMemoryLive{};
-        eastl::vector<memory::MemoryAllocationEvent> mMemoryEvents{};
-        eastl::vector<memory::MemoryScopeRecord> mMemoryScopes{};
-
-        // Samples over time, for the plots.
-        eastl::vector<memory::MemorySample> mMemorySamples{};
-        std::array<double, memory::kMemorySampleCapacity> mMemorySampleTimes{};
-        std::array<double, memory::kMemorySampleCapacity> mMemorySamplePrivate{};
-        std::array<double, memory::kMemorySampleCapacity> mMemorySampleTracked{};
-
-        // Allocation list.
-        ImGuiTextFilter mMemoryScopeFilter{};
-        core::usize mMemoryLiveOffset{};
-
-        bool mMemoryHasBaseline{};
-        bool mMemoryHasComparison{};
-        bool mMemoryError{};
-
-        // Per allocation kind: peaks and rates.
-        std::array<core::u64, memory::kAllocationKindCount> mHeapSampledPeaks{};
-        std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousAllocations{};
-        std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousBytes{};
-        std::array<core::f64, memory::kAllocationKindCount> mHeapAllocationRates{};
-        std::array<core::f64, memory::kAllocationKindCount> mHeapByteRates{};
-
-        // Per allocation kind: history for the plots.
-        std::array<std::array<float, FrameHistory::kCapacity>, memory::kAllocationKindCount> mHeapHistory{};
-        ImGuiTextFilter mHeapCategoryFilter{};
-        core::usize mHeapHistoryWrite{};
-        core::usize mHeapHistoryCount{};
-
-        core::f64 mHeapCapturedAt{};
-        core::i32 mHeapKind{};
+        // The recording.
+        memory::MemoryCaptureStatistics mRecording{};
+        eastl::vector<memory::MemoryAllocation> mLiveAllocations{};
+        eastl::vector<memory::MemoryAllocationEvent> mEvents{};
+        eastl::vector<memory::MemoryScopeRecord> mScopes{};
+        eastl::vector<memory::MemorySample> mSamples{};
+        ImGuiTextFilter mScopeSearch{};
+        core::usize mLiveOffset{};
     };
 }// namespace mikoto::editor
 
 #endif// MIKOTO_PANELS_STATS_PANEL_HH
-

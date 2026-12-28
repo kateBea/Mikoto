@@ -562,18 +562,13 @@ namespace mikoto::imgui {
 
         // Both views inspect the same snapshot and share capture and filtering controls.
         // https://github.com/ocornut/imgui/blob/v1.92.9b-docking/imgui_demo.cpp (Tabs, Tables)
-        if ( ImGui::BeginTabBar( "PassViews" ) ) {
-            if ( ImGui::BeginTabItem( "Graph" ) ) {
-                DrawGraph();
-                ImGui::EndTabItem();
-            }
+        static constexpr core::cstr kViews[]{ "Graph", "Pass list" };
 
-            if ( ImGui::BeginTabItem( "Pass list" ) ) {
-                DrawPassList();
-                ImGui::EndTabItem();
-            }
-
-            ImGui::EndTabBar();
+        if ( imgui::widget::TabStrip( "PassViews", kViews ) == 0 ) {
+            DrawGraph();
+        }
+        else {
+            DrawPassList();
         }
     }
 

@@ -378,6 +378,11 @@ namespace mikoto::memory {
         sCategory = GetCategory( name );
     }
 
+    AllocationScope::AllocationScope( const core::u32 category ) noexcept
+        : mPreviousCategory{ sCategory } {
+        sCategory = category == 0 ? kNoAllocationCategory : category;
+    }
+
     AllocationScope::~AllocationScope() {
         sCategory = mPreviousCategory;
     }

@@ -35,6 +35,8 @@
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Material/SurfaceMaterial.hh>
@@ -261,6 +263,7 @@ namespace mikoto::renderer {
     auto GeometryWorld::Prepare( FGResourcePreparationContext &context, const GeometrySceneInfo &info,
         const scene::World *world, const GeometryWorldSettings &settings ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+        const memory::AllocationScope memoryOwner{ "Renderer/Meshes" };
 
         if ( world != mPreparedWorld ) {
             Clear();
@@ -2033,6 +2036,8 @@ namespace mikoto::renderer {
     }
 
     auto GeometryWorld::Upload( TransferContext &context, const GeometrySceneInfo &info ) -> bool {
+        const memory::AllocationScope memoryOwner{ "Renderer/Meshes" };
+
         if ( !IsUploadPending() ) {
             return false;
         }

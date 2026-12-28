@@ -13,6 +13,8 @@
 // limitations under the License.
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Material/SkyboxMaterial.hh>
@@ -290,6 +292,7 @@ namespace mikoto::renderer {
 
     auto CompatibilityRenderer::PrepareView( const ViewInputs &inputs ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Views" };
 
         if ( inputs.mWorld != mInputs.mWorld ) {
             mInputs.mWorld = inputs.mWorld;
@@ -303,6 +306,7 @@ namespace mikoto::renderer {
 
     auto CompatibilityRenderer::Render() -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Renderer/Views" };
 
         if ( !mViewPrepared || !mPasses ) {
             return;

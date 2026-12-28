@@ -19,6 +19,8 @@
 
 #include <Core/Profiler.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Assets/ImageProcessing.hh>
@@ -99,6 +101,8 @@ namespace mikoto::renderer {
     }
 
     auto OpacityMicromapQueue::Submit() -> void {
+        const memory::AllocationScope memoryOwner{ "Renderer/Ray tracing" };
+
         // One batch at a time; what comes meanwhile goes with the next.
         if ( mAdded.empty() || mRunning ) {
             return;

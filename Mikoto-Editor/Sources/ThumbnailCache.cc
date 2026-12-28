@@ -36,6 +36,8 @@
 #include <Core/Exception.hh>
 #include <Core/String.hh>
 
+#include <Memory/HeapAllocator.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Threading/TaskService.hh>
@@ -633,6 +635,7 @@ namespace mikoto::editor {
 
     auto ThumbnailCache::CreateThumbnail( const filesystem::Path& path ) -> Thumbnail {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Editor/Thumbnails" };
 
         if ( Contains( path ) ) {
             return GetThumbnail( path );
@@ -659,6 +662,7 @@ namespace mikoto::editor {
 
     auto ThumbnailCache::CreateThumbnailAsync( const filesystem::Path& path ) -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Editor/Thumbnails" };
 
         core::u64 generation{};
         asset::ModelHandle sphere{};
@@ -776,6 +780,8 @@ namespace mikoto::editor {
 
     auto ThumbnailCache::UploadReady() -> void {
         MKT_BEGIN_PROFILER();
+        const memory::AllocationScope memoryOwner{ "Editor/Thumbnails" };
+
         mThumbnailRenderer->Poll();
 
         {

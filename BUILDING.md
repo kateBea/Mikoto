@@ -225,10 +225,14 @@ To package a game into a new directory:
 
 ```powershell
 .\MikotoRuntime.exe --project C:\path\to\Game.mktprj --package C:\path\to\ShipGame
+.\MikotoRuntime.exe --project C:\path\to\Game.mktprj --package C:\path\to\ShipServer --server --port 7777
 ```
 
 The package contains a `game.yaml` manifest. Launch the player beside that
-manifest to load the game. Keep game assets inside the project before packaging.
+manifest to load the game. Keep game assets inside the project before packaging, and build its C# and
+C++ scripts first: the editor does when it opens the project. With `--server`, `--host` or `--connect` the packaged
+game does the same when it is opened, and the manifest's `Network` entry says so. A packaged server has
+a console, every other game only its window. What the engine and the scripts log is in the game's `Logs` folder.
 The engine's resources go along ( about 30 MB ), the editor's never do.
 
 ## Resources

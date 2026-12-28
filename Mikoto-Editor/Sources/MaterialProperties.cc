@@ -27,6 +27,7 @@
 
 #include <Application/MaterialProperties.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/SettingsForm.hh>
 
 #include <Assets/AssetRegistryService.hh>
 
@@ -553,67 +554,41 @@ namespace mikoto::editor {
     }
 
 
-    auto DrawBloomRows( renderer::BloomSettings &settings, void ( *startRow )( const char *name ) ) -> bool {
+    auto DrawBloomRows( SettingsForm &form, renderer::BloomSettings &settings, const renderer::BloomSettings &standard ) -> void {
         static constexpr core::f32 kPercent{ 100.0f };
-        static constexpr core::float2 kSpreadPercent{ 0.0f, 30.0f };
-        static constexpr core::float2 kThresholdStops{ -4.0f, 8.0f };
 
-        bool changed{};
-
-        const auto slider{ [&]( const core::cstr key, core::f32 &value, const core::float2 range, const core::cstr format ) -> void {
-            startRow( MKT_LOC( key ).c_str() );
-            ImGui::PushID( key );
-            changed |= imgui::widget::Slider( "##Value", value, range, format );
-            ImGui::PopID();
-        } };
-
-        startRow( MKT_LOC( "renderer_enabled" ).c_str() );
-        changed |= imgui::widget::ToggleSwitch( "##renderer_bloom_enabled", settings.mEnabled );
-
-        ImGui::BeginDisabled( !settings.mEnabled );
-        startRow( MKT_LOC( "bloom_method" ).c_str() );
-        auto method{ static_cast<int>( settings.mMethod ) };
-
-        if ( ImGui::Combo( "##bloom_method", &method, MKT_LOC( "bloom_methods" ).c_str() ) ) {
-            settings.mMethod = static_cast<renderer::BloomMethod>( method );
-            changed = true;
-        }
-
-        imgui::widget::ItemTooltip( "%s", MKT_LOC( "bloom_method_help" ).c_str() );
+        form.Switch( "renderer_enabled", settings.mEnabled, standard.mEnabled );
+        const SettingsForm::Enabled glowing{ form, settings.mEnabled };
+        form.List( "bloom_method", settings.mMethod, standard.mMethod, "bloom_methods", "bloom_method_help" );
 
         if ( settings.mMethod == renderer::BloomMethod::eLens ) {
             auto percent{ settings.mSpread * kPercent };
-            slider( "bloom_spread", percent, kSpreadPercent, "%.1f %%" );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "bloom_spread_help" ).c_str() );
-            settings.mSpread = percent / kPercent;
+
+            if ( form.Slider( "bloom_spread", percent, standard.mSpread * kPercent, { .mMaximum = 30.0f, .mFormat = "%.1f %%" }, "bloom_spread_help" ) ) {
+                settings.mSpread = percent / kPercent;
+            }
         } else {
-            slider( "renderer_threshold", settings.mThreshold, kThresholdStops, "%.1f" );
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "bloom_threshold_help" ).c_str() );
-            slider( "renderer_intensity", settings.mIntensity, { 0.0f, 10.0f }, "%.2f" );
+            form.Slider( "renderer_threshold", settings.mThreshold, standard.mThreshold, { .mMinimum = -4.0f, .mMaximum = 8.0f, .mFormat = "%.1f" }, "bloom_threshold_help" );
+            form.Slider( "renderer_intensity", settings.mIntensity, standard.mIntensity, { .mMaximum = 10.0f } );
         }
 
-        slider( "renderer_scatter", settings.mScatter, { 0.0f, 1.0f }, "%.2f" );
-        slider( "renderer_radius", settings.mRadius, { 0.5f, 3.0f }, "%.2f" );
-        ImGui::EndDisabled();
-        return changed;
+        form.Slider( "renderer_scatter", settings.mScatter, standard.mScatter, {} );
+        form.Slider( "renderer_radius", settings.mRadius, standard.mRadius, { .mMinimum = 0.5f, .mMaximum = 3.0f } );
     }
 
     auto DrawPostProcessBloom( material::PostProcessMaterial &material ) -> bool {
         ImGui::SeparatorText( MKT_LOC( "renderer_bloom" ).c_str() );
 
         auto settings{ material.GetBloomSettings() };
-        bool changed{};
+        SettingsForm form{};
+        form.BeginPage( "renderer_bloom" );
+        DrawBloomRows( form, settings, {} );
 
-        if ( BeginPropertyTable( "##PostProcessBloomParameters" ) ) {
-            changed = DrawBloomRows( settings, []( const char *name ) -> void { NextProperty( name ); } );
-            ImGui::EndTable();
-        }
-
-        if ( changed ) {
+        if ( form.HasChanged() ) {
             material.SetBloomSettings( settings );
         }
 
-        return changed;
+        return form.HasChanged();
     }
 
     auto DrawPostProcessChromaticAberration( material::PostProcessMaterial &material ) -> bool {

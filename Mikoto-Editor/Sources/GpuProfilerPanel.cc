@@ -314,25 +314,28 @@ namespace mikoto::editor {
         DrawClocks();
         DrawHistory();
 
-        if ( ImGui::BeginTabBar( "##GpuProfilerViews" ) ) {
-            if ( ImGui::BeginTabItem( imgui::widget::LocalizedLabel( "gpu_profiler_passes" ).c_str() ) ) {
+        enum class View : usize {
+            ePasses,
+            eTimeline,
+            eQueries,
+        };
+
+        const eastl::array views{ MKT_LOC( "gpu_profiler_passes" ).c_str(), MKT_LOC( "gpu_profiler_timeline" ).c_str(), MKT_LOC( "gpu_profiler_queries" ).c_str() };
+
+        switch ( static_cast<View>( imgui::widget::TabStrip( "Views", views ) ) ) {
+            case View::ePasses:
                 DrawPasses();
                 DrawDetails();
-                ImGui::EndTabItem();
-            }
+                break;
 
-            if ( ImGui::BeginTabItem( imgui::widget::LocalizedLabel( "gpu_profiler_timeline" ).c_str() ) ) {
+            case View::eTimeline:
                 DrawTimeline();
                 DrawDetails();
-                ImGui::EndTabItem();
-            }
+                break;
 
-            if ( ImGui::BeginTabItem( imgui::widget::LocalizedLabel( "gpu_profiler_queries" ).c_str() ) ) {
+            case View::eQueries:
                 DrawCapabilities();
-                ImGui::EndTabItem();
-            }
-
-            ImGui::EndTabBar();
+                break;
         }
 
         ImGui::End();

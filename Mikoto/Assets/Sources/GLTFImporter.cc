@@ -1773,11 +1773,6 @@ namespace mikoto::asset {
 
             if ( node.skinIndex ) {
                 const auto& skin{ model.skins.at( *node.skinIndex ) };
-
-                if ( skin.joints.size() > kMaxBonesPerMesh ) {
-                    MKT_THROW_RUNTIME_ERROR( string::Format( "Mesh skin exceeds the supported {} joints", asset::kMaxBonesPerMesh ) );
-                }
-
                 const auto inverseBinds{ LoadInverseBindMatrices( document, skin ) };
 
                 for ( core::usize i = 0; i < skin.joints.size(); ++i ) {
@@ -1823,7 +1818,7 @@ namespace mikoto::asset {
 
     auto GLTFImporter::Import( const ModelLoadDescription& description, ImportedModel& out ) -> void {
         MKT_BEGIN_PROFILER();
-        const memory::AllocationScope allocations{ "Assets/glTF" };
+        const memory::AllocationScope allocations{ "Assets/Models" };
         const auto& path{ description.mFile->GetPath() };
         const auto document{ eastl::make_shared<GltfDocument>( path ) };
         auto& model{ document->GetAsset() };

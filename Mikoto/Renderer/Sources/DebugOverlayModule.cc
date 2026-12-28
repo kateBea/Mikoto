@@ -16,6 +16,7 @@
 
 #include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
+#include <EASTL/vector.h>
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtx/compatibility.hpp>
@@ -442,7 +443,7 @@ namespace mikoto::renderer {
         GatherWindAreas();
 
         // Reuse the palette storage; only read it after a successful build.
-        eastl::array<core::float4x4, asset::kMaxBonesPerMesh> palette;
+        eastl::vector<core::float4x4> palette{};
 
         for ( const auto &[id, owned]: mScene->GetActors() ) {
             const auto &entity{ *owned };
@@ -463,6 +464,7 @@ namespace mikoto::renderer {
 
                     if ( animator ) {
                         const auto &pose{ animator->GetJointModelMatrices( mesh->GetSkinBinding().mRigIndex ) };
+                        palette.resize( mesh->GetSkinBinding().mJoints.size() );
                         skinned = animation::BuildSkinningPalette( mesh->GetSkinBinding(), { pose.data(), pose.size() }, palette );
                     }
                 }

@@ -268,12 +268,14 @@ public sealed class Door : Behaviour
 
 - The actor needs a **Network actor** component. Its position, scale, animator parameters and whether it is active travel
   by themselves; the Inspector chooses component properties, and `[Replicated]` marks fields of scripts.
+- On a client such an actor of the scene sleeps until the server has sent it, so another actor's `Start` may come before
+  its `Awake`. What the rest of the scene builds on belongs on an actor without the component.
 - `Network.Host`, `Network.Connect` and `Network.SearchGames` start and find games. The server gives a player an actor in
   `OnPlayerReady(int player)` by setting its `NetworkActor.Owner`. Only prefabs and actors of the scene can travel.
 - A character that shouldn't wait for the server is a `PredictedBehaviour<TInput>`: `ReadInput` says what the player wants,
   and `Simulate` makes one step of it, on the player's machine at once and on the server when the input is there. Fields that
   carry over from step to step are `[Replicated(Predicted = true)]`. With a CharacterController, `Simulate` doesn't read
-  `Transform.Position`: the controller has moved further by then.
+  `Transform.Position`: the controller has moved further by then. It may set the rotation, from a field that carries over.
 - `Network.Raycast` is for shots: the server puts everybody else back to where the shooting player saw them.
 - Nothing a player sends is believed. A `ServerCall` checks what it is told, such as how far away the player stands.
 

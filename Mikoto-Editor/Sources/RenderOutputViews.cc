@@ -135,15 +135,15 @@ namespace mikoto::editor {
         return false;
     }
 
-    auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string {
+    auto GetRenderOutputName( const renderer::ISceneRenderer &renderer ) -> eastl::string {
         const auto settings{ renderer.GetSettings() };
         const auto type{ settings.mView.mFinalImage };
         for ( const auto &choice: kRenderOutputChoices ) {
             if ( choice.mType == type ) {
-                return imgui::widget::LocalizedLabel( choice.mKey, choice.mFallback );
+                return MKT_LOC( choice.mKey );
             }
         }
-        return imgui::widget::LocalizedLabel( "editor_layer_default", "Default" );
+        return MKT_LOC( "editor_layer_default" );
     }
 
     auto DrawRenderOutputChoices( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition ) -> void {

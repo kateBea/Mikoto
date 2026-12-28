@@ -273,6 +273,18 @@ namespace mikoto::editor {
                 return event.IsHandled();
             } );
 
+        AddHandler<platform::KeyReleasedEvent>(
+            [this]( platform::Event &event ) -> bool {
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
+
+        AddHandler<platform::KeyCharEvent>(
+            [this]( platform::Event &event ) -> bool {
+                mLayers.OnEvent( event );
+                return event.IsHandled();
+            } );
+
         AddHandler<platform::MouseButtonPressedEvent>(
             [this]( platform::Event &event ) -> bool {
                 mLayers.OnEvent( event );

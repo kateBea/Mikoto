@@ -229,6 +229,7 @@ namespace mikoto::renderer::vulkan {
 
         allocator->FreeBuffer( mAllocation );
         mAllocation = {};
+        mMemoryRecord.Clear();
 
         mIsAllocated = false;
     }
@@ -253,6 +254,10 @@ namespace mikoto::renderer::vulkan {
         MKT_VK_CHECK( allocator->AllocateBuffer( mAllocation ) );
 
         allocator->SetAllocationName( mAllocation.mAllocation, mDebugName.c_str() );
+
+        if ( mHeapType == rhi::HeapType::eDeviceLocal ) {
+            mMemoryRecord.Set( mDebugName, mAllocation.mAllocationInfo.size );
+        }
 
         if ( !mUploadContents.IsEmpty() ) {
             core::checked_cast<Device*>( mDevice )->GetUploads().Submit( rhi::QueueType::eTransfer, string::Format( "Buffer upload: {}", mDebugName ), mUploadContents->GetSize(), [this]( rhi::ICommandList& commands ) {
@@ -356,6 +361,8 @@ namespace mikoto::renderer::vulkan {
             auto* allocator{ core::checked_cast<Device*>( mDevice )->GetAllocator() };
             allocator->SetAllocationName( mAllocation.mAllocation, mDebugName.c_str() );
         }
+
+        mMemoryRecord.SetName( mDebugName );
     }
 
     auto Buffer::GetUsage() const -> rhi::BufferUsageFlags {

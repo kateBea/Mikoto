@@ -96,6 +96,8 @@ namespace mikoto::renderer::d3d12 {
             mAllocation->SetName( string::ToWide( mDebugName ).c_str() );
         }
 
+        mMemoryRecord.Set( mDebugName, mDescription.mSize );
+
         mIsAllocated = true;
     }
 
@@ -111,6 +113,7 @@ namespace mikoto::renderer::d3d12 {
             mAllocation = nullptr;
         }
 
+        mMemoryRecord.Clear();
         mIsAllocated = false;
     }
 

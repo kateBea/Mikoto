@@ -163,6 +163,7 @@ namespace mikoto::renderer::d3d12 {
 
         mDebugName = name;
         mImageAllocation.mResource->SetName( string::ToWide( name ).c_str() );
+        mMemoryRecord.SetName( mDebugName );
     }
 
     auto Texture::GetNativeHandle( renderer::rhi::ObjectType object ) -> renderer::rhi::Object {
@@ -653,6 +654,7 @@ namespace mikoto::renderer::d3d12 {
             }
             else {
                 ThrowIfFailed( allocator->AllocateImage( mImageAllocation ) );
+                mMemoryRecord.Set( mDebugName, mImageAllocation.mAllocation->GetSize() );
             }
         }
 

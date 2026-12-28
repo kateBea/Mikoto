@@ -53,6 +53,11 @@ uint GetPackedSurfaceModel( uint4 surface ) {
     return ( surface.z & ( kSurfaceLayersBit - 1 ) ) - 1;
 }
 
+/** The part of a drawn character, which its specular weight makes room for. */
+uint GetPackedAnimePart( uint4 surface ) {
+    return surface.z >> 24;
+}
+
 uint PackUnorm( float value, uint bits ) {
     float steps = float( ( 1u << bits ) - 1u );
     return uint( round( saturate( value ) * steps ) );
@@ -136,7 +141,7 @@ bool NeedsSurfaceLayers( PbrSurfacePoint point ) {
         return false;
     }
 
-    return SurfaceStylized( point.mModel ) || any( p.mSpecularColor != 1.0 ) || p.mSpecularWeight > 1.0 || p.mSpecularIor < 1.0 ||
+    return SurfaceStylized( point.mModel ) || point.mModel == SurfaceModelAnime || any( p.mSpecularColor != 1.0 ) || p.mSpecularWeight > 1.0 || p.mSpecularIor < 1.0 ||
         p.mSpecularIor > kSurfaceMostIor || p.mDiffuseRoughness > 0.0 || p.mBaseWeight != 1.0 || p.mCoatWeight > 0.0 || p.mFuzzWeight > 0.0 ||
         p.mThinFilmWeight > 0.0 || p.mSpecularAnisotropy > 0.0 || p.mTransmissionWeight > 0.0 || p.mSubsurfaceWeight > 0.0 || p.mIrisWeight > 0.0 || p.mThinWalled;
 }
@@ -144,13 +149,14 @@ bool NeedsSurfaceLayers( PbrSurfacePoint point ) {
 // last is w: the emission, or the layers' place with layers.
 uint4 PackSurface( PbrSurfacePoint point, bool hasLayers, uint last ) {
     OpenPbrPoint p = point.mOpenPbr;
+    uint weight = point.mModel == SurfaceModelAnime ? point.mAnime.mPart : PackUnorm( p.mSpecularWeight, 8 );
     uint ior = uint( round( clamp( p.mSpecularIor - 1.0, 0.0, kSurfaceMostIor - 1.0 ) * kSurfaceIorSteps ) );
 
     uint4 surface;
     surface.x = PackSurfaceColor( p.mBaseColor, p.mMetalness );
     surface.y = PackSurfaceDirection( point.mReceiverNormal, 11 ) | ( PackUnorm( p.mSpecularRoughness, 10 ) << 22 );
     surface.z = ( point.mModel + 1 ) | ( hasLayers ? kSurfaceLayersBit : 0 ) | ( PackUnorm( point.mOcclusion, 8 ) << 4 ) | ( ior << 12 ) |
-        ( PackUnorm( p.mSpecularWeight, 8 ) << 24 );
+        ( weight << 24 );
     surface.w = last;
     return surface;
 }
@@ -178,6 +184,44 @@ PackedSurfaceLayers PackSurfaceLayers( PbrSurfacePoint point ) {
     return layers;
 }
 
+// A drawn character's in the same 64 bytes.
+PackedSurfaceLayers PackAnimeLayers( PbrSurfacePoint point ) {
+    AnimePoint anime = point.mAnime;
+
+    PackedSurfaceLayers layers;
+    layers.mWords[0] = uint4( PackSurfaceColor( anime.mTint, anime.mSkin ), PackSurfaceHalves( float2( anime.mEdge, anime.mSoftness ) ),
+        PackSurfaceHalves( float2( anime.mHighlight, anime.mHighlightSize ) ), PackSurfaceHalves( float2( anime.mOwnLight, anime.mBrightness ) ) );
+    layers.mWords[1] = uint4( PackSurfaceEmission( point.mEmission ), PackSurfaceDirection( anime.mBall, 16 ), PackSurfaceDirection( anime.mForward, 16 ),
+        PackSurfaceDirection( anime.mUp, 16 ) );
+    layers.mWords[2] = uint4( PackSurfaceHalves( anime.mFaceMap ), asuint( point.mOpenPbr.mBaseWeight ), 0, 0 );
+    layers.mWords[3] = uint4( 0 );
+    return layers;
+}
+
+void UnpackAnimeLayers( PackedSurfaceLayers layers, inout PbrSurfacePoint point ) {
+    uint4 look = layers.mWords[0];
+    uint4 frame = layers.mWords[1];
+    float2 edge = UnpackSurfaceHalves( look.y );
+    float2 highlight = UnpackSurfaceHalves( look.z );
+    float2 light = UnpackSurfaceHalves( look.w );
+
+    point.mAnime.mTint = UnpackSurfaceColor( look.x );
+    point.mAnime.mSkin = UnpackUnorm( look.x, 24, 8 );
+    point.mAnime.mEdge = edge.x;
+    point.mAnime.mSoftness = edge.y;
+    point.mAnime.mHighlight = highlight.x;
+    point.mAnime.mHighlightSize = highlight.y;
+    point.mAnime.mOwnLight = light.x;
+    point.mAnime.mBrightness = light.y;
+
+    point.mEmission = UnpackSurfaceEmission( frame.x );
+    point.mAnime.mBall = UnpackSurfaceDirection( frame.y, 16 );
+    point.mAnime.mForward = UnpackSurfaceDirection( frame.z, 16 );
+    point.mAnime.mUp = UnpackSurfaceDirection( frame.w, 16 );
+    point.mAnime.mFaceMap = UnpackSurfaceHalves( layers.mWords[2].x );
+    point.mOpenPbr.mBaseWeight = asfloat( layers.mWords[2].y );
+}
+
 // Where layers are taken from: SurfaceModule's buffer, how many were asked for, and its room.
 struct SurfaceLayerPool {
     uint64_t mLayers;
@@ -196,7 +240,8 @@ uint4 StoreSurfaceLayers( PbrSurfacePoint point, SurfaceLayerPool pool ) {
         hasLayers = slot < pool.mCapacity;
 
         if ( hasLayers ) {
-            StoreBufferValue<PackedSurfaceLayers>( pool.mLayers, slot * sizeof( PackedSurfaceLayers ), PackSurfaceLayers( point ) );
+            StoreBufferValue<PackedSurfaceLayers>( pool.mLayers, slot * sizeof( PackedSurfaceLayers ),
+                point.mModel == SurfaceModelAnime ? PackAnimeLayers( point ) : PackSurfaceLayers( point ) );
             last = slot;
         }
     }

@@ -39,12 +39,13 @@ namespace mikoto::editor {
     /**
      * OpenPBR's parameters in the specification's groups ( base, specular, transmission,
      * subsurface, coat, fuzz, thin film, emission, geometry ), each with the texture roles that
-     * drive it. Shared by the inspector and the material editor.
+     * drive it, or the settings of a drawn character in their place. Shared by the inspector and the material editor.
      * https://academysoftwarefoundation.github.io/OpenPBR/
      * @param textureSlot Draws a texture slot; empty to leave textures out.
+     * @param paintFace Opens the painter for a drawn face's shadow map; empty where no actor shows the material.
      * @return True when the material changed.
      */
-    auto DrawOpenPbrProperties( material::SurfaceMaterial &material, const MaterialTextureSlot &textureSlot ) -> bool;
+    auto DrawOpenPbrProperties( material::SurfaceMaterial &material, const MaterialTextureSlot &textureSlot, const eastl::function<void()> &paintFace = {} ) -> bool;
 }
 
 #endif// MIKOTO_EDITOR_APPLICATION_OPEN_PBR_PROPERTIES_HH

@@ -463,6 +463,12 @@ namespace mikoto::renderer {
         context.mState.mGeometryShading.RegisterContours( context.mGraph );
     }
 
+    static auto RegisterBehindHair( PipelineContext &context ) -> void {
+        if ( context.mKey.mBehindHair ) {
+            context.mState.mGeometryShading.RegisterBehindHair( context.mGraph );
+        }
+    }
+
     static auto RegisterPathTracedContours( PipelineContext &context ) -> void {
         context.mState.mGeometryShading.RegisterContours( context.mGraph, false );
     }
@@ -904,6 +910,7 @@ namespace mikoto::renderer {
         { "Project shaders", RegisterUserPassesBeforeLighting },
         { "Shading", RegisterShading },
         { "Shading", RegisterSubsurface },
+        { "Shading", RegisterBehindHair },
         { "Shading", RegisterRasterContours },
         { "Transparency", RegisterMultisampledTransparency },
         { "Shading", RegisterResolve },

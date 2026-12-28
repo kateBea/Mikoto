@@ -298,6 +298,11 @@ void StreamRestirPtCandidate( inout RestirPtStream stream, inout RTXDI_RandomSam
     stream.mSelected = candidate;
 }
 
+// What the first surface mirrors may be a drawn character, so the traced path keeps that light ( TracePathWithHitDistance ).
+bool IsRestirPtMirror( BSDFSample sample, uint bounce ) {
+    return kPathDrawn && bounce == 1 && sample.mIsDelta;
+}
+
 // One path from the pixel's first surface, its light candidates streamed into a reservoir ( M = 1 ).
 RestirPtReservoir GenerateRestirPtPath( RAB_Surface first, uint seed, inout RTXDI_RandomSamplerState rng ) {
     SampledWavelengths lambda = RgbWavelengths();
@@ -312,7 +317,7 @@ RestirPtReservoir GenerateRestirPtPath( RAB_Surface first, uint seed, inout RTXD
         PathSampler random = MakeRestirPtSampler( seed, bounce );
         BSDFSample sample = SampleBSDF( surface, view, random, lambda );
 
-        if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) || sample.mIsTransmitted || sample.mIsSubsurface ) {
+        if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) || sample.mIsTransmitted || sample.mIsSubsurface || IsRestirPtMirror( sample, bounce ) ) {
             break;
         }
 
@@ -406,7 +411,7 @@ RestirPtShift ShiftRestirPtPath( RestirPtReservoir reservoir, RAB_Surface destin
         PathSampler random = MakeRestirPtSampler( reservoir.mSeed, vertex );
         BSDFSample sample = SampleBSDF( surface, view, random, lambda );
 
-        if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) || sample.mIsTransmitted || sample.mIsSubsurface ) {
+        if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) || sample.mIsTransmitted || sample.mIsSubsurface || IsRestirPtMirror( sample, vertex ) ) {
             return result;
         }
 

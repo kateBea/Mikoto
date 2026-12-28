@@ -24,6 +24,7 @@ namespace mikoto::asset {
         core::usize mMeshes{};
         core::usize mInstances{}; /**< how often they are placed, together */
         core::u64 mTriangles{};   /**< of all meshes, each counted once */
+        bool mLooksDrawn{};       /**< a character whose textures show without any light, as drawn ones come */
 
         // Estimates, in bytes.
         core::u64 mClusterBytes{}; /**< on disk, with virtual geometry */

@@ -392,9 +392,16 @@ SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample li
         return SampledSpectrum( 0.0 );
     }
 
-    float bsdfPDF;
-    SampledSpectrum scattered = EvaluateBSDF( surface, view, light.mDirection, lambda, bsdfPDF, lobes );
-    SampledSpectrum contribution = scattered * GetScatteringCosine( surface, light.mDirection ) * light.mRadiance;
+    // A drawn surface's look has its own answer to suns and lamps, which its own shade is part of.
+    bool isDrawn = kPathDrawn && gLook.mIsActive && light.mIsDelta;
+    float bsdfPDF = 0.0;
+    SampledSpectrum scattered = SampledSpectrum( 1.0 );
+    SampledSpectrum contribution = light.mRadiance;
+
+    if ( !isDrawn ) {
+        scattered = EvaluateBSDF( surface, view, light.mDirection, lambda, bsdfPDF, lobes );
+        contribution *= scattered * GetScatteringCosine( surface, light.mDirection );
+    }
 
     if ( !any( contribution > 0.0 ) || ( !light.mIsDelta && bsdfPDF <= 0.0 ) ) {
         return SampledSpectrum( 0.0 );
@@ -402,8 +409,13 @@ SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample li
 
     SampledSpectrum unshadowed = contribution;
 #if defined( MKT_SPLIT_SIGNALS )
-    gDirectDiffuseShare = GetDiffuseShare( surface, view, light.mDirection, lambda, scattered );
+    gDirectDiffuseShare = isDrawn ? SampledSpectrum( 1.0 ) : GetDiffuseShare( surface, view, light.mDirection, lambda, scattered );
 #endif
+
+    if ( kPathDrawn ) {
+        gDrawnReach = GetDrawnReach();
+        gIsSelfShaded = false;
+    }
 
     if ( areShadowsEnabled ) {
         float3 direction = light.mDirection;
@@ -414,6 +426,11 @@ SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample li
         }
 
         contribution *= ShadowTransmittance( surface, direction, maximum, media, random, lambda );
+    }
+
+    if ( kPathDrawn ) {
+        gDrawnReach = 0.0;
+        contribution *= isDrawn ? lambda.Unbounded( GetDrawnReflection( surface.mNormal, view, light.mDirection, light.mIsInfinite ) ) : SampledSpectrum( 1.0 );
     }
 
 #if defined( MKT_PATH_GUIDING )
@@ -455,7 +472,22 @@ SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSa
     float lightChoice = random.Get1D();
     float sampleChoice = random.Get1D();
     float2 sample = random.Get2D();
-    SampledLight sampled = SampleLight( surface.mPosition, contextNormal, lightChoice, shouldIncludeAnalyticalLights );
+    SampledLight sampled;
+
+    if ( kPathDrawn && gLook.mIsActive && gLook.mIsAtSun ) {
+        sampled.mKind = kSampledLightDirectional;
+        sampled.mIndex = gLook.mSun;
+        sampled.mPmf = 1.0;
+        sample = float2( 0.0 );// the middle of its disk
+    }
+    else {
+        sampled = SampleLight( surface.mPosition, contextNormal, lightChoice, shouldIncludeAnalyticalLights );
+
+        // The look has had the suns already.
+        if ( kPathDrawn && gLook.mIsActive && sampled.mKind == kSampledLightDirectional ) {
+            return SampledSpectrum( 0.0 );
+        }
+    }
 
     if ( sampled.mKind == kSampledLightNone || sampled.mPmf <= 0.0 ) {
         return SampledSpectrum( 0.0 );

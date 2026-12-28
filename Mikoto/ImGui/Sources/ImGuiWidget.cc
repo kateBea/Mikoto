@@ -886,6 +886,14 @@ namespace mikoto::imgui::widget {
         DrawFittedText( *ImGui::GetWindowDrawList(), text, size, { start.x + stroke, bounds.Min.y }, bounds.GetWidth() + 1.0f );
     }
 
+    auto BeginStrip( const core::cstr id, const ImVec2 &size, const ImVec2 &padding, const ImGuiChildFlags flags ) -> bool {
+        const ImGuiScopedStyleVar inset{ ImGuiStyleVar_WindowPadding, padding };
+        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_Tab ) );
+        const bool isVisible{ ImGui::BeginChild( id, size, flags | ImGuiChildFlags_AlwaysUseWindowPadding ) };
+        ImGui::PopStyleColor();
+        return isVisible;
+    }
+
     auto Section( const core::cstr nameKey, const bool isOpenAtFirst ) -> bool {
         ImGui::Spacing();
         const ImGuiTreeNodeFlags flags{ ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth |

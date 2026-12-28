@@ -209,9 +209,10 @@ namespace mikoto::renderer {
 
         core::u32 mImpostor{}; /**< GeometryImpostorPlacement + 1; 0 without */
 
-        core::u32 mPadding0{};
-        core::u32 mPadding1{};
-        core::u32 mPadding2{};
+        /** A drawn face's head ( animation::HeadBinding ): its matrix in the palette + 1, 0 = still, and two octahedral directions. */
+        core::u32 mHead{};
+        core::u32 mHeadForward{};
+        core::u32 mHeadUp{};
     };
 
     /**
@@ -245,8 +246,8 @@ namespace mikoto::renderer {
 
     /** One draw of a draw set: what its indirect command draws, and where its instances go.
      * The command template is { mIndexCount, 0, mFirstIndex, mVertexOffset, mFirstInstance }. */
-    /** One DBuffer mesh decal's indexed draw: the arena range of its mesh ( mesh-local vertex indices ). */
-    struct GeometryDecalMeshDraw {
+    /** A draw of one mesh by itself, for passes that need few: the arena range of its mesh ( mesh-local vertex indices ). */
+    struct GeometryMeshDraw {
         core::u32 mSlot{};
         core::u32 mIndexCount{};
         core::u32 mFirstIndex{};

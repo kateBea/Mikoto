@@ -221,6 +221,11 @@ void RenderRawLighting( uint2 pixel ) {
         // Hybrid raster consumers need the nearest opaque receiver once per
         // pixel. Camera paths perform their own jittered primary intersection.
         hasPrimarySurface = IntersectFirstSurface( pixel, cameraOrigin, cameraDirection, random, surface, hit );
+
+        // Raster lights the anime look's suns and lamps itself, and wants the light around it from here.
+        if ( kPathDrawn && hasPrimarySurface && surface.mModel == SurfaceModelAnime ) {
+            BeginDrawnLook( surface, hit, -cameraDirection );
+        }
         if ( hasPrimarySurface && Parameters.mOptions.y != 0 ) {
             direct = SampleHybridDirectLighting( surface, -cameraDirection, random );
         }
@@ -231,6 +236,7 @@ void RenderRawLighting( uint2 pixel ) {
     // Raster's indirect light ends in the radiance cache; a reference never does.
     gRadianceCacheMode = isFullPathTracingEnabled ? kRadianceCacheOff : GetFrameRadianceCacheMode();
 
+    DrawnLook look = gLook;
     float3 sum = float3( 0 );
     for ( uint sample = 0; sample < samples; ++sample ) {
         // Keep diffuse before specular, preserving the existing hybrid random
@@ -268,6 +274,7 @@ void RenderRawLighting( uint2 pixel ) {
                 }
 
                 uint lobes = isDiffuseLobe ? DIFFUSE : SPECULAR;
+                gLook = look;// the last path had looks of its own
                 maxDepth = isDiffuseLobe ? Parameters.mFrame.z : Parameters.mOptions.w;
                 sum += lambda.ToRgb( SampleDirectLighting( surface, -cameraDirection, random, lambda, lobes, false ) );
 
@@ -277,15 +284,17 @@ void RenderRawLighting( uint2 pixel ) {
                 }
 
                 previous.mPosition = surface.mPosition;
-                previous.mNormal = surface.mNormal;
+                previous.mNormal = GetLightContextNormal( surface );
                 previous.mBSDFPDF = continuation.mPDF;
+                previous.mIsSpread = isDiffuseLobe || !( continuation.mIsDelta || IsSeenThrough( continuation.mPDF ) );
                 previous.mLightCount = GetLightCount( false );
 
                 origin = GetOffsetRayOrigin( surface, continuation.mDirection );
 
                 direction = continuation.mDirection;
 
-                throughput = continuation.mValue * saturate( dot( surface.mNormal, direction ) ) / continuation.mPDF;
+                throughput = continuation.mValue * GetScatteringCosine( surface, direction ) / continuation.mPDF;
+                gDrawnReach = GetDrawnReach();
             }
 
             float unusedHitDistance;

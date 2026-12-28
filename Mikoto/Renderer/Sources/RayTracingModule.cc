@@ -849,14 +849,19 @@ namespace mikoto::renderer {
         }
     }
 
-    auto RayTracingModule::DeclareClusterReads( FGTask &task, const FGPipelineStage stage, FrameGraph &graph ) const -> void {
+    auto RayTracingModule::DeclareRasterSceneReads( FGTask &task, const FGPipelineStage stage, FrameGraph &graph ) const -> void {
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+
+        // Where a drawn character's head is ( LoadAnimeHead ).
+        for ( const auto handle: { scene.mSceneBuffer, scene.mInstanceBuffer, scene.mMeshBuffer, scene.mTransformBuffer, scene.mPaletteBuffer } ) {
+            task.Reads( stage, handle );
+        }
+
         if ( !VirtualRayGeometry::IsSupported() ) {
             return;
         }
 
-        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
-
-        for ( const auto handle: { scene.mSceneBuffer, scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer, scene.mVirtualPartBuffer } ) {
+        for ( const auto handle: { scene.mVirtualMeshBuffer, scene.mVirtualGroupBuffer, scene.mVirtualPageBuffer, scene.mVirtualPartBuffer } ) {
             task.Reads( stage, handle );
         }
     }
@@ -1142,7 +1147,7 @@ namespace mikoto::renderer {
             task.Reads( stage, handle );
         }
 
-        DeclareClusterReads( task, stage, graph );
+        DeclareRasterSceneReads( task, stage, graph );
 
         // Hits ask for their textures.
         task.Writes( stage, mTextureRequests.GetBuffer() );
@@ -1347,7 +1352,7 @@ namespace mikoto::renderer {
             ReadVolumes( task, graph, FGPipelineStage::eRayTracingShader );
 
             DeclareWaterReads( task, FGPipelineStage::eRayTracingShader, graph );
-            DeclareClusterReads( task, FGPipelineStage::eRayTracingShader, graph );
+            DeclareRasterSceneReads( task, FGPipelineStage::eRayTracingShader, graph );
 
             if ( const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() } ) {
                 task.Reads( FGPipelineStage::eRayTracingShader, terrain->mSurfaces )

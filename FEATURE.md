@@ -277,6 +277,9 @@ Missing
 - [x] Nodes for math, noise, textures, *Fresnel*, wind, eyes, hair and more
 - [x] Materials for surfaces, particles, videos, skies, volumes and the whole picture
 - [x] Bump, parallax and displacement from height maps; cut-outs, double-sided surfaces, toon and unlit looks
+- [x] An anime look for characters: one crisp edge between light and tinted shade, faces lit as a whole or by a face shadow
+      map, light maps, outlines, edge light, and brows seen through the hair. Raster only so far; path tracing shows such
+      materials as ordinary surfaces, and Direct3D 11 and OpenGL without head, maps and edge light
 - [x] Order-independent transparency for glass, particles and hair together (AVBOIT)
 - [x] Emission in nits, or following the exposure
 - [x] Procedural checkerboards and noise

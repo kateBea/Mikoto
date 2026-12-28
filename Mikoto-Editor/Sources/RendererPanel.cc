@@ -73,15 +73,6 @@ namespace mikoto::editor {
                settings.mRayTracing.mPathTracingEnabled ? RendererMode::ePathTraced : RendererMode::eRaster;
     }
 
-    // A darker part of the panel that reaches its edges: the header, the topics and the cost.
-    static auto BeginStrip( const cstr id, const ImVec2 &size, const ImVec2 &padding, const ImGuiChildFlags flags = ImGuiChildFlags_None ) -> bool {
-        const imgui::ImGuiScopedStyleVar inset{ ImGuiStyleVar_WindowPadding, padding };
-        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_Tab ) );
-        const bool isVisible{ ImGui::BeginChild( id, size, flags | ImGuiChildFlags_AlwaysUseWindowPadding ) };
-        ImGui::PopStyleColor();
-        return isVisible;
-    }
-
     MKT_NODISCARD static auto FindTopic( const eastl::string_view name ) -> usize {
         const auto topics{ GetRendererTopics() };
         const auto found{ eastl::find_if( topics.begin(), topics.end(), [&]( const RendererTopic &topic ) { return name == topic.mName; } ) };
@@ -201,7 +192,7 @@ namespace mikoto::editor {
         const auto padding{ ImGui::GetFontSize() * kStripPadding };
         bool hasChanged{};
 
-        if ( BeginStrip( "Header", {}, { padding, padding }, ImGuiChildFlags_AutoResizeY ) ) {
+        if ( imgui::widget::BeginStrip( "Header", {}, { padding, padding }, ImGuiChildFlags_AutoResizeY ) ) {
             hasChanged = DrawToolbar( context );
 
             if ( !isWide ) {
@@ -262,7 +253,7 @@ namespace mikoto::editor {
         const auto fontSize{ ImGui::GetFontSize() };
 
         if ( IsWide() ) {
-            if ( BeginStrip( "Topics", { fontSize * kListWidth, 0.0f }, { 0.0f, fontSize * kStripPadding } ) ) {
+            if ( imgui::widget::BeginStrip( "Topics", { fontSize * kListWidth, 0.0f }, { 0.0f, fontSize * kStripPadding } ) ) {
                 DrawTopicList( context );
             }
 
@@ -294,7 +285,7 @@ namespace mikoto::editor {
             ImGui::GetWindowDrawList()->AddRectFilled( { minimum.x, maximum.y }, { maximum.x, maximum.y + kLine }, ImGui::GetColorU32( ImGuiCol_Border ) );
             ImGui::SetCursorScreenPos( { minimum.x, maximum.y + kLine } );
 
-            if ( BeginStrip( "Cost", {}, { fontSize * kPagePadding, fontSize * kStripPadding } ) ) {
+            if ( imgui::widget::BeginStrip( "Cost", {}, { fontSize * kPagePadding, fontSize * kStripPadding } ) ) {
                 DrawCost( topic );
             }
 

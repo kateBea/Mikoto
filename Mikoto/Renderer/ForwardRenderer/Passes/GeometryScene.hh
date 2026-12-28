@@ -18,10 +18,13 @@
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/array.h>
+#include <EASTL/optional.h>
 #include <EASTL/shared_ptr.h>
 #include <EASTL/vector.h>
 
 #include <entt/entity/entity.hpp>
+
+#include <Animation/HeadBinding.hh>
 
 #include <Assets/AssetModel.hh>
 
@@ -148,6 +151,9 @@ namespace mikoto::renderer {
             // What its draws need.
             bool mHasContours{};
             bool mFollowsExposure{}; /**< unlit, or its emission does */
+            bool mIsAnime{};
+            bool mIsAnimeFace{};
+            bool mShowsThroughHair{};
             bool mAfterDepthOfField{};
             bool mHasGraph{};
             bool mWind{};
@@ -265,6 +271,7 @@ namespace mikoto::renderer {
             core::u32 mOffset{ kGeometryInvalidIndex }; /**< first matrix of the range */
             core::u32 mCount{};                        /**< joints of the skin */
 
+            eastl::optional<animation::HeadBinding> mHead{}; /**< once a face has asked for it */
             bool mValid{};
         };
         /** A mesh whose vertices are computed each frame: skinned, simulated or moved by wind. */
@@ -446,7 +453,8 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::map<const asset::Impostor *, core::u32> mImpostorNumbers{};
         ankerl::unordered_dense::map<const asset::MeshNode *, core::u32> mImpostorPlaces{};
         bool mImpostorsDirty{};
-        eastl::vector<GeometryDecalMeshDraw> mDecalMeshDraws{}; /**< DBuffer mesh decals ( kGeometryDecalBufferBit ) */
+        eastl::vector<GeometryMeshDraw> mDecalMeshDraws{}; /**< DBuffer mesh decals ( kGeometryDecalBufferBit ) */
+        eastl::vector<GeometryMeshDraw> mBehindHairDraws{}; /**< drawn faces, and what shows through the hair before them */
 
         GeometryArena mArena{};
         VirtualGeometryWorld mClusters{};
@@ -566,6 +574,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ResolvePalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node, core::RefConst<asset::Model> model ) -> core::u32;
         /** Where shaders find a palette: its first matrix + 1, 0 = bind pose. */
         MKT_NODISCARD auto GetPaletteReference( core::u32 palette ) const -> core::u32;
+        MKT_NODISCARD auto GetHead( core::u32 palette ) -> animation::HeadBinding;
         MKT_NODISCARD auto ResolveJob( core::u32 mesh, core::u32 palette, core::u32 material, core::u32 simulation ) -> core::u32;
         MKT_NODISCARD auto ResolveSimulation( core::u32 instance, const scene::DeformedMeshComponent &surface ) -> core::u32;
     };

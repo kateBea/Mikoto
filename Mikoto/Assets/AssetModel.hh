@@ -147,6 +147,7 @@ namespace mikoto::asset {
         // Materials options
         bool mImportTextures{ true };
         bool mImportMaterials{ true };
+        bool mAnimeMaterials{}; /**< the model's surfaces get the drawn look ( SurfaceMaterial::MakeAnime ); not part of the cooked model */
 
         /** Not part of the cooked model: they only choose among its levels. */
         renderer::MeshLodSettings mLods{};

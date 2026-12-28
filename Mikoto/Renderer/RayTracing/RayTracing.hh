@@ -348,6 +348,8 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kPathFeatureMeasuredConductor{ 1u << 22 };// material::MeasuredConductor
     inline constexpr core::u32 kPathFeatureWater{ 1u << 23 };
     inline constexpr core::u32 kPathFeatureWeather{ 1u << 24 };
+    inline constexpr core::u32 kPathFeatureDrawn{ 1u << 25 };     // the anime, toon and cell looks
+    inline constexpr core::u32 kPathFeatureBehindHair{ 1u << 26 };// brows and eyes that show through drawn hair
     inline constexpr core::u32 kPathFeaturesAll{ ~0u };
 
     /** Which shaders a view traces with. */
@@ -403,6 +405,7 @@ namespace mikoto::renderer {
         material::SurfaceMaterialHandle mMaterialSource{};
 
         core::u32 mSlot{ ~0u }; /**< raster instance slot, for GPU deformation */
+        core::u32 mRasterInstance{}; /**< that slot + 1 of an anime face, for its head; 0 for others */
         core::u32 mDecalLayers{}; /**< the decal layers it receives ( scene::kDecalLayer* ) */
 
         // Its clusters.

@@ -41,6 +41,7 @@
 #include <Filesystem/File.hh>
 #include <Filesystem/Path.hh>
 
+#include <Material/AnimeSurface.hh>
 #include <Material/ColorGradient.hh>
 #include <Material/Material.hh>
 #include <Material/OpenPbr.hh>
@@ -72,6 +73,11 @@ namespace mikoto::material {
      * - eThinFilmThickness: green scales thin_film_thickness ( KHR_materials_iridescence's ).
      * - eOcclusion: red; raster ambient occlusion only, not part of OpenPBR.
      * - eHeight: red; bump, parallax or displacement ( HeightMappingSettings ).
+     * - eLightMap: for the anime model. Red scales its highlight and blue the highlight's size; green pushes toward
+     *   light or shade, 0.5 does neither; alpha chooses one of the four shadow tints.
+     * - eFaceShadow: red, for the anime model's faces: ( 1 - cos( a ) ) / 2 for the angle a, between where the head looks
+     *   and light from its left, at which the shade reaches the texel. Mirrored for light from the right, or green if
+     *   AnimeSettings::mFaceMapHasBothSides says so.
      * Anything packed differently goes through the material graph.
      */
     enum class MapType {
@@ -94,6 +100,8 @@ namespace mikoto::material {
         eEmission,
         eOcclusion,
         eHeight,
+        eLightMap,
+        eFaceShadow,
 
         eCount,
     };
@@ -120,6 +128,7 @@ namespace mikoto::material {
         eFlat, /**< faceted normals */
         eCell, /**< discrete light bands */
         eUnlit, /**< the picture shows the base color as it is, whatever the light and the exposure ( KHR_materials_unlit ) */
+        eAnime, /**< a drawn character: one crisp edge between light and tinted shade ( AnimeSettings ) */
 
         eCount,
     };
@@ -240,6 +249,7 @@ namespace mikoto::material {
         OpenPbrParameters mOpenPbr{};
         SurfaceModel mModel{ SurfaceModel::eOpenPbr };
         SurfaceShadingSettings mShading{};
+        bool mBecomesAnime{}; /**< SurfaceMaterial::MakeAnime, once the material is there */
         MeasuredConductor mConductor{};
 
         AlphaMode mAlphaMode{ AlphaMode::eOpaque };
@@ -305,6 +315,13 @@ namespace mikoto::material {
         auto SetModel( SurfaceModel model ) -> void;
 
         auto SetShading( const SurfaceShadingSettings &settings ) -> void;
+        /** Shown by SurfaceModel::eAnime alone. */
+        auto SetAnime( const AnimeSettings &settings ) -> void;
+        /**
+         * Turns it into the drawn look: the part is guessed from the name. A picture that glows, as such models often come,
+         * becomes the base color.
+         */
+        auto MakeAnime() -> void;
 
         auto SetConductor( const MeasuredConductor &conductor ) -> void;
 
@@ -415,6 +432,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetModel() const -> SurfaceModel;
 
         MKT_NODISCARD auto GetShading() const -> const SurfaceShadingSettings &;
+        MKT_NODISCARD auto GetAnime() const -> const AnimeSettings &;
 
         MKT_NODISCARD auto GetConductor() const -> const MeasuredConductor &;
 
@@ -524,6 +542,7 @@ namespace mikoto::material {
         OpenPbrParameters mOpenPbr{};
         SurfaceModel mModel{ SurfaceModel::eOpenPbr };
         SurfaceShadingSettings mShading{};
+        AnimeSettings mAnime{};
         MeasuredConductor mConductor{};
         SubsurfaceSettings mSubsurface{};
 

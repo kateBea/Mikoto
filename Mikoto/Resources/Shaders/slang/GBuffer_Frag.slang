@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "base/AnimeShading.slang"
 #include "base/Base.slang"
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Camera_Helpers.slang"
@@ -65,9 +66,6 @@ MKT_DECLARE_SAMPLERS samplers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
-
-// The contour pass's widest line in pixels: the G-buffer stores the width over it.
-static const float kContourWidthRange = 12.0;
 
 [shader( "fragment" )]
 FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
@@ -144,6 +142,12 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         abs( ddx( input.mWorldPos ) ) + abs( ddy( input.mWorldPos ) ), flatNormal, graphResult );
     surface.mEmission *= GetEmissionScale( camera, materialInfo );
     o.mColor = EncodeGuideColor( surface.mBaseColor, FollowsExposure( camera, model, materialInfo.mFlags.y, surface.mEmission ) );
+
+    if ( model == SurfaceModelAnime ) {
+        MaterialAnime anime = LoadMaterialAnime( materialInfo );
+        o.mContour = GetAnimeOutline( anime, surface.mBaseColor );
+        o.mColor.a = EncodeGuideAnime( uint( anime.mLight.w ), anime.mLight.z );
+    }
     bool bloom = ( materialInfo.mFlags.y & MaterialBloomBit ) != 0;
     o.mEmissive = bloom ? float4( surface.mEmission, 1.0f ) : float4( 0.0 );
 

@@ -184,6 +184,7 @@ namespace mikoto::renderer {
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX4 }; /**< used with AntiAliasing::eMsaa ( GetSceneMultisampling ) */
         TemporalAntiAliasingSettings mTemporalAntiAliasing{};
         MotionBlurSettings mMotionBlur{};
+        bool mOutlinesEnabled{ true }; /**< of materials that have one: toon, cell and anime */
         bool mGlintsSoftened{}; /**< bumps smaller than a pixel count as roughness */
         bool mSharedLightEnabled{}; /**< deferred path: one pixel of four is lit where the light hardly changes */
         ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };

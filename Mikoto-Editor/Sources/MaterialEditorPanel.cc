@@ -24,6 +24,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/common.hpp>
 
+#include <Application/AnimeMaterials.hh>
 #include <Application/LightSourceWidgets.hh>
 #include <Application/MaterialProperties.hh>
 #include <Application/OpenPbrProperties.hh>
@@ -1101,6 +1102,12 @@ namespace mikoto::editor {
 
         bool changed{ DrawSurfaceModel( *mMaterial ) };
 
+        // A face is painted on the character that wears it.
+        const auto wearer{ mMaterial->GetModel() == material::SurfaceModel::eAnime ? FindActorWithMaterial( *mEditorState, *mMaterial ) : 0 };
+        const auto paintFace{ [this, wearer] {
+            mEditorState->mOpen.mFaceShadow.Request( wearer );
+        } };
+
         // Each texture slot carries its UV set.
         changed |= DrawOpenPbrProperties( *mMaterial, [this, &changed]( material::MapType type, core::cstr label ) {
             DrawTexture( type, label );
@@ -1110,7 +1117,7 @@ namespace mikoto::editor {
                 mMaterial->SetUvSet( type, set );
                 changed = true;
             }
-        } );
+        }, wearer != 0 ? eastl::function<void()>{ paintFace } : eastl::function<void()>{} );
 
         auto decalChannels{ mMaterial->GetDecalChannels() };
 

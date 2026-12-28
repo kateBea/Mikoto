@@ -301,6 +301,10 @@ namespace mikoto::asset {
         mStreamingSystem->GetRegistry<Model>().Invalidate( reference.GetPath() );
     }
 
+    auto AssetRegistryService::ReloadTexture( const filesystem::Path& path ) -> void {
+        mStreamingSystem->GetRegistry<Texture>().Invalidate( path );
+    }
+
     auto AssetRegistryService::UpdateStreaming() -> void {
         if ( mIsInitialized ) {
             // OpenGL resource creation requires the context owned by the engine thread.

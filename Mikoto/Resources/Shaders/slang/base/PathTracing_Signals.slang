@@ -36,7 +36,7 @@ static const float kFlatNormalCosine = 0.9999;
 uint GetClearSurfaceKind( Surface surface ) {
     OpenPbrPoint p = surface.mOpenPbr;
 
-    if ( surface.mModel == MATERIAL_MEDIUM || surface.mModel == MATERIAL_HAIR || surface.mIsEmissionOnly ||
+    if ( surface.mModel == MATERIAL_MEDIUM || surface.mModel == MATERIAL_HAIR || ( kPathDrawn && IsDrawnModel( surface.mModel ) ) || surface.mIsEmissionOnly ||
          p.mSpecularRoughness >= kClearRoughness || surface.mAlpha < kClearOpacity ) {
         return kSurfaceWithLook;
     }

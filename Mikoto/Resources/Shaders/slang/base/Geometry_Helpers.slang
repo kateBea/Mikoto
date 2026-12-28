@@ -23,7 +23,9 @@
 
 #pragma once
 
+#include "AnimeShading.slang"
 #include "Geometry_Types.slang"
+#include "SurfaceGuides.slang"
 #include "VirtualGeometry.slang"
 
 struct GeometryInstance {
@@ -143,6 +145,24 @@ GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot, uin
     instance.mVirtual = ( VirtualClusterView )0;
 
     return instance;
+}
+
+/** The head of a drawn face, posed as the frame shows it: the ball around it is as wide as the mesh. */
+AnimeHead LoadAnimeHead( GeometrySceneRecord scene, uint slot ) {
+    GeometryInstanceRecord record = LoadGeometryInstanceRecord( scene, slot );
+    GeometryMeshRecord mesh = LoadGeometryMeshRecord( scene, record.mMesh );
+    float4x4 place = LoadGeometryTransform( scene, slot );
+
+    if ( record.mPalette != 0 && record.mHead != 0 ) {
+        place = mul( place, LoadBufferValue<float4x4>( scene.mPalettes, uint64_t( record.mPalette + record.mHead - 2 ) * sizeof( float4x4 ) ) );
+    }
+
+    AnimeHead head;
+    head.mCenter = mul( place, float4( mesh.mCenter, 1.0 ) ).xyz;
+    head.mForward = normalize( mul( ( float3x3 )place, UnpackDirection( record.mHeadForward ) ) );
+    head.mUp = normalize( mul( ( float3x3 )place, UnpackDirection( record.mHeadUp ) ) );
+    head.mRadius = length( mul( ( float3x3 )place, float3( mesh.mExtent.x, 0.0, 0.0 ) ) );
+    return head;
 }
 
 /** An instance whose vertices are those of one of its clusters. */

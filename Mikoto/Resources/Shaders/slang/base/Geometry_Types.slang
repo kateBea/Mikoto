@@ -178,7 +178,9 @@ struct GeometryInstanceRecord {
     float3 mExtent;
     float mScale;
     uint mImpostor;// GeometryImpostorPlacement + 1; 0 without
-    uint3 mPadding;
+    uint mHead;    // a drawn face's head: its matrix in the palette + 1, 0 = still
+    uint mHeadForward;// octahedral, before the palette
+    uint mHeadUp;
 };
 
 // How a mesh stands in the model whose pictures replace it far away. Every mesh of a model goes at the same

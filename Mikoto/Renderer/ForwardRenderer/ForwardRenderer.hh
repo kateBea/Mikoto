@@ -123,6 +123,7 @@ namespace mikoto::renderer {
         struct SceneRequirements {
             bool mEnvironment{};
             bool mSubsurface{};
+            bool mBehindHair{}; // drawn characters whose brows or eyes show through their hair
 
             // Volumes.
             bool mFog{};
@@ -153,6 +154,7 @@ namespace mikoto::renderer {
         /** What the materials of a scene need. */
         struct MaterialRequirements {
             bool mSubsurface{};
+            bool mBehindHair{};
             core::u32 mPathFeatures{};
         };
 
@@ -166,6 +168,7 @@ namespace mikoto::renderer {
             core::RevisionTracked::Revision mRevision{};
             core::usize mBindings{};
             bool mNeedsSubsurface{};
+            bool mNeedsBehindHair{};
             core::u32 mPathFeatures{};
         };
 

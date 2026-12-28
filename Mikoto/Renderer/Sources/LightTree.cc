@@ -20,6 +20,8 @@
 #include <glm/glm.hpp>
 #include <taskflow/taskflow.hpp>
 
+#include <Math/Math.hh>
+
 #include <Renderer/RayTracing/LightTree.hh>
 
 #include <Threading/TaskService.hh>
@@ -35,7 +37,6 @@ namespace mikoto::renderer {
     // CompactLightBounds quantization: 15-bit cone cosines, 16-bit bounds and direction coordinates.
     static constexpr f32 kCosineQuantization{ 32767.0f };
     static constexpr f32 kBoundsQuantization{ 65535.0f };
-    static constexpr f32 kOctahedralQuantization{ 65535.0f };
     static constexpr u32 kCosineEShift{ 15 };
     static constexpr u32 kTwoSidedShift{ 30 };
     static constexpr u32 kHighHalfShift{ 16 };
@@ -200,29 +201,6 @@ namespace mikoto::renderer {
         return bounds.mPhi * omega * kr * SurfaceArea( bounds );
     }
 
-    // Octahedral unit vector, 16 bits per coordinate ( 3.8.3, OctahedralVector ).
-    MKT_NODISCARD static auto EncodeOctahedral( float3 direction ) -> u32 {
-        const auto encode{ []( f32 value ) -> u32 {
-            return static_cast<u32>( std::round( glm::clamp( ( value + 1.0f ) * 0.5f, 0.0f, 1.0f ) * kOctahedralQuantization ) );
-        } };
-        const auto sign{ []( f32 value ) -> f32 { return std::copysign( 1.0f, value ); } };
-
-        direction /= glm::abs( direction.x ) + glm::abs( direction.y ) + glm::abs( direction.z );
-        u32 x{};
-        u32 y{};
-
-        if ( direction.z >= 0.0f ) {
-            x = encode( direction.x );
-            y = encode( direction.y );
-        }
-        else {
-            x = encode( ( 1.0f - glm::abs( direction.y ) ) * sign( direction.x ) );
-            y = encode( ( 1.0f - glm::abs( direction.x ) ) * sign( direction.y ) );
-        }
-
-        return x | ( y << kHighHalfShift );
-    }
-
     // CompactLightBounds ( 12.6.3 ): cosines round down and bounds outwards, so the compact bounds
     // still contain the light.
     MKT_NODISCARD static auto Compact( const LightBounds &bounds, const LightTreeHeader &tree, u32 childOrLight ) -> LightTreeNode {
@@ -236,7 +214,7 @@ namespace mikoto::renderer {
         LightTreeNode node{
             .mPhi = bounds.mPhi,
             .mChildOrLight = childOrLight,
-            .mDirection = EncodeOctahedral( bounds.mDirection ),
+            .mDirection = math::EncodeOctahedral( bounds.mDirection ),
             .mCosines = cosine( bounds.mCosThetaO ) | ( cosine( bounds.mCosThetaE ) << kCosineEShift ) | ( bounds.mTwoSided ? 1u << kTwoSidedShift : 0u ),
         };
 

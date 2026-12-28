@@ -57,6 +57,7 @@ namespace mikoto::shaders {
     /** How much debuggers will know. */
     enum class ShaderDebugInfo : core::u8 {
         eNone,
+        eMinimal,/**< Source lines only. */
         eStandard,
         eMaximal,
     };

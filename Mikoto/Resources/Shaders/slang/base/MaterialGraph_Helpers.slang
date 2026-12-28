@@ -503,6 +503,9 @@ float4 GetMaterialXNoiseRegister( float3 value, uint immediate ) {
 
 // One operation of the interpreter. Compiled materials call it with constant operations
 // and registers, so the switch folds away and both paths compute exactly the same thing.
+// Slang has to copy it in and fold it: the optimizer behind it copies every call into every
+// caller before it folds anything, millions of instructions with a whole switch per node.
+[ForceInline]
 MaterialGraphRegister ExecuteMaterialGraphOperation( uint operation, uint immediate, uint textureSlot, float4 literal,
     MaterialGraphRegister ra, MaterialGraphRegister rb, MaterialGraphRegister rc, MaterialGraphInputs input, SamplerState sampler ) {
     float4 a = ra.mValue;

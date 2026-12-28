@@ -50,6 +50,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/AnimationAssignment.hh>
+#include <Application/AnimeMaterials.hh>
 #include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 #include <Application/SceneUndo.hh>
@@ -1137,6 +1138,10 @@ namespace mikoto::editor {
                 const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_unpack_prefab" ), eastl::span<const core::u64>{ &id, 1 } };
                 entity->RemoveComponent<PrefabInstanceComponent>();
                 mEditorState->mActiveScene->NotifyHierarchyChanged( false );
+            }
+
+            if ( CanBecomeAnime( *mEditorState, *entity ) && ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_make_anime" ).c_str() ) ) {
+                MakeAnimeCharacter( *mEditorState, *entity );
             }
 
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_rename", "Rename" ).c_str(), "F2" ) ) {

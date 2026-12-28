@@ -15,6 +15,7 @@
 #pragma once
 
 #include "base/Thumbnail_Helpers.slang"
+#include "base/AnimeShading.slang"
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Lighting_Helpers.slang"
 #include "base/Luminance.slang"
@@ -125,6 +126,19 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
     float3 color;
     if ( model == SurfaceModelUnlit ) {
         color = surface.mBaseColor + emission;
+    }
+    else if ( model == SurfaceModelAnime ) {
+        // Without a skeleton there is no head: a face is lit by its own shape here.
+        int lightMap = GetMaterialTexture( material, MaterialMapLightMap );
+        AnimePoint anime = MakeAnimePoint( LoadMaterialAnime( material ), surface.mBaseColor, lightMap >= 0 ? maps.Sample( MaterialMapLightMap, lightMap ) : kAnimeNoLightMap );
+        anime.mBall = normal;
+
+        float3 light = scene.mLightDirection.xyz;
+        float3 albedo = surface.mBaseColor * surface.mBaseWeight;
+        float lit = GetAnimeSunlit( anime, normal, light, PreviewVisibility( scene, input.mWorld, normal ) );
+        float3 body = GetAnimeColor( anime, albedo, lit ) + GetAnimeHighlight( anime, albedo, normal, view, light ) * lit;
+        float3 ambient = albedo * PreviewBlurredEnvironment( float3( 0.0, 1.0, 0.0 ), 1.0 ) * scene.mSettings.z;
+        color = lerp( body * scene.mLightColor.rgb * scene.mLightColor.w / 3.14159265 + ambient, albedo, anime.mOwnLight ) * anime.mBrightness + emission;
     }
     else {
         // The preview's one light, through the same OpenPBR BxDF the scene renderers shade with.

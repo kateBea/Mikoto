@@ -23,6 +23,7 @@
 #include <EASTL/algorithm.h>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/packing.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/compatibility.hpp>
 
@@ -134,6 +135,18 @@ namespace mikoto::math {
 
     auto MakeDir( f32 x, f32 y, f32 z ) -> float4 {
         return { x, y, z, .0f };
+    }
+
+    auto EncodeOctahedral( const core::float3 &direction ) -> core::u32 {
+        const auto place{ direction / ( glm::abs( direction.x ) + glm::abs( direction.y ) + glm::abs( direction.z ) ) };
+        core::float2 square{ place.x, place.y };
+
+        if ( place.z < 0.0f ) {
+            square.x = std::copysign( 1.0f - glm::abs( place.y ), place.x );
+            square.y = std::copysign( 1.0f - glm::abs( place.x ), place.y );
+        }
+
+        return glm::packUnorm2x16( square * 0.5f + 0.5f );
     }
 
     auto Round( f64 value, const usize decimalsCount ) -> f64 {

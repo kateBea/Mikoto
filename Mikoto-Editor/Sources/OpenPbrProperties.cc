@@ -18,6 +18,7 @@
 
 #include <glm/glm.hpp>
 
+#include <Application/AnimeMaterials.hh>
 #include <Application/LightSourceWidgets.hh>
 #include <Application/OpenPbrProperties.hh>
 #include <Application/PropertyWidgets.hh>
@@ -76,7 +77,7 @@ namespace mikoto::editor {
         "openpbr_role_specular_weight", "openpbr_role_specular_color", "openpbr_role_normal", "openpbr_role_coat_weight",
         "openpbr_role_coat_roughness", "openpbr_role_coat_normal", "openpbr_role_fuzz_color", "openpbr_role_fuzz_roughness",
         "openpbr_role_transmission_weight", "openpbr_role_thin_film_thickness", "openpbr_role_emission", "openpbr_role_occlusion",
-        "openpbr_role_height",
+        "openpbr_role_height", "openpbr_role_light_map", "openpbr_role_face_shadow",
     };
 
     auto GetMapTypeLabel( const MapType type ) -> cstr {
@@ -429,8 +430,21 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawOpenPbrProperties( SurfaceMaterial &material, const MaterialTextureSlot &textureSlot ) -> bool {
+    auto DrawOpenPbrProperties( SurfaceMaterial &material, const MaterialTextureSlot &textureSlot, const eastl::function<void()> &paintFace ) -> bool {
         bool changed{};
+
+        // A drawn character has settings of its own; only coverage and the normal map are the same.
+        if ( material.GetModel() == SurfaceModel::eAnime ) {
+            changed = DrawAnimeProperties( material, textureSlot, paintFace );
+            auto parameters{ material.GetOpenPbr() };
+
+            if ( DrawGeometry( material, parameters, textureSlot ) ) {
+                material.SetOpenPbr( parameters );
+                changed = true;
+            }
+
+            return changed;
+        }
 
         if ( const auto preset{ PresetCombo( kSurfacePresets ) }; preset >= 0 ) {
             preset == kSkinPreset ? material.ApplySkinPreset() : material.ApplyEyePreset();
@@ -463,7 +477,8 @@ namespace mikoto::editor {
         bool changed{};
         int model{ as<int>( material.GetModel() ) };
         const eastl::string models{ eastl::string{ MKT_LOC( "openpbr_model_openpbr" ) } + '\0' + MKT_LOC( "openpbr_model_toon" ) + '\0' +
-                                    MKT_LOC( "openpbr_model_flat" ) + '\0' + MKT_LOC( "openpbr_model_cell" ) + '\0' + MKT_LOC( "openpbr_model_unlit" ) + '\0' };
+                                    MKT_LOC( "openpbr_model_flat" ) + '\0' + MKT_LOC( "openpbr_model_cell" ) + '\0' + MKT_LOC( "openpbr_model_unlit" ) + '\0' +
+                                    MKT_LOC( "openpbr_model_anime" ) + '\0' };
 
         if ( DrawComboProperty( Label( "inspector_shading_model" ), &model, models.c_str() ) ) {
             material.SetModel( as<SurfaceModel>( model ) );
@@ -473,7 +488,7 @@ namespace mikoto::editor {
         const auto current{ material.GetModel() };
         const bool stylized{ current == SurfaceModel::eToon || current == SurfaceModel::eCell };
 
-        if ( current != SurfaceModel::eOpenPbr && ImGui::CollapsingHeader( Label( "openpbr_raster_look" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+        if ( current != SurfaceModel::eOpenPbr && current != SurfaceModel::eAnime && ImGui::CollapsingHeader( Label( "openpbr_raster_look" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             auto shading{ material.GetShading() };
             bool edited{};
 

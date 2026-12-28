@@ -389,6 +389,10 @@ namespace mikoto::asset {
 
         modelDescription.mRigs = eastl::move( data.mRigs );
 
+        for ( auto& material: data.mMaterials ) {
+            material.mBecomesAnime = options.mAnimeMaterials;
+        }
+
         // Collision geometry is static, but must use the same imported rest pose
         // as skinning. Raw POSITION values need not be in the mesh node's units.
         eastl::vector<eastl::vector<core::float4x4>> restModels( modelDescription.mRigs.empty() ? 

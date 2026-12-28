@@ -31,6 +31,7 @@ static const uint SurfaceModelToon = 1;
 static const uint SurfaceModelFlat = 2;
 static const uint SurfaceModelCell = 3;
 static const uint SurfaceModelUnlit = 4;
+static const uint SurfaceModelAnime = 5;
 
 // material::AlphaMode
 static const uint AlphaModeOpaque = 0;
@@ -91,6 +92,7 @@ static const uint MaterialFeatureTextureTransforms = 1u << 4;
 static const uint MaterialFeatureColorGradient = 1u << 5;
 static const uint MaterialFeatureGraph = 1u << 6;
 static const uint MaterialFeatureVideo = 1u << 7;// a video screen's display structure ( Video_Helpers )
+static const uint MaterialFeatureAnime = 1u << 8;
 
 // One stored material is the hot block below followed by cold sections, laid out as
 // PackedMaterial. Every pixel loads only MaterialParameters; a section is loaded where its
@@ -122,6 +124,7 @@ struct MaterialParameters {
     uint mLinearMaps;// Bit per MaterialMap*: set when the map already reads as linear light ( sRGB formats, HDR ).
     uint mMissingLevels;// 0 without streamed textures, else one more than the levels one of them misses.
     float mPorosity;// how much water it soaks up, 0 to 1; kAutomaticPorosity, or below 0 where the weather leaves it alone
+    uint mPadding[2];
 };
 
 // Coat, fuzz, thin film and anisotropy.
@@ -151,6 +154,15 @@ struct MaterialRaster {
     float4 mScreenSubsurface;  // strength, light through thin parts, thickness in metres ( 0: from the shadow maps )
 };
 
+// The anime look ( material::AnimeSettings ).
+struct MaterialAnime {
+    float4 mTints[4];// shadow tints; W: the edge, its softness, the highlight, its size
+    float4 mLight;   // own light, brightness, edge light, AnimePart*
+    float4 mSkin;    // the tint of skin, AnimeFlag* bits
+    float4 mOutline; // its color or how bright it is against the texture, width in pixels
+    float4 mExtra;   // whether the outline has a color, strength through hair, lens depth, lens strength
+};
+
 // Height mapping ( scale, midlevel, mode, maximum POM steps ) and the procedural checkerboard.
 struct MaterialSurfaceDetail {
     float4 mHeightMapping;
@@ -165,6 +177,7 @@ struct PackedMaterial {
     MaterialLayers mLayers;
     MaterialVolume mVolume;
     MaterialRaster mRaster;
+    MaterialAnime mAnime;
     MaterialSurfaceDetail mSurfaceDetail;
 
     // KHR_texture_transform: two affine UV rows per MaterialMap*.
@@ -186,8 +199,12 @@ uint GetMaterialRasterOffset() {
     return GetMaterialVolumeOffset() + sizeof( MaterialVolume );
 }
 
-uint GetMaterialSurfaceDetailOffset() {
+uint GetMaterialAnimeOffset() {
     return GetMaterialRasterOffset() + sizeof( MaterialRaster );
+}
+
+uint GetMaterialSurfaceDetailOffset() {
+    return GetMaterialAnimeOffset() + sizeof( MaterialAnime );
 }
 
 uint GetMaterialTransformOffset() {
@@ -271,6 +288,10 @@ MaterialVolume LoadMaterialVolume( MaterialParameters material ) {
 
 MaterialRaster LoadMaterialRaster( MaterialParameters material ) {
     return LoadBufferValue<MaterialRaster>( material.mRecordAddress, GetMaterialRasterOffset() );
+}
+
+MaterialAnime LoadMaterialAnime( MaterialParameters material ) {
+    return LoadBufferValue<MaterialAnime>( material.mRecordAddress, GetMaterialAnimeOffset() );
 }
 
 MaterialSurfaceDetail LoadMaterialSurfaceDetail( MaterialParameters material ) {

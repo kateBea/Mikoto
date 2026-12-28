@@ -271,6 +271,10 @@ SampledSpectrum EvaluateBSDF( Surface surface, float3 view, float3 light, Sample
         return SampledSpectrum( EvaluateMediumPhase( surface, cosTheta ) );
     }
 
+    if ( kPathDrawn && gLook.mIsActive ) {
+        return ( lobes & DIFFUSE ) != 0 ? EvaluateDrawnScattering( surface, view, light, lambda, pdf ) : SampledSpectrum( 0.0 );
+    }
+
     // Hair's lobes are all glossy: they belong to the specular signal.
     if ( kPathHair && surface.mModel == MATERIAL_HAIR ) {
         if ( ( lobes & SPECULAR ) == 0 ) {
@@ -327,6 +331,10 @@ BSDFSample SampleBSDF( Surface surface, float3 view, inout PathSampler random, S
     float select = random.Get1D();
     float uc = random.Get1D();
     float2 u = random.Get2D();
+
+    if ( kPathDrawn && gLook.mIsActive ) {
+        return ( lobes & DIFFUSE ) != 0 ? SampleDrawnScattering( surface, view, u, lambda ) : result;
+    }
 
     // Hair: f and pdf of the sampled direction, as PBRT's HairBxDF::Sample_f returns them.
     if ( kPathHair && surface.mModel == MATERIAL_HAIR ) {

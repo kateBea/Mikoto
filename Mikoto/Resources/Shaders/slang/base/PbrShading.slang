@@ -134,6 +134,7 @@ struct DrawParams {
 
     uint mShadowInfoBufferID;
     uint mShadowRecordCount;
+    uint mDrawSlot;// the instance of a draw of its own ( AnimeBehindHair_Vert )
 };
 
 struct FSInput {
@@ -571,6 +572,57 @@ float3 EvaluateShadingNormal( FSInput input, PbrSurfaceDerivatives derivatives, 
     return n;
 }
 
+// The picture behind a lens: where the line of sight, going on through the glass, meets it. With V the direction to
+// the viewer and T, B the surface's directions along u and v:
+//
+//   uv' = uv - depth ( V.T, V.B ) / V.N
+float3 EvaluateLensPicture( FSInput input, PbrSurfaceDerivatives derivatives, MaterialParameters material, RasterMaterialTextures maps, float depth, CameraInfo camera ) {
+    int texture = GetMaterialTexture( material, MaterialMapEmission );
+    float3 tangent;
+    float3 bitangent;
+
+    if ( texture < 0 ) {
+        return float3( 0.0 );
+    }
+
+    if ( HeightTangents( derivatives.mWorldDx, derivatives.mWorldDy, derivatives.mUv0Dx, derivatives.mUv0Dy, tangent, bitangent ) ) {
+        float3 view = normalize( camera.mViewPosition.xyz - input.mFragmentWorldPos );
+        float facing = max( abs( dot( view, normalize( input.mNormal ) ) ), kAnimeLeastLensFacing );
+        float2 shift = float2( dot( view, normalize( tangent ) ), dot( view, normalize( bitangent ) ) ) * depth / facing;
+        maps.mUv0 -= shift;
+        maps.mUv1 -= shift;
+    }
+
+    return GetMaterialMapColor( material, MaterialMapEmission, maps.Sample( MaterialMapEmission, texture ).rgb );
+}
+
+// What the anime look adds to a point ( base/AnimeShading.slang ).
+AnimePoint EvaluateAnimePoint( FSInput input, MaterialParameters material, RasterMaterialTextures maps, float3 color ) {
+    int lightMap = GetMaterialTexture( material, MaterialMapLightMap );
+    MaterialAnime settings = LoadMaterialAnime( material );
+    AnimePoint anime = MakeAnimePoint( settings, color, lightMap >= 0 ? maps.Sample( MaterialMapLightMap, lightMap ) : kAnimeNoLightMap );
+
+    if ( anime.mPart != AnimePartFace || input.mDrawIdentity == 0 ) {
+        return anime;
+    }
+
+    AnimeHead head = LoadAnimeHead( LoadGeometryScene( parameters.mScene ), input.mDrawIdentity - 1 );
+    anime.mBall = GetAnimeBall( head, input.mFragmentWorldPos );
+    anime.mForward = head.mForward;
+    anime.mUp = head.mUp;
+
+    int faceShadow = GetMaterialTexture( material, MaterialMapFaceShadow );
+    if ( faceShadow >= 0 ) {
+        Texture2D map = textures2D[NonUniformResourceIndex( faceShadow )];
+        float2 uv = maps.GetUv( MaterialMapFaceShadow );
+        float2 dx = maps.GetUvDx( MaterialMapFaceShadow );
+        float2 dy = maps.GetUvDy( MaterialMapFaceShadow );
+        anime.mFaceMap = GetAnimeFaceMap( settings, map.SampleGrad( maps.mSampler, uv, dx, dy ), map.SampleGrad( maps.mSampler, float2( 1.0 - uv.x, uv.y ), dx, dy ) );
+    }
+
+    return anime;
+}
+
 // The coat's own normal ( geometry_coat_normal ): its lobe and its image lighting. Without a coat
 // normal map the coat follows the shading normal, but over an iris the mesh's: that's the cornea.
 float3 EvaluateCoatNormal( FSInput input, PbrSurfaceDerivatives derivatives, MaterialParameters material,
@@ -947,6 +999,18 @@ bool EvaluatePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, Camer
 
     point.mOpenPbr.mEmission *= GetEmissionScale( camera, material );
 
+    if ( point.mModel == SurfaceModelAnime ) {
+        MaterialAnime anime = LoadMaterialAnime( material );
+
+        if ( uint( anime.mLight.w ) == AnimePartLens ) {
+            float3 picture = EvaluateLensPicture( input, derivatives, material, maps, anime.mExtra.z, camera ) * anime.mExtra.w;
+            point.mOpenPbr.mBaseColor = point.mOpenPbr.mBaseColor * point.mOpenPbr.mOpacity + picture;
+            point.mOpenPbr.mOpacity = saturate( max( point.mOpenPbr.mOpacity, max( picture.r, max( picture.g, picture.b ) ) ) );
+            point.mOpenPbr.mBaseColor /= max( point.mOpenPbr.mOpacity, 1e-3 );
+            point.mOpenPbr.mEmission = float3( 0.0 );
+        }
+    }
+
     if ( !EvaluateCoverage( material, point.mOpenPbr.mOpacity, transparentPass, alpha ) ) {
         return false;
     }
@@ -983,10 +1047,33 @@ bool EvaluatePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, Camer
     point.mStylized = SurfaceStylized( point.mModel ) ? LoadMaterialRaster( material ).mStylized : float4( 0.0 );
     point.mOcclusion = EvaluateMaterialOcclusion( material, maps, decals.mSurface.mOcclusion );
 
+    if ( point.mModel == SurfaceModelAnime ) {
+        point.mAnime = EvaluateAnimePoint( input, material, maps, point.mOpenPbr.mBaseColor );
+    }
+
     float NdotV = clamp( dot( point.mNormal, normalize( camera.mViewPosition.xyz - input.mFragmentWorldPos ) ), kMinNdotV, 1.0 );
     point.mEmission = EvaluateEmission( input, derivatives, material, camera.mOpenPbrTables, point.mOpenPbr, NdotV ) + decals.mSurface.mEmission;
     return true;
 }
+
+// What comes after all light: the shadows' debug tint, and the air before glass.
+float3 FinishLitColor( PbrPixel pixel, CameraInfo camera, float3 color ) {
+    if ( camera.mShadowDebugView != kShadowDebugViewOff ) {
+        // Tint the fully shaded scene so textures and shadows remain visible.
+        // Multiplication preserves dark shadows without adding debug emission.
+        float3 tint = ShadowDebugTint( -pixel.mViewPosition.z );
+        color *= lerp( float3( 1.0 ), tint, kShadowDebugTintWeight );
+    }
+
+    // Opaque pixels get the air at the end, all at once; glass at its own distance here, before it is blended.
+    if ( ( parameters.mPrefilterMipLevelsAndSkybox & PBR_TRANSPARENT_SURFACE_PASS ) != 0 ) {
+        color = ApplyAir( GetAirLight( camera, pixel.mScreenPosition.xy / camera.mScreenDimensions.xy, pixel.mWorldPosition ), color );
+    }
+
+    return color;
+}
+
+#include "AnimeLighting.slang"
 
 // The light a point sends to the camera.
 FSOutput LightPbrSurface( PbrPixel pixel, CameraInfo camera, PbrSurfacePoint point, float alpha ) {
@@ -998,7 +1085,6 @@ FSOutput LightPbrSurface( PbrPixel pixel, CameraInfo camera, PbrSurfacePoint poi
     }
 
     // Ray-traced lighting evaluates OpenPBR; the raster looks keep raster lights, shadows and IBL.
-    bool transparentPass = ( parameters.mPrefilterMipLevelsAndSkybox & PBR_TRANSPARENT_SURFACE_PASS ) != 0;
     bool waterRefraction = ( parameters.mPrefilterMipLevelsAndSkybox & kPbrWaterRefractionPass ) != 0;
     bool stylized = SurfaceStylized( point.mModel );
     bool useRayLighting = !waterRefraction && point.mModel == SurfaceModelOpenPbr;
@@ -1038,19 +1124,7 @@ FSOutput LightPbrSurface( PbrPixel pixel, CameraInfo camera, PbrSurfacePoint poi
         color += textures2D[parameters.mRayIndirect].Load( int3( int2( pixel.mScreenPosition.xy ), 0 ) ).rgb;
     }
 
-    color += point.mEmission;
-
-    if ( camera.mShadowDebugView != kShadowDebugViewOff ) {
-        // Tint the fully shaded scene so textures and shadows remain visible.
-        // Multiplication preserves dark shadows without adding debug emission.
-        float3 tint = ShadowDebugTint( -pixel.mViewPosition.z );
-        color *= lerp( float3( 1.0 ), tint, kShadowDebugTintWeight );
-    }
-
-    // Opaque pixels get the air at the end, all at once; glass at its own distance here, before it is blended.
-    if ( transparentPass ) {
-        color = ApplyAir( GetAirLight( camera, pixel.mScreenPosition.xy / camera.mScreenDimensions.xy, pixel.mWorldPosition ), color );
-    }
+    color = FinishLitColor( pixel, camera, color + point.mEmission );
 
 #if defined( MKT_SSR_CAPTURE )
     // The material's environment-specular weight, so the reflection compositor can replace that
@@ -1081,6 +1155,11 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         point.mOpenPbr.mSpecularRoughness = SoftenGlints( point.mOpenPbr.mSpecularRoughness, ddx( point.mNormal ), ddy( point.mNormal ) );
     }
 #endif
+
+    if ( point.mModel == SurfaceModelAnime ) {
+        output.mColor = float4( LightAnimeSurface( MakePbrPixel( input ), camera, point, NearShadowMap() ), alpha );
+        return true;
+    }
 
     output = LightPbrSurface( MakePbrPixel( input ), camera, point, alpha );
     return true;

@@ -262,6 +262,7 @@ namespace mikoto::project {
         out << YAML::Key << "MotionBlurShutter" << YAML::Value << settings.mMotionBlur.mShutterAngle;
         out << YAML::Key << "GlintsSoftened" << YAML::Value << settings.mGlintsSoftened;
         out << YAML::Key << "SharedLight" << YAML::Value << settings.mSharedLightEnabled;
+        out << YAML::Key << "Outlines" << YAML::Value << settings.mOutlinesEnabled;
         out << YAML::Key << "Samples" << YAML::Value << ( 1u << static_cast<unsigned>( settings.mMultisampling ) );
         out << YAML::Key << "ShadowQuality" << YAML::Value << static_cast<unsigned>( settings.mShadowQuality );
         out << YAML::Key << "ShadowMethod" << YAML::Value << static_cast<unsigned>( settings.mShadowMethod );
@@ -462,6 +463,7 @@ namespace mikoto::project {
         settings.mMotionBlur.mShutterAngle = node["MotionBlurShutter"].as<core::f32>( settings.mMotionBlur.mShutterAngle );
         settings.mGlintsSoftened = node["GlintsSoftened"].as<bool>( settings.mGlintsSoftened );
         settings.mSharedLightEnabled = node["SharedLight"].as<bool>( settings.mSharedLightEnabled );
+        settings.mOutlinesEnabled = node["Outlines"].as<bool>( settings.mOutlinesEnabled );
 
         // Missing keys retain current defaults so older projects keep valid tracing budgets.
         settings.mRayTracing.mPathTracingEnabled = node["PathTracing"].as<bool>( settings.mRayTracing.mPathTracingEnabled );
@@ -1202,7 +1204,7 @@ namespace mikoto::project {
         // Compare the fields written by WriteRendererSettings, excluding transient
         // renderer diagnostics. Reapplying unchanged settings must not dirty a project.
         const auto persistentFields{ []( const renderer::SceneRenderSettings &value ) {
-            return std::tie( value.mResolution, value.mShadingPath, value.mAntiAliasing, value.mTemporalAntiAliasing, value.mMotionBlur, value.mGlintsSoftened, value.mSharedLightEnabled, value.mMultisampling, value.mShadowQuality,
+            return std::tie( value.mResolution, value.mShadingPath, value.mAntiAliasing, value.mTemporalAntiAliasing, value.mMotionBlur, value.mOutlinesEnabled, value.mGlintsSoftened, value.mSharedLightEnabled, value.mMultisampling, value.mShadowQuality,
                 value.mShadowMethod, value.mShadowDistance, value.mContactShadowsEnabled, value.mContactShadowLength, value.mLodError, value.mVirtualGeometryEnabled, value.mPlantClustersEnabled, value.mComputeClustersEnabled, value.mClusterMemoryShare, value.mCascadedShadowsEnabled, value.mRayTracing.mPathTracingEnabled,
                 value.mRayTracing.mShadowsEnabled, value.mRayTracing.mReflectionsEnabled,
                 value.mRayTracing.mIndirectLighting, value.mRayTracing.mIndirectQuality, value.mRayTracing.mAmbientOcclusionEnabled,

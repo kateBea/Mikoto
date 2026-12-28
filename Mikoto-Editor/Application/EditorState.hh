@@ -161,6 +161,9 @@ namespace mikoto::editor {
         /** The actor that the Fracture panel cuts. */
         EditorRequest<core::u64> mFracture{};
 
+        /** The actor whose face the Face shadow panel paints. */
+        EditorRequest<core::u64> mFaceShadow{};
+
         /** The mode the Landscape panel opens in. */
         EditorRequest<TerrainEditMode> mLandscape{};
     };
@@ -337,8 +340,11 @@ namespace mikoto::editor {
         TerrainToolState mTerrainTool{};
         TerrainGesture mTerrainGesture{};
 
-        /** The one undo history of the editor: scene, assets, settings and files. */
+        /** The undo history of the editor: scene, assets, settings and files. */
         UndoHistory mUndo{};
+
+        /** That of the panel with the focus if it has one of its own: undo and redo go there then. */
+        UndoHistory *mFocusedUndo{};
 
         bool mHasProject{};
         bool mHasUnsavedChanges{};
@@ -475,6 +481,9 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetCurrentTerrain() const -> scene::Actor *;
 
         MKT_NODISCARD auto HasWorkspace() const -> bool;
+
+        /** The history that undo and redo go to now. */
+        MKT_NODISCARD auto GetFocusedUndo() -> UndoHistory &;
 
         /** Gets resident prefab geometry without waiting for streaming.
          * @param model Built-in prefab to look up.

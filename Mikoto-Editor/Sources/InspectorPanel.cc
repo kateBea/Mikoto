@@ -505,6 +505,8 @@ namespace mikoto::editor {
 
         DrawOpenPbrProperties( *material, [material]( material::MapType type, core::cstr label ) {
             DrawMaterialTextureSlot( *material, type, label );
+        }, [&state, actor] {
+            state.mOpen.mFaceShadow.Request( actor );
         } );
         DrawSurfaceDetail( *material );
     }

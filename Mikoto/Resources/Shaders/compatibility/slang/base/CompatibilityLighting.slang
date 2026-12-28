@@ -22,29 +22,36 @@ static const float kMinimumRoughness = 0.04;
 static const float kGrazingReflectanceScale = 25.0;
 static const float kPi = 3.14159265358979;
 
+// The way to a light, and what is left of it there: distance, range and cone.
+float GetLightAttenuation( Light light, float3 position, out float3 incoming ) {
+    incoming = -light.DirectionRadius.xyz;
+    if ( light.PositionType.w <= 0.0 ) {
+        return 1.0;
+    }
+
+    float3 offset = light.PositionType.xyz - position;
+    float distanceSquared = max( dot( offset, offset ), kEpsilon );
+    float radius = max( light.DirectionRadius.w, kEpsilon );
+    float relativeDistance = distanceSquared / ( radius * radius );
+    float fade = saturate( 1.0 - relativeDistance * relativeDistance );
+
+    incoming = offset * rsqrt( distanceSquared );
+    float attenuation = fade * fade / distanceSquared;
+
+    // The cone, squared as in KHR_lights_punctual ( PunctualLighting_Helpers.slang ).
+    if ( light.PositionType.w == 2.0 ) {
+        float cone = saturate( ( dot( -incoming, light.DirectionRadius.xyz ) - light.Spot.y ) / max( light.Spot.x - light.Spot.y, kEpsilon ) );
+        attenuation *= cone * cone;
+    }
+
+    return attenuation;
+}
+
 // energyCompensation scales the specular lobe for the light single scattering loses ( GetEnergyCompensation ).
 float3 DirectLight( Light light, float3 position, float3 normal, float3 view, float3 diffuse, float3 specular,
     float metallic, float roughness, float3 energyCompensation = float3( 1.0 ) ) {
-    float3 incoming = -light.DirectionRadius.xyz;
-    float attenuation = 1.0;
-
-    if ( light.PositionType.w > 0.0 ) {
-        float3 offset = light.PositionType.xyz - position;
-        float distanceSquared = max( dot( offset, offset ), kEpsilon );
-        float radius = max( light.DirectionRadius.w, kEpsilon );
-        float relativeDistance = distanceSquared / ( radius * radius );
-        float fade = saturate( 1.0 - relativeDistance * relativeDistance );
-
-        incoming = offset * rsqrt( distanceSquared );
-        attenuation = fade * fade / distanceSquared;
-
-        // The cone, squared as in KHR_lights_punctual ( PunctualLighting_Helpers.slang ).
-        if ( light.PositionType.w == 2.0 ) {
-            float cone = saturate( ( dot( -incoming, light.DirectionRadius.xyz ) - light.Spot.y ) /
-                max( light.Spot.x - light.Spot.y, kEpsilon ) );
-            attenuation *= cone * cone;
-        }
-    }
+    float3 incoming;
+    float attenuation = GetLightAttenuation( light, position, incoming );
 
     float nDotL = saturate( dot( normal, incoming ) );
     if ( nDotL == 0.0 ) {

@@ -226,6 +226,7 @@ namespace mikoto::renderer {
                     .mVertexCount = vertices,
                     .mHistoryVertex = region + 2 * vertices,
                     .mFlags = kRayInstanceArenaBit | kRayInstanceDeformedBit,
+                    .mSurface = instance.mRasterInstance,
                     .mRevision = instance.mShapeRevision,
                     .mMinimum = center - extent,
                     .mMaximum = center + extent,
@@ -282,6 +283,7 @@ namespace mikoto::renderer {
                 AppendInstance( next, transform, materialIndex, instance.mMaterial, ShapeRange{
                     .mFirstIndex = instance.mVirtualMesh,
                     .mFlags = kRayInstanceClusterBit,
+                    .mSurface = instance.mRasterInstance,
                     .mRevision = instance.mShapeRevision,
                     .mMinimum = center - extent,
                     .mMaximum = center + extent,
@@ -344,6 +346,7 @@ namespace mikoto::renderer {
 
             const auto [micromapKey, micromap]{ FindOpacityMicromap( instance, micromaps ) };
             AppendInstance( next, instance.mTransform, materialIndex, instance.mMaterial, range->second, instance.mDecalLayers, micromap, micromapKey );
+            next.mInstances.back().mSurface = instance.mRasterInstance;
 
             if ( instance.mShadowOnly ) {
                 next.mMeshes.back().mMask = kRayShadowOnlyMask;

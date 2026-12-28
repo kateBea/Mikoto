@@ -92,13 +92,15 @@ namespace mikoto::renderer {
         core::u32 mWindCount{};
         GeometryDrawTable const *mCameraDraws{};
         GeometryDrawTable const *mLightDraws{};
-        eastl::vector<GeometryDecalMeshDraw> const *mDecalMeshDraws{}; /**< DBuffer mesh decals ( DecalModule ) */
+        eastl::vector<GeometryMeshDraw> const *mDecalMeshDraws{}; /**< DBuffer mesh decals ( DecalModule ) */
+        eastl::vector<GeometryMeshDraw> const *mBehindHairDraws{}; /**< heads of drawn characters ( GeometryShadingModule ) */
 
         core::u32 mInstanceSlotCount{};
         core::u32 mPartitionCount{};
         core::u32 mCoverageInstanceCount{}; /**< mask + blend instances; zero skips coverage pipelines */
 
         bool mHasStylizedContours{};
+        bool mHasAnime{};
         bool mFollowsExposure{};
         bool mHasAfterDepthOfField{}; /**< some material draws after depth of field */
         bool mMeshesVisible{ true };
@@ -515,6 +517,7 @@ namespace mikoto::renderer {
         core::u64 mMaterialAddress{};
 
         bool mHasStylizedContours{};
+        bool mHasAnime{};
         bool mFollowsExposure{};
         bool mHasAfterDepthOfField{};// some material draws after depth of field
 

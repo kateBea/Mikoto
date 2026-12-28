@@ -18,7 +18,10 @@
 //
 //   distance  R32F, metres along the view axis; 0 without a mesh
 //   normal    RGBA8, world space: an octahedral map in two 12-bit numbers, alpha 1 with a mesh
-//   color     RGBA8, the base color; alpha 0 without a mesh, and kGuideFollower where the pixel follows the exposure
+//   color     RGBA8, the base color; alpha 0 without a mesh, kGuideFollower where the pixel follows the exposure, and
+//             from kGuideAnimeFirst up the part of a drawn character with its edge light
+//   contour   RGBA8, the outline's color and its width over kContourWidthRange; for a drawn character what the picture is
+//             multiplied by there ( base/AnimeShading.slang )
 //
 // The depth buffer isn't enough: terrain and hair are in it too, and far away its steps are coarse.
 //
@@ -33,6 +36,14 @@
 static const float kGuideNormalSteps = 4095.0;
 static const float kGuideByte = 255.0;
 static const float kGuideFollower = 0.5;
+
+// The widest outline in pixels.
+static const float kContourWidthRange = 12.0;
+
+// Alpha in steps of a byte: part * kGuideAnimeSteps + edge light.
+static const uint kGuideAnimeFirst = 193;
+static const uint kGuideAnimeSteps = 10;
+static const uint kGuideAnimeEnd = 253;
 
 // Of white: what glows less isn't told from what a compressed texture leaves in its black.
 static const float kFaintestGlow = 0.01;
@@ -57,6 +68,11 @@ float3 DecodeOctahedral( float2 octahedron ) {
     return normalize( direction );
 }
 
+/** Of two numbers of 16 bits ( math::EncodeOctahedral ). */
+float3 UnpackDirection( uint packed ) {
+    return DecodeOctahedral( float2( packed & 0xFFFFu, packed >> 16 ) / 65535.0 * 2.0 - 1.0 );
+}
+
 float4 EncodeGuideNormal( float3 normal ) {
     float2 octahedron = EncodeOctahedral( normal );
 
@@ -74,6 +90,19 @@ bool FollowsExposure( CameraInfo camera, uint model, uint materialFlags, float3 
 
 float4 EncodeGuideColor( float3 color, bool followsExposure ) {
     return float4( color, followsExposure ? kGuideFollower : 1.0 );
+}
+
+float EncodeGuideAnime( uint part, float edgeLight ) {
+    return float( kGuideAnimeFirst + part * kGuideAnimeSteps + uint( round( saturate( edgeLight ) * float( kGuideAnimeSteps - 1 ) ) ) ) / kGuideByte;
+}
+
+/** Whether a pixel belongs to a drawn character; its part ( AnimePart* ) and edge light. */
+bool GetGuideAnime( float4 texel, out uint part, out float edgeLight ) {
+    uint code = uint( round( texel.a * kGuideByte ) );
+    uint value = code - kGuideAnimeFirst;
+    part = value / kGuideAnimeSteps;
+    edgeLight = float( value % kGuideAnimeSteps ) / float( kGuideAnimeSteps - 1 );
+    return code >= kGuideAnimeFirst && code < kGuideAnimeEnd;
 }
 
 bool IsGuideFollower( float4 texel ) {

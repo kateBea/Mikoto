@@ -57,6 +57,7 @@ namespace mikoto::asset {
         settings.mImportScale = node["Scale"].as<bool>( true );
         settings.mImportTextures = node["Textures"].as<bool>( true );
         settings.mImportMaterials = node["Materials"].as<bool>( true );
+        settings.mAnimeMaterials = node["AnimeMaterials"].as<bool>( false );
 
         if ( const auto lods{ node["LevelsOfDetail"] } ) {
             const auto mode{ lods["Mode"].as<core::u32>( 0 ) };
@@ -91,6 +92,10 @@ namespace mikoto::asset {
         node["Scale"] = mImportScale;
         node["Textures"] = mImportTextures;
         node["Materials"] = mImportMaterials;
+
+        if ( mAnimeMaterials ) {
+            node["AnimeMaterials"] = true;
+        }
 
         if ( mLods != renderer::MeshLodSettings{} ) {
             auto lods{ node["LevelsOfDetail"] };

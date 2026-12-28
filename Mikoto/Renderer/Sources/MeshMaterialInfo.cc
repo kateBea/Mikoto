@@ -59,11 +59,30 @@ namespace mikoto::renderer {
         info.mScreenSubsurface = { subsurface.mStrength, subsurface.mTranslucency, subsurface.mThickness, 0.0f };
     }
 
+    // Flags of the anime look, as base/AnimeShading.slang reads them.
+    static constexpr core::u32 kAnimeFindsSkin{ 1 };
+    static constexpr core::u32 kAnimeFaceMapHasBothSides{ 2 };
+
+    static auto PackAnime( const material::AnimeSettings &anime, MeshMaterialInfo &info ) -> void {
+        const core::float4 lanes{ anime.mEdge, anime.mSoftness, anime.mHighlight, anime.mHighlightSize };
+
+        for ( core::usize index{}; index < info.mAnimeTints.size(); ++index ) {
+            info.mAnimeTints[index] = { anime.mShadowTints[index], lanes[core::as<core::i32>( index )] };
+        }
+
+        info.mAnimeLight = { anime.mOwnLight, anime.mBrightness, anime.mEdgeLight, core::as<core::f32>( anime.mPart ) };
+        const core::u32 flags{ ( anime.mFindsSkin ? kAnimeFindsSkin : 0u ) | ( anime.mFaceMapHasBothSides ? kAnimeFaceMapHasBothSides : 0u ) };
+        info.mAnimeSkin = { anime.mSkinTint, core::as<core::f32>( flags ) };
+        info.mAnimeOutline = { anime.mHasOutlineColor ? anime.mOutlineColor : core::float3{ anime.mOutlineShade }, anime.mHasOutline ? anime.mOutlineWidth : 0.0f };
+        info.mAnimeExtra = { anime.mHasOutlineColor ? 1.0f : 0.0f, anime.mShowsThroughHair ? anime.mThroughHairStrength : 0.0f, anime.mLensDepth, anime.mLensStrength };
+    }
+
     auto PackMaterialInfo( const material::SurfaceMaterial &source ) -> MeshMaterialInfo {
         MeshMaterialInfo info{};
 
         PackOpenPbr( source.GetOpenPbr(), info );
         PackRaster( source, info );
+        PackAnime( source.GetAnime(), info );
 
         const auto &conductor{ source.GetConductor() };
         info.mConductorEta = { conductor.mEta, conductor.mEnabled ? 1.0f : 0.0f };
@@ -149,7 +168,8 @@ namespace mikoto::renderer {
                          ( HasTextureTransforms( info ) ? kMaterialFeatureTextureTransforms : 0u ) |
                          ( info.mColorGradient.mOptions.x != 0 ? kMaterialFeatureColorGradient : 0u ) |
                          ( graph ? kMaterialFeatureGraph : 0u ) |
-                         ( ( info.mVideoDisplay[0] & kVideoDisplayEnabledBit ) != 0 ? kMaterialFeatureVideo : 0u );
+                         ( ( info.mVideoDisplay[0] & kVideoDisplayEnabledBit ) != 0 ? kMaterialFeatureVideo : 0u ) |
+                         ( model == material::SurfaceModel::eAnime ? kMaterialFeatureAnime : 0u );
     }
 
     auto ApplyTextureStreaming( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void {

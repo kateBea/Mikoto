@@ -180,6 +180,7 @@ namespace mikoto::renderer {
         // Scene requirements.
         bool mEnvironment{};
         bool mSubsurface{};
+        bool mBehindHair{};
 
         bool mFog{};
         bool mSmoke{};

@@ -66,6 +66,9 @@ namespace mikoto::animation {
          * them. Nothing for a skeleton without hips, spine, head, arms and legs. */
         MKT_NODISCARD static auto Find( const Skeleton &skeleton ) -> eastl::optional<Humanoid>;
 
+        /** The head alone, for skeletons that lack other parts; -1 without one. */
+        MKT_NODISCARD static auto FindHead( const Skeleton &skeleton ) -> core::i32;
+
         /** The way it looks in its rest pose, level. */
         MKT_NODISCARD auto GetFacing( const SkeletonPose &rest ) const -> core::float3;
     };

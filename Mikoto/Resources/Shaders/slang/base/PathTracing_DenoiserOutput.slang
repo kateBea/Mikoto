@@ -338,7 +338,7 @@ static const float kSparseLeastRoughness = 0.3;// smoother ones show a reflectio
 
 /** Whether a surface's light is about that of its neighbors, but for its colors. */
 bool HasSharedLight( Surface surface ) {
-    return surface.mModel != MATERIAL_HAIR && surface.mModel != MATERIAL_MEDIUM && !surface.mIsEmissionOnly && !any( surface.mEmission > 0.0 ) &&
+    return surface.mModel != MATERIAL_HAIR && surface.mModel != MATERIAL_MEDIUM && !( kPathDrawn && IsDrawnModel( surface.mModel ) ) && !surface.mIsEmissionOnly && !any( surface.mEmission > 0.0 ) &&
            surface.mOpenPbr.mTransmissionWeight == 0.0 && surface.mOpenPbr.mSpecularRoughness >= kSparseLeastRoughness;
 }
 
@@ -470,6 +470,14 @@ void RenderHybridFrame( uint2 pixel ) {
     Surface surface;
     Hit hit;
     bool hasSurface = IntersectFirstSurface( pixel, origin, direction, random, surface, hit );
+
+    // Raster lights the anime look's suns and lamps itself, and wants the light around it from here.
+    bool isLook = kPathDrawn && hasSurface && surface.mModel == SurfaceModelAnime;
+    if ( isLook ) {
+        BeginDrawnLook( surface, hit, -direction );
+    }
+
+    DrawnLook look = gLook;
     float3 direct = hasSurface && Parameters.mOptions.y != 0 ? SampleHybridDirectLighting( surface, -direction, random ) : float3( 0.0 );
     RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, hasSurface );
     WriteUpscaleGuides( pixel, hasSurface, surface, -direction );
@@ -500,7 +508,7 @@ void RenderHybridFrame( uint2 pixel ) {
 
     StoreGuides( target, data, GetSurfaceGuides( data, surface, hit, direction, false, guideRandom ) );
 
-    if ( hasSampledLamps ) {
+    if ( hasSampledLamps && !isLook ) {
         StoreRestirSurface( target, surface, hit, -direction );
     }
 
@@ -511,7 +519,7 @@ void RenderHybridFrame( uint2 pixel ) {
         return;
     }
 
-    float specularChance = SpecularProbability( surface, -direction, ALL_LOBES );
+    float specularChance = isLook ? 0.0 : SpecularProbability( surface, -direction, ALL_LOBES );
 
     if ( specularChance > 0.0 && specularChance < 1.0 ) {
         specularChance = clamp( specularChance, kMinLobeChance, kMaxLobeChance );
@@ -520,7 +528,7 @@ void RenderHybridFrame( uint2 pixel ) {
     specularChance = !hasDiffuse ? 1.0 : !hasSpecular ? 0.0 : specularChance;
     uint samples = Parameters.mFrame.y;
     SampledWavelengths lambda = RgbWavelengths();
-    bool isResampled = Parameters.mRestir != 0 && specularChance < 1.0;
+    bool isResampled = Parameters.mRestir != 0 && specularChance < 1.0 && !isLook;
     bool hasRecorded = false;
 
     if ( isResampled && !hasSampledLamps ) {
@@ -530,6 +538,7 @@ void RenderHybridFrame( uint2 pixel ) {
     for ( uint sample = 0; sample < samples; ++sample ) {
         bool isDiffuse = GetLobeSelector( pixel, sample ) >= specularChance;
         uint lobes = isDiffuse ? DIFFUSE : SPECULAR;
+        gLook = look;// the last path had looks of its own
         SampledSpectrum value = SampleDirectLighting( surface, -direction, random, lambda, lobes, false );
         BSDFSample bounce = SampleBSDF( surface, -direction, random, lambda, lobes );
         float distance = 0.0;
@@ -543,12 +552,15 @@ void RenderHybridFrame( uint2 pixel ) {
             hasRecorded = hasRecorded || isDiffuse;
             PreviousVertex previous = ( PreviousVertex )0;
             previous.mPosition = surface.mPosition;
-            previous.mNormal = surface.mNormal;
+            previous.mNormal = GetLightContextNormal( surface );
             previous.mBSDFPDF = bounce.mIsDelta ? 0.0 : bounce.mPDF;
+            previous.mIsSpread = isDiffuse || !IsSeenThrough( previous.mBSDFPDF );
             previous.mLightCount = GetLightCount( false );
             uint bounces = isDiffuse ? Parameters.mFrame.z : Parameters.mOptions.w;
+            SampledSpectrum weight = bounce.mValue * GetScatteringCosine( surface, bounce.mDirection ) / bounce.mPDF;
+            gDrawnReach = GetDrawnReach();
             value += TracePathWithHitDistance( GetOffsetRayOrigin( surface, bounce.mDirection ), bounce.mDirection, random, bounces, false, previous,
-                         lambda, distance ) * bounce.mValue * abs( dot( surface.mNormal, bounce.mDirection ) ) / bounce.mPDF;
+                         lambda, distance ) * weight;
         }
 
         float3 light = value.xyz / ( isDiffuse ? 1.0 - specularChance : specularChance );

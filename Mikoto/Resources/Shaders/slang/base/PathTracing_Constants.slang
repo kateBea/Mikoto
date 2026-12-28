@@ -42,8 +42,8 @@ static const float INV_FOUR_PI = 1.0 / ( 4.0 * PI );
 static const uint DIFFUSE = 1u;
 static const uint SPECULAR = 2u;
 static const uint ALL_LOBES = DIFFUSE | SPECULAR;
-// Surface::mModel holds the record's SurfaceModel* ( MaterialParameters.slang ): OpenPBR and the raster
-// looks, which the path tracer shades by their OpenPBR parameters, and Unlit; and these two.
+// Surface::mModel holds the record's SurfaceModel* ( MaterialParameters.slang ): OpenPBR, Unlit and the other
+// looks, which show only where the eye sees them ( PathTracing_Drawn.slang ); and these two.
 static const uint MATERIAL_HAIR = 9u;   // Chiang fibre BSDF on traced strands ( pbrt/Hair.slang, kHairMaterialModel )
 static const uint MATERIAL_MEDIUM = 0xfffffffeu; // An interaction inside a volume, not a material model.
 
@@ -96,6 +96,8 @@ static const uint kPathFeatureDiffuseRoughness = 1u << 21; // EON diffuse ( base
 static const uint kPathFeatureMeasuredConductor = 1u << 22;// a measured metal's exact conductor Fresnel
 static const uint kPathFeatureWater = 1u << 23;            // traced water: its waves, foam and dry areas
 static const uint kPathFeatureWeather = 1u << 24;          // rain and snow on surfaces
+static const uint kPathFeatureDrawn = 1u << 25;            // the anime, toon and cell looks
+static const uint kPathFeatureBehindHair = 1u << 26;       // brows and eyes that show through drawn hair
 
 // Test these where code is skipped, not inside a function that answers for them: Slang leaves the code of a call
 // behind that returns a constant, and the driver's compiler has to work through it.
@@ -113,6 +115,8 @@ static const bool kPathHair = ( kPathFeatures & kPathFeatureHair ) != 0;
 static const bool kPathTerrain = ( kPathFeatures & kPathFeatureTerrain ) != 0;
 static const bool kPathWater = ( kPathFeatures & kPathFeatureWater ) != 0;
 static const bool kPathWeather = ( kPathFeatures & kPathFeatureWeather ) != 0;
+static const bool kPathDrawn = ( kPathFeatures & kPathFeatureDrawn ) != 0;
+static const bool kPathBehindHair = ( kPathFeatures & kPathFeatureBehindHair ) != 0;
 static const bool kPathMaterialGraph = ( kPathFeatures & kPathFeatureMaterialGraph ) != 0;
 static const bool kPathVolumes = ( kPathFeatures & kPathFeatureVolumes ) != 0;
 static const bool kPathAtmosphere = ( kPathFeatures & kPathFeatureAtmosphere ) != 0;

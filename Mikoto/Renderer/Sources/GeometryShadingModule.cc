@@ -74,8 +74,9 @@ namespace mikoto::renderer {
     static constexpr core::u32 kLightingBase{ 0 };
     static constexpr core::u32 kLightingLayered{ 1 };
     static constexpr core::u32 kLightingStylized{ 2 };
-    static constexpr core::u32 kLightingShared{ 3 };
-    static constexpr core::u32 kLightingKindCount{ 4 };
+    static constexpr core::u32 kLightingAnime{ 3 };
+    static constexpr core::u32 kLightingShared{ 4 };
+    static constexpr core::u32 kLightingKindCount{ 5 };
 
     // The shading rate's flags, as in base/ShadingRate.slang.
     static constexpr core::u32 kRateEnabledBit{ 1u << 0 };
@@ -147,6 +148,10 @@ namespace mikoto::renderer {
     auto GeometryShadingModule::SetSharesLight( const bool enabled, const bool isAveraged ) -> void {
         mSharesLight = enabled;
         mIsRateAveraged = isAveraged;
+    }
+
+    auto GeometryShadingModule::SetOutlinesEnabled( const bool enabled ) -> void {
+        mHasOutlines = enabled;
     }
 
     auto GeometryShadingModule::ResetHistory() -> void {
@@ -1055,7 +1060,7 @@ namespace mikoto::renderer {
         task.DepthAttachment( lighting.mRasterDepthImage, FGResourceAccess::eRead )
             .ColorAttachment( lighting.mRasterColorImage );
 
-        graph.AddTask( task.RunsWhen( [&graph] { return graph.GetData<GeometrySceneInfo>().mHasStylizedContours; } )
+        graph.AddTask( task.RunsWhen( [this, &graph] { return mHasOutlines && graph.GetData<GeometrySceneInfo>().mHasStylizedContours; } )
             .Executes( [this, pipelines]( RasterContext &context, core::Blackboard &blackboard ) {
             const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
 
@@ -1099,10 +1104,16 @@ namespace mikoto::renderer {
             RegisterContourShell( graph );
         }
 
+        RegisterCreases( graph );
+        RegisterAnimeEdges( graph );
+    }
+
+    auto GeometryShadingModule::RegisterCreases( FrameGraph &graph ) -> void {
         const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
         const auto mask{ prepass.mGBufferContourTarget };
         const auto normal{ prepass.mGBufferNormalTarget };
         const auto distance{ prepass.mGBufferDistanceTarget };
+        const auto color{ prepass.mGBufferColorTarget };
         const auto target{ graph.GetData<GeomShadingModuleInfo>().mRasterColorImage };
         const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
         const auto dimensions{ InferDimensions( mResolution ) };
@@ -1124,14 +1135,14 @@ namespace mikoto::renderer {
 
         auto task{ FGTask::Raster( "Stylized_Creases" ) };
 
-        for ( auto texture: { mask, normal, distance } ) {
+        for ( auto texture: { mask, normal, distance, color } ) {
             task.Reads( texture );
         }
 
         task.Reads( camera )
             .ColorAttachment( target );
 
-        graph.AddTask( task.RunsWhen( [&graph] { return graph.GetData<GeometrySceneInfo>().mHasStylizedContours; } )
+        graph.AddTask( task.RunsWhen( [this, &graph] { return mHasOutlines && graph.GetData<GeometrySceneInfo>().mHasStylizedContours; } )
             .Executes( [=, this]( RasterContext &ctx, core::Blackboard &blackboard ) {
             struct Parameters {
                 SPointer mCamera{};
@@ -1140,7 +1151,7 @@ namespace mikoto::renderer {
                 core::u32 mDistance{};
                 core::u32 mWidth{};
                 core::u32 mHeight{};
-                core::u32 mPadding{};
+                core::u32 mColor{};
             } params{
                 .mCamera = ctx.GetAddress( camera ),
                 .mMask = ctx.GetSRV( mask ),
@@ -1148,7 +1159,7 @@ namespace mikoto::renderer {
                 .mDistance = ctx.GetSRV( distance ),
                 .mWidth = width,
                 .mHeight = height,
-                .mPadding = 0
+                .mColor = ctx.GetSRV( color ),
             };
 
             ctx.SetParameters( params );
@@ -1163,6 +1174,138 @@ namespace mikoto::renderer {
             ctx.Bind( pipeline );
             ctx.Draw( 3 );
             ctx.EndRender();
+        } ) );
+    }
+
+    // The outline and the edge light of drawn characters, multiplied with the picture.
+    auto GeometryShadingModule::RegisterAnimeEdges( FrameGraph &graph ) -> void {
+        const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
+        const auto outline{ prepass.mGBufferContourTarget };
+        const auto color{ prepass.mGBufferColorTarget };
+        const auto normal{ prepass.mGBufferNormalTarget };
+        const auto distance{ prepass.mGBufferDistanceTarget };
+        const auto target{ graph.GetData<GeomShadingModuleInfo>().mRasterColorImage };
+        const auto camera{ graph.GetData<CameraModuleInfo>().mCameraData };
+
+        const rhi::BlendState multiplied{
+            .mSrcColorFactor = rhi::BlendFactor::eZero,
+            .mDstColorFactor = rhi::BlendFactor::eSrcColor,
+            .mSrcAlphaFactor = rhi::BlendFactor::eZero,
+            .mDstAlphaFactor = rhi::BlendFactor::eOne,
+        };
+
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Anime_Edges_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( true )
+            .SetAlphaBlendState( multiplied )
+            .SetMultisampling( mMultisampling )
+            .AddColorFormat( graph.GetOrCreate<GeomShadingModuleInfo>().mLightFormat )
+            .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
+            .PushShader( "AnimeEdges_Frag.slang", FGStageType::ePixel ) ) };
+
+        auto task{ FGTask::Raster( "Anime_Edges" ) };
+
+        for ( const auto texture: { outline, color, normal, distance } ) {
+            task.Reads( texture );
+        }
+
+        task.Reads( camera )
+            .ColorAttachment( target );
+
+        graph.AddTask( task.RunsWhen( [&graph] { return graph.GetData<GeometrySceneInfo>().mHasAnime; } )
+            .Executes( [=, this]( RasterContext &context, core::Blackboard & ) {
+            // Matches Parameters in AnimeEdges_Frag.slang.
+            struct Parameters {
+                SPointer mCamera{};
+                core::u32 mOutline{};
+                core::u32 mColor{};
+                core::u32 mNormal{};
+                core::u32 mDistance{};
+                core::u32 mHasOutlines{};
+                core::u32 mPadding{};
+            };
+
+            const auto [width, height]{ InferDimensions( mResolution ) };
+            context.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                .AddRenderTarget( target, rhi::Color{}, rhi::LoadOp::eLoad ) );
+            context.SetViewport( rhi::ViewportState{}
+                .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
+            context.Bind( pipeline );
+            context.SetParameters( Parameters{
+                .mCamera = context.GetAddress( camera ),
+                .mOutline = context.GetSRV( outline ),
+                .mColor = context.GetSRV( color ),
+                .mNormal = context.GetSRV( normal ),
+                .mDistance = context.GetSRV( distance ),
+                .mHasOutlines = mHasOutlines ? 1u : 0u,
+            } );
+            context.Draw( 3 );
+            context.EndRender();
+        } ) );
+    }
+
+    auto GeometryShadingModule::RegisterBehindHair( FrameGraph &graph ) -> void {
+        const auto [width, height]{ InferDimensions( mResolution ) };
+        auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
+
+        const auto create{ [&, width, height]( const core::cstr name, const rhi::Format format, const rhi::TextureUsageFlags usage ) {
+            return graph.Create( FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( core::as<core::i32>( width ) )
+                .SetHeight( core::as<core::i32>( height ) )
+                .SetDimensions( rhi::TextureDimension::eTexture2D )
+                .SetFormat( format )
+                .SetUsage( usage ) );
+        } };
+
+        info.mBehindHairColor = create( "Anime_BehindHair_Color", rhi::Format::eRGBA16_FLOAT, rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource );
+        info.mBehindHairDepth = create( "Anime_BehindHair_Depth", rhi::Format::eD32, rhi::TextureUsageFlagsBits::DepthTarget );
+        RegisterShadingPass( graph, ShadingPass{ .mBehindHair = true } );
+
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "Anime_BehindHairBlend_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( true )
+            .SetMultisampling( mMultisampling )
+            .AddColorFormat( info.mLightFormat )
+            .PushShader( "ThumbnailFullscreen_Vert.slang", FGStageType::eVertex )
+            .PushShader( "AnimeBehindHairBlend_Frag.slang", FGStageType::ePixel ) ) };
+
+        const auto layer{ info.mBehindHairColor };
+        const auto target{ info.mRasterColorImage };
+
+        graph.AddTask( FGTask::Raster( "Anime_BehindHairBlend" )
+            .Reads( layer )
+            .ColorAttachment( target )
+            .RunsWhen( [&graph] {
+                const auto *draws{ graph.GetData<GeometrySceneInfo>().mBehindHairDraws };
+                return draws && !draws->empty();
+            } )
+            .Executes( [=]( RasterContext &context, core::Blackboard & ) {
+            // Matches Parameters in AnimeBehindHairBlend_Frag.slang.
+            struct Parameters {
+                core::u32 mLayer{};
+            };
+
+            context.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                .AddRenderTarget( target, rhi::Color{}, rhi::LoadOp::eLoad ) );
+            context.SetViewport( rhi::ViewportState{}
+                .AddViewportAndScissorRect( rhi::Viewport{ core::as<core::f32>( width ), core::as<core::f32>( height ) } ) );
+            context.Bind( pipeline );
+            context.SetParameters( Parameters{ .mLayer = context.GetSRV( layer ) } );
+            context.Draw( 3 );
+            context.EndRender();
         } ) );
     }
 
@@ -1181,6 +1324,7 @@ namespace mikoto::renderer {
         const bool afterDepthOfField{ pass.mAfterDepthOfField };
         const bool subsurface{ pass.mSubsurface };
         const bool contour{ pass.mContour };
+        const bool behindHair{ pass.mBehindHair };
         const auto layer{ pass.mRefraction };
         const bool refraction{ layer.mFrame.mHandle != 0 };
 
@@ -1189,23 +1333,24 @@ namespace mikoto::renderer {
 
         const auto &scene{ graph.GetData<GeometrySceneInfo>() };
         auto &info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
-        const bool captureReflections{ !refraction && !transparent && !subsurface && !contour && graph.Exists<IndirectLightingModuleInfo>() };
+        const bool captureReflections{ !refraction && !transparent && !subsurface && !contour && !behindHair && graph.Exists<IndirectLightingModuleInfo>() };
 
         // The clipped capture needs geometry hidden by the main view and its guard band: it
         // draws its own GPU-culled view of the camera table. Contours and captures use the
         // vertex path; everything else follows the scene ( task + mesh for opaque and mask ).
-        const bool useMeshShaders{ scene.mUseMeshShaders && !refraction && !contour };
+        const bool useMeshShaders{ scene.mUseMeshShaders && !refraction && !contour && !behindHair };
 
         // The materials are worked out already: light them, instead of drawing the scene again.
-        if ( !refraction && !contour && !transparent && !subsurface && IsDeferred( graph ) ) {
+        if ( !refraction && !contour && !behindHair && !transparent && !subsurface && IsDeferred( graph ) ) {
             RegisterDeferredLighting( graph, captureReflections );
             return;
         }
 
         // Cut-out materials cover part of a pixel's samples at their edges.
-        const bool alphaToCoverage{ mMultisampling != rhi::Multisampling::eMsaaX1 && !refraction && !contour && !transparent && !subsurface };
+        const bool alphaToCoverage{ mMultisampling != rhi::Multisampling::eMsaaX1 && !refraction && !contour && !behindHair && !transparent && !subsurface };
 
         const eastl::string pipelineName{ refraction ? string::Format( "WaterRefraction_PBR_{}", pass.mRefractionIndex ) : contour ? "Stylized_Contours_Pipeline"
+                                                                                                    : behindHair ? "Anime_BehindHair_Pipeline"
                                                                                                     : subsurface ? "Subsurface_Lighting_Pipeline"
                                                                                                     : orderIndependent ? "PBR_TransparencyOit_Pipeline"
                                                                                                     : afterDepthOfField ? "PBR_AfterDepthOfField_Pipeline"
@@ -1219,14 +1364,14 @@ namespace mikoto::renderer {
 
                 // Diffusion uses one unambiguous material/instance per pixel. Its
                 // result is applied to MSAA geometry before the scene resolve.
-            .SetMultisampling( refraction || subsurface || afterDepthOfField ? renderer::rhi::Multisampling::eMsaaX1 : mMultisampling )
+            .SetMultisampling( refraction || subsurface || behindHair || afterDepthOfField ? renderer::rhi::Multisampling::eMsaaX1 : mMultisampling )
             .SetAlphaToCoverage( alphaToCoverage )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
-            .AddColorFormat( subsurface || orderIndependent ? renderer::rhi::Format::eRGBA32_FLOAT : info.mLightFormat )
+            .AddColorFormat( subsurface || orderIndependent ? renderer::rhi::Format::eRGBA32_FLOAT : behindHair ? renderer::rhi::Format::eRGBA16_FLOAT : info.mLightFormat )
             .SetCullMode( renderer::rhi::CullMode::eNone )
-            .SetDepthWrite( refraction || ( !subsurface && !contour && !transparent && mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ) )
+            .SetDepthWrite( refraction || behindHair || ( !subsurface && !contour && !transparent && mMultisampling != renderer::rhi::Multisampling::eMsaaX1 ) )
             .SetDepthTest( true )
-            .PushShader( contour ? "StylizedContour_Frag.slang" : subsurface       ? "SubsurfaceLighting_Frag.slang"
+            .PushShader( contour ? "StylizedContour_Frag.slang" : behindHair ? "AnimeBehindHair_Frag.slang" : subsurface       ? "SubsurfaceLighting_Frag.slang"
                                                                   : captureReflections ? "PBR_Reflections_Frag.slang"
                                                                   : orderIndependent   ? "PBR_TransparencyOit_Frag.slang"
                                                                                        : "PBR_Shading_Frag.slang",
@@ -1255,7 +1400,7 @@ namespace mikoto::renderer {
                 .AddColorFormat( info.mLightFormat );
         }
 
-        const auto *vertexShader{ contour ? "StylizedContour_Vert.slang" : "PBR_Shading_Vert.slang" };
+        const auto *vertexShader{ contour ? "StylizedContour_Vert.slang" : behindHair ? "AnimeBehindHair_Vert.slang" : "PBR_Shading_Vert.slang" };
         GeometryPipelines pipelines{};
 
         if ( useMeshShaders ) {
@@ -1266,7 +1411,7 @@ namespace mikoto::renderer {
             pipelines.mVertex = graph.Create( pipelineBuilder );
         }
 
-        if ( !refraction && !contour && !transparent && !subsurface ) {
+        if ( !refraction && !contour && !behindHair && !transparent && !subsurface ) {
             info.mShadingPipeline = pipelines.mVertex;
         }
 
@@ -1274,7 +1419,7 @@ namespace mikoto::renderer {
         const auto &cameraData{ graph.GetData<CameraModuleInfo>() };
         const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
 
-        auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : subsurface ? "Subsurface_Lighting" : orderIndependent ? "PBR_TransparencyOit" : afterDepthOfField ? "PBR_AfterDepthOfField" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
+        auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : behindHair ? "Anime_BehindHair" : subsurface ? "Subsurface_Lighting" : orderIndependent ? "PBR_TransparencyOit" : afterDepthOfField ? "PBR_AfterDepthOfField" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
 
         // Fragment shading reads camera position and clustering data as
         // well as the vertex transform; synchronize both consumers.
@@ -1294,6 +1439,11 @@ namespace mikoto::renderer {
         }
         else {
             UseGeometryDraws( task, scene, graph.GetData<GeometryViewInfo>(), GeometryStream::eFinal );
+        }
+
+        if ( behindHair ) {
+            task.Reads( prePassData.mGBufferColorTarget )
+                .Reads( prePassData.mGBufferDistanceTarget );
         }
 
         ReadLights( task, graph );
@@ -1324,7 +1474,7 @@ namespace mikoto::renderer {
                 .Reads( transparency.mOpaque );
         }
         else {
-            task.ColorAttachment( refraction ? layer.mColor : subsurface ? graph.GetData<SubsurfaceScatteringInfo>().mDiffuse
+            task.ColorAttachment( refraction ? layer.mColor : behindHair ? info.mBehindHairColor : subsurface ? graph.GetData<SubsurfaceScatteringInfo>().mDiffuse
                                                                  : afterDepthOfField ? graph.GetData<DepthOfFieldModuleInfo>().mColor
                                                                                      : info.mRasterColorImage );
         }
@@ -1343,7 +1493,7 @@ namespace mikoto::renderer {
                 .ColorAttachment( reflections.mRasterEnvironmentSpecular );
         }
 
-        task.Uses( FGPipelineStage::eDepthTarget, refraction ? layer.mDepth : subsurface || afterDepthOfField ? prePassData.mPrepassDepthTarget : info.mRasterDepthImage, !refraction && ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+        task.Uses( FGPipelineStage::eDepthTarget, refraction ? layer.mDepth : behindHair ? info.mBehindHairDepth : subsurface || afterDepthOfField ? prePassData.mPrepassDepthTarget : info.mRasterDepthImage, !refraction && !behindHair && ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
         for ( const auto table: graph.GetData<OpenPbrTablesInfo>().mTables ) {
             task.Reads( table );
@@ -1385,14 +1535,18 @@ namespace mikoto::renderer {
         }
 
         // The transparent pass only adds to what others cleared, so it needs a mesh that blends.
-        task.RunsWhen( [&graph, transparent, contour, afterDepthOfField] {
+        task.RunsWhen( [this, &graph, transparent, contour, behindHair, afterDepthOfField] {
             const auto &scene{ graph.GetData<GeometrySceneInfo>() };
 
-            return ( !contour || scene.mHasStylizedContours ) && ( !afterDepthOfField || scene.mHasAfterDepthOfField ) &&
+            if ( behindHair && ( !scene.mBehindHairDraws || scene.mBehindHairDraws->empty() ) ) {
+                return false;
+            }
+
+            return ( !contour || ( mHasOutlines && scene.mHasStylizedContours ) ) && ( !afterDepthOfField || scene.mHasAfterDepthOfField ) &&
                    ( !transparent || HasGeometryClass( scene, GeometryClass::eBlend ) );
         } );
 
-        graph.AddTask( task.Executes( [this, pipelines, alphaToCoverage, transparent, orderIndependent, afterDepthOfField, subsurface, contour, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
+        graph.AddTask( task.Executes( [this, pipelines, alphaToCoverage, transparent, orderIndependent, afterDepthOfField, subsurface, contour, behindHair, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
             const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
 
             // The view of blur amounts stays bare.
@@ -1437,6 +1591,7 @@ namespace mikoto::renderer {
 
                 core::u32 mShadowInfoBufferID{};
                 core::u32 mShadowRecordCount{};
+                core::u32 mDrawSlot{};
             } params{
                 .mCameraBuffer = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) : ctx.GetAddress( cameraData.mCameraData ),
 
@@ -1464,7 +1619,13 @@ namespace mikoto::renderer {
                 .mShadowRecordCount = shadowMapData.mRecordCount
             };
 
-            if ( !refraction && !transparent && blackboard.Contains<RayTracingInfo>() ) {
+            // In the place of ray-traced light, which has no part in it.
+            if ( behindHair ) {
+                params.mRayIndirect = ctx.GetSRV( prePassData.mGBufferColorTarget );
+                params.mRayDirect = ctx.GetSRV( prePassData.mGBufferDistanceTarget );
+            }
+
+            if ( !refraction && !behindHair && !transparent && blackboard.Contains<RayTracingInfo>() ) {
                 const auto &ray{ blackboard.Get<RayTracingInfo>() };
 
                 if ( ray.mTraceOutputsReady && ray.mAmbientOcclusionEnabled ) {
@@ -1507,7 +1668,7 @@ namespace mikoto::renderer {
             }
             rhi::LoadOp colorLoadOp{ renderer::rhi::LoadOp::eClear };
 
-            if ( !refraction && !subsurface && ( contour || transparent || mBackgroundType != SceneBackgroundType::eClearColor ) ) {
+            if ( !refraction && !behindHair && !subsurface && ( contour || transparent || mBackgroundType != SceneBackgroundType::eClearColor ) ) {
                 colorLoadOp = renderer::rhi::LoadOp::eLoad;
             }
 
@@ -1518,8 +1679,8 @@ namespace mikoto::renderer {
             }
             auto graphicsState{ RenderBeginDescription{}
                 .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                .AddDepthTarget( refraction ? layer.mDepth : subsurface || afterDepthOfField ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
-                    refraction ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad ) };
+                .AddDepthTarget( refraction ? layer.mDepth : behindHair ? finalCompData.mBehindHairDepth : subsurface || afterDepthOfField ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
+                    refraction || behindHair ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad ) };
 
             if ( orderIndependent ) {
                 // Cleared by TransparencyModule::RegisterClear; hair and particles add to them too.
@@ -1528,10 +1689,10 @@ namespace mikoto::renderer {
                     .AddRenderTarget( transparency.mExtinctionTarget, renderer::rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
             }
             else {
-                graphicsState.AddRenderTarget( refraction ? layer.mColor : subsurface ? blackboard.Get<SubsurfaceScatteringInfo>().mDiffuse
+                graphicsState.AddRenderTarget( refraction ? layer.mColor : behindHair ? finalCompData.mBehindHairColor : subsurface ? blackboard.Get<SubsurfaceScatteringInfo>().mDiffuse
                                                                      : afterDepthOfField ? blackboard.Get<DepthOfFieldModuleInfo>().mColor
                                                                                          : finalCompData.mRasterColorImage,
-                    refraction || subsurface ? renderer::rhi::Color{ 0, 0, 0, 0 } : mClearColor, colorLoadOp );
+                    refraction || behindHair || subsurface ? renderer::rhi::Color{ 0, 0, 0, 0 } : mClearColor, colorLoadOp );
             }
 
             if ( subsurface ) {
@@ -1569,6 +1730,17 @@ namespace mikoto::renderer {
 
                 for ( core::u32 index{}; index < classCount; ++index ) {
                     views.Draw( ctx, scene, layer.mView, classes[index] );
+                }
+            }
+            else if ( behindHair ) {
+                params.mScene = ctx.GetAddress( scene.mSceneBuffer );
+                ctx.Bind( pipelines.mVertex );
+                ctx.BindIndexBuffer( scene.mIndexBuffer );
+
+                for ( const auto &draw: *scene.mBehindHairDraws ) {
+                    params.mDrawSlot = draw.mSlot;
+                    ctx.SetParameters( params );
+                    ctx.DrawIndexed( draw.mIndexCount, 1, draw.mFirstIndex );
                 }
             }
             else {
@@ -1610,6 +1782,7 @@ namespace mikoto::renderer {
         RegisterLightingStage( graph, "Lighting_Base", "LightingBase_Comp.slang", kLightingBase, captureReflections );
         RegisterLightingStage( graph, "Lighting_Layered", "LightingLayered_Comp.slang", kLightingLayered, captureReflections );
         RegisterLightingStage( graph, "Lighting_Stylized", "LightingStylized_Comp.slang", kLightingStylized, captureReflections );
+        RegisterLightingStage( graph, "Lighting_Anime", "LightingAnime_Comp.slang", kLightingAnime, captureReflections );
         RegisterLightingStage( graph, "Lighting_Shared", "LightingShared_Comp.slang", kLightingShared, captureReflections );
         RegisterRateMeasure( graph );
     }

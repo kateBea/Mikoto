@@ -102,12 +102,23 @@ namespace mikoto::animation {
         return kInvalidJointID;
     }
 
-    auto Humanoid::Find( const Skeleton &skeleton ) -> eastl::optional<Humanoid> {
+    static auto GetPlainNames( const Skeleton &skeleton ) -> eastl::vector<PlainName> {
         eastl::vector<PlainName> names{};
 
         for ( i32 joint{}; joint < skeleton.GetJointCount(); ++joint ) {
             names.push_back( GetPlainName( skeleton.GetJointLabel( joint ) ) );
         }
+
+        return names;
+    }
+
+    auto Humanoid::FindHead( const Skeleton &skeleton ) -> i32 {
+        const auto names{ GetPlainNames( skeleton ) };
+        return FindPart( skeleton, names, kHead, kInvalidJointID );
+    }
+
+    auto Humanoid::Find( const Skeleton &skeleton ) -> eastl::optional<Humanoid> {
+        const auto names{ GetPlainNames( skeleton ) };
 
         const auto find{ [&]( const eastl::span<const eastl::string_view> wanted, const i32 ancestor, const eastl::optional<BodySide> side = {} ) {
             return FindPart( skeleton, names, wanted, ancestor, side );

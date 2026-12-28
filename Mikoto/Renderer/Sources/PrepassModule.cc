@@ -987,7 +987,7 @@ namespace mikoto::renderer {
             // measure the exposure without unlit surfaces, but ordinary traced frames need not shade all meshes again.
             // Always clear them: particle emission can subsequently load its
             // attachment even when no material-preview geometry is requested.
-            if ( mGBufferGeometryEnabled || scene.mHasStylizedContours || scene.mFollowsExposure ) {
+            if ( mGBufferGeometryEnabled || scene.mHasStylizedContours || scene.mHasAnime || scene.mFollowsExposure ) {
                 const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
 
                 for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {

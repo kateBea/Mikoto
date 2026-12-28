@@ -93,6 +93,7 @@ struct PreviousVertex {
     float3 mNormal;// zero in media; the light sampler's context for MIS at emitter hits
     float mBSDFPDF;
     uint mLightCount;
+    bool mIsSpread;  // the bounce went anywhere: what it meets isn't seen as in a mirror ( PathTracing_Drawn )
     bool mSkipsLight;// ReSTIR DI counted this bounce's direct light ( Restir_Surface ): its emitter and sky hits add nothing
 };
 

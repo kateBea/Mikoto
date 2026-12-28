@@ -553,6 +553,12 @@ namespace mikoto::imgui::widget {
     auto StrongText( core::cstr text ) -> void;
 
     /**
+     * A darker part of a panel that reaches its edges, such as a header. End it with ImGui::EndChild, visible or not.
+     * @param padding Between its edges and what it holds.
+     */
+    MKT_NODISCARD auto BeginStrip( core::cstr id, const ImVec2 &size, const ImVec2 &padding, ImGuiChildFlags flags = ImGuiChildFlags_None ) -> bool;
+
+    /**
      * A part of a page that opens and closes: an arrow and a name, without a frame.
      * @param nameKey Localization key of the name, and the identifier.
      * @returns True while it is open; there is nothing to end.

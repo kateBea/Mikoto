@@ -74,6 +74,10 @@ namespace mikoto::renderer {
         FGTextureHandle mShadingRates{};
         FGTextureHandle mRasterDepthImage{};
 
+        // Faces of drawn characters without their hair ( RegisterBehindHair ).
+        FGTextureHandle mBehindHairColor{};
+        FGTextureHandle mBehindHairDepth{};
+
         // Environment: the skybox's maps and the atmosphere's.
         FGTextureHandle mSkyboxCubeRT{};
         FGTextureHandle mAtmosphereCube{};
@@ -160,6 +164,8 @@ namespace mikoto::renderer {
          * @param isAveraged Whether something averages frames, so that all four get their turn.
          */
         auto SetSharesLight( bool enabled, bool isAveraged ) -> void;
+        /** Off leaves out every material's outline. */
+        auto SetOutlinesEnabled( bool enabled ) -> void;
 
         /** Another scene or a cut: the last frame says nothing about this one. */
         auto ResetHistory() -> void;
@@ -173,6 +179,8 @@ namespace mikoto::renderer {
          */
         auto RegisterAfterDepthOfField( FrameGraph& graph ) -> void;
         auto RegisterContours( FrameGraph& graph, bool rasterLighting = true ) -> void;
+        /** Brows, lashes and eyes of drawn characters, laid over the hair that covers them. */
+        auto RegisterBehindHair( FrameGraph &graph ) -> void;
 
         /** Supplies isolated skin diffuse lighting to the subsurface module. */
         auto RegisterSubsurfaceLighting( FrameGraph& graph ) -> void;
@@ -224,6 +232,7 @@ namespace mikoto::renderer {
 
             bool mSubsurface{};
             bool mContour{};
+            bool mBehindHair{};
 
             WaterRefractionLayer mRefraction{};
             core::u32 mRefractionIndex{};
@@ -270,6 +279,8 @@ namespace mikoto::renderer {
         auto RegisterLightingStage( FrameGraph &graph, core::cstr name, core::cstr shader, core::u32 list, bool captureReflections ) -> void;
 
         auto RegisterContourShell( FrameGraph &graph ) -> void;
+        auto RegisterCreases( FrameGraph &graph ) -> void;
+        auto RegisterAnimeEdges( FrameGraph &graph ) -> void;
 
     private:
         const scene::World* mScene{};
@@ -286,6 +297,7 @@ namespace mikoto::renderer {
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
         bool mColorStorageRequired{};
         bool mAreGlintsSoftened{};
+        bool mHasOutlines{ true };
         SceneBackgroundType mBackgroundType{ SceneBackgroundType::eSkybox };
 
         // SSAO

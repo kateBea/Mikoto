@@ -39,9 +39,6 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) depths;
 MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float4> ) images;
 MKT_DECLARE_TEXTURE_UAV( RWTexture2D<uint4> ) surfaces;
 
-// The contour pass's widest line in pixels: the target holds the width over it ( GBuffer_Frag ).
-static const float kContourWidthRange = 12.0;
-
 struct ReconstructedPoint {
     FSInput mInput;
     PbrSurfaceDerivatives mDerivatives;
@@ -137,7 +134,7 @@ void ShadeSurfacePixel( uint2 pixel, CameraInfo camera, uint kind ) {
 
     images[surfaceParameters.mDistance][pixel] = float4( -reconstructed.mInput.mFragmentViewPos.z );
     images[surfaceParameters.mNormal][pixel] = EncodeGuideNormal( normalize( point.mNormal ) );
-    images[surfaceParameters.mColor][pixel] = EncodeGuideColor( point.mOpenPbr.mBaseColor, FollowsExposure( camera, point.mModel, material.mFlags.y, point.mOpenPbr.mEmission ) );
+    float4 color = EncodeGuideColor( point.mOpenPbr.mBaseColor, FollowsExposure( camera, point.mModel, material.mFlags.y, point.mOpenPbr.mEmission ) );
     images[surfaceParameters.mEmissive][pixel] = ( material.mFlags.y & MaterialBloomBit ) != 0 ? float4( point.mOpenPbr.mEmission, 1.0 ) : float4( 0.0 );
 
     // Only visible opaque toon and cell pixels take part in crease contours.
@@ -146,6 +143,12 @@ void ShadeSurfacePixel( uint2 pixel, CameraInfo camera, uint kind ) {
         MaterialRaster raster = LoadMaterialRaster( material );
         contour = float4( raster.mContourColor.rgb, saturate( raster.mStylized.w / kContourWidthRange ) );
     }
+    else if ( point.mModel == SurfaceModelAnime ) {
+        MaterialAnime anime = LoadMaterialAnime( material );
+        contour = GetAnimeOutline( anime, point.mOpenPbr.mBaseColor );
+        color.a = EncodeGuideAnime( uint( anime.mLight.w ), anime.mLight.z );
+    }
+    images[surfaceParameters.mColor][pixel] = color;
     images[surfaceParameters.mContour][pixel] = contour;
 
     if ( surfaceParameters.mSurface != kInvalidTextureIndex ) {

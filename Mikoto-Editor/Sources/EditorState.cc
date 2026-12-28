@@ -206,6 +206,10 @@ namespace mikoto::editor {
         mSelectedEntityIDs = eastl::move( selection );
     }
 
+    auto EditorState::GetFocusedUndo() -> UndoHistory & {
+        return mFocusedUndo ? *mFocusedUndo : mUndo;
+    }
+
     auto EditorState::HasWorkspace() const -> bool {
         MKT_BEGIN_PROFILER();
         return mHasProject || mViewerMode;

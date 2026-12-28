@@ -116,6 +116,12 @@ namespace mikoto::renderer {
             .SetHeapType( HeapType::eDeviceLocal );
     }
 
+    // Looks that only show where the eye sees them ( PathTracing_Drawn.slang ).
+    static auto IsDrawnModel( const u32 model ) -> bool {
+        return model == as<u32>( material::SurfaceModel::eAnime ) || model == as<u32>( material::SurfaceModel::eToon ) ||
+               model == as<u32>( material::SurfaceModel::eCell );
+    }
+
     // Each test covers its gate in the shaders: a material a gate would skip always sets the gate's feature here.
     // Emission has no gate, so nothing has to be compiled for it.
     auto RayTracingModule::GetMaterialFeatures( const MeshMaterialInfo &material ) -> u32 {
@@ -126,6 +132,8 @@ namespace mikoto::renderer {
         features |= material.mGraph.mProgram != 0 ? kPathFeatureMaterialGraph : 0u;
         features |= material.mSurface.w > 0.0f ? kPathFeatureDiffuseRoughness : 0u;
         features |= material.mConductorEta.w != 0.0f ? kPathFeatureMeasuredConductor : 0u;
+        features |= IsDrawnModel( material.mFlags.x ) ? kPathFeatureDrawn : 0u;
+        features |= material.mFlags.x == as<u32>( material::SurfaceModel::eAnime ) && material.mAnimeExtra.y > 0.0f ? kPathFeatureBehindHair : 0u;
         return features;
     }
 
@@ -999,6 +1007,19 @@ namespace mikoto::renderer {
             result.mTransmissionColorWeight.w = 0.0f;
             result.mSubsurfaceColorWeight.w = 0.0f;
             result.mFlags.w &= ~( material::kOpenPbrFeatureTransmission | material::kOpenPbrFeatureSubsurface | material::kOpenPbrFeatureDispersion );
+        }
+
+        // A drawn character has her texture's colors and nothing else, also where light bounces off her.
+        if ( source.GetModel() == material::SurfaceModel::eAnime ) {
+            result.mSurface.x = 0.0f;
+            result.mSpecularColorWeight.w = 0.0f;
+            result.mCoatColorWeight.w = 0.0f;
+            result.mFuzzColorWeight.w = 0.0f;
+            result.mFuzzFilm.y = 0.0f;
+            result.mTransmissionColorWeight.w = 0.0f;
+            result.mSubsurfaceColorWeight.w = 0.0f;
+            result.mConductorEta.w = 0.0f;
+            result.mFlags.w &= material::kOpenPbrFeatureEmission | material::kOpenPbrFeatureCutout;
         }
 
         FinishMaterialInfo( result );

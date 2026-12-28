@@ -190,7 +190,7 @@ struct InstanceRecord {
     uint mUv0Offset;
     uint mUv1Offset;
     uint mHistoryVertex;// First previous-position slot: packed history, or the deformed buffer ( float4 index ).
-    uint mSurface;      // Surface instances: kind << RaySurfaceKindShift | record in the kind's buffer.
+    uint mSurface;      // Surface instances: kind << RaySurfaceKindShift | record in the kind's buffer. Drawn faces: raster's instance + 1.
     uint mDecalLayers;  // the decal layers the instance receives ( base/Decal_Helpers )
 };
 

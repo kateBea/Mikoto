@@ -238,6 +238,7 @@ namespace mikoto::editor {
         }
 
         upload.mInspection.reset();
+        upload.mSettings.mAnimeMaterials |= eastl::any_of( upload.mModels.begin(), upload.mModels.end(), []( const auto &model ) { return model.mSize.mLooksDrawn; } );
         const bool isLarge{ eastl::any_of( upload.mModels.begin(), upload.mModels.end(), []( const auto &model ) { return model.mSize.mTriangles > asset::kLargeModelTriangles; } ) };
 
         if ( isLarge && !( upload.mSettings.mVirtualGeometry && upload.mSettings.mStandIn.mIsUsed ) ) {
@@ -357,6 +358,8 @@ namespace mikoto::editor {
             ImGui::BeginDisabled( !settings.mImportMaterials );
             
             DrawImportOption( "asset_import_textures", settings.mImportTextures );
+            DrawImportOption( "asset_import_anime", settings.mAnimeMaterials );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_anime_help" ).c_str() );
             
             ImGui::EndDisabled();
             ImGui::EndTable();

@@ -75,15 +75,22 @@ float3 GetFogTransmittance( CameraInfo camera, float3 position, float3 toLight, 
         return float3( 1.0 );
     }
 
+    // One call for both ways: each brings the volumes' materials into the shader.
+    uint kinds = kVolumesAll;
+    uint steps = kFogShadowSteps;
+    float3 marchedDepth = float3( 0.0 );
+
     if ( isDirectional && camera.mFogShadow != 0 ) {
         FogShadowFrame frame = LoadBufferValue<FogShadowFrame>( camera.mFogShadow, 0 );
 
         if ( frame.mIsEnabled != 0 && dot( toLight, frame.mToSun.xyz ) > kFogShadowSunCosine ) {
-            return exp( -GetVolumeOpticalDepth( camera.mVolumes, position, toLight, distance, kVolumesAnalytic, 1 ) - GetMarchedSunDepth( frame, position ) );
+            kinds = kVolumesAnalytic;
+            steps = 1;
+            marchedDepth = GetMarchedSunDepth( frame, position );
         }
     }
 
-    return exp( -GetVolumeOpticalDepth( camera.mVolumes, position, toLight, distance, kVolumesAll, kFogShadowSteps ) );
+    return exp( -GetVolumeOpticalDepth( camera.mVolumes, position, toLight, distance, kinds, steps ) - marchedDepth );
 }
 
 static const float kSunDistance = 1e30;

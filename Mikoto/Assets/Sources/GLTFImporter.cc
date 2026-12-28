@@ -1787,6 +1787,20 @@ namespace mikoto::asset {
     }
 
 
+    // Whether half the materials of a model or more with a skeleton are unlit, or show their color as light.
+    static auto LooksDrawn( const fastgltf::Asset& model ) -> bool {
+        core::usize drawn{};
+
+        for ( const auto& material: model.materials ) {
+            const auto& color{ material.pbrData.baseColorTexture };
+            const auto& glow{ material.emissiveTexture };
+            const bool isGlowing{ glow && ( !color || color->textureIndex == glow->textureIndex ) };
+            drawn += material.unlit || isGlowing ? 1 : 0;
+        }
+
+        return !model.skins.empty() && drawn * 2 >= model.materials.size();
+    }
+
     auto GetGltfSize( const filesystem::Path& path ) -> ModelSize {
         MKT_BEGIN_PROFILER();
         const auto document{ eastl::make_shared<GltfDocument>( path ) };
@@ -1799,6 +1813,7 @@ namespace mikoto::asset {
         ModelDataDescription data{};
         const GltfGeometrySource geometry{ document, ListPrimitives( *document, data ), {} };
         size.mInstances = data.mMeshNodes.size();
+        size.mLooksDrawn = LooksDrawn( document->GetAsset() );
 
         for ( core::usize node{}; node < data.mMeshNodes.size(); ++node ) {
             const auto mesh{ geometry.GetSize( node ) };

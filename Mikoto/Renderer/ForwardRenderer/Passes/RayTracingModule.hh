@@ -129,7 +129,7 @@ namespace mikoto::renderer {
 
             core::u32 mHistoryVertex{}; /**< first previous-position slot of a packed shape */
 
-            core::u32 mSurface{};      /**< surface kind and record ( kRaySurfaceKindShift ), for surface instances */
+            core::u32 mSurface{};      /**< surface kind and record ( kRaySurfaceKindShift ), for surface instances; drawn faces: raster's instance + 1 */
             core::u32 mDecalLayers{};  /**< the decal layers it receives ( scene::kDecalLayer* ) */
         };
 
@@ -945,7 +945,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto UsesClusters() const -> bool;
 
         /** What hits on clusters read. */
-        auto DeclareClusterReads( FGTask &task, FGPipelineStage stage, FrameGraph &graph ) const -> void;
+        auto DeclareRasterSceneReads( FGTask &task, FGPipelineStage stage, FrameGraph &graph ) const -> void;
 
         auto PrepareFrameUpload( TransferContext &context ) -> void;
         /** Materials, lights and instances, when they or their textures' descriptors are others than last time. */

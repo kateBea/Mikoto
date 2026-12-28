@@ -68,6 +68,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialFeatureColorGradient{ 1u << 5 };
     inline constexpr core::u32 kMaterialFeatureGraph{ 1u << 6 };
     inline constexpr core::u32 kMaterialFeatureVideo{ 1u << 7 };
+    inline constexpr core::u32 kMaterialFeatureAnime{ 1u << 8 };
 
     /** MeshMaterialInfo::mVideoDisplay[0] ( Video_Helpers.slang ): enabled, then the grid's look. */
     inline constexpr core::u32 kVideoDisplayEnabledBit{ 1u << 0 };
@@ -82,8 +83,8 @@ namespace mikoto::renderer {
      * ( GeometryModule::ResolveMaterials ).
      *
      * The record is a hot block every shaded pixel loads ( MaterialParameters ), then cold sections
-     * a shader loads only where their feature is used: layers, volume, raster looks, surface detail,
-     * texture transforms, colour gradient and graph. Each block is a multiple of 16 bytes, so the
+     * a shader loads only where their feature is used: layers, volume, raster looks, the anime look,
+     * surface detail, texture transforms, colour gradient and graph. Each block is a multiple of 16 bytes, so the
      * shader's section offsets add up exactly. Field names follow OpenPBR's parameters.
      */
     struct alignas( 16 ) MeshMaterialInfo {
@@ -118,6 +119,7 @@ namespace mikoto::renderer {
         /** For the Texture streaming view: 0 without streamed textures, else one more than the levels one of them misses. */
         core::u32 mMissingLevels{};
         core::f32 mPorosity{ material::kAutomaticPorosity }; /**< below 0 the weather leaves the surface alone */
+        core::u32 mPadding[2]{};
 
         // Layers ( MaterialLayers )
         core::float4 mCoatColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };   /**< coat_color, coat_weight */
@@ -146,6 +148,14 @@ namespace mikoto::renderer {
         core::float4 mStylized{ 0.5f, 0.05f, 4.0f, 2.0f }; /**< toon threshold, toon softness, cell bands, contour width in pixels */
         core::float4 mContourColor{ 0.015f, 0.015f, 0.015f, 0.0f };
         core::float4 mScreenSubsurface{}; /**< strength, light through thin parts, thickness in metres ( material::SubsurfaceSettings ) */
+
+        // The anime look ( MaterialAnime, from material::AnimeSettings )
+        /** The shadow tints; W: the edge, its softness, the highlight, its size. */
+        eastl::array<core::float4, material::kAnimeShadowTints> mAnimeTints{};
+        core::float4 mAnimeLight{};   /**< own light, brightness, edge light, material::AnimePart */
+        core::float4 mAnimeSkin{};    /**< the tint of skin, whether skin is told by its color */
+        core::float4 mAnimeOutline{}; /**< its color or how bright it is against the texture, width in pixels */
+        core::float4 mAnimeExtra{};   /**< whether the outline has a color, strength through hair, lens depth, lens strength */
 
         /** Surface detail ( MaterialSurfaceDetail ): height mapping and procedural tint. */
         core::float4 mHeightMapping{};

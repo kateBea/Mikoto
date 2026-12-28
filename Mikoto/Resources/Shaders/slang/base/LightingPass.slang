@@ -30,8 +30,9 @@
 static const uint kLightingBase = 0;
 static const uint kLightingLayered = 1;
 static const uint kLightingStylized = 2;
-static const uint kLightingShared = 3;// everyday surfaces that take a neighbor's light ( base/ShadingRate.slang )
-static const uint kLightingKindCount = 4;
+static const uint kLightingAnime = 3;
+static const uint kLightingShared = 4;// everyday surfaces that take a neighbor's light ( base/ShadingRate.slang )
+static const uint kLightingKindCount = 5;
 
 // Neighbors this much nearer or farther, as a share of the distance, are another surface.
 static const float kSameSurfaceTolerance = 0.02;
@@ -121,7 +122,16 @@ bool IsLitBy( uint4 surface, uint kind ) {
         return false;
     }
 
-    return SurfaceStylized( GetPackedSurfaceModel( surface ) ) == ( kind == kLightingStylized );
+    uint model = GetPackedSurfaceModel( surface );
+    return ( model == SurfaceModelAnime ) == ( kind == kLightingAnime ) && SurfaceStylized( model ) == ( kind == kLightingStylized );
+}
+
+PbrPixel GetSurfacePlace( CameraInfo camera, uint2 pixel ) {
+    PbrPixel place;
+    place.mViewPosition = LoadGuidePosition( guides[lightingParameters.mDistance], int2( pixel ), camera ).xyz;
+    place.mWorldPosition = CameraWorldFromView( camera, place.mViewPosition );
+    place.mScreenPosition = float4( float2( pixel ) + 0.5, guides[lightingParameters.mDepth].Load( int3( pixel, 0 ) ).r, 1.0 );
+    return place;
 }
 
 FSOutput LightSurfacePixel( LightingFrame frame, CameraInfo camera, uint2 pixel, uint4 surface, uint kind ) {
@@ -130,18 +140,13 @@ FSOutput LightSurfacePixel( LightingFrame frame, CameraInfo camera, uint2 pixel,
         UnpackSurfaceLayers( LoadBufferValue<PackedSurfaceLayers>( lightingParameters.mLayers, surface.w * sizeof( PackedSurfaceLayers ) ), point );
     }
 
-    PbrPixel place;
-    place.mViewPosition = LoadGuidePosition( guides[lightingParameters.mDistance], int2( pixel ), camera ).xyz;
-    place.mWorldPosition = CameraWorldFromView( camera, place.mViewPosition );
-    place.mScreenPosition = float4( float2( pixel ) + 0.5, guides[lightingParameters.mDepth].Load( int3( pixel, 0 ) ).r, 1.0 );
-
     if ( ( frame.mPrefilterMipLevelsAndSkybox & kPbrSoftGlintsBit ) != 0 ) {
         float distance = guides[lightingParameters.mDistance].Load( int3( pixel, 0 ) ).r;
         point.mOpenPbr.mSpecularRoughness = SoftenGlints( point.mOpenPbr.mSpecularRoughness,
             GetNormalChange( int2( pixel ), int2( 1, 0 ), point.mNormal, distance ), GetNormalChange( int2( pixel ), int2( 0, 1 ), point.mNormal, distance ) );
     }
 
-    return LightPbrSurface( place, camera, point, 1.0 );
+    return LightPbrSurface( GetSurfacePlace( camera, pixel ), camera, point, 1.0 );
 }
 
 void WriteLitPixel( uint2 pixel, float4 color, FSOutput output ) {
@@ -153,21 +158,33 @@ void WriteLitPixel( uint2 pixel, float4 color, FSOutput output ) {
     }
 }
 
-void LightSurfaceTile( uint2 group, uint2 lane, uint kind ) {
+// The pixel a lane of a list's shader lights; false for the ones it leaves to others.
+bool GetTileSurface( uint2 group, uint2 lane, uint kind, out LightingFrame frame, out CameraInfo camera, out uint2 pixel, out uint4 surface ) {
+    frame = LoadBufferValue<LightingFrame>( lightingParameters.mFrame, 0 );
+    camera = LoadBufferValue<CameraInfo>( frame.mCamera, 0 );
+    pixel = 0;
+    surface = 0;
+
     uint2 origin;
     if ( !GetSurfaceTilePixel( lightingParameters.mLists, kind, group, origin ) ) {
-        return;
+        return false;
     }
 
-    LightingFrame frame = LoadBufferValue<LightingFrame>( lightingParameters.mFrame, 0 );
-    CameraInfo camera = LoadBufferValue<CameraInfo>( frame.mCamera, 0 );
-    uint2 pixel = origin + lane;
+    pixel = origin + lane;
     if ( any( pixel >= uint2( camera.mScreenDimensions.xy ) ) ) {
-        return;
+        return false;
     }
 
-    uint4 surface = surfaces[lightingParameters.mSurface].Load( int3( pixel, 0 ) );
-    if ( !IsLitBy( surface, kind ) ) {
+    surface = surfaces[lightingParameters.mSurface].Load( int3( pixel, 0 ) );
+    return IsLitBy( surface, kind );
+}
+
+void LightSurfaceTile( uint2 group, uint2 lane, uint kind ) {
+    LightingFrame frame;
+    CameraInfo camera;
+    uint2 pixel;
+    uint4 surface;
+    if ( !GetTileSurface( group, lane, kind, frame, camera, pixel, surface ) ) {
         return;
     }
 

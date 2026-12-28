@@ -151,6 +151,9 @@ namespace mikoto::asset {
         /** Reads the file again the next time someone asks for the model. */
         auto ReloadModel( const AssetRef<Model>& reference ) -> void;
 
+        /** Reads the file again the next time someone asks for the texture. */
+        auto ReloadTexture( const filesystem::Path& path ) -> void;
+
         /** Reads the file again the next time someone asks for the script. */
         auto ReloadScriptSource( const filesystem::Path& path ) -> void;
 

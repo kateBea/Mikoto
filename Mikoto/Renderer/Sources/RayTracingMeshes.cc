@@ -436,6 +436,13 @@ namespace mikoto::renderer {
 
         item.mMaterialSource = packed.mSource;
         item.mMaterial = packed.mRecord;
+
+        // A face is lit by the way its head looks, which the raster scene knows.
+        if ( physical->GetModel() == material::SurfaceModel::eAnime && physical->GetAnime().mPart == material::AnimePart::eFace ) {
+            item.mRasterInstance = slot == kGeometryInvalidIndex ? 0u : slot + 1u;
+            next.mIsRestless = true;
+        }
+
         auto &materialRecord{ item.mMaterial };
 
         // A screen's picture goes on top of its surface material.
@@ -545,6 +552,7 @@ namespace mikoto::renderer {
         Hash( next.mSceneHash, item.mTransform );
         Hash( next.mSceneHash, item.mShadowOnly );
         Hash( next.mSceneHash, item.mDecalLayers );
+        Hash( next.mSceneHash, item.mRasterInstance );
         Hash( next.mSceneHash, materialRecord );
 
         // Levels of detail, clusters and streamed textures come and go without changing what is there. A mesh that moves its

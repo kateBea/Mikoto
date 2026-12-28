@@ -35,7 +35,12 @@ void WriteBackground( LightingFrame frame, uint2 pixel ) {
 }
 
 uint GetLightingKind( uint4 surface ) {
-    if ( SurfaceStylized( GetPackedSurfaceModel( surface ) ) ) {
+    uint model = GetPackedSurfaceModel( surface );
+    if ( model == SurfaceModelAnime ) {
+        return kLightingAnime;
+    }
+
+    if ( SurfaceStylized( model ) ) {
         return kLightingStylized;
     }
 

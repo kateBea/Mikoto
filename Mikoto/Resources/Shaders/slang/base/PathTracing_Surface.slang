@@ -28,6 +28,7 @@
 #include "../pbrt/RayDifferentials.slang"
 #include "Decal_Helpers.slang"
 #include "PathTracing_Water.slang"
+#include "PathTracing_Drawn.slang"
 
 // Floors for footprint projection at grazing angles and on degenerate triangles / UVs.
 static const float kMinTriangleDoubleArea = 1e-12;
@@ -599,6 +600,9 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     if ( ( flags & MaterialEmissionFollowsExposureBit ) != 0 ) {
         p.mEmission *= Parameters.mUnlitLight;
     }
+    if ( kPathDrawn && surface.mModel == SurfaceModelAnime ) {
+        ApplyRayLens( p, material, textures, edge1, edge2, uvB - uvA, uvC - uvA, graphNormal, toEye );
+    }
     surface.mAlpha = p.mOpacity;
 
     float3 normal = a.mNormal.xyz * weights.x + b.mNormal.xyz * weights.y + c.mNormal.xyz * weights.z;
@@ -806,7 +810,7 @@ void TraceInlineRay( RayDesc ray, uint flags, uint instances, inout Hit hit ) {
 //
 // Stochastic alpha ( PBRT 7.1.1 ): a blended surface stops the ray with probability alpha, decided by a
 // hash of the ray and the hit distance rather than a sampler dimension.
-bool IsSurfacePassed( Surface surface, float3 origin, float3 direction, float distance, bool useDeterministicAlphaCoverage ) {
+bool IsSurfaceOpen( Surface surface, float3 origin, float3 direction, float distance, bool useDeterministicAlphaCoverage ) {
     bool isBackFace = dot( surface.mGeometricNormal, direction ) > 0.0;
     if ( !surface.mIsDoubleSided && !surface.mIsAreaLight && isBackFace ) {
         return true;
@@ -818,6 +822,15 @@ bool IsSurfacePassed( Surface surface, float3 origin, float3 direction, float di
         return useDeterministicAlphaCoverage ? surface.mAlpha < kDeterministicAlphaThreshold : HashFloat( origin, direction, distance ) >= surface.mAlpha;
     }
     return false;
+}
+
+// The same, and whether a ray from a drawn character passes her own body.
+bool IsSurfacePassed( Surface surface, float3 origin, float3 direction, float distance, bool useDeterministicAlphaCoverage ) {
+    if ( IsSurfaceOpen( surface, origin, direction, distance, useDeterministicAlphaCoverage ) ) {
+        return true;
+    }
+
+    return kPathDrawn && surface.mModel == SurfaceModelAnime && PassesDrawnSurface( surface, distance );
 }
 
 // Closest usable hit along a ray: candidate hits are filtered by alpha coverage
@@ -898,7 +911,10 @@ RayObstacles FindObstacles( float3 origin, float3 direction, float maximum, inou
 #if defined( MKT_INLINE_RAY_QUERIES )
     RayDesc ray = { origin, 0.0, direction, maximum };
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
-    query.TraceRayInline( OpenRayScene( Parameters.mScene ), kSurfaceRayFlags, RAY_ALL_INSTANCES, ray );
+
+    // Solid triangles end the search unseen, but a drawn character has to be told from a wall.
+    uint flags = kSurfaceRayFlags | ( kPathDrawn && gDrawnReach > 0.0 ? RAY_FLAG_FORCE_NON_OPAQUE : RAY_FLAG_NONE );
+    query.TraceRayInline( OpenRayScene( Parameters.mScene ), flags, RAY_ALL_INSTANCES, ray );
 
     while ( query.Proceed() ) {
         if ( query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE ) {

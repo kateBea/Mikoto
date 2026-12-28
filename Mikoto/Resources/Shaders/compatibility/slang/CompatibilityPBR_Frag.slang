@@ -109,6 +109,35 @@ float3 SurfaceNormal( SurfaceInput input ) {
     return normalize( tangent * scale * sampleNormal.x + bitangent * scale * sampleNormal.y + normal * sampleNormal.z );
 }
 
+// A drawn character ( base/AnimeShading.slang beside the other renderers' shaders ): the edge, the cast shadow and the tint of the
+// shade, without head, light maps and edge light.
+float3 LightAnime( float3 worldPosition, float3 color, float3 normal ) {
+    static const uint kPartEyes = 4;
+    static const float kLampSoftness = 0.15;
+    static const float kShadowStart = 0.35;
+    static const float kShadowEnd = 0.65;
+    bool isAlwaysLit = uint( draw.Anime.w ) >= kPartEyes;
+    float3 light = 0.0;
+
+    for ( uint i = 0; i < frame.Lighting.x; ++i ) {
+        float3 incoming;
+        float attenuation = GetLightAttenuation( frame.Lights[i], worldPosition, incoming );
+        bool isSun = frame.Lights[i].PositionType.w <= 0.0;
+        float visibility = i + 1 == frame.Lighting.y ? ShadowVisibility( worldPosition, normal, frame.Lights[i].DirectionRadius.xyz ) : 1.0;
+        float softness = max( draw.Anime.x, isSun ? kEpsilon : kLampSoftness );
+        float facing = dot( normal, incoming ) * 0.5 + 0.5;
+        float lit = isAlwaysLit ? 1.0 : smoothstep( draw.AnimeTint.w - softness, draw.AnimeTint.w + softness, facing ) * smoothstep( kShadowStart, kShadowEnd, visibility );
+        light += frame.Lights[i].Radiance.rgb * attenuation / kPi * ( isSun ? lerp( draw.AnimeTint.rgb, float3( 1.0 ), lit ) : float3( lit ) );
+    }
+
+    if ( frame.Environment.x > 0.0 && frame.Environment.w != 0.0 ) {
+        float3 up = float3( 0.0, 1.0, 0.0 );
+        light += GetCompatibilityIBL( worldPosition, up, up, 1.0, 1.0, float3( 1.0 ), float3( 0.0 ), frame.Environment.w ) * frame.Environment.x;
+    }
+
+    return color * lerp( light, float3( 1.0 ), draw.Anime.y ) * draw.Anime.z;
+}
+
 [shader( "fragment" )]
 float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Target {
     // Same material inputs as PBR_Shading_Frag.slang, using fixed slots.
@@ -148,6 +177,10 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
     }
 
     normal = front ? normal : -normal;
+    if ( draw.Material.z == kSurfaceModelAnime ) {
+        return float4( EncodeSceneColor( LightAnime( input.WorldPosition, base.rgb, normal ) + emission ).rgb, alpha );
+    }
+
     float metallic = saturate( mr.x * draw.Surface.x );
     float roughness = clamp( mr.y * draw.Surface.y, kMinimumRoughness, 1.0 );
     float3 view = normalize( frame.CameraPosition.xyz - input.WorldPosition );

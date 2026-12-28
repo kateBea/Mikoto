@@ -94,6 +94,7 @@ AmbientRay TraceAmbientRay( float3 origin, float3 direction, inout PathSampler r
     PreviousVertex previous = ( PreviousVertex )0;
     previous.mPosition = origin;
     previous.mBSDFPDF = kSphereDensity;
+    previous.mIsSpread = true;
     result.mLight = clamp( TracePath( origin, direction, random, bounces, false, previous, RgbWavelengths() ).xyz, 0.0, kMaxAmbientLight );
     return result;
 }

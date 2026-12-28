@@ -41,6 +41,8 @@
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <Math/Math.hh>
+
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
@@ -808,6 +810,13 @@ namespace mikoto::renderer {
         record.mExtent = extent;
         record.mScale = scale;
 
+        if ( material.mIsAnimeFace ) {
+            const auto head{ GetHead( instance.mPalette ) };
+            record.mHead = as<u32>( head.mJoint + 1 );
+            record.mHeadForward = math::EncodeOctahedral( head.mForward );
+            record.mHeadUp = math::EncodeOctahedral( head.mUp );
+        }
+
         if ( std::memcmp( &record, &previous, sizeof( record ) ) != 0 ) {
             mDirtyRecords.push_back( slot );
             NoteCaster( previous );
@@ -965,6 +974,8 @@ namespace mikoto::renderer {
         const bool previousWind{ state.mWind };
         const bool previousDisplacement{ state.mDisplacement };
         const bool previousKeepsMesh{ state.mKeepsMesh };
+        const bool previousFace{ state.mIsAnimeFace };
+        const bool previousThroughHair{ state.mShowsThroughHair };
 
         const auto parameters{ PackMaterialInfo( surface ) };
         const auto model{ surface.GetModel() };
@@ -975,7 +986,11 @@ namespace mikoto::renderer {
         state.mClass = GetClass( surface.GetAlphaMode() );
         state.mFaceFlags = surface.IsDoubleSided() ? kGeometryDoubleSidedBit : 0u;
         state.mHasContours = stylized && surface.GetShading().mContourWidth > 0 && surface.GetAlphaMode() == material::AlphaMode::eOpaque;
-        state.mFollowsExposure = model == material::SurfaceModel::eUnlit || surface.DoesEmissionFollowExposure();
+        state.mFollowsExposure = model == material::SurfaceModel::eUnlit || surface.DoesEmissionFollowExposure() ||
+                                 ( model == material::SurfaceModel::eAnime && surface.GetAnime().mOwnLight > 0.0f );
+        state.mIsAnime = model == material::SurfaceModel::eAnime;
+        state.mIsAnimeFace = state.mIsAnime && surface.GetAnime().mPart == material::AnimePart::eFace;
+        state.mShowsThroughHair = state.mIsAnime && surface.GetAnime().mShowsThroughHair;
         state.mAfterDepthOfField = surface.IsTransparent() && surface.IsDrawnAfterDepthOfField();
         state.mHasGraph = !surface.GetGraph()->GetProgram().mInstructions.empty();
         state.mWind = surface.GetFoliageWind().mEnabled;
@@ -1016,7 +1031,7 @@ namespace mikoto::renderer {
 
         // Classification edits change draw tables and instance flags: rebuild membership.
         return previousClass != state.mClass || previousFaces != state.mFaceFlags || previousWind != state.mWind ||
-               previousDisplacement != state.mDisplacement || previousKeepsMesh != state.mKeepsMesh;
+               previousDisplacement != state.mDisplacement || previousKeepsMesh != state.mKeepsMesh || previousFace != state.mIsAnimeFace || previousThroughHair != state.mShowsThroughHair;
     }
 
     // ------------------------------------------------------------------------------------
@@ -1057,6 +1072,7 @@ namespace mikoto::renderer {
         if ( state.mCount != jointCount ) {
             ReleasePaletteRange( state );
             AllocatePaletteRange( state, jointCount );
+            state.mHead.reset();
             state.mPoseRevision = ~u64{};
         }
 
@@ -1085,6 +1101,22 @@ namespace mikoto::renderer {
         }
 
         return mPalettes[palette].mOffset + 1;
+    }
+
+    auto GeometryWorld::GetHead( const u32 palette ) -> animation::HeadBinding {
+        if ( palette == kGeometryInvalidIndex ) {
+            return {};
+        }
+
+        auto &slot{ mPalettes[palette] };
+
+        if ( !slot.mHead ) {
+            const auto &skin{ slot.mNode->GetSkinBinding() };
+            const auto *skeleton{ slot.mModel ? slot.mModel->GetSkeleton( skin.mRigIndex ) : nullptr };
+            slot.mHead = skeleton ? animation::FindHead( skin, *skeleton ) : animation::HeadBinding{};
+        }
+
+        return *slot.mHead;
     }
 
     auto GeometryWorld::AllocatePaletteRange( PaletteSlot &palette, u32 count ) -> void {
@@ -1618,6 +1650,7 @@ namespace mikoto::renderer {
         mDynamicInstances.clear();
         mWindInstances.clear();
         mDecalMeshDraws.clear();
+        mBehindHairDraws.clear();
         mBlendSlots.clear();
         mImpostors.clear();
         mImpostorPlacements.clear();
@@ -1737,16 +1770,22 @@ namespace mikoto::renderer {
 
             List( slot );
 
+            const auto &mesh{ mArena.GetRecord( mInstances[slot].mMesh ) };
+            const auto &material{ mMaterials[mInstances[slot].mMaterial] };
+
+            if ( ( material.mIsAnimeFace || material.mShowsThroughHair ) && ( record.mFlags & kGeometryShadowOnlyBit ) == 0 ) {
+                mBehindHairDraws.push_back( GeometryMeshDraw{ .mSlot = slot, .mIndexCount = mesh.mIndexCount, .mFirstIndex = mesh.mFirstIndex } );
+            }
+
             if ( !mInstances[slot].mDraws.mHasOwnDraws ) {
                 continue;
             }
 
-            const auto &mesh{ mArena.GetRecord( mInstances[slot].mMesh ) };
             const auto geometryClass{ ( record.mFlags & kGeometryAlphaMask ) >> kGeometryAlphaShift };
 
             // DBuffer mesh decals: drawn one by one into the DecalModule's ID target, never by the camera passes.
             if ( ( record.mFlags & kGeometryDecalBufferBit ) != 0 ) {
-                mDecalMeshDraws.push_back( GeometryDecalMeshDraw{ .mSlot = slot, .mIndexCount = mesh.mIndexCount, .mFirstIndex = mesh.mFirstIndex } );
+                mDecalMeshDraws.push_back( GeometryMeshDraw{ .mSlot = slot, .mIndexCount = mesh.mIndexCount, .mFirstIndex = mesh.mFirstIndex } );
                 continue;
             }
 

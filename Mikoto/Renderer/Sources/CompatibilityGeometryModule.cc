@@ -117,6 +117,8 @@ namespace mikoto::renderer {
         core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
         core::float4 mCheckerboardOffset{};// line width in W
         core::float4 mLayers{ kDefaultDielectricF0, kDefaultDielectricF0, 0.0f, 0.0f };// dielectric F0, coat F0, coat_weight, coat_roughness.
+        core::float4 mAnimeTint{ 1.0f };// of the shade, the edge in W
+        core::float4 mAnime{};// softness, own light, brightness, material::AnimePart
     };
 
     MKT_NODISCARD static auto IsSRGB( const rhi::TextureHandle &texture ) -> bool {
@@ -170,6 +172,9 @@ namespace mikoto::renderer {
         // specular_weight scales the dielectric's F0 ( OpenPBR's modulated reflectance ).
         constants.mLayers = { GetDielectricF0( parameters.mSpecular.mIor ) * parameters.mSpecular.mWeight, GetDielectricF0( parameters.mCoat.mIor ),
             parameters.mCoat.mWeight, parameters.mCoat.mRoughness };
+        const auto &anime{ surface->GetAnime() };
+        constants.mAnimeTint = { anime.mShadowTints.front(), anime.mEdge };
+        constants.mAnime = { anime.mSoftness, anime.mOwnLight, anime.mBrightness, core::as<core::f32>( anime.mPart ) };
         constants.mSurface = {
             parameters.mBase.mMetalness,
             parameters.mSpecular.mRoughness,

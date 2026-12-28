@@ -147,6 +147,34 @@ bool ApplyRussianRoulette( inout SampledSpectrum throughput, float etaScale, uin
     return true;
 }
 
+// Steps of a camera path that met drawn hair: brows and eyes behind it may show through ( PathTracing_Drawn ).
+static const uint kHairUnseen = 0;
+static const uint kHairLookedThrough = 1;
+static const uint kHairDecided = 2;
+
+/** Whether the path goes on with what its ray met. False sends the same ray once more: past hair to look behind it, or
+ *  back to the hair where nothing shows. */
+bool LooksThroughHair( inout uint step, Surface surface, Hit hit, bool hasSurface, inout PathSampler random ) {
+    if ( step == kHairUnseen ) {
+        if ( !hasSurface || surface.mModel != SurfaceModelAnime || GetDrawnPart( surface ) != AnimePartHair ) {
+            return true;
+        }
+
+        step = kHairLookedThrough;
+        gHairDistance = hit.mDistance;
+        return false;
+    }
+
+    if ( step == kHairDecided ) {
+        return true;
+    }
+
+    bool isNear = hasSurface && hit.mDistance < gHairDistance + kAnimeHairGap;
+    step = kHairDecided;
+    gHairDistance = 0.0;
+    return isNear && random.Get1D() < GetStrengthThroughHair( surface );
+}
+
 // The transport loop. The previous vertex's sampling context is kept for both
 // emitter hits and sky misses, so their MIS weights use the pdf that generated
 // the ray. Also returns the first-hit distance as the denoiser's hit-distance guide.
@@ -219,6 +247,10 @@ SampledSpectrum TracePathWithHitDistance(
 #endif
     bool hasRoughBounce = false;
 
+    // Drawn surfaces show their look as long as the path is what the eye sees.
+    bool showsLook = !previous.mIsSpread;
+    uint hairStep = kHairUnseen;
+
 #if defined( MKT_SPLIT_SIGNALS )
     SignalSplitter signals = ( SignalSplitter )0;
 #endif
@@ -231,7 +263,7 @@ SampledSpectrum TracePathWithHitDistance(
 
         bool hasSurfaceIntersection;
 #if defined( MKT_KNOWN_FIRST_HIT )
-        if ( gFirstHit.mIsKnown && depth == 0 && nullCrossings == 0 ) {
+        if ( gFirstHit.mIsKnown && depth == 0 && nullCrossings == 0 && hairStep != kHairLookedThrough ) {
             surface = gFirstHit.mSurface;
             hit = gFirstHit.mHit;
             hasSurfaceIntersection = gFirstHit.mHasSurface;
@@ -240,6 +272,14 @@ SampledSpectrum TracePathWithHitDistance(
 #endif
         {
             hasSurfaceIntersection = IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, surface, hit );
+        }
+
+        if ( kPathDrawn ) {
+            gDrawnReach = 0.0;
+        }
+
+        if ( kPathBehindHair && isCameraPath && depth == 0 && nullCrossings == 0 && !LooksThroughHair( hairStep, surface, hit, hasSurfaceIntersection, random ) ) {
+            continue;
         }
 
 #if defined( MKT_SPLIT_SIGNALS )
@@ -313,6 +353,7 @@ SampledSpectrum TracePathWithHitDistance(
         // `surface` holds either, so the one scattering site below serves both.
         bool isMediumVertex = hasMediumScatteringEvent;
         bool shouldReceiveShadows = true;
+        bool isLook = false;
 
         if ( isMediumVertex ) {
             // A medium event consumes one bounce and samples a phase function. ReSTIR PT's paths
@@ -374,13 +415,15 @@ SampledSpectrum TracePathWithHitDistance(
                 break;
             }
 
+            isLook = kPathDrawn && showsLook && gRadianceCacheMode != kRadianceCacheUpdate && IsDrawnModel( surface.mModel );
+
             // The radiance cache stands in for the rest of the path: after the first bounce ( raster has
             // made it already ), on an update path past the surfaces it records. Only where the bounce
             // that arrived here covers a voxel, so the cache's blocks never show.
             bool mayEndInCache = gRadianceCacheMode == kRadianceCacheQuery ? depth > 0 || !isCameraPath
                                                                            : gRadianceCacheMode == kRadianceCacheUpdate && cachePath.mCount == kRadianceCacheUpdateVertices;
 
-            if ( mayEndInCache && CoversRadianceCacheVoxel( cacheFrame, surface.mPosition, hit.mDistance, previous.mBSDFPDF ) ) {
+            if ( mayEndInCache && !isLook && CoversRadianceCacheVoxel( cacheFrame, surface.mPosition, hit.mDistance, previous.mBSDFPDF ) ) {
                 float3 cached;
                 float3 facing = GetFacingGeometricNormal( surface, direction );
                 float3 position = JitterRadianceCachePosition( cacheFrame, surface.mPosition, facing, float3( random.Get2D(), random.Get1D() ) );
@@ -446,7 +489,8 @@ SampledSpectrum TracePathWithHitDistance(
         // ReSTIR ( Restir_Comp ) records the first surface of the path it was asked about. With ReSTIR DI
         // that vertex skips next-event estimation and its BSDF bounce adds no emitter or sky light,
         // which ReSTIR has counted ( mSkipsLight ); with ReSTIR GI its bounce is recorded below.
-        bool isRestirVertex = gWritesRestirSurface && depth == 0 && !isMediumVertex;
+        // A look isn't resampled: its suns are exact, and its other light has no lobes that ReSTIR knows.
+        bool isRestirVertex = gWritesRestirSurface && depth == 0 && !isMediumVertex && !isLook;
         uint restirFlags = isRestirVertex ? LoadRestirFrame().mFlags : 0u;
         bool hasSkippedDirectLighting = false;
 
@@ -455,13 +499,30 @@ SampledSpectrum TracePathWithHitDistance(
             gWritesRestirSurface = false;
         }
 
+        if ( kPathDrawn ) {
+            EndDrawnLook();
+
+            if ( isLook ) {
+                BeginDrawnLook( surface, hit, view );
+            }
+
+            // The part of its light that is its own, and how much brighter than its texture it is drawn.
+            if ( isLook && IsAnimeLook() ) {
+                radiance += throughput * lambda.Illuminant( gLook.mAlbedo * ( Parameters.mUnlitLight * gLook.mAnime.mOwnLight * gLook.mAnime.mBrightness ) );
+                throughput *= ( 1.0 - gLook.mAnime.mOwnLight ) * gLook.mAnime.mBrightness;
+            }
+        }
+
+        // The look is lit by every sun, one after the other, and then by one other light.
+        uint suns = isLook ? GetSceneData().mDirectionalLightCount : 0u;
+
 #if defined( MKT_SPLIT_SIGNALS )
         // Everything gathered so far is left as it is; what this vertex scatters is what gets filtered.
         bool isSignalVertex = signals.BeginVertex( surface, isMediumVertex, radiance );
 #endif
 
 #if defined( MKT_PATH_GUIDING )
-        if ( isGuided && IsPathGuidingSurface( surface ) ) {
+        if ( isGuided && !isLook && IsPathGuidingSurface( surface ) ) {
             BeginPathGuide( guidingFrame, surface.mPosition, GetFacingGeometricNormal( surface, direction ) );
         }
 #endif
@@ -473,13 +534,31 @@ SampledSpectrum TracePathWithHitDistance(
                 SkipDirectLighting( random );
             }
             else {
-                SampledSpectrum direct = throughput * SampleDirectLighting( surface, view, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
-                radiance += direct;
+                for ( uint light = 0; light <= suns; ++light ) {
+                    bool isSun = light < suns;
+                    PathSampler numbers = random;
+
+                    if ( kPathDrawn ) {
+                        gLook.mIsAtSun = isSun;
+                        gLook.mSun = light;
+                    }
+
+                    SampledSpectrum direct = throughput * SampleDirectLighting( surface, view, numbers, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
+                    radiance += direct;
 #if defined( MKT_SPLIT_SIGNALS )
-                if ( isSignalVertex && !isSubsurfaceExit ) {
-                    signals.mDiffuse += direct * gDirectDiffuseShare;
-                }
+                    // A sun on a look has no noise, and its edge must not be filtered.
+                    if ( isSignalVertex && isSun ) {
+                        signals.mBase += direct;
+                    }
+                    else if ( isSignalVertex && !isSubsurfaceExit ) {
+                        signals.mDiffuse += direct * gDirectDiffuseShare;
+                    }
 #endif
+                    // Suns draw no numbers of the path's.
+                    if ( !isSun ) {
+                        random = numbers;
+                    }
+                }
             }
 
             sample = SampleBSDF( surface, view, random, lambda );
@@ -550,7 +629,9 @@ SampledSpectrum TracePathWithHitDistance(
             restirPdf = sample.mPDF;
         }
 
-        if ( isRestirVertex && ( restirFlags & kRestirPath ) != 0 && !isSubsurfaceExit && !sample.mIsTransmitted && !sample.mIsSubsurface ) {
+        // A mirror may show a drawn surface, whose look only this path knows ( GenerateRestirPtPath leaves it to it ).
+        bool isKeptMirror = kPathDrawn && sample.mIsDelta;
+        if ( isRestirVertex && ( restirFlags & kRestirPath ) != 0 && !isSubsurfaceExit && !sample.mIsTransmitted && !sample.mIsSubsurface && !isKeptMirror ) {
             endsAtRestirPathVertex = true;
         }
 
@@ -589,9 +670,14 @@ SampledSpectrum TracePathWithHitDistance(
         previous.mBSDFPDF = sample.mIsDelta ? 0.0 : sample.mPDF;
         previous.mLightCount = GetLightCount();
         previous.mSkipsLight = hasSkippedDirectLighting && !sample.mIsDelta;
+        showsLook = showsLook && !isMediumVertex && !isLook && IsSeenThrough( previous.mBSDFPDF );
 
         // A medium vertex continues from where it scattered, a surface from just off its side.
         origin = isMediumVertex ? surface.mPosition : GetOffsetRayOrigin( surface, sample.mDirection );
+
+        if ( kPathDrawn ) {
+            gDrawnReach = GetDrawnReach();
+        }
 
         direction = sample.mDirection;
     }

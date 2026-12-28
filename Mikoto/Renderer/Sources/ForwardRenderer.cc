@@ -356,6 +356,7 @@ namespace mikoto::renderer {
             .mOverlays = IsInfoOverlayShown( settings.mView ) || settings.mView.mGpuOverlay != GpuOverlayDetail::eOff,
             .mEnvironment = requirements.mEnvironment,
             .mSubsurface = requirements.mSubsurface,
+            .mBehindHair = requirements.mBehindHair,
             .mFog = requirements.mFog,
             .mSmoke = requirements.mSmoke,
             .mWeather = requirements.mWeather,
@@ -829,11 +830,13 @@ namespace mikoto::renderer {
                 requirement.mNeedsSubsurface = ( surface->GetFeatures() & material::kOpenPbrFeatureSubsurface ) != 0 &&
                                               ( surface->GetFeatures() & material::kOpenPbrFeatureThinWalled ) == 0 &&
                                               surface->GetModel() == material::SurfaceModel::eOpenPbr && !surface->IsTransparent();
+                requirement.mNeedsBehindHair = surface->GetModel() == material::SurfaceModel::eAnime && surface->GetAnime().mShowsThroughHair;
                 requirement.mPathFeatures = RayTracingModule::GetMaterialFeatures( PackMaterialInfo( *surface ) ) |
                     ( surface->GetGraph()->GetProgram().mHeader.mOptions.w != 0 ? kPathFeatureMaterialGraph : 0u );
             }
 
             requirements.mSubsurface |= requirement.mNeedsSubsurface;
+            requirements.mBehindHair |= requirement.mNeedsBehindHair;
             requirements.mPathFeatures |= requirement.mPathFeatures;
             ++entry;
         }
@@ -889,6 +892,7 @@ namespace mikoto::renderer {
         return SceneRequirements{
             .mEnvironment = skybox && skybox->HasRequiredTextures(),
             .mSubsurface = !pathTracing && materials.mSubsurface,
+            .mBehindHair = !pathTracing && materials.mBehindHair,
             .mFog = registry && !pathTracing && !( registry->view<scene::FogComponent>().empty() && registry->view<scene::WeatherComponent>().empty() ),
             .mWeather = registry && !registry->view<scene::WeatherComponent>().empty(),
             .mSmoke = registry && !pathTracing && !registry->view<scene::SmokeComponent>().empty(),
@@ -1251,6 +1255,7 @@ namespace mikoto::renderer {
         state.mLightMeter.SetPoint( mSettings.mView.mLightMeterPoint );
         state.mTemporal.SetSharpness( mSettings.mTemporalAntiAliasing.mSharpness );
         state.mGeometryShading.SetGlintsSoftened( mSettings.mGlintsSoftened );
+        state.mGeometryShading.SetOutlinesEnabled( mSettings.mOutlinesEnabled );
         state.mGeometryShading.SetSharesLight( mSettings.mSharedLightEnabled, state.mKey.mTemporal );
         state.mMotionBlur.SetShutter( mSettings.mMotionBlur.mShutterAngle / kFullShutterAngle );
 

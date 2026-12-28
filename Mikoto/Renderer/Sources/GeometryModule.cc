@@ -976,6 +976,7 @@ namespace mikoto::renderer {
         info.mCameraDraws = &mWorld->mCameraDraws;
         info.mLightDraws = &mWorld->mLightDraws;
         info.mDecalMeshDraws = &mWorld->mDecalMeshDraws;
+        info.mBehindHairDraws = &mWorld->mBehindHairDraws;
         info.mInstanceSlotCount = as<u32>( mWorld->mInstances.size() );
         info.mPartitionCount = mWorld->mPartitions.GetCount();
         info.mCoverageInstanceCount = mWorld->mCoverageCount;
@@ -987,16 +988,19 @@ namespace mikoto::renderer {
 
         // What some material asks for a pass of its own: known here, so without any the pass does not run.
         mHasStylizedContours = false;
+        mHasAnime = false;
         mFollowsExposure = false;
         mHasAfterDepthOfField = false;
 
         for ( const auto &material: mWorld->mMaterials ) {
             mHasStylizedContours |= material.mSource && material.mHasContours;
+            mHasAnime |= material.mSource && material.mIsAnime;
             mFollowsExposure |= material.mSource && material.mFollowsExposure;
             mHasAfterDepthOfField |= material.mSource && material.mAfterDepthOfField;
         }
 
         info.mHasStylizedContours = mHasStylizedContours;
+        info.mHasAnime = mHasAnime;
         info.mFollowsExposure = mFollowsExposure;
         info.mHasAfterDepthOfField = mHasAfterDepthOfField;
     }

@@ -30,7 +30,7 @@ struct Parameters {
     uint mDistance;
     uint mWidth;
     uint mHeight;
-    uint mPadding;
+    uint mColor;
 };
 MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 MKT_DECLARE_STRUCTURED_SRV buffers;
@@ -40,7 +40,11 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D ) images;
 float4 main( float2 unusedUV : TEXCOORD0, float4 screen : SV_Position ) : SV_Target0 {
     int2 pixel = int2( screen.xy );
     float4 mask = images[parameters.mMask].Load( int3( pixel, 0 ) );
-    if ( mask.a <= 0 ) {
+    uint part;
+    float edgeLight;
+
+    // Drawn characters have lines of their own ( AnimeEdges_Frag ).
+    if ( mask.a <= 0 || GetGuideAnime( images[parameters.mColor].Load( int3( pixel, 0 ) ), part, edgeLight ) ) {
         discard;
     }
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCamera )[0];
@@ -50,7 +54,7 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 screen : SV_Position ) : SV_Tar
     }
     float3 normal = LoadGuideNormal( images[parameters.mNormal], pixel );
     float3 viewNormal = normalize( mul( camera.mViewMatrix, float4( normal, 0 ) ).xyz );
-    float width = mask.a * 12;
+    float width = mask.a * kContourWidthRange;
     float radius = max( 1.0, width * 0.5 );
     const float2 directions[kCreaseDirectionCount] = {
         float2(1,0), float2(-1,0), float2(0,1), float2(0,-1),

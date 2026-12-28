@@ -30,12 +30,15 @@ struct DrawParameters {
     float4 CheckerboardColorB;
     float4 CheckerboardOffset;
     float4 Layers; // dielectric F0 ( specular_ior and specular_weight ), coat F0, coat_weight, coat_roughness
+    float4 AnimeTint; // of the shade, the edge between light and shade
+    float4 Anime; // its softness, own light, brightness, material::AnimePart
 };
 
 [[vk::binding( 1, 0 )]] ConstantBuffer<DrawParameters> draw : register( b1 );
 
 // material::SurfaceModel::eUnlit ( DrawParameters::Material.z ): emits its colour, unlit.
 static const uint kSurfaceModelUnlit = 4;
+static const uint kSurfaceModelAnime = 5;
 
 static const uint kAlphaMask = 1;
 static const uint kAlphaBlend = 2;

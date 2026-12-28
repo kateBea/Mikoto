@@ -52,7 +52,7 @@ namespace mikoto::shaders {
     static constexpr std::chrono::seconds kIdleTime{ 2 };
 
     // Part of every target's key. Raise it when SessionConfiguration::Build changes what all sessions have in common.
-    static constexpr u32 kConfigurationVersion{ 1 };
+    static constexpr u32 kConfigurationVersion{ 2 };
 
     static auto GetSlangTarget( ShaderTarget target ) -> SlangCompileTarget {
         switch ( target ) {
@@ -84,6 +84,8 @@ namespace mikoto::shaders {
         switch ( debugInfo ) {
             case ShaderDebugInfo::eNone:
                 return SLANG_DEBUG_INFO_LEVEL_NONE;
+            case ShaderDebugInfo::eMinimal:
+                return SLANG_DEBUG_INFO_LEVEL_MINIMAL;
             case ShaderDebugInfo::eStandard:
                 return SLANG_DEBUG_INFO_LEVEL_STANDARD;
             case ShaderDebugInfo::eMaximal:

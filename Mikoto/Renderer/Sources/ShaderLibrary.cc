@@ -103,10 +103,15 @@ namespace mikoto::renderer {
                 // https://github.com/shader-slang/slang/issues/12198
                 target.mPreciseFloatingPoint = stage == ShaderType::eVertex;
 
-                // Maximal optimization expands the large ray program and slows its
-                // driver compilation; no optimization traces slowly.
+                // The maximal level looks for equal expressions across a whole program, after every call was
+                // copied into its caller: minutes and gigabytes for the large shaders, and drivers optimize
+                // again anyway. Variables for debuggers cost as much, for each copied instruction.
+                target.mOptimization = shaders::ShaderOptimization::eDefault;
+#if defined( NDEBUG )
+                target.mDebugInfo = shaders::ShaderDebugInfo::eMinimal;
+#endif
+
                 if ( IsRayTracingStage( stage ) ) {
-                    target.mOptimization = shaders::ShaderOptimization::eDefault;
                     target.mDebugInfo = shaders::ShaderDebugInfo::eNone;
                 }
 

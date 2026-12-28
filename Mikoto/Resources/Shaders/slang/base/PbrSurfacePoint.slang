@@ -17,6 +17,7 @@
 #pragma once
 
 #include "../openpbr/OpenPbr_Parameters.slang"
+#include "AnimeShading.slang"
 #include "SurfaceShading_Helpers.slang"
 
 // What lighting needs to know about a point of a surface, whatever drew it.
@@ -30,6 +31,7 @@ struct PbrSurfacePoint {
     float mOcclusion;      // the material's and its decals'
     float3 mEmission;      // as the viewer sees it, decals' included
     float4 mStylized;      // the stylized looks' settings, zero for the other models
+    AnimePoint mAnime;     // zero for the other models
 };
 
 // An everyday surface: metal and glossy diffuse, like the ground and most things.

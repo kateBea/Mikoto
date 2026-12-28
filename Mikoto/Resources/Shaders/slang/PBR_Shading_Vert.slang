@@ -22,6 +22,7 @@
 #include "base/Camera_Helpers.slang"
 #include "base/Material_Helpers.slang"
 #include "base/Memory_Helpers.slang"
+#include "base/ShadingVertex.slang"
 
 struct DrawParams {
     Pointer mScene;
@@ -60,60 +61,12 @@ struct VSInput {
     uint mBaseInstanceIndex : SV_StartInstanceLocation;
 };
 
-struct VSOutput {
-    float3 mFragmentViewPos : TEXCOORD0;
-    float3 mFragmentWorldPos : TEXCOORD1;
-    float3 mNormal : NORMAL;
-    float2 mTexCoord0 : TEXCOORD3;
-    float2 mTexCoord1 : TEXCOORD4;
-    float4 mColor : TEXCOORD5;
-
-    nointerpolation uint mMaterialIndex : TEXCOORD6;
-    nointerpolation uint mFaceFlags : TEXCOORD7;
-    nointerpolation uint mDrawIdentity : TEXCOORD8;
-
-    float4 mPositionH : SV_Position;
-};
-
 [shader( "vertex" )]
 VSOutput main( VSInput input ) {
-    VSOutput o;
-
-    // Prepare vertex data
     uint instanceIndex = input.mBaseInstanceIndex + input.mInstanceIndex;
-
-    // Apply skinning
     GeometryInstance meshInfo = LoadDrawInstance( parameters.mScene, parameters.mInstances, instanceIndex );
+
     // The indexed draw supplies the mesh-local index; fetching the index again
     // would both index twice and defeat the intended hardware vertex reuse.
-    uint vertexIndex = input.mVertexID;
-    VertexDescription vertex = PullShadingVertex( meshInfo, vertexIndex );
-
-    // Compute world position
-    SkinningResult skinningResult = ApplySkinning( vertex, meshInfo );
-
-    float4 worldPos = skinningResult.mPosition;
-    float3 worldNormal = skinningResult.mNormal;
-
-    // Reuse the camera value for all projections in this invocation. Repeated
-    // reference indexing can emit duplicate matrix loads before driver optimization.
-    const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCameraPtr, 0 );
-
-    o.mTexCoord0 = vertex.mUv0;
-    o.mTexCoord1 = vertex.mUv1;
-    o.mColor = vertex.mColor;
-
-    o.mFragmentWorldPos = worldPos.xyz;
-    o.mFragmentViewPos = mul( camera.mViewMatrix, worldPos ).xyz;
-    o.mNormal = worldNormal;
-
-    o.mDrawIdentity = meshInfo.mSlot + 1;
-    o.mMaterialIndex = meshInfo.mMaterialIndex;
-    o.mFaceFlags = meshInfo.mFaceFlags;
-
-    // Mesh decals are pulled toward the eye in depth so they win against the surface they lie on.
-    o.mPositionH = ( meshInfo.mFlags & kGeometryDecalMeshBit ) != 0 ? CameraClipPositionTowardEye( worldPos, camera, kMeshDecalRelativePull, kMeshDecalMinimumPull )
-                                                                   : CameraClipPosition( worldPos, camera );
-
-    return o;
+    return MakeShadingVertex( meshInfo, input.mVertexID, LoadBufferValue<CameraInfo>( parameters.mCameraPtr, 0 ) );
 }

@@ -237,6 +237,7 @@ namespace mikoto::editor {
             }
         }
 
+        form.Switch( "renderer_outlines", settings.mOutlinesEnabled, standard.mOutlinesEnabled, "renderer_outlines_help" );
         form.BeginAdvanced();
 
         if ( context.mMode == RendererMode::eRaster ) {

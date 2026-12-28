@@ -89,6 +89,12 @@ namespace mikoto::math {
     MKT_NODISCARD auto MakeDir( core::f32 x, core::f32 y, core::f32 z ) -> core::float4;
 
     /**
+     * A unit vector in two numbers of 16 bits, unfolded from an octahedron ( DecodeOctahedral in base/SurfaceGuides.slang ).
+     * https://jcgt.org/published/0003/02/01/
+     */
+    MKT_NODISCARD auto EncodeOctahedral( const core::float3 &direction ) -> core::u32;
+
+    /**
      * Rounds a value to a requested number of decimal places.
      * @param value Value to inspect or edit.
      * @param decimalsCount Number of decimal places to retain.

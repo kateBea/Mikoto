@@ -44,10 +44,10 @@ namespace mikoto::material {
     // Role names in material files, in MapType order.
     static constexpr cstr kMapTypeNames[kMapTypeCount]{
         "BaseColor", "MetalnessRoughness", "Metalness", "Roughness", "SpecularWeight", "SpecularColor", "Normal", "CoatWeight", "CoatRoughness", "CoatNormal",
-        "FuzzColor", "FuzzRoughness", "TransmissionWeight", "ThinFilmThickness", "Emission", "Occlusion", "Height",
+        "FuzzColor", "FuzzRoughness", "TransmissionWeight", "ThinFilmThickness", "Emission", "Occlusion", "Height", "LightMap", "FaceShadow",
     };
 
-    static constexpr cstr kModelNames[static_cast<usize>( SurfaceModel::eCount )]{ "OpenPBR", "Toon", "Flat", "Cell", "Unlit" };
+    static constexpr cstr kModelNames[static_cast<usize>( SurfaceModel::eCount )]{ "OpenPBR", "Toon", "Flat", "Cell", "Unlit", "Anime" };
     static constexpr cstr kAlphaModeNames[static_cast<usize>( AlphaMode::eCount )]{ "Opaque", "Mask", "Blend" };
 
     // Residency drops a material's textures after this long unseen; the delay keeps camera motion and
@@ -102,6 +102,8 @@ namespace mikoto::material {
             case MapType::eCoatRoughness:
             case MapType::eThinFilmThickness:
             case MapType::eOcclusion:
+            case MapType::eLightMap:
+            case MapType::eFaceShadow:
                 return asset::TextureKind::ePacked;
 
             default:
@@ -131,6 +133,7 @@ namespace mikoto::material {
           mOpenPbr{ other.mOpenPbr },
           mModel{ other.mModel },
           mShading{ other.mShading },
+          mAnime{ other.mAnime },
           mConductor{ other.mConductor },
           mSubsurface{ other.mSubsurface },
           mAlphaMode{ other.mAlphaMode },
@@ -197,6 +200,10 @@ namespace mikoto::material {
             else if ( !path.IsEmpty() ) {
                 SetTextureReference( texture.mMapType, path );
             }
+        }
+
+        if ( description.mBecomesAnime ) {
+            MakeAnime();
         }
     }
 
@@ -330,6 +337,46 @@ namespace mikoto::material {
 
     auto SurfaceMaterial::GetShading() const -> const SurfaceShadingSettings & {
         return mShading;
+    }
+
+    auto SurfaceMaterial::SetAnime( const AnimeSettings &settings ) -> void {
+        Assign( mAnime, SanitizeAnimeSettings( settings ) );
+    }
+
+    auto SurfaceMaterial::MakeAnime() -> void {
+        auto anime{ GetAnimeSettings( GuessAnimePart( GetName() ) ) };
+        anime.mFindsSkin = anime.mPart == AnimePart::eCloth;
+        SetAnime( anime );
+        SetModel( SurfaceModel::eAnime );
+
+        const auto glow{ GetTexturePath( MapType::eEmission ) };
+
+        if ( glow.IsEmpty() || anime.mPart == AnimePart::eLens ) {
+            return;
+        }
+
+        const auto color{ GetTexturePath( MapType::eBaseColor ) };
+
+        if ( !color.IsEmpty() && color != glow ) {
+            return;
+        }
+
+        auto parameters{ mOpenPbr };
+
+        if ( color.IsEmpty() ) {
+            SetTextureReference( MapType::eBaseColor, glow );
+            SetUvSet( MapType::eBaseColor, GetUvSet( MapType::eEmission ) );
+            SetTextureTransform( MapType::eBaseColor, GetTextureTransform( MapType::eEmission ) );
+            parameters.mBase.mColor = parameters.mEmission.mColor;
+        }
+
+        RemoveTexture( MapType::eEmission );
+        parameters.mEmission.mLuminance = 0.0f;
+        SetOpenPbr( parameters );
+    }
+
+    auto SurfaceMaterial::GetAnime() const -> const AnimeSettings & {
+        return mAnime;
     }
 
     auto SurfaceMaterial::SetConductor( const MeasuredConductor &conductor ) -> void {
@@ -1019,6 +1066,10 @@ namespace mikoto::material {
         raster["Subsurface"]["LightThrough"] = mSubsurface.mTranslucency;
         raster["Subsurface"]["ThicknessMetres"] = mSubsurface.mThickness;
 
+        if ( mModel == SurfaceModel::eAnime || mAnime != AnimeSettings{} ) {
+            node["Anime"] = SerializeAnimeSettings( mAnime );
+        }
+
         // Every role with a texture, or with a transform or UV set worth keeping.
         for ( usize index{}; index < kMapTypeCount; ++index ) {
             const auto type{ static_cast<MapType>( index ) };
@@ -1071,6 +1122,7 @@ namespace mikoto::material {
         }
 
         SetOpenPbr( DeserializeOpenPbr( node["OpenPBR"] ) );
+        SetAnime( DeserializeAnimeSettings( node["Anime"] ) );
 
         if ( const auto conductor{ node["Conductor"] } ) {
             MeasuredConductor value{ mConductor };
@@ -1304,6 +1356,7 @@ namespace mikoto::material {
         mOpenPbr = other.mOpenPbr;
         mModel = other.mModel;
         mShading = other.mShading;
+        mAnime = other.mAnime;
         mConductor = other.mConductor;
         mSubsurface = other.mSubsurface;
         mAlphaMode = other.mAlphaMode;

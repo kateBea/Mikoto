@@ -90,6 +90,7 @@
 #include <Panels/ReferenceRenderPanel.hh>
 #include <Panels/SequenceRenderPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
+#include <Panels/FaceShadowPanel.hh>
 #include <Panels/FracturePanel.hh>
 #include <Panels/NetworkPanel.hh>
 #include <Panels/GpuProfilerPanel.hh>
@@ -1187,6 +1188,12 @@ namespace mikoto::editor {
             .mGroup = "Rendering",
             .mIsToggleable = true } );
 
+        mContext.mPanelRegistry.Register<FaceShadowPanel>( FaceShadowPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mTasks = &mContext.mBackgroundTasks,
+            .mGroup = "Rendering",
+            .mIsToggleable = true } );
+
         mContext.mPanelRegistry.Register<FracturePanel>( FracturePanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mTasks = &mContext.mBackgroundTasks,
@@ -1229,17 +1236,17 @@ namespace mikoto::editor {
             "shortcut_duplicate_selection" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_Z, platform::ModKey::eControl, [this]() {
-            mContext.mEditorState->mUndo.RequestUndo();
+            mContext.mEditorState->GetFocusedUndo().RequestUndo();
         },
             "shortcut_undo" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_Z, platform::ModKey::eControl | platform::ModKey::eShift, [this]() {
-            mContext.mEditorState->mUndo.RequestRedo();
+            mContext.mEditorState->GetFocusedUndo().RequestRedo();
         },
             "shortcut_redo" );
 
         mContext.mActionManager->Bind( platform::KeyCode::Key_Y, platform::ModKey::eControl, [this]() {
-            mContext.mEditorState->mUndo.RequestRedo();
+            mContext.mEditorState->GetFocusedUndo().RequestRedo();
         },
             "shortcut_redo_alternate" );
 

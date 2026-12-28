@@ -35,7 +35,9 @@ static const uint MaterialMapThinFilmThickness = 13;// green, as KHR_materials_i
 static const uint MaterialMapEmission = 14;
 static const uint MaterialMapOcclusion = 15;
 static const uint MaterialMapHeight = 16;
-static const uint MaterialTextureMapCount = 17;
+static const uint MaterialMapLightMap = 17;  // the anime model's: highlight, light or shade, the highlight's size, tint
+static const uint MaterialMapFaceShadow = 18;// red: where the shade reaches a face at which angle of the light
+static const uint MaterialTextureMapCount = 19;
 static const uint MaterialTextureRowsPerMap = 2;
 static const uint MaterialTextureTransformRowCount = MaterialTextureMapCount * MaterialTextureRowsPerMap;
 

@@ -46,10 +46,3 @@ mikoto_add_physics_backend(Jolt "${MIKOTO_PHYSICS_JOLT_TARGET}")
 mikoto_add_physics_backend(PhysX "${MIKOTO_PHYSICS_PHYSX_TARGET}" PX_PHYSX_STATIC_LIB)
 mikoto_add_physics_backend(Box3D "${MIKOTO_PHYSICS_BOX3D_TARGET}")
 mikoto_add_physics_backend(Box2D "${MIKOTO_PHYSICS_BOX2D_TARGET}")
-
-# The Jolt backend instantiates many Jolt templates, and the bridge reconciles every component.
-if(MSVC)
-    file(GLOB LARGE_PHYSICS_SOURCES CONFIGURE_DEPENDS Jolt/Sources/*.cc Sources/PhysicsSceneBridge*.cc)
-    set_property(SOURCE ${LARGE_PHYSICS_SOURCES} TARGET_DIRECTORY Mikoto
-        APPEND PROPERTY COMPILE_OPTIONS /bigobj)
-endif()

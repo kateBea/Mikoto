@@ -393,9 +393,12 @@ namespace mikoto::asset {
             ( modelDescription.mSkeleton ? 1 : 0 ) : modelDescription.mRigs.size() );
 
         for ( core::usize rig{}; rig < restModels.size(); ++rig ) {
-            const auto* skeleton{ ( modelDescription.mRigs.empty() ? modelDescription.mSkeleton.get() : modelDescription.mRigs[rig].mSkeleton.get() )->GetOzzSkeleton() };
-            ozz::vector<ozz::math::Float4x4> matrices( skeleton->num_joints() );
+            const auto* skeleton{ ( modelDescription.mRigs.empty() ? modelDescription.mSkeleton.get() : 
+                modelDescription.mRigs[rig].mSkeleton.get() )->GetOzzSkeleton() };
+
             ozz::animation::LocalToModelJob job{};
+            ozz::vector<ozz::math::Float4x4> matrices( skeleton->num_joints() );
+
             job.skeleton = skeleton;
             job.input = skeleton->joint_rest_poses();
             job.output = ozz::make_span( matrices );

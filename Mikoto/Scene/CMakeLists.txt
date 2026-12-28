@@ -16,11 +16,3 @@
 file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})
-
-if(MSVC)
-    # Consolidated scene serialization instantiates many EnTT/YAML templates and
-    # can exceed the COFF section limit (C1128). /bigobj raises that limit.
-    # Set the source option in the directory where the Mikoto target is defined.
-    set_property(SOURCE ${SOURCE_FILES} TARGET_DIRECTORY Mikoto
-        APPEND PROPERTY COMPILE_OPTIONS /bigobj)
-endif()

@@ -25,6 +25,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/Service.hh>
 
 #include <Filesystem/Path.hh>
 
@@ -37,20 +38,18 @@ namespace mikoto::asset {
      * goes to the texture cache; the textures on screen keep their preview until they are loaded anew.
      * Uses a few threads of its own, each on one texture, so imports stay quick.
      */
-    class TextureRefiner final {
+    class TextureRefiner final : public core::ServiceBase {
     public:
         TextureRefiner() = default;
 
-        auto Initialize() -> void;
-        auto Shutdown() -> void;
+        auto Initialize() -> void override;
+        auto Shutdown() -> void override;
 
         /** Queues a texture; one that waits already is not queued twice. */
         auto Add( const filesystem::Path &source, TextureKind kind ) -> void;
 
         /** Forgets what has not started yet. */
         auto Clear() -> void;
-
-        DISABLE_COPY_AND_MOVE_FOR( TextureRefiner );
 
         ~TextureRefiner() = default;
 

@@ -367,13 +367,16 @@ namespace mikoto::asset {
         // Let the KTX container own a copy of the source pixels before encoding it.
         ktxTexture2* texture{};
         CheckKtx( ktxTexture2_Create( &info, KTX_TEXTURE_CREATE_ALLOC_STORAGE, &texture ) );
-        KtxImagePtr owned{ texture };
+
         core::usize offset{};
-        core::u32 width{ image->mWidth }, height{ image->mHeight };
+        KtxImagePtr owned{ texture };
+        core::u32 width{ image->mWidth };
+        core::u32 height{ image->mHeight };
+
         for ( core::u32 mip{}; mip < image->mMipCount; ++mip ) {
             const auto size{ GetImageLevelBytes( image->mFormat, width, height ) };
-            CheckKtx( ktxTexture_SetImageFromMemory( ktxTexture( texture ), mip, 0, 0,
-                static_cast<const ktx_uint8_t *>( image->mBufferSpan->GetData() ) + offset, size ) );
+            CheckKtx( ktxTexture_SetImageFromMemory( ktxTexture( texture ), mip, 0, 0, core::as<const ktx_uint8_t *>( image->mBufferSpan->GetData() ) + offset, size ) );
+            
             offset += size;
             width = eastl::max( 1u, width / 2 );
             height = eastl::max( 1u, height / 2 );
@@ -386,12 +389,13 @@ namespace mikoto::asset {
         CheckKtx( ktxTexture2_DeflateZstd( texture, kKtxCompressionLevel ) );
 
         // Retain the encoded allocation until the complete cache write succeeds.
-        ktx_uint8_t* bytes{};
         ktx_size_t size{};
+        ktx_uint8_t* bytes{};
         CheckKtx( ktxTexture_WriteToMemory( ktxTexture( texture ), &bytes, &size ) );
         const auto release{ []( ktx_uint8_t* data ) {
             std::free( data );
         } };
+
         eastl::unique_ptr<ktx_uint8_t, decltype( release )> data{ bytes, release };
 
         if ( !filesystem::ReplaceFileContents( path, bytes, size ) ) {

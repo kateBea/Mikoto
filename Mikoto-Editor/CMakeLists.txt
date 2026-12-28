@@ -38,13 +38,6 @@ else()
     set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE FALSE)
     target_compile_definitions(${PROJECT_NAME} PRIVATE MIKOTO_EDITOR_USE_WINMAIN=0)
 endif()
-
-if(MSVC)
-    # These instantiate templates for every component, which can exceed the COFF section limit
-    # ( C1128 ). /bigobj raises that limit.
-    set_property(SOURCE Sources/InspectorPanel.cc Sources/ComponentCatalog.cc
-        APPEND PROPERTY COMPILE_OPTIONS /bigobj)
-endif()
  
 # The editor's own files are in Resources, deployed to Resources/Editor beside the executable; its
 # configuration, Resources/app-config.toml, goes next to the executable itself.

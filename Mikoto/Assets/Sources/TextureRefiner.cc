@@ -35,6 +35,8 @@ namespace mikoto::asset {
         for ( u32 index{}; index < count; ++index ) {
             mThreads.emplace_back( [this]( const std::stop_token &stop ) { Run( stop ); } );
         }
+
+        mIsInitialized = true;
     }
 
     auto TextureRefiner::Shutdown() -> void {
@@ -45,6 +47,8 @@ namespace mikoto::asset {
         }
 
         mThreads.clear();
+
+        mIsInitialized = false;
     }
 
     auto TextureRefiner::Add( const filesystem::Path &source, const TextureKind kind ) -> void {

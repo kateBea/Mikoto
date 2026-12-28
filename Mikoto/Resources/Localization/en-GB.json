@@ -3723,7 +3723,7 @@
   "audio_profiler_2d_stereo": "2D stereo",
   "audio_profiler_loaded_playing_paused_spatial": "%u loaded | %u playing | %u paused | %u spatial",
   "audio_profiler_active_scene_voice_monitor_gain_is_a_source_setting_not": "Active-scene voice monitor. Gain is a source setting, not a measured output level. Audio-thread CPU time is not measured here.",
-  "about_c_20_engine_with_lua_and_c_scripting_see_the": "C++20 engine with Lua and C# scripting. See the repository's THIRD_PARTY.md for dependency credits and licenses.",
+  "about_c_20_engine_with_lua_and_c_scripting_see_the": "C++26 engine with Lua and C# scripting. See the repository's THIRD_PARTY.md for dependency credits and licenses.",
   "about_repository_and_credits": "Repository and credits",
   "about_release_notes": "Release notes",
   "game_preview_game_scene_rendering_is_unavailable_for_the_current_backend": "Game scene rendering is unavailable for the current backend.",

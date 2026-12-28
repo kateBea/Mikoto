@@ -3724,7 +3724,7 @@
   "audio_profiler_2d_stereo": "2D ステレオ",
   "audio_profiler_loaded_playing_paused_spatial": "%u 読み込み済み | %u 再生中 | %u 一時停止 | %u 空間音源",
   "audio_profiler_active_scene_voice_monitor_gain_is_a_source_setting_not": "現在のシーンの音声モニターです。ゲインは音源の設定値で、出力の実測値ではありません。オーディオスレッドの CPU 時間は計測しません。",
-  "about_c_20_engine_with_lua_and_c_scripting_see_the": "Lua と C# スクリプトに対応した C++20 エンジンです。依存ライブラリのクレジットとライセンスはリポジトリの THIRD_PARTY.md を参照してください。",
+  "about_c_20_engine_with_lua_and_c_scripting_see_the": "Lua と C# スクリプトに対応した C++26 エンジンです。依存ライブラリのクレジットとライセンスはリポジトリの THIRD_PARTY.md を参照してください。",
   "about_repository_and_credits": "リポジトリとクレジット",
   "about_release_notes": "リリースノート",
   "game_preview_game_scene_rendering_is_unavailable_for_the_current_backend": "現在のバックエンドではゲームシーンを描画できません。",

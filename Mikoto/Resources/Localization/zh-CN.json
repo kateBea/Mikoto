@@ -3724,7 +3724,7 @@
   "audio_profiler_2d_stereo": "2D 立体声",
   "audio_profiler_loaded_playing_paused_spatial": "%u 个已加载 | %u 个播放中 | %u 个已暂停 | %u 个空间音源",
   "audio_profiler_active_scene_voice_monitor_gain_is_a_source_setting_not": "活动场景声音监视器。增益是音源设置，并非测得的输出电平。此处不测量音频线程的 CPU 时间。",
-  "about_c_20_engine_with_lua_and_c_scripting_see_the": "支持 Lua 和 C# 脚本的 C++20 引擎。依赖项署名和许可证请参阅仓库中的 THIRD_PARTY.md。",
+  "about_c_20_engine_with_lua_and_c_scripting_see_the": "支持 Lua 和 C# 脚本的 C++26 引擎。依赖项署名和许可证请参阅仓库中的 THIRD_PARTY.md。",
   "about_repository_and_credits": "仓库与致谢",
   "about_release_notes": "发行说明",
   "game_preview_game_scene_rendering_is_unavailable_for_the_current_backend": "当前后端无法渲染游戏场景。",

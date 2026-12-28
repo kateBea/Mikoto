@@ -3724,7 +3724,7 @@
   "audio_profiler_2d_stereo": "Estéreo 2D",
   "audio_profiler_loaded_playing_paused_spatial": "%u cargadas | %u reproduciendo | %u pausadas | %u espaciales",
   "audio_profiler_active_scene_voice_monitor_gain_is_a_source_setting_not": "Monitor de voces de la escena activa. La ganancia es un ajuste de fuente, no un nivel de salida medido. Aquí no se mide el tiempo de CPU del hilo de audio.",
-  "about_c_20_engine_with_lua_and_c_scripting_see_the": "Motor C++20 con scripts Lua y C#. Consulta THIRD_PARTY.md en el repositorio para los créditos y licencias de dependencias.",
+  "about_c_20_engine_with_lua_and_c_scripting_see_the": "Motor C++26 con scripts Lua y C#. Consulta THIRD_PARTY.md en el repositorio para los créditos y licencias de dependencias.",
   "about_repository_and_credits": "Repositorio y créditos",
   "about_release_notes": "Notas de versión",
   "game_preview_game_scene_rendering_is_unavailable_for_the_current_backend": "El renderizado de la escena de juego no está disponible en el backend actual.",

@@ -231,150 +231,99 @@ AgX is the default for new scenes. ACES 2.0, Khronos PBR Neutral, Gran Turismo 7
 
 Most of these steps can be seen in the editor. The output views in the Renderer panel show the visibility buffer, clusters, levels of detail, shadow maps, motion and overdraw. The GPU Profiler window shows what each pass costs, on both queues.
 
-## **Platform Support**
+## Platform Support
 
-Mikoto is currently developed and tested on **Windows** and **Ubuntu 24.04 LTS**.
-The primary development toolchains are **MSVC** on Windows and **GCC 13.3.0** on Linux.
+| Platform    | Architecture | Compiler | CMake Generator      | Rendering API       |
+|-------------|--------------|----------|----------------------|---------------------|
+| Windows 10+ | x86_64       | MSVC     | Ninja, Visual Studio | Vulkan, Direct3D 12 |
+| Linux       | x86_64       | GCC      | Ninja, Make          | Vulkan              |
 
-| Platform        | Architecture | Compiler | CMake Generator      | Rendering API       |
-|-----------------|--------------|----------|----------------------|---------------------|
-| **Windows 10+** | x86_64       | MSVC     | Visual Studio, Ninja | Vulkan, Direct3D 12 |
-| **Linux**       | x86_64       | GCC      | Ninja, Make          | Vulkan              |
+OpenGL and Direct3D 11 can be selected too, but they are experiments and show only part of what the renderer can do.
 
-Other distributions, architectures, compilers, and build generators may be supported, but have not been tested.
+GitHub Actions builds the editor and the runtime on both platforms, on Windows Server 2025 and Ubuntu 26.04, for every pull request and every push to the main branches. Other distributions and compilers may work, but they haven't been tried.
 
 ## Building
 
-For package installation commands, vcpkg setup, and IDE-specific instructions, see [BUILDING.md](BUILDING.md). It also says how to make the C++ API reference.
-
 ### Requirements
 
-| Requirement        | Windows x64                                                                               | Ubuntu 24.04 LTS x64                                     |
-|--------------------|-------------------------------------------------------------------------------------------|----------------------------------------------------------|
-| C++ compiler       | Visual Studio 2022 or newer with Desktop development with C++                             | GCC 13 / G++ 13                                          |
-| Build tools        | CMake **3.30+**, Git                                                                      | CMake **3.30+**, Git                                     |
-| Graphics           | Vulkan SDK and an up-to-date GPU driver for developement; <br/>Vulkan or D3D12 at runtime | Vulkan development packages and a compatible GPU driver  |
-| C# scripting       | .NET **10 SDK**, including the native hosting pack                                        | .NET **10 SDK**, including the native hosting pack       |
-| Dependency manager | vcpkg recommended; CMake/FetchContent fallback available                                  | vcpkg recommended; CMake/FetchContent fallback available |
+| Requirement | Windows                                                                | Linux                                                                                     |
+|-------------|------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| Compiler    | Visual Studio 2026                                                     | GCC 15                                                                                    |
+| Build tools | CMake 3.30+, Ninja, Git, Python 3                                      | CMake 3.30+, Ninja, Git, Python 3                                                         |
+| Graphics    | [Vulkan SDK](https://vulkan.lunarg.com/), current driver               | Vulkan packages, current driver                                                           |
+| C# scripts  | [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) | [.NET 10 SDK](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu-install) |
+| Libraries   | vcpkg, or downloaded by CMake                                          | vcpkg, or downloaded by CMake                                                             |
 
-The editor currently enables C# support unconditionally, so the .NET SDK is required even if your project only uses Lua. A runtime-only installation is not sufficient to build the editor.
-
-The first configure downloads and prepares third-party dependencies and can take substantially longer than later builds. vcpkg does not replace the platform prerequisites above.
+The .NET runtime alone isn't enough, because the editor compiles C# scripts with the SDK. The first build also downloads and compiles the third-party libraries, so it takes much longer than the ones after it.
 
 ### Windows
 
-Install the [Windows prerequisites](BUILDING.md#windows-prerequisites), then open an **x64 Visual Studio Developer PowerShell** so that `cl`, the Windows SDK, CMake, and Ninja are available.
+In the Visual Studio installer, select *Desktop development with C++*. Then open an x64 Developer PowerShell and run:
 
 ```powershell
 git clone https://github.com/kateBea/Mikoto.git
-Set-Location Mikoto
+cd Mikoto
 
 cmake --preset windows-release
 cmake --build --preset windows-release --parallel 4
 
-Set-Location build/windows-release/Mikoto-Editor
+cd build/windows-release/Mikoto-Editor
 .\MikotoEditor.exe
 ```
 
-For Debug, replace `windows-release` with `windows-debug` in both commands and the output path.
+### Linux
 
-**CLion:** select the Visual Studio toolchain with **x64** architecture and the **Windows release (automatic dependencies)** profile. The preset does not select CLion's toolchain for you; MinGW is not supported by the Windows build. See [Running from an IDE](BUILDING.md#running-from-an-ide).
-
-### Ubuntu 24.04 LTS
-
-First follow the [Ubuntu setup](BUILDING.md#ubuntu-2404-lts-prerequisites) to install the system development packages, .NET SDK, and CMake 3.30 or newer. Ubuntu 24.04's original CMake package is too old for this project.
+Install the packages listed in [BUILDING.md](BUILDING.md#linux), then run:
 
 ```bash
 git clone https://github.com/kateBea/Mikoto.git
 cd Mikoto
 
-cmake --preset linux-release -DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13
+CC=gcc-15 CXX=g++-15 cmake --preset linux-release
 cmake --build --preset linux-release --parallel 4
 
 cd build/linux-release/Mikoto-Editor
-```
-
-You can change graphics API by editing the existing `[renderer]` section in the copied `app-config.toml`:
-
-```toml
-[renderer]
-api = "vulkan" # ogl(OpenGL), d3d11(Direc2D 11), d3d12(Direct3D 12)
-```
-
-Then run:
-
-```bash
 ./MikotoEditor
 ```
 
-The checked-in configuration currently selects Vulkan. Do not add a duplicate `[renderer]` section. For Debug, use `linux-debug` in place of `linux-release`.
+### Other Setups
 
-### Choosing a dependency provider
+For a Debug build, use `windows-debug` or `linux-debug` instead. Visual Studio and CLion can open the folder directly and use the same presets. In CLion on Windows, pick the Visual Studio toolchain with x64 architecture, since MinGW isn't supported.
 
-The default `AUTO` provider uses vcpkg when it can find a valid installation; otherwise, it uses the CMake/FetchContent dependencies. Set `VCPKG_ROOT` to your vcpkg installation before configuring. Manifest dependencies are installed automatically from [vcpkg.json](vcpkg.json).
+The libraries come from [vcpkg](https://github.com/microsoft/vcpkg) when `VCPKG_ROOT` points to it, and CMake downloads them itself otherwise. To always let CMake do it, use the `windows-source-release` or `linux-source-release` preset. When you switch from one to the other, or change the compiler, start with a new build folder.
 
-| Preset                                            | Configuration | Dependencies        |
-|---------------------------------------------------|---------------|---------------------|
-| `windows-release` / `linux-release`               | Release       | Automatic selection |
-| `windows-debug` / `linux-debug`                   | Debug         | Automatic selection |
-| `windows-source-release` / `linux-source-release` | Release       | CMake/FetchContent  |
-
-For example, to explicitly use FetchContent on Windows:
-
-```powershell
-cmake --preset windows-source-release
-cmake --build --preset windows-source-release --parallel 4
-```
-
-To require vcpkg, pass `-DMIKOTO_DEPENDENCY_PROVIDER=VCPKG` during the first configure. Automatic fallback applies only when vcpkg is unavailable; a failed package build remains an error so its cause can be fixed.
-
-Use a fresh build directory when changing dependency provider, compiler, or triplet. The provided vcpkg triplets select Mikoto's library and runtime linkage; standard `x64-windows` packages are not interchangeable with the project's static MSVC runtime configuration.
-
-### Continuous integration
-
-GitHub Actions ([Windows](.github/workflows/windows.yml), [Linux](.github/workflows/linux.yml)) builds the editor and runtime with C++26 on
-Windows Server 2025 / MSVC 2026 and Ubuntu 26.04 / GCC 15. Pushes to `develop`,
-`main` and `master`, and pull requests run Release builds. The Actions tab also
-supports manual Debug and RelWithDebInfo builds. CI uses pinned Vulkan and precompiled
-Slang SDKs and caches vcpkg binaries; normal local build defaults
-remain controlled by the existing CMake presets. Hosted CI checks compilation and
-linking, without launching a GPU renderer.
+[BUILDING.md](BUILDING.md) has the rest: installing vcpkg, all build options, packaging a game, and where the editor saves its files.
 
 ## Configuration
 
-Run the editor with `build/PRESET/Mikoto-Editor` as its **working directory**. The build copies `app-config.toml` and runtime resources there. Keep the staged files with the executable.
+The editor reads its settings from [app-config.toml](Mikoto-Editor/Resources/app-config.toml) when it starts. Edit the one in the repository, because the build copies it next to the editor. That is also where you choose the graphics API:
 
-- **Rendering API:** edit `renderer.api` in `app-config.toml` to select `"vulkan"` or, on Windows, `"d3d12"`.
-- **Rendering quality:** use the editor's Renderer settings for resolution, MSAA, tone mapping, and ray-tracing options.
-- **Scripts:** choose Lua or C# in a Script component. C# scripts are compiled by the editor; you do not need to maintain a separate script `.csproj`.
+```toml
+[renderer]
+api = "vulkan" # or "d3d12", "d3d11", "opengl"
+```
 
-For a persistent local configuration change, edit [Mikoto-Editor/Resources/app-config.toml](Mikoto-Editor/Resources/app-config.toml).
-The build copies it beside the editor whenever the two differ. Its `[paths]` section says where the editor finds its demos, prefabs,
-templates, themes and other files, so those can also be on another drive.
+The same file says where the editor finds its demos, prefabs, templates and themes, so those can live on another drive. Everything about the picture itself, such as resolution, anti-aliasing and ray tracing, is in the editor's Renderer panel. Start the editor from its own folder, otherwise it won't find its resources.
 
 ## Dependencies
 
-Third-party libraries and their roles are listed in [THIRD_PARTY.md](THIRD_PARTY.md). Dependency declarations are split between two supported build paths:
+Mikoto stands on a lot of other people's work. [THIRD_PARTY.md](THIRD_PARTY.md) lists every library and what it does here.
 
-| Location                                                        | Purpose                                             |
-|-----------------------------------------------------------------|-----------------------------------------------------|
-| [vcpkg.json](vcpkg.json)                                        | Manifest packages, features, and pinned versions    |
-| [CMake/Ports](CMake/Ports) and [CMake/Triplets](CMake/Triplets) | Package customizations and platform build settings  |
-| `Mikoto/Module_Name/Dependencies.cmake`                            | Package lookup, FetchContent fallback, and module linkage |
+Each engine module declares its own libraries in a `Dependencies.cmake` file, once for vcpkg and once for the CMake download. Versions are pinned in [vcpkg.json](vcpkg.json), and libraries that need changes to build have them in [CMake/Ports](CMake/Ports). If you add a library, add it to both ways of building.
 
-When adding a library, update both dependency paths and link it to the module that uses it. See [Dependency layout and adding a library](BUILDING.md#dependency-layout-and-adding-a-library) for a worked example.
+## Repository Layout
 
-## Repository layout
-
-| Directory                            | Contents                                                                         |
-|--------------------------------------|----------------------------------------------------------------------------------|
-| [Mikoto](Mikoto)                     | Engine modules: rendering, scenes, assets, scripting, physics, and other systems |
-| [Mikoto-Editor](Mikoto-Editor)       | Editor application and panels                                                    |
-| [Mikoto/Resources](Mikoto/Resources) | What every application and built game needs: shaders, fonts, basic shapes, texts |
-| [Mikoto-Editor/Resources](Mikoto-Editor/Resources) | The editor's own files: configuration, demos, prefabs, templates, themes, icons |
-| [Mikoto/Vendor](Mikoto/Vendor)       | Vendored and locally maintained third-party code                                 |
-| [CMake](CMake)                       | Dependency provider, package integration, ports, and triplets                    |
-| [Resources](Resources)               | Screenshots and additional repository assets                                     |
+```text
+Mikoto/              the engine, one folder per module
+  Resources/         shaders, fonts and basic shapes, shipped with every game
+  Vendor/            third-party code that is kept in the repository
+Mikoto-Editor/       the editor and its panels
+  Resources/         demos, prefabs, templates, themes and icons
+Mikoto-Runtime/      the player that runs and packages finished games
+CMake/               build scripts, library ports and vcpkg triplets
+Docs/                setup for the C++ API reference
+Resources/           screenshots and a few sample models
+```
 
 ## Special Thanks
 

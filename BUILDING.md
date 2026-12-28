@@ -1,7 +1,7 @@
 # Building Mikoto Engine
 
-Mikoto uses C++20 and CMake. The instructions below cover Windows x64 with MSVC
-and Ubuntu 24.04 x64 with GCC.
+Mikoto uses C++26 and CMake. The instructions below cover Windows x64 with MSVC
+and Ubuntu 26.04 x64 with GCC 15.
 
 ## Prerequisites
 
@@ -9,7 +9,7 @@ and Ubuntu 24.04 x64 with GCC.
 
 Install:
 
-- [Visual Studio](https://visualstudio.microsoft.com/) with **Desktop development with C++** and the Windows SDK.
+- [Visual Studio 2026](https://visualstudio.microsoft.com/) with **Desktop development with C++** and the Windows SDK.
 - **CMake 3.30 or newer**, **Ninja**, **Git**, and **Python 3**.
 - [Vulkan SDK](https://vulkan.lunarg.com/) and a current GPU driver.
 - [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) for C# scripting. The runtime alone is not enough.
@@ -25,7 +25,7 @@ Install the development packages before configuring CMake:
 ```bash
 sudo apt update
 sudo apt install -y \
-  build-essential gcc-13 g++-13 git ninja-build python3 python3-venv pkg-config \
+  build-essential gcc-15 g++-15 cmake git ninja-build python3 python3-venv pkg-config \
   curl wget ca-certificates zip unzip tar xz-utils autoconf autoconf-archive automake libtool libltdl-dev \
   bison flex gperf patch \
   xorg-dev libwayland-dev wayland-protocols libxkbcommon-dev \
@@ -128,7 +128,7 @@ targets to the engine's project.
 ### Linux
 
 ```bash
-CC=gcc-13 CXX=g++-13 cmake --preset linux-release
+CC=gcc-15 CXX=g++-15 cmake --preset linux-release
 cmake --build --preset linux-release --parallel 4
 cd build/linux-release/Mikoto-Editor
 ./MikotoEditor
